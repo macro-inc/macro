@@ -5,7 +5,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::domain::{MODEL, TranslationModel};
 
-/// Metered native Gemini model, with minimal thinking and no content telemetry.
+/// Metered native Gemini model, with thinking disabled and no content telemetry.
 #[derive(Clone)]
 pub struct GeminiTranslationModel(pub Arc<dyn UsageRecorder>);
 
@@ -18,13 +18,20 @@ impl TranslationModel for GeminiTranslationModel {
         system: &str,
         input: &str,
     ) -> Result<String, Self::Err> {
-        // Agent handles prospective admission and financial metering on every HTTP attempt.
+        // Flash accepts a zero thinking budget but rejects thinkingLevel. Agent
+        // handles prospective admission and financial metering on every HTTP attempt.
         agent::complete_with_params(
-            MODEL, system, input,
-            Some(serde_json::json!({"generationConfig": {"thinkingConfig": {"thinkingLevel": "minimal"}}})),
+            MODEL,
+            system,
+            input,
+            Some(
+                serde_json::json!({"generationConfig": {"thinkingConfig": {"thinkingBudget": 0}}}),
+            ),
             true,
             self.0.as_ref(),
             UsageContext::new(AiFeature::MessageTranslation, user),
-        ).await.map_err(|_| std::io::Error::other("translation model failed"))
+        )
+        .await
+        .map_err(|_| std::io::Error::other("translation model failed"))
     }
 }

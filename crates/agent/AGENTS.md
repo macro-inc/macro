@@ -20,7 +20,7 @@ and usage metering.
 - `src/stream.rs`: `StreamPart`/`ChatCompletionStream`, the wire shape
   callers consume.
 - `src/completion.rs`: one-shot, non-looping completions (no tools).
-- `complete_with_params` shares one-shot admission and usage metering with `complete`; translation uses minimal Gemini thinking and disables content telemetry.
+- `complete_with_params` shares one-shot admission and usage metering with `complete`; translation disables Gemini thinking with a zero budget and disables content telemetry.
 - `src/tool_result_limit.rs`: `ToolResultLimit` cuts tool results too long for
   the model (in the hook and on replay through `to_rig_messages_limited`) and
   keeps them for the `ReadToolResult` pager tool; opt in with

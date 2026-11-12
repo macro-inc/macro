@@ -7,7 +7,7 @@ they already possess, so authentication and per-user limits replace entity looku
 
 - `src/domain/service.rs` owns locale and size validation, SHA-256 cache identity, deduplication, retry, admission and ordered reconstruction.
 - `src/inbound/axum_router.rs` extracts the acting user and applies a Redis-backed per-user hourly request limit before calling the domain service.
-- `src/outbound/redis_cache.rs` expires cached translations after seven days; `gemini.rs` runs content-free, metered Gemini 3.8 Flash completions with minimal thinking.
+- `src/outbound/redis_cache.rs` expires cached translations after seven days; `gemini.rs` runs content-free, metered Gemini 3.8 Flash completions with thinking disabled (`thinkingBudget: 0`; this model rejects `thinkingLevel`).
 - The cognition router mounts `/translate/segments`; its OpenAPI document is in `agent_harness_service`.
 - Requests are capped at 256 KiB, 64 segments, 2,000 characters per segment, and 12,000 total characters; target locales come from `model_user::Language`.
 - `src/domain/translation-prompt.txt` treats input as data and requires an ordered JSON string array. Only validated results enter the shared cache.
