@@ -54,7 +54,7 @@ export type AddServerRequest = {
  * Everything we use AI for. The wire / DB form of each variant is its
  * `snake_case` name.
  */
-export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'non_billable_agent_session';
+export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'message_translation' | 'non_billable_agent_session';
 
 /**
  * A structured part within an assistant message.
@@ -2351,6 +2351,30 @@ export type ToolSet = {
     type: 'databases_read_only';
 };
 
+/**
+ * HTTP request for a set of segments in source order.
+ */
+export type TranslateRequest = {
+    /**
+     * Plain text segments to translate.
+     */
+    segments: Array<string>;
+    /**
+     * App locale code, such as `fr` or `zh-Hant`.
+     */
+    targetLanguage: string;
+};
+
+/**
+ * Stable error code with no input or model response content.
+ */
+export type TranslationErrorBody = {
+    /**
+     * Stable machine-readable error.
+     */
+    code: string;
+};
+
 export type UpdateChannelSharePermission = {
     accessLevel?: null | AccessLevel;
     /**
@@ -4506,6 +4530,47 @@ export type StructuredCompletionResponses = {
 };
 
 export type StructuredCompletionResponse2 = StructuredCompletionResponses[keyof StructuredCompletionResponses];
+
+export type TranslateMessageSegmentsData = {
+    body: TranslateRequest;
+    path?: never;
+    query?: never;
+    url: '/translate/segments';
+};
+
+export type TranslateMessageSegmentsErrors = {
+    400: TranslationErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    402: TranslationErrorBody;
+    /**
+     * Request exceeds 256 KiB
+     */
+    413: TranslationErrorBody;
+    /**
+     * Per-user hourly rate limit exceeded
+     */
+    429: unknown;
+    /**
+     * Rate limiter unavailable
+     */
+    500: unknown;
+    502: TranslationErrorBody;
+    503: TranslationErrorBody;
+};
+
+export type TranslateMessageSegmentsError = TranslateMessageSegmentsErrors[keyof TranslateMessageSegmentsErrors];
+
+export type TranslateMessageSegmentsResponses = {
+    /**
+     * Translations in input order
+     */
+    200: Array<string>;
+};
+
+export type TranslateMessageSegmentsResponse = TranslateMessageSegmentsResponses[keyof TranslateMessageSegmentsResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;

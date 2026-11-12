@@ -151,6 +151,7 @@ Pulumi stacks; they do not host extra agent processes.
 - `crates/web_search` owns `POST /web/search` and `/web/fetch` (mounted in
   `src/cognition/api.rs`, rate limited per user through cognition's Redis) and the
   `WebSearch`/`WebFetch` tools; `TAVILY_API_KEY` comes from Doppler `shared_ai`.
+- `crates/message_translation` owns `POST /translate/segments` under cognition: authenticated acting users, Redis per-user limit (600/hour), SHA-256 segment cache (seven days), and metered Gemini 3.8 Flash. The response is a JSON string array in source order.
 - `crates/universal_input` owns Command K's authenticated `/universal_input/classify`
   and `/universal_input/extract` routes, mounted directly by `src/api.rs`. The root
   composes staged search type/field extraction and Clairic content extraction

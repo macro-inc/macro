@@ -1,6 +1,6 @@
 use super::*;
 
-const FEATURES: [(AiFeature, bool); 19] = [
+const FEATURES: [(AiFeature, bool); 20] = [
     (AiFeature::Chat, true),
     (AiFeature::Memory, false),
     (AiFeature::Automation, true),
@@ -19,6 +19,7 @@ const FEATURES: [(AiFeature, bool); 19] = [
     (AiFeature::ImageGeneration, true),
     (AiFeature::EmailFocus, false),
     (AiFeature::WebSearch, true),
+    (AiFeature::MessageTranslation, true),
     (AiFeature::NonBillableAgentSession, false),
 ];
 

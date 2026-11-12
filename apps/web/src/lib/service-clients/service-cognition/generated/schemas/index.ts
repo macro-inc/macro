@@ -397,6 +397,8 @@ export * from './toolSetOneOfSevenType';
 export * from './toolSetOneOfThree';
 export * from './toolSetOneOfThreeType';
 export * from './toolSetOneOfType';
+export * from './translateRequest';
+export * from './translationErrorBody';
 export * from './updateChannelSharePermission';
 export * from './updateChannelSharePermissionAccessLevel';
 export * from './updateExplicitMemoryRequest';

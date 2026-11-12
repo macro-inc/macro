@@ -1,0 +1,18 @@
+# message_translation
+
+Display-only message translation hosted by the cognition API. Callers supply text
+they already possess, so authentication and per-user limits replace entity lookups.
+
+## Scope
+
+- `src/domain/service.rs` owns locale and size validation, SHA-256 cache identity, deduplication, retry, admission and ordered reconstruction.
+- `src/inbound/axum_router.rs` extracts the acting user and applies a Redis-backed per-user hourly request limit before calling the domain service.
+- `src/outbound/redis_cache.rs` expires cached translations after seven days; `gemini.rs` runs content-free, metered Gemini 3.8 Flash completions with minimal thinking.
+- The cognition router mounts `/translate/segments`; its OpenAPI document is in `agent_harness_service`.
+- Requests are capped at 256 KiB, 64 segments, 2,000 characters per segment, and 12,000 total characters; target locales come from `model_user::Language`.
+- `src/domain/translation-prompt.txt` treats input as data and requires an ordered JSON string array. Only validated results enter the shared cache.
+- `translate.segments` records counts, locale, model, cache hits/misses, and retries without content, including failed model attempts.
+
+## Checks
+
+- `cargo test -p message_translation` (leave SQLX_OFFLINE unset).

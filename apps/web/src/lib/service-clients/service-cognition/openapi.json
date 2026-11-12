@@ -3288,6 +3288,97 @@
         }
       }
     },
+    "/translate/segments": {
+      "post": {
+        "tags": ["translation"],
+        "summary": "Translate segments to an app locale; response is a JSON string array in input order.",
+        "operationId": "translate_message_segments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Translations in input order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "402": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-user hourly rate limit exceeded"
+          },
+          "500": {
+            "description": "Rate limiter unavailable"
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/web/fetch": {
       "post": {
         "tags": ["web"],
@@ -3558,6 +3649,7 @@
           "image_generation",
           "email_focus",
           "web_search",
+          "message_translation",
           "non_billable_agent_session"
         ]
       },
@@ -7510,6 +7602,35 @@
             }
           }
         ]
+      },
+      "TranslateRequest": {
+        "type": "object",
+        "description": "HTTP request for a set of segments in source order.",
+        "required": ["segments", "targetLanguage"],
+        "properties": {
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Plain text segments to translate."
+          },
+          "targetLanguage": {
+            "type": "string",
+            "description": "App locale code, such as `fr` or `zh-Hant`."
+          }
+        }
+      },
+      "TranslationErrorBody": {
+        "type": "object",
+        "description": "Stable error code with no input or model response content.",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable error."
+          }
+        }
       },
       "UpdateChannelSharePermission": {
         "type": "object",

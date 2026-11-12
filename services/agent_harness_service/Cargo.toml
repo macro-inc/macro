@@ -145,6 +145,7 @@ mcp_client = { path = "../../crates/mcp_client" }
 mcp_select = { path = "../../crates/mcp_select" }
 memory = { path = "../../crates/memory" }
 messages = { path = "../../crates/messages", features = ["broker", "delivery", "outbound"] }
+message_translation = { path = "../../crates/message_translation" }
 model = { path = "../../crates/model" }
 model-entity = { path = "../../crates/model-entity" }
 model-error-response = { path = "../../crates/model-error-response" }

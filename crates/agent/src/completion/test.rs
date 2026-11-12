@@ -51,7 +51,7 @@ async fn a_one_shot_completion_traces_its_model_call() {
         telemetry.clone(),
     );
 
-    let response = prompt_once(model, "be brief", "summarize this", telemetry)
+    let response = prompt_once(model, "be brief", "summarize this", telemetry, None)
         .await
         .expect("the completion succeeds");
     assert_eq!(response.output, "a summary");
@@ -68,6 +68,34 @@ async fn a_one_shot_completion_traces_its_model_call() {
     );
 }
 
+#[tokio::test]
+async fn content_free_one_shot_has_no_prompt_or_response_attributes() {
+    let (exporter, provider, _guard) = otel_test_pipeline();
+    let telemetry = GenAiContext::new(
+        None,
+        "message_translation".to_owned(),
+        ContentPolicy::disabled(),
+        true,
+    );
+    let model = TracedModel::new(
+        MockCompletionModel::new([MockTurn::text("private response")]),
+        telemetry.clone(),
+    );
+    let response = prompt_once(
+        model,
+        "private instructions",
+        "private input",
+        telemetry,
+        None,
+    )
+    .await
+    .expect("completion succeeds");
+    assert_eq!(response.output, "private response");
+    let spans = finished(&exporter, &provider);
+    let chat = chat_spans(&spans)[0];
+    assert_eq!(string_attribute(chat, attr::INPUT_MESSAGES), None);
+    assert_eq!(string_attribute(chat, attr::OUTPUT_MESSAGES), None);
+}
 /// A provider that refuses the call leaves no turn for the hook to record, so
 /// the traced model itself marks the call as failed.
 #[tokio::test]
@@ -79,7 +107,7 @@ async fn a_failed_one_shot_completion_marks_its_chat_span() {
         telemetry.clone(),
     );
 
-    let error = prompt_once(model, "be brief", "summarize this", telemetry)
+    let error = prompt_once(model, "be brief", "summarize this", telemetry, None)
         .await
         .expect_err("the completion fails");
     assert!(error.to_string().contains("upstream is down"), "{error}");

@@ -32,7 +32,7 @@ flexible admin query API.
 - Depends on: none notable outside the workspace-hack set.
 - Used by: `agent`, `agent_session`, `agent_harness`, `agent_trigger`,
   `ai_billing`, `ai_tools`, `ai_projections`, `anthropic`, `call`,
-  `documents`, `import`, `image_generation`, `memory`, `channel_bots`,
+  `documents`, `import`, `image_generation`, `message_translation`, `memory`, `channel_bots`,
   `agent_inmem`, `dictation`, `task_dedup`, `jev`.
 
 ## Recipes
@@ -42,6 +42,7 @@ flexible admin query API.
   `src/config/test.rs`.
 - Mark a feature non-billable: `src/domain/counting.rs`'s
   `NON_BILLABLE_AI_FEATURES`.
+- Message translation is billable as `AiFeature::MessageTranslation`; its model attempts use the `agent` one-shot metering context.
 
 ## Checks
 

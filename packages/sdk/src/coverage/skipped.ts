@@ -215,6 +215,8 @@ export const cognitionExcluded = [
   'generateDatabaseQuery',
   'setPricingHandler',
   'startMcpAuth',
+  // Display-only message translation belongs to the web reader.
+  'translateMessageSegments',
   'updateMcpServer',
   'updatePipedreamMcpConnection',
   'updateToolCall',
