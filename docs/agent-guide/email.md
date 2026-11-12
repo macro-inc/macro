@@ -1,5 +1,25 @@
 # Email
 
+## Translate an email
+
+With `enable-message-translation` enabled, hover an expanded email to reveal its
+small globe **Translate** button at the body's top-right. Keyboard focus reveals
+it too. On touch devices it stays visible. The button is omitted for confidently
+same-language text; uncertain detection leaves it available. Translation uses the
+viewer's interface language.
+
+Press Translate: a spinner indicates work, and long emails fill in batch by
+batch. Images, links, layout, and quote structure remain intact. The accented
+**Show original** button remains visible until pressed. Translation changes only
+the displayed text; replies, forwards, and stored email still use the original.
+A failed batch restores the original body and shows a toast.
+
+Verify HTML, plain-text, and Macro-authored messages at desktop and 390px touch
+widths. Check an image and a link before and after translating and restoring.
+Expand quoted text, change the interface language, and leave the thread during a
+request: replacement bodies must not receive stale translations. With the flag
+off, ordinary rendering and actions remain unchanged.
+
 ## Thread motion
 
 Message cards animate their height when expanding or collapsing a message or

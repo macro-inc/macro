@@ -1,4 +1,7 @@
-import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import {
+  EmailHtmlTranslation,
+  TranslatableMarkdown,
+} from '@app/features/message-translation/message-translation';
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import { Button, cn } from '@ui';
@@ -10,8 +13,13 @@ import {
   type EmailMessageBodyProps,
 } from '../primitives/email-message-body';
 export function EmailMessageBody(props: EmailMessageBodyProps) {
-  const { showFullHTML, setShowFullHTML, host, hasHiddenReplyStructure } =
-    createEmailMessageBody(props, useEmailRenderingContext());
+  const {
+    showFullHTML,
+    setShowFullHTML,
+    host,
+    translationRoot,
+    hasHiddenReplyStructure,
+  } = createEmailMessageBody(props, useEmailRenderingContext());
   return (
     <div
       class="ph-no-capture flex flex-col [&_.md-p:first-child]:mt-0 [&_.md-p:last-child]:mb-0"
@@ -36,22 +44,32 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
           <Match when={!showFullHTML() && props.message.body_macro}>
             {(bodyMacro) => {
               return (
-                <StaticMarkdown
+                <TranslatableMarkdown
                   markdown={bodyMacro()}
                   theme={channelTheme}
                   target="internal"
+                  surface="email"
+                  messageId={props.message.db_id ?? undefined}
                 />
               );
             }}
           </Match>
           <Match when={!props.message.body_html_sanitized}>
-            <StaticMarkdown
+            <TranslatableMarkdown
               markdown={props.message.body_text ?? ''}
               theme={channelTheme}
               target="internal"
+              surface="email"
+              messageId={props.message.db_id ?? undefined}
             />
           </Match>
-          <Match when={true}>{host()}</Match>
+          <Match when={true}>
+            <EmailHtmlTranslation
+              root={translationRoot}
+              messageId={props.message.db_id ?? undefined}
+            />
+            {host()}
+          </Match>
         </Switch>
         <Show when={!showFullHTML() && hasHiddenReplyStructure()}>
           <div class="flex items-center mt-1.5 mb-2">

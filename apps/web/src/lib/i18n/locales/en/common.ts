@@ -41,4 +41,8 @@ export default {
   optionsIncomplete: 'Cached options or selected names may be incomplete.',
   noOptionsInWindow: 'No matches in this page or cached snapshot.',
   settings: 'Settings',
+  translate: 'Translate',
+  showOriginal: 'Show original',
+  translationFailed: 'Could not translate this message',
+  translationFailedDescription: 'The original is unchanged. Please try again.',
 };

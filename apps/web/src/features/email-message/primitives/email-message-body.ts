@@ -99,6 +99,7 @@ export function createEmailMessageBody(
     showFullHTML,
     setShowFullHTML,
     host: () => rendered()?.host,
+    translationRoot: () => rendered()?.host.shadowRoot ?? undefined,
     hasHiddenReplyStructure: () => prepared().hasHiddenContent,
   };
 }

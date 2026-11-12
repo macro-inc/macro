@@ -608,6 +608,17 @@ never treat virtualized overscan or a visible thread parent as seeing its replie
 The backend-free desktop/phone/tablet regression is
 `bunx playwright test --config src/features/notifications/browser-test/playwright.config.ts`.
 
+## Message translation
+
+`features/message-translation` adds display-only translation to channel message ASTs
+and email text nodes behind `enable-message-translation` (off by default, including
+local development; override with `VITE_ENABLE_MESSAGE_TRANSLATION=true`). Keep the
+original content authoritative for edits, replies, and saved data. Translation
+never parses model output as markup or replaces image/attachment resources.
+Run `bun run test -- src/features/message-translation` for extraction, restoration,
+batching, cancellation, button states, and rollout boundaries. Verify desktop and
+touch using the channel and email agent-guide walkthroughs.
+
 ## Development Patterns
 
 Route database row rename and delete through `renameDatabase` and

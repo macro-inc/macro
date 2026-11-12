@@ -1,5 +1,25 @@
 # Channels and Messaging
 
+## Translate a message
+
+With `enable-message-translation` enabled, messages in another language show a
+small globe button after their text. Its tooltip is **Translate**. The target is
+the viewer's interface language. Short or uncertain language detection keeps the
+button available; confidently same-language messages omit it.
+
+Press Translate and wait for the spinner. Only prose changes, in place. Mentions,
+link destinations and labels, inline/fenced code, emoji, and attachments remain
+unchanged. The button stays accented with **Show original** while translated;
+press it to restore the exact original. Editing, copying the stored message, and
+replies still use the original content. Translation is local to the view, not a
+message edit. A failure restores the original and shows a toast.
+
+Verify a main timeline message, a thread parent, and a thread reply on desktop
+and at 390px with touch emulation. Check long text, mixed formatting, keyboard
+activation, and restoring the original. Change the interface language or leave
+the view during a pending translation: no stale result should replace content.
+With the flag off, no translation control or detector request appears.
+
 ## Deleting a channel
 
 The channel owner can permanently delete their channel. A team owner or admin

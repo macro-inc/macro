@@ -1,5 +1,5 @@
+import { TranslatableMarkdown } from '@app/features/message-translation/message-translation';
 import { AgentReplyLinks } from '@components/app/split-layout/split-router/agent-reply-links';
-import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import { isEmojiOnly } from '@core/util/string';
@@ -90,11 +90,14 @@ export function Content(props: ContentProps) {
 
   const body = () => (
     <>
-      <StaticMarkdown
+      <TranslatableMarkdown
         markdown={content()}
         theme={channelTheme}
         target="internal"
         rootRef={setMarkdownRoot}
+        surface="channel"
+        enabled={message().parent?.type === 'channel'}
+        messageId={message().id}
       />
       <MentionedImages content={content()} />
       <MentionedRoutineTemplates content={content()} />

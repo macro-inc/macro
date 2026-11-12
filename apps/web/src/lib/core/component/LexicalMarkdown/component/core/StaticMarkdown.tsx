@@ -285,6 +285,10 @@ type ElementNodeComponent<T extends ElementNode = ElementNode> = ParentProps &
 
 type StaticRenderOptions = {
   lazy: boolean;
+  /** Display-only text replacement; never changes the parsed editor state. */
+  renderText?: (text: string, key: string) => string;
+  /** A display-only trailing action, kept outside links and code. */
+  trailing?: JSX.Element;
 };
 
 type TypedRenderableEntity<T extends LexicalNode> = {
@@ -354,10 +358,11 @@ function eraseRenderableElement<T extends ElementNode>(
 const Text: TypedRenderableEntity<TextNode> = {
   guard: (node: LexicalNode): node is TextNode =>
     node.__type === 'text' || node.__type === 'unlinked-text',
-  render: (props) => {
+  render: (props, options) => {
     return (
       <span class={getTextClassName(props.node, props.theme)}>
-        {props.node.__text}
+        {options.renderText?.(props.node.__text, props.node.__key) ??
+          props.node.__text}
       </span>
     );
   },
@@ -1095,12 +1100,18 @@ function Render(
 ) {
   let entity = InlineEntities.find((entity) => entity.guard(props.node));
   if (entity) {
-    return entity.render(
+    const rendered = entity.render(
       {
         ...props,
         theme: props.theme,
       },
-      { lazy: props.lazy }
+      { lazy: props.lazy, renderText: props.renderText }
+    );
+    return (
+      <>
+        {rendered}
+        {props.trailing}
+      </>
     );
   }
 
@@ -1108,17 +1119,30 @@ function Render(
 
   if (element) {
     let elemNode = props.node as ElementNode;
-    return element.render(
+    // Carry the action down the last branch into its inline flow. Links and
+    // code keep the action as a sibling so it never becomes linked or literal.
+    const trailingOutside = ['code', 'link', 'autolink'].includes(
+      elemNode.__type
+    );
+    const rendered = element.render(
       {
         node: elemNode,
         children: MapRender({
           children: elemNode.getChildren(),
           theme: props.theme,
           lazy: props.lazy,
+          renderText: props.renderText,
+          trailing: trailingOutside ? undefined : props.trailing,
         }),
         theme: props.theme,
       },
-      { lazy: props.lazy }
+      { lazy: props.lazy, renderText: props.renderText }
+    );
+    return (
+      <>
+        {rendered}
+        {trailingOutside && props.trailing}
+      </>
     );
   }
 
@@ -1132,8 +1156,17 @@ function MapRender(
     theme: EditorThemeClasses;
   } & StaticRenderOptions
 ) {
-  return props.children.map((child) => (
-    <Render node={child} theme={props.theme} lazy={props.lazy} />
+  if (props.children.length === 0) return props.trailing;
+  return props.children.map((child, index) => (
+    <Render
+      node={child}
+      theme={props.theme}
+      lazy={props.lazy}
+      renderText={props.renderText}
+      trailing={
+        index === props.children.length - 1 ? props.trailing : undefined
+      }
+    />
   ));
 }
 
@@ -1168,6 +1201,8 @@ function Document(
           children={props.rootNode.getChildren()}
           theme={props.theme}
           lazy={props.lazy}
+          renderText={props.renderText}
+          trailing={props.trailing}
         />
       </div>
     </>
@@ -1217,6 +1252,10 @@ export function StaticMarkdown(props: {
   lazy?: boolean;
   /** Disable preview interactions while exposing a plain-text equivalent to assistive technology. */
   inert?: boolean;
+  /** Replace only displayed text runs, retaining all AST structure and decorators. */
+  renderText?: (text: string, key: string) => string;
+  /** An action at the end of the final inline flow, never inside links or code. */
+  trailing?: JSX.Element;
 }) {
   let {
     editor: contextEditor,
@@ -1311,6 +1350,8 @@ export function StaticMarkdown(props: {
         lazy: lazy(),
         rootRef: props.rootRef,
         inert: props.inert,
+        renderText: props.renderText,
+        trailing: props.trailing,
       });
     });
   });
