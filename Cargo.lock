@@ -13238,6 +13238,7 @@ dependencies = [
  "ai_usage",
  "axum",
  "axum-extra",
+ "futures",
  "macro_authorization",
  "macro_user_id",
  "model_user",

@@ -12,6 +12,8 @@ they already possess, so authentication and per-user limits replace entity looku
 - Requests are capped at 256 KiB, 64 segments, 2,000 characters per segment, and 12,000 total characters; target locales come from `model_user::Language`.
 - `src/domain/translation-prompt.txt` treats input as data and requires an ordered JSON string array. Only validated results enter the shared cache.
 - `translate.segments` records counts, locale, model, cache hits/misses, and retries without content, including failed model attempts.
+- Isolate every cache miss in its own model context (at most four concurrent calls); never let co-batched text influence another segment's cached translation.
+- The intentionally shared cache permits timing inference for exact text guesses; callers receive no source text or identity metadata.
 
 ## Checks
 

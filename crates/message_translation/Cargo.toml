@@ -10,6 +10,7 @@ ai_billing = { path = "../ai_billing" }
 ai_usage = { path = "../ai_usage" }
 axum.workspace = true
 axum-extra.workspace = true
+futures.workspace = true
 macro_authorization = { path = "../macro_authorization", features = ["axum"] }
 macro_user_id = { path = "../macro_user_id" }
 model_user = { path = "../model_user" }
