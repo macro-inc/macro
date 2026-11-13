@@ -116,20 +116,28 @@ export function Replies(props: RepliesProps) {
                           placement="header"
                           class="flex flex-col gap-0.5 min-w-0"
                         >
-                          <div class="flex items-baseline gap-1.5 min-w-0">
+                          <div class="flex items-center gap-1.5 min-w-0">
                             <Message.SenderName />
                             <Message.AgentBadge />
                             <Message.Timestamp
                               class="shrink-0"
                               format="dateAndTime"
                             />
+                            <Message.Translation />
                             <Message.EditedIndicator class="shrink-0" />
                           </div>
                           <Message.FromPill />
                         </Message.Slot>
                       </Show>
                       <Message.Slot placement="content">
-                        <Message.Content />
+                        <div class="flex items-start gap-3 min-w-0">
+                          <Message.Content class="min-w-0 flex-1" />
+                          <Show when={meta()?.isGroupedWithPrevious}>
+                            <Message.Translation>
+                              <Message.Timestamp format="time" />
+                            </Message.Translation>
+                          </Show>
+                        </div>
                       </Message.Slot>
                       <Message.Slot
                         placement="footer"
