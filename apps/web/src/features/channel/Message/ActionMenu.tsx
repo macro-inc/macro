@@ -1,3 +1,4 @@
+import { useMarkdownTranslation } from '@app/features/message-translation/context/markdown-translation-context';
 import { recordEmojiUsage } from '@core/component/Emoji/emojiUsage';
 import type {
   MessageActionEvent,
@@ -92,6 +93,9 @@ function ActionMenuContent(props: ActionMenuProps) {
   const message = useMessage();
   const actions = useMessageActions();
   const actionMenuVisibility = useMessageActionMenuVisibility();
+  const translation = useMarkdownTranslation();
+  const showTimestamp = () =>
+    props.showTimestamp && !translation?.translation.visible();
   const [emojiMenuOpen, setEmojiMenuOpen] = createSignal(false);
   let selectedReplyText: string | undefined;
   let renderedReplyText: string | undefined;
@@ -188,7 +192,7 @@ function ActionMenuContent(props: ActionMenuProps) {
           class="max-w-full flex-wrap"
           onClick={(event) => event.stopPropagation()}
         >
-          <Show when={props.showTimestamp}>
+          <Show when={showTimestamp()}>
             <Timestamp format="time" class="px-1.5 whitespace-nowrap" />
             <Toolbar.Divider />
           </Show>

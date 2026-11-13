@@ -75,16 +75,19 @@ export function EmailHtmlTranslation(props: {
   root: Accessor<ShadowRoot | undefined>;
   messageId?: string;
   controlMount?: Accessor<HTMLElement | undefined>;
+  enabled?: boolean;
 }) {
   return (
-    <ShowFeatureFlag flag={enableMessageTranslation}>
-      <HtmlTranslation
-        root={props.root}
-        capabilities={createTranslationCapabilities()}
-        messageId={props.messageId}
-        controlMount={props.controlMount}
-      />
-    </ShowFeatureFlag>
+    <Show when={props.enabled !== false}>
+      <ShowFeatureFlag flag={enableMessageTranslation}>
+        <HtmlTranslation
+          root={props.root}
+          capabilities={createTranslationCapabilities()}
+          messageId={props.messageId}
+          controlMount={props.controlMount}
+        />
+      </ShowFeatureFlag>
+    </Show>
   );
 }
 

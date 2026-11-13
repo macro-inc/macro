@@ -24,6 +24,8 @@ export interface EmailMessageBodyProps {
   showReadReceiptPixel?: boolean;
   /** The email header owns the action, outside the rendered body. */
   translationMount?: Accessor<HTMLElement | undefined>;
+  /** Hidden invitation bodies must not expose a portaled translation action. */
+  translationEnabled?: boolean;
 }
 
 /** Solid only translates reactive inputs and owns the renderer's lifetime. */

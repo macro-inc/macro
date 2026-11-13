@@ -8,6 +8,8 @@ The action stays visible on desktop and touch. Each item translates independentl
 this is not a whole-thread action. The button is omitted for confidently
 same-language text; uncertain detection leaves it available. Translation uses
 the viewer's interface language.
+Calendar invitations offer translation only while **View original email** is open;
+closing that disclosure restores the original body and removes its header action.
 
 Press Translate: a spinner indicates work, and long emails fill in batch by
 batch. Images, links, layout, and quote structure remain intact. The accented

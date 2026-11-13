@@ -51,6 +51,7 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
                   surface="email"
                   messageId={props.message.db_id ?? undefined}
                   controlMount={props.translationMount}
+                  enabled={props.translationEnabled}
                 />
               );
             }}
@@ -63,6 +64,7 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
               surface="email"
               messageId={props.message.db_id ?? undefined}
               controlMount={props.translationMount}
+              enabled={props.translationEnabled}
             />
           </Match>
           <Match when={true}>
@@ -70,6 +72,7 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
               root={translationRoot}
               messageId={props.message.db_id ?? undefined}
               controlMount={props.translationMount}
+              enabled={props.translationEnabled}
             />
             {host()}
           </Match>

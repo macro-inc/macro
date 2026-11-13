@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { ok } from 'neverthrow';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EmailHtmlTranslation } from './message-translation';
 
@@ -59,5 +59,34 @@ describe('translation rollout boundary', () => {
     );
     expect(screen.getByRole('button', { name: 'Translate' })).toBeTruthy();
     expect(boundary.translate).not.toHaveBeenCalled();
+  });
+
+  it('gates a portaled action and restores the hidden original body', async () => {
+    boundary.enabled = true;
+    const [expanded, setExpanded] = createSignal(false);
+    const root = document.createElement('div').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p>Bonjour</p>';
+    const controls = document.createElement('div');
+    render(() => (
+      <div>
+        {controls}
+        <EmailHtmlTranslation
+          root={() => root}
+          controlMount={() => controls}
+          enabled={expanded()}
+        />
+      </div>
+    ));
+    expect(screen.queryByRole('button', { name: 'Translate' })).toBeNull();
+    expect(boundary.detect).not.toHaveBeenCalled();
+
+    setExpanded(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Translate' }));
+    await screen.findByRole('button', { name: 'Show original' });
+    expect(root.textContent).toBe('Hello');
+
+    setExpanded(false);
+    expect(screen.queryByRole('button', { name: 'Show original' })).toBeNull();
+    expect(root.innerHTML).toBe('<p>Bonjour</p>');
   });
 });

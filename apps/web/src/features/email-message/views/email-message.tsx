@@ -67,6 +67,7 @@ const DISCLOSURE_CARET =
 
 export function EmailMessageView(props: EmailMessageViewProps) {
   const [expandedHeader, setExpandedHeader] = createSignal(false);
+  const [originalEmailExpanded, setOriginalEmailExpanded] = createSignal(false);
   const [translationMount, setTranslationMount] = createSignal<HTMLElement>();
   const isBodyExpanded = () => props.isExpanded;
   const invitationGroups = createMemo(() =>
@@ -120,6 +121,9 @@ export function EmailMessageView(props: EmailMessageViewProps) {
         isFocused={props.isSelected}
         showReadReceiptPixel={props.showReadReceiptPixel}
         translationMount={translationMount}
+        translationEnabled={
+          invitationGroups().length === 0 || originalEmailExpanded()
+        }
       />
     </div>
   );
@@ -228,7 +232,13 @@ export function EmailMessageView(props: EmailMessageViewProps) {
           </Key>
           <Show when={invitationGroups().length > 0} fallback={body()}>
             {/* The card replaces the body; the original stays one click away. */}
-            <details class="group mb-3 border-t border-edge-muted">
+            <details
+              class="group mb-3 border-t border-edge-muted"
+              open={originalEmailExpanded()}
+              onToggle={(event) =>
+                setOriginalEmailExpanded(event.currentTarget.open)
+              }
+            >
               <summary class={DISCLOSURE_SUMMARY}>
                 <CaretRight class={DISCLOSURE_CARET} />
                 View original email
