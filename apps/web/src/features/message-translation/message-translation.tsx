@@ -5,16 +5,26 @@ import { toast } from '@core/component/Toast/Toast';
 import { enableMessageTranslation } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { captureQueryAccount } from '@queries/auth/account-scope';
-import { type Accessor, type ComponentProps, Show } from 'solid-js';
+import { type Accessor, type ComponentProps, type JSX, Show } from 'solid-js';
 import type { TranslationCapabilities } from './context/translation-capabilities';
 import { detectSameLanguage } from './queries/detect-language';
 import { translateSegments } from './queries/translate-segments';
-import { HtmlTranslation, TranslatedMarkdown } from './views/translation';
+import {
+  HtmlTranslation,
+  MarkdownTranslationScope,
+  TranslatedMarkdown,
+} from './views/translation';
+
+export {
+  MarkdownTranslationAction,
+  ScopedTranslationMarkdown,
+} from './views/translation';
 
 type MarkdownProps = ComponentProps<typeof StaticMarkdown> & {
   surface: 'channel' | 'email';
   enabled?: boolean;
   messageId?: string;
+  controlMount?: Accessor<HTMLElement | undefined>;
 };
 
 /** The flag gates all detector, target, and translation work, not just the button. */
@@ -37,9 +47,34 @@ export function TranslatableMarkdown(props: MarkdownProps) {
   );
 }
 
+/** Channels share translation state between the timestamp action and body. */
+export function ChannelMessageTranslation(props: {
+  enabled: boolean;
+  messageId: string;
+  children: JSX.Element;
+}) {
+  return (
+    <Show when={props.enabled} fallback={props.children}>
+      <ShowFeatureFlag
+        flag={enableMessageTranslation}
+        fallback={props.children}
+      >
+        <MarkdownTranslationScope
+          surface="channel"
+          messageId={props.messageId}
+          capabilities={createTranslationCapabilities()}
+        >
+          {props.children}
+        </MarkdownTranslationScope>
+      </ShowFeatureFlag>
+    </Show>
+  );
+}
+
 export function EmailHtmlTranslation(props: {
   root: Accessor<ShadowRoot | undefined>;
   messageId?: string;
+  controlMount?: Accessor<HTMLElement | undefined>;
 }) {
   return (
     <ShowFeatureFlag flag={enableMessageTranslation}>
@@ -47,6 +82,7 @@ export function EmailHtmlTranslation(props: {
         root={props.root}
         capabilities={createTranslationCapabilities()}
         messageId={props.messageId}
+        controlMount={props.controlMount}
       />
     </ShowFeatureFlag>
   );

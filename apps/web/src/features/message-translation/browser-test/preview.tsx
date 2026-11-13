@@ -11,7 +11,12 @@ import { createSignal, onCleanup, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
 import { detectSameLanguage } from '../queries/detect-language';
-import { HtmlTranslation, TranslatedMarkdown } from '../views/translation';
+import {
+  HtmlTranslation,
+  MarkdownTranslationAction,
+  MarkdownTranslationScope,
+  ScopedTranslationMarkdown,
+} from '../views/translation';
 
 initializeLexical();
 applyTheme('Macro Light');
@@ -28,6 +33,7 @@ function Preview() {
   const [enabled, setEnabled] = createSignal(true);
   const [failed, setFailed] = createSignal(false);
   const [error, setError] = createSignal(false);
+  const [emailActionMount, setEmailActionMount] = createSignal<HTMLElement>();
   const capabilities: TranslationCapabilities = {
     language: () => 'en',
     scope: () => 'fixture',
@@ -90,33 +96,53 @@ function Preview() {
       <section data-testid="channel" class="text-base">
         <StaticMarkdownContext theme={channelTheme}>
           <Show when={enabled()} fallback={<p>Bonjour monde</p>}>
-            <TranslatedMarkdown
-              markdown={markdown}
-              theme={channelTheme}
-              target="internal"
+            <MarkdownTranslationScope
               surface="channel"
               capabilities={capabilities}
-            />
+            >
+              <div
+                data-testid="timestamp"
+                class="flex items-center gap-1 text-xs"
+              >
+                <time>12:30</time>
+                <MarkdownTranslationAction />
+              </div>
+              <ScopedTranslationMarkdown
+                markdown={markdown}
+                theme={channelTheme}
+                target="internal"
+              />
+            </MarkdownTranslationScope>
           </Show>
         </StaticMarkdownContext>
       </section>
       <h2 class="text-lg my-4">Email message</h2>
-      <MessageCard
-        messageId="fixture-email"
-        isSelected={false}
-        allowHover
-        isTouch={navigator.maxTouchPoints > 0}
-      >
-        <div data-testid="email" class="relative">
-          <Show when={enabled()}>
-            <HtmlTranslation
-              root={() => host.shadowRoot ?? undefined}
-              capabilities={capabilities}
-            />
-          </Show>
-          {host}
-        </div>
-      </MessageCard>
+      <section data-testid="email">
+        <MessageCard
+          messageId="fixture-email"
+          isSelected={false}
+          allowHover
+          isTouch={navigator.maxTouchPoints > 0}
+        >
+          <div
+            data-testid="email-actions"
+            class="flex items-center justify-end gap-1"
+          >
+            <span ref={setEmailActionMount} class="contents" />
+            <span>Reply</span>
+          </div>
+          <div>
+            <Show when={enabled()}>
+              <HtmlTranslation
+                root={() => host.shadowRoot ?? undefined}
+                capabilities={capabilities}
+                controlMount={emailActionMount}
+              />
+            </Show>
+            {host}
+          </div>
+        </MessageCard>
+      </section>
     </main>
   );
 }

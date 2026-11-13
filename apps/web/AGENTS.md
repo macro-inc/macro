@@ -615,6 +615,8 @@ and email text nodes behind `enable-message-translation` (off by default, includ
 local development; override with `VITE_ENABLE_MESSAGE_TRANSLATION=true`). Keep the
 original content authoritative for edits, replies, and saved data. Translation
 never parses model output as markup or replaces image/attachment resources.
+Center channel actions beside timestamps (including grouped rows); each email item's
+Translate action sits immediately before Reply. Keep controls outside rendered body text.
 Run `bun run test -- src/features/message-translation` for extraction, restoration,
 batching, cancellation, button states, and rollout boundaries. Verify desktop and
 touch using the channel and email agent-guide walkthroughs.

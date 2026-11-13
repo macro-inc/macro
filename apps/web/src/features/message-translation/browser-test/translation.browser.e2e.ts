@@ -74,15 +74,22 @@ for (const [ending, selector] of [
   ['list', 'li'],
   ['heading', 'h2'],
 ] as const) {
-  test(`keeps the control inline in a final ${ending}`, async ({ page }) => {
+  test(`keeps the action beside the timestamp for a final ${ending}`, async ({
+    page,
+  }) => {
     await page.goto(`/?ending=${ending}`);
     const channel = page.getByTestId('channel');
     const endingElement = channel.locator(selector).last();
-    const button = endingElement.getByRole('button', { name: 'Translate' });
+    const button = channel
+      .getByTestId('timestamp')
+      .getByRole('button', { name: 'Translate' });
     await expect(button).toBeVisible();
     await button.click();
     await expect(endingElement).toContainText('Thanks');
-    await endingElement.getByRole('button', { name: 'Show original' }).click();
+    await channel
+      .getByTestId('timestamp')
+      .getByRole('button', { name: 'Show original' })
+      .click();
     await expect(endingElement).toContainText('Merci');
   });
 }

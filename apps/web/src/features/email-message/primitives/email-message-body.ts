@@ -22,6 +22,8 @@ export interface EmailMessageBodyProps {
   isFocused: boolean;
   /** Load Macro read-receipt pixels, so viewing this copy counts as an open. */
   showReadReceiptPixel?: boolean;
+  /** The email header owns the action, outside the rendered body. */
+  translationMount?: Accessor<HTMLElement | undefined>;
 }
 
 /** Solid only translates reactive inputs and owns the renderer's lifetime. */

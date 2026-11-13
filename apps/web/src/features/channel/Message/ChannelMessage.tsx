@@ -133,6 +133,7 @@ function RegularMessageLayout(props: {
   messageEditor?: MessageEditor;
   hideTriggeredBy?: boolean;
 }) {
+  const message = useMessage();
   return (
     <Message.Layout class="pt-(--regular-message-padding-t)">
       <Message.Slot placement="icon">
@@ -142,7 +143,7 @@ function RegularMessageLayout(props: {
         {/* In a narrow card (a document comment) the session link wraps to
             its own line rather than running past the card's edge. */}
         <div class="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 min-w-0">
-          <div class="flex items-baseline gap-1 min-w-0">
+          <div class="flex items-center gap-1 min-w-0">
             <Message.SenderName />
             <Message.AgentBadge />
             <Message.Timestamp
@@ -152,6 +153,9 @@ function RegularMessageLayout(props: {
                 (props.parent?.type === 'channel' ? 'time' : 'dateAndTime')
               }
             />
+            <Show when={!isEditingMessage(props.messageEditor, message().id)}>
+              <Message.Translation />
+            </Show>
             <Message.EditedIndicator class="shrink-0" />
           </div>
           <Message.AgentSessionLink class="ml-auto" />
@@ -185,6 +189,7 @@ function GroupedMessageLayout(props: {
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
 }) {
+  const message = useMessage();
   return (
     <Message.Layout>
       {/* No icon placeholder: the grid template already reserves the gutter
@@ -199,9 +204,14 @@ function GroupedMessageLayout(props: {
             messageEditor={props.messageEditor}
             class="min-w-0 flex-1"
           />
-          {/* No sender line to sit on: the link takes the top right of the
-              content row instead. */}
-          <Message.AgentSessionLink class="mt-0.5" />
+          <div class="flex items-center gap-2 shrink-0">
+            <Show when={!isEditingMessage(props.messageEditor, message().id)}>
+              <Message.Translation>
+                <Message.Timestamp format="time" />
+              </Message.Translation>
+            </Show>
+            <Message.AgentSessionLink class="mt-0.5" />
+          </div>
         </div>
       </Message.Slot>
       <Message.Slot

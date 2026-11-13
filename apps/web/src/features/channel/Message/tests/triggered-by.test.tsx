@@ -38,6 +38,7 @@ vi.mock('../Message', () => {
       SenderName: Nothing,
       AgentBadge: Nothing,
       Timestamp: Nothing,
+      Translation: Nothing,
       EditedIndicator: Nothing,
       AgentSessionLink: Nothing,
       Attachments: Nothing,

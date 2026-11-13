@@ -6,11 +6,17 @@ import {
   type ComponentProps,
   createMemo,
   createSignal,
+  type JSX,
+  onCleanup,
   Show,
 } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { TranslationButton } from '../components/translation-button';
+import {
+  MarkdownTranslationProvider,
+  useMarkdownTranslation,
+} from '../context/markdown-translation-context';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
-import type { TranslationTarget } from '../core/translation';
 import { createTranslation } from '../primitives/create-translation';
 import { htmlTranslationTarget } from '../primitives/html-target';
 import { createMarkdownTranslationTarget } from '../primitives/markdown-target';
@@ -19,32 +25,101 @@ export type TranslatedMarkdownProps = ComponentProps<typeof StaticMarkdown> & {
   surface: 'channel' | 'email';
   capabilities: TranslationCapabilities;
   messageId?: string;
+  controlMount?: Accessor<HTMLElement | undefined>;
 };
 
-export function TranslatedMarkdown(props: TranslatedMarkdownProps) {
+/** One lifetime for the rendered text and its separately placed action. */
+export function MarkdownTranslationScope(props: {
+  surface: 'channel' | 'email';
+  capabilities: TranslationCapabilities;
+  messageId?: string;
+  children: JSX.Element;
+}) {
   const [stateRef, setStateRef] = createSignal<Accessor<EditorState | null>>();
   const source = createMarkdownTranslationTarget(() => stateRef()?.());
-  const control = (
-    <TranslationControl
-      target={source.target}
-      surface={props.surface}
-      capabilities={props.capabilities}
-      messageId={props.messageId}
+  const translation = createTranslation({
+    ...props.capabilities,
+    target: source.target,
+    surface: props.surface,
+    get messageId() {
+      return props.messageId;
+    },
+  });
+  return (
+    <MarkdownTranslationProvider
+      value={{
+        source,
+        setStateRef: (state) => setStateRef(() => state),
+        translation,
+        surface: props.surface,
+      }}
+    >
+      {props.children}
+    </MarkdownTranslationProvider>
+  );
+}
+
+export function ScopedTranslationMarkdown(
+  props: ComponentProps<typeof StaticMarkdown>
+) {
+  const context = useMarkdownTranslation();
+  onCleanup(() => context?.setStateRef(undefined));
+  return (
+    <StaticMarkdown
+      {...props}
+      setStateRef={(state, key) => {
+        context?.setStateRef(state);
+        props.setStateRef?.(state, key);
+      }}
+      renderText={context?.source.renderText ?? props.renderText}
     />
   );
+}
+
+export function MarkdownTranslationAction(props: { children?: JSX.Element }) {
+  const context = useMarkdownTranslation();
+  if (!context) return;
   return (
-    <div class="relative">
-      <Show when={props.surface === 'email'}>{control}</Show>
-      <StaticMarkdown
-        {...props}
-        setStateRef={(state, key) => {
-          setStateRef(() => state);
-          props.setStateRef?.(state, key);
-        }}
-        renderText={source.renderText}
-        trailing={props.surface === 'channel' ? control : undefined}
-      />
-    </div>
+    <Show when={context.translation.visible()}>
+      <span class="inline-flex items-center gap-1 align-middle shrink-0">
+        {props.children}
+        <TranslationButton
+          pending={context.translation.pending()}
+          translated={context.translation.translated()}
+          surface="channel"
+          onClick={(event) =>
+            fireAndForget(
+              context.translation.toggle(event),
+              'message.translate'
+            )
+          }
+        />
+      </span>
+    </Show>
+  );
+}
+
+export function TranslatedMarkdown(props: TranslatedMarkdownProps) {
+  return (
+    <MarkdownTranslationScope {...props}>
+      <ScopedTranslationMarkdown {...props} />
+      <ScopedTranslationControl controlMount={props.controlMount} />
+    </MarkdownTranslationScope>
+  );
+}
+
+function ScopedTranslationControl(props: {
+  controlMount?: Accessor<HTMLElement | undefined>;
+}) {
+  const context = useMarkdownTranslation();
+  if (!context)
+    throw new Error('Translation control requires a translation scope');
+  return (
+    <TranslationControl
+      translation={context.translation}
+      surface={context.surface}
+      controlMount={props.controlMount}
+    />
   );
 }
 
@@ -52,43 +127,53 @@ export function HtmlTranslation(props: {
   root: Accessor<ShadowRoot | undefined>;
   capabilities: TranslationCapabilities;
   messageId?: string;
+  controlMount?: Accessor<HTMLElement | undefined>;
 }) {
   const target = createMemo(() => {
     const root = props.root();
     return root ? htmlTranslationTarget(root) : undefined;
   });
+  const translation = createTranslation({
+    ...props.capabilities,
+    target,
+    surface: 'email',
+    get messageId() {
+      return props.messageId;
+    },
+  });
   return (
     <TranslationControl
-      target={target}
+      translation={translation}
       surface="email"
-      capabilities={props.capabilities}
-      messageId={props.messageId}
+      controlMount={props.controlMount}
     />
   );
 }
 
 function TranslationControl(props: {
-  target: Accessor<TranslationTarget | undefined>;
+  translation: ReturnType<typeof createTranslation>;
   surface: 'channel' | 'email';
-  capabilities: TranslationCapabilities;
-  messageId?: string;
+  controlMount?: Accessor<HTMLElement | undefined>;
 }) {
-  const translation = createTranslation({
-    ...props.capabilities,
-    target: props.target,
-    surface: props.surface,
-    messageId: props.messageId,
-  });
-  return (
-    <Show when={translation.visible()}>
+  const control = (
+    <Show when={props.translation.visible()}>
       <TranslationButton
-        pending={translation.pending()}
-        translated={translation.translated()}
+        pending={props.translation.pending()}
+        translated={props.translation.translated()}
         surface={props.surface}
         onClick={(event) =>
-          fireAndForget(translation.toggle(event), 'message.translate')
+          fireAndForget(props.translation.toggle(event), 'message.translate')
         }
       />
+    </Show>
+  );
+  return (
+    <Show when={props.controlMount} fallback={control}>
+      {(mount) => (
+        <Show when={mount()()}>
+          {(element) => <Portal mount={element()}>{control}</Portal>}
+        </Show>
+      )}
     </Show>
   );
 }

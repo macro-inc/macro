@@ -2,11 +2,12 @@
 
 ## Translate an email
 
-With `enable-message-translation` enabled, hover an expanded email to reveal its
-small globe **Translate** button at the body's top-right. Keyboard focus reveals
-it too. On touch devices it stays visible. The button is omitted for confidently
-same-language text; uncertain detection leaves it available. Translation uses the
-viewer's interface language.
+With `enable-message-translation` enabled, each expanded email item shows a
+**Translate** icon immediately to the left of its Reply and Forward buttons.
+The action stays visible on desktop and touch. Each item translates independently;
+this is not a whole-thread action. The button is omitted for confidently
+same-language text; uncertain detection leaves it available. Translation uses
+the viewer's interface language.
 
 Press Translate: a spinner indicates work, and long emails fill in batch by
 batch. Images, links, layout, and quote structure remain intact. The accented

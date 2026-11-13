@@ -1,3 +1,4 @@
+import { MarkdownTranslationAction } from '@app/features/message-translation/message-translation';
 import { ActionMenu } from './ActionMenu';
 import { AgentBadge } from './AgentBadge';
 import { AgentSessionLink } from './AgentSessionLink';
@@ -28,6 +29,7 @@ export const Message = {
   FromPill,
   SenderIcon,
   Timestamp,
+  Translation: MarkdownTranslationAction,
   Content,
   Attachments,
   DateDivider,

@@ -3,9 +3,10 @@
 ## Translate a message
 
 With `enable-message-translation` enabled, messages in another language show a
-small globe button after their text. Its tooltip is **Translate**. The target is
-the viewer's interface language. Short or uncertain language detection keeps the
-button available; confidently same-language messages omit it.
+small translation icon beside the timestamp. Grouped messages show their own
+compact timestamp and action on the right. Its tooltip is **Translate**. The
+target is the viewer's interface language. Short or uncertain language detection
+keeps the button available; confidently same-language messages omit it.
 
 Press Translate and wait for the spinner. Only prose changes, in place. Mentions,
 link destinations and labels, inline/fenced code, emoji, and attachments remain

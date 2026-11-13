@@ -67,6 +67,7 @@ const DISCLOSURE_CARET =
 
 export function EmailMessageView(props: EmailMessageViewProps) {
   const [expandedHeader, setExpandedHeader] = createSignal(false);
+  const [translationMount, setTranslationMount] = createSignal<HTMLElement>();
   const isBodyExpanded = () => props.isExpanded;
   const invitationGroups = createMemo(() =>
     groupCalendarInvitations(props.message.calendar_invitations ?? [])
@@ -118,6 +119,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
         showFullContent={props.showFullContent}
         isFocused={props.isSelected}
         showReadReceiptPixel={props.showReadReceiptPixel}
+        translationMount={translationMount}
       />
     </div>
   );
@@ -173,6 +175,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
       >
         <div class="flex flex-col min-w-0 gap-2 overflow-hidden">
           <EmailMessageTopBar
+            translationMountRef={setTranslationMount}
             message={props.message}
             focused={props.isSelected}
             setExpandedBodyId={(_id, expanded) =>

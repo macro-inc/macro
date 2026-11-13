@@ -39,6 +39,7 @@ interface EmailMessageTopBarProps {
   onReply?: (action: EmailMessageAction) => void;
   hiddenActions?: EmailMessageAction[];
   avatar?: JSX.Element;
+  translationMountRef?: (element: HTMLSpanElement) => void;
 }
 
 interface Recipient {
@@ -175,6 +176,7 @@ function HeaderTopRow(props: {
   hiddenActions?: EmailMessageAction[];
   currentUserEmail?: string;
   readReceipt?: ReadReceipt;
+  translationMountRef?: (element: HTMLSpanElement) => void;
 }): JSX.Element {
   const allRecipients = createMemo(() => [
     ...props.message.to,
@@ -225,7 +227,11 @@ function HeaderTopRow(props: {
           </Tooltip>
         </div>
       </div>
-      <div class="flex flex-row items-center shrink-0">
+      <div class="flex flex-row items-center gap-0.5 shrink-0">
+        <span
+          ref={(element) => props.translationMountRef?.(element)}
+          class="contents"
+        />
         <MessageActions
           message={props.message}
           showActions={true}
@@ -297,6 +303,7 @@ export function EmailMessageTopBar(props: EmailMessageTopBarProps) {
             hiddenActions={props.hiddenActions}
             currentUserEmail={userEmail()}
             readReceipt={props.readReceipt}
+            translationMountRef={props.translationMountRef}
           />
         </div>
         <Show when={props.expandedHeader()}>

@@ -50,6 +50,7 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
                   target="internal"
                   surface="email"
                   messageId={props.message.db_id ?? undefined}
+                  controlMount={props.translationMount}
                 />
               );
             }}
@@ -61,12 +62,14 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
               target="internal"
               surface="email"
               messageId={props.message.db_id ?? undefined}
+              controlMount={props.translationMount}
             />
           </Match>
           <Match when={true}>
             <EmailHtmlTranslation
               root={translationRoot}
               messageId={props.message.db_id ?? undefined}
+              controlMount={props.translationMount}
             />
             {host()}
           </Match>

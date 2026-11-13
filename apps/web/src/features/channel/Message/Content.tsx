@@ -1,4 +1,4 @@
-import { TranslatableMarkdown } from '@app/features/message-translation/message-translation';
+import { ScopedTranslationMarkdown } from '@app/features/message-translation/message-translation';
 import { AgentReplyLinks } from '@components/app/split-layout/split-router/agent-reply-links';
 
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
@@ -90,14 +90,11 @@ export function Content(props: ContentProps) {
 
   const body = () => (
     <>
-      <TranslatableMarkdown
+      <ScopedTranslationMarkdown
         markdown={content()}
         theme={channelTheme}
         target="internal"
         rootRef={setMarkdownRoot}
-        surface="channel"
-        enabled={message().parent?.type === 'channel'}
-        messageId={message().id}
       />
       <MentionedImages content={content()} />
       <MentionedRoutineTemplates content={content()} />
