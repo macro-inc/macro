@@ -159,8 +159,8 @@ describe('message translation', () => {
     }
   );
 
-  it('keeps restoration available when language detection settles after a click', async () => {
-    const detection = deferred<boolean>();
+  it('waits for a language mismatch and keeps restoration available after translating', async () => {
+    const detection = deferred<boolean | undefined>();
     const request = deferred<Awaited<ReturnType<TranslateSegments>>>();
     render(() => {
       const translation = createTranslation({
@@ -189,8 +189,9 @@ describe('message translation', () => {
         </Show>
       );
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
-    detection.resolve(true);
+    expect(screen.queryByRole('button', { name: 'Translate' })).toBeNull();
+    detection.resolve(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Translate' }));
     await waitFor(() =>
       expect(
         screen
@@ -202,12 +203,13 @@ describe('message translation', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Show original' })).toBeTruthy()
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Show original' }));
+    expect(screen.getByRole('button', { name: 'Translate' })).toBeTruthy();
   });
 
-  it('hides confidently same-language text but keeps uncertain text available', async () => {
-    let markUncertain!: () => void;
+  it.each([true, undefined])('hides detection result %s', async (result) => {
+    const detection = deferred<boolean | undefined>();
     render(() => {
-      const [scope, setScope] = createSignal('viewer:1');
       const translation = createTranslation({
         target: () => ({
           segments: ['Hello world'],
@@ -215,21 +217,20 @@ describe('message translation', () => {
           restore: vi.fn(),
         }),
         language: () => 'en',
-        scope,
+        scope: () => 'viewer:1',
         translate: async () => ok([]),
-        detectLanguage: async () => scope() === 'viewer:1',
+        detectLanguage: () => detection.promise,
         onError: vi.fn(),
         surface: 'channel',
       });
-      markUncertain = () => setScope('viewer:2');
       return (
         <Show when={translation.visible()}>
           <span>Available</span>
         </Show>
       );
     });
-    await waitFor(() => expect(screen.queryByText('Available')).toBeNull());
-    markUncertain();
-    await waitFor(() => expect(screen.getByText('Available')).toBeTruthy());
+    detection.resolve(result);
+    await detection.promise;
+    expect(screen.queryByText('Available')).toBeNull();
   });
 });

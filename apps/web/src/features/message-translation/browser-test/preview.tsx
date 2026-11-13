@@ -29,7 +29,7 @@ function Preview() {
   let ending = 'Merci';
   if (endingKind === 'list') ending = '- Bonjour\n- Merci';
   if (endingKind === 'heading') ending = '## Merci';
-  const markdown = `Bonjour **monde** 👋 [Link](https://example.com) \`const x = 1\`\n\n${ending}`;
+  const markdown = `Bonjour **monde** 👋 [Link](https://example.com) \`const x = 1\`\n\nBonjour, pouvez-vous vérifier le document avant notre prochaine réunion ?\n\n${ending}`;
   const [enabled, setEnabled] = createSignal(true);
   const [failed, setFailed] = createSignal(false);
   const [error, setError] = createSignal(false);
@@ -54,7 +54,7 @@ function Preview() {
   const host = document.createElement('div');
   host.dataset.testid = 'email-body';
   const body = prepareEmailBody({
-    html: `<p>Bonjour <b>monde</b> 👋</p><p><a href="https://example.com">Merci</a></p><img alt="sample" width="24" height="24" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="><blockquote>Merci</blockquote>${'<p>Bonjour monde</p>'.repeat(66)}`,
+    html: `<p>Bonjour <b>monde</b> 👋</p><p><a href="https://example.com">Merci</a></p><img alt="sample" width="24" height="24" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="><blockquote>Merci</blockquote>${'<p>Bonjour monde, pouvez-vous vérifier le document avant notre prochaine réunion ?</p>'.repeat(66)}<p>Bonjour monde</p>`,
   });
   const renderer = mountEmailBody(host, body, {
     theme: {

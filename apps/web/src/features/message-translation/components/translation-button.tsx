@@ -12,7 +12,7 @@ export function TranslationButton(props: {
     props.translated ? t('common.showOriginal') : t('common.translate');
   return (
     <Button
-      size={props.surface === 'email' ? 'icon-sm' : 'icon-xs'}
+      size="icon-xs"
       variant={props.translated ? 'accent' : 'ghost'}
       finish="flat"
       aria-label={label()}
@@ -28,7 +28,10 @@ export function TranslationButton(props: {
         props.onClick(event);
       }}
     >
-      <TranslateIcon class="size-4" aria-hidden="true" />
+      <TranslateIcon
+        class={props.surface === 'email' ? 'size-3.5' : 'size-4'}
+        aria-hidden="true"
+      />
     </Button>
   );
 }

@@ -101,7 +101,7 @@ export function createTranslation(options: TranslationOptions) {
         !!target?.segments.length &&
         (state.pending ||
           state.translated ||
-          !(sameLanguage.state === 'ready' && sameLanguage() === true)),
+          (sameLanguage.state === 'ready' && sameLanguage() === false)),
       pending: () => state.pending,
       translated: () => state.translated,
       toggle,

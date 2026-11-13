@@ -19,7 +19,8 @@ export type TranslateSegments = (
   signal: AbortSignal
 ) => Promise<Result<string[], TranslationError>>;
 
+/** True means same language; false means another language; undefined is uncertain. */
 export type DetectLanguage = (
   text: string,
   targetLanguage: string
-) => Promise<boolean>;
+) => Promise<boolean | undefined>;

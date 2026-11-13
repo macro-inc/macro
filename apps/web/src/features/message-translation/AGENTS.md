@@ -20,11 +20,12 @@ The `enable-message-translation` flag defaults off, including development.
 - Keep mentions, code, links, attachments, DOM elements, and attributes intact.
 - Replace HTML text nodes directly; never parse model output as HTML or Markdown.
 - Cancel and restore on content, viewer session, locale changes, and unmount.
-- The detector is lazy. Uncertain detection leaves Translate available.
-- Render `Message.Translation` beside centered timestamps in channel rows, standalone parents, and standalone replies; grouped rows and replies show a compact timestamp beside their action. Portal each email control into its own header, immediately before Reply, outside the rendered body.
+- Keep Translate hidden while detection is pending, uncertain, or same-language; show it only for a confident language mismatch.
+- Render `Message.Translation` beside centered timestamps in channel rows, standalone parents, and standalone replies; grouped rows and replies show a compact timestamp beside their action. Portal each email control into its own header, immediately before Reply, with matching 24px buttons and 14px icons outside the rendered body.
 - Gate invitation-body translation on the original-email disclosure; closing it cancels translation and restores the hidden body. Suppress grouped hover timestamps when the row already shows one beside Translate.
 - The cognition service owns authentication, metering, rate limits, and Redis caching.
-- The detector uses `franc` 6.2.0: about 117 KB gzip, covering all interface languages; `tinyld/light` is about 34 KB but omits Danish, Indonesian, and Vietnamese.
+- Compare detection confidence against the viewer's language, not the runner-up language, and scale score gaps by sampled length so long foreign emails remain eligible.
+- The detector uses lazy `franc` 6.2.0 (about 117 KB gzip); `tinyld/light` is about 34 KB but omits Danish, Indonesian, and Vietnamese.
 
 ## Checks
 

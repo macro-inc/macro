@@ -6,8 +6,9 @@ With `enable-message-translation` enabled, messages in another language show a
 small translation icon beside the timestamp. Grouped messages show their own
 compact timestamp and action on the right, including standalone thread replies.
 Thread parents use the same timestamp placement. Its tooltip is **Translate**. The
-target is the viewer's interface language. Short or uncertain language detection
-keeps the button available; confidently same-language messages omit it.
+target is the viewer's interface language. The button appears only after a
+confident language mismatch; same-language, pending, short, or uncertain detection
+keeps it hidden.
 
 Press Translate and wait for the spinner. Only prose changes, in place. Mentions,
 link destinations and labels, inline/fenced code, emoji, and attachments remain

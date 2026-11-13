@@ -23,23 +23,36 @@ const ISO_639_3: Readonly<Record<string, string>> = {
   th: 'tha',
 };
 
-/** False includes uncertainty. The detector never hides a short or ambiguous message. */
+/** Keep uncertainty distinct so only a confident language mismatch offers translation. */
 export async function detectSameLanguage(
   text: string,
   targetLanguage: string
-): Promise<boolean> {
-  if (text.trim().length < 40) return false;
+): Promise<boolean | undefined> {
+  const target = ISO_639_3[targetLanguage.split('-')[0]];
+  if (!target || text.trim().length < 40) return undefined;
   // Full franc covers every interface language. Its ~117 KB gzip chunk loads
   // only inside the flag-gated message UI, never on the startup path.
   const detector = await ResultAsync.fromPromise(
     import('franc'),
     () => undefined
   );
-  if (detector.isErr()) return false;
-  const [best, next] = detector.value.francAll(text.slice(0, 2048), {
+  if (detector.isErr()) return undefined;
+  const sample = text.slice(0, 2048);
+  const languages = detector.value.francAll(sample, {
     minLength: 40,
   });
-  if (!best || best[0] === 'und') return false;
-  if (next && best[1] - next[1] < 0.05) return false;
-  return best[0] === ISO_639_3[targetLanguage.split('-')[0]];
+  const [best] = languages;
+  if (!best || best[0] === 'und') return undefined;
+  if (best[0] === target) return true;
+
+  // We only need a mismatch, not an exact source language. Two close foreign
+  // languages still need translation if neither is close to the viewer's language.
+  const targetMatch = languages.find(([language]) => language === target);
+  if (!targetMatch) return false;
+
+  // Franc normalizes score gaps by character count. Preserve the short-text
+  // threshold without treating clear long emails as increasingly uncertain.
+  const lengthScale = Math.max(1, sample.length / 100);
+  if ((best[1] - targetMatch[1]) * lengthScale < 0.05) return undefined;
+  return false;
 }
