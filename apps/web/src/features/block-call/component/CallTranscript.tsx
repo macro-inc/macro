@@ -122,6 +122,7 @@ function TranscriptContent() {
                       >
                         {formatVideoTimestamp(item.seconds)}
                       </Button>
+                      <Message.Translation />
                     </div>
                     <Message.Content />
                     <Message.Attachments />
