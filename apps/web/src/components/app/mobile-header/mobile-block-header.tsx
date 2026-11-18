@@ -8,6 +8,7 @@ import type { BlockTool } from '../block-tool';
 import {
   type FileOperation,
   SplitFileMenu,
+  type SplitFileMenuViews,
 } from '../split-layout/components/SplitFileMenu';
 import { MobileHeader } from './mobile-header';
 
@@ -34,6 +35,8 @@ export function MobileBlockHeader(props: {
   /** Title menu rows, before the shared entity actions and `ops`. */
   menuTools: BlockTool[];
   ops: FileOperation[];
+  /** A choice of the block's views (a database's tables) leading the title menu. */
+  views?: SplitFileMenuViews;
   itemType?: ItemType;
   /**
    * Full entity for the title menu's entity-gated items, when the block can
@@ -80,6 +83,7 @@ export function MobileBlockHeader(props: {
         name={props.menuName ?? props.name}
         ops={props.ops}
         tools={props.menuTools}
+        mobileViews={props.views}
         entity={props.entity}
       />
     </>

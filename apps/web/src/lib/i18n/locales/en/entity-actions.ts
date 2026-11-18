@@ -356,4 +356,11 @@ export default {
   // HTML files in the code block.
   showHtmlCode: 'Show code',
   showHtmlRendered: 'Show rendered',
+
+  // Databases.
+  database: 'Database',
+  table: 'Table',
+  importCsv: 'Import CSV',
+  webhooks: 'Webhooks',
+  downloadCurrentTableAsCsv: 'Current table as CSV',
 };

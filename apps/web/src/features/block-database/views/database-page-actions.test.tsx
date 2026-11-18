@@ -17,10 +17,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '../../../lib/core/component/Toast/Toast';
 import { DatabaseTitle } from '../../database/components/database-title';
 import type { DatabaseEntityFailure } from '../../database/core/write-failure';
-import {
-  type DatabaseEntityActions,
-  DatabasePageActions,
-} from './database-page-actions';
+import { DatabasePageActions } from './database-page-actions';
+import type { DatabaseEntityActions } from './shared/database-page-actions-parts';
 
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: true }),

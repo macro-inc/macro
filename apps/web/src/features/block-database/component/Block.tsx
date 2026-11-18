@@ -18,6 +18,7 @@ import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { useUserId } from '@core/context/user';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMethodRegistration } from '@core/orchestrator';
 import { blockHandleSignal } from '@core/signal/load';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -76,10 +77,12 @@ import {
   showAsTimelineWithTimeRangeColumn,
   updateDatabaseView,
 } from '../queries/views';
+import { DatabaseHeader } from '../views/database-header';
+import { MobileDatabaseHeader } from '../views/mobile/database-header';
+import type { DatabaseHeaderProps } from '../views/shared/database-header-parts';
 import { DatabaseGrid } from './DatabaseGrid';
 import { DatabasePageShell } from './DatabasePageShell';
 import { DatabaseSidePanelSections } from './sidepanel/DatabaseSidePanelSections';
-import { TopBar } from './TopBar';
 
 const Block: Component = () => {
   const databaseId = useBlockId();
@@ -346,6 +349,29 @@ const Block: Component = () => {
       .map(() => undefined);
   }
 
+  const headerProps: DatabaseHeaderProps = {
+    databaseId,
+    get detail() {
+      return detail();
+    },
+    get canEdit() {
+      return canEdit();
+    },
+    get activeTable() {
+      return activeTable();
+    },
+    onSelectTable: (tableId) =>
+      setSelection((current) => ({ ...current, tableId })),
+    onDelete: () =>
+      trashDatabase(getEntityGraphqlClient(), databaseId).map(() =>
+        returnSplitToRecentListView(panel.handle)
+      ),
+    get openingChat() {
+      return openingChat();
+    },
+    onOpenChat: () => fireAndForget(openDatabaseChat(), 'database-view'),
+  };
+
   return (
     <DocumentBlockContainer>
       <DatabasePageShell>
@@ -353,22 +379,12 @@ const Block: Component = () => {
           databaseId={databaseId}
           database={detail()?.database}
         />
-        <TopBar
-          databaseId={databaseId}
-          detail={detail()}
-          canEdit={canEdit()}
-          activeTable={activeTable()}
-          onSelectTable={(tableId) =>
-            setSelection((current) => ({ ...current, tableId }))
-          }
-          onDelete={() =>
-            trashDatabase(getEntityGraphqlClient(), databaseId).map(() =>
-              returnSplitToRecentListView(panel.handle)
-            )
-          }
-          openingChat={openingChat()}
-          onOpenChat={() => fireAndForget(openDatabaseChat(), 'database-view')}
-        />
+        <Show
+          when={isTouchDevice()}
+          fallback={<DatabaseHeader {...headerProps} />}
+        >
+          <MobileDatabaseHeader {...headerProps} />
+        </Show>
         <div
           class="@container/database flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-canvas-base text-ink"
           style={{ '--database-title-column-width': '18rem' }}
