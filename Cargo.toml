@@ -336,6 +336,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/entities/entity_access_management",
+  "crates/entities/entity_access_management/core",
+  "crates/entities/entity_access_management/outbound",
 ]
 
 [workspace.dependencies]
@@ -835,6 +838,8 @@ ensure_exists = { path = "crates/platform/ensure_exists" }
 entity_access = { path = "crates/entities/entity_access", default-features = false }
 entity_access_db_utils = { path = "crates/entities/entity_access_db_utils" }
 entity_access_management = { path = "crates/entities/entity_access_management", default-features = false }
+entity_access_management_core = { path = "crates/entities/entity_access_management/core", default-features = false }
+entity_access_management_outbound = { path = "crates/entities/entity_access_management/outbound", default-features = false }
 entity_access_management_types = { path = "crates/types/entity_access_management_types", default-features = false }
 entity_access_outbound = { path = "crates/entities/entity_access_outbound" }
 entity_basic_types = { path = "crates/types/entity_basic_types" }

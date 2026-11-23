@@ -5,31 +5,20 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["outbound", "ports"]
-outbound = [
-  "dep:entity_access_db_utils",
-  "dep:sqlx",
-  "entity_access_management_types/db",
+default = [
+  "outbound",
   "ports",
+  "entity_access_management_core/default",
+  "entity_access_management_outbound?/default",
 ]
-ports = []
+outbound = [
+  "ports",
+  "dep:entity_access_management_outbound",
+  "entity_access_management_outbound/outbound",
+]
+ports = ["entity_access_management_core/ports"]
 
 [dependencies]
-# Core
-anyhow = { workspace = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-uuid = { workspace = true }
-entity_kind = { workspace = true }
-entity_access_management_types = { workspace = true }
-permissions_types = { workspace = true }
-
-# Database
-entity_access_db_utils = { workspace = true, optional = true }
-sqlx = { workspace = true, optional = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-agent_correlation = { workspace = true }
-macro_db_migrator = { workspace = true }
-sqlx = { workspace = true, features = ["postgres", "runtime-tokio-rustls"] }
+entity_access_management_core = { workspace = true, default-features = false }
+entity_access_management_outbound = { workspace = true, default-features = false, optional = true }

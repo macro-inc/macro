@@ -8,10 +8,10 @@ events — adding/removing an entity from a project, and moving a project.
 
 ## Start here
 
-- `src/domain/ports.rs`: `EntityAccessManagementRepository` (add/remove from
+- `core/src/ports.rs`: `EntityAccessManagementRepository` (add/remove from
   project, move project) and `EntityAccessManagementService`.
-- `src/domain/service.rs`: the service implementation.
-- `src/outbound/pg_repo.rs`: the Postgres adapter (feature `outbound`,
+- `core/src/service.rs`: the service implementation.
+- `outbound/src/pg_repo.rs`: the Postgres adapter (feature `outbound`,
   default-on).
 
 ## Scope
@@ -27,7 +27,12 @@ events — adding/removing an entity from a project, and moving a project.
 
 ## Boundaries
 
-- Depends on: `macro_user_id`, `entity_kind`, `entity_access_management_types`,
+- The facade preserves `domain`/`outbound` paths and default `outbound` +
+  `ports` activation. Domain callers use `entity_access_management_core`
+  with `ports`; the `db` feature of the shared source type belongs only to
+  `entity_access_management_outbound`.
+
+- Depends on: `entity_kind`, `entity_access_management_types`,
   `permissions_types`, `entity_access_db_utils` (feature `outbound`).
 - Used by: `crates/email/email`, `crates/projects/folder`, `crates/comms/ai_chat`, `crates/documents/documents`,
   `crates/macro_db_client`, `services/document_storage_service`,
@@ -35,14 +40,16 @@ events — adding/removing an entity from a project, and moving a project.
 
 ## Recipes
 
-- Add a lifecycle event: `src/domain/ports.rs` (repository method) →
-  `src/domain/service.rs` → `src/outbound/pg_repo.rs` → a fixture under
-  `fixtures/*.sql`.
+- Add a lifecycle event: `core/src/ports.rs` (repository method) →
+  `core/src/service.rs` → `outbound/src/pg_repo.rs` → a fixture under
+  `outbound/fixtures/*.sql`.
 
 ## Checks
 
-- `cargo test -p entity_access_management` (`SQLX_OFFLINE` unset; requires
-  local MacroDB — `just setup_macrodb`).
+- `cargo test -p entity_access_management_core` for the domain.
+- `cargo test -p entity_access_management_outbound` (`SQLX_OFFLINE` unset;
+  requires a verified, dedicated MacroDB instance).
+- `cargo test -p entity_access_management` for the facade.
 
 ## Related
 

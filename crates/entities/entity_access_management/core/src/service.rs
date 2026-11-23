@@ -2,7 +2,7 @@
 
 use entity_kind::EntityType;
 
-use crate::domain::{
+use crate::{
     models::EntityAccessManagementError,
     ports::{EntityAccessManagementRepository, EntityAccessManagementService},
 };

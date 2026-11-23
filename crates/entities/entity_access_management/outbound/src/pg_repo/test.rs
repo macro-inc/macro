@@ -5,8 +5,8 @@ use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
 use super::PgRepository;
-use crate::domain::models::EntityAccessSourceType;
-use crate::domain::ports::EntityAccessManagementRepository;
+use entity_access_management_core::models::EntityAccessSourceType;
+use entity_access_management_core::ports::EntityAccessManagementRepository;
 
 const ROOT_PROJECT_ID: Uuid = Uuid::from_u128(0x11111111_1111_1111_1111_111111111111);
 const CHILD_PROJECT_ID: Uuid = Uuid::from_u128(0x22222222_2222_2222_2222_222222222222);
@@ -14,7 +14,7 @@ const GRANDCHILD_PROJECT_ID: Uuid = Uuid::from_u128(0x33333333_3333_3333_3333_33
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn propagation_waits_for_revocation_before_reading_project_grants(pool: Pool<Postgres>) {
     let propagation_pool = sqlx::postgres::PgPoolOptions::new()
@@ -74,7 +74,7 @@ async fn propagation_waits_for_revocation_before_reading_project_grants(pool: Po
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn walk_up_from_grandchild_returns_all_ancestors(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -93,7 +93,7 @@ async fn walk_up_from_grandchild_returns_all_ancestors(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn walk_up_from_root_returns_only_self(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -110,7 +110,7 @@ async fn walk_up_from_root_returns_only_self(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn walk_up_nonexistent_project_returns_empty(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -127,7 +127,7 @@ async fn walk_up_nonexistent_project_returns_empty(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn source_entities_returns_direct_shares_across_projects(pool: Pool<Postgres>) {
     let mut tx = pool.begin().await.unwrap();
@@ -172,7 +172,7 @@ async fn source_entities_returns_direct_shares_across_projects(pool: Pool<Postgr
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn source_entities_excludes_inherited_access(pool: Pool<Postgres>) {
     let mut tx = pool.begin().await.unwrap();
@@ -193,7 +193,7 @@ async fn source_entities_excludes_inherited_access(pool: Pool<Postgres>) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn source_entities_excludes_non_project_entity_type(pool: Pool<Postgres>) {
     let mut tx = pool.begin().await.unwrap();
@@ -215,7 +215,7 @@ async fn source_entities_excludes_non_project_entity_type(pool: Pool<Postgres>) 
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn source_entities_empty_for_project_without_access(pool: Pool<Postgres>) {
     let mut tx = pool.begin().await.unwrap();
@@ -232,7 +232,7 @@ async fn source_entities_empty_for_project_without_access(pool: Pool<Postgres>) 
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("project_tree_test_data"))
 )]
 async fn source_entities_empty_for_nonexistent_project(pool: Pool<Postgres>) {
     let mut tx = pool.begin().await.unwrap();
@@ -276,7 +276,7 @@ async fn source_entities_empty_for_nonexistent_project(pool: Pool<Postgres>) {
 /// inherited rows.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn source_entities_for_full_tree_walk_returns_only_direct_shares(pool: Pool<Postgres>) {
     let mut tx = pool.begin().await.unwrap();
@@ -350,7 +350,7 @@ async fn source_entities_for_full_tree_walk_returns_only_direct_shares(pool: Poo
 /// | channel_2 | channel     | comment      | project_c               |
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn add_entity_to_project_inserts_access_for_all_ancestor_shares(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -449,10 +449,7 @@ async fn add_entity_to_project_inserts_access_for_all_ancestor_shares(pool: Pool
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../fixtures",
-        scripts("bot_owned_child_project_test_data")
-    )
+    fixtures(path = "../../fixtures", scripts("bot_owned_child_project_test_data"))
 )]
 async fn add_bot_owned_child_project_keeps_its_owner_grants_and_inherits_the_parents(
     pool: Pool<Postgres>,
@@ -517,7 +514,7 @@ async fn add_bot_owned_child_project_keeps_its_owner_grants_and_inherits_the_par
 /// access rows remain untouched.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn remove_entity_from_project_deletes_inherited_access(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -568,7 +565,7 @@ async fn remove_entity_from_project_deletes_inherited_access(pool: Pool<Postgres
 /// 3 projects (A, B, C) + 1 document in A + 1 chat in B + 1 document in C = 6 entities
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn nested_entities_from_root_returns_full_tree(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -606,7 +603,7 @@ async fn nested_entities_from_root_returns_full_tree(pool: Pool<Postgres>) {
 /// Should NOT include project_a or doc-in-a.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn nested_entities_from_mid_returns_subtree_only(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -640,7 +637,7 @@ async fn nested_entities_from_mid_returns_subtree_only(pool: Pool<Postgres>) {
 /// 1 project (C) + 1 document in C = 2 entities
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn nested_entities_from_leaf_returns_self_and_children(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -666,7 +663,7 @@ async fn nested_entities_from_leaf_returns_self_and_children(pool: Pool<Postgres
 /// Non-existent project returns empty.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn nested_entities_nonexistent_project_returns_empty(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -705,7 +702,7 @@ async fn nested_entities_nonexistent_project_returns_empty(pool: Pool<Postgres>)
 /// - Leave project_a's own access and project_d's own access untouched
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("move_project_test_data"))
+    fixtures(path = "../../fixtures", scripts("move_project_test_data"))
 )]
 async fn move_project_from_a_to_d_updates_inherited_access(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -877,7 +874,7 @@ async fn move_project_from_a_to_d_updates_inherited_access(pool: Pool<Postgres>)
 /// on PROJECT_D's two grants, as the documents beside them do.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("move_project_test_data"))
+    fixtures(path = "../../fixtures", scripts("move_project_test_data"))
 )]
 async fn move_project_carries_inherited_access_to_its_databases_and_forms(pool: Pool<Postgres>) {
     let repo = PgRepository::new(pool.clone());
@@ -938,7 +935,7 @@ async fn move_project_carries_inherited_access_to_its_databases_and_forms(pool: 
 /// it back where its grants already come from is allowed.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("move_project_test_data"))
+    fixtures(path = "../../fixtures", scripts("move_project_test_data"))
 )]
 async fn a_scoped_session_cant_move_a_folder_under_a_shared_one(pool: Pool<Postgres>) {
     use agent_correlation::context::{Attribution, scope_attribution};
@@ -1000,7 +997,7 @@ async fn a_scoped_session_cant_move_a_folder_under_a_shared_one(pool: Pool<Postg
 /// second step still restores the grants both folders pass down.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("complex_project_tree_test_data"))
+    fixtures(path = "../../fixtures", scripts("complex_project_tree_test_data"))
 )]
 async fn a_scoped_move_keeps_the_grants_both_folders_pass_down(pool: Pool<Postgres>) {
     use agent_correlation::context::{Attribution, scope_attribution};

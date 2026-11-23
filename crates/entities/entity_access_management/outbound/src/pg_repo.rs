@@ -8,7 +8,7 @@ use entity_kind::EntityType;
 use sqlx::{PgPool, Postgres, QueryBuilder, Transaction};
 use uuid::Uuid;
 
-use crate::domain::ports::EntityAccessManagementRepository;
+use entity_access_management_core::ports::EntityAccessManagementRepository;
 
 /// PostgreSQL-backed implementation of [`EntityAccessManagementRepository`]
 #[derive(Clone)]

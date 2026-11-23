@@ -4,7 +4,7 @@
 
 use entity_kind::EntityType;
 
-use crate::domain::models::EntityAccessManagementError;
+use crate::models::EntityAccessManagementError;
 
 /// Repository for persisting entity_access in the database.
 pub trait EntityAccessManagementRepository: Clone + Send + Sync + 'static {
