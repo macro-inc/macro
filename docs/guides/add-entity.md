@@ -339,11 +339,11 @@ Four vocabularies must agree:
 3. `crates/comms/messages/src/domain/mentions.rs` `MessageReferenceKind` and the
    reference authorization in `crates/comms/messages/src/domain/service.rs`. Unknown
    kinds are stored without an access check.
-4. `crates/comms/channels/src/domain/models.rs` `ReferencedShareItemType` and
+4. `crates/comms/channels/core/src/models.rs` `ReferencedShareItemType` and
    `reference_sharing.rs`. **`grant_level` defaults any kind to View**, so
    posting a mention shares the entity with the whole channel unless you decide
    otherwise (initiatives opt out). Add the kind to the `matches!` list in
-   `crates/comms/channels_outbound/src/pg_channel_reference_share_permissions.rs`, or it
+   `crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs`, or it
    falls through to legacy share permissions and fails at runtime.
 
 - **Agent prompt:** add the kind to `crates/agents/agent_prompts/src/mentions.rs` and, if it has

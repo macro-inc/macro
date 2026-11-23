@@ -62,5 +62,5 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 macro_auth = { workspace = true, features = ["testing"] }
 bot_id = { workspace = true }
 # The Postgres ChannelNames adapter, for the org-filter test.
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 tracing-subscriber = { workspace = true }

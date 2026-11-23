@@ -1,0 +1,83 @@
+[package]
+edition = "2024"
+name = "channels_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:schemars", "ports"]
+attachment = ["ports"]
+list = [
+  "dep:soup_types",
+  "dep:entity_kind",
+  "dep:rootcause",
+  "ports",
+  "dep:frecency_core",
+  "frecency_core/ports",
+]
+entity_mutation = [
+  "dep:entity_access_core",
+  "dep:entity_mutation",
+  "dep:entity_kind",
+  "dep:rootcause",
+  "entity_access_core/ports",
+  "ports",
+]
+ports = [
+  "dep:async-trait",
+  "dep:entity_access_core",
+  "dep:rootcause",
+  "dep:tokio",
+  "entity_access_core/ports",
+  "messages/ports",
+]
+schema = [
+  "channel_sender/schema",
+  "channel_types/schema",
+  "dep:utoipa",
+  "item_filters/schema",
+  "macro_user_id/schema",
+  "messages/schema",
+]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+activity = { workspace = true }
+agent_correlation = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+bot_id = { workspace = true }
+channel_id = { workspace = true }
+channel_sender = { workspace = true }
+channel_types = { workspace = true }
+chrono = { workspace = true }
+entity_access_core = { workspace = true, optional = true }
+entity_kind = { workspace = true, optional = true }
+entity_mutation = { workspace = true, optional = true }
+frecency_core = { workspace = true, optional = true }
+item_filters = { workspace = true }
+macro_event_broker = { workspace = true }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+messages = { workspace = true, features = ["broker"] }
+model_file_type = { workspace = true }
+pagination_types = { workspace = true }
+rootcause = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+soup_types = { workspace = true, optional = true }
+thiserror = { workspace = true }
+thread_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"], optional = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+macro_event_broker = { workspace = true, default-features = true }
+messages = { workspace = true, features = ["test-utils"] }
+mockall = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }

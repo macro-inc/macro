@@ -23,7 +23,7 @@ local_queue = []
 push_notification_event_handler = []
 
 [dependencies]
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 attention_feed = { workspace = true, features = ["inbound", "outbound"] }
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 anyhow = { workspace = true }

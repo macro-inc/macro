@@ -11,7 +11,7 @@ ParticipantRole}`); they live here so the domain stays free of SQLx while
 ## Boundaries
 
 - Depends on: `serde`, `strum`; `utoipa` behind `schema`, `sqlx` behind `sqlx`.
-- Used by: `channels` (re-export), `soup_types` (conversions into its Soup
+- Used by: `channels_core` (re-exported through the `channels` facade), `soup_types` (conversions into its Soup
   copies), and through `channels/sqlx` the channels Postgres adapters and
   `comms_db_client`.
 

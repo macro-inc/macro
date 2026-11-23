@@ -16,8 +16,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`channel_bots`](channel_bots/AGENTS.md) | Part of Chat and Documents: built-in agents for document comments and channel messages. |
 | [`channel_labels`](channel_labels/AGENTS.md) | Part of Chat: shared or private named groups of chat channels shown in the Chat sidebar, following the standard hexagonal crate layout. |
 | [`channels`](channels/AGENTS.md) | Part of Chat: paginated channel messages — threads, reactions, attachments, DMs, and the shared message store other domains discuss things on. |
-| [`channels_inbound`](channels_inbound/AGENTS.md) | Part of Chat: the inbound adapters for `channels`. |
-| [`channels_outbound`](channels_outbound/AGENTS.md) | Part of Chat: the adapters behind the `channels` ports. |
+| [`channels/inbound`](channels/inbound/AGENTS.md) (package `channels_inbound`) | Part of `channels`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`channels/outbound`](channels/outbound/AGENTS.md) (package `channels_outbound`) | Part of `channels`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`channels/core`](channels/core/AGENTS.md) (package `channels_core`) | Part of `channels`: the domain: models, ports and services. No I/O. |
 | [`comms_db_client`](comms_db_client/AGENTS.md) | Part of Chat's shared infrastructure: the query layer for channel messages, participants, mentions, and activity — the shared tables behind channel/document … |
 | [`connection`](connection/AGENTS.md) | Part of shared infrastructure: a domain port over the connection gateway, sending realtime invalidation events and arbitrary channel messages to users, independent of … |
 | [`contacts`](contacts/AGENTS.md) | A facade that re-exports the split contacts crates under their old module paths (`contacts::domain` = `contacts_core`, `contacts::inbound` = `contacts_inbound` … |

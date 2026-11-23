@@ -72,7 +72,7 @@ bot_id = { workspace = true }
 bots = { workspace = true, features = ["outbound"] }
 harnesses = { workspace = true, features = ["outbound"] }
 channels = { workspace = true, default-features = true }
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
 comms_db_client = { workspace = true }
 connection_gateway_client = { workspace = true }

@@ -103,7 +103,7 @@ macro_db_migrator = { workspace = true }
 macro_env = { workspace = true }
 bots = { workspace = true, features = ["test-utils"] }
 channels = { workspace = true, default-features = true }
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 messages = { workspace = true, default-features = true, features = ["test-utils"] }
 uuid = { workspace = true }
 agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }

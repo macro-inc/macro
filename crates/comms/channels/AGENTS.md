@@ -7,18 +7,17 @@ DMs, and the shared message store other domains discuss things on.
 
 ## Start here
 
-- `src/domain/service.rs`, `src/domain/models.rs`: channel/message CRUD and policy.
-- `src/domain/message_delivery.rs`, `src/domain/broker_events.rs`: realtime
+- `core/src/service.rs`, `core/src/models.rs`: channel/message CRUD and policy.
+- `core/src/message_delivery.rs`, `core/src/broker_events.rs`: realtime
   fan-out of new messages to connection gateway.
-- `src/domain/dm.rs`, `src/domain/teammate_dms.rs`: direct-message channels.
-- `src/domain/reference_sharing.rs`: sharing an external item (PDF, doc, CRM
+- `core/src/dm.rs`, `core/src/teammate_dms.rs`: direct-message channels.
+- `core/src/reference_sharing.rs`: sharing an external item (PDF, doc, CRM
   record) into a channel.
-- `src/domain/access_requests.rs`, `src/domain/service/access_requests.rs`:
+- `core/src/access_requests.rs`, `core/src/service/access_requests.rs`:
   requests to join a private or team channel, answered by any participant.
 - The HTTP routes, AI toolset, attachment adapter and teammate-DM consumer are
-  `crates/comms/channels_inbound`; the Postgres, gateway, notification and
-  static-file adapters are `crates/comms/channels_outbound`. This crate is the
-  domain only, so an adapter edit does not rebuild its dependents.
+  `crates/comms/channels/inbound`; the Postgres, gateway, notification and
+  static-file adapters are `crates/comms/channels/outbound`. The facade preserves caller paths; `core/` owns the models, ports and policy.
 
 ## Scope
 
@@ -29,11 +28,11 @@ DMs, and the shared message store other domains discuss things on.
 
 ## Boundaries
 
-- Depends on: `entity_access` (ports), `messages`, `entity_kind`,
+- Depends on: `entity_access_core` (ports), `messages`, `entity_kind`,
   `channel_types` (`ChannelType` and `ParticipantRole`, re-exported from
-  `domain::models`). Feature `sqlx` turns on their `sqlx::Type` impls in
-  `channel_types` (the domain itself has no SQLx); `schema` and `ai_tools` add
-  the utoipa and JsonSchema derives the adapter crates need.
+  `domain::models`). The facade feature `sqlx` turns on the `sqlx::Type` impls in
+  `channel_types` and `macro_user_id`; core has no such feature. `schema` and
+  `ai_tools` add the utoipa and JsonSchema derives the adapter crates need.
 - Used by: widely — `bots`, `call`, `teams`, `webhook`, `soup`/`soup_realtime_inbound`,
   `agent_harness`, `agent_trigger`, `macrod`, `comms_db_client`,
   `graphql_channel`, `search_service`, `name_search`, `agent_tools`, `memory`.
@@ -41,10 +40,10 @@ DMs, and the shared message store other domains discuss things on.
 
 ## Recipes
 
-- Add a message field or mutation: `src/domain/models.rs` → `src/domain/service.rs`
+- Add a message field or mutation: `core/src/models.rs` → `core/src/service.rs`
   → `channels_outbound`'s `src/pg_channels_repo.rs` → `channels_inbound`'s
   `src/axum_router.rs`.
-- Change realtime delivery: `src/domain/message_delivery.rs` →
+- Change realtime delivery: `core/src/message_delivery.rs` →
   `channels_outbound`'s `src/connection_gateway_realtime.rs`.
 - Add a channel-message AI tool: `channels_inbound`'s `src/toolset.rs` (feature
   `agent_tools`).
@@ -52,7 +51,7 @@ DMs, and the shared message store other domains discuss things on.
 ## Tool contracts
 
 - `ShareWithChannel` exposes agent sessions and omits legacy chat targets; the domain retains historical entity support.
-  `POST /channels/{channel_id}/shares` is its HTTP twin (the SDK's `shareWithChannel(channel)` on every shareable handle, through `packages/sdk/src/entities/channels/share.ts`); both take `ChannelShareEntityType` from `domain/models.rs`.
+  `POST /channels/{channel_id}/shares` is its HTTP twin (the SDK's `shareWithChannel(channel)` on every shareable handle, through `packages/sdk/src/entities/channels/share.ts`); both take `ChannelShareEntityType` from `core/src/models.rs`.
 - The channel read tools return `senderName` beside `senderId`: the name the app shows (imported author, bot, call guest, or the person's profile name from `get_user_display_names`). One lookup per call; a failed lookup omits names instead of failing the read.
 - `EditChannelMessage` and `DeleteChannelMessage` act as the tool's bot only on
   a message that bot posted for the caller (`Message::posted_by_bot_for`), and
@@ -60,7 +59,7 @@ DMs, and the shared message store other domains discuss things on.
 
 ## Checks
 
-- `cargo test -p channels --all-features`; the repository tests are in
+- `cargo test -p channels_core --all-features`; the repository tests are in
   `channels_outbound` (`SQLX_OFFLINE` unset). The SQL fixtures stay in this
   crate's `fixtures/`, which other crates' tests share.
 
@@ -155,7 +154,7 @@ DMs, and the shared message store other domains discuss things on.
   another bot (`MACRO_AI_BOT_ID` for Claude/Codex/Cursor MCP tools) or the
   user (projects, chats, calls) never match, and fail safe as unshared.
 - Side effects record who "interacted on Macro" (`interactions_for_event` in
-  `domain/side_effects.rs`, `ChannelContactsDispatcher::record_interactions`):
+  `core/src/side_effects.rs`, `ChannelContactsDispatcher::record_interactions`):
   creating a non-DM channel pairs everyone in it unless the Macro system bot
   created it (the signup support channel), and an add, a join, an approved
   request or a team auto-join pairs the newcomers with every active member.

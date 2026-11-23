@@ -341,6 +341,10 @@ members = [
   "crates/entities/entity_access/core",
   "crates/entities/entity_access/inbound",
   "crates/entities/entity_access/outbound",
+  "crates/comms/channels",
+  "crates/comms/channels/core",
+  "crates/comms/channels/inbound",
+  "crates/comms/channels/outbound",
 ]
 
 [workspace.dependencies]
@@ -766,8 +770,9 @@ channel_labels = { path = "crates/comms/channel_labels" }
 channel_sender = { path = "crates/types/channel_sender" }
 channel_types = { path = "crates/types/channel_types" }
 channels = { path = "crates/comms/channels", default-features = false }
-channels_inbound = { path = "crates/comms/channels_inbound", default-features = false }
-channels_outbound = { path = "crates/comms/channels_outbound" }
+channels_core = { path = "crates/comms/channels/core", default-features = false }
+channels_inbound = { path = "crates/comms/channels/inbound", default-features = false }
+channels_outbound = { path = "crates/comms/channels/outbound", default-features = false }
 chat_id = { path = "crates/types/chat_id" }
 chat_message = { path = "crates/types/chat_message" }
 claude_fold = { path = "crates/agents/claude_fold" }
