@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AnyEntityPermission, EntityAccessReceipt, EntityPermission, ParticipantRole,
 };
 use entity_kind::EntityType;
@@ -9,7 +9,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::access_level::AccessLevel;
 
 use super::*;
-use crate::domain::ports::MockSurfaceInitializer;
+use crate::ports::MockSurfaceInitializer;
 
 const SECRET: &str = "test-secret";
 
@@ -37,7 +37,7 @@ fn receipt_for(
 ) -> EntityAccessReceipt<AnyEntityPermission> {
     EntityAccessReceipt::try_new_authenticated_user(
         user(user_id),
-        entity_access::domain::models::Entity {
+        entity_access_core::models::Entity {
             entity_id: entity_id.to_string(),
             entity_type,
         },

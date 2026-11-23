@@ -20,10 +20,13 @@
 //! - **outbound**: driven adapters (Postgres repository, lexical/sync-service
 //!   initializer).
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`collab_surface_core`).
+pub use collab_surface_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`collab_surface_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use collab_surface_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`collab_surface_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use collab_surface_outbound as outbound;

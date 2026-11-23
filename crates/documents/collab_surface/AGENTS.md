@@ -11,11 +11,11 @@ table.
 
 - `src/lib.rs`: module doc — the hexagonal layout and why a surface has no
   owner (authorization derives from the parent entity).
-- `src/domain/ports.rs`: `CollabSurfaceRepo` (outbound) and the service traits
+- `core/src/ports.rs`: `CollabSurfaceRepo` (outbound) and the service traits
   consumers depend on.
-- `src/domain/models.rs`: `SurfaceOwnership`/parent policy — read before adding
+- `core/src/models.rs`: `SurfaceOwnership`/parent policy — read before adding
   a new parent type.
-- `src/domain/service.rs`: `CollabSurfaceService` / `OwnedSurfaceService` logic
+- `core/src/service.rs`: `CollabSurfaceService` / `OwnedSurfaceService` logic
   (ensure, retire, connection tokens).
 
 ## Scope
@@ -28,6 +28,10 @@ table.
 
 ## Boundaries
 
+- `collab_surface_core` owns models, receipts-based parent policy, lifecycle
+  services and tokens. It uses `entity_access_core` directly for the same receipts.
+- `collab_surface_inbound` owns the router and its transparent HTTP rejection;
+  `collab_surface_outbound` owns storage and sync/lexical initialization.
 - Depends on (by feature): `entity_access` (ports), `macro_authorization`
   (inbound), `lexical_client` + `sync_service_client` (outbound init using default snapshot options),
   `macro_db_client` (postgres).
@@ -38,8 +42,8 @@ table.
 
 ## Recipes
 
-- Add a new parent type: `src/domain/models.rs` (`SurfaceOwnership`/parent
-  policy) → `src/domain/service.rs` → the consuming feature's domain port (see
+- Add a new parent type: `core/src/models.rs` (`SurfaceOwnership`/parent
+  policy) → `core/src/service.rs` → the consuming feature's domain port (see
   `crates/projects/initiative_description/src/lib.rs` for the pattern).
 - Wire a new feature onto an existing surface kind: the feature's domain port
   → `OwnedSurfaceService` methods (`ensure_owned_surface`,
@@ -48,8 +52,10 @@ table.
 
 ## Checks
 
-- `cargo test -p collab_surface` (`SQLX_OFFLINE` unset; exercises
-  `src/outbound/pg_collab_surface_repo/test.rs` against MacroDB).
+- `cargo test -p collab_surface_core --all-features` for policy/lifecycle/token cases.
+- Check `collab_surface_inbound` independently; it has no unit tests currently.
+- `cargo test -p collab_surface_outbound --features postgres` (`SQLX_OFFLINE`
+  unset, verified owned MacroDB), plus facade feature checks and each caller.
 
 ## Gotchas
 

@@ -7,8 +7,8 @@ use entity_kind::{Entity, EntityType};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{CollabSurface, SurfaceState};
-use crate::domain::ports::CollabSurfaceRepo;
+use collab_surface_core::models::{CollabSurface, SurfaceState};
+use collab_surface_core::ports::CollabSurfaceRepo;
 
 /// Postgres-backed collab-surface repository.
 #[derive(Debug, Clone)]

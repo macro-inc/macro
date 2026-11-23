@@ -4,7 +4,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::ports::DocumentIds;
+use collab_surface_core::ports::DocumentIds;
 
 /// [`DocumentIds`] over macro_db_client's `does_document_exist`.
 #[derive(Debug, Clone)]

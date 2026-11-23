@@ -10,14 +10,14 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use entity_access::domain::models::EntityPermission;
+use entity_access_core::models::EntityPermission;
 use entity_kind::EntityType;
 use macro_sync_service_jwt::{DocumentPermissionToken, ISSUER, TOKEN_TTL_SECS};
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::access_level::AccessLevel;
 use shared_types::document::DocumentPermissionsToken;
 
-use crate::domain::models::CollabSurfaceError;
+use crate::models::CollabSurfaceError;
 
 /// The sync-service access level implied by a parent-entity permission.
 ///

@@ -328,8 +328,8 @@ async fn an_anonymous_visitor_never_gets_a_form_surface_token() {
     let svc = service_with(repo, MockSurfaceInitializer::new());
     // A public form resolves View for an anonymous visitor.
     let anonymous = EntityAccessReceipt::try_new(
-        entity_access::domain::models::EntityAccessAuth::Unauthenticated,
-        entity_access::domain::models::Entity {
+        entity_access_core::models::EntityAccessAuth::Unauthenticated,
+        entity_access_core::models::Entity {
             entity_id: id.to_string(),
             entity_type: EntityType::Form,
         },

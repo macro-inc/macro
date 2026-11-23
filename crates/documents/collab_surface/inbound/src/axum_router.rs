@@ -22,10 +22,10 @@ use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::models::{
+use collab_surface_core::models::{
     CollabSurface, CollabSurfaceError, SurfaceOwnership, SurfaceState, surface_ownership,
 };
-use crate::domain::ports::CollabSurfaceService;
+use collab_surface_core::ports::CollabSurfaceService;
 
 /// Router state for collab-surface endpoints.
 pub struct CollabSurfaceRouterState<S, Eas, Auth> {
@@ -270,7 +270,7 @@ pub async fn ensure_surface_handler<S, Eas, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
     Json(req): Json<EnsureCollabSurfaceRequest>,
-) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceError>
+) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceRejection>
 where
     S: CollabSurfaceService,
     Eas: EntityAccessService,
@@ -313,7 +313,7 @@ pub async fn get_surface_handler<S, Eas, Auth>(
     State(state): State<CollabSurfaceRouterState<S, Eas, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
-) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceError>
+) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceRejection>
 where
     S: CollabSurfaceService,
     Eas: EntityAccessService,
@@ -353,7 +353,7 @@ pub async fn mint_token_handler<S, Eas, Auth>(
     State(state): State<CollabSurfaceRouterState<S, Eas, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
-) -> Result<Json<CollabSurfaceTokenResponse>, CollabSurfaceError>
+) -> Result<Json<CollabSurfaceTokenResponse>, CollabSurfaceRejection>
 where
     S: CollabSurfaceService,
     Eas: EntityAccessService,
@@ -394,7 +394,7 @@ pub async fn delete_surface_handler<S, Eas, Auth>(
     State(state): State<CollabSurfaceRouterState<S, Eas, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
-) -> Result<StatusCode, CollabSurfaceError>
+) -> Result<StatusCode, CollabSurfaceRejection>
 where
     S: CollabSurfaceService,
     Eas: EntityAccessService,
@@ -413,9 +413,15 @@ where
     Ok(StatusCode::NO_CONTENT)
 }
 
-impl IntoResponse for CollabSurfaceError {
+/// HTTP rejection retaining the domain error and its existing response mapping.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct CollabSurfaceRejection(#[from] pub CollabSurfaceError);
+
+impl IntoResponse for CollabSurfaceRejection {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let error = self.0;
+        let status_code = match &error {
             CollabSurfaceError::NotFound | CollabSurfaceError::ParentNotFound => {
                 StatusCode::NOT_FOUND
             }
@@ -426,9 +432,9 @@ impl IntoResponse for CollabSurfaceError {
             CollabSurfaceError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
-        let message = match &self {
+        let message = match &error {
             CollabSurfaceError::Internal(_) => {
-                tracing::error!(error=?self, "collab surface internal server error");
+                tracing::error!(error=?error, "collab surface internal server error");
                 "internal server error".to_string()
             }
             error => error.to_string(),

@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `collab_surface`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Outbound (driven) adapters for collab surfaces.
 
 #[cfg(feature = "postgres")]
@@ -11,11 +14,11 @@ pub mod surface_init;
 /// ([`CollabSurfaceServiceImpl::with_form_ids`]); without them, only
 /// [`OwnedSurfaceService`].
 ///
-/// [`CollabSurfaceServiceImpl::with_form_ids`]: crate::domain::service::CollabSurfaceServiceImpl::with_form_ids
-/// [`OwnedSurfaceService`]: crate::domain::ports::OwnedSurfaceService
+/// [`CollabSurfaceServiceImpl::with_form_ids`]: collab_surface_core::service::CollabSurfaceServiceImpl::with_form_ids
+/// [`OwnedSurfaceService`]: collab_surface_core::ports::OwnedSurfaceService
 #[cfg(feature = "postgres")]
-pub type PgCollabSurfaceService<Forms = crate::domain::service::OwnedSurfacesOnly> =
-    crate::domain::service::CollabSurfaceServiceImpl<
+pub type PgCollabSurfaceService<Forms = collab_surface_core::service::OwnedSurfacesOnly> =
+    collab_surface_core::service::CollabSurfaceServiceImpl<
         pg_collab_surface_repo::PgCollabSurfaceRepo,
         surface_init::LexicalSyncSurfaceInitializer,
         document_ids::PgDocumentIds,

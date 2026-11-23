@@ -5,22 +5,22 @@ mod test;
 
 use std::sync::Arc;
 
-use entity_access::domain::models::{AnyEntityPermission, EntityAccessReceipt};
+use entity_access_core::models::{AnyEntityPermission, EntityAccessReceipt};
 use entity_kind::{Entity, EntityType};
 use macro_sync_service_jwt::DocumentPermissionToken;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::access_level::AccessLevel;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use crate::models::{
     CollabSurface, CollabSurfaceError, SurfaceOwnership, SurfaceSnapshot, SurfaceState,
     SurfaceUpdate, surface_ownership,
 };
-use crate::domain::ports::{
+use crate::ports::{
     CollabSurfaceRepo, CollabSurfaceService, DocumentIds, FormIds, OwnedSurfaceService,
     SurfaceInitializer,
 };
-use crate::domain::token::{
+use crate::token::{
     access_level_for, encode_service_surface_token, encode_surface_token, surface_access_level,
 };
 

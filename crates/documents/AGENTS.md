@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`collab_surface`](collab_surface/AGENTS.md) | Part of Documents (and other features that embed collaborative markdown): stable ids for arbitrary collaborative markdown surfaces, each backed by its own Loro CRDT … |
+| [`collab_surface/core`](collab_surface/core/AGENTS.md) (package `collab_surface_core`) | Part of `collab_surface`: the domain: models, ports and services. No I/O. |
+| [`collab_surface/inbound`](collab_surface/inbound/AGENTS.md) (package `collab_surface_inbound`) | Part of `collab_surface`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`collab_surface/outbound`](collab_surface/outbound/AGENTS.md) (package `collab_surface_outbound`) | Part of `collab_surface`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`document_sync`](document_sync/AGENTS.md) | Part of the Documents (collaborative editing/sync) feature — a hex crate defining the sync service's domain ports and an axum router shim, used by … |
 | [`document_sync_router`](document_sync_router/AGENTS.md) | Document sync routing library hosted by DSS at `/sync/ws`. |
 | [`documents`](documents/AGENTS.md) | The core of the Documents feature: document CRUD, content storage, AI editing/tools, and file-type-specific services (spreadsheets, presentations, word docs … |

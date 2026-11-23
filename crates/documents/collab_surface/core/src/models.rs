@@ -101,7 +101,7 @@ pub enum SurfaceOwnership {
     /// The parent's own domain, through [`OwnedSurfaceService`]. The public
     /// API mints tokens for these surfaces but never ensures or deletes them.
     ///
-    /// [`OwnedSurfaceService`]: crate::domain::ports::OwnedSurfaceService
+    /// [`OwnedSurfaceService`]: crate::ports::OwnedSurfaceService
     ParentDomain,
 }
 

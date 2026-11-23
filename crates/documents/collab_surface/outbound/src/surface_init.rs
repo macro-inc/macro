@@ -20,8 +20,8 @@ use tokio_retry::{Retry, strategy::FixedInterval};
 
 use macro_sync_service_jwt::DocumentPermissionToken;
 
-use crate::domain::models::{CollabSurfaceError, SurfaceSnapshot, SurfaceUpdate};
-use crate::domain::ports::SurfaceInitializer;
+use collab_surface_core::models::{CollabSurfaceError, SurfaceSnapshot, SurfaceUpdate};
+use collab_surface_core::ports::SurfaceInitializer;
 
 /// Canonical blank-markdown Loro "golden" snapshot — the same bytes the
 /// documents crate seeds empty markdown documents with.

@@ -1,14 +1,14 @@
 //! Ports (trait contracts) for the collab-surface domain.
 
-use entity_access::domain::models::{AnyEntityPermission, EntityAccessReceipt};
+use entity_access_core::models::{AnyEntityPermission, EntityAccessReceipt};
 use entity_kind::Entity;
 use macro_sync_service_jwt::DocumentPermissionToken;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 #[cfg(doc)]
-use crate::domain::models::SurfaceOwnership;
-use crate::domain::models::{CollabSurface, CollabSurfaceError, SurfaceSnapshot, SurfaceUpdate};
+use crate::models::SurfaceOwnership;
+use crate::models::{CollabSurface, CollabSurfaceError, SurfaceSnapshot, SurfaceUpdate};
 
 /// Outbound persistence port for collab surfaces.
 pub trait CollabSurfaceRepo: Send + Sync + 'static {

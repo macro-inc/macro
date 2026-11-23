@@ -350,6 +350,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/documents/collab_surface/core",
+  "crates/documents/collab_surface/inbound",
+  "crates/documents/collab_surface/outbound",
   "crates/integrations/github_pull_requests",
   "crates/integrations/github_pull_requests/core",
   "crates/integrations/github_pull_requests/inbound",
@@ -825,6 +828,9 @@ codex_fold = { path = "crates/agents/codex_fold" }
 cognition = { path = "crates/ai/cognition" }
 cognition_public_url = { path = "crates/platform/service_urls/cognition_public_url" }
 collab_surface = { path = "crates/documents/collab_surface" }
+collab_surface_core = { path = "crates/documents/collab_surface/core", default-features = false }
+collab_surface_inbound = { path = "crates/documents/collab_surface/inbound", default-features = false }
+collab_surface_outbound = { path = "crates/documents/collab_surface/outbound", default-features = false }
 comms_db_client = { path = "crates/comms/comms_db_client" }
 complete_graph = { path = "crates/graphql/complete_graph" }
 computer_id = { path = "crates/types/computer_id" }
