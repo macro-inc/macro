@@ -118,7 +118,13 @@ in a layer (`types`, `platform`, `aws`, `clients`, `engines`, `client`,
 split crate family (`crates/<group>/<name>/` with `core/`, `inbound/` and
 `outbound/` crates, made by `tooling/scripts/crate_moves/split_hex_crate.py`)
 puts its layer crates in `core`, `inbound` and `outbound`, whose globs
-`override` the group's `domain` glob. `cargo x deps` (and CI's
+`override` the group's `domain` or `platform` glob. Four split platform
+facades (`rate_limit`, `stream`, `macro_authorization`, `macro_event_broker`)
+and the user-profile event-model crate `user_events` have explicit domain
+roles. Other platform crates keep their existing restricted dependencies.
+The pure `sync_service_bebop_schema` wire-model library is explicitly `types`
+at its existing `services/sync-service/bebop-schema` path; that role overrides
+`services` only for this leaf. Other services keep their existing restrictions. `cargo x deps` (and CI's
 `cargo x deps --check`) prints the report after regenerating the dependency
 artifacts, and fails on anything it lists below; allowed (baselined) edges
 only print.

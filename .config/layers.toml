@@ -19,7 +19,10 @@ ignore = ["crates/workspace-hack"]
 name = "types"
 paths = [
   "crates/types/**",
+  # A pure generated wire-model library kept at its existing source path.
+  "services/sync-service/bebop-schema",
 ]
+overrides = ["services"]
 may_depend_on = ["types"]
 
 # Service plumbing: config, env, middleware, events, auth.
@@ -89,12 +92,20 @@ paths = [
   "crates/notifications/**",
   "crates/integrations/**",
   "crates/agents/macrod",
+  # These platform-folder packages compose split features or define user
+  # profile events; their roles are domain-facing, not generic plumbing.
+  "crates/platform/rate_limit",
+  "crates/platform/stream",
+  "crates/platform/macro_authorization",
+  "crates/platform/macro_event_broker",
+  "crates/platform/user_events",
 ]
+overrides = ["platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
 
 # Split crate families (crates/<group>/<name>/{core,inbound,outbound}, see
 # tooling/scripts/crate_moves/split_hex_crate.py). These globs also match the
-# group globs of `domain`; `overrides` makes these layers win.
+# group globs of `domain` or `platform`; `overrides` makes these layers win.
 #
 # The core: models, ports and services, with no I/O. It may not depend on an
 # adapter layer, nor on a split family's facade (use that family's core), nor
@@ -107,7 +118,7 @@ name = "core"
 paths = [
   "crates/*/*/core",
 ]
-overrides = ["domain"]
+overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "engines", "client", "domain", "core"]
 
 [layer.forbid]
@@ -132,7 +143,7 @@ name = "inbound"
 paths = [
   "crates/*/*/inbound",
 ]
-overrides = ["domain"]
+overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
 
 # Outbound adapters behind the core's ports. Never an inbound crate.
@@ -141,7 +152,7 @@ name = "outbound"
 paths = [
   "crates/*/*/outbound",
 ]
-overrides = ["domain"]
+overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "outbound"]
 
 # GraphQL adapters and the composed schema.
@@ -259,16 +270,6 @@ reason = "projects Soup DTOs in the client; models_soup depends on domains until
 from = "soup-filter-projection"
 to = "soup"
 reason = "uses SoupProjectionHydration and SoupDocumentServerFacts; move them to a types crate"
-
-[[allow]]
-from = "document_sync_router"
-to = "sync_service_bebop_schema"
-reason = "the bebop schema lives under services/sync-service; plan PR 16 moves it to crates/documents/documents/"
-
-[[allow]]
-from = "sync_service"
-to = "sync_service_bebop_schema"
-reason = "the bebop schema lives under services/sync-service; plan PR 16 moves it to crates/documents/documents/"
 
 [[allow]]
 from = "sync_service_client"

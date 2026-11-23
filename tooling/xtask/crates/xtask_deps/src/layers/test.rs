@@ -633,3 +633,172 @@ fn resolved_features_include_optional_and_build_io_but_exclude_dev_and_stopped_e
         ]
     );
 }
+
+#[test]
+fn platform_family_roles_preserve_unrelated_platform_and_core_boundaries() {
+    let config: LayerConfig = toml::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../.config/layers.toml"
+    )))
+    .unwrap();
+    let families = [
+        "rate_limit",
+        "stream",
+        "macro_authorization",
+        "macro_event_broker",
+    ];
+    let mut crates = vec![
+        krate("user_events", "crates/platform/user_events"),
+        krate("platform_sentinel", "crates/platform/platform_sentinel"),
+        krate("type_sentinel", "crates/types/type_sentinel"),
+    ];
+    let mut edges = vec![
+        Edge {
+            from: "user_events".into(),
+            to: "macro_event_broker_core".into(),
+            kind: EdgeKind::Normal,
+        },
+        Edge {
+            from: "platform_sentinel".into(),
+            to: "type_sentinel".into(),
+            kind: EdgeKind::Normal,
+        },
+    ];
+    for family in families {
+        crates.push(krate(family, &format!("crates/platform/{family}")));
+        for part in ["core", "inbound", "outbound"] {
+            let name = format!("{family}_{part}");
+            crates.push(krate(&name, &format!("crates/platform/{family}/{part}")));
+            edges.push(Edge {
+                from: family.into(),
+                to: name,
+                kind: EdgeKind::Normal,
+            });
+        }
+    }
+    let (layers, _, unassigned) = assign(&config, &crates).unwrap();
+    assert!(unassigned.is_empty());
+    assert_eq!(layers["user_events"].name, "domain");
+    assert_eq!(layers["platform_sentinel"].name, "platform");
+    for family in families {
+        assert_eq!(layers[family].name, "domain");
+        for part in ["core", "inbound", "outbound"] {
+            assert_eq!(layers[&format!("{family}_{part}")].name, part);
+        }
+    }
+    assert!(
+        check(&config, &crates, &edges)
+            .unwrap()
+            .violations
+            .is_empty()
+    );
+    let forbidden_edges = vec![
+        Edge {
+            from: "platform_sentinel".into(),
+            to: "macro_event_broker_core".into(),
+            kind: EdgeKind::Normal,
+        },
+        Edge {
+            from: "platform_sentinel".into(),
+            to: "rate_limit_outbound".into(),
+            kind: EdgeKind::Normal,
+        },
+        Edge {
+            from: "rate_limit_core".into(),
+            to: "rate_limit_outbound".into(),
+            kind: EdgeKind::Normal,
+        },
+    ];
+    let report = check(&config, &crates, &forbidden_edges).unwrap();
+    assert_eq!(report.violations.len(), 3);
+    assert!(report.allowed.is_empty());
+    let reaches = BTreeMap::from([(
+        "rate_limit_core".into(),
+        Reach {
+            links: vec![
+                link("rate_limit_core", "reqwest", false),
+                link("rate_limit_core", "macro_event_broker", true),
+            ],
+            ..Reach::default()
+        },
+    )]);
+    let forbidden = check_forbidden(&config, &crates, &reaches).unwrap();
+    assert_eq!(forbidden.len(), 2);
+    assert!(
+        forbidden
+            .iter()
+            .any(|f| f.to == "reqwest" && matches!(&f.what, ForbiddenKind::Package))
+    );
+    assert!(forbidden.iter().any(
+        |f| matches!(&f.what, ForbiddenKind::Facade { core } if core == "macro_event_broker_core")
+    ));
+}
+
+#[test]
+fn pure_service_schema_role_does_not_admit_service_dependencies_into_core() {
+    let config: LayerConfig = toml::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../.config/layers.toml"
+    )))
+    .unwrap();
+    let crates = vec![
+        krate(
+            "sync_service_bebop_schema",
+            "services/sync-service/bebop-schema",
+        ),
+        krate("sync_service", "services/sync-service"),
+        krate("unrelated_service", "services/unrelated_service"),
+        krate(
+            "document_sync_router",
+            "crates/documents/document_sync_router",
+        ),
+        krate(
+            "document_sync_router_core",
+            "crates/documents/document_sync_router/core",
+        ),
+        krate("type_sentinel", "crates/types/type_sentinel"),
+        krate("platform_sentinel", "crates/platform/platform_sentinel"),
+    ];
+    let (layers, _, unassigned) = assign(&config, &crates).unwrap();
+    assert!(unassigned.is_empty());
+    assert_eq!(layers["sync_service_bebop_schema"].name, "types");
+    assert_eq!(layers["sync_service"].name, "services");
+    assert_eq!(layers["unrelated_service"].name, "services");
+    assert_eq!(layers["document_sync_router_core"].name, "core");
+    let schema_edges: Vec<_> = [
+        "document_sync_router",
+        "document_sync_router_core",
+        "sync_service",
+    ]
+    .into_iter()
+    .map(|from| Edge {
+        from: from.into(),
+        to: "sync_service_bebop_schema".into(),
+        kind: EdgeKind::Normal,
+    })
+    .collect();
+    let report = check(&config, &crates, &schema_edges).unwrap();
+    assert!(report.violations.is_empty());
+    assert!(
+        report
+            .stale_allows
+            .iter()
+            .all(|allow| allow.to != "sync_service_bebop_schema")
+    );
+    let service_edges: Vec<_> = [
+        "document_sync_router_core",
+        "type_sentinel",
+        "platform_sentinel",
+        "sync_service",
+    ]
+    .into_iter()
+    .map(|from| Edge {
+        from: from.into(),
+        to: "unrelated_service".into(),
+        kind: EdgeKind::Normal,
+    })
+    .collect();
+    let report = check(&config, &crates, &service_edges).unwrap();
+    assert_eq!(report.violations.len(), 4);
+    assert!(report.allowed.is_empty());
+}

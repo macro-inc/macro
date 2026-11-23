@@ -29,7 +29,7 @@ entity_access_core = { workspace = true, features = ["ports"], default-features 
 macro_entrypoint = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
-entity_access_management_types = { workspace = true, default-features = true }
+entity_access_management_types = { workspace = true, default-features = false, features = ["db"] }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 single_flight = { workspace = true }
