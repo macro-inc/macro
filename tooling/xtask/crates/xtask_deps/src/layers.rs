@@ -7,12 +7,22 @@
 //! A crate's layer comes from its directory (path globs), so moving a crate
 //! into its group directory is what places it. Edges are matched by package
 //! name in `[[allow]]`, so allow entries survive directory moves.
+//!
+//! A layer with a `[layer.forbid]` table (the `core` layer of split crate
+//! families) also may not reach I/O: no listed external package or feature
+//! may be a normal dependency of its crates, or of the workspace crates they
+//! reach through the layers named in `through`, with the features they turn
+//! on. Crates of other layers (an unsplit domain crate) are not followed;
+//! they are checked once they split. With `facades = true`, depending on a
+//! split family's facade (the crate whose directory holds a crate of this
+//! layer in `core/`) is forbidden too: depend on that family's core.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, bail};
 use glob::{MatchOptions, Pattern};
-use guppy::graph::PackageGraph;
+use guppy::graph::feature::StandardFeatures;
+use guppy::graph::{DependencyDirection, PackageGraph};
 use serde::Deserialize;
 
 const CONFIG_REL: &str = ".config/layers.toml";
@@ -44,6 +54,65 @@ pub struct Layer {
     /// Only dev-dependencies may point at this layer's crates.
     #[serde(default)]
     pub dev_only: bool,
+    /// Layers this one wins over when a crate's directory matches both
+    /// (`crates/*/*/core` inside the `crates/comms/**` domain glob).
+    #[serde(default)]
+    pub overrides: Vec<String>,
+    /// I/O this layer's crates may not reach.
+    #[serde(default)]
+    pub forbid: Option<Forbid>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Forbid {
+    /// External package name globs (`sqlx`, `aws-sdk-*`).
+    #[serde(default)]
+    pub packages: Vec<String>,
+    /// External package -> features it may not have (`tokio = ["net"]`).
+    #[serde(default)]
+    pub features: BTreeMap<String, Vec<String>>,
+    /// Layers whose crates are followed when looking for forbidden
+    /// dependencies; the layer itself is always followed.
+    #[serde(default)]
+    pub through: Vec<String>,
+    /// Forbid depending on a split family's facade.
+    #[serde(default)]
+    pub facades: bool,
+}
+
+/// A normal or build dependency that is on for a crate of a layer with a
+/// `forbid` table, resolved from that crate with all its features.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveLink {
+    pub from: String,
+    pub to: String,
+    pub to_in_workspace: bool,
+}
+
+/// What a forbid-table crate reaches: its active links and the features
+/// each external package ends up with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reach {
+    pub links: Vec<ActiveLink>,
+    pub features: BTreeMap<String, BTreeSet<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Forbidden {
+    /// The crate of the forbidding layer.
+    pub krate: String,
+    /// The crate whose dependency it is (`krate` itself, or one it reaches).
+    pub via: String,
+    pub to: String,
+    pub what: ForbiddenKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForbiddenKind {
+    Package,
+    Features(Vec<String>),
+    Facade { core: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -96,6 +165,8 @@ pub struct Report {
     /// Layer or ignore paths without glob characters that match no crate:
     /// the crate moved or was removed.
     pub unmatched_paths: Vec<String>,
+    /// I/O a `forbid` layer's crate reaches. No allows.
+    pub forbidden: Vec<Forbidden>,
 }
 
 impl Report {
@@ -106,6 +177,7 @@ impl Report {
             && self.stale_allows.is_empty()
             && self.unassigned.is_empty()
             && self.unmatched_paths.is_empty()
+            && self.forbidden.is_empty()
     }
 }
 
@@ -135,6 +207,172 @@ fn matches(paths: &[CompiledPath<'_>], crate_path: &str) -> bool {
     paths
         .iter()
         .any(|path| path.pattern.matches_with(crate_path, MATCH_OPTIONS))
+}
+
+/// Each crate's layer, after `ignore`. Errors when a crate matches two
+/// layers and neither overrides the other.
+pub fn assign<'c>(
+    config: &'c LayerConfig,
+    crates: &[Crate],
+) -> Result<(BTreeMap<String, &'c Layer>, BTreeSet<String>, Vec<String>)> {
+    let ignore_paths = compile(&config.ignore)?;
+    let layer_paths = config
+        .layers
+        .iter()
+        .map(|layer| compile(&layer.paths))
+        .collect::<Result<Vec<_>>>()?;
+    let mut ignored = BTreeSet::new();
+    let mut layer_of = BTreeMap::new();
+    let mut unassigned = Vec::new();
+    for krate in crates {
+        if matches(&ignore_paths, &krate.path) {
+            ignored.insert(krate.name.clone());
+            continue;
+        }
+        let mut found: Option<&Layer> = None;
+        for (layer, paths) in config.layers.iter().zip(&layer_paths) {
+            if !matches(paths, &krate.path) {
+                continue;
+            }
+            found = match found {
+                None => Some(layer),
+                Some(first) if first.overrides.contains(&layer.name) => Some(first),
+                Some(first) if layer.overrides.contains(&first.name) => Some(layer),
+                Some(first) => bail!(
+                    "crate `{}` ({}) is in two layers: `{}` and `{}`",
+                    krate.name,
+                    krate.path,
+                    first.name,
+                    layer.name
+                ),
+            };
+        }
+        match found {
+            Some(layer) => {
+                layer_of.insert(krate.name.clone(), layer);
+            }
+            None => unassigned.push(krate.name.clone()),
+        }
+    }
+    unassigned.sort();
+    Ok((layer_of, ignored, unassigned))
+}
+
+/// The crates the forbid check resolves: those of layers with a `forbid`
+/// table, with the layers each may be followed through.
+pub fn forbid_roots<'c>(
+    config: &'c LayerConfig,
+    crates: &[Crate],
+) -> Result<Vec<(String, &'c Forbid, BTreeSet<String>)>> {
+    let (layer_of, _, _) = assign(config, crates)?;
+    let mut roots = Vec::new();
+    for krate in crates {
+        let Some(layer) = layer_of.get(&krate.name) else {
+            continue;
+        };
+        if let Some(forbid) = &layer.forbid {
+            let mut through: BTreeSet<String> = forbid.through.iter().cloned().collect();
+            through.insert(layer.name.clone());
+            let names = layer_of
+                .iter()
+                .filter(|(_, l)| through.contains(&l.name))
+                .map(|(n, _)| n.clone())
+                .collect();
+            roots.push((krate.name.clone(), forbid, names));
+        }
+    }
+    Ok(roots)
+}
+
+/// Forbidden I/O each forbid-layer crate reaches. `reaches` holds, per such
+/// crate, its resolved links (see [`run`]); `through` the crates followed.
+pub fn check_forbidden(
+    config: &LayerConfig,
+    crates: &[Crate],
+    reaches: &BTreeMap<String, Reach>,
+) -> Result<Vec<Forbidden>> {
+    let roots = forbid_roots(config, crates)?;
+    let (layer_of, _, _) = assign(config, crates)?;
+    let path_of: BTreeMap<&str, &str> = crates
+        .iter()
+        .map(|krate| (krate.name.as_str(), krate.path.as_str()))
+        .collect();
+    let mut out = Vec::new();
+    for (root, forbid, through) in roots {
+        let packages = forbid
+            .packages
+            .iter()
+            .map(|source| {
+                Pattern::new(source).map_err(|error| {
+                    anyhow::anyhow!("invalid forbid package glob `{source}`: {error}")
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let root_layer = layer_of.get(&root).map(|l| l.name.as_str());
+        let Some(reach) = reaches.get(&root) else {
+            continue;
+        };
+        let mut followed = BTreeSet::from([root.clone()]);
+        let mut todo = vec![root.clone()];
+        while let Some(from) = todo.pop() {
+            for link in reach.links.iter().filter(|link| link.from == from) {
+                if link.to_in_workspace {
+                    if forbid.facades
+                        && let Some(dir) = path_of.get(link.to.as_str())
+                    {
+                        let core_dir = format!("{dir}/core");
+                        if let Some(core) = crates.iter().find(|krate| {
+                            krate.path == core_dir
+                                && layer_of.get(&krate.name).map(|l| l.name.as_str()) == root_layer
+                        }) {
+                            out.push(Forbidden {
+                                krate: root.clone(),
+                                via: from.clone(),
+                                to: link.to.clone(),
+                                what: ForbiddenKind::Facade {
+                                    core: core.name.clone(),
+                                },
+                            });
+                            continue;
+                        }
+                    }
+                    if through.contains(&link.to) && followed.insert(link.to.clone()) {
+                        todo.push(link.to.clone());
+                    }
+                    continue;
+                }
+                if packages.iter().any(|p| p.matches(&link.to)) {
+                    out.push(Forbidden {
+                        krate: root.clone(),
+                        via: from.clone(),
+                        to: link.to.clone(),
+                        what: ForbiddenKind::Package,
+                    });
+                }
+                if let Some(banned) = forbid.features.get(&link.to) {
+                    let on: Vec<String> = reach
+                        .features
+                        .get(&link.to)
+                        .into_iter()
+                        .flatten()
+                        .filter(|f| banned.contains(f))
+                        .cloned()
+                        .collect();
+                    if !on.is_empty() {
+                        out.push(Forbidden {
+                            krate: root.clone(),
+                            via: from.clone(),
+                            to: link.to.clone(),
+                            what: ForbiddenKind::Features(on),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| (&a.krate, &a.via, &a.to).cmp(&(&b.krate, &b.via, &b.to)));
+    out.dedup();
+    Ok(out)
 }
 
 pub fn check(config: &LayerConfig, crates: &[Crate], edges: &[Edge]) -> Result<Report> {
@@ -169,38 +407,16 @@ pub fn check(config: &LayerConfig, crates: &[Crate], edges: &[Edge]) -> Result<R
             report.unmatched_paths.push(path.source.to_owned());
         }
     }
-
-    let mut ignored = BTreeSet::new();
-    let mut layer_of: BTreeMap<&str, &Layer> = BTreeMap::new();
-    for krate in crates {
-        if matches(&ignore_paths, &krate.path) {
-            ignored.insert(krate.name.as_str());
-            continue;
-        }
-        let mut found: Option<&Layer> = None;
-        for (layer, paths) in config.layers.iter().zip(&layer_paths) {
-            if !matches(paths, &krate.path) {
-                continue;
+    for layer in &config.layers {
+        for other in &layer.overrides {
+            if !layer_names.contains(other.as_str()) {
+                bail!("layer `{}` overrides unknown layer `{other}`", layer.name);
             }
-            if let Some(first) = found {
-                bail!(
-                    "crate `{}` ({}) is in two layers: `{}` and `{}`",
-                    krate.name,
-                    krate.path,
-                    first.name,
-                    layer.name
-                );
-            }
-            found = Some(layer);
-        }
-        match found {
-            Some(layer) => {
-                layer_of.insert(krate.name.as_str(), layer);
-            }
-            None => report.unassigned.push(krate.name.clone()),
         }
     }
-    report.unassigned.sort();
+
+    let (layer_of, ignored, unassigned) = assign(config, crates)?;
+    report.unassigned = unassigned;
 
     let mut allows: BTreeMap<(&str, &str), &Allow> = BTreeMap::new();
     for allow in &config.allows {
@@ -214,13 +430,11 @@ pub fn check(config: &LayerConfig, crates: &[Crate], edges: &[Edge]) -> Result<R
     let mut used_allows = BTreeSet::new();
 
     for edge in edges {
-        if ignored.contains(edge.from.as_str()) || ignored.contains(edge.to.as_str()) {
+        if ignored.contains(&edge.from) || ignored.contains(&edge.to) {
             continue;
         }
-        let (Some(from_layer), Some(to_layer)) = (
-            layer_of.get(edge.from.as_str()),
-            layer_of.get(edge.to.as_str()),
-        ) else {
+        let (Some(from_layer), Some(to_layer)) = (layer_of.get(&edge.from), layer_of.get(&edge.to))
+        else {
             continue;
         };
         let violates = match edge.kind {
@@ -303,14 +517,17 @@ pub fn run(graph: &PackageGraph) -> Result<()> {
     edges.sort_by(|a, b| (&a.from, &a.to).cmp(&(&b.from, &b.to)));
     edges.dedup_by(|a, b| a.from == b.from && a.to == b.to);
 
-    let report = check(&config, &crates, &edges)?;
+    let mut report = check(&config, &crates, &edges)?;
+    let reaches = resolve_reaches(graph, &config, &crates)?;
+    report.forbidden = check_forbidden(&config, &crates, &reaches)?;
     println!(
-        "layer check ({CONFIG_REL}): {} new violations, {} allowed, {} stale [[allow]] entries, {} unassigned crates, {} layer paths matching no crate",
+        "layer check ({CONFIG_REL}): {} new violations, {} allowed, {} stale [[allow]] entries, {} unassigned crates, {} layer paths matching no crate, {} forbidden dependencies",
         report.violations.len(),
         report.allowed.len(),
         report.stale_allows.len(),
         report.unassigned.len(),
         report.unmatched_paths.len(),
+        report.forbidden.len(),
     );
     for violation in &report.violations {
         println!(
@@ -332,6 +549,27 @@ pub fn run(graph: &PackageGraph) -> Result<()> {
     for name in &report.unassigned {
         println!("  unassigned: {name} matches no layer path; add its directory to a layer");
     }
+    for forbidden in &report.forbidden {
+        let via = if forbidden.via == forbidden.krate {
+            String::new()
+        } else {
+            format!(" through {}", forbidden.via)
+        };
+        match &forbidden.what {
+            ForbiddenKind::Package => println!(
+                "  forbidden: {} reaches {}{via}: I/O stays out of the core; move the code using it to the outbound crate behind a port",
+                forbidden.krate, forbidden.to
+            ),
+            ForbiddenKind::Features(features) => println!(
+                "  forbidden: {} turns on {} features {features:?}{via}: I/O stays out of the core",
+                forbidden.krate, forbidden.to
+            ),
+            ForbiddenKind::Facade { core } => println!(
+                "  forbidden: {} depends on the facade {}{via}: depend on {core}",
+                forbidden.krate, forbidden.to
+            ),
+        }
+    }
     for path in &report.unmatched_paths {
         println!("  unmatched path: {path} matches no crate; remove or update it");
     }
@@ -339,6 +577,73 @@ pub fn run(graph: &PackageGraph) -> Result<()> {
         bail!("layer check failed; see the report above and docs/development/rust.md#crate-layers");
     }
     Ok(())
+}
+
+/// For each crate of a layer with a `forbid` table: the normal and build
+/// links that are on when it is built alone with all its features, following
+/// only workspace crates of the layers its table names (and never the
+/// ignored workspace-hack, which pins everything), and the features each
+/// external package ends up with.
+fn resolve_reaches(
+    graph: &PackageGraph,
+    config: &LayerConfig,
+    crates: &[Crate],
+) -> Result<BTreeMap<String, Reach>> {
+    let (_, ignored, _) = assign(config, crates)?;
+    let mut reaches = BTreeMap::new();
+    for (root, _, through) in forbid_roots(config, crates)? {
+        let package = graph
+            .workspace()
+            .member_by_name(&root)
+            .with_context(|| format!("no workspace member {root}"))?;
+        let set = graph
+            .query_forward([package.id()])
+            .with_context(|| format!("querying {root}"))?
+            .to_feature_query(StandardFeatures::All)
+            .resolve_with_fn(|_, link| {
+                let from = link.from().package();
+                let to = link.to().package();
+                !link.dev_only()
+                    && from.in_workspace()
+                    && (from.name() == root || through.contains(from.name()))
+                    && !ignored.contains(to.name())
+            });
+        let mut reach = Reach::default();
+        for link in set.conditional_links(DependencyDirection::Forward) {
+            let from = link.from().package();
+            let to = link.to().package();
+            if link.dev_only() || from.id() == to.id() || !from.in_workspace() {
+                continue;
+            }
+            reach.links.push(ActiveLink {
+                from: from.name().to_owned(),
+                to: to.name().to_owned(),
+                to_in_workspace: to.in_workspace(),
+            });
+        }
+        reach
+            .links
+            .sort_by(|a, b| (&a.from, &a.to).cmp(&(&b.from, &b.to)));
+        reach.links.dedup();
+        for external in set
+            .to_package_set()
+            .packages(DependencyDirection::Forward)
+            .filter(|p| !p.in_workspace())
+        {
+            if let Some(features) = set
+                .features_for(external.id())
+                .with_context(|| format!("features of {}", external.name()))?
+            {
+                reach
+                    .features
+                    .entry(external.name().to_owned())
+                    .or_default()
+                    .extend(features.named_features().map(str::to_owned));
+            }
+        }
+        reaches.insert(root, reach);
+    }
+    Ok(reaches)
 }
 
 #[cfg(test)]

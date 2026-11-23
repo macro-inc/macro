@@ -415,8 +415,221 @@ fn only_allowed_violations_keep_the_report_clean() {
             unmatched_paths: vec!["crates/types/gone".to_owned()],
             ..Report::default()
         },
+        Report {
+            forbidden: vec![Forbidden {
+                krate: "teams_core".to_owned(),
+                via: "teams_core".to_owned(),
+                to: "sqlx".to_owned(),
+                what: ForbiddenKind::Package,
+            }],
+            ..Report::default()
+        },
     ];
     for report in failing {
         assert!(!report.is_clean(), "{report:?}");
     }
+}
+
+const SPLIT_LAYERS: &str = r#"
+    [[layer]]
+    name = "platform"
+    paths = ["crates/platform/**"]
+    may_depend_on = ["platform"]
+
+    [[layer]]
+    name = "domain"
+    paths = ["crates/accounts/**", "crates/comms/**"]
+    may_depend_on = ["platform", "domain", "core"]
+
+    [[layer]]
+    name = "core"
+    paths = ["crates/*/*/core"]
+    overrides = ["domain"]
+    may_depend_on = ["platform", "domain", "core"]
+
+    [layer.forbid]
+    packages = ["sqlx", "aws-sdk-*"]
+    features = { tokio = ["net", "fs"] }
+    through = ["platform"]
+    facades = true
+"#;
+
+fn krate(name: &str, path: &str) -> Crate {
+    Crate {
+        name: name.to_owned(),
+        path: path.to_owned(),
+    }
+}
+
+fn link(from: &str, to: &str, to_in_workspace: bool) -> ActiveLink {
+    ActiveLink {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        to_in_workspace,
+    }
+}
+
+fn split_crates() -> Vec<Crate> {
+    vec![
+        krate("teams", "crates/accounts/teams"),
+        krate("teams_core", "crates/accounts/teams/core"),
+        krate("contacts", "crates/comms/contacts"),
+        krate("contacts_core", "crates/comms/contacts/core"),
+        krate("kafka_util", "crates/platform/kafka_util"),
+        krate("messages", "crates/comms/messages"),
+    ]
+}
+
+#[test]
+fn an_overriding_layer_takes_a_crate_both_layers_match() {
+    let config: LayerConfig = toml::from_str(SPLIT_LAYERS).unwrap();
+    let crates = split_crates();
+    let edges = vec![Edge {
+        from: "teams".to_owned(),
+        to: "teams_core".to_owned(),
+        kind: EdgeKind::Normal,
+    }];
+
+    let report = check(&config, &crates, &edges).unwrap();
+
+    assert_eq!(report, Report::default());
+    let (layer_of, _, _) = assign(&config, &crates).unwrap();
+    assert_eq!(layer_of["teams_core"].name, "core");
+    assert_eq!(layer_of["teams"].name, "domain");
+}
+
+#[test]
+fn a_core_may_not_reach_forbidden_packages_or_features_or_a_facade() {
+    let config: LayerConfig = toml::from_str(SPLIT_LAYERS).unwrap();
+    let crates = split_crates();
+    let reach = Reach {
+        links: vec![
+            // Direct.
+            link("teams_core", "sqlx", false),
+            // Through a platform crate, which is followed.
+            link("teams_core", "kafka_util", true),
+            link("kafka_util", "aws-sdk-sqs", false),
+            link("kafka_util", "tokio", false),
+            // A facade of a split family: use its core.
+            link("teams_core", "contacts", true),
+            link("teams_core", "contacts_core", true),
+            // An unsplit domain crate is not followed.
+            link("teams_core", "messages", true),
+            link("messages", "sqlx", false),
+            // Allowed external.
+            link("teams_core", "serde", false),
+        ],
+        features: BTreeMap::from([
+            (
+                "tokio".to_owned(),
+                BTreeSet::from(["sync".to_owned(), "net".to_owned()]),
+            ),
+            ("serde".to_owned(), BTreeSet::from(["derive".to_owned()])),
+        ]),
+    };
+    let reaches = BTreeMap::from([("teams_core".to_owned(), reach)]);
+
+    let forbidden = check_forbidden(&config, &crates, &reaches).unwrap();
+
+    assert_eq!(
+        forbidden,
+        vec![
+            Forbidden {
+                krate: "teams_core".to_owned(),
+                via: "kafka_util".to_owned(),
+                to: "aws-sdk-sqs".to_owned(),
+                what: ForbiddenKind::Package,
+            },
+            Forbidden {
+                krate: "teams_core".to_owned(),
+                via: "kafka_util".to_owned(),
+                to: "tokio".to_owned(),
+                what: ForbiddenKind::Features(vec!["net".to_owned()]),
+            },
+            Forbidden {
+                krate: "teams_core".to_owned(),
+                via: "teams_core".to_owned(),
+                to: "contacts".to_owned(),
+                what: ForbiddenKind::Facade {
+                    core: "contacts_core".to_owned(),
+                },
+            },
+            Forbidden {
+                krate: "teams_core".to_owned(),
+                via: "teams_core".to_owned(),
+                to: "sqlx".to_owned(),
+                what: ForbiddenKind::Package,
+            },
+        ]
+    );
+}
+
+#[test]
+fn resolved_features_include_optional_and_build_io_but_exclude_dev_and_stopped_edges() {
+    // Cargo generated this graph from local packages, then its absolute root
+    // was normalized to /fixture. No registry or live services are needed.
+    let graph = PackageGraph::from_json(include_str!("fixtures/core_metadata.json")).unwrap();
+    let mut config: LayerConfig = toml::from_str(&format!(
+        "ignore = [\"crates/workspace-hack\"]\n{SPLIT_LAYERS}"
+    ))
+    .unwrap();
+    config
+        .layers
+        .iter_mut()
+        .find(|layer| layer.name == "core")
+        .unwrap()
+        .forbid
+        .as_mut()
+        .unwrap()
+        .packages
+        .push("reqwest".to_owned());
+    let workspace = graph.workspace();
+    let crates = workspace
+        .iter()
+        .map(|package| {
+            krate(
+                package.name(),
+                package
+                    .manifest_path()
+                    .parent()
+                    .unwrap()
+                    .strip_prefix(workspace.root())
+                    .unwrap()
+                    .as_str(),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    let reaches = resolve_reaches(&graph, &config, &crates).unwrap();
+    let forbidden = check_forbidden(&config, &crates, &reaches).unwrap();
+
+    assert_eq!(
+        forbidden,
+        vec![
+            Forbidden {
+                krate: "demo_core".to_owned(),
+                via: "demo_core".to_owned(),
+                to: "aws-sdk-s3".to_owned(),
+                what: ForbiddenKind::Package,
+            },
+            Forbidden {
+                krate: "demo_core".to_owned(),
+                via: "demo_core".to_owned(),
+                to: "sqlx".to_owned(),
+                what: ForbiddenKind::Package,
+            },
+            Forbidden {
+                krate: "demo_core".to_owned(),
+                via: "demo_core".to_owned(),
+                to: "tokio".to_owned(),
+                what: ForbiddenKind::Features(vec!["net".to_owned()]),
+            },
+            Forbidden {
+                krate: "demo_core".to_owned(),
+                via: "runtime".to_owned(),
+                to: "sqlx".to_owned(),
+                what: ForbiddenKind::Package,
+            },
+        ]
+    );
 }

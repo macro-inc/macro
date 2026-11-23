@@ -40,14 +40,21 @@ def package(crate_dir):
     return m.group(1)
 
 
-rows = []
+# A split family nests its layer crates in core/, inbound/ and outbound/
+# under the facade (or under a plain directory when it has no facade).
+names = []
 for name in sorted(os.listdir(gdir)):
+    names.append(name)
+    names += [f"{name}/{part}" for part in ("core", "inbound", "outbound")]
+
+rows = []
+for name in names:
     d = os.path.join(gdir, name)
     if os.path.isdir(d) and os.path.exists(os.path.join(d, "Cargo.toml")):
         s = summary(d)
         link = f"[`{name}`]({name}/AGENTS.md)" if os.path.exists(os.path.join(d, "AGENTS.md")) else f"`{name}`"
         pkg = package(d)
-        pkg_note = f" (package `{pkg}`)" if pkg != name else ""
+        pkg_note = f" (package `{pkg}`)" if pkg != name.replace("/", "_") or "/" in name else ""
         rows.append(f"| {link}{pkg_note} | {s} |")
 
 out = f"""# crates/{group}

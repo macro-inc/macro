@@ -90,7 +90,59 @@ paths = [
   "crates/integrations/**",
   "crates/agents/macrod",
 ]
-may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
+
+# Split crate families (crates/<group>/<name>/{core,inbound,outbound}, see
+# tooling/scripts/crate_moves/split_hex_crate.py). These globs also match the
+# group globs of `domain`; `overrides` makes these layers win.
+#
+# The core: models, ports and services, with no I/O. It may not depend on an
+# adapter layer, nor on a split family's facade (use that family's core), nor
+# turn on a listed package or feature itself. `through` is empty: id types
+# carry `sqlx::Type` impls and `upstream_error` carries axum/reqwest
+# conversions (CS-19), so following types and platform crates would fail
+# every core; burn those down first, then add the layers here.
+[[layer]]
+name = "core"
+paths = [
+  "crates/*/*/core",
+]
+overrides = ["domain"]
+may_depend_on = ["types", "platform", "engines", "client", "domain", "core"]
+
+[layer.forbid]
+through = []
+facades = true
+packages = [
+  # Databases and caches.
+  "sqlx", "sqlx-*", "redis", "fred", "deadpool-*", "bb8*", "opensearch", "elasticsearch",
+  # Queues and streams.
+  "rdkafka", "lapin",
+  # AWS.
+  "aws-config", "aws-sdk-*", "aws-smithy-*", "aws-lambda-events", "lambda_runtime",
+  # HTTP clients and servers, gRPC, websockets, mail.
+  "reqwest", "reqwest-*", "hyper", "hyper-util", "axum", "axum-*", "tower-http", "tonic",
+  "tokio-tungstenite", "tungstenite", "lettre",
+]
+features = { tokio = ["net", "fs", "process", "signal", "io-std"] }
+
+# Inbound adapters: HTTP routes, AI tools, workers and listeners.
+[[layer]]
+name = "inbound"
+paths = [
+  "crates/*/*/inbound",
+]
+overrides = ["domain"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
+
+# Outbound adapters behind the core's ports. Never an inbound crate.
+[[layer]]
+name = "outbound"
+paths = [
+  "crates/*/*/outbound",
+]
+overrides = ["domain"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "outbound"]
 
 # GraphQL adapters and the composed schema.
 [[layer]]
@@ -98,7 +150,7 @@ name = "graphql"
 paths = [
   "crates/graphql/**",
 ]
-may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "graphql"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql"]
 
 # Test support; only dev-dependencies may point here.
 [[layer]]
@@ -106,7 +158,7 @@ name = "testing"
 paths = [
   "crates/testing/**",
 ]
-may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "graphql", "testing", "services"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql", "testing", "services"]
 dev_only = true
 
 # Deployables. Nothing outside services/ and tooling/ depends on them, and services do not depend on each other.
@@ -115,7 +167,7 @@ name = "services"
 paths = [
   "services/**",
 ]
-may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "graphql"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql"]
 
 # Developer tools and xtask.
 [[layer]]
@@ -123,7 +175,7 @@ name = "tooling"
 paths = [
   "tooling/**",
 ]
-may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "graphql", "testing", "services", "tooling"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql", "testing", "services", "tooling"]
 
 # Baseline: edges that violated the rules when the check was added.
 # Delete an entry when its edge is cut; the report lists stale ones.

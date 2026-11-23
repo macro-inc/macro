@@ -113,8 +113,12 @@ containers with the image's `tzdata` package.
 
 [`.config/layers.toml`](../../.config/layers.toml) puts every workspace crate
 in a layer (`types`, `platform`, `aws`, `clients`, `engines`, `client`,
-`domain`, `graphql`, `testing`, `services`, `tooling`) by directory glob, and
-says which layers each may depend on. `cargo x deps` (and CI's
+`domain`, `core`, `inbound`, `outbound`, `graphql`, `testing`, `services`,
+`tooling`) by directory glob, and says which layers each may depend on. A
+split crate family (`crates/<group>/<name>/` with `core/`, `inbound/` and
+`outbound/` crates, made by `tooling/scripts/crate_moves/split_hex_crate.py`)
+puts its layer crates in `core`, `inbound` and `outbound`, whose globs
+`override` the group's `domain` glob. `cargo x deps` (and CI's
 `cargo x deps --check`) prints the report after regenerating the dependency
 artifacts, and fails on anything it lists below; allowed (baselined) edges
 only print.
@@ -130,6 +134,11 @@ only print.
 - **`stale allow`:** the edge is gone; delete the `[[allow]]` entry.
 - **`unmatched path`:** a literal path names a crate that moved or was
   removed; update it.
+- **`forbidden`:** a `core` crate turns on I/O: a package or feature its
+  `[layer.forbid]` table lists (sqlx, reqwest, AWS SDKs, Redis, Kafka, axum,
+  tokio `net`/`fs`/`process`, …), or a dependency on a split family's facade.
+  Move the code into the family's outbound crate behind a port, or depend on
+  the other family's core. There are no allows for these.
 
 Dev-dependencies are exempt, except that only dev-dependencies may point at
 the `testing` layer.

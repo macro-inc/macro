@@ -12,7 +12,9 @@ branches opened before a move can fix their paths afterwards.
 | `rename_crate.py [--words] old new` | Renames a crate: directory, package, lib name, every `use`, manifest key, feature, `-p` flag and package list. `--words` also renames whole-word mentions in docs and comments for distinctive names. |
 | `validate_paths.py` | Reports paths into `crates/` that no longer resolve: `include_str!`, sqlx `migrations =`/fixtures, `CARGO_MANIFEST_DIR` joins, justfile paths and root-relative `crates/...` strings. |
 | `dedupe_layers.py` | Drops explicit crate paths from `.config/layers.toml` once a group glob covers them. |
-| `group_agents.py <group> <layer> "<desc>"` | Writes `crates/<group>/AGENTS.md` listing the group's crates. |
+| `group_agents.py <group> <layer> "<desc>"` | Writes `crates/<group>/AGENTS.md` listing the group's crates, nested split crates included. |
+| `split_hex_crate.py crates/<group>/<name>` | Splits a hexagonal crate into `<name>_core`, `<name>_inbound` and `<name>_outbound` in `core/`, `inbound/` and `outbound/` under the crate, which stays as a facade; then applies `hex_splits/<name>.patch`. See below. |
+
 
 `maps/` holds one map per move PR, in merge order.
 
@@ -53,7 +55,10 @@ for byte. The crate-move tool implementation, maps and regression sources are
 also excluded so executing a rename cannot rewrite its own historical inputs.
 Ordinary package source/tests remain eligible for structural package renames.
 Existing generated commits are not repaired by installing a corrected
-script: regenerate their owning step and verify exact original blobs.
+script: regenerate their owning step and verify exact original blobs. A saved
+split fixup must be regenerated against the corrected mechanical baseline when
+it contains restorations of earlier incorrect rewrites. Preserve the reviewed
+final source and old proof before regenerating; never discard unrelated fixups.
 
 Run independent regressions: `python3 -B -m unittest discover -s
 tooling/scripts/crate_moves -p test_move_crates.py`.
@@ -72,18 +77,110 @@ Run every map that landed since your branch's merge base, in order.
 `maps/22-renames.txt` lists the crate renames: the old and new directory,
 whose last components are the old and new package names. `--rewrite-only`
 fixes paths; dependency keys and `use` paths need the package rename too.
-For each pair, rename `old = { workspace = true }` keys and `old::` paths:
-
-```sh
-grep -v '^#' tooling/scripts/crate_moves/maps/22-renames.txt | while read -r old new; do
-  o=${old##*/} n=${new##*/}
-  git ls-files -z '*Cargo.toml' '*.rs' | xargs -0 sed -i -E \
-    -e "s/^${o}( *= *\{|\.workspace)/${n}\1/" -e "s/\"(dep:)?${o}(\??\/)/\"\1${n}\2/g" \
-    -e "s/(^|[^[:alnum:]_:.])${o}::/\1${n}::/g" -e "s/^(\s*(pub )?use )${o}\b/\1${n}/"
-done
-cargo x deps && cargo check --workspace
-```
+Dependency keys and Rust paths need the package rename too. Before changing a
+short name, inspect its binding at each use site: nested grouped imports,
+module aliases, glob imports and function turbofish can bind that same name
+locally. Change only proven crate roots; preserve local and external members.
+Run the relevant package check after each bounded translation.
 
 Short names (`agent`, `model`, `chat`, `prompt`, `cal`, `initiative`,
-`projects`) also match local modules; let `cargo check` point at any it
-rewrote wrongly.
+`projects`) also match local modules; classify their bindings before rewriting.
+
+## Splitting a hexagonal crate
+
+A crate with `src/domain` plus `src/inbound` and/or `src/outbound` splits
+into one crate per layer, nested in its folder:
+
+```
+crates/<group>/<name>/            facade: `pub use <name>_core as domain;`, gated
+                                  `inbound`/`outbound` re-exports, every feature
+crates/<group>/<name>/core/       <name>_core: models, ports, services; no I/O
+crates/<group>/<name>/inbound/    <name>_inbound
+crates/<group>/<name>/outbound/   <name>_outbound
+```
+
+Callers keep their dependency, features and `<name>::domain::...` paths. The
+`core` layer in `.config/layers.toml` keeps I/O out of every `*/core` crate
+(`cargo x deps` fails on it).
+
+The split is two checked-in steps, so the refresh pipeline replays it on a
+new base: the script's deterministic output, then the crate's fixup patch.
+
+```sh
+python3 tooling/scripts/crate_moves/split_hex_crate.py --no-fixup crates/<group>/<name>
+git add -A                                      # stage the script's output
+# fix what the report lists and what cargo check finds, without staging
+python3 tooling/scripts/crate_moves/split_hex_crate.py --save-fixup crates/<group>/<name>
+cargo x deps && git add -A && git commit        # one commit per crate
+```
+
+The script writes the layer crates' final manifests and root entries, so the
+patch (the unstaged diff, minus Cargo.lock, the root manifest and the other
+`cargo x deps` outputs) applies to its output directly. Saving a fixup also
+captures new untracked files inside the family without changing the index;
+unrelated untracked files are excluded.
+
+To replay (the refresh pipeline): `split_hex_crate.py crates/<group>/<name>`
+(which applies `hex_splits/<name>.patch`), `cargo x deps`, commit. Settings
+the scan cannot infer (where a module or data directory goes, a dependency
+only a macro names) go in `hex_splits/<name>.toml`; see the script's
+docstring. Prefer them to patch hunks in generated manifests, which break
+when the crate's dependencies change.
+
+For an existing hex crate whose transport module has a nonstandard name,
+explicitly place the module in an adapter:
+
+```toml
+[place]
+api = "inbound"
+```
+
+This creates `inbound/` even without an original `src/inbound` module, moves
+`api` there, and preserves its original facade alias and bin entry points.
+Only explicit top-level module placements create missing inbound/outbound
+parts; ordinary splits keep their existing part set. Each module retains
+its own `cfg` attributes and feature forwarding. The new adapter is present
+with defaults disabled on family edges; module gates are not promoted into
+an invented adapter-wide gate. Run facade and standalone adapter checks with
+and without defaults. Placement does not resolve existing handler/adapter
+coupling or authorize looser architecture rules; review those boundaries
+and capture required visibility corrections in the family fixup.
+
+Prove replay in a separate temporary worktree at the split commit's parent,
+using the final script and the same settings and patch. Compare its result
+with the split commit. Preserve the task worktree and index; never reset or
+clean that worktree to test replay. Entries in a no-split proposal require
+review before they reduce the scoped inventory.
+
+Saved complete fixup patches retain empty context lines, including at hunk
+ends. The narrow `.gitattributes` rule for `hex_splits/*.patch` preserves
+those lines without relaxing whitespace checks on source files.
+
+Run splitter regressions with `python3 -B -m unittest discover -s
+tooling/scripts/crate_moves -p 'test_*.py'`.
+
+Use `split_hex_crate.py --normalize crates/<group>/<name>` for an existing
+partial family whose adapter crates are still named `<name>_inbound` or
+`<name>_outbound` in sibling directories. It splits the domain into `core/`,
+nests the existing adapters, points their imports and dependencies at the
+core, and adds optional facade re-exports. Existing direct adapter callers
+retain their default features. Save and replay fixups with the same workflow.
+The parser keeps ordinary crate-header explanations immediately before inner
+`#![...]` attributes with those attributes, including intervening blank lines.
+For these newly recognized explanatory headers, every generated library keeps
+the comments and complete attributes in order before its generated crate docs;
+`//!` docs retain their existing relocation. Ordinary item comments and outer
+docs/attributes stay attached to their items. No family preprocessing is needed.
+
+The implementation separates source/path moves, Cargo feature generation
+(`hex_split_manifest.py`), and partial-family normalization (`hex_normalize.py`).
+
+For the refresh pipeline, `replay_hex_split.py <original-split-commit>`
+regenerates one split from the current source. Run it in the refreshed
+worktree after the move maps and final splitter tooling, inside the allocated build slot
+with the selected trusted Rust toolchain. It infers the family and normalization mode from the
+original commit, copies that commit's fixup/settings, runs the corrected
+splitter and `cargo x deps`, and stops for inspection. Commit the result
+with `git commit -C <original-split-commit>`. Replay split commits in their
+original order; patches can also update callers in other families. It
+requires a clean worktree and refuses an already split family.
