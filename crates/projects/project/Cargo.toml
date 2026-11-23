@@ -55,7 +55,7 @@ entity_kind = { workspace = true }
 model_error_response = { workspace = true, optional = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
-messages = { workspace = true, features = ["ports"], optional = true }
+messages = { workspace = true, default-features = true, features = ["ports"], optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 share_permission_db_utils = { workspace = true, optional = true }

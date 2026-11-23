@@ -5,6 +5,7 @@ use axum::Router;
 use bots::outbound::pg_bots_repo::PgBotsRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use connection_gateway_url::ConnectionGatewayUrl;
+use connectors::{ConnectionManagementService, McpConnectionsService};
 use email_service_client::EmailServiceClient;
 use email_service_url::EmailServiceUrl;
 use entity_access::domain::service::EntityAccessServiceImpl;
@@ -548,7 +549,11 @@ impl SchedulingRuntime {
 }
 
 /// Compose routine scheduling and event workers alongside the harness API.
-pub async fn build<Ingress: notification::domain::service::NotificationIngress>(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is a separate resource the composition root shares with scheduling; bundling them only moves the list"
+)]
+pub async fn build<Ingress, S>(
     config: Config,
     db: sqlx::PgPool,
     harness_address: std::net::SocketAddr,
@@ -556,7 +561,12 @@ pub async fn build<Ingress: notification::domain::service::NotificationIngress>(
     ready: tokio::sync::watch::Receiver<bool>,
     notifications: Arc<Ingress>,
     search: search_service_client::SearchServiceClient,
-) -> Result<SchedulingRuntime> {
+    connectors: Arc<S>,
+) -> Result<SchedulingRuntime>
+where
+    Ingress: notification::domain::service::NotificationIngress,
+    S: McpConnectionsService + ConnectionManagementService,
+{
     let environment = config.environment;
     let lifecycle = ServiceLifecycle::default();
     let generation_ready = ready.clone();
@@ -858,6 +868,11 @@ pub async fn build<Ingress: notification::domain::service::NotificationIngress>(
             activity::outbound::pg_activity_repo::PgActivityRepo::new(db.clone()),
         )))
         .with_conditions_enabled(conditions_enabled)
+        // A routine's draft may require the apps its owner connected,
+        // counted as saving and every run count them.
+        .with_apps(Arc::new(
+            crate::routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors)),
+        ))
         .with_finding(DraftFinding {
             model: Arc::new(routine_drafting::RouterDraftModels {
                 admission: Arc::clone(&ai_admission),
@@ -923,9 +938,9 @@ pub async fn build<Ingress: notification::domain::service::NotificationIngress>(
                 config.internal_api_key.to_string(),
                 EmailServiceUrl::new()?.to_string(),
             )),
-            apps: crate::routine_sessions::PipedreamConnectedApps(
-                pipedream_mcp::outbound::pg_connection_repo::PgConnectionRepo::new(db.clone()),
-            ),
+            apps: crate::routine_sessions::RoutineConnectedApps::new(connectors),
+            teams: entity_access_outbound::PgAccessRepository::new(db.clone()),
+            crm: crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
         }),
         suggestion_code,
         request_sessions,

@@ -2,7 +2,7 @@
 
 ## What it is
 
-Outbound HTTP and SDK clients: clients for Macro's own services (`*_service_client`), for vendors (FusionAuth, Gmail, Loops, Anthropic, OpenSearch, MCP servers, Incus, OpenBao), and the Redis-backed cache client. A client crate holds no domain logic; domain crates implement their ports over it.
+Outbound HTTP and SDK clients: clients for Macro's own services (`*_service_client`), for vendors (FusionAuth, Gmail, Loops, Anthropic, OpenSearch, Incus, OpenBao), and the Redis-backed cache client. A client crate holds no domain logic; domain crates implement their ports over it.
 
 Layer: `clients` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -26,7 +26,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`macro_cache_client`](macro_cache_client/AGENTS.md) | Belongs to shared infrastructure (authentication): Redis-backed rate limiters for auth-adjacent flows, one module per limited action, each gated behind its own Cargo … |
 | `macro_redis` |  |
 | [`macro_sha_count_client`](macro_sha_count_client/AGENTS.md) | Part of document/file storage. |
-| [`mcp_client`](mcp_client/AGENTS.md) | Part of agent sessions / AI tooling. |
 | [`openbao_client`](openbao_client/AGENTS.md) | Typed OpenBao 2.7.2 client for the Passwords provider. |
 | [`opensearch_client`](opensearch_client/AGENTS.md) | Part of the Search feature. |
 | [`opensearch_query_builder`](opensearch_query_builder/AGENTS.md) | Part of the Search feature. |

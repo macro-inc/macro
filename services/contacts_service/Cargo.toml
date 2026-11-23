@@ -14,6 +14,10 @@ name = "contacts_service_openapi"
 path = "src/openapi.rs"
 
 [[bin]]
+name = "contacts_backfill"
+path = "src/bin/contacts_backfill.rs"
+
+[[bin]]
 name = "contacts_service_doppler_config"
 path = "src/doppler_config.rs"
 
@@ -23,7 +27,10 @@ anyhow = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true }
 contacts = { workspace = true, default-features = true, features = ["axum"] }
+feature_flags = { workspace = true }
 macro_auth = { workspace = true }
 macro_authorization = { workspace = true, default-features = true, features = [
   "postgres",
@@ -34,6 +41,8 @@ macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 rate_limit = { workspace = true, features = ["axum"] }
 redis = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
 secretsmanager_client = { workspace = true }
 sqlx = { workspace = true }
 sqs_worker = { workspace = true }
@@ -44,6 +53,7 @@ utoipa-swagger-ui = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 macro_env_var = { workspace = true }
 macro_queues = { workspace = true }
+macro_user_id = { workspace = true }
 macro_config = { workspace = true }
 datastore_env_vars = { workspace = true }
 doppler-config = { workspace = true }

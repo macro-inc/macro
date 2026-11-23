@@ -33,6 +33,7 @@ calendar_service_url = { workspace = true }
 image_proxy_service_url = { workspace = true }
 lexical_service_url = { workspace = true }
 sync_service_url = { workspace = true }
+telemetry_intake_url = { workspace = true }
 typesafe_api_url = { workspace = true }
 ai_editing_worker_url = { workspace = true }
 preview_gateway_url = { workspace = true }

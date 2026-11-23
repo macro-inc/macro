@@ -69,6 +69,7 @@ re-exports all of them and keeps the `ServiceUrls` collection.
 | `microsoft_login_url` | `MicrosoftLoginUrl` |
 | `microsoft_login_page_url` | `MicrosoftLoginPageUrl` |
 | `google_generative_ai_api_url` | `GoogleGenerativeAiApiUrl` |
+| `telemetry_intake_url` | `TelemetryIntakeUrl` |
 | `typesafe_api_url` | `TypesafeApiUrl` |
 
 ## Related

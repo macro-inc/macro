@@ -7,7 +7,7 @@ use authentication_service_client::{AuthServiceClient, error::AuthServiceClientE
 use email_api_client_core::models::{AccessToken, TokenError, TokenFreshness};
 use email_api_client_core::ports::ProviderTokenSource;
 use email_types::email::service::cache::TokenCacheKey;
-use email_types::email::service::pubsub::LinkManagerMessage;
+use email_types::email::service::pubsub::{LinkManagerMessage, LinkManagerSender};
 use email_types::service::link::Link;
 use redis::aio::MultiplexedConnection;
 use sqlx::PgPool;
@@ -170,6 +170,7 @@ impl EmailServiceTokenSource {
                         self.sqs_client
                             .enqueue_link_manager_notification(
                                 LinkManagerMessage::NotifyReauthRequired { link_id: link.id },
+                                LinkManagerSender::Event,
                             )
                             .await
                             .inspect_err(|enqueue_error| {

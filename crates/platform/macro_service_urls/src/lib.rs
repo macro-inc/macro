@@ -52,6 +52,7 @@ pub use search_processing_service_url::SearchProcessingServiceUrl;
 pub use static_file_public_url::StaticFilePublicUrl;
 pub use static_file_service_url::StaticFileServiceUrl;
 pub use sync_service_url::SyncServiceUrl;
+pub use telemetry_intake_url::TelemetryIntakeUrl;
 pub use typesafe_api_url::TypesafeApiUrl;
 pub use unfurl_service_url::UnfurlServiceUrl;
 
@@ -88,6 +89,8 @@ pub struct ServiceUrls {
     pub scheduled_action_service_url: ScheduledActionServiceUrl,
     /// Sandbox-facing agent harness egress proxy URL.
     pub agent_harness_egress_url: AgentHarnessEgressUrl,
+    /// OTLP/HTTP intake for telemetry from outside the service network.
+    pub telemetry_intake_url: TelemetryIntakeUrl,
     /// Macro MCP service base URL. Append `/mcp` for its transport endpoint.
     pub mcp_service_url: McpServiceUrl,
     /// Public MCP OAuth issuer and callback base, distinct from gateway transport routing.
@@ -158,6 +161,7 @@ impl ServiceUrls {
                 environment,
             )?,
             agent_harness_egress_url: AgentHarnessEgressUrl::new_for_environment(environment)?,
+            telemetry_intake_url: TelemetryIntakeUrl::new_for_environment(environment)?,
             mcp_service_url: McpServiceUrl::new_for_environment(environment)?,
             mcp_public_url: McpPublicUrl::new_for_environment(environment)?,
             mcp_chatgpt_service_url: McpChatgptServiceUrl::new_for_environment(environment)?,
@@ -200,6 +204,7 @@ impl ServiceUrls {
                 environment,
             ),
             agent_harness_egress_url: AgentHarnessEgressUrl::default_for_environment(environment),
+            telemetry_intake_url: TelemetryIntakeUrl::default_for_environment(environment),
             mcp_service_url: McpServiceUrl::default_for_environment(environment),
             mcp_public_url: McpPublicUrl::default_for_environment(environment),
             mcp_chatgpt_service_url: McpChatgptServiceUrl::default_for_environment(environment),

@@ -21,7 +21,7 @@ bot_id = { workspace = true }
 call = { workspace = true, features = ["outbound"] }
 channel_id = { workspace = true }
 channel_sender = { workspace = true }
-channels = { workspace = true, features = ["sqlx"] }
+channels = { workspace = true, default-features = true, features = ["sqlx"] }
 documents = { workspace = true, features = ["outbound", "ports"] }
 document_sub_type = { workspace = true, default-features = true }
 email = { workspace = true, features = ["outbound"] }
@@ -35,7 +35,7 @@ entity_access = { workspace = true, features = ["inbound"] }
 entity_access_db_utils = { workspace = true }
 kafka_util = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
-messages = { workspace = true, features = ["broker", "outbound"] }
+messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 properties_types = { workspace = true }
 properties = { workspace = true, features = ["outbound"] }
 routine_program = { workspace = true, features = ["schema"] }

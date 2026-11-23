@@ -62,8 +62,8 @@ aws-sdk-s3 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
 call = { workspace = true, optional = true }
-channels = { workspace = true, optional = true }
-messages = { workspace = true, features = ["broker"] }
+channels = { workspace = true, default-features = true, optional = true }
+messages = { workspace = true, default-features = true, features = ["broker"] }
 ai_chat = { workspace = true, optional = true }
 chrono = { workspace = true }
 comms_db_client = { workspace = true }

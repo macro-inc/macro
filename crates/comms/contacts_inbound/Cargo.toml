@@ -15,11 +15,13 @@ axum = [
   "dep:utoipa",
 ]
 # The SQS worker that ingests contact-affecting events.
-worker = ["axum", "dep:aws-sdk-sqs", "dep:sqs_worker"]
+worker = ["axum", "dep:aws-sdk-sqs", "dep:sqs_worker", "dep:opentelemetry", "dep:tracing-opentelemetry"]
 # The Kafka consumer fanning out `user.picture_changed` to contacts.
 picture-fanout = ["dep:kafka_util", "dep:macro_event_broker", "dep:rdkafka", "dep:user_events"]
 
 [dependencies]
+opentelemetry = { workspace = true, features = ["trace"], optional = true }
+tracing-opentelemetry = { workspace = true, optional = true }
 aws-sdk-sqs = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 axum-extra = { workspace = true, optional = true }
@@ -45,6 +47,9 @@ utoipa = { workspace = true, optional = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }
 http-body-util = { workspace = true }
 rate_limit = { workspace = true, features = ["axum", "testing"] }
 subsequence_match = { workspace = true }

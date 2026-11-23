@@ -10,7 +10,8 @@ mod sign_in;
 mod subscriptions;
 mod sync;
 
-use email_api_client_core::models::{AccessToken, ProviderId};
+use email_api_client_core::models::{AccessToken, MailFolder, MailFolderCatalog, ProviderId};
+use email_api_client_core::ports::MailboxContentReader;
 use email_api_client_outbound::OutlookApiClientRepository;
 use microsoft_graph_url::MicrosoftGraphUrl;
 
@@ -31,6 +32,14 @@ async fn start(seed: &str) -> (OutlookEmulator, OutlookApiClientRepository) {
 
 fn token(emulator: &OutlookEmulator, email: &str) -> AccessToken {
     AccessToken::new(emulator.access_token(email).unwrap())
+}
+
+/// The mailbox's folders, read through the real client.
+async fn folders(api: &OutlookApiClientRepository, token: &AccessToken) -> Vec<MailFolder> {
+    match api.folders(token).await.unwrap() {
+        MailFolderCatalog::Folders(folders) => folders,
+        MailFolderCatalog::NoMailbox { .. } => panic!("Graph answered 404 to the Inbox"),
+    }
 }
 
 fn id(value: &str) -> ProviderId {

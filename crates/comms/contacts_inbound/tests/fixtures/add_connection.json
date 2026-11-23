@@ -1,0 +1,3 @@
+{
+  "users": ["macro|user1@example.com", "macro|user2@example.com", "macro|user3@example.com"]
+}

@@ -1,0 +1,51 @@
+[package]
+default-run = "search_freshness_probe"
+edition = "2024"
+name = "search_freshness_probe"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "search_freshness_probe"
+path = "src/main.rs"
+
+[[bin]]
+name = "search_freshness_probe_doppler_config"
+path = "src/doppler_config.rs"
+
+[dependencies]
+axum = { workspace = true }
+channels = { workspace = true, default-features = false }
+doppler-config = { workspace = true }
+futures = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+macro_config = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+api_gateway_url = { workspace = true }
+macro_tower_layers = { workspace = true }
+messages = { workspace = true, default-features = false, features = ["ports"] }
+shared_types = { workspace = true }
+permissions_types = { workspace = true }
+properties_types = { workspace = true }
+search_types = { workspace = true }
+opentelemetry = { workspace = true, features = ["metrics"] }
+rand = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+
+[dev-dependencies]
+chrono = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+wiremock = { workspace = true }

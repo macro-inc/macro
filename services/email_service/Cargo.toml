@@ -153,8 +153,8 @@ notification_outbound = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mime_guess = "2.0.5"
-channels = { workspace = true }
-channels_outbound = { workspace = true }
+nom = { workspace = true }
+channels = { workspace = true, default-features = true }
 contacts = { workspace = true, default-features = true }
 generic_email_domains = { workspace = true }
 shared_types = { workspace = true }
@@ -163,6 +163,7 @@ model_file_type = { workspace = true }
 model_notifications = { workspace = true }
 email_types = { workspace = true }
 properties_types = { workspace = true }
+channels_outbound = { workspace = true }
 rand = { workspace = true }
 redis = { workspace = true, features = [
   "cluster-async",
@@ -221,3 +222,4 @@ tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
+wiremock = { workspace = true }

@@ -13,6 +13,8 @@ docs = ["dep:aquamarine"]
 schema = ["dep:utoipa", "macro_user_id/schema", "notification_state/schema"]
 
 [dependencies]
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
 aquamarine = { version = "0.6", optional = true }
 broadcast = { workspace = true }
 chrono = { workspace = true }

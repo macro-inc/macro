@@ -2,7 +2,7 @@
 
 ## What it is
 
-AI building blocks: the LLM loop (`agent_loop`), the AI tool registry and toolsets, attachments, embeddings, image generation, yes/no classification (`jev_classifier`), the shown-text check on AI-written text, memory, MCP selection and toolsets, Pipedream MCP, universal input, dictation and web search.
+AI building blocks: the LLM loop (`agent_loop`), the AI tool registry and toolsets, attachments, embeddings, image generation, yes/no classification (`jev_classifier`), the shown-text check on AI-written text, memory, MCP toolsets, universal input, dictation and web search.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -20,10 +20,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `embedding` |  |
 | [`image_generation`](image_generation/AGENTS.md) | Belongs to AI tools: generates images from a prompt (with up to three reference images), stores them as static files, and exposes the flow through an AI toolset … |
 | [`jev_classifier`](jev_classifier/AGENTS.md) | Belongs to automations: yes/no classification of arbitrary JSON against a list of questions, backed by a System One decision model (TypeSafe's Jev or Cloudflare Workers … |
-| `mcp_select` |  |
 | [`mcp_toolset`](mcp_toolset/AGENTS.md) | Part of agent sessions / AI tooling. |
 | [`memory`](memory/AGENTS.md) | Owns composed AI memory: private explicit preferences, privacy-reviewed professional profiles, and daily activity rolled into calendar weeks, months, and a long-term … |
-| [`pipedream_mcp`](pipedream_mcp/AGENTS.md) | Part of the AI agent tools feature. |
 | [`shown_text`](shown_text/AGENTS.md) | Checks for text an AI session writes for a person to read after reading untrusted data such as their mail: one plain line, and no email address, phone number or street … |
 | [`universal_input`](universal_input/AGENTS.md) |  |
 | [`web_search`](web_search/AGENTS.md) | Part of AI tools: web search and page fetch for every agent and the SDK. |

@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
-channels = { workspace = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, features = ["ports"] }
 channels_outbound = { workspace = true }
 datastore_env_vars = { workspace = true }
 macro_entrypoint = { workspace = true }

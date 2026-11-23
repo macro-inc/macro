@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+connectors = { workspace = true }
 agent_runtime_protocol = { workspace = true, default-features = true, features = ["utoipa"] }
 chrono = { workspace = true }
 cognition = { workspace = true }
@@ -24,11 +25,9 @@ import = { workspace = true }
 lazy-regex = { workspace = true }
 macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true }
-mcp_client = { workspace = true }
 macro_uuid = { workspace = true }
 nom = { workspace = true }
 nutype = { workspace = true }
-pipedream_mcp = { workspace = true }
 rootcause = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
@@ -50,6 +49,7 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 code_execution_core = { workspace = true }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 jev_classifier = { workspace = true, features = ["outbound"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 macro_db_migrator = { workspace = true }

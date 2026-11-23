@@ -63,7 +63,7 @@ feature_flags = { workspace = true, optional = true }
 jev_classifier = { workspace = true, optional = true }
 dashmap = { workspace = true }
 macro_uuid = { workspace = true }
-messages = { workspace = true, features = ["ports", "schema"] }
+messages = { workspace = true, default-features = true, features = ["ports", "schema"] }
 mockall = { workspace = true, optional = true }
 agent_fold = { workspace = true, default-features = true }
 # Only the domain vocabulary; `outbound` would pull rdkafka into every
@@ -117,7 +117,7 @@ path = "src/bin/seed_jsonl.rs"
 required-features = ["cli"]
 
 [dev-dependencies]
-messages = { workspace = true, features = ["outbound"] }
+messages = { workspace = true, default-features = true, features = ["outbound"] }
 entity_access = { workspace = true, default-features = true }
 entity_access_outbound = { workspace = true }
 agent-client-protocol = { workspace = true }

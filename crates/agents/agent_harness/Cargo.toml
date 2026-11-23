@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+connectors = { workspace = true }
 genai_telemetry = { workspace = true }
 ai_billing = { workspace = true }
 async-trait = { workspace = true }
@@ -35,7 +36,7 @@ axum = { workspace = true, features = ["ws"] }
 base64 = { workspace = true }
 bot_id = { workspace = true }
 bots = { workspace = true, features = ["ports"] }
-channels = { workspace = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, features = ["ports"] }
 trigger_context = { workspace = true }
 harness_id = { workspace = true }
 channel_sender = { workspace = true }
@@ -56,9 +57,6 @@ feature_flags = { workspace = true }
 jev_classifier = { workspace = true }
 macro_env_var = { workspace = true }
 # The owner's custom MCP server rows, listed so a sandbox can be told they exist.
-mcp_client = { workspace = true }
-mcp_select = { workspace = true }
-pipedream_mcp = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
 macro_authorization = { workspace = true, default-features = true, features = ["axum"] }
 macro_tower_layers = { workspace = true }
@@ -70,7 +68,7 @@ model_notifications = { workspace = true }
 model_owner = { workspace = true }
 notification = { workspace = true, default-features = true }
 shared_entity_registry = { workspace = true }
-messages = { workspace = true, features = ["broker", "ports"] }
+messages = { workspace = true, default-features = true, features = ["broker", "ports"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 reqwest = { workspace = true }
 redis = { workspace = true, features = ["aio", "tokio-comp"] }
@@ -98,14 +96,15 @@ utoipa = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
+connectors = { workspace = true, features = ["test-fakes"] }
 entity_registry = { workspace = true }
 entity_registry_db_utils = { workspace = true }
 macro_db_migrator = { workspace = true }
 macro_env = { workspace = true }
 bots = { workspace = true, features = ["test-utils"] }
-channels = { workspace = true }
+channels = { workspace = true, default-features = true }
 channels_outbound = { workspace = true }
-messages = { workspace = true, features = ["test-utils"] }
+messages = { workspace = true, default-features = true, features = ["test-utils"] }
 uuid = { workspace = true }
 agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
 dynamic_ui = { workspace = true }

@@ -61,15 +61,19 @@ pub enum Metric {
     DueDateCalls,
     /// Due date asks that failed or ran out of time.
     DueDateFailures,
+    /// Due date asks the harness answered, but whose model answer cited text
+    /// the thread doesn't have, so no date was trusted; not failures.
+    DueDateRejected,
     /// Due date input tokens, cached ones included.
     DueDateInputTokens,
     /// Due date output tokens.
     DueDateOutputTokens,
     /// What due dates cost, at the stored price of the harness's model.
     DueDateCostUsd,
-    /// Inboxes whose owner is in the rollout, per look (sample).
+    /// Inboxes in the rollout (their owner or a user they are linked to has
+    /// the flag), per look (sample).
     EnrolledInboxes,
-    /// Owners whose place in the rollout a look could not read.
+    /// Inboxes whose place in the rollout a look could not read.
     EnrollmentUnknown,
     /// From an email event's publish to its thread's classification (sample).
     EventToClassifiedSeconds,

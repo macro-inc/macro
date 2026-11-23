@@ -36,7 +36,6 @@ roles_and_permissions = { workspace = true, features = ["ports"] }
 http = { workspace = true }
 http-body-util = { workspace = true }
 macro_uuid = { workspace = true }
-mcp_select = { workspace = true }
 mcp_toolset = { workspace = true }
 memory = { workspace = true }
 entity_kind = { workspace = true }

@@ -13,7 +13,7 @@ pairing_id = { workspace = true }
 agent_fold = { workspace = true }
 claude_fold = { workspace = true }
 codex_fold = { workspace = true }
-messages = { workspace = true, features = ["broker"] }
+messages = { workspace = true, default-features = true, features = ["broker"] }
 # Direct crate imports are the whole typegen story: the protocol envelope,
 # the trigger event vocabulary, and the delivery signature all come from the
 # owning crates, compiler-checked.
@@ -44,9 +44,11 @@ macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "rt-tokio"] }
-opentelemetry-otlp = { workspace = true }
+# OTLP/HTTP for a computer's telemetry intake; rustls, as the guest has no OpenSSL.
+opentelemetry-otlp = { workspace = true, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls"] }
 tracing-opentelemetry = { workspace = true }
 ratatui = { workspace = true }
+nom = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
 rootcause = { workspace = true }
@@ -101,7 +103,7 @@ zip = { workspace = true }
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
-channels = { workspace = true }
+channels = { workspace = true, default-features = true }
 chrono = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 tempfile = { workspace = true }

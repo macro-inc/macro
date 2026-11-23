@@ -67,6 +67,8 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 saved_views = { workspace = true }
 
 [dev-dependencies]
+item_filters = { workspace = true, default-features = true }
+filter_ast = { workspace = true }
 calendar_event_id = { workspace = true }
 contacts_core = { workspace = true }
 bot_id = { workspace = true }

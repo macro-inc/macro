@@ -17,6 +17,7 @@ fn sample_channel(is_participant: bool) -> SoupChannel {
                 owner_id: MacroUserIdStr::try_from("macro|owner@example.com".to_string()).unwrap(),
             },
             participants: Vec::new(),
+            bot_participants: Box::default(),
             is_participant,
         },
         latest_message: LatestMessage::default(),
@@ -63,4 +64,17 @@ fn channel_payload_without_agent_dm_or_auto_join_still_deserializes() {
 
     assert!(channel.agent_dm.is_none());
     assert!(!channel.channel.channel.auto_join_team);
+}
+
+#[test]
+fn channel_payload_without_bot_participants_still_deserializes() {
+    let mut json = serde_json::to_value(sample_channel(true)).unwrap();
+    json.as_object_mut()
+        .unwrap()
+        .remove("bot_participants")
+        .unwrap();
+
+    let channel: SoupChannel = serde_json::from_value(json).unwrap();
+
+    assert!(channel.channel.bot_participants.is_empty());
 }

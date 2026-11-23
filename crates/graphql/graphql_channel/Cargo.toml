@@ -5,8 +5,10 @@ edition = "2024"
 publish = false
 
 [dependencies]
+tracing = { workspace = true }
+chrono = { workspace = true }
 async-graphql = { workspace = true }
-channels = { workspace = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, features = ["ports"] }
 entity_access = { workspace = true, features = ["ports"] }
 graphql_common = { workspace = true }
 macro_user_id = { workspace = true }
@@ -14,5 +16,4 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
-chrono = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }

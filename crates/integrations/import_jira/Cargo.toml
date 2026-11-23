@@ -8,7 +8,7 @@ publish = false
 async-trait = { workspace = true }
 http = { workspace = true }
 macro_user_id = { workspace = true }
-pipedream_mcp = { workspace = true }
+connectors = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tracing = { workspace = true }
@@ -16,9 +16,5 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 import_tracker = { workspace = true }
 
 [dev-dependencies]
-anyhow = { workspace = true }
+connectors = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }
-
-[package.metadata.cargo-shear]
-# Used by `import_tracker/test_support.rs`, included through `#[path]`.
-ignored = ["anyhow"]

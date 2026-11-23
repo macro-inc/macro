@@ -1,8 +1,9 @@
 //! What `email_focus_worker` asks outside Macro's own database, stood in
 //! for: the model that answers the Focus questions about a thread, the
-//! agent harness route that reads the day a thread is due, and PostHog,
-//! whose `enable-email-focus` flag puts an owner's inboxes in the Focus
-//! rollout.
+//! agent harness route that reads the day a thread is due and the day of
+//! the meeting it is about, and PostHog,
+//! whose `enable-email-focus` flag puts a user's inboxes, and those linked
+//! to them, in the Focus rollout.
 //!
 //! The questions, their order and the thread ids are the product's, so a
 //! scenario does not script answers by them. It says which mail belongs in
@@ -12,7 +13,7 @@
 //! text. Every other question is answered "no", so nothing but that answer
 //! decides.
 //!
-//! Every owner has the flag on unless the scenario turned it off for them
+//! Every user has the flag on unless the scenario turned it off for them
 //! ([`FocusClassifier::turn_off_focus_flag_for`]).
 
 use std::collections::HashMap;
@@ -46,6 +47,9 @@ const DUE_DATE_ROUTE: &str = "/universal_input/thread-due-date";
 /// The question the worker asks first: would the owner want this thread
 /// in Focus (`FocusQuestion::ALL` in `crates/email/email`).
 const FOCUS_QUESTION: &str = "q0";
+/// The question whether the latest message asks the owner something they haven't
+/// answered, seventh in `FocusQuestion::ALL`.
+const NEEDS_RESPONSE_QUESTION: &str = "q6";
 /// The key the worker is given for the model API, which the stand-in asks
 /// for as the API does.
 pub(crate) const MODEL_API_KEY: &str = "email-e2e";
@@ -55,7 +59,8 @@ const FLAG_DEFINITIONS_ROUTE: &str = "/flags/definitions";
 /// stand-in asks for as PostHog does.
 pub(crate) const POSTHOG_PROJECT_KEY: &str = "email-e2e-project";
 pub(crate) const POSTHOG_SECRET_KEY: &str = "email-e2e-flags";
-/// The flag that puts an owner's inboxes in the Focus rollout
+/// The flag that puts a user's inboxes, and those linked to them, in the
+/// Focus rollout
 /// (`EMAIL_FOCUS_FLAG` in `email_focus_worker`).
 const FOCUS_FLAG: &str = "enable-email-focus";
 /// The headers a service names itself and the user with to the harness.
@@ -69,15 +74,19 @@ const NO: f64 = 0.0;
 struct Answers {
     /// Text that marks mail as belonging in Focus.
     focus: Vec<String>,
+    /// Text that marks mail as asking the owner something.
+    asks_owner: Vec<String>,
     /// Text that marks mail as due, with the day.
     due: Vec<(String, NaiveDate)>,
+    /// Text that marks mail as about a meeting, with the meeting's day.
+    events: Vec<(String, NaiveDate)>,
     /// The input of every question the model was asked, oldest first. Kept
     /// in memory for [`FocusClassifier::times_asked_about`] only: it is
     /// mail, and never reaches the scenario's record.
     asked: Vec<String>,
     /// The stand-in and route of every request, oldest first.
     calls: Vec<(&'static str, &'static str)>,
-    /// The addresses of the owners whose Focus flag is off.
+    /// The addresses of the users whose Focus flag is off.
     flag_off: Vec<String>,
     /// Whether the worker has read the flag definitions, which it reads
     /// again only five minutes later.
@@ -88,7 +97,7 @@ struct Answers {
 /// as a scenario sets them
 /// ([`Stack::focus_classifier`](crate::Stack::focus_classifier)). Until told
 /// otherwise the model finds no mail worth Focus, no thread has a due date
-/// and every owner has the flag on.
+/// and every user has the flag on.
 #[derive(Clone, Default)]
 pub struct FocusClassifier {
     answers: Arc<Mutex<Answers>>,
@@ -107,14 +116,28 @@ impl FocusClassifier {
         self.answers().focus.push(text.to_owned());
     }
 
+    /// From now on the model says a thread's latest message asks the owner
+    /// something they haven't answered when what the worker shows it holds
+    /// `text`.
+    pub fn ask_the_owner_when_mail_contains(&self, text: &str) {
+        self.answers().asks_owner.push(text.to_owned());
+    }
+
     /// From now on the agent harness reads `day` as the day a thread is due
     /// when the thread's subject or messages hold `text`.
     pub fn due_on_when_mail_contains(&self, text: &str, day: NaiveDate) {
         self.answers().due.push((text.to_owned(), day));
     }
 
-    /// Turns the Focus flag off for the owner at `address`, so the worker
-    /// classifies the mail of none of their inboxes.
+    /// From now on the agent harness reads `day` as the day of the meeting a
+    /// thread is about when the thread's subject or messages hold `text`.
+    pub fn event_on_when_mail_contains(&self, text: &str, day: NaiveDate) {
+        self.answers().events.push((text.to_owned(), day));
+    }
+
+    /// Turns the Focus flag off for the user at `address`, so the worker
+    /// classifies the mail of their inboxes, and of those linked to them, only
+    /// while another user the inbox belongs or is linked to has the flag.
     ///
     /// The worker reads the flag when it first looks at an inbox, mail or no
     /// mail (it looks at every linked inbox once a minute), and again only
@@ -219,7 +242,8 @@ impl FocusStandIns {
 }
 
 /// The model: every question asked gets an answer, "yes" only to the Focus
-/// question about mail the scenario marked. The wire shape is the one
+/// question, and to whether the latest message asks the owner something, about
+/// mail the scenario marked. The wire shape is the one
 /// `jev_classifier::outbound::SystemOneJev` speaks with TypeSafe.
 async fn evaluate(
     State(classifier): State<FocusClassifier>,
@@ -233,6 +257,7 @@ async fn evaluate(
     let input = request["state"].to_string();
     let mut answers = classifier.answers();
     let in_focus = answers.focus.iter().any(|text| input.contains(text));
+    let asks_owner = answers.asks_owner.iter().any(|text| input.contains(text));
     answers.asked.push(input);
     answers.calls.push((MODEL_API, EVALUATE_ROUTE));
     let answered: serde_json::Map<String, Value> = request["questions"]
@@ -240,7 +265,8 @@ async fn evaluate(
         .into_iter()
         .flatten()
         .map(|(id, _)| {
-            let yes = in_focus && id == FOCUS_QUESTION;
+            let yes =
+                (in_focus && id == FOCUS_QUESTION) || (asks_owner && id == NEEDS_RESPONSE_QUESTION);
             (
                 id.clone(),
                 json!({ "type": "noul", "noul": if yes { YES } else { NO } }),
@@ -255,8 +281,8 @@ async fn evaluate(
     .into_response()
 }
 
-/// The agent harness's due date route: the day the scenario set for mail
-/// the thread holds, or none.
+/// The agent harness's due date route: the due day and the meeting's day
+/// the scenario set for mail the thread holds, or none.
 async fn due_date(
     State(classifier): State<FocusClassifier>,
     headers: HeaderMap,
@@ -271,12 +297,13 @@ async fn due_date(
     let thread = json!([request["subject"], request["messages"]]).to_string();
     let mut answers = classifier.answers();
     answers.calls.push((AGENT_HARNESS, DUE_DATE_ROUTE));
-    let due_on = answers
-        .due
-        .iter()
-        .find(|(text, _)| thread.contains(text))
-        .map(|(_, day)| day.format("%Y-%m-%d").to_string());
-    Json(json!({ "due_on": due_on })).into_response()
+    let day_for = |days: &[(String, NaiveDate)]| {
+        days.iter()
+            .find(|(text, _)| thread.contains(text))
+            .map(|(_, day)| day.format("%Y-%m-%d").to_string())
+    };
+    let (due_on, event_on) = (day_for(&answers.due), day_for(&answers.events));
+    Json(json!({ "due_on": due_on, "event_on": event_on })).into_response()
 }
 
 /// A header's value, empty when it is missing or not text.
@@ -288,7 +315,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
 }
 
 /// PostHog's flag definitions, which the worker polls to evaluate
-/// `enable-email-focus` itself: on for every owner but those the scenario
+/// `enable-email-focus` itself: on for every user but those the scenario
 /// turned it off for. The wire shape is the one
 /// `feature_flags::outbound::posthog_local` reads.
 async fn flag_definitions(

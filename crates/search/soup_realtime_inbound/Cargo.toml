@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 call = { workspace = true }
-channels = { workspace = true }
+channels = { workspace = true, default-features = true }
 ai_chat = { workspace = true }
 documents = { workspace = true, features = ["service"] }
 email = { workspace = true }
@@ -16,7 +16,7 @@ project = { workspace = true }
 kafka_util = { workspace = true }
 macro_event_broker = { workspace = true, features = ["outbound"] }
 macro_user_id = { workspace = true }
-messages = { workspace = true, features = ["broker"] }
+messages = { workspace = true, default-features = true, features = ["broker"] }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }
 properties_types = { workspace = true }

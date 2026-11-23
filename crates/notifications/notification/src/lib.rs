@@ -11,3 +11,6 @@
 
 /// Domain layer containing core business logic, models, and port definitions.
 pub mod domain;
+/// W3C trace context carried across the ingress queue.
+#[doc(hidden)]
+pub mod trace_context;

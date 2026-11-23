@@ -8,9 +8,9 @@ Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature
 
 ## Start here
 
-- `src/http.rs`: handlers, router and swagger.
-- `src/worker.rs`: SQS message parsing and the worker loop.
-- `src/user_picture_consumer.rs` (`picture-fanout` feature): consumes `macro.users` `user.picture_changed` (group `contacts-user-picture`), batching records for 250ms/100 records and fanning out once per user per batch through `contacts_core`'s `picture_fanout`; failures retry 3× then are logged and skipped (realtime is best-effort). Hosted in `document_storage_service`; Kafka IAM is cluster-wide, so no infra change.
+- `src/http.rs`: HTTP handlers, router, DTOs, swagger.
+
+- `src/worker.rs`: SQS worker that ingests contact-affecting events. It deletes a message only after it is processed; an unparseable one is left for the queue's redrive policy to move to `contacts-dlq-<stack>` after 5 receives. The local queue has no DLQ, so there it redelivers every 30 s. Each message is its own root span, `contacts.worker.process_message`, parented on the `traceparent` message attribute that `SqsContactsQueue` adds when it publishes (`src/trace_context.rs`); the poll loop has no span. Contacts spans and logs record counts, kinds, and message ids, never user ids (they are emails).
 
 ## Boundaries
 
@@ -27,3 +27,6 @@ Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature
 ## Checks
 
 - `cargo test -p contacts_inbound`
+
+- Trace handling lives in `src/trace_context.rs`; only the producer traceparent
+  is adopted and account identifiers stay out of spans and logs.

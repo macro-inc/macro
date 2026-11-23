@@ -13,6 +13,7 @@ name = "search_service_openapi"
 path = "src/openapi.rs"
 
 [dependencies]
+rate_limit = { workspace = true }
 agent_session = { workspace = true }
 async-trait = { workspace = true }
 rootcause = { workspace = true }
@@ -20,7 +21,7 @@ anyhow = { workspace = true }
 axum = { workspace = true }
 calendar_events = { workspace = true }
 chrono = { workspace = true }
-channels = { workspace = true }
+channels = { workspace = true, default-features = true }
 comms_db_client = { workspace = true }
 crm = { workspace = true, features = ["search"] }
 document_sub_type = { workspace = true, default-features = true }
@@ -58,6 +59,8 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
+macro_auth = { workspace = true, features = ["testing"] }
+bot_id = { workspace = true }
 # The Postgres ChannelNames adapter, for the org-filter test.
 channels_outbound = { workspace = true }
 tracing-subscriber = { workspace = true }

@@ -13,6 +13,7 @@ name = "email_focus_worker_doppler_config"
 path = "src/doppler_config.rs"
 
 [dependencies]
+activity = { workspace = true, default-features = false, features = ["outbound"] }
 ai_usage = { workspace = true }
 aws-sdk-cloudwatch = { workspace = true }
 calendar_events = { workspace = true, features = ["postgres"] }

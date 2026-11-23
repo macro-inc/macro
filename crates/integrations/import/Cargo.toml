@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+connectors = { workspace = true }
 agent_runtime_protocol = { workspace = true }
 agent_session = { workspace = true }
 ai_billing = { workspace = true }
@@ -23,7 +24,6 @@ macro_authorization = { workspace = true, features = [
   "axum",
 ] }
 macro_user_id = { workspace = true }
-mcp_select = { workspace = true }
 entity_kind = { workspace = true }
 import_notion = { workspace = true }
 import_tracker = { workspace = true }
@@ -48,6 +48,8 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
+tracing-subscriber = { workspace = true }
+connectors = { workspace = true, features = ["test-fakes"] }
 macro_db_migrator = { workspace = true }
 model_user = { workspace = true }
 tower = { workspace = true, features = ["util"] }

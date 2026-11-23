@@ -22,12 +22,12 @@ postgres = ["dep:sqlx"]
 
 [dependencies]
 axum = { workspace = true, optional = true }
-channels = { workspace = true, optional = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, optional = true, features = ["ports"] }
 chrono = { workspace = true, features = ["serde"] }
 entity_access = { workspace = true, optional = true, features = ["ports"] }
 macro_authorization = { workspace = true, optional = true, features = ["axum"] }
 macro_user_id = { workspace = true }
-messages = { workspace = true, optional = true, features = ["ports"] }
+messages = { workspace = true, default-features = true, optional = true, features = ["ports"] }
 model_error_response = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true }

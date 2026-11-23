@@ -41,7 +41,7 @@ realtime = [
   "macro_event_broker/outbound",
   "outbound",
 ]
-ports = ["dep:entity_access", "entity_access/ports", "dep:rootcause", "dep:tokio", "messages/ports"]
+ports = ["dep:channels", "dep:entity_access", "entity_access/ports", "dep:rootcause", "dep:tokio", "messages/ports"]
 test-utils = ["dep:mockall", "ports"]
 
 [dependencies]
@@ -53,7 +53,7 @@ axum-extra = { workspace = true, optional = true, features = ["query"] }
 bot_id = { workspace = true, features = ["schema"] }
 harness_id = { workspace = true, features = ["schema", "sqlx"] }
 harnesses = { workspace = true, features = ["ports"] }
-channels = { workspace = true, optional = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, optional = true, features = ["ports"] }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true, optional = true }
 entity_access = { workspace = true, optional = true }
@@ -63,7 +63,7 @@ rootcause = { workspace = true, optional = true }
 hex = { workspace = true }
 kafka_util = { workspace = true, optional = true }
 macro_authorization = { workspace = true, optional = true }
-messages = { workspace = true }
+messages = { workspace = true, default-features = true }
 macro_event_broker = { workspace = true }
 mockall = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }

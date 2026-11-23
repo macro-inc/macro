@@ -9,7 +9,7 @@ agent_correlation = { workspace = true }
 agent_session = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
-channels = { workspace = true }
+channels = { workspace = true, default-features = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 documents = { workspace = true, features = ["outbound", "ports"] }
@@ -24,7 +24,7 @@ macro_authorization = { workspace = true, default-features = true, features = ["
 macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages = { workspace = true, features = ["broker", "outbound"] }
+messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }
 folder = { workspace = true }

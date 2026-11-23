@@ -7,6 +7,7 @@ description = "Test support: runs the real email_service and pubsub_workers bina
 
 [dependencies]
 entity_access_outbound = { workspace = true }
+activity = { workspace = true, default-features = false, features = ["outbound"] }
 ai_toolset = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }

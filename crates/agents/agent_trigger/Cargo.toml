@@ -38,7 +38,7 @@ macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 channel_sender = { workspace = true }
 macro_uuid = { workspace = true }
-messages = { workspace = true, features = ["broker", "ports"] }
+messages = { workspace = true, default-features = true, features = ["broker", "ports"] }
 properties = { workspace = true }
 project = { workspace = true, features = ["ports"] }
 properties_types = { workspace = true }
@@ -46,7 +46,7 @@ system_properties = { workspace = true }
 rootcause = { workspace = true }
 # Domain vocabulary: channel-parent trigger events keep the channel-only post
 # shape, and the channel topic's `message_posted` can still feed the trigger.
-channels = { workspace = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, features = ["ports"] }
 serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
@@ -61,7 +61,7 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }
-messages = { workspace = true, features = ["test-utils"] }
+messages = { workspace = true, default-features = true, features = ["test-utils"] }
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 mime = "0.3"

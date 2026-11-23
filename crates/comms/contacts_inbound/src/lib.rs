@@ -12,3 +12,6 @@ pub mod user_picture_consumer;
 /// SQS message parsing and worker.
 #[cfg(feature = "worker")]
 pub mod worker;
+
+#[cfg(feature = "worker")]
+mod trace_context;

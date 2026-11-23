@@ -11,6 +11,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
+| [`task_templates`](task_templates/AGENTS.md) | Personal and team task configurations with current membership authorization and replay-safe writes. |
 | [`folder`](folder/AGENTS.md) | Part of the Projects feature (folder organization for documents and other entities). |
 | `initiative_description` |  |
 | [`project`](project/AGENTS.md) | Belongs to tasks/project management: initiatives are a named grouping of tasks. |

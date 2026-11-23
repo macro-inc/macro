@@ -8,6 +8,7 @@ version = "0.1.0"
 test-support = []
 
 [dependencies]
+connectors = { workspace = true }
 feature_flags = { workspace = true }
 import_linear = { workspace = true }
 import_jira = { workspace = true }
@@ -29,7 +30,7 @@ activity = { workspace = true, features = ["json_schema", "outbound", "reads"] }
 agent_loop = { workspace = true }
 agent_session = { workspace = true, default-features = true, features = ["ai_tools"] }
 ai_usage = { workspace = true }
-anthropic = { workspace = true, features = ["toolset"] }
+anthropic = { workspace = true }
 static_file = { workspace = true, default-features = true, features = ["attachment"] }
 ai_toolset = { workspace = true }
 anyhow.workspace = true
@@ -84,9 +85,6 @@ macro_event_broker = { workspace = true, default-features = true }
 messages = { workspace = true, features = ["ai_tools", "broker", "delivery"] }
 macro_queues = { workspace = true }
 macro_user_id = { workspace = true }
-mcp_client = { workspace = true }
-mcp_select = { workspace = true }
-pipedream_mcp = { workspace = true }
 url = { workspace = true }
 shared_types = { workspace = true }
 entity_kind = { workspace = true }
@@ -149,6 +147,9 @@ project_id = { workspace = true }
 properties_inbound = { workspace = true, features = ["ai_tools"] }
 
 [dev-dependencies]
+wiremock = { workspace = true }
+connectors = { workspace = true, features = ["test-fakes"] }
+aws-sdk-s3 = { workspace = true }
 harnesses = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 calendar_scheduling = { workspace = true, features = ["inbound"] }

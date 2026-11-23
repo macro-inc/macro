@@ -9,3 +9,7 @@ agent_prompts = { workspace = true }
 routine_program = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+entity_kind = { workspace = true }

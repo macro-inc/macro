@@ -25,6 +25,7 @@ name = "scheduled_action_openapi"
 path = "src/scheduling_openapi.rs"
 
 [dependencies]
+telemetry_intake_url = { workspace = true }
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 clap = { workspace = true }
 computer_id = { workspace = true }
@@ -73,7 +74,7 @@ base64 = { workspace = true }
 bot_id = { workspace = true }
 bots = { workspace = true, default-features = true, features = ["outbound", "ports"] }
 call = { workspace = true, features = ["outbound", "ports"] }
-channels = { workspace = true, features = ["ports"] }
+channels = { workspace = true, default-features = true, features = ["ports"] }
 channels_inbound = { workspace = true, features = ["attachment"] }
 channels_outbound = { workspace = true, features = ["attachment"] }
 ai_chat = { workspace = true, default-features = true, features = ["ai_tools", "attachment", "outbound"] }
@@ -141,18 +142,16 @@ macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
-soup_realtime_core = { workspace = true }
-soup_realtime_outbound = { workspace = true }
-macro_middleware = { workspace = true, features = ["cloud_storage"] }
+macro_middleware = { workspace = true, default-features = false, features = ["cloud_storage"] }
 macro_queues = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mcp_auth_proxy = { workspace = true }
-mcp_client = { workspace = true }
-mcp_select = { workspace = true }
+mcp_toolset = { workspace = true }
+connectors = { workspace = true }
 memory = { workspace = true }
-messages = { workspace = true, features = ["broker", "delivery", "outbound"] }
+messages = { workspace = true, default-features = true, features = ["broker", "delivery", "outbound"] }
 shared_types = { workspace = true, features = ["axum"] }
 entity_kind = { workspace = true }
 model_error_response = { workspace = true }
@@ -162,11 +161,12 @@ dcs_types = { workspace = true }
 permissions_types = { workspace = true }
 non_empty = { workspace = true }
 notification = { workspace = true, default-features = true, features = ["ai_tool"] }
-notification_inbound = { workspace = true, features = ["ai_tool"] }
-notification_outbound = { workspace = true }
 onboarding = { workspace = true }
 opentelemetry = { workspace = true, features = ["metrics"] }
-pipedream_mcp = { workspace = true }
+soup_realtime_core = { workspace = true }
+soup_realtime_outbound = { workspace = true }
+notification_inbound = { workspace = true, features = ["ai_tool"] }
+notification_outbound = { workspace = true }
 png = { workspace = true }
 agent_prompts = { workspace = true }
 properties = { workspace = true, features = ["outbound"] }
@@ -259,13 +259,13 @@ bot_id = { workspace = true, features = ["test-utils"] }
 # The hosts the SDK can reach, which the code-mode scope test checks.
 code_mode_assets = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
-harnesses = { workspace = true, features = ["test-utils"] }
+harnesses = { workspace = true, default-features = false, features = ["test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
-mcp_select = { workspace = true }
+connectors = { workspace = true, features = ["test-fakes"] }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 schemars = { workspace = true }
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }

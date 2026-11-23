@@ -21,7 +21,7 @@ chrono-tz = { workspace = true }
 futures = { workspace = true }
 lexical_client = { workspace = true }
 macro_user_id = { workspace = true }
-messages = { workspace = true, features = ["ports"] }
+messages = { workspace = true, default-features = true, features = ["ports"] }
 agent_prompts = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -32,4 +32,4 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
-messages = { workspace = true, features = ["test-utils"] }
+messages = { workspace = true, default-features = true, features = ["test-utils"] }

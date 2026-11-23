@@ -39,6 +39,7 @@ rate_limit = []
 return_passwordless_code = []
 
 [dependencies]
+telemetry_intake_url = { workspace = true }
 passwords = { workspace = true }
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 crm = { workspace = true, features = ["lookup"] }
@@ -70,7 +71,7 @@ base64 = { workspace = true }
 bot_id = { workspace = true }
 bots = { workspace = true, features = ["outbound"] }
 harnesses = { workspace = true, features = ["outbound"] }
-channels = { workspace = true }
+channels = { workspace = true, default-features = true }
 channels_outbound = { workspace = true }
 chrono = { workspace = true }
 comms_db_client = { workspace = true }
@@ -142,7 +143,7 @@ macro_db_client = { workspace = true, features = [
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true }
-messages = { workspace = true, features = ["broker", "delivery"] }
+messages = { workspace = true, default-features = true, features = ["broker", "delivery"] }
 macro_env_var = { workspace = true }
 macro_queues = { workspace = true }
 macro_middleware = { workspace = true, features = [

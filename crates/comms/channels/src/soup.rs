@@ -7,7 +7,7 @@ use crate::domain::agent_dm::AgentDmProfile;
 use crate::domain::models::{
     ChannelListItem, ChannelMessage, ChannelParticipant, ChannelType, ChannelWithLatest,
     ChannelWithParticipants, CountedReaction, LatestMessage, MessageAttachment, ParticipantRole,
-    RecentChannelMessage, ThreadInfo, ThreadReply,
+    RecentChannelMessage, ThreadInfo, ThreadReply, ThreadReplyRow, TopLevelMessageRow,
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use soup_types::comms::{
@@ -95,13 +95,19 @@ impl TryFrom<ChannelParticipant> for soup::ChannelParticipant {
 
 impl From<ChannelWithParticipants> for soup::ChannelWithParticipants {
     fn from(channel: ChannelWithParticipants) -> Self {
+        let bot_participants = channel
+            .participants
+            .iter()
+            .filter_map(|participant| soup::ChannelBotParticipant::try_from(participant).ok())
+            .collect();
         Self {
             channel: channel.channel.into(),
             participants: channel
                 .participants
                 .into_iter()
-                .filter_map(|participant| participant.try_into().ok())
+                .filter_map(|participant| soup::ChannelParticipant::try_from(participant).ok())
                 .collect(),
+            bot_participants,
             is_participant: channel.is_participant,
         }
     }
@@ -207,5 +213,81 @@ impl From<ChannelMessage> for SoupChannelThread {
             reactions: message.reactions.into_iter().map(Into::into).collect(),
             attachments: message.attachments.into_iter().map(Into::into).collect(),
         }
+    }
+}
+
+impl From<ChannelMessage> for soup::ChannelMessage {
+    fn from(message: ChannelMessage) -> Self {
+        Self {
+            message_id: message.id,
+            thread_id: None,
+            sender_id: message.sender_id,
+            content: message.content,
+            created_at: message.created_at,
+            updated_at: message.updated_at,
+            deleted_at: message.deleted_at,
+            mentions: Vec::new(),
+        }
+    }
+}
+
+impl From<(uuid::Uuid, ThreadReply)> for soup::ChannelMessage {
+    fn from((parent_id, reply): (uuid::Uuid, ThreadReply)) -> Self {
+        Self {
+            message_id: reply.id,
+            thread_id: Some(parent_id),
+            sender_id: reply.sender_id,
+            content: reply.content,
+            created_at: reply.created_at,
+            updated_at: reply.updated_at,
+            deleted_at: None,
+            mentions: Vec::new(),
+        }
+    }
+}
+
+impl From<TopLevelMessageRow> for soup::ChannelMessage {
+    fn from(row: TopLevelMessageRow) -> Self {
+        Self {
+            message_id: row.id,
+            thread_id: None,
+            sender_id: row.sender_id,
+            content: row.content,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            deleted_at: row.deleted_at,
+            mentions: Vec::new(),
+        }
+    }
+}
+
+impl From<ThreadReplyRow> for soup::ChannelMessage {
+    fn from(row: ThreadReplyRow) -> Self {
+        Self {
+            message_id: row.id,
+            thread_id: Some(row.thread_id),
+            sender_id: row.sender_id,
+            content: row.content,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            deleted_at: None,
+            mentions: Vec::new(),
+        }
+    }
+}
+
+impl TryFrom<&ChannelParticipant> for soup::ChannelBotParticipant {
+    type Error = bot_id::BotIdParseError;
+
+    fn try_from(participant: &ChannelParticipant) -> Result<Self, Self::Error> {
+        Ok(Self {
+            channel_id: soup::ChannelId(participant.channel_id),
+            bot_id: bot_id::BotIdStr::parse_from_str(&participant.user_id)?
+                .0
+                .bot_id(),
+            role: participant.role.into(),
+            joined_at: participant.joined_at,
+            left_at: participant.left_at,
+        })
     }
 }

@@ -33,7 +33,7 @@ macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env_var = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
-messages = { workspace = true, features = ["broker", "delivery", "outbound"] }
+messages = { workspace = true, default-features = true, features = ["broker", "delivery", "outbound"] }
 properties = { workspace = true, features = ["outbound"] }
 rdkafka = { workspace = true }
 rootcause = { workspace = true }

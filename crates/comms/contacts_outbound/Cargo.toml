@@ -12,6 +12,10 @@ picture-fanout = ["dep:connection_gateway_client", "dep:entity_kind"]
 directory-names = ["dep:macro_db_client", "dep:non_empty"]
 
 [dependencies]
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
+chrono = { workspace = true }
+macro_tower_layers = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 connection_gateway_client = { workspace = true, optional = true }
 contacts_core = { workspace = true }
@@ -30,6 +34,9 @@ urlencoding = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }
 axum = { workspace = true }
 futures = { workspace = true }
 macro_db_migrator = { workspace = true }

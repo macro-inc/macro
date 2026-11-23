@@ -8,7 +8,7 @@ version = "0.1.0"
 aws-sdk-sqs = { workspace = true }
 bot_id = { workspace = true }
 channel_sender = { workspace = true }
-channels = { workspace = true }
+channels = { workspace = true, default-features = true }
 channels_outbound = { workspace = true }
 chrono = { workspace = true }
 datastore_env_vars = { workspace = true }
@@ -20,7 +20,7 @@ macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_queues = { workspace = true }
 macro_user_id = { workspace = true }
-messages = { workspace = true, features = ["outbound"] }
+messages = { workspace = true, default-features = true, features = ["outbound"] }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 slack_integration = { workspace = true, features = ["postgres", "s3", "sqs", "search", "worker"] }

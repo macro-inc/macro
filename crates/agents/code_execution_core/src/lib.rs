@@ -2,8 +2,10 @@
 //! Bounded JavaScript execution: admission and cancellation policy, the
 //! protocol vocabulary, and the ports a runner implements.
 //!
-//! The Deno runner lives in `code_execution_outbound`.
+//! Attended programs are type-checked before running. The Deno runner and
+//! checker adapters live in `code_execution_outbound`.
 
+mod context;
 mod models;
 mod operations;
 mod ports;
@@ -11,7 +13,7 @@ mod service;
 
 pub use models::*;
 pub use operations::{
-    Operation, operations, sdk_declaration_files, sdk_declarations, sdk_fingerprint,
+    Operation, operations, sdk_declaration_files, sdk_declarations, sdk_fingerprint, sdk_members,
 };
 pub use ports::*;
 pub use service::*;

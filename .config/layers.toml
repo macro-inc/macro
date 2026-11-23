@@ -144,21 +144,6 @@ to = "unfurl_service"
 reason = "AHS mounts the unfurl service's library half; move it into crates/"
 
 [[allow]]
-from = "anthropic"
-to = "ai_billing"
-reason = "`toolset` feature admits tool calls through ai_billing; move the toolset adapter out of the client"
-
-[[allow]]
-from = "anthropic"
-to = "ai_toolset"
-reason = "`toolset` feature implements ai_toolset traits; move the toolset adapter out of the client"
-
-[[allow]]
-from = "anthropic"
-to = "ai_usage"
-reason = "`toolset` feature records usage through ai_usage; move the toolset adapter out of the client"
-
-[[allow]]
 from = "cache-core"
 to = "database_sql_engine"
 reason = "browser people SQL runs the database_sql engine locally; split the wasm-safe engine core out of the domain layer"
@@ -197,11 +182,6 @@ reason = "middleware writes entity access rows; move the DB-backed extractors to
 from = "macro_middleware"
 to = "macro_db_client"
 reason = "middleware reads documents and thread permissions; move the DB-backed extractors to their domain"
-
-[[allow]]
-from = "mcp_client"
-to = "ai_toolset"
-reason = "implements ai_toolset traits; it may belong in ai/, not clients/"
 
 [[allow]]
 from = "email_types"

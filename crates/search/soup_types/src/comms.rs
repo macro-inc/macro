@@ -277,12 +277,35 @@ impl SoupChannelThread {
 pub struct ChannelWithParticipants {
     /// Channel metadata.
     pub channel: Channel,
-    /// Participants in the channel.
+    /// Participants in the channel. Bots are in `bot_participants`.
     pub participants: Vec<ChannelParticipant>,
+    /// Bots that are participants in the channel.
+    // A boxed slice: a `Vec` would make the channel the one oversized
+    // `SoupItem` variant.
+    #[serde(default)]
+    pub bot_participants: Box<[ChannelBotParticipant]>,
     /// Whether the requesting user is an active participant of the channel.
     /// False for team channels of the user's teams they have not joined.
     #[serde(default)]
     pub is_participant: bool,
+}
+
+/// A bot's membership in a channel, stored under the principal `bot|<id>`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct ChannelBotParticipant {
+    /// Channel id for the participant membership.
+    #[cfg_attr(feature = "schema", schema(value_type = Uuid))]
+    pub channel_id: ChannelId,
+    /// Participant bot id.
+    #[cfg_attr(feature = "schema", schema(value_type = Uuid))]
+    pub bot_id: BotId,
+    /// Participant role in the channel.
+    pub role: ParticipantRole,
+    /// Timestamp when the bot joined the channel.
+    pub joined_at: chrono::DateTime<chrono::Utc>,
+    /// Timestamp when the bot left the channel, if any.
+    pub left_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// A user's membership in a channel.

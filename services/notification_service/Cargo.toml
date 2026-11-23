@@ -23,6 +23,8 @@ local_queue = []
 push_notification_event_handler = []
 
 [dependencies]
+channels_outbound = { workspace = true }
+attention_feed = { workspace = true, features = ["inbound", "outbound"] }
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 anyhow = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
@@ -30,9 +32,14 @@ aws-sdk-sesv2 = { workspace = true }
 aws-sdk-sns = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
+bot_id = { workspace = true }
+bots = { workspace = true, default-features = false, features = ["outbound"] }
+channel_labels = { workspace = true, features = ["notification_sections"] }
 chrono = { workspace = true }
 datastore_env_vars = { workspace = true }
 email_formatting = { workspace = true }
+entity_access = { workspace = true, default-features = false }
+entity_access_outbound = { workspace = true }
 hmac = { workspace = true }
 http-body-util = { workspace = true }
 itertools = { workspace = true }
@@ -44,15 +51,18 @@ macro_authorization = { workspace = true, default-features = true, features = [
 macro_aws_config = { workspace = true }
 macro_config = { workspace = true }
 doppler-config = { workspace = true }
+feature_flags = { workspace = true }
+futures = { workspace = true }
 macro_cors = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true }
-macro_middleware = { workspace = true }
+macro_middleware = { workspace = true, default-features = false }
 macro_queues = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["outbound"] }
 shared_types = { workspace = true, features = ["axum"] }
 entity_kind = { workspace = true }
 model_error_response = { workspace = true }
@@ -60,18 +70,32 @@ model_notifications = { workspace = true }
 pagination_types = { workspace = true, features = [
   "axum",
 ] }
+soup_types = { workspace = true }
 notification = { workspace = true }
-notification_inbound = { workspace = true, features = ["axum"] }
-notification_outbound = { workspace = true }
 notification_db_client = { workspace = true }
+notification_inbox = { workspace = true }
+call = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+channels = { workspace = true, default-features = true }
+crm = { workspace = true, default-features = true }
+email = { workspace = true, features = ["outbound"] }
+entity_access_management = { workspace = true, default-features = true }
+foreign_entity = { workspace = true, default-features = true }
+frecency = { workspace = true, features = ["outbound", "postgres"] }
+github_pull_requests = { workspace = true, default-features = true }
+readonly_pool = { workspace = true }
+soup = { workspace = true, features = ["outbound"] }
 rate_limit = { workspace = true }
 redis = { workspace = true }
+rootcause = { workspace = true }
 secretsmanager_client = { workspace = true }
+notification_inbound = { workspace = true, features = ["axum"] }
+notification_outbound = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 sns_client = { workspace = true }
 sqlx = { workspace = true }
+thiserror = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
 tower-http = { workspace = true, features = ["compression-gzip"] }
@@ -85,4 +109,8 @@ connection_gateway_url = { workspace = true }
 notification_service_url = { workspace = true }
 
 [dev-dependencies]
+attention_feed = { workspace = true, features = ["outbound", "test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }
+macro_db_migrator = { workspace = true }
+rate_limit = { workspace = true, features = ["testing"] }
+work_feed = { workspace = true }

@@ -84,8 +84,8 @@ calcom_webhooks = { workspace = true, features = ["axum", "outbound"] }
 call = { workspace = true, default-features = true }
 feature_flags = { workspace = true }
 channel_bots = { workspace = true }
-messages = { workspace = true, features = ["annotations", "broker", "delivery", "inbound"] }
-channels = { workspace = true, features = ["entity_mutation", "list"] }
+messages = { workspace = true, default-features = true, features = ["annotations", "broker", "delivery", "inbound"] }
+channels = { workspace = true, default-features = true, features = ["entity_mutation", "list"] }
 channels_inbound = { workspace = true, features = ["axum", "kafka_consumer", "list"] }
 channels_outbound = { workspace = true }
 ai_chat = { workspace = true, features = [
@@ -208,7 +208,7 @@ opentelemetry = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
-mcp_client = { workspace = true }
+connectors = { workspace = true }
 macro_uuid = { workspace = true }
 mockall = { workspace = true }
 shared_types = { workspace = true, features = ["axum"] }
@@ -238,6 +238,7 @@ readonly_pool = { workspace = true }
 redis = { workspace = true, features = [
   "aio",
   "cluster-async",
+  "connection-manager",
   "tokio-rustls-comp",
 ] }
 reminders = { workspace = true, features = [
@@ -288,6 +289,7 @@ document_sync = { workspace = true, features = [
 ] }
 system_properties = { workspace = true }
 task_dedup = { workspace = true }
+task_templates = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }

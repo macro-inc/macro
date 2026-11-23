@@ -15,3 +15,5 @@ pub mod names;
 pub mod picture_gateway;
 /// Database-backed contacts repository.
 pub mod repository;
+
+mod trace_context;

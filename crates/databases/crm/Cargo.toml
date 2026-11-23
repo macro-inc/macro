@@ -90,7 +90,7 @@ call = { workspace = true, features = ["ports"], optional = true }
 entity_access = { workspace = true }
 kafka_util = { workspace = true, optional = true }
 macro_event_broker = { workspace = true, optional = true }
-messages = { workspace = true, features = ["ports"], optional = true }
+messages = { workspace = true, default-features = true, features = ["ports"], optional = true }
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
@@ -133,7 +133,7 @@ harness_id = { workspace = true }
 macro_event_broker = { workspace = true }
 
 macro_db_migrator = { workspace = true }
-messages = { workspace = true, features = ["outbound", "test-utils"] }
+messages = { workspace = true, default-features = true, features = ["outbound", "test-utils"] }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
 properties = { workspace = true, features = [

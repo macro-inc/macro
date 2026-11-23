@@ -22,6 +22,7 @@ use email_types::email::service::link::{Link, UserProvider};
 use email_types::email::service::message::Message;
 use email_types::email::service::thread::Thread;
 use entity_access_db_utils::{AccessLevel, EntityAccessSourceType, EntityType};
+use lexical_client::parse_markdown::MarkdownSnapshotOptions;
 use macro_db_client::document::v2::create::CreateDocumentArgs;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::{LinkShare, SharePermissionV2};
@@ -544,7 +545,7 @@ async fn initialize_markdown_content(
             } else {
                 clients
                     .lexical
-                    .markdown_to_loro_snapshot(markdown)
+                    .markdown_to_loro_snapshot(markdown, MarkdownSnapshotOptions::default())
                     .await
                     .context("converting markdown via lexical-service")?
             };
