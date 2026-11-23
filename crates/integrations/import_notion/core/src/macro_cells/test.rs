@@ -4,7 +4,7 @@ use chrono::TimeZone;
 use macro_user_id::cowlike::CowLike;
 
 use super::*;
-use crate::domain::model::{NotionOption, NotionParent};
+use crate::model::{NotionOption, NotionParent};
 
 fn option(name: &str) -> NotionOption {
     NotionOption {

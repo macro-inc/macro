@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::domain::model::{
+use import_notion_core::model::{
     NotionDataSource, NotionFile, NotionId, NotionOption, NotionPage, NotionParent,
     NotionPropertyKind, NotionPropertySchema, NotionUser, NotionValue,
 };

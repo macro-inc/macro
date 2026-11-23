@@ -10,16 +10,16 @@ maps a data source onto Macro database columns and cells
 
 ## Start here
 
-- `src/domain/model.rs` + `src/domain/ports.rs`: the contract (`NotionApi`,
+- `core/src/model.rs` + `core/src/ports.rs`: the contract (`NotionApi`,
   `NotionConnections`, `NotionError`).
-- `src/domain/inventory.rs`: walking the workspace; scope, row draining,
+- `core/src/inventory.rs`: walking the workspace; scope, row draining,
   markdown splicing.
-- `src/domain/macro_cells.rs`: a data source's `ColumnPlan` (column kinds,
+- `core/src/macro_cells.rs`: a data source's `ColumnPlan` (column kinds,
   options, UUIDv5 ids derived from the database), its column-create ops, and
   each row's `CellWrite`s.
-- `src/outbound/rest.rs`: requests, retries, pacing; `rest/wire.rs` maps
+- `outbound/src/rest.rs`: requests, retries, pacing; `rest/wire.rs` maps
   Notion's wire shapes to the model.
-- `src/outbound/connected.rs`: reaching Notion through the user's `notion`
+- `outbound/src/connected.rs`: reaching Notion through the user's `notion`
   connection, over the connectors `ApiConnectionsService`.
 
 ## Scope
@@ -31,13 +31,18 @@ maps a data source onto Macro database columns and cells
 
 ## Boundaries
 
-- Depends on: `connectors` (`ApiConnectionsService`; tests use its
-  `FakeConnectors`), `databases_types` (the column and cell vocabulary).
+- Core owns model, ports, inventory, and column/cell mapping without connector
+  transport. `databases_types` remains the existing vocabulary dependency.
+- Outbound keeps normal `connectors` API re-exports and the legacy normal
+  provider/default request; tests keep its `test-fakes` feature.
+- A core-only consumer uses `import_notion_core` with defaults disabled; this
+  source split alone does not establish a pure resolved transitive graph.
 - Used by: `import`.
 
 ## Checks
 
-- `cargo test -p import_notion`
+- `cargo test -p import_notion_core`
+- `cargo test -p import_notion_outbound`
 
 ## Gotchas
 
@@ -56,7 +61,7 @@ maps a data source onto Macro database columns and cells
   pages there) and queries a data source only when search showed none of its
   rows; the ~3 requests/second pacing makes every extra request count.
 - Decoding skips (and warns on) a single unreadable search/query item rather
-  than failing the page; fixtures in `fixtures/` cover every property type.
+  than failing the page; fixtures in `outbound/fixtures/` cover every property type.
 - Unknown property and value types map to `Unsupported` / `Empty`, never an
   error.
 

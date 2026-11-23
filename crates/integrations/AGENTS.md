@@ -26,6 +26,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`import_jira`](import_jira/AGENTS.md) | Read-only Jira Cloud workspace inventory. |
 | [`import_linear`](import_linear/AGENTS.md) | Read-only Linear workspace inventory. |
 | [`import_notion`](import_notion/AGENTS.md) | Part of the Notion import feature. |
+| [`import_notion/core`](import_notion/core/AGENTS.md) (package `import_notion_core`) | Part of `import_notion`: the domain: models, ports and services. No I/O. |
+| [`import_notion/outbound`](import_notion/outbound/AGENTS.md) (package `import_notion_outbound`) | Part of `import_notion`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import_tracker`](import_tracker/AGENTS.md) | Shared read-only issue tracker contracts and Pipedream transport. |
 | [`unfurl`](unfurl/AGENTS.md) | Shared infrastructure for link previews, used by email and CRM — a hex crate for URL unfurling: fetches a URL's meta tags (title, description, image, favicon) with SSRF … |
 | [`webhook`](webhook/AGENTS.md) | Part of the integrations feature — lets external systems subscribe to Macro events. |

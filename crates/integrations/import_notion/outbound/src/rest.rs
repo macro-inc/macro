@@ -12,11 +12,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use crate::domain::model::{
+use import_notion_core::model::{
     NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged, RowsNext, RowsPage,
     SearchHit, SearchObject,
 };
-use crate::domain::ports::{NotionApi, NotionError};
+use import_notion_core::ports::{NotionApi, NotionError};
 
 mod wire;
 

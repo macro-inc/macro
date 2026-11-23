@@ -1,11 +1,12 @@
-//! Reading a user's Notion workspace for import into Macro.
-//!
-//! The domain is the importer's view of Notion: typed pages, data sources and
-//! property values, the [`domain::ports::NotionApi`] port, and the
-//! inventory that walks everything in scope. The outbound adapter reaches
-//! Notion's REST API through the user's Notion connection.
-
 #![deny(missing_docs)]
+//! Facade over the split `import_notion` crates, kept so imports such as
+//! `import_notion::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `import_notion_core`: the domain: models, ports and services. No I/O.
+//! - `import_notion_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
-pub mod outbound;
+/// The domain: models, ports and services. No I/O (`import_notion_core`).
+pub use import_notion_core as domain;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`import_notion_outbound`).
+pub use import_notion_outbound as outbound;

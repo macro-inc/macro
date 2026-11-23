@@ -1,0 +1,3 @@
+# Recorded provider fixtures are read only by outbound wire tests.
+[place]
+fixtures = "outbound"

@@ -13,7 +13,7 @@ use super::rest::{
     NOTION_REQUEST_INTERVAL, NOTION_VERSION, NotionRead, NotionRestClient, NotionTransport,
     RequestPacer, TransportResponse,
 };
-use crate::domain::ports::{NotionConnections, NotionError};
+use import_notion_core::ports::{NotionConnections, NotionError};
 
 /// Notion's catalog app.
 const NOTION_APP: &str = "notion";

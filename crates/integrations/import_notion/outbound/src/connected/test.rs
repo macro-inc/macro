@@ -8,8 +8,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
 
 use super::ConnectedNotion;
-use crate::domain::model::NotionId;
-use crate::domain::ports::{NotionApi, NotionConnections};
+use import_notion_core::model::NotionId;
+use import_notion_core::ports::{NotionApi, NotionConnections};
 
 const EMPTY_DATABASE: &str = r#"{"object":"database","data_sources":[]}"#;
 

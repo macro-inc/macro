@@ -12,11 +12,11 @@ use super::{
     NOTION_REQUEST_INTERVAL, NotionRead, NotionRestClient, NotionTransport, RequestPacer,
     TransportResponse,
 };
-use crate::domain::model::{
+use import_notion_core::model::{
     NotionDataSource, NotionId, NotionPage, NotionParent, NotionUser, NotionValue, PageMarkdown,
     Paged, SearchHit, SearchObject,
 };
-use crate::domain::ports::{NotionApi, NotionError};
+use import_notion_core::ports::{NotionApi, NotionError};
 
 /// Answers requests in order from a script and records what was sent.
 struct ScriptedTransport {
@@ -134,10 +134,10 @@ async fn search_decodes_pages_and_data_sources_and_skips_what_it_cannot_read() {
                     title: "Roadmap".into(),
                     database_parent: NotionParent::Workspace,
                     in_trash: true,
-                    properties: vec![crate::domain::model::NotionPropertySchema {
+                    properties: vec![import_notion_core::model::NotionPropertySchema {
                         id: "title".into(),
                         name: "Name".into(),
-                        kind: crate::domain::model::NotionPropertyKind::Title,
+                        kind: import_notion_core::model::NotionPropertyKind::Title,
                     }],
                 }),
             ],
@@ -505,7 +505,7 @@ async fn a_query_past_notions_result_cap_restarts_from_the_last_creation_time() 
     );
     let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
 
-    let drained = crate::domain::inventory::all_rows(&client, &source)
+    let drained = import_notion_core::inventory::all_rows(&client, &source)
         .await
         .unwrap();
 
@@ -583,7 +583,7 @@ async fn a_cap_that_makes_no_progress_drains_the_rows_it_listed_as_incomplete() 
     );
     let source = NotionId::parse("1a44be1209534631a1d67d4c2b1b4a2f").unwrap();
 
-    let drained = crate::domain::inventory::all_rows(&client, &source)
+    let drained = import_notion_core::inventory::all_rows(&client, &source)
         .await
         .unwrap();
 

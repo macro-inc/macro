@@ -1,0 +1,84 @@
+diff --git a/crates/integrations/import_notion/AGENTS.md b/crates/integrations/import_notion/AGENTS.md
+index 40cc34e593d..16657ba8683 100644
+--- a/crates/integrations/import_notion/AGENTS.md
++++ b/crates/integrations/import_notion/AGENTS.md
+@@ -31,13 +31,18 @@ maps a data source onto Macro database columns and cells
+ 
+ ## Boundaries
+ 
+-- Depends on: `connectors` (`ApiConnectionsService`; tests use its
+-  `FakeConnectors`), `databases_types` (the column and cell vocabulary).
++- Core owns model, ports, inventory, and column/cell mapping without connector
++  transport. `databases_types` remains the existing vocabulary dependency.
++- Outbound keeps normal `connectors` API re-exports and the legacy normal
++  provider/default request; tests keep its `test-fakes` feature.
++- A core-only consumer uses `import_notion_core` with defaults disabled; this
++  source split alone does not establish a pure resolved transitive graph.
+ - Used by: `import`.
+ 
+ ## Checks
+ 
+-- `cargo test -p import_notion`
++- `cargo test -p import_notion_core`
++- `cargo test -p import_notion_outbound`
+ 
+ ## Gotchas
+ 
+@@ -56,7 +61,7 @@ maps a data source onto Macro database columns and cells
+   pages there) and queries a data source only when search showed none of its
+   rows; the ~3 requests/second pacing makes every extra request count.
+ - Decoding skips (and warns on) a single unreadable search/query item rather
+-  than failing the page; fixtures in `fixtures/` cover every property type.
++  than failing the page; fixtures in `outbound/fixtures/` cover every property type.
+ - Unknown property and value types map to `Unsupported` / `Empty`, never an
+   error.
+ 
+diff --git a/crates/integrations/import_notion/core/AGENTS.md b/crates/integrations/import_notion/core/AGENTS.md
+index 559ebc8c104..bf0018fa970 100644
+--- a/crates/integrations/import_notion/core/AGENTS.md
++++ b/crates/integrations/import_notion/core/AGENTS.md
+@@ -12,3 +12,10 @@ Part of `import_notion` (see [the family's AGENTS.md](../AGENTS.md)): the domain
+ ## Checks
+ 
+ - `cargo check -p import_notion_core --all-features --tests`
++
++## Current source boundary
++
++- Owns the original model, ports, inventory, and column/cell mapping.
++- No connector or HTTP transport belongs in this core.
++- `databases_types` remains the existing cell vocabulary dependency; resolved
++  transitive purity is a separate gate, not established by this source split.
+diff --git a/crates/integrations/import_notion/core/src/lib.rs b/crates/integrations/import_notion/core/src/lib.rs
+index 0f1e726076a..2c3a4c90468 100644
+--- a/crates/integrations/import_notion/core/src/lib.rs
++++ b/crates/integrations/import_notion/core/src/lib.rs
+@@ -1,12 +1,7 @@
+ #![deny(missing_docs)]
+-//! Reading a user's Notion workspace for import into Macro.
++//! Notion import models, read ports, inventory policy, and database-cell mapping.
+ //!
+-//! The domain is the importer's view of Notion: typed pages, data sources and
+-//! property values, the [`domain::ports::NotionApi`] port, and the
+-//! inventory that walks everything in scope. The outbound adapter reaches
+-//! Notion's REST API through the user's Notion connection.
+-//!
+-//! The importer's view of Notion.
++//! [`ports::NotionApi`] supplies the read operations used by the inventory.
+ 
+ pub mod inventory;
+ pub mod macro_cells;
+diff --git a/crates/integrations/import_notion/outbound/AGENTS.md b/crates/integrations/import_notion/outbound/AGENTS.md
+index ed57ca53918..959e1a97994 100644
+--- a/crates/integrations/import_notion/outbound/AGENTS.md
++++ b/crates/integrations/import_notion/outbound/AGENTS.md
+@@ -12,3 +12,10 @@ Part of `import_notion` (see [the family's AGENTS.md](../AGENTS.md)): the outbou
+ ## Checks
+ 
+ - `cargo check -p import_notion_outbound --all-features --tests`
++
++## Activation and fixtures
++
++- Keep normal `connectors` and its API re-exports: its legacy provider/default
++  request must remain outside the pure core. Do not replace it with a core-only
++  dependency without explicitly qualifying the activation change.
++- Provider wire fixtures live in `outbound/fixtures`; tests retain every payload.

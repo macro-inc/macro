@@ -4,12 +4,12 @@ use std::sync::Mutex;
 use chrono::{TimeZone, Utc};
 
 use super::{full_markdown, inventory};
-use crate::domain::model::{
+use crate::model::{
     DataSourceSummary, ImportScope, Inventory, InventoryProgress, NotionDataSource, NotionId,
     NotionPage, NotionParent, NotionUser, PageMarkdown, Paged, RowsNext, RowsPage, SearchHit,
     SearchObject,
 };
-use crate::domain::ports::{NotionApi, NotionError};
+use crate::ports::{NotionApi, NotionError};
 
 /// A workspace held in memory. Searches return everything on one page.
 #[derive(Default)]

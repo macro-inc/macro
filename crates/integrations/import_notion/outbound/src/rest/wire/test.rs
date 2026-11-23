@@ -3,15 +3,14 @@ use std::collections::BTreeMap;
 use chrono::{TimeZone, Utc};
 
 use super::{WireDataSource, WirePage};
-use crate::domain::model::{
+use import_notion_core::model::{
     NotionDataSource, NotionFile, NotionId, NotionOption, NotionPage, NotionParent,
     NotionPropertyKind, NotionPropertySchema, NotionValue,
 };
 
 #[test]
 fn a_page_with_every_property_type_flattens_into_values() {
-    let page: WirePage =
-        serde_json::from_str(include_str!("../../../../fixtures/page.json")).unwrap();
+    let page: WirePage = serde_json::from_str(include_str!("../../../fixtures/page.json")).unwrap();
 
     let owner = NotionId::parse("ee5f0f84-409a-440f-983a-a5315961c6e4").unwrap();
     assert_eq!(
@@ -106,7 +105,7 @@ fn a_page_with_every_property_type_flattens_into_values() {
 #[test]
 fn a_data_source_schema_keeps_notion_column_order_and_configuration() {
     let source: WireDataSource =
-        serde_json::from_str(include_str!("../../../../fixtures/data_source.json")).unwrap();
+        serde_json::from_str(include_str!("../../../fixtures/data_source.json")).unwrap();
 
     assert_eq!(
         source.into_data_source().unwrap(),
