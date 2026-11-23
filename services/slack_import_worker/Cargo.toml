@@ -13,7 +13,7 @@ channels_outbound = { workspace = true }
 chrono = { workspace = true }
 datastore_env_vars = { workspace = true }
 entity_access = { workspace = true }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 import = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_config = { workspace = true }

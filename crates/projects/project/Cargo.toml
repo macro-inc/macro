@@ -72,7 +72,7 @@ mockall = { workspace = true }
 activity = { workspace = true, features = ["outbound"] }
 agent_correlation = { workspace = true }
 entity_access = { workspace = true }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 anyhow = { workspace = true }
 http-body-util = { workspace = true }
 log = { workspace = true }

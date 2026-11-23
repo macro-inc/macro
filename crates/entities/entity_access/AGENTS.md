@@ -9,15 +9,17 @@ depended-on crates in the backend.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/ports.rs`: `EntityAccessService` and
+- `core/src/service.rs` + `core/src/ports.rs`: `EntityAccessService` and
   the `AccessRepository` trait it's built on — one `get_<entity>_access`
   method per entity kind.
-- `src/domain/models.rs`: `AccessLevel`, `RequiredPermission`,
+- `core/src/models.rs`: `AccessLevel`, `RequiredPermission`,
   `EntityAccessReceipt` — the typed receipt proving a checked access level.
-- `src/inbound/axum_extractors.rs`: Axum extractors that resolve a receipt
+- `core/src/receipts.rs`: fixed internal-service and recorded-owner receipt policy;
+  credential verification remains in inbound.
+- `inbound/src/axum_extractors.rs`: Axum extractors that resolve a receipt
   from the request (feature `inbound`).
 - The Postgres adapter and the `explain_access` CLI live in
-  `crates/entities/entity_access_outbound`.
+  `crates/entities/entity_access/outbound`.
 
 ## Scope
 
@@ -38,11 +40,11 @@ depended-on crates in the backend.
 
 ## Recipes
 
-- Add an entity kind's access check: `src/domain/ports.rs`
-  (`AccessRepository` method) → `src/domain/service.rs` →
+- Add an entity kind's access check: `core/src/ports.rs`
+  (`AccessRepository` method) → `core/src/service.rs` →
   `entity_access_outbound`'s `src/pg_access_repo.rs`.
   If its users are exactly its `entity_access` grants, also list it in
-  `GRANT_AUDIENCE_KINDS` (`src/domain/service.rs`) so bulk lookups group it; otherwise
+  `GRANT_AUDIENCE_KINDS` (`core/src/service.rs`) so bulk lookups group it; otherwise
   it falls back to one lookup per entity.
 - Depend on `entity_access_outbound` only where you construct
   `PgAccessRepository` (composition roots, and tests as a dev-dependency);
@@ -50,7 +52,8 @@ depended-on crates in the backend.
 
 ## Checks
 
-- `cargo test -p entity_access`; the database tests are in
+- `cargo test -p entity_access_core --all-features` and
+  `cargo test -p entity_access_inbound --all-features`; the database tests are in
   `entity_access_outbound`.
 
 The message sender extractor maps signed user `agent_id` attribution to a bot
@@ -66,7 +69,7 @@ the entity-access domain service.
   `entity_mutation`) takes a receipt, not a raw boolean/level.
 - Spans here never record a user id (a `MacroUserId` is an email): skip it.
   Checks record how many source ids they bound as `source_id_count`, through
-  `user_source_ids` in `entity_access_outbound` and `domain::telemetry`; a caller
+  `user_source_ids` in `entity_access_outbound` and `core/src/telemetry.rs`; a caller
   wraps its checks in `observe_source_ids` to record the count on its own span,
   as `initiative.read` does. A new check that fetches source ids goes through
   `user_source_ids` so its span gets the count.

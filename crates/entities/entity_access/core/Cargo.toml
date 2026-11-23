@@ -1,0 +1,35 @@
+[package]
+edition = "2024"
+name = "entity_access_core"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["inbound", "ports"]
+explain_binary = ["ports"]
+inbound = ["ports"]
+ports = ["dep:tokio"]
+schema = ["dep:utoipa"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+bot_id = { workspace = true }
+entity_access_management_types = { workspace = true, default-features = true }
+entity_kind = { workspace = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, optional = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true }

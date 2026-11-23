@@ -13,9 +13,11 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`access_requests`](access_requests/AGENTS.md) | Owns initial access requests and upgrades, owner review, and direct user grants for supported shared entities. |
 | [`entity_access`](entity_access/AGENTS.md) | Shared infrastructure used across nearly every feature: entity access control for cloud storage, checking a user's or bot's access level to any entity (documents, chats … |
+| [`entity_access/outbound`](entity_access/outbound/AGENTS.md) (package `entity_access_outbound`) | Part of `entity_access`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`entity_access/core`](entity_access/core/AGENTS.md) (package `entity_access_core`) | Part of `entity_access`: the domain: models, ports and services. No I/O. |
+| [`entity_access/inbound`](entity_access/inbound/AGENTS.md) (package `entity_access_inbound`) | Part of `entity_access`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`entity_access_db_utils`](entity_access_db_utils/AGENTS.md) | Shared infrastructure backing entity access across every feature: transactional helpers for the shared `entity_access` table — insert grant rows, and the … |
 | [`entity_access_management`](entity_access_management/AGENTS.md) | Shared infrastructure backing entity access, mainly for the Projects feature: manages `entity_access` row updates triggered by entity lifecycle events — adding/removing … |
-| [`entity_access_outbound`](entity_access_outbound/AGENTS.md) | Shared infrastructure: the Postgres adapter behind `entity_access`'s `AccessRepository` port, plus the `explain_access` CLI. |
 | [`entity_mutation`](entity_mutation/AGENTS.md) | Shared infrastructure used across every entity-owning feature: the canonical mutation vocabulary (`rename`, `move`, `trash`, `restore`, `duplicate`, `permanently … |
 | [`entity_registry`](entity_registry/AGENTS.md) | Shared infrastructure used across every owned-entity feature: the owning crate for the `entity` table, recording one owner per in-scope resource, plus the owner-grant … |
 | [`entity_registry_db_utils`](entity_registry_db_utils/AGENTS.md) | Shared infrastructure used across every owned-entity feature: transactional writes to the `entity` table, for callers to run inside their own resource-row transaction. |

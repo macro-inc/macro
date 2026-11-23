@@ -126,7 +126,7 @@ soup_types = { workspace = true }
 frecency_core = { workspace = true }
 
 [dev-dependencies]
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 tokio = { workspace = true, features = ["test-util"] }
 email_api_client_core = { workspace = true, features = ["ports"] }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook"] }
