@@ -336,6 +336,10 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/platform/rate_limit",
+  "crates/platform/rate_limit/core",
+  "crates/platform/rate_limit/inbound",
+  "crates/platform/rate_limit/outbound",
 ]
 
 [workspace.dependencies]
@@ -1004,6 +1008,9 @@ properties_inbound = { path = "crates/databases/properties_inbound", default-fea
 properties_types = { path = "crates/types/properties_types" }
 psd_engine = { path = "crates/engines/psd_engine" }
 rate_limit = { path = "crates/platform/rate_limit" }
+rate_limit_core = { path = "crates/platform/rate_limit/core", default-features = false }
+rate_limit_inbound = { path = "crates/platform/rate_limit/inbound", default-features = false }
+rate_limit_outbound = { path = "crates/platform/rate_limit/outbound", default-features = false }
 readonly_pool = { path = "crates/platform/readonly_pool" }
 referral = { path = "crates/billing/referral" }
 reminders = { path = "crates/email/reminders" }

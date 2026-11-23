@@ -4,9 +4,9 @@ use std::future::Future;
 
 use rootcause::Report;
 
-use crate::domain::models::{
-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitOk, RateLimitResult,
-    TokenBucketConfig, TokenBucketResult,
+use crate::models::{
+    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitOk,
+    RateLimitResult, TokenBucketConfig, TokenBucketResult,
 };
 
 /// Port for rate limiting operations.
@@ -14,7 +14,7 @@ pub trait RateLimitPort: Send + Sync + 'static {
     /// Atomically check and increment the rate limit counter.
     ///
     /// If the current count is below the limit, the counter is incremented and
-    /// `Ok(RateLimitOk)` is returned. If the limit is already reached,
+    /// `Ok(current_count)` is returned. If the limit is already reached,
     /// `Err(RateLimitExceeded)` is returned without incrementing.
     ///
     /// The `RateLimitKey` is a hashed value - callers control what gets rate
@@ -23,7 +23,7 @@ pub trait RateLimitPort: Send + Sync + 'static {
         &self,
         key: RateLimitKey,
         config: RateLimitConfig,
-    ) -> impl Future<Output = Result<RateLimitResult, Report>> + Send;
+    ) -> impl Future<Output = Result<RateLimitCheckResult, Report>> + Send;
 
     /// Decrement the rate limit counter for a key.
     ///

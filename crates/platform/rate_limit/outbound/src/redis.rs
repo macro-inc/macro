@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use rootcause::Report;
 
-use crate::domain::models::{
-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitOk, RateLimitResult,
-    TokenBucketConfig, TokenBucketResult,
+use rate_limit_core::models::{
+    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, TokenBucketConfig,
+    TokenBucketResult,
 };
-use crate::domain::ports::{RateBudgetPort, RateLimitPort, TokenBucketPort};
+use rate_limit_core::ports::{RateBudgetPort, RateLimitPort, TokenBucketPort};
 
 /// Redis key prefix for rate limit counters.
 const KEY_PREFIX: &str = "rtl";
@@ -263,7 +263,7 @@ impl<R: RedisRateLimitOps + Send + Sync + 'static> RateLimitPort for RedisRateLi
         &self,
         key: RateLimitKey,
         config: RateLimitConfig,
-    ) -> Result<RateLimitResult, Report> {
+    ) -> Result<RateLimitCheckResult, Report> {
         let key_str = redis_key(&key);
 
         let (allowed, current_count, ttl) = self
@@ -272,15 +272,11 @@ impl<R: RedisRateLimitOps + Send + Sync + 'static> RateLimitPort for RedisRateLi
             .await?;
 
         if allowed {
-            Ok(RateLimitResult::Ok(RateLimitOk {
-                current_count,
-                key,
-                config,
-            }))
+            Ok(Ok(current_count))
         } else {
             let retry_after =
                 std::time::Duration::from_secs(ttl.unwrap_or(config.window.as_secs()));
-            Ok(RateLimitResult::Err(RateLimitExceeded {
+            Ok(Err(RateLimitExceeded {
                 current_count,
                 max_count: config.max_count,
                 retry_after,

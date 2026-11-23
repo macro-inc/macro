@@ -23,7 +23,7 @@ use crate::domain::models::request::{
 use crate::domain::models::{
     DeviceEndpoint, Notification, NotificationExtEmail, NotificationExtIos,
     NotificationIdAndCollapseKey, RateLimitConfig, RateLimitExceeded, RateLimitKey,
-    RateLimitResult, SendNotificationRequestBuilder, TaggedContent, UserNotificationRow,
+    SendNotificationRequestBuilder, TaggedContent, UserNotificationRow,
 };
 use crate::domain::ports::{
     EmailSender, NotificationEgress, NotificationQueue, NotificationRepository, NotificationSender,
@@ -38,7 +38,6 @@ use chrono::Utc;
 use entity_kind::{Entity, EntityType};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use rate_limit::domain::models::RateLimitOk;
 use rootcause::{Report, report};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -1542,19 +1541,17 @@ struct MockRateLimitPort {
 impl rate_limit::RateLimitPort for MockRateLimitPort {
     async fn check(
         &self,
-        key: RateLimitKey,
+        _key: RateLimitKey,
         config: RateLimitConfig,
-    ) -> Result<RateLimitResult, Report> {
+    ) -> Result<rate_limit::RateLimitCheckResult, Report> {
         if self.should_exceed {
-            Ok(RateLimitResult::Err(RateLimitExceeded {
+            Ok(Err(RateLimitExceeded {
                 current_count: config.max_count.saturating_add(1),
                 max_count: config.max_count,
                 retry_after: config.window,
             }))
         } else {
-            Ok(RateLimitResult::Ok(RateLimitOk::new_testing_value(
-                1, key, config,
-            )))
+            Ok(Ok(1))
         }
     }
 

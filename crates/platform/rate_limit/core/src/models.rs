@@ -59,6 +59,9 @@ impl RateLimitKey {
 /// The result of checking the rate limit
 pub type RateLimitResult = Result<RateLimitOk, RateLimitExceeded>;
 
+/// The counted value returned by a port, before the service builds its ticket.
+pub type RateLimitCheckResult = Result<u64, RateLimitExceeded>;
+
 /// The Ok value for passing the rate limit
 #[derive(Debug)]
 pub struct RateLimitOk {

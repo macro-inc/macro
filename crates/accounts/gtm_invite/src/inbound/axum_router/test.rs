@@ -16,8 +16,7 @@ use macro_authorization::{
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rate_limit::{
-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitResult, RateLimitServiceImpl,
-    domain::models::RateLimitOk,
+    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitServiceImpl,
 };
 use rootcause::Report;
 use tower::ServiceExt;
@@ -214,9 +213,9 @@ struct MockRateLimitPort {
 impl rate_limit::RateLimitPort for MockRateLimitPort {
     async fn check(
         &self,
-        key: RateLimitKey,
+        _key: RateLimitKey,
         config: RateLimitConfig,
-    ) -> Result<RateLimitResult, Report> {
+    ) -> Result<RateLimitCheckResult, Report> {
         if self.should_exceed {
             Ok(Err(RateLimitExceeded {
                 current_count: config.max_count.saturating_add(1),
@@ -224,7 +223,7 @@ impl rate_limit::RateLimitPort for MockRateLimitPort {
                 retry_after: config.window,
             }))
         } else {
-            Ok(Ok(RateLimitOk::new_testing_value(0, key, config)))
+            Ok(Ok(0))
         }
     }
 

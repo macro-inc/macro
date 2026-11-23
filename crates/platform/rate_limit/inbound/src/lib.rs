@@ -1,9 +1,10 @@
+#![deny(missing_docs)]
+//! Part of `rate_limit`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//!
 //! Defines axum integrations for the RateLimitService
+
 use std::marker::PhantomData;
 
-use crate::{
-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitService, domain::models::RateLimitOk,
-};
 use axum::{
     RequestPartsExt,
     extract::{FromRef, FromRequestParts, Request, State},
@@ -12,6 +13,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use axum_extra::either::Either3;
+use rate_limit_core::models::RateLimitConfig;
+use rate_limit_core::models::RateLimitExceeded;
+use rate_limit_core::models::RateLimitKey;
+use rate_limit_core::models::RateLimitOk;
+use rate_limit_core::ports::RateLimitService;
 
 /// trait which allows a caller to define rate limit key via the hash impl and a config
 pub trait RateLimitExtractable<S>: FromRequestParts<S> + Send + 'static {
@@ -29,13 +35,17 @@ pub struct RateLimitExtractor<K, Svc> {
     pub rate_limit_success: RateLimitOk,
 }
 
-impl IntoResponse for RateLimitExceeded {
+/// HTTP rejection retaining the domain's exceeded-limit details.
+#[derive(Debug)]
+pub struct RateLimitRejection(pub RateLimitExceeded);
+
+impl IntoResponse for RateLimitRejection {
     fn into_response(self) -> axum::response::Response {
         StatusCode::TOO_MANY_REQUESTS.into_response()
     }
 }
 
-type RateLimitErr<Rej> = Either3<Rej, RateLimitExceeded, StatusCode>;
+type RateLimitErr<Rej> = Either3<Rej, RateLimitRejection, StatusCode>;
 
 impl<K, S, Svc> FromRequestParts<S> for RateLimitExtractor<K, Svc>
 where
@@ -65,7 +75,7 @@ where
                 service_phantom: PhantomData,
                 rate_limit_success: ok,
             }),
-            Err(exceeded) => Err(Either3::E2(exceeded)),
+            Err(exceeded) => Err(Either3::E2(RateLimitRejection(exceeded))),
         }
     }
 }

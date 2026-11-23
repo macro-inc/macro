@@ -1,9 +1,13 @@
 use rootcause::Report;
 
-use crate::{
-    RateLimitConfig, RateLimitKey, RateLimitPort, RateLimitResult,
-    domain::{models::RateLimitOk, ports::RateLimitService},
-};
+use crate::models::RateLimitConfig;
+use crate::models::RateLimitKey;
+use crate::models::RateLimitResult;
+use crate::ports::RateLimitPort;
+use crate::{models::RateLimitOk, ports::RateLimitService};
+
+#[cfg(test)]
+mod test;
 
 /// a concrete struct which implements [RateLimitService]
 #[derive(Clone)]
@@ -21,8 +25,12 @@ where
         key: RateLimitKey,
         config: RateLimitConfig,
     ) -> Result<RateLimitResult, Report> {
-        let result = self.repo.check(key, config).await?;
-        Ok(result)
+        let result = self.repo.check(key.clone(), config.clone()).await?;
+        Ok(result.map(|current_count| RateLimitOk {
+            current_count,
+            key,
+            config,
+        }))
     }
 
     #[tracing::instrument(err, skip(self))]

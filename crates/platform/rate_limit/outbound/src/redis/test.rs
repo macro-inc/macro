@@ -1,10 +1,15 @@
 use std::time::Duration;
 
-use crate::{
-    RateBudgetPort, RateLimitConfig, RateLimitKey, RateLimitPort, RateLimitResult,
-    RateLimitServiceImpl, TokenBucketConfig, TokenBucketPort, TokenBucketResult,
-    domain::ports::RateLimitService, outbound::redis::RedisRateLimitAdapter,
-};
+use crate::redis::RedisRateLimitAdapter;
+use rate_limit_core::models::RateLimitConfig;
+use rate_limit_core::models::RateLimitKey;
+use rate_limit_core::models::TokenBucketConfig;
+use rate_limit_core::models::TokenBucketResult;
+use rate_limit_core::ports::RateBudgetPort;
+use rate_limit_core::ports::RateLimitPort;
+use rate_limit_core::ports::RateLimitService;
+use rate_limit_core::ports::TokenBucketPort;
+use rate_limit_core::service::RateLimitServiceImpl;
 
 fn redis_client() -> redis::Client {
     let url = std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into());
@@ -48,7 +53,7 @@ async fn retry_after_is_populated_when_rate_limit_exceeded() {
         .expect("check_rate_limit failed");
 
     match ticket {
-        RateLimitResult::Err(exceeded) => {
+        Err(exceeded) => {
             assert!(
                 !exceeded.retry_after.is_zero(),
                 "retry_after should be non-zero"
@@ -60,7 +65,7 @@ async fn retry_after_is_populated_when_rate_limit_exceeded() {
                 config.window,
             );
         }
-        RateLimitResult::Ok(_) => {
+        Ok(_) => {
             panic!("expected rate limit to be exceeded after max_count requests");
         }
     }
@@ -88,7 +93,7 @@ async fn retry_after_decreases_over_time() {
         .await
         .unwrap();
     let first_retry_after = match ticket {
-        RateLimitResult::Err(e) => e.retry_after,
+        Err(e) => e.retry_after,
         _ => panic!("expected exceeded"),
     };
 
@@ -97,7 +102,7 @@ async fn retry_after_decreases_over_time() {
 
     let ticket = svc.check_rate_limit(key, config).await.unwrap();
     let second_retry_after = match ticket {
-        RateLimitResult::Err(e) => e.retry_after,
+        Err(e) => e.retry_after,
         _ => panic!("expected exceeded"),
     };
 
@@ -120,21 +125,21 @@ async fn check_atomically_increments_counter() {
     for i in 1..=3 {
         let result = adapter.check(key.clone(), config.clone()).await.unwrap();
         match result {
-            RateLimitResult::Ok(ok) => {
-                assert_eq!(ok.current_count, i, "count after check #{i}");
+            Ok(ok) => {
+                assert_eq!(ok, i, "count after check #{i}");
             }
-            RateLimitResult::Err(_) => panic!("check #{i} should be allowed"),
+            Err(_) => panic!("check #{i} should be allowed"),
         }
     }
 
     // Fourth check should be denied without incrementing past 3.
     let result = adapter.check(key.clone(), config.clone()).await.unwrap();
     match result {
-        RateLimitResult::Err(exceeded) => {
+        Err(exceeded) => {
             assert_eq!(exceeded.current_count, 3);
             assert_eq!(exceeded.max_count, 3);
         }
-        RateLimitResult::Ok(_) => panic!("fourth check should be denied"),
+        Ok(_) => panic!("fourth check should be denied"),
     }
 }
 
@@ -247,8 +252,8 @@ async fn concurrent_checks_do_not_exceed_limit() {
     for handle in handles {
         let result = handle.await.unwrap().unwrap();
         match result {
-            RateLimitResult::Ok(_) => allowed += 1,
-            RateLimitResult::Err(_) => denied += 1,
+            Ok(_) => allowed += 1,
+            Err(_) => denied += 1,
         }
     }
 

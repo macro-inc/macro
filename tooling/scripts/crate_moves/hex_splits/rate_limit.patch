@@ -1,0 +1,629 @@
+diff --git a/crates/accounts/gtm_invite/src/inbound/axum_router/test.rs b/crates/accounts/gtm_invite/src/inbound/axum_router/test.rs
+index 6d1b36396b2..ecfec1e424d 100644
+--- a/crates/accounts/gtm_invite/src/inbound/axum_router/test.rs
++++ b/crates/accounts/gtm_invite/src/inbound/axum_router/test.rs
+@@ -16,8 +16,7 @@ use macro_authorization::{
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_user::UserContext;
+ use rate_limit::{
+-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitResult, RateLimitServiceImpl,
+-    domain::models::RateLimitOk,
++    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitServiceImpl,
+ };
+ use rootcause::Report;
+ use tower::ServiceExt;
+@@ -214,9 +213,9 @@ struct MockRateLimitPort {
+ impl rate_limit::RateLimitPort for MockRateLimitPort {
+     async fn check(
+         &self,
+-        key: RateLimitKey,
++        _key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> Result<RateLimitResult, Report> {
++    ) -> Result<RateLimitCheckResult, Report> {
+         if self.should_exceed {
+             Ok(Err(RateLimitExceeded {
+                 current_count: config.max_count.saturating_add(1),
+@@ -224,7 +223,7 @@ impl rate_limit::RateLimitPort for MockRateLimitPort {
+                 retry_after: config.window,
+             }))
+         } else {
+-            Ok(Ok(RateLimitOk::new_testing_value(0, key, config)))
++            Ok(Ok(0))
+         }
+     }
+ 
+diff --git a/crates/billing/referral/src/inbound/axum_router/test.rs b/crates/billing/referral/src/inbound/axum_router/test.rs
+index bcd07783ebf..2bcb947018c 100644
+--- a/crates/billing/referral/src/inbound/axum_router/test.rs
++++ b/crates/billing/referral/src/inbound/axum_router/test.rs
+@@ -13,8 +13,7 @@ use macro_authorization::{
+ };
+ use model_user::UserContext;
+ use rate_limit::{
+-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitResult, RateLimitServiceImpl,
+-    domain::models::RateLimitOk,
++    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitServiceImpl,
+ };
+ use rootcause::Report;
+ use tower::ServiceExt;
+@@ -103,9 +102,9 @@ struct MockRateLimitPort {
+ impl rate_limit::RateLimitPort for MockRateLimitPort {
+     async fn check(
+         &self,
+-        key: RateLimitKey,
++        _key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> Result<RateLimitResult, Report> {
++    ) -> Result<RateLimitCheckResult, Report> {
+         if self.should_exceed {
+             Ok(Err(RateLimitExceeded {
+                 current_count: config.max_count.saturating_add(1),
+@@ -113,7 +112,7 @@ impl rate_limit::RateLimitPort for MockRateLimitPort {
+                 retry_after: config.window,
+             }))
+         } else {
+-            Ok(Ok(RateLimitOk::new_testing_value(0, key, config)))
++            Ok(Ok(0))
+         }
+     }
+ 
+diff --git a/crates/comms/contacts_inbound/src/http/test.rs b/crates/comms/contacts_inbound/src/http/test.rs
+index 07e1559ff24..b12145495ff 100644
+--- a/crates/comms/contacts_inbound/src/http/test.rs
++++ b/crates/comms/contacts_inbound/src/http/test.rs
+@@ -10,8 +10,7 @@ use macro_authorization::{
+     MacroAuthorizationError, MacroAuthorizationServiceImpl, ValidatedIdentity,
+ };
+ use rate_limit::{
+-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitResult, RateLimitServiceImpl,
+-    domain::models::RateLimitOk,
++    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitServiceImpl,
+ };
+ use rootcause::Report;
+ use std::collections::HashSet;
+@@ -147,9 +146,9 @@ struct MockRateLimitPort {
+ impl rate_limit::RateLimitPort for MockRateLimitPort {
+     async fn check(
+         &self,
+-        key: RateLimitKey,
++        _key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> Result<RateLimitResult, Report> {
++    ) -> Result<RateLimitCheckResult, Report> {
+         if self.should_exceed {
+             return Ok(Err(RateLimitExceeded {
+                 current_count: config.max_count.saturating_add(1),
+@@ -158,7 +157,7 @@ impl rate_limit::RateLimitPort for MockRateLimitPort {
+             }));
+         }
+ 
+-        Ok(Ok(RateLimitOk::new_testing_value(0, key, config)))
++        Ok(Ok(0))
+     }
+ 
+     async fn decrement(&self, _key: &RateLimitKey) -> Result<(), Report> {
+diff --git a/crates/notifications/notification/src/domain/service/test.rs b/crates/notifications/notification/src/domain/service/test.rs
+index cb8168c91a0..4214a985e89 100644
+--- a/crates/notifications/notification/src/domain/service/test.rs
++++ b/crates/notifications/notification/src/domain/service/test.rs
+@@ -23,7 +23,7 @@ use crate::domain::models::request::{
+ use crate::domain::models::{
+     DeviceEndpoint, Notification, NotificationExtEmail, NotificationExtIos,
+     NotificationIdAndCollapseKey, RateLimitConfig, RateLimitExceeded, RateLimitKey,
+-    RateLimitResult, SendNotificationRequestBuilder, TaggedContent, UserNotificationRow,
++    SendNotificationRequestBuilder, TaggedContent, UserNotificationRow,
+ };
+ use crate::domain::ports::{
+     EmailSender, NotificationEgress, NotificationQueue, NotificationRepository, NotificationSender,
+@@ -38,7 +38,6 @@ use chrono::Utc;
+ use entity_kind::{Entity, EntityType};
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use rate_limit::domain::models::RateLimitOk;
+ use rootcause::{Report, report};
+ use serde::de::DeserializeOwned;
+ use serde::{Deserialize, Serialize};
+@@ -1542,19 +1541,17 @@ struct MockRateLimitPort {
+ impl rate_limit::RateLimitPort for MockRateLimitPort {
+     async fn check(
+         &self,
+-        key: RateLimitKey,
++        _key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> Result<RateLimitResult, Report> {
++    ) -> Result<rate_limit::RateLimitCheckResult, Report> {
+         if self.should_exceed {
+-            Ok(RateLimitResult::Err(RateLimitExceeded {
++            Ok(Err(RateLimitExceeded {
+                 current_count: config.max_count.saturating_add(1),
+                 max_count: config.max_count,
+                 retry_after: config.window,
+             }))
+         } else {
+-            Ok(RateLimitResult::Ok(RateLimitOk::new_testing_value(
+-                1, key, config,
+-            )))
++            Ok(Ok(1))
+         }
+     }
+ 
+diff --git a/crates/platform/rate_limit/AGENTS.md b/crates/platform/rate_limit/AGENTS.md
+index 3c5aec58d00..6a99f006c41 100644
+--- a/crates/platform/rate_limit/AGENTS.md
++++ b/crates/platform/rate_limit/AGENTS.md
+@@ -39,6 +39,13 @@ token bucket that lets bursts through while bounding the sustained rate.
+ 
+ ## Boundaries
+ 
++- `rate_limit_core` owns the models, ports and check/rollback service;
++  other cores depend on it directly. The facade preserves existing imports.
++- `rate_limit_inbound` owns Axum integration. `RateLimitRejection` wraps the
++  unchanged `RateLimitExceeded` domain error and responds with HTTP 429.
++- `rate_limit_outbound` owns Redis operations and returns raw
++  `RateLimitCheckResult` counts. The core service alone builds rollback
++  tickets from those counts and its original key/config; ticket fields stay private.
+ - Used by: `dictation`, `contacts`, `webhook`, `call`, `notification`,
+   `referral`, `gtm_invite`, `search_service` (token bucket),
+   `services/document_storage_service`,
+@@ -58,10 +65,12 @@ token bucket that lets bursts through while bounding the sustained rate.
+ 
+ ## Checks
+ 
+-- `cargo test -p rate_limit` (`SQLX_OFFLINE` unset), with a Redis at
+-  `REDIS_URL` (default `redis://127.0.0.1:6379`).
+-- `cargo test -p rate_limit --features testing` to exercise the
++- `cargo test -p rate_limit_core` and `cargo test -p rate_limit_inbound`.
++- `cargo test -p rate_limit_outbound` (`SQLX_OFFLINE` unset), with an owned
++  Redis at `REDIS_URL`.
++- `cargo test -p rate_limit_core --features testing` to exercise the
+   testing-only constructors in `core/src/models.rs`.
++- Check the facade separately with no default features, `axum`, and `testing`.
+ 
+ ## Related
+ 
+diff --git a/crates/platform/rate_limit/core/Cargo.toml b/crates/platform/rate_limit/core/Cargo.toml
+index 14969bb1fa6..49cf7f979e7 100644
+--- a/crates/platform/rate_limit/core/Cargo.toml
++++ b/crates/platform/rate_limit/core/Cargo.toml
+@@ -15,3 +15,6 @@ serde = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ twox-hash = { version = "2" }
++
++[dev-dependencies]
++tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/platform/rate_limit/core/src/lib.rs b/crates/platform/rate_limit/core/src/lib.rs
+index f9ee75bfae5..44e90b45511 100644
+--- a/crates/platform/rate_limit/core/src/lib.rs
++++ b/crates/platform/rate_limit/core/src/lib.rs
+@@ -1,8 +1,8 @@
+ #![deny(missing_docs)]
+ //! Generic rate limiting library.
+ //!
+-//! Provides models, a service trait ([`RateLimitPort`]), and a Redis-backed
+-//! adapter following hexagonal architecture.
++//! Provides models, the [`ports::RateLimitPort`] contract, and the check/rollback
++//! service. Redis and HTTP adapters live in sibling crates.
+ //!
+ //! Domain layer: models and port definitions.
+ 
+@@ -10,3 +10,10 @@ pub mod models;
+ pub mod ports;
+ /// Default [`ports::RateLimitService`] implementation.
+ pub mod service;
++
++pub use models::{
++    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitKeyBuilder,
++    RateLimitResult, TokenBucketConfig, TokenBucketResult,
++};
++pub use ports::{RateBudgetPort, RateLimitPort, RateLimitService, TokenBucketPort};
++pub use service::RateLimitServiceImpl;
+diff --git a/crates/platform/rate_limit/core/src/models.rs b/crates/platform/rate_limit/core/src/models.rs
+index 96863853ee7..b398f91720e 100644
+--- a/crates/platform/rate_limit/core/src/models.rs
++++ b/crates/platform/rate_limit/core/src/models.rs
+@@ -59,6 +59,9 @@ impl RateLimitKey {
+ /// The result of checking the rate limit
+ pub type RateLimitResult = Result<RateLimitOk, RateLimitExceeded>;
+ 
++/// The counted value returned by a port, before the service builds its ticket.
++pub type RateLimitCheckResult = Result<u64, RateLimitExceeded>;
++
+ /// The Ok value for passing the rate limit
+ #[derive(Debug)]
+ pub struct RateLimitOk {
+diff --git a/crates/platform/rate_limit/core/src/ports.rs b/crates/platform/rate_limit/core/src/ports.rs
+index fa5ae6602ec..1f0063d5d66 100644
+--- a/crates/platform/rate_limit/core/src/ports.rs
++++ b/crates/platform/rate_limit/core/src/ports.rs
+@@ -5,8 +5,8 @@ use std::future::Future;
+ use rootcause::Report;
+ 
+ use crate::models::{
+-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitOk, RateLimitResult,
+-    TokenBucketConfig, TokenBucketResult,
++    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitOk,
++    RateLimitResult, TokenBucketConfig, TokenBucketResult,
+ };
+ 
+ /// Port for rate limiting operations.
+@@ -14,7 +14,7 @@ pub trait RateLimitPort: Send + Sync + 'static {
+     /// Atomically check and increment the rate limit counter.
+     ///
+     /// If the current count is below the limit, the counter is incremented and
+-    /// `Ok(RateLimitOk)` is returned. If the limit is already reached,
++    /// `Ok(current_count)` is returned. If the limit is already reached,
+     /// `Err(RateLimitExceeded)` is returned without incrementing.
+     ///
+     /// The `RateLimitKey` is a hashed value - callers control what gets rate
+@@ -23,7 +23,7 @@ pub trait RateLimitPort: Send + Sync + 'static {
+         &self,
+         key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> impl Future<Output = Result<RateLimitResult, Report>> + Send;
++    ) -> impl Future<Output = Result<RateLimitCheckResult, Report>> + Send;
+ 
+     /// Decrement the rate limit counter for a key.
+     ///
+diff --git a/crates/platform/rate_limit/core/src/service.rs b/crates/platform/rate_limit/core/src/service.rs
+index 591afca55e8..6b867767f45 100644
+--- a/crates/platform/rate_limit/core/src/service.rs
++++ b/crates/platform/rate_limit/core/src/service.rs
+@@ -6,6 +6,9 @@ use crate::models::RateLimitResult;
+ use crate::ports::RateLimitPort;
+ use crate::{models::RateLimitOk, ports::RateLimitService};
+ 
++#[cfg(test)]
++mod test;
++
+ /// a concrete struct which implements [RateLimitService]
+ #[derive(Clone)]
+ pub struct RateLimitServiceImpl<R> {
+@@ -22,8 +25,12 @@ where
+         key: RateLimitKey,
+         config: RateLimitConfig,
+     ) -> Result<RateLimitResult, Report> {
+-        let result = self.repo.check(key, config).await?;
+-        Ok(result)
++        let result = self.repo.check(key.clone(), config.clone()).await?;
++        Ok(result.map(|current_count| RateLimitOk {
++            current_count,
++            key,
++            config,
++        }))
+     }
+ 
+     #[tracing::instrument(err, skip(self))]
+diff --git a/crates/platform/rate_limit/core/src/service/test.rs b/crates/platform/rate_limit/core/src/service/test.rs
+new file mode 100644
+index 00000000000..76604e4859c
+--- /dev/null
++++ b/crates/platform/rate_limit/core/src/service/test.rs
+@@ -0,0 +1,96 @@
++use super::*;
++use crate::models::{RateLimitCheckResult, RateLimitExceeded};
++use std::sync::Mutex;
++use std::time::Duration;
++
++struct Counter {
++    result: RateLimitCheckResult,
++    checked: Mutex<Vec<(Vec<u8>, u64, Duration)>>,
++    decremented: Mutex<Vec<Vec<u8>>>,
++}
++
++impl RateLimitPort for Counter {
++    async fn check(
++        &self,
++        key: RateLimitKey,
++        config: RateLimitConfig,
++    ) -> Result<RateLimitCheckResult, Report> {
++        self.checked.lock().unwrap().push((
++            key.as_bytes().to_vec(),
++            config.max_count,
++            config.window,
++        ));
++        Ok(self.result)
++    }
++
++    async fn decrement(&self, key: &RateLimitKey) -> Result<(), Report> {
++        self.decremented
++            .lock()
++            .unwrap()
++            .push(key.as_bytes().to_vec());
++        Ok(())
++    }
++}
++
++#[tokio::test]
++async fn counted_request_rolls_back_only_its_original_key() {
++    let service = RateLimitServiceImpl {
++        repo: Counter {
++            result: Ok(2),
++            checked: Mutex::new(Vec::new()),
++            decremented: Mutex::new(Vec::new()),
++        },
++    };
++    let key = RateLimitKey::from_str_hashed(&"request");
++    let config = RateLimitConfig::new(3, Duration::from_secs(30));
++
++    let ticket = service
++        .check_rate_limit(key.clone(), config.clone())
++        .await
++        .unwrap()
++        .unwrap();
++
++    assert_eq!(ticket.current_count, 2);
++    assert_eq!(ticket.key.as_bytes(), key.as_bytes());
++    assert_eq!(
++        *service.repo.checked.lock().unwrap(),
++        [(key.as_bytes().to_vec(), 3, Duration::from_secs(30))]
++    );
++    assert!(service.repo.decremented.lock().unwrap().is_empty());
++
++    service.rollback_ticket(ticket).await.unwrap();
++
++    assert_eq!(
++        *service.repo.decremented.lock().unwrap(),
++        [key.as_bytes().to_vec()]
++    );
++}
++
++#[tokio::test]
++async fn denied_request_keeps_count_and_retry_without_a_rollback() {
++    let service = RateLimitServiceImpl {
++        repo: Counter {
++            result: Err(RateLimitExceeded {
++                current_count: 3,
++                max_count: 3,
++                retry_after: Duration::from_secs(17),
++            }),
++            checked: Mutex::new(Vec::new()),
++            decremented: Mutex::new(Vec::new()),
++        },
++    };
++
++    let exceeded = service
++        .check_rate_limit(
++            RateLimitKey::from_str_hashed(&"denied"),
++            RateLimitConfig::new(3, Duration::from_secs(30)),
++        )
++        .await
++        .unwrap()
++        .unwrap_err();
++
++    assert_eq!(exceeded.current_count, 3);
++    assert_eq!(exceeded.max_count, 3);
++    assert_eq!(exceeded.retry_after, Duration::from_secs(17));
++    assert!(service.repo.decremented.lock().unwrap().is_empty());
++}
+diff --git a/crates/platform/rate_limit/inbound/src/lib.rs b/crates/platform/rate_limit/inbound/src/lib.rs
+index ec82f973562..6f413f5a763 100644
+--- a/crates/platform/rate_limit/inbound/src/lib.rs
++++ b/crates/platform/rate_limit/inbound/src/lib.rs
+@@ -35,13 +35,17 @@ pub struct RateLimitExtractor<K, Svc> {
+     pub rate_limit_success: RateLimitOk,
+ }
+ 
+-impl IntoResponse for RateLimitExceeded {
++/// HTTP rejection retaining the domain's exceeded-limit details.
++#[derive(Debug)]
++pub struct RateLimitRejection(pub RateLimitExceeded);
++
++impl IntoResponse for RateLimitRejection {
+     fn into_response(self) -> axum::response::Response {
+         StatusCode::TOO_MANY_REQUESTS.into_response()
+     }
+ }
+ 
+-type RateLimitErr<Rej> = Either3<Rej, RateLimitExceeded, StatusCode>;
++type RateLimitErr<Rej> = Either3<Rej, RateLimitRejection, StatusCode>;
+ 
+ impl<K, S, Svc> FromRequestParts<S> for RateLimitExtractor<K, Svc>
+ where
+@@ -71,7 +75,7 @@ where
+                 service_phantom: PhantomData,
+                 rate_limit_success: ok,
+             }),
+-            Err(exceeded) => Err(Either3::E2(exceeded)),
++            Err(exceeded) => Err(Either3::E2(RateLimitRejection(exceeded))),
+         }
+     }
+ }
+diff --git a/crates/platform/rate_limit/outbound/src/redis.rs b/crates/platform/rate_limit/outbound/src/redis.rs
+index 29d3bcdba09..c23c34e3ee6 100644
+--- a/crates/platform/rate_limit/outbound/src/redis.rs
++++ b/crates/platform/rate_limit/outbound/src/redis.rs
+@@ -9,8 +9,8 @@ use std::time::Duration;
+ use rootcause::Report;
+ 
+ use rate_limit_core::models::{
+-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitOk, RateLimitResult,
+-    TokenBucketConfig, TokenBucketResult,
++    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, TokenBucketConfig,
++    TokenBucketResult,
+ };
+ use rate_limit_core::ports::{RateBudgetPort, RateLimitPort, TokenBucketPort};
+ 
+@@ -263,7 +263,7 @@ impl<R: RedisRateLimitOps + Send + Sync + 'static> RateLimitPort for RedisRateLi
+         &self,
+         key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> Result<RateLimitResult, Report> {
++    ) -> Result<RateLimitCheckResult, Report> {
+         let key_str = redis_key(&key);
+ 
+         let (allowed, current_count, ttl) = self
+@@ -272,15 +272,11 @@ impl<R: RedisRateLimitOps + Send + Sync + 'static> RateLimitPort for RedisRateLi
+             .await?;
+ 
+         if allowed {
+-            Ok(RateLimitResult::Ok(RateLimitOk {
+-                current_count,
+-                key,
+-                config,
+-            }))
++            Ok(Ok(current_count))
+         } else {
+             let retry_after =
+                 std::time::Duration::from_secs(ttl.unwrap_or(config.window.as_secs()));
+-            Ok(RateLimitResult::Err(RateLimitExceeded {
++            Ok(Err(RateLimitExceeded {
+                 current_count,
+                 max_count: config.max_count,
+                 retry_after,
+diff --git a/crates/platform/rate_limit/outbound/src/redis/test.rs b/crates/platform/rate_limit/outbound/src/redis/test.rs
+index 8afa4b17b98..4633aca13bb 100644
+--- a/crates/platform/rate_limit/outbound/src/redis/test.rs
++++ b/crates/platform/rate_limit/outbound/src/redis/test.rs
+@@ -3,7 +3,6 @@ use std::time::Duration;
+ use crate::redis::RedisRateLimitAdapter;
+ use rate_limit_core::models::RateLimitConfig;
+ use rate_limit_core::models::RateLimitKey;
+-use rate_limit_core::models::RateLimitResult;
+ use rate_limit_core::models::TokenBucketConfig;
+ use rate_limit_core::models::TokenBucketResult;
+ use rate_limit_core::ports::RateBudgetPort;
+@@ -54,7 +53,7 @@ async fn retry_after_is_populated_when_rate_limit_exceeded() {
+         .expect("check_rate_limit failed");
+ 
+     match ticket {
+-        RateLimitResult::Err(exceeded) => {
++        Err(exceeded) => {
+             assert!(
+                 !exceeded.retry_after.is_zero(),
+                 "retry_after should be non-zero"
+@@ -66,7 +65,7 @@ async fn retry_after_is_populated_when_rate_limit_exceeded() {
+                 config.window,
+             );
+         }
+-        RateLimitResult::Ok(_) => {
++        Ok(_) => {
+             panic!("expected rate limit to be exceeded after max_count requests");
+         }
+     }
+@@ -94,7 +93,7 @@ async fn retry_after_decreases_over_time() {
+         .await
+         .unwrap();
+     let first_retry_after = match ticket {
+-        RateLimitResult::Err(e) => e.retry_after,
++        Err(e) => e.retry_after,
+         _ => panic!("expected exceeded"),
+     };
+ 
+@@ -103,7 +102,7 @@ async fn retry_after_decreases_over_time() {
+ 
+     let ticket = svc.check_rate_limit(key, config).await.unwrap();
+     let second_retry_after = match ticket {
+-        RateLimitResult::Err(e) => e.retry_after,
++        Err(e) => e.retry_after,
+         _ => panic!("expected exceeded"),
+     };
+ 
+@@ -126,21 +125,21 @@ async fn check_atomically_increments_counter() {
+     for i in 1..=3 {
+         let result = adapter.check(key.clone(), config.clone()).await.unwrap();
+         match result {
+-            RateLimitResult::Ok(ok) => {
+-                assert_eq!(ok.current_count, i, "count after check #{i}");
++            Ok(ok) => {
++                assert_eq!(ok, i, "count after check #{i}");
+             }
+-            RateLimitResult::Err(_) => panic!("check #{i} should be allowed"),
++            Err(_) => panic!("check #{i} should be allowed"),
+         }
+     }
+ 
+     // Fourth check should be denied without incrementing past 3.
+     let result = adapter.check(key.clone(), config.clone()).await.unwrap();
+     match result {
+-        RateLimitResult::Err(exceeded) => {
++        Err(exceeded) => {
+             assert_eq!(exceeded.current_count, 3);
+             assert_eq!(exceeded.max_count, 3);
+         }
+-        RateLimitResult::Ok(_) => panic!("fourth check should be denied"),
++        Ok(_) => panic!("fourth check should be denied"),
+     }
+ }
+ 
+@@ -253,8 +252,8 @@ async fn concurrent_checks_do_not_exceed_limit() {
+     for handle in handles {
+         let result = handle.await.unwrap().unwrap();
+         match result {
+-            RateLimitResult::Ok(_) => allowed += 1,
+-            RateLimitResult::Err(_) => denied += 1,
++            Ok(_) => allowed += 1,
++            Err(_) => denied += 1,
+         }
+     }
+ 
+diff --git a/crates/platform/rate_limit/src/lib.rs b/crates/platform/rate_limit/src/lib.rs
+index 3fba5bb3a08..a36cf0a8ee9 100644
+--- a/crates/platform/rate_limit/src/lib.rs
++++ b/crates/platform/rate_limit/src/lib.rs
+@@ -18,8 +18,8 @@ pub use rate_limit_outbound as outbound;
+ 
+ // Re-export key types at crate root for convenience.
+ pub use domain::models::{
+-    RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitKeyBuilder, RateLimitResult,
+-    TokenBucketConfig, TokenBucketResult,
++    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitKeyBuilder,
++    RateLimitResult, TokenBucketConfig, TokenBucketResult,
+ };
+ 
+ pub use domain::ports::{RateBudgetPort, RateLimitPort, RateLimitService, TokenBucketPort};
+diff --git a/services/notification_service/src/ping/outbound/allowance/test.rs b/services/notification_service/src/ping/outbound/allowance/test.rs
+index 7a539ad36af..e9bc5e0c185 100644
+--- a/services/notification_service/src/ping/outbound/allowance/test.rs
++++ b/services/notification_service/src/ping/outbound/allowance/test.rs
+@@ -3,7 +3,7 @@ use std::time::Duration;
+ 
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use rate_limit::domain::models::{RateLimitOk, RateLimitResult};
++use rate_limit::domain::models::RateLimitCheckResult;
+ use rate_limit::{RateBudgetPort, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitPort};
+ use rootcause::Report;
+ 
+@@ -47,9 +47,8 @@ impl RateLimitPort for CountingBudget {
+         &self,
+         key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> Result<RateLimitResult, Report> {
+-        let current = self.spend(key.clone(), config.clone(), 1).await?;
+-        Ok(current.map(|count| RateLimitOk::new_testing_value(count, key, config)))
++    ) -> Result<RateLimitCheckResult, Report> {
++        self.spend(key, config, 1).await
+     }
+ 
+     async fn decrement(&self, key: &RateLimitKey) -> Result<(), Report> {
+diff --git a/tooling/notification_sandbox/src/adapters/noop_rate_limiter.rs b/tooling/notification_sandbox/src/adapters/noop_rate_limiter.rs
+index efc68916f5c..6ced1dd0c72 100644
+--- a/tooling/notification_sandbox/src/adapters/noop_rate_limiter.rs
++++ b/tooling/notification_sandbox/src/adapters/noop_rate_limiter.rs
+@@ -1,6 +1,4 @@
+-use rate_limit::{
+-    RateLimitConfig, RateLimitKey, RateLimitPort, RateLimitResult, domain::models::RateLimitOk,
+-};
++use rate_limit::{RateLimitCheckResult, RateLimitConfig, RateLimitKey, RateLimitPort};
+ use rootcause::Report;
+ 
+ /// Rate limit port that always allows (no-op for sandbox).
+@@ -9,12 +7,10 @@ pub struct NoOpRateLimitPort;
+ impl RateLimitPort for NoOpRateLimitPort {
+     async fn check(
+         &self,
+-        key: RateLimitKey,
+-        config: RateLimitConfig,
+-    ) -> Result<RateLimitResult, Report> {
+-        Ok(RateLimitResult::Ok(RateLimitOk::new_testing_value(
+-            0, key, config,
+-        )))
++        _key: RateLimitKey,
++        _config: RateLimitConfig,
++    ) -> Result<RateLimitCheckResult, Report> {
++        Ok(Ok(0))
+     }
+ 
+     async fn decrement(&self, _key: &RateLimitKey) -> Result<(), Report> {

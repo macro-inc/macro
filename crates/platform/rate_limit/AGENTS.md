@@ -9,14 +9,14 @@ token bucket that lets bursts through while bounding the sustained rate.
 
 ## Start here
 
-- `src/domain/ports.rs`: `RateLimitPort` (atomic check/decrement),
+- `core/src/ports.rs`: `RateLimitPort` (atomic check/decrement),
   `RateLimitService` (ticket-returning `check_rate_limit` +
   `rollback_ticket`), `TokenBucketPort` (`take` one token) and
   `RateBudgetPort` (`spend` a cost) — read these before the implementation.
   `RateBudgetPort::spend` is for actions that cost more than one each: it adds
   the whole cost or none of it, and is not rolled back.
-- `src/outbound/redis.rs`: the Redis-backed adapter for all three;
-  `src/outbound/redis/token_bucket.lua` refills and takes in one script on
+- `outbound/src/redis.rs`: the Redis-backed adapter for all three;
+  `outbound/src/redis/token_bucket.lua` refills and takes in one script on
   Redis time, so processes with different clocks share one bucket. The
   counter and the cost spend open a connection per call on a
   `redis::Client`; the token bucket
@@ -26,7 +26,7 @@ token bucket that lets bursts through while bounding the sustained rate.
   any other failed connection setup (AUTH, SELECT, HELLO) until the process
   restarts; DSS's URL has no password or database, so setup sends none of
   those. Revisit before giving that URL a password or a database.
-- `src/domain/models.rs`: `RateLimitKey`/`RateLimitKeyBuilder` — callers
+- `core/src/models.rs`: `RateLimitKey`/`RateLimitKeyBuilder` — callers
   build the key from whatever data should be rate-limited; the crate never
   interprets it.
 
@@ -39,6 +39,13 @@ token bucket that lets bursts through while bounding the sustained rate.
 
 ## Boundaries
 
+- `rate_limit_core` owns the models, ports and check/rollback service;
+  other cores depend on it directly. The facade preserves existing imports.
+- `rate_limit_inbound` owns Axum integration. `RateLimitRejection` wraps the
+  unchanged `RateLimitExceeded` domain error and responds with HTTP 429.
+- `rate_limit_outbound` owns Redis operations and returns raw
+  `RateLimitCheckResult` counts. The core service alone builds rollback
+  tickets from those counts and its original key/config; ticket fields stay private.
 - Used by: `dictation`, `contacts`, `webhook`, `call`, `notification`,
   `referral`, `gtm_invite`, `search_service` (token bucket),
   `services/document_storage_service`,
@@ -58,10 +65,12 @@ token bucket that lets bursts through while bounding the sustained rate.
 
 ## Checks
 
-- `cargo test -p rate_limit` (`SQLX_OFFLINE` unset), with a Redis at
-  `REDIS_URL` (default `redis://127.0.0.1:6379`).
-- `cargo test -p rate_limit --features testing` to exercise the
-  testing-only constructors in `src/domain/models.rs`.
+- `cargo test -p rate_limit_core` and `cargo test -p rate_limit_inbound`.
+- `cargo test -p rate_limit_outbound` (`SQLX_OFFLINE` unset), with an owned
+  Redis at `REDIS_URL`.
+- `cargo test -p rate_limit_core --features testing` to exercise the
+  testing-only constructors in `core/src/models.rs`.
+- Check the facade separately with no default features, `axum`, and `testing`.
 
 ## Related
 
