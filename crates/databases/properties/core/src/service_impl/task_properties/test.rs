@@ -41,7 +41,7 @@ async fn project_agents_do_not_require_human_collaborator_grants() {
     let access = EditReceipt::dangerously_assert_authenticated_user(
         MacroUserIdStr::parse_from_str("macro|assigner@example.com").unwrap(),
         &Uuid::from_u128(1).to_string(),
-        entity_access::domain::models::EntityType::Initiative,
+        entity_access_core::models::EntityType::Initiative,
     );
     service
         .handle_initiative_assignees_property(
@@ -128,7 +128,7 @@ fn task_edit(user: &MacroUserIdStr<'static>) -> EditReceipt {
     EditReceipt::dangerously_assert_authenticated_user(
         user.clone(),
         &Uuid::from_u128(1).to_string(),
-        entity_access::domain::models::EntityType::Document,
+        entity_access_core::models::EntityType::Document,
     )
 }
 
@@ -151,7 +151,7 @@ async fn joining_a_project_requires_project_edit_access_and_stores_the_canonical
         .withf(move |user, id, entity_type| {
             *user == expected_user
                 && id == project.to_string()
-                && *entity_type == entity_access::domain::models::EntityType::Initiative
+                && *entity_type == entity_access_core::models::EntityType::Initiative
         })
         .returning(|user, id, entity_type| {
             let receipt = EditReceipt::dangerously_assert_authenticated_user(

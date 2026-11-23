@@ -18,11 +18,11 @@ use crate::{
 };
 use anyhow::anyhow;
 use document_sub_type::DocumentSubType;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessLevel, BotId, BotReceiptScope, Entity, EntityAccessAuth, EntityAccessReceipt,
     EntityPermission, EntityType as AccessEntityType, ViewAccessLevel,
 };
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties_types::service::property_change_source::{GithubAccount, PropertyChangeSource};
 use properties_types::{
@@ -1523,7 +1523,7 @@ fn bot_receipt_has_no_authenticated_user_identity() {
             team_id: Uuid::new_v4(),
         },
         "document-1",
-        entity_access::domain::models::EntityType::Document,
+        entity_access_core::models::EntityType::Document,
     );
     let access = receipt;
 

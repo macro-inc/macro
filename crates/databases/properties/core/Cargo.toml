@@ -17,8 +17,8 @@ anyhow = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-entity_access = { workspace = true, features = ["ports"] }
-macro_event_broker = { workspace = true }
+entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 mockall = { workspace = true, optional = true }

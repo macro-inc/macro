@@ -10,11 +10,11 @@ use std::sync::Arc;
 use activity::Actor;
 use bot_id::BotIdStr;
 use document_sub_type::DocumentSubType;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     BotReceiptScope, EntityAccessAuth, EntityAccessReceipt, EntityType as AccessEntityType,
     RequiredPermission,
 };
-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
+use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::DataType;

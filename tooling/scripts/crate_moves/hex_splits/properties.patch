@@ -24,10 +24,10 @@ index ca39ac55751..d3bd120cc31 100644
  ## Scope
  
 diff --git a/crates/databases/properties/core/AGENTS.md b/crates/databases/properties/core/AGENTS.md
-index 25d06716511..1cd73f1fb86 100644
+index 25d06716511..4dc63ddc61c 100644
 --- a/crates/databases/properties/core/AGENTS.md
 +++ b/crates/databases/properties/core/AGENTS.md
-@@ -9,6 +9,17 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
+@@ -9,6 +9,21 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
  - Depends on: nothing in the family.
  - Used by: the facade and the other layers of the family; crates that need only the models and ports.
  
@@ -42,11 +42,15 @@ index 25d06716511..1cd73f1fb86 100644
 +- `tag_color::TagColor` is re-exported by the facade without a second type;
 +  `ai_tools` enables its JSON schema, and `mock` exposes port mocks.
 +
++- Entity-access receipts and broker events use the canonical `entity_access_core`
++  (`ports`) and `macro_event_broker_core` contracts with defaults disabled.
++  Adapter and composition activation remains outside this core.
++
  ## Checks
  
  - `cargo check -p properties_core --all-features --tests`
 diff --git a/crates/databases/properties/core/Cargo.toml b/crates/databases/properties/core/Cargo.toml
-index f4e916d0581..51e868ecf02 100644
+index f4e916d0581..41b34327f71 100644
 --- a/crates/databases/properties/core/Cargo.toml
 +++ b/crates/databases/properties/core/Cargo.toml
 @@ -5,9 +5,10 @@ publish = false
@@ -61,6 +65,30 @@ index f4e916d0581..51e868ecf02 100644
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -16,8 +17,8 @@ anyhow = { workspace = true }
+ bot_id = { workspace = true }
+ chrono = { workspace = true }
+ document_sub_type = { workspace = true, default-features = true }
+-entity_access = { workspace = true, features = ["ports"] }
+-macro_event_broker = { workspace = true }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ mockall = { workspace = true, optional = true }
+diff --git a/crates/databases/properties/core/src/activity/test.rs b/crates/databases/properties/core/src/activity/test.rs
+index c05c92ec5d0..454082a7305 100644
+--- a/crates/databases/properties/core/src/activity/test.rs
++++ b/crates/databases/properties/core/src/activity/test.rs
+@@ -4,7 +4,7 @@ use entity_kind::EntityType as ActivityEntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ use properties_types::service::property_value::PropertyValue;
+ 
+ use super::*;
 diff --git a/crates/databases/properties/core/src/error.rs b/crates/databases/properties/core/src/error.rs
 index 0e919500580..cdfcbad937e 100644
 --- a/crates/databases/properties/core/src/error.rs
@@ -75,6 +103,29 @@ index 0e919500580..cdfcbad937e 100644
  
  /// Domain error type for property operations.
  #[derive(Debug, Error)]
+diff --git a/crates/databases/properties/core/src/events.rs b/crates/databases/properties/core/src/events.rs
+index 966cfb89673..e1234cf66a2 100644
+--- a/crates/databases/properties/core/src/events.rs
++++ b/crates/databases/properties/core/src/events.rs
+@@ -8,7 +8,7 @@ mod test;
+ 
+ use activity::Actor;
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroPropertiesTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use properties_types::service::property_change_source::PropertyChangeSource;
+diff --git a/crates/databases/properties/core/src/events/test.rs b/crates/databases/properties/core/src/events/test.rs
+index 0545a29a754..e1ce601a77a 100644
+--- a/crates/databases/properties/core/src/events/test.rs
++++ b/crates/databases/properties/core/src/events/test.rs
+@@ -1,4 +1,4 @@
+-use macro_event_broker::{Event, MacroEvent};
++use macro_event_broker_core::{Event, MacroEvent};
+ use macro_event_topics::{MacroPropertiesTopic, Topic};
+ use serde_json::{Value, json};
+ 
 diff --git a/crates/databases/properties/core/src/lib.rs b/crates/databases/properties/core/src/lib.rs
 index 7bc79b88f04..8c94ed534bd 100644
 --- a/crates/databases/properties/core/src/lib.rs
@@ -102,9 +153,18 @@ index 7bc79b88f04..8c94ed534bd 100644
  /// Event-to-activity mappings for this domain.
  pub mod activity;
 diff --git a/crates/databases/properties/core/src/model.rs b/crates/databases/properties/core/src/model.rs
-index f42df330dc9..1bcf3c2e959 100644
+index f42df330dc9..e4afc64a559 100644
 --- a/crates/databases/properties/core/src/model.rs
 +++ b/crates/databases/properties/core/src/model.rs
+@@ -3,7 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType as AccessEntityType,
+     RequiredPermission, ViewAccessLevel,
+ };
 @@ -313,6 +313,26 @@ pub struct EntityPropertyOptionSelection {
  }
  
@@ -132,6 +192,162 @@ index f42df330dc9..1bcf3c2e959 100644
      /// A selection whose stored row did not change, so it carries no
      /// persistence receipt. Repository fakes outside this crate build these.
      pub fn unchanged(property_definition_id: Uuid, option_ids: Vec<Uuid>) -> Self {
+diff --git a/crates/databases/properties/core/src/ports.rs b/crates/databases/properties/core/src/ports.rs
+index 4df95ee4ff5..51f936a4f5c 100644
+--- a/crates/databases/properties/core/src/ports.rs
++++ b/crates/databases/properties/core/src/ports.rs
+@@ -7,7 +7,7 @@ use std::collections::HashMap;
+ use std::pin::Pin;
+ 
+ use document_sub_type::DocumentSubType;
+-use entity_access::domain::models::EntityType as AccessEntityType;
++use entity_access_core::models::EntityType as AccessEntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use properties_types::service::document_metadata::DocumentMetadata;
+ use properties_types::service::entity_property::EntityProperty;
+diff --git a/crates/databases/properties/core/src/service.rs b/crates/databases/properties/core/src/service.rs
+index acd06fa3710..1eed8672061 100644
+--- a/crates/databases/properties/core/src/service.rs
++++ b/crates/databases/properties/core/src/service.rs
+@@ -10,7 +10,7 @@
+ 
+ use std::collections::HashMap;
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
++use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use properties_types::EntityType;
+ use properties_types::api::requests::SetPropertyValue;
+diff --git a/crates/databases/properties/core/src/service_impl.rs b/crates/databases/properties/core/src/service_impl.rs
+index 65bdb0d0094..1815c2f8139 100644
+--- a/crates/databases/properties/core/src/service_impl.rs
++++ b/crates/databases/properties/core/src/service_impl.rs
+@@ -10,11 +10,11 @@ use std::sync::Arc;
+ use activity::Actor;
+ use bot_id::BotIdStr;
+ use document_sub_type::DocumentSubType;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     BotReceiptScope, EntityAccessAuth, EntityAccessReceipt, EntityType as AccessEntityType,
+     RequiredPermission,
+ };
+-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
++use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use properties_types::DataType;
+diff --git a/crates/databases/properties/core/src/service_impl/helpers.rs b/crates/databases/properties/core/src/service_impl/helpers.rs
+index 2ef8b5dc7b7..38f9dff9ee5 100644
+--- a/crates/databases/properties/core/src/service_impl/helpers.rs
++++ b/crates/databases/properties/core/src/service_impl/helpers.rs
+@@ -1,6 +1,6 @@
+ //! Helper functions for property service implementation.
+ 
+-use entity_access::domain::models::EntityAccessAuth;
++use entity_access_core::models::EntityAccessAuth;
+ use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
+ use properties_types::service::property_value::PropertyValue;
+ use properties_types::{DataType, EntityType, PropertyOwner};
+diff --git a/crates/databases/properties/core/src/service_impl/task_properties.rs b/crates/databases/properties/core/src/service_impl/task_properties.rs
+index dc777d5d35c..dd02f6cb638 100644
+--- a/crates/databases/properties/core/src/service_impl/task_properties.rs
++++ b/crates/databases/properties/core/src/service_impl/task_properties.rs
+@@ -6,8 +6,8 @@ mod test;
+ use std::collections::HashSet;
+ 
+ use bot_id::BotIdStr;
+-use entity_access::domain::models::EntityAccessAuth;
+-use macro_event_broker::MacroEventBroker;
++use entity_access_core::models::EntityAccessAuth;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use properties_types::EntityType;
+@@ -80,7 +80,7 @@ where
+     ) -> Result<(), PropertiesErr> {
+         self.check_referenced_edit_access(
+             access,
+-            entity_access::domain::models::EntityType::Document,
++            entity_access_core::models::EntityType::Document,
+             referenced_task_ids,
+         )
+         .await
+@@ -91,7 +91,7 @@ where
+     async fn check_referenced_edit_access(
+         &self,
+         access: &EditReceipt,
+-        entity_type: entity_access::domain::models::EntityType,
++        entity_type: entity_access_core::models::EntityType,
+         referenced_ids: &[impl std::fmt::Display],
+     ) -> Result<(), PropertiesErr> {
+         let user_id = match access.auth() {
+@@ -143,7 +143,7 @@ where
+         };
+         self.check_referenced_edit_access(
+             access,
+-            entity_access::domain::models::EntityType::Initiative,
++            entity_access_core::models::EntityType::Initiative,
+             &[project_id],
+         )
+         .await?;
+diff --git a/crates/databases/properties/core/src/service_impl/task_properties/test.rs b/crates/databases/properties/core/src/service_impl/task_properties/test.rs
+index 9075b3661e0..1e6e5ed3a7b 100644
+--- a/crates/databases/properties/core/src/service_impl/task_properties/test.rs
++++ b/crates/databases/properties/core/src/service_impl/task_properties/test.rs
+@@ -41,7 +41,7 @@ async fn project_agents_do_not_require_human_collaborator_grants() {
+     let access = EditReceipt::dangerously_assert_authenticated_user(
+         MacroUserIdStr::parse_from_str("macro|assigner@example.com").unwrap(),
+         &Uuid::from_u128(1).to_string(),
+-        entity_access::domain::models::EntityType::Initiative,
++        entity_access_core::models::EntityType::Initiative,
+     );
+     service
+         .handle_initiative_assignees_property(
+@@ -128,7 +128,7 @@ fn task_edit(user: &MacroUserIdStr<'static>) -> EditReceipt {
+     EditReceipt::dangerously_assert_authenticated_user(
+         user.clone(),
+         &Uuid::from_u128(1).to_string(),
+-        entity_access::domain::models::EntityType::Document,
++        entity_access_core::models::EntityType::Document,
+     )
+ }
+ 
+@@ -151,7 +151,7 @@ async fn joining_a_project_requires_project_edit_access_and_stores_the_canonical
+         .withf(move |user, id, entity_type| {
+             *user == expected_user
+                 && id == project.to_string()
+-                && *entity_type == entity_access::domain::models::EntityType::Initiative
++                && *entity_type == entity_access_core::models::EntityType::Initiative
+         })
+         .returning(|user, id, entity_type| {
+             let receipt = EditReceipt::dangerously_assert_authenticated_user(
+diff --git a/crates/databases/properties/core/src/test.rs b/crates/databases/properties/core/src/test.rs
+index 6c797e00d7c..d66db48a590 100644
+--- a/crates/databases/properties/core/src/test.rs
++++ b/crates/databases/properties/core/src/test.rs
+@@ -18,11 +18,11 @@ use crate::{
+ };
+ use anyhow::anyhow;
+ use document_sub_type::DocumentSubType;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, BotId, BotReceiptScope, Entity, EntityAccessAuth, EntityAccessReceipt,
+     EntityPermission, EntityType as AccessEntityType, ViewAccessLevel,
+ };
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
++use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use properties_types::service::property_change_source::{GithubAccount, PropertyChangeSource};
+ use properties_types::{
+@@ -1523,7 +1523,7 @@ fn bot_receipt_has_no_authenticated_user_identity() {
+             team_id: Uuid::new_v4(),
+         },
+         "document-1",
+-        entity_access::domain::models::EntityType::Document,
++        entity_access_core::models::EntityType::Document,
+     );
+     let access = receipt;
+ 
 diff --git a/crates/databases/properties/inbound/AGENTS.md b/crates/databases/properties/inbound/AGENTS.md
 index 84340809c8b..842928270d5 100644
 --- a/crates/databases/properties/inbound/AGENTS.md
@@ -579,7 +795,7 @@ index 805da32d4e8..c660b014b44 100644
      );
  
 diff --git a/docs/design/property-target-entity-types.md b/docs/design/property-target-entity-types.md
-index 8dab42ce18f..a3ede8a2ae5 100644
+index 0d72ced9f2b..0c96a08cce0 100644
 --- a/docs/design/property-target-entity-types.md
 +++ b/docs/design/property-target-entity-types.md
 @@ -17,7 +17,7 @@ That creates two property namespaces for the same entity id:
@@ -612,14 +828,14 @@ index 8dab42ce18f..a3ede8a2ae5 100644
 +- `crates/databases/properties/inbound/src/toolset/set_entity_property.rs`
  - `crates/ai/agent_tools/src/tool_context.rs`
  - `services/document_storage_service/src/api/context.rs`
- - `crates/documents/documents/src/domain/ports/mod.rs`
+ - `crates/documents/documents/core/src/ports.rs`
 @@ -243,15 +243,15 @@ Authorization comparisons must use canonicalized types. For example, an assignme
  
  Likely files:
  
 -- `crates/databases/properties/src/domain/model.rs`
 -- `crates/databases/properties/src/domain/service.rs`
--- `crates/databases/properties/src/domain/service_impl/mod.rs`
+-- `crates/databases/properties/src/domain/service_impl.rs`
 -- `crates/databases/properties/src/domain/service_impl/task_properties.rs`
 -- `crates/databases/properties/src/domain/ports.rs`
 -- `crates/databases/properties/src/outbound/metadata_queries.rs`
@@ -639,7 +855,7 @@ index 8dab42ce18f..a3ede8a2ae5 100644
  ## Frontend changes
  
 diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
-index 180f8d0622b..51de1e9be79 100644
+index 9906e2b30ba..cadb0c667fc 100644
 --- a/docs/guides/add-entity.md
 +++ b/docs/guides/add-entity.md
 @@ -193,10 +193,10 @@ Postgres repo.

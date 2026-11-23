@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::pin::Pin;
 
 use document_sub_type::DocumentSubType;
-use entity_access::domain::models::EntityType as AccessEntityType;
+use entity_access_core::models::EntityType as AccessEntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::service::document_metadata::DocumentMetadata;
 use properties_types::service::entity_property::EntityProperty;

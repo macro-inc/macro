@@ -4,7 +4,7 @@ use entity_kind::EntityType as ActivityEntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use macro_event_broker::Event;
+use macro_event_broker_core::Event;
 use properties_types::service::property_value::PropertyValue;
 
 use super::*;

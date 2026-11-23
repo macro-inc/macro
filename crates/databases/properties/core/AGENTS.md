@@ -20,6 +20,10 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
 - `tag_color::TagColor` is re-exported by the facade without a second type;
   `ai_tools` enables its JSON schema, and `mock` exposes port mocks.
 
+- Entity-access receipts and broker events use the canonical `entity_access_core`
+  (`ports`) and `macro_event_broker_core` contracts with defaults disabled.
+  Adapter and composition activation remains outside this core.
+
 ## Checks
 
 - `cargo check -p properties_core --all-features --tests`

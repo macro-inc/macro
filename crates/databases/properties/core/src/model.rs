@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType as AccessEntityType,
     RequiredPermission, ViewAccessLevel,
 };

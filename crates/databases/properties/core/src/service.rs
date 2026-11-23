@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::EntityType;
 use properties_types::api::requests::SetPropertyValue;

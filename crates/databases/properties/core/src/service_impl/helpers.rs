@@ -1,6 +1,6 @@
 //! Helper functions for property service implementation.
 
-use entity_access::domain::models::EntityAccessAuth;
+use entity_access_core::models::EntityAccessAuth;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use properties_types::service::property_value::PropertyValue;
 use properties_types::{DataType, EntityType, PropertyOwner};

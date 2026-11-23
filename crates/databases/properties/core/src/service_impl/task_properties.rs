@@ -6,8 +6,8 @@ mod test;
 use std::collections::HashSet;
 
 use bot_id::BotIdStr;
-use entity_access::domain::models::EntityAccessAuth;
-use macro_event_broker::MacroEventBroker;
+use entity_access_core::models::EntityAccessAuth;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::EntityType;
@@ -80,7 +80,7 @@ where
     ) -> Result<(), PropertiesErr> {
         self.check_referenced_edit_access(
             access,
-            entity_access::domain::models::EntityType::Document,
+            entity_access_core::models::EntityType::Document,
             referenced_task_ids,
         )
         .await
@@ -91,7 +91,7 @@ where
     async fn check_referenced_edit_access(
         &self,
         access: &EditReceipt,
-        entity_type: entity_access::domain::models::EntityType,
+        entity_type: entity_access_core::models::EntityType,
         referenced_ids: &[impl std::fmt::Display],
     ) -> Result<(), PropertiesErr> {
         let user_id = match access.auth() {
@@ -143,7 +143,7 @@ where
         };
         self.check_referenced_edit_access(
             access,
-            entity_access::domain::models::EntityType::Initiative,
+            entity_access_core::models::EntityType::Initiative,
             &[project_id],
         )
         .await?;
