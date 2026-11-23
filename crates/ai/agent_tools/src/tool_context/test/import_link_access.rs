@@ -1,8 +1,6 @@
 //! Access regressions through the real importer writer, document service and database.
-use entity_access::{
-    domain::{models::AccessLevel, ports::AccessRepository},
-    outbound::PgAccessRepository,
-};
+use entity_access::domain::{models::AccessLevel, ports::AccessRepository};
+use entity_access_outbound::PgAccessRepository;
 use import::domain::{
     models::{ImportSource, RunStatus},
     ports::{ImportRepo, ImportVisibility, NotionRunRepo, SharedEntity, WorkspaceWriter},
