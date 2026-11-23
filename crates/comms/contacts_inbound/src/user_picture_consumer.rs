@@ -148,7 +148,7 @@ where
         // Latest record per user wins: its span parents the fan-out.
         let mut latest = Vec::new();
         for message in &messages {
-            let kafka_message = message.inner();
+            let kafka_message = &**message.inner();
             let span =
                 kafka_util::consumer_span(kafka_message, UserPictureConsumerGroup::GROUP_NAME);
             match message.decode_payload() {

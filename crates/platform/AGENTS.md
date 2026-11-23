@@ -22,6 +22,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`kafka_util`](kafka_util/AGENTS.md) | Shared environment-aware Kafka transports: plaintext locally, MSK IAM in hosted environments, with trace propagation and typed grouped/ungrouped consumers. |
 | [`macro_auth`](macro_auth/AGENTS.md) | Belongs to shared infrastructure: low-level JWT and internal-credential primitives used across services — decoding Macro API tokens, validating the internal API key, and … |
 | [`macro_authorization`](macro_authorization/AGENTS.md) | Belongs to shared infrastructure: transport-independent authorization used by nearly every authenticated service. |
+| [`macro_authorization/core`](macro_authorization/core/AGENTS.md) (package `macro_authorization_core`) | Part of `macro_authorization`: the domain: models, ports and services. No I/O. |
+| [`macro_authorization/inbound`](macro_authorization/inbound/AGENTS.md) (package `macro_authorization_inbound`) | Part of `macro_authorization`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`macro_authorization/outbound`](macro_authorization/outbound/AGENTS.md) (package `macro_authorization_outbound`) | Part of `macro_authorization`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `macro_axum_utils` |  |
 | `macro_config` |  |
 | `macro_config_derive` |  |
@@ -30,6 +33,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `macro_env` |  |
 | `macro_env_var` |  |
 | [`macro_event_broker`](macro_event_broker/AGENTS.md) | Belongs to shared infrastructure: a Kafka-backed event broker, ports-and-adapters style, giving services a typed publish/consume API over Macro's event topics. |
+| [`macro_event_broker/core`](macro_event_broker/core/AGENTS.md) (package `macro_event_broker_core`) | Part of `macro_event_broker`: the domain: models, ports and services. No I/O. |
+| [`macro_event_broker/outbound`](macro_event_broker/outbound/AGENTS.md) (package `macro_event_broker_outbound`) | Part of `macro_event_broker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `macro_event_topics` |  |
 | [`macro_middleware`](macro_middleware/AGENTS.md) | Belongs to shared infrastructure: a small grab bag of Axum middleware shared by several services, each piece gated behind its own Cargo feature. |
 | `macro_queues` |  |
@@ -37,6 +42,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `macro_tower_layers` |  |
 | [`pinned_tls`](pinned_tls/AGENTS.md) | Macro computers on Firecracker: mTLS between the control plane and each host agent, both with self-signed certificates. |
 | [`rate_limit`](rate_limit/AGENTS.md) | Part of shared infrastructure. |
+| [`rate_limit/core`](rate_limit/core/AGENTS.md) (package `rate_limit_core`) | Part of `rate_limit`: the domain: models, ports and services. No I/O. |
+| [`rate_limit/inbound`](rate_limit/inbound/AGENTS.md) (package `rate_limit_inbound`) | Part of `rate_limit`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`rate_limit/outbound`](rate_limit/outbound/AGENTS.md) (package `rate_limit_outbound`) | Part of `rate_limit`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `readonly_pool` |  |
 | `remote_env_var` |  |
 | `serde_utils` |  |

@@ -79,7 +79,6 @@ use system_properties::{
     SystemPropertiesServiceImpl,
 };
 use teams::{inbound::toolset::TeamToolContext, outbound::team_repo::TeamRepositoryImpl};
-use tokio_util::task::TaskTracker;
 
 mod activity_metadata;
 mod agent_name;
@@ -143,7 +142,8 @@ pub type ToolEmailService = EmailServiceImpl<
 
 /// Event broker used by AI tools, with spawned publish tasks tracked for
 /// graceful shutdown by the hosting process.
-pub type ToolEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
+pub type ToolEventBroker =
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
 
 /// Event broker for tool domains (bots, properties, databases) across hosts that either do or do
 /// not have Kafka lifecycle publishing configured.

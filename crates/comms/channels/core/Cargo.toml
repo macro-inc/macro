@@ -56,7 +56,7 @@ entity_kind = { workspace = true, optional = true }
 entity_mutation = { workspace = true, optional = true }
 frecency_core = { workspace = true, optional = true }
 item_filters = { workspace = true }
-macro_event_broker = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 messages = { workspace = true, features = ["broker"] }

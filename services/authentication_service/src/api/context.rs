@@ -64,7 +64,6 @@ use system_status::{
         pg_system_status_repo::PgSystemStatusRepo,
     },
 };
-use tokio_util::task::TaskTracker;
 use user_language::{
     domain::service::UserLanguageServiceImpl, outbound::pg_user_language_repo::PgUserLanguageRepo,
 };
@@ -76,7 +75,7 @@ use cursor_api_key::cipher::CursorApiKeyCipher;
 
 pub(crate) type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
 pub(crate) type AuthenticationEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
 
 pub(crate) type ChannelServiceType = ChannelServiceImpl<
     PgChannelsRepo,

@@ -82,7 +82,7 @@ fn effects_with_contacts<
         invitations: email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
         broker: macro_event_broker::MacroEventBrokerService::new(
             macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
-            tokio_util::task::TaskTracker::new(),
+            macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
         ),
         notification: Arc::new(notification::domain::service::SqsNotificationIngress {
             queue: notification_outbound::queue::SqsQueue::new(sqs.clone(), UNUSED_URL.to_string()),

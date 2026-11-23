@@ -169,7 +169,6 @@ use system_properties::{
     PgSystemPropertiesRepository, StatusOption, SystemPropertiesService as _,
     SystemPropertiesServiceImpl, SystemPropertyKey,
 };
-use tokio_util::task::TaskTracker;
 use webhook::{
     domain::service::WebhookServiceImpl,
     domain::stream::WebhookEventStreamServiceImpl,
@@ -182,7 +181,8 @@ use webhook::{
 };
 
 /// Event broker shared by DSS services.
-pub(crate) type DssEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
+pub(crate) type DssEventBroker =
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
 
 /// The notification service behind the GraphQL mutations that change a
 /// notification's state. Unlike [`agent_tools::ToolNotificationService`], it

@@ -18,7 +18,7 @@ use crate::{
     },
 };
 use bot_id::BotIdStr;
-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
+use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use messages::domain::models::{PostMessageNotificationPolicy, SimpleMention};
 use std::collections::HashSet;

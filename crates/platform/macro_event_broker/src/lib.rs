@@ -15,13 +15,17 @@
 //! layer provides Kafka and Tokio adapters for the domain ports.
 
 /// Domain layer: models, ports, and service.
-pub mod domain;
+pub use macro_event_broker_core as domain;
+
+pub use macro_event_broker_core::declare_topics;
 
 pub use agent_correlation::AgentVerb;
+
 #[doc(hidden)]
 pub use uuid::Uuid as EventUuid;
 
 pub use domain::models::{Event, EventBrokerError, MacroEvent, MessageWrapper, TopicEvent};
+
 pub use macro_event_topics::{
     MacroChannelsTopic, MacroDocumentsTopic, MacroEmailTopic, MacroExampleTopic,
     MacroProjectsTopic, Topic,
@@ -30,15 +34,19 @@ pub use macro_event_topics::{
 pub use domain::ports::{
     EventConsumer, EventPublisher, MacroEventBroker, MacroEventCollection, MessageParts, Spawner,
 };
+
 pub use domain::service::{
     MacroEventBrokerService, MacroEventConsumerService, NoopMacroEventBroker,
 };
+
 #[cfg(feature = "outbound")]
 pub use outbound::{
-    kafka_event_consumer::KafkaConsumerAdapter, kafka_event_publisher::KafkaEventPublisher,
-    spawner::GlobalSpawner,
+    KafkaMessage,
+    kafka_event_consumer::KafkaConsumerAdapter,
+    kafka_event_publisher::KafkaEventPublisher,
+    spawner::{GlobalSpawner, TrackedSpawner},
 };
 
 /// Outbound adapters for the macro event broker's required ports.
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use macro_event_broker_outbound as outbound;

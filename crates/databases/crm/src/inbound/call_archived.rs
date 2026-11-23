@@ -140,7 +140,7 @@ impl<Q: CallRecordQueryService, L: CallRecordLinkStore> CallArchivedConsumer<Q, 
                             continue;
                         }
                     };
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     let span = tracing::info_span!(
                         "crm_call_link_event",
                         topic = kafka_message.topic(),

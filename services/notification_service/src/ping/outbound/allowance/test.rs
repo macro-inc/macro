@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use rate_limit::domain::models::{RateLimitOk, RateLimitResult};
+use rate_limit::domain::models::RateLimitCheckResult;
 use rate_limit::{RateBudgetPort, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitPort};
 use rootcause::Report;
 
@@ -47,9 +47,8 @@ impl RateLimitPort for CountingBudget {
         &self,
         key: RateLimitKey,
         config: RateLimitConfig,
-    ) -> Result<RateLimitResult, Report> {
-        let current = self.spend(key.clone(), config.clone(), 1).await?;
-        Ok(current.map(|count| RateLimitOk::new_testing_value(count, key, config)))
+    ) -> Result<RateLimitCheckResult, Report> {
+        self.spend(key, config, 1).await
     }
 
     async fn decrement(&self, key: &RateLimitKey) -> Result<(), Report> {

@@ -1,0 +1,4 @@
+# The facade's `outbound::redis` re-export names its adapter module, not the
+# external Redis crate. Only the outbound adapter needs that dependency.
+[drop]
+facade = ["redis"]

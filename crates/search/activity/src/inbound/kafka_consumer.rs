@@ -116,7 +116,7 @@ where
                             continue;
                         }
                     };
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     let span = tracing::info_span!(
                         "activity_source_event",
                         topic = kafka_message.topic(),

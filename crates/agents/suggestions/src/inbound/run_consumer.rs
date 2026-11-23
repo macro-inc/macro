@@ -55,7 +55,10 @@ trait CommittingConsumer: EventConsumer<SessionLifecycle> {
 }
 
 impl CommittingConsumer for RunsKafkaAdapter {
-    fn commit(&self, message: &BorrowedMessage<'_>) -> Result<(), Report> {
+    fn commit(
+        &self,
+        message: &macro_event_broker::KafkaMessage<BorrowedMessage<'_>>,
+    ) -> Result<(), Report> {
         self.commit_message(message, CommitMode::Sync)
     }
 }
@@ -147,7 +150,8 @@ async fn consume<C>(
 ) -> Result<(), Report>
 where
     C: CommittingConsumer,
-    for<'a> C::MessageType<'a>: Message,
+    for<'a> C::MessageType<'a>: std::ops::Deref,
+    for<'a> <C::MessageType<'a> as std::ops::Deref>::Target: Message + Sized,
 {
     let consumer = MacroEventConsumerService::new(consumer);
     let mut shutdown = std::pin::pin!(shutdown);
@@ -159,7 +163,7 @@ where
                 result.map_err(|_| rootcause::report!("suggestion runs consumer receive failed"))?
             }
         };
-        let span = kafka_util::consumer_span(message.inner(), SuggestionRunsGroup::GROUP_NAME);
+        let span = kafka_util::consumer_span(&**message.inner(), SuggestionRunsGroup::GROUP_NAME);
         tokio::select! {
             biased;
             // Uncommitted: the record is redelivered, and applying it again

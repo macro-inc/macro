@@ -347,6 +347,15 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/platform/rate_limit",
+  "crates/platform/rate_limit/core",
+  "crates/platform/rate_limit/inbound",
+  "crates/platform/rate_limit/outbound",
+  "crates/platform/macro_authorization/core",
+  "crates/platform/macro_authorization/inbound",
+  "crates/platform/macro_authorization/outbound",
+  "crates/platform/macro_event_broker/core",
+  "crates/platform/macro_event_broker/outbound",
 ]
 
 [workspace.dependencies]
@@ -944,6 +953,9 @@ local_e2e_test_support = { path = "crates/testing/local_e2e_test_support" }
 loops_client = { path = "crates/clients/loops_client" }
 macro_auth = { path = "crates/platform/macro_auth" }
 macro_authorization = { path = "crates/platform/macro_authorization", default-features = false }
+macro_authorization_core = { path = "crates/platform/macro_authorization/core", default-features = false }
+macro_authorization_inbound = { path = "crates/platform/macro_authorization/inbound", default-features = false }
+macro_authorization_outbound = { path = "crates/platform/macro_authorization/outbound", default-features = false }
 macro_aws_config = { path = "crates/aws/macro_aws_config" }
 macro_axum_utils = { path = "crates/platform/macro_axum_utils" }
 macro_cache_client = { path = "crates/clients/macro_cache_client", default-features = false }
@@ -956,6 +968,8 @@ macro_entrypoint = { path = "crates/platform/macro_entrypoint" }
 macro_env = { path = "crates/platform/macro_env" }
 macro_env_var = { path = "crates/platform/macro_env_var" }
 macro_event_broker = { path = "crates/platform/macro_event_broker", default-features = false }
+macro_event_broker_core = { path = "crates/platform/macro_event_broker/core", default-features = false }
+macro_event_broker_outbound = { path = "crates/platform/macro_event_broker/outbound", default-features = false }
 macro_event_topics = { path = "crates/platform/macro_event_topics" }
 macro_middleware = { path = "crates/platform/macro_middleware", default-features = false }
 macro_queues = { path = "crates/platform/macro_queues" }
@@ -1020,6 +1034,9 @@ properties_inbound = { path = "crates/databases/properties_inbound", default-fea
 properties_types = { path = "crates/types/properties_types" }
 psd_engine = { path = "crates/engines/psd_engine" }
 rate_limit = { path = "crates/platform/rate_limit" }
+rate_limit_core = { path = "crates/platform/rate_limit/core", default-features = false }
+rate_limit_inbound = { path = "crates/platform/rate_limit/inbound", default-features = false }
+rate_limit_outbound = { path = "crates/platform/rate_limit/outbound", default-features = false }
 readonly_pool = { path = "crates/platform/readonly_pool" }
 referral = { path = "crates/billing/referral" }
 reminders = { path = "crates/email/reminders" }

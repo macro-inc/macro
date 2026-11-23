@@ -403,7 +403,7 @@ pub async fn build_tool_service_context_from_env(
     let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
         macro_event_broker::KafkaEventPublisher::new(env.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        event_task_tracker,
+        macro_event_broker::TrackedSpawner::new(event_task_tracker),
     );
     let properties_service = crate::tool_context::build_properties_service_with_broker(
         pool.clone(),
