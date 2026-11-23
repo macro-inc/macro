@@ -27,7 +27,7 @@ entity kind generically.
 
 ## Boundaries
 
-- Depends on: `entity_access` (for `EntityAccessReceipt`/`RequiredPermission`),
+- Depends on: `entity_access_core` (for `EntityAccessReceipt`/`RequiredPermission`),
   `entity_kind`, `permissions_types`.
 - Used by: `crates/comms/channels`, `crates/email/email`, `crates/databases/forms`, `crates/databases/databases`,
   `crates/projects/folder`, `crates/comms/call`, `crates/comms/ai_chat`, `crates/documents/documents`,

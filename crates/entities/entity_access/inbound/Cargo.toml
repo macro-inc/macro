@@ -1,0 +1,39 @@
+[package]
+edition = "2024"
+name = "entity_access_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+axum = []
+default = [
+  "axum",
+  "inbound",
+  "entity_access_core/ports",
+  "entity_access_core/default",
+]
+explain_binary = ["entity_access_core/ports", "entity_access_core/explain_binary"]
+inbound = ["axum", "entity_access_core/ports", "entity_access_core/inbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+entity_access_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+entity_basic_types = { workspace = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+macro_user_id = { workspace = true }
+model_error_response = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true }
+harness_id = { workspace = true }
+model_owner = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }

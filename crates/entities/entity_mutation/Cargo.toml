@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-entity_access = { workspace = true, features = [
+entity_access_core = { workspace = true, default-features = false, features = [
   "ports",
 ] }
 macro_user_id = { workspace = true }

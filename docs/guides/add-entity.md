@@ -128,23 +128,23 @@ migrations, the SQLx cache, and tests.
 The `crates/entities/entity_access/AGENTS.md` recipe is ports, then service, then
 Postgres repo.
 
-- **`src/domain/ports.rs`:** `get_<kind>_access`. Add `list_<kind>_access` only if
+- **`core/src/ports.rs`:** `get_<kind>_access`. Add `list_<kind>_access` only if
   a catalog needs every grant at once.
-- **`src/outbound/pg_access_repo/queries/<kind>_access.rs`** (registered in
+- **`outbound/src/pg_access_repo/queries/<kind>_access.rs`** (registered in
   `queries.rs`): union the caller's `entity_access` rows with link, team, and
   public grants; exclude trashed rows; require the `<kind>_entities` row to exist.
   Copy `form_access.rs` for a public audience, `pipeline_access.rs` for the
   minimum. Add `explain_<kind>_access` behind `explain_binary`, and new
-  `AccessGrant` variants in `crates/entities/entity_access/src/domain/models/access_explanation.rs` if the kind
+  `AccessGrant` variants in `crates/entities/entity_access/core/src/models/access_explanation.rs` if the kind
   introduces a new grant.
-- **`src/outbound/pg_access_repo.rs`:** the trait impl and the
+- **`outbound/src/pg_access_repo.rs`:** the trait impl and the
   `get_team_entity_access` arm.
-- **`src/domain/service.rs`, three runtime traps:**
+- **`core/src/service.rs`, three runtime traps:**
   - `get_optimized_access` ends in `unreachable!`. Missing the arm panics.
   - `get_users_by_entity` ends in a `BadRequest` arm. Missing it silently breaks
     notification and realtime audiences.
   - `get_team_scope_permission` decides bot and team receipts.
-- **`src/inbound/axum_extractors/<kind>.rs`** plus `axum_extractors.rs`: handle
+- **`inbound/src/axum_extractors/<kind>.rs`** plus `axum_extractors.rs`: handle
   users, bots, internal callers, and anonymous public callers if supported.
 - **`crates/entities/entity_access_db_utils/src/lib.rs`:** the channel-share matches.
 - **Legacy `SharePermission` storage** is only for initiative-style kinds; new
@@ -339,11 +339,11 @@ Four vocabularies must agree:
 3. `crates/comms/messages/src/domain/mentions.rs` `MessageReferenceKind` and the
    reference authorization in `crates/comms/messages/src/domain/service.rs`. Unknown
    kinds are stored without an access check.
-4. `crates/comms/channels/src/domain/models.rs` `ReferencedShareItemType` and
+4. `crates/comms/channels/core/src/models.rs` `ReferencedShareItemType` and
    `reference_sharing.rs`. **`grant_level` defaults any kind to View**, so
    posting a mention shares the entity with the whole channel unless you decide
    otherwise (initiatives opt out). Add the kind to the `matches!` list in
-   `crates/comms/channels_outbound/src/pg_channel_reference_share_permissions.rs`, or it
+   `crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs`, or it
    falls through to legacy share permissions and fails at runtime.
 
 - **Agent prompt:** add the kind to `crates/agents/agent_prompts/src/mentions.rs` and, if it has

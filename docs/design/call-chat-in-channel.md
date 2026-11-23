@@ -206,7 +206,7 @@ no second row. Past calls keep their channel-targeted `CallEnded`.
 
 ### Notifications
 
-In `crates/comms/channels/src/domain/side_effects.rs`, connected participants are left out of the
+In `crates/comms/channels/core/src/side_effects.rs`, connected participants are left out of the
 recipients of all three effects: `Reply`, `UserMention` and document mention.
 `get_thread_notification_context` reads them from active `call_participants` rows, only when the
 thread's root is a `call_root`. A failed read notifies rather than loses the notification.

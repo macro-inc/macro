@@ -1,34 +1,17 @@
-//! Entity access control for cloud storage.
-//!
-//! This crate provides a hexagonal architecture implementation for checking
-//! user access levels to various entities (documents, chats, projects, etc.).
-//!
-//! # Architecture
-//!
-//! - **domain**: Contains domain models, ports (traits), and the service implementation
-//! - **outbound**: the PostgreSQL adapters, in the `entity_access_outbound`
-//!   crate
-//! - **inbound**: Contains adapters for incoming requests (Axum extractors)
-//!
-//! # Usage
-//!
-//! ```ignore
-//! use entity_access::{
-//!     domain::{ports::EntityAccessService, service::EntityAccessServiceImpl},
-//! };
-//! use entity_access_outbound::PgAccessRepository;
-//!
-//! let pool: sqlx::PgPool = /* ... */;
-//! let repo = PgAccessRepository::new(pool);
-//! let service = EntityAccessServiceImpl::new(repo);
-//!
-//! // Check access
-//! let access = service.get_access_level("user-id", "doc-id", EntityType::Document).await?;
-//! ```
-
 #![deny(missing_docs)]
+//! Facade over the split `entity_access` crates, kept so imports such as
+//! `entity_access::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `entity_access_core`: the domain: models, ports and services. No I/O.
+//! - `entity_access_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`entity_access_core`).
+pub use entity_access_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`entity_access_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use entity_access_inbound as inbound;
+
+/// The outbound adapters.
+#[cfg(feature = "outbound")]
+pub use entity_access_outbound as outbound;

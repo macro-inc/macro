@@ -15,7 +15,7 @@ path = "src/openapi.rs"
 [dependencies]
 axum = { workspace = true, features = ["tower-log", "ws"] }
 entity_access = { workspace = true, default-features = true }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 macro_authorization = { workspace = true, default-features = true }
 properties_types = { workspace = true }
 notification = { workspace = true, default-features = true }

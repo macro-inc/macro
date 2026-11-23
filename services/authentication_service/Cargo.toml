@@ -72,7 +72,7 @@ bot_id = { workspace = true }
 bots = { workspace = true, features = ["outbound"] }
 harnesses = { workspace = true, features = ["outbound"] }
 channels = { workspace = true, default-features = true }
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
 comms_db_client = { workspace = true }
 connection_gateway_client = { workspace = true }
@@ -92,7 +92,7 @@ email = { workspace = true, features = ["http_client", "outbound"] }
 email_db_client = { workspace = true }
 email_validator = { workspace = true }
 entity_access = { workspace = true, default-features = true }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 entity_registry = { workspace = true, features = [
   "postgres",
 ] }

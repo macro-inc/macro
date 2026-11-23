@@ -29,7 +29,7 @@ documents = { workspace = true, features = [
   "ports",
 ] }
 entity_access = { workspace = true, default-features = true }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 entity_access_db_utils = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
@@ -103,7 +103,7 @@ macro_db_migrator = { workspace = true }
 macro_env = { workspace = true }
 bots = { workspace = true, features = ["test-utils"] }
 channels = { workspace = true, default-features = true }
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 messages = { workspace = true, default-features = true, features = ["test-utils"] }
 uuid = { workspace = true }
 agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }

@@ -11,6 +11,7 @@ schema = ["dep:utoipa", "channel_id/schema", "item_filters/schema", "soup_proper
 [dependencies]
 bot_id = { workspace = true }
 channel_id = { workspace = true }
+channel_types = { workspace = true }
 chrono = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 item_filters = { workspace = true, default-features = true }

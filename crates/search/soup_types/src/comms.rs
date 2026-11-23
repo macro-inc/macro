@@ -43,6 +43,27 @@ pub enum ParticipantRole {
     Member,
 }
 
+impl From<channel_types::ChannelType> for ChannelType {
+    fn from(channel_type: channel_types::ChannelType) -> Self {
+        match channel_type {
+            channel_types::ChannelType::Public => Self::Public,
+            channel_types::ChannelType::Private => Self::Private,
+            channel_types::ChannelType::DirectMessage => Self::DirectMessage,
+            channel_types::ChannelType::Team => Self::Team,
+        }
+    }
+}
+
+impl From<channel_types::ParticipantRole> for ParticipantRole {
+    fn from(role: channel_types::ParticipantRole) -> Self {
+        match role {
+            channel_types::ParticipantRole::Owner => Self::Owner,
+            channel_types::ParticipantRole::Admin => Self::Admin,
+            channel_types::ParticipantRole::Member => Self::Member,
+        }
+    }
+}
+
 /// Channel metadata in soup payloads.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]

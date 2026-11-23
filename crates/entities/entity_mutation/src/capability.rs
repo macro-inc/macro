@@ -13,7 +13,7 @@
 //! generically. Implementations classify every requested, container, and
 //! cascade consequence as an ordered update or deletion effect.
 
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, RequiredPermission};
+use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, RequiredPermission};
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;

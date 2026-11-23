@@ -104,7 +104,7 @@ subtle = { workspace = true }
 soup_types = { workspace = true }
 
 [dev-dependencies]
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 base64 = { workspace = true }
 macro_db_migrator = { workspace = true }
 mockall = { workspace = true }

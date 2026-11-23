@@ -128,7 +128,7 @@ soup_types = { workspace = true }
 agent_correlation = { workspace = true }
 databases = { workspace = true, features = ["postgres", "gateway"] }
 entity_access = { workspace = true }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 harness_id = { workspace = true }
 macro_event_broker = { workspace = true }
 

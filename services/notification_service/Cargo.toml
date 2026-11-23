@@ -23,7 +23,7 @@ local_queue = []
 push_notification_event_handler = []
 
 [dependencies]
-channels_outbound = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 attention_feed = { workspace = true, features = ["inbound", "outbound"] }
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 anyhow = { workspace = true }
@@ -39,7 +39,7 @@ chrono = { workspace = true }
 datastore_env_vars = { workspace = true }
 email_formatting = { workspace = true }
 entity_access = { workspace = true, default-features = false }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 hmac = { workspace = true }
 http-body-util = { workspace = true }
 itertools = { workspace = true }

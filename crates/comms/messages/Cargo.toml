@@ -86,5 +86,5 @@ macro_uuid = { workspace = true }
 permissions_types = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 entity_access = { workspace = true }
-entity_access_outbound = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
 macro_db_client = { workspace = true, default-features = true }

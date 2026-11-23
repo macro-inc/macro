@@ -17,6 +17,26 @@ explicit Nix invocation. See also [Rust development](rust.md).
   (CS-01–09) in [`rust/db.md`](../../.agents/rules/rust/db.md) and ownership rule
   (CS-27) in [`rust/architecture.md`](../../.agents/rules/rust/architecture.md).
 
+## SQLx enum ownership
+
+Keep SQLx derives out of core crates, including optional features: the core
+boundary check enables every core feature. By default, own a same-named SQLx
+mirror in the storing outbound adapter, with the exact SQL `type_name`
+(including quotes), `rename_all`, variant order, and exhaustive `From`
+conversions both ways. Import that mirror under the query override's existing
+bare identifier so SQL text and offline cache hashes stay unchanged. Convert
+binds, query records, optional values and vectors explicitly; `query_as!`
+converts individual non-optional fields through `Into`, not whole `Option`s.
+See `crates/entities/entity_access/outbound/src/sql_types.rs` for a worked example.
+
+When unrelated SQL consumers need the same plain enum, own its actual
+definition in a types crate with optional SQLx derives, and re-export it from
+core under its existing paths. Forward SQLx only from adapters and the facade;
+core features must not enable it. `channel_types` owns `ChannelType` and
+`ParticipantRole` this way. Preserve serde/schema behavior and keep distinct
+role types separate even when they share a SQL enum name. Ownership-only
+changes that keep every SQL byte identical need no cache regeneration.
+
 ## Set up local test databases
 
 `nix develop` can override `DATABASE_URL` with the shared stack's
