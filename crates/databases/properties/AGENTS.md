@@ -12,15 +12,15 @@ events to the `macro.properties` Kafka topic.
 - `README.md`: the published event catalog (`property.created`,
   `entity_property.updated`, ...) — read before changing anything that writes
   a property or option.
-- `src/domain/service_impl.rs` + `src/domain/ports.rs`: the service and the
+- `core/src/service_impl.rs` + `core/src/ports.rs`: the service and the
   writer/notification/permission ports it composes.
-- `src/domain/model.rs`: `EntityPropertiesKey`, `PropertyTargetKey`, and the
+- `core/src/model.rs`: `EntityPropertiesKey`, `PropertyTargetKey`, and the
   CRM team-stage definition constant.
-- `src/outbound/properties_pg_repo.rs` +
-  `src/outbound/*_queries.rs`: the Postgres adapters, one file per concern
+- `outbound/src/properties_pg_repo.rs` +
+  `outbound/src/*_queries.rs`: the Postgres adapters, one file per concern
   (definitions, options, entity values, metadata, tag promotion).
-- `src/domain/service.rs`: property reads and mutations; Soup does not require a separate definition-reader collaborator.
-- The HTTP routes and AI toolset live in `crates/databases/properties_inbound`.
+- `core/src/service.rs`: property reads and mutations; Soup does not require a separate definition-reader collaborator.
+- The HTTP routes and AI toolset live in `crates/databases/properties/inbound`.
 
 ## Scope
 
@@ -41,10 +41,10 @@ events to the `macro.properties` Kafka topic.
 
 ## Recipes
 
-- Add a property event: `src/domain/events.rs` → emit it in
-  `src/domain/service_impl.rs` after the write succeeds → document it in
+- Add a property event: `core/src/events.rs` → emit it in
+  `core/src/service_impl.rs` after the write succeeds → document it in
   `README.md`'s event table.
-- Add a query: `src/outbound/<concern>_queries.rs` → its sibling `_test.rs`.
+- Add a query: `outbound/src/<concern>_queries.rs` → its sibling `_test.rs`.
 
 ## Checks
 

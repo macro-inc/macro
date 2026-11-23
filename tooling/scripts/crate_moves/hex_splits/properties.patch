@@ -1,0 +1,658 @@
+diff --git a/crates/databases/AGENTS.md b/crates/databases/AGENTS.md
+index 677ae402d18..24e9d101ade 100644
+--- a/crates/databases/AGENTS.md
++++ b/crates/databases/AGENTS.md
+@@ -22,7 +22,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`properties/inbound`](properties/inbound/AGENTS.md) (package `properties_inbound`) | Part of `properties`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`properties/core`](properties/core/AGENTS.md) (package `properties_core`) | Part of `properties`: the domain: models, ports and services. No I/O. |
+ | [`properties/outbound`](properties/outbound/AGENTS.md) (package `properties_outbound`) | Part of `properties`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+-| [`properties_inbound`](properties_inbound/AGENTS.md) | Part of the Databases and CRM features: the Properties HTTP API (feature `axum`: routes, router state, OpenAPI paths) and the AI property/tag toolset (feature … |
+ | [`properties_service`](properties_service/AGENTS.md) | Part of the Databases and CRM features. |
+ | [`saved_views`](saved_views/AGENTS.md) |  |
+ | [`system_properties`](system_properties/AGENTS.md) | Part of the shared properties feature — database operations for system-managed properties: predefined properties (e.g. |
+diff --git a/crates/databases/properties/AGENTS.md b/crates/databases/properties/AGENTS.md
+index ca39ac55751..d3bd120cc31 100644
+--- a/crates/databases/properties/AGENTS.md
++++ b/crates/databases/properties/AGENTS.md
+@@ -20,7 +20,7 @@ events to the `macro.properties` Kafka topic.
+   `outbound/src/*_queries.rs`: the Postgres adapters, one file per concern
+   (definitions, options, entity values, metadata, tag promotion).
+ - `core/src/service.rs`: property reads and mutations; Soup does not require a separate definition-reader collaborator.
+-- The HTTP routes and AI toolset live in `crates/databases/properties_inbound`.
++- The HTTP routes and AI toolset live in `crates/databases/properties/inbound`.
+ 
+ ## Scope
+ 
+diff --git a/crates/databases/properties/core/AGENTS.md b/crates/databases/properties/core/AGENTS.md
+index 25d06716511..1cd73f1fb86 100644
+--- a/crates/databases/properties/core/AGENTS.md
++++ b/crates/databases/properties/core/AGENTS.md
+@@ -9,6 +9,17 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
++## Domain contracts
++
++- `model.rs` owns the typed property receipts and canonical target keys;
++  `service_impl.rs` owns validation, permissions and post-commit events.
++- `error::InvalidStoredPropertyValue` is the same hidden marker returned by
++  persistence adapters and inspected by the service; do not duplicate it.
++- Repository adapters build `EntityPropertyOptionSelection` through
++  `from_persistence`; the receipt remains private and is omitted from responses.
++- `tag_color::TagColor` is re-exported by the facade without a second type;
++  `ai_tools` enables its JSON schema, and `mock` exposes port mocks.
++
+ ## Checks
+ 
+ - `cargo check -p properties_core --all-features --tests`
+diff --git a/crates/databases/properties/core/Cargo.toml b/crates/databases/properties/core/Cargo.toml
+index f4e916d0581..51e868ecf02 100644
+--- a/crates/databases/properties/core/Cargo.toml
++++ b/crates/databases/properties/core/Cargo.toml
+@@ -5,9 +5,10 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-ai_tools = ["dep:schemars"]
++ai_tools = ["dep:schemars", "ports"]
+ default = ["ai_tools"]
+ mock = ["dep:mockall"]
++ports = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+diff --git a/crates/databases/properties/core/src/error.rs b/crates/databases/properties/core/src/error.rs
+index 0e919500580..cdfcbad937e 100644
+--- a/crates/databases/properties/core/src/error.rs
++++ b/crates/databases/properties/core/src/error.rs
+@@ -6,7 +6,8 @@ use thiserror::Error;
+ /// A stored property value cannot be decoded or used for the requested mutation.
+ #[derive(Debug, Error)]
+ #[error("Stored property value is invalid for this operation")]
+-pub(crate) struct InvalidStoredPropertyValue;
++#[doc(hidden)]
++pub struct InvalidStoredPropertyValue;
+ 
+ /// Domain error type for property operations.
+ #[derive(Debug, Error)]
+diff --git a/crates/databases/properties/core/src/lib.rs b/crates/databases/properties/core/src/lib.rs
+index 7bc79b88f04..8c94ed534bd 100644
+--- a/crates/databases/properties/core/src/lib.rs
++++ b/crates/databases/properties/core/src/lib.rs
+@@ -1,16 +1,9 @@
+-//! Properties crate.
++//! Property models, ports and domain services.
+ //!
+-//! Provides domain logic for property operations following hexagonal architecture.
+-//!
+-//! # Architecture
+-//!
+-//! This crate follows hexagonal architecture:
+-//! - `domain::ports` - Port definitions (traits/interfaces)
+-//! - `domain::service` - Service trait
+-//! - `domain::service_impl` - Service implementation
+-//! - `outbound` - Outbound adapters (e.g., PostgreSQL implementation)
+-//!
+-//! The HTTP routes and AI toolset are `properties_inbound`.
++//! `ports` and `service` define the domain contracts; `service_impl` owns
++//! property policy and post-commit orchestration. The storage and notification
++//! adapters live in `properties_outbound`, and HTTP and AI adapters live in
++//! `properties_inbound`. `tag_color::TagColor` is the shared canonical enum.
+ 
+ /// Event-to-activity mappings for this domain.
+ pub mod activity;
+diff --git a/crates/databases/properties/core/src/model.rs b/crates/databases/properties/core/src/model.rs
+index f42df330dc9..1bcf3c2e959 100644
+--- a/crates/databases/properties/core/src/model.rs
++++ b/crates/databases/properties/core/src/model.rs
+@@ -313,6 +313,26 @@ pub struct EntityPropertyOptionSelection {
+ }
+ 
+ impl EntityPropertyOptionSelection {
++    /// Builds the persisted selection returned by a repository adapter.
++    #[doc(hidden)]
++    pub fn from_persistence(
++        property_definition_id: Uuid,
++        option_ids: Vec<Uuid>,
++        mutation: Option<EntityPropertyMutationSnapshot>,
++    ) -> Self {
++        Self {
++            property_definition_id,
++            option_ids,
++            mutation,
++        }
++    }
++
++    /// The persistence receipt carried back to the domain service.
++    #[doc(hidden)]
++    pub fn persistence_receipt(&self) -> Option<&EntityPropertyMutationSnapshot> {
++        self.mutation.as_ref()
++    }
++
+     /// A selection whose stored row did not change, so it carries no
+     /// persistence receipt. Repository fakes outside this crate build these.
+     pub fn unchanged(property_definition_id: Uuid, option_ids: Vec<Uuid>) -> Self {
+diff --git a/crates/databases/properties/inbound/AGENTS.md b/crates/databases/properties/inbound/AGENTS.md
+index 84340809c8b..842928270d5 100644
+--- a/crates/databases/properties/inbound/AGENTS.md
++++ b/crates/databases/properties/inbound/AGENTS.md
+@@ -4,7 +4,7 @@
+ 
+ Part of the Databases and CRM features: the Properties HTTP API (feature
+ `axum`: routes, router state, OpenAPI paths) and the AI property/tag toolset
+-(feature `ai_tools`), both driving the `properties` domain service. It is its
++(feature `ai_tools`), both driving the `properties_core` domain service. It is its
+ own crate so a route or tool edit rebuilds only this crate and the roots that
+ serve it, not the ~100 crates that depend on `properties`.
+ 
+@@ -17,14 +17,14 @@ serve it, not the ~100 crates that depend on `properties`.
+ 
+ ## Boundaries
+ 
+-- Depends on: `properties` (domain), `entity_access`, `macro_authorization`
++- Depends on: `properties_core` (domain), `entity_access`, `macro_authorization`
+   (axum), `ai_toolset` (agent_tools).
+ - Used by: `properties_service`, `services/document_storage_service`,
+   `agent_tools`.
+ 
+ ## Checks
+ 
+-- `cargo test -p properties_inbound` (uses `properties`' `mock` feature).
++- `cargo test -p properties_inbound` (uses `properties_core`'s dev-only `mock` feature).
+ 
+ ## Tool contracts
+ 
+diff --git a/crates/databases/properties/outbound/AGENTS.md b/crates/databases/properties/outbound/AGENTS.md
+index b6f60908865..17f03dac485 100644
+--- a/crates/databases/properties/outbound/AGENTS.md
++++ b/crates/databases/properties/outbound/AGENTS.md
+@@ -9,6 +9,16 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the outbound
+ - Depends on: `properties_core`.
+ - Used by: the `properties` facade and composition roots.
+ 
++## Storage types
++
++- `src/pg_codec.rs` owns PostgreSQL `PgDataType` and `PgEntityType` wrappers
++  around the original `properties_types` enums. Keep domain ports and response
++  DTOs on those original types; convert at persistence boundaries.
++- The codecs preserve enum labels, scalar and array type names, strict decoding
++  and null encoding. Their pure tests live in `src/pg_codec/test.rs`.
++- Other persistence adapters may reuse these hidden storage wrappers. Domain
++  cores must not depend on this adapter to obtain a property model.
++
+ ## Checks
+ 
+ - `cargo check -p properties_outbound --all-features --tests`
+diff --git a/crates/databases/properties/outbound/Cargo.toml b/crates/databases/properties/outbound/Cargo.toml
+index 8f1eff19237..1aa7d36e535 100644
+--- a/crates/databases/properties/outbound/Cargo.toml
++++ b/crates/databases/properties/outbound/Cargo.toml
+@@ -32,6 +32,7 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++properties_core = { workspace = true, default-features = false, features = ["mock"] }
+ bot_id = { workspace = true }
+ chrono = { workspace = true }
+ macro_db_migrator = { workspace = true }
+diff --git a/crates/databases/properties/outbound/src/entity_property_queries.rs b/crates/databases/properties/outbound/src/entity_property_queries.rs
+index bbfe1f394d8..0489b17a55e 100644
+--- a/crates/databases/properties/outbound/src/entity_property_queries.rs
++++ b/crates/databases/properties/outbound/src/entity_property_queries.rs
+@@ -615,11 +615,11 @@ pub async fn bulk_update_entity_property_options(
+             None
+         };
+ 
+-        selections.push(EntityPropertyOptionSelection {
+-            property_definition_id: update.property_definition_id,
+-            option_ids: final_ids,
++        selections.push(EntityPropertyOptionSelection::from_persistence(
++            update.property_definition_id,
++            final_ids,
+             mutation,
+-        });
++        ));
+     }
+ 
+     tx.commit().await?;
+diff --git a/crates/databases/properties/outbound/src/lib.rs b/crates/databases/properties/outbound/src/lib.rs
+index bd61825cdbe..baf11cfb6e5 100644
+--- a/crates/databases/properties/outbound/src/lib.rs
++++ b/crates/databases/properties/outbound/src/lib.rs
+@@ -15,6 +15,9 @@ pub mod notification_service;
+ mod options_test;
+ pub mod permission_queries;
+ pub mod permission_service;
++/// PostgreSQL codecs shared by property storage adapters.
++#[doc(hidden)]
++pub mod pg_codec;
+ pub mod properties_pg_repo;
+ pub mod property_definition_queries;
+ pub mod property_option_queries;
+diff --git a/crates/databases/properties/outbound/src/pg_codec.rs b/crates/databases/properties/outbound/src/pg_codec.rs
+new file mode 100644
+index 00000000000..029813fb1bb
+--- /dev/null
++++ b/crates/databases/properties/outbound/src/pg_codec.rs
+@@ -0,0 +1,176 @@
++//! PostgreSQL representations of the canonical property enums.
++//!
++//! Storage adapters convert these wrappers at query boundaries. Domain models,
++//! service ports and response DTOs continue to use `properties_types` directly.
++
++use properties_types::{DataType, EntityType};
++use sqlx::error::BoxDynError;
++use sqlx::postgres::{PgArgumentBuffer, PgHasArrayType, PgTypeInfo, PgValueRef};
++use sqlx::{Decode, Encode, Postgres, Type, encode::IsNull};
++
++#[cfg(test)]
++mod test;
++
++/// The storage representation of the original property data type.
++#[doc(hidden)]
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct PgDataType(pub DataType);
++
++impl PgDataType {
++    fn label(self) -> &'static str {
++        match self.0 {
++            DataType::Boolean => "BOOLEAN",
++            DataType::Date => "DATE",
++            DataType::DateRange => "DATE_RANGE",
++            DataType::Number => "NUMBER",
++            DataType::String => "STRING",
++            DataType::SelectNumber => "SELECT_NUMBER",
++            DataType::SelectString => "SELECT_STRING",
++            DataType::Tag => "TAG",
++            DataType::Entity => "ENTITY",
++            DataType::Link => "LINK",
++        }
++    }
++
++    fn from_label(value: &str) -> Result<Self, BoxDynError> {
++        let value = match value {
++            "BOOLEAN" => DataType::Boolean,
++            "DATE" => DataType::Date,
++            "DATE_RANGE" => DataType::DateRange,
++            "NUMBER" => DataType::Number,
++            "STRING" => DataType::String,
++            "SELECT_NUMBER" => DataType::SelectNumber,
++            "SELECT_STRING" => DataType::SelectString,
++            "TAG" => DataType::Tag,
++            "ENTITY" => DataType::Entity,
++            "LINK" => DataType::Link,
++            _ => return Err(format!("invalid value {value:?} for enum DataType").into()),
++        };
++        Ok(Self(value))
++    }
++}
++
++impl From<DataType> for PgDataType {
++    fn from(value: DataType) -> Self {
++        Self(value)
++    }
++}
++
++impl From<PgDataType> for DataType {
++    fn from(value: PgDataType) -> Self {
++        value.0
++    }
++}
++
++impl Type<Postgres> for PgDataType {
++    fn type_info() -> PgTypeInfo {
++        PgTypeInfo::with_name("property_data_type")
++    }
++}
++
++impl PgHasArrayType for PgDataType {
++    fn array_type_info() -> PgTypeInfo {
++        PgTypeInfo::array_of("property_data_type")
++    }
++}
++
++impl<'q> Encode<'q, Postgres> for PgDataType {
++    fn encode_by_ref(&self, buf: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
++        <&str as Encode<'q, Postgres>>::encode(self.label(), buf)
++    }
++
++    fn size_hint(&self) -> usize {
++        <&str as Encode<'q, Postgres>>::size_hint(&self.label())
++    }
++}
++
++impl<'r> Decode<'r, Postgres> for PgDataType {
++    fn decode(value: PgValueRef<'r>) -> Result<Self, BoxDynError> {
++        Self::from_label(<&str as Decode<'r, Postgres>>::decode(value)?)
++    }
++}
++
++/// The storage representation of the original property entity type.
++#[doc(hidden)]
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct PgEntityType(pub EntityType);
++
++impl PgEntityType {
++    fn label(self) -> &'static str {
++        match self.0 {
++            EntityType::CalendarEvent => "CALENDAR_EVENT",
++            EntityType::CallRecord => "CALL_RECORD",
++            EntityType::Channel => "CHANNEL",
++            EntityType::Chat => "CHAT",
++            EntityType::Company => "COMPANY",
++            EntityType::DatabaseRow => "DATABASE_ROW",
++            EntityType::Contact => "CONTACT",
++            EntityType::Document => "DOCUMENT",
++            EntityType::Initiative => "INITIATIVE",
++            EntityType::Project => "PROJECT",
++            EntityType::Task => "TASK",
++            EntityType::Thread => "THREAD",
++            EntityType::User => "USER",
++        }
++    }
++
++    fn from_label(value: &str) -> Result<Self, BoxDynError> {
++        let value = match value {
++            "CALENDAR_EVENT" => EntityType::CalendarEvent,
++            "CALL_RECORD" => EntityType::CallRecord,
++            "CHANNEL" => EntityType::Channel,
++            "CHAT" => EntityType::Chat,
++            "COMPANY" => EntityType::Company,
++            "DATABASE_ROW" => EntityType::DatabaseRow,
++            "CONTACT" => EntityType::Contact,
++            "DOCUMENT" => EntityType::Document,
++            "INITIATIVE" => EntityType::Initiative,
++            "PROJECT" => EntityType::Project,
++            "TASK" => EntityType::Task,
++            "THREAD" => EntityType::Thread,
++            "USER" => EntityType::User,
++            _ => return Err(format!("invalid value {value:?} for enum EntityType").into()),
++        };
++        Ok(Self(value))
++    }
++}
++
++impl From<EntityType> for PgEntityType {
++    fn from(value: EntityType) -> Self {
++        Self(value)
++    }
++}
++
++impl From<PgEntityType> for EntityType {
++    fn from(value: PgEntityType) -> Self {
++        value.0
++    }
++}
++
++impl Type<Postgres> for PgEntityType {
++    fn type_info() -> PgTypeInfo {
++        PgTypeInfo::with_name("property_entity_type")
++    }
++}
++
++impl PgHasArrayType for PgEntityType {
++    fn array_type_info() -> PgTypeInfo {
++        PgTypeInfo::array_of("property_entity_type")
++    }
++}
++
++impl<'q> Encode<'q, Postgres> for PgEntityType {
++    fn encode_by_ref(&self, buf: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
++        <&str as Encode<'q, Postgres>>::encode(self.label(), buf)
++    }
++
++    fn size_hint(&self) -> usize {
++        <&str as Encode<'q, Postgres>>::size_hint(&self.label())
++    }
++}
++
++impl<'r> Decode<'r, Postgres> for PgEntityType {
++    fn decode(value: PgValueRef<'r>) -> Result<Self, BoxDynError> {
++        Self::from_label(<&str as Decode<'r, Postgres>>::decode(value)?)
++    }
++}
+diff --git a/crates/databases/properties/outbound/src/pg_codec/test.rs b/crates/databases/properties/outbound/src/pg_codec/test.rs
+new file mode 100644
+index 00000000000..823c082a923
+--- /dev/null
++++ b/crates/databases/properties/outbound/src/pg_codec/test.rs
+@@ -0,0 +1,128 @@
++use super::*;
++
++#[test]
++fn entity_storage_encoding_retains_the_canonical_labels_and_values() {
++    for value in [
++        EntityType::CalendarEvent,
++        EntityType::CallRecord,
++        EntityType::Channel,
++        EntityType::Chat,
++        EntityType::Company,
++        EntityType::DatabaseRow,
++        EntityType::Contact,
++        EntityType::Document,
++        EntityType::Initiative,
++        EntityType::Project,
++        EntityType::Task,
++        EntityType::Thread,
++        EntityType::User,
++    ] {
++        let canonical = serde_json::to_value(value).unwrap();
++        let label = canonical.as_str().unwrap();
++        let codec = PgEntityType(value);
++        let mut buffer = PgArgumentBuffer::default();
++        let null = <PgEntityType as Encode<Postgres>>::encode_by_ref(&codec, &mut buffer).unwrap();
++        assert!(!null.is_null());
++        assert_eq!(&buffer[..], label.as_bytes());
++        assert_eq!(
++            <PgEntityType as Encode<Postgres>>::size_hint(&codec),
++            <&str as Encode<Postgres>>::size_hint(&label)
++        );
++        assert_eq!(
++            EntityType::from(PgEntityType::from_label(label).unwrap()),
++            value
++        );
++    }
++}
++
++#[test]
++fn data_storage_encoding_retains_the_canonical_labels_and_values() {
++    for value in [
++        DataType::Boolean,
++        DataType::Date,
++        DataType::DateRange,
++        DataType::Number,
++        DataType::String,
++        DataType::SelectNumber,
++        DataType::SelectString,
++        DataType::Tag,
++        DataType::Entity,
++        DataType::Link,
++    ] {
++        let canonical = serde_json::to_value(value).unwrap();
++        let label = canonical.as_str().unwrap();
++        let codec = PgDataType(value);
++        let mut buffer = PgArgumentBuffer::default();
++        let null = <PgDataType as Encode<Postgres>>::encode_by_ref(&codec, &mut buffer).unwrap();
++        assert!(!null.is_null());
++        assert_eq!(&buffer[..], label.as_bytes());
++        assert_eq!(
++            <PgDataType as Encode<Postgres>>::size_hint(&codec),
++            <&str as Encode<Postgres>>::size_hint(&label)
++        );
++        assert_eq!(
++            DataType::from(PgDataType::from_label(label).unwrap()),
++            value
++        );
++    }
++}
++
++#[test]
++fn database_decode_does_not_use_the_permissive_domain_parser() {
++    assert_eq!(
++        "document".parse::<EntityType>().unwrap(),
++        EntityType::Document
++    );
++    assert_eq!(
++        PgEntityType::from_label("document")
++            .unwrap_err()
++            .to_string(),
++        "invalid value \"document\" for enum EntityType"
++    );
++    assert_eq!(
++        PgEntityType::from_label("UNKNOWN").unwrap_err().to_string(),
++        "invalid value \"UNKNOWN\" for enum EntityType"
++    );
++    assert_eq!(
++        PgDataType::from_label("tag").unwrap_err().to_string(),
++        "invalid value \"tag\" for enum DataType"
++    );
++    assert_eq!(
++        PgDataType::from_label("UNKNOWN").unwrap_err().to_string(),
++        "invalid value \"UNKNOWN\" for enum DataType"
++    );
++}
++
++#[test]
++fn storage_wrappers_preserve_scalar_and_array_type_identity() {
++    assert_eq!(
++        <PgEntityType as Type<Postgres>>::type_info(),
++        PgTypeInfo::with_name("property_entity_type")
++    );
++    assert_eq!(
++        <Vec<PgEntityType> as Type<Postgres>>::type_info(),
++        PgTypeInfo::array_of("property_entity_type")
++    );
++    assert_eq!(
++        <PgDataType as Type<Postgres>>::type_info(),
++        PgTypeInfo::with_name("property_data_type")
++    );
++    assert_eq!(
++        <Vec<PgDataType> as Type<Postgres>>::type_info(),
++        PgTypeInfo::array_of("property_data_type")
++    );
++}
++
++#[test]
++fn absent_values_stay_null_without_an_enum_payload() {
++    let mut entity = PgArgumentBuffer::default();
++    let null =
++        <Option<PgEntityType> as Encode<Postgres>>::encode_by_ref(&None, &mut entity).unwrap();
++    assert!(null.is_null());
++    assert!(entity.is_empty());
++
++    let mut data = PgArgumentBuffer::default();
++    let null = <Option<PgDataType> as Encode<Postgres>>::encode_by_ref(&None, &mut data).unwrap();
++    assert!(null.is_null());
++    assert!(data.is_empty());
++}
+diff --git a/crates/databases/properties/outbound/src/test.rs b/crates/databases/properties/outbound/src/test.rs
+index 805da32d4e8..c660b014b44 100644
+--- a/crates/databases/properties/outbound/src/test.rs
++++ b/crates/databases/properties/outbound/src/test.rs
+@@ -966,8 +966,7 @@ async fn bulk_update_options_composes_and_returns_finals(
+     assert_eq!(first[0].property_definition_id, def_id);
+     assert_eq!(first[0].option_ids, vec![opt_a, opt_b]);
+     let first_mutation = first[0]
+-        .mutation
+-        .as_ref()
++        .persistence_receipt()
+         .expect("attached property should carry a mutation snapshot");
+     assert_option_mutation(first_mutation, entity_id, def_id, vec![opt_a, opt_b]);
+ 
+@@ -981,8 +980,7 @@ async fn bulk_update_options_composes_and_returns_finals(
+         .await?;
+     assert_eq!(second[0].option_ids, vec![opt_b, opt_c]);
+     let second_mutation = second[0]
+-        .mutation
+-        .as_ref()
++        .persistence_receipt()
+         .expect("updated property should carry a mutation snapshot");
+     assert_option_mutation(second_mutation, entity_id, def_id, vec![opt_b, opt_c]);
+     assert_eq!(second_mutation.property.id, first_mutation.property.id);
+@@ -1135,7 +1133,7 @@ async fn bulk_update_options_removal_only_on_unattached_is_noop(
+     assert_eq!(result.len(), 1);
+     assert_eq!(result[0].option_ids, Vec::<Uuid>::new());
+     assert!(
+-        result[0].mutation.is_none(),
++        result[0].persistence_receipt().is_none(),
+         "unattached removal-only update must not report a mutation"
+     );
+ 
+diff --git a/docs/design/property-target-entity-types.md b/docs/design/property-target-entity-types.md
+index 8dab42ce18f..a3ede8a2ae5 100644
+--- a/docs/design/property-target-entity-types.md
++++ b/docs/design/property-target-entity-types.md
+@@ -17,7 +17,7 @@ That creates two property namespaces for the same entity id:
+ 
+ Today a task property mutation from the web client sends `entityType: TASK`, so the properties service writes the assignment under the internal `TASK` namespace. A fresh GraphQL Soup query represents the same task as a `GraphqlSoupDocument`, mints document access, and currently loads properties under `DOCUMENT`. The mutation response is therefore correct and can update the normalized cache immediately, but a fresh read cannot find the row written under `TASK`.
+ 
+-The split is visible in `crates/databases/properties/src/domain/model.rs`:
++The split is visible in `crates/databases/properties/core/src/model.rs`:
+ 
+ - `access_entity_type(EntityType::Task)` collapses to `entity_access::EntityType::Document`.
+ - `PropertiesAccessReceipt` then preserves the original properties `EntityType::Task` specifically so repositories can continue using the separate storage namespace.
+@@ -196,8 +196,8 @@ Keep value-level `EntityReference.entity_type` separate so this change does not
+ Likely files:
+ 
+ - `crates/types/properties_types/src/api/**`
+-- `crates/databases/properties_inbound/src/axum_router/extract.rs`
+-- `crates/databases/properties_inbound/src/axum_router/entities.rs`
++- `crates/databases/properties/inbound/src/axum_router/extract.rs`
++- `crates/databases/properties/inbound/src/axum_router/entities.rs`
+ - `crates/databases/properties_service/**` and DSS OpenAPI composition as required
+ 
+ ### Tools and internal adapters
+@@ -206,8 +206,8 @@ Update user-facing tools to target tasks as documents and pass canonical receipt
+ 
+ Review at least:
+ 
+-- `crates/databases/properties_inbound/src/toolset/get_entity_properties.rs`
+-- `crates/databases/properties_inbound/src/toolset/set_entity_property.rs`
++- `crates/databases/properties/inbound/src/toolset/get_entity_properties.rs`
++- `crates/databases/properties/inbound/src/toolset/set_entity_property.rs`
+ - `crates/ai/agent_tools/src/tool_context.rs`
+ - `services/document_storage_service/src/api/context.rs`
+ - `crates/documents/documents/src/domain/ports/mod.rs`
+@@ -243,15 +243,15 @@ Authorization comparisons must use canonicalized types. For example, an assignme
+ 
+ Likely files:
+ 
+-- `crates/databases/properties/src/domain/model.rs`
+-- `crates/databases/properties/src/domain/service.rs`
+-- `crates/databases/properties/src/domain/service_impl/mod.rs`
+-- `crates/databases/properties/src/domain/service_impl/task_properties.rs`
+-- `crates/databases/properties/src/domain/ports.rs`
+-- `crates/databases/properties/src/outbound/metadata_queries.rs`
+-- `crates/databases/properties/src/outbound/properties_pg_repo.rs`
+-- `crates/databases/properties/src/domain/test.rs`
+-- `crates/databases/properties/src/outbound/test.rs` and focused query tests
++- `crates/databases/properties/core/src/model.rs`
++- `crates/databases/properties/core/src/service.rs`
++- `crates/databases/properties/core/src/service_impl.rs`
++- `crates/databases/properties/core/src/service_impl/task_properties.rs`
++- `crates/databases/properties/core/src/ports.rs`
++- `crates/databases/properties/outbound/src/metadata_queries.rs`
++- `crates/databases/properties/outbound/src/properties_pg_repo.rs`
++- `crates/databases/properties/core/src/test.rs`
++- `crates/databases/properties/outbound/src/test.rs` and focused query tests
+ 
+ ## Frontend changes
+ 
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index 180f8d0622b..51de1e9be79 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -193,10 +193,10 @@ Postgres repo.
+ - `crates/types/properties_types/src/shared/entity_type.rs` (maps to the Postgres enum
+   `property_entity_type`; see the enum rule in section 2) and
+   `src/api/property_target.rs`.
+-- `crates/databases/properties/src/domain/model.rs` (`canonical_entity_type`,
++- `crates/databases/properties/core/src/model.rs` (`canonical_entity_type`,
+   `storage_entity_type`; return `None` if the kind has no properties), plus
+-  `inbound/axum_router/extract.rs`, `outbound/permission_queries.rs`,
+-  `outbound/permission_service.rs`, and `domain/activity.rs`.
++  `inbound/src/axum_router/extract.rs`, `outbound/src/permission_queries.rs`,
++  `outbound/src/permission_service.rs`, and `core/src/activity.rs`.
+ - System properties: `crates/databases/system_properties/src/domain/model/constants/system_property_key.rs`
+   and an `attach_<kind>_properties` call at create in
+   `crates/databases/system_properties/src/domain/service.rs`.

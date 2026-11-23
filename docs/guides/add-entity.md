@@ -193,10 +193,10 @@ Postgres repo.
 - `crates/types/properties_types/src/shared/entity_type.rs` (maps to the Postgres enum
   `property_entity_type`; see the enum rule in section 2) and
   `src/api/property_target.rs`.
-- `crates/databases/properties/src/domain/model.rs` (`canonical_entity_type`,
+- `crates/databases/properties/core/src/model.rs` (`canonical_entity_type`,
   `storage_entity_type`; return `None` if the kind has no properties), plus
-  `inbound/axum_router/extract.rs`, `outbound/permission_queries.rs`,
-  `outbound/permission_service.rs`, and `domain/activity.rs`.
+  `inbound/src/axum_router/extract.rs`, `outbound/src/permission_queries.rs`,
+  `outbound/src/permission_service.rs`, and `core/src/activity.rs`.
 - System properties: `crates/databases/system_properties/src/domain/model/constants/system_property_key.rs`
   and an `attach_<kind>_properties` call at create in
   `crates/databases/system_properties/src/domain/service.rs`.

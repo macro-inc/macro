@@ -17,7 +17,7 @@ That creates two property namespaces for the same entity id:
 
 Today a task property mutation from the web client sends `entityType: TASK`, so the properties service writes the assignment under the internal `TASK` namespace. A fresh GraphQL Soup query represents the same task as a `GraphqlSoupDocument`, mints document access, and currently loads properties under `DOCUMENT`. The mutation response is therefore correct and can update the normalized cache immediately, but a fresh read cannot find the row written under `TASK`.
 
-The split is visible in `crates/databases/properties/src/domain/model.rs`:
+The split is visible in `crates/databases/properties/core/src/model.rs`:
 
 - `access_entity_type(EntityType::Task)` collapses to `entity_access::EntityType::Document`.
 - `PropertiesAccessReceipt` then preserves the original properties `EntityType::Task` specifically so repositories can continue using the separate storage namespace.
@@ -196,8 +196,8 @@ Keep value-level `EntityReference.entity_type` separate so this change does not 
 Likely files:
 
 - `crates/types/properties_types/src/api/**`
-- `crates/databases/properties_inbound/src/axum_router/extract.rs`
-- `crates/databases/properties_inbound/src/axum_router/entities.rs`
+- `crates/databases/properties/inbound/src/axum_router/extract.rs`
+- `crates/databases/properties/inbound/src/axum_router/entities.rs`
 - `crates/databases/properties_service/**` and DSS OpenAPI composition as required
 
 ### Tools and internal adapters
@@ -206,8 +206,8 @@ Update user-facing tools to target tasks as documents and pass canonical receipt
 
 Review at least:
 
-- `crates/databases/properties_inbound/src/toolset/get_entity_properties.rs`
-- `crates/databases/properties_inbound/src/toolset/set_entity_property.rs`
+- `crates/databases/properties/inbound/src/toolset/get_entity_properties.rs`
+- `crates/databases/properties/inbound/src/toolset/set_entity_property.rs`
 - `crates/ai/agent_tools/src/tool_context.rs`
 - `services/document_storage_service/src/api/context.rs`
 - `crates/documents/documents/core/src/ports.rs`
@@ -243,15 +243,15 @@ Authorization comparisons must use canonicalized types. For example, an assignme
 
 Likely files:
 
-- `crates/databases/properties/src/domain/model.rs`
-- `crates/databases/properties/src/domain/service.rs`
-- `crates/databases/properties/src/domain/service_impl/mod.rs`
-- `crates/databases/properties/src/domain/service_impl/task_properties.rs`
-- `crates/databases/properties/src/domain/ports.rs`
-- `crates/databases/properties/src/outbound/metadata_queries.rs`
-- `crates/databases/properties/src/outbound/properties_pg_repo.rs`
-- `crates/databases/properties/src/domain/test.rs`
-- `crates/databases/properties/src/outbound/test.rs` and focused query tests
+- `crates/databases/properties/core/src/model.rs`
+- `crates/databases/properties/core/src/service.rs`
+- `crates/databases/properties/core/src/service_impl.rs`
+- `crates/databases/properties/core/src/service_impl/task_properties.rs`
+- `crates/databases/properties/core/src/ports.rs`
+- `crates/databases/properties/outbound/src/metadata_queries.rs`
+- `crates/databases/properties/outbound/src/properties_pg_repo.rs`
+- `crates/databases/properties/core/src/test.rs`
+- `crates/databases/properties/outbound/src/test.rs` and focused query tests
 
 ## Frontend changes
 

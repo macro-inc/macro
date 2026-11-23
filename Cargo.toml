@@ -108,7 +108,6 @@ members = [
   "crates/databases/database_webhooks",
   "crates/databases/databases",
   "crates/databases/forms",
-  "crates/databases/properties_inbound",
   "crates/databases/properties_service",
   "crates/documents/collab_surface",
   "crates/documents/document_sync_router",
@@ -404,6 +403,10 @@ members = [
   "crates/documents/documents/core",
   "crates/documents/documents/inbound",
   "crates/documents/documents/outbound",
+  "crates/databases/properties",
+  "crates/databases/properties/core",
+  "crates/databases/properties/inbound",
+  "crates/databases/properties/outbound",
 ]
 
 [workspace.dependencies]
@@ -1111,7 +1114,9 @@ project = { path = "crates/projects/project", default-features = false }
 project_id = { path = "crates/types/project_id" }
 projects_hex = { package = "folder", path = "crates/projects/folder" }
 properties = { path = "crates/databases/properties", default-features = false }
-properties_inbound = { path = "crates/databases/properties_inbound", default-features = false }
+properties_outbound = { path = "crates/databases/properties/outbound", default-features = false }
+properties_core = { path = "crates/databases/properties/core", default-features = false }
+properties_inbound = { path = "crates/databases/properties/inbound", default-features = false }
 properties_types = { path = "crates/types/properties_types" }
 psd_engine = { path = "crates/engines/psd_engine" }
 rate_limit = { path = "crates/platform/rate_limit" }
