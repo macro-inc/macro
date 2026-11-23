@@ -15,6 +15,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`git_patch`](git_patch/AGENTS.md) | Shared infrastructure for the agent sessions and GitHub integration features: parses git-style unified diffs into per-file facts, cuts them to a size budget, and builds … |
 | [`github`](github/AGENTS.md) | Backs the GitHub integration used by agent sessions and document storage: GitHub account linking, the GitHub App install/webhook sync, and the OAuth link flow, following … |
 | [`github_pull_requests`](github_pull_requests/AGENTS.md) | Backs the GitHub integration's pull request surface (agent session changesets and PR review): the PR model, stored as `foreign_entity` records, the rules for merging … |
+| [`github_pull_requests/core`](github_pull_requests/core/AGENTS.md) (package `github_pull_requests_core`) | Part of `github_pull_requests`: the domain: models, ports and services. No I/O. |
+| [`github_pull_requests/inbound`](github_pull_requests/inbound/AGENTS.md) (package `github_pull_requests_inbound`) | Part of `github_pull_requests`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`github_pull_requests/outbound`](github_pull_requests/outbound/AGENTS.md) (package `github_pull_requests_outbound`) | Part of `github_pull_requests`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`granola_sync`](granola_sync/AGENTS.md) | Imports Granola meeting notes as private Macro calls. |
 | [`import`](import/AGENTS.md) | Belongs to AI chat and Settings: the import pipeline tracking external items (Linear and Jira issues, Notion pages, Slack channels) as they're discovered, accepted, and … |
 | [`import_jira`](import_jira/AGENTS.md) | Read-only Jira Cloud workspace inventory. |

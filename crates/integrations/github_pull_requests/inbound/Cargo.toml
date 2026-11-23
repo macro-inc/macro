@@ -1,0 +1,39 @@
+[package]
+edition = "2024"
+name = "github_pull_requests_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = [
+  "outbound",
+  "ports",
+  "service",
+  "github_pull_requests_core/default",
+]
+inbound = [
+  "entity_access/inbound",
+  "schema",
+  "service",
+]
+outbound = ["ports"]
+ports = ["foreign_entity/ports", "github_pull_requests_core/ports"]
+s3 = ["outbound"]
+schema = ["git_patch/schema", "github_pull_requests_core/schema"]
+service = ["ports", "github_pull_requests_core/service"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+entity_access = { workspace = true, features = ["ports", "inbound"] }
+foreign_entity = { workspace = true, features = ["ports"] }
+git_patch = { workspace = true, features = ["schema"] }
+github_pull_requests_core = { workspace = true, default-features = false, features = ["ports", "schema", "service"] }
+macro_authorization = { workspace = true, features = ["axum"] }
+model_error_response = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]

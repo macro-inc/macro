@@ -350,6 +350,10 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/integrations/github_pull_requests",
+  "crates/integrations/github_pull_requests/core",
+  "crates/integrations/github_pull_requests/inbound",
+  "crates/integrations/github_pull_requests/outbound",
   "crates/billing/ai_usage/core",
   "crates/billing/ai_usage/inbound",
   "crates/billing/ai_usage/outbound",
@@ -920,6 +924,9 @@ gh_workflow = { path = "tooling/xtask/crates/gh_workflow" }
 git_patch = { path = "crates/integrations/git_patch" }
 github = { path = "crates/integrations/github", default-features = false }
 github_pull_requests = { path = "crates/integrations/github_pull_requests", default-features = false }
+github_pull_requests_core = { path = "crates/integrations/github_pull_requests/core", default-features = false }
+github_pull_requests_inbound = { path = "crates/integrations/github_pull_requests/inbound", default-features = false }
+github_pull_requests_outbound = { path = "crates/integrations/github_pull_requests/outbound", default-features = false }
 gmail_api_url = { path = "crates/platform/service_urls/gmail_api_url" }
 gmail_client = { path = "crates/clients/gmail_client" }
 gmail_emulator = { path = "crates/testing/gmail_emulator" }
