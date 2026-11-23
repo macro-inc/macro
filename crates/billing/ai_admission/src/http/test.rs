@@ -6,6 +6,7 @@ use axum::body::to_bytes;
 async fn denials_preserve_existing_codes_and_messages() {
     for reason in [
         DenyReason::AllowanceExhausted,
+        DenyReason::FreeAllowanceExhausted,
         DenyReason::OverageLimitReached,
         DenyReason::OveragePaymentFailed,
     ] {

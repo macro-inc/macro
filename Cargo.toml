@@ -773,7 +773,7 @@ agent_session_id = { path = "crates/types/agent_session_id" }
 agent_session_realtime = { path = "crates/agents/agent_session_realtime", default-features = false }
 agent_tools = { path = "crates/ai/agent_tools" }
 agent_trigger = { path = "crates/agents/agent_trigger" }
-ai_admission = { path = "crates/billing/ai_admission" }
+ai_admission = { path = "crates/billing/ai_admission", default-features = false }
 ai_billing = { path = "crates/billing/ai_billing" }
 ai_chat = { path = "crates/comms/ai_chat", default-features = false }
 ai_editing_worker_url = { path = "crates/platform/service_urls/ai_editing_worker_url" }

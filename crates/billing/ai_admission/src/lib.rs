@@ -8,7 +8,11 @@ use serde::{Deserialize, Serialize};
 use std::{future::Future, pin::Pin};
 use utoipa::ToSchema;
 
+#[cfg(feature = "http")]
 pub mod http;
+
+#[cfg(test)]
+mod test;
 
 /// Why a request was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, strum::Display)]

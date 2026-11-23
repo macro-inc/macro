@@ -4,9 +4,13 @@ name = "ai_admission"
 publish = false
 version = "0.1.0"
 
+[features]
+default = ["http"]
+http = ["dep:axum"]
+
 [dependencies]
-ai_usage_core = { workspace = true }
-axum = { workspace = true }
+ai_usage_core = { workspace = true, default-features = false }
+axum = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 serde = { workspace = true }
 strum = { workspace = true }

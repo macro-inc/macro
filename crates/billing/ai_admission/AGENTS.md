@@ -10,8 +10,8 @@ as `jev_classifier`, need not compile billing, teams and Stripe.
 ## Scope
 
 - Owns: the port, `DisabledAiAdmissionService`, the error codes and messages,
-  and `IntoResponse` for `AiAdmissionError` (402 for denials, 503 when billing
-  can't validate).
+  and, with the default-on `http` feature, `IntoResponse` for
+  `AiAdmissionError` (402 for denials, 503 when billing can't validate).
 - Not here: the billing-backed implementation, `BillingAdmissionService` →
   `crates/billing/ai_billing`.
 
@@ -19,6 +19,10 @@ as `jev_classifier`, need not compile billing, teams and Stripe.
 
 - Depends on: `ai_usage_core` (for `AiFeature`), `macro_user_id`.
 - Used by: `ai_billing` (re-exports everything at its old paths), `jev_classifier`.
+- Pure cores use `default-features = false`; they must not enable or forward
+  `http`. Legacy facades and HTTP adapters explicitly enable `http` because
+  the workspace dependency disables inherited defaults. The error type and
+  HTTP implementation stay in this crate.
 
 ## Gotchas
 
@@ -27,4 +31,7 @@ as `jev_classifier`, need not compile billing, teams and Stripe.
 
 ## Checks
 
-- `cargo test -p ai_admission`
+- `cargo test -p ai_admission --no-default-features`: pure error and port contracts.
+- `cargo test -p ai_admission`: legacy default HTTP status, body and trait contract.
+- Check the package independently under both feature selections; workspace
+  feature unification does not prove that HTTP is optional.
