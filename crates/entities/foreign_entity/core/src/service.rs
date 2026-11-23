@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use entity_access::domain::{
+use entity_access_core::{
     models::{AccessError, EntityAccessReceipt, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };

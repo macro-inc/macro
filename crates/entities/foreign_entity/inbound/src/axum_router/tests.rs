@@ -31,7 +31,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::{ForeignEntityRouterState, foreign_entity_router};
-use crate::domain::{
+use foreign_entity_core::{
     models::{
         CreateForeignEntity, ForeignEntity, ForeignEntityError, PatchForeignEntity, SourceId,
     },

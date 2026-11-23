@@ -25,6 +25,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`entity_registry_db_utils`](entity_registry_db_utils/AGENTS.md) | Shared infrastructure used across every owned-entity feature: transactional writes to the `entity` table, for callers to run inside their own resource-row transaction. |
 | [`favorites`](favorites/AGENTS.md) | Backs favoriting/pinning across Macro surfaces (sidebar, Home/Soup): user- and team-scoped ordered collections of entities, following the hexagonal architecture pattern. |
 | [`foreign_entity`](foreign_entity/AGENTS.md) | Shared infrastructure used across many product features (GitHub PRs, Soup, documents, memory, AI tools): generic CRUD storage for records sourced from a third-party … |
+| [`foreign_entity/core`](foreign_entity/core/AGENTS.md) (package `foreign_entity_core`) | Part of `foreign_entity`: the domain: models, ports and services. No I/O. |
+| [`foreign_entity/inbound`](foreign_entity/inbound/AGENTS.md) (package `foreign_entity_inbound`) | Part of `foreign_entity`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`foreign_entity/outbound`](foreign_entity/outbound/AGENTS.md) (package `foreign_entity_outbound`) | Part of `foreign_entity`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`frecency`](frecency/AGENTS.md) | A facade that re-exports the split frecency crates under their old module paths (`frecency::domain` = `frecency_core`, `frecency::outbound` = `frecency_outbound` … |
 | [`frecency_core`](frecency_core/AGENTS.md) | Shared infrastructure for Search/Soup ranking and other item lists: frecency (frequency + recency) scoring. |
 | [`frecency_inbound`](frecency_inbound/AGENTS.md) | Part of frecency scoring: the polling worker that periodically drives `frecency_core`'s event aggregator and persists aggregate scores. |

@@ -347,6 +347,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/entities/foreign_entity/core",
+  "crates/entities/foreign_entity/inbound",
+  "crates/entities/foreign_entity/outbound",
   "crates/search/activity/core",
   "crates/search/activity/inbound",
   "crates/search/activity/outbound",
@@ -889,6 +892,9 @@ filter_ast = { path = "crates/types/filter_ast" }
 firecracker_host_api = { path = "crates/clients/firecracker_host_api" }
 folder = { path = "crates/projects/folder", default-features = false }
 foreign_entity = { path = "crates/entities/foreign_entity", default-features = false }
+foreign_entity_core = { path = "crates/entities/foreign_entity/core", default-features = false }
+foreign_entity_inbound = { path = "crates/entities/foreign_entity/inbound", default-features = false }
+foreign_entity_outbound = { path = "crates/entities/foreign_entity/outbound", default-features = false }
 form_id = { path = "crates/types/form_id" }
 forms = { path = "crates/databases/forms" }
 forms_types = { path = "crates/types/forms_types" }

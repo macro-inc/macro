@@ -12,8 +12,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgForeignEntityRepo;
-use crate::domain::models::{CreateForeignEntity, ForeignEntity, PatchForeignEntity, SourceId};
-use crate::domain::ports::{ForeignEntityListQuery, ForeignEntityRepository};
+use foreign_entity_core::models::{
+    CreateForeignEntity, ForeignEntity, PatchForeignEntity, SourceId,
+};
+use foreign_entity_core::ports::{ForeignEntityListQuery, ForeignEntityRepository};
 
 fn create_request_for_source(
     foreign_entity_id: impl Into<String>,

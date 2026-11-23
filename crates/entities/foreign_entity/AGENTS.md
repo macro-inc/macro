@@ -8,11 +8,11 @@ third-party system, following the hexagonal architecture pattern.
 
 ## Start here
 
-- `src/domain/models.rs`: `ForeignEntity`, `SourceId`, and the create/patch
+- `core/src/models.rs`: `ForeignEntity`, `SourceId`, and the create/patch
   shapes.
-- `src/domain/ports.rs` + `src/domain/service.rs`: the service and its
+- `core/src/ports.rs` + `core/src/service.rs`: the service and its
   listing/query port.
-- `src/outbound/pg_foreign_entity_repo.rs`: the Postgres adapter.
+- `outbound/src/pg_foreign_entity_repo.rs`: the Postgres adapter.
 
 ## Scope
 
@@ -24,7 +24,13 @@ third-party system, following the hexagonal architecture pattern.
 
 ## Boundaries
 
-- Depends on: `entity_access` (ports), `item_filters`, `pagination_types`.
+- The facade preserves model-only, `ports`, `service`, `outbound`, `inbound`,
+  and default activation. Core imports the owning entity-access core directly;
+  filter AST types stay pure there. Native filter traits remain on the facade
+  `ports` edge and in outbound, and HTTP error mapping stays in inbound.
+
+- Core depends on: `entity_access_core` (ports), `item_filters` (AST only),
+  and `pagination_types`.
 - Used by: `github_pull_requests`, `github`, `soup`, `documents`, `memory`,
   `agent_tools`, `document_storage_service`, `document_cognition_service`,
   `authentication_service`, `mcp_service`.
@@ -32,12 +38,16 @@ third-party system, following the hexagonal architecture pattern.
 ## Recipes
 
 - Add a new foreign entity source: the owning domain crate stores its typed
-  columns through `src/domain/ports.rs` → `src/outbound/pg_foreign_entity_repo.rs`
+  columns through `core/src/ports.rs` → `outbound/src/pg_foreign_entity_repo.rs`
   (shared query/listing logic lives here, not per-source).
 
 ## Checks
 
-- `cargo test -p foreign_entity --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p foreign_entity_core --all-features` for lookup policy.
+- `cargo test -p foreign_entity_inbound --all-features` for HTTP contracts.
+- `cargo test -p foreign_entity_outbound --all-features` with `SQLX_OFFLINE`
+  unset against a verified, dedicated MacroDB instance.
+- `cargo test -p foreign_entity --all-features` for the facade.
 
 ## Related
 

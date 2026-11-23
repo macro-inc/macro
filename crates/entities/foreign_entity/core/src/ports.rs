@@ -4,7 +4,7 @@
 
 use std::future::Future;
 
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use item_filters::ast::{LiteralTree, foreign_entity::ForeignEntityLiteral};
 use pagination_types::{Query, SimpleSortMethod};
 use uuid::Uuid;

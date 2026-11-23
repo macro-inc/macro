@@ -22,7 +22,7 @@ use macro_authorization::{
 };
 use model_error_response::ErrorResponse;
 
-use crate::domain::{
+use foreign_entity_core::{
     models::{ForeignEntity, ForeignEntityError, ForeignEntityLookupCaller},
     ports::ForeignEntityService,
     service::get_visible_foreign_entity_by_source,
@@ -128,7 +128,7 @@ where
 pub async fn get_foreign_entity_handler<S, AccessSvc, Auth>(
     State(state): State<ForeignEntityRouterState<S, AccessSvc, Auth>>,
     access: ForeignEntityAccessLevelExtractor<ViewAccessLevel, AccessSvc, Auth>,
-) -> Result<Json<ForeignEntity>, ForeignEntityError>
+) -> Result<Json<ForeignEntity>, ForeignEntityApiError>
 where
     S: ForeignEntityService,
     AccessSvc: EntityAccessService,
@@ -178,7 +178,7 @@ pub async fn get_foreign_entity_by_source_handler<S, AccessSvc, Auth>(
     State(state): State<ForeignEntityRouterState<S, AccessSvc, Auth>>,
     authorization: OptionalMacroAuthorizationExtractor<Auth, AnyPrincipal>,
     Path((source, foreign_entity_id)): Path<(String, String)>,
-) -> Result<Json<ForeignEntity>, ForeignEntityError>
+) -> Result<Json<ForeignEntity>, ForeignEntityApiError>
 where
     S: ForeignEntityService,
     AccessSvc: EntityAccessService,
@@ -214,9 +214,15 @@ fn lookup_caller(
     }
 }
 
-impl IntoResponse for ForeignEntityError {
+/// HTTP response mapping for foreign entity service errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct ForeignEntityApiError(#[from] ForeignEntityError);
+
+impl IntoResponse for ForeignEntityApiError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let error = self.0;
+        let status_code = match &error {
             ForeignEntityError::NotFound(_) | ForeignEntityError::NotFoundForSource { .. } => {
                 StatusCode::NOT_FOUND
             }
@@ -226,10 +232,10 @@ impl IntoResponse for ForeignEntityError {
         };
 
         if status_code.is_server_error() {
-            tracing::error!(error=?self, "internal server error");
+            tracing::error!(error=?error, "internal server error");
         }
 
-        let message = match &self {
+        let message = match &error {
             ForeignEntityError::Internal(_) => "internal server error".to_string(),
             error => error.to_string(),
         };

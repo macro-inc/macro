@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
     EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
 };
@@ -14,7 +14,7 @@ use pagination_types::{Query, SimpleSortMethod};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::domain::ports::ForeignEntityListQuery;
+use crate::ports::ForeignEntityListQuery;
 
 use super::*;
 

@@ -10,8 +10,10 @@ use pagination_types::SimpleSortMethod;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{CreateForeignEntity, ForeignEntity, PatchForeignEntity, SourceId};
-use crate::domain::ports::{ForeignEntityListQuery, ForeignEntityRepository};
+use foreign_entity_core::models::{
+    CreateForeignEntity, ForeignEntity, PatchForeignEntity, SourceId,
+};
+use foreign_entity_core::ports::{ForeignEntityListQuery, ForeignEntityRepository};
 
 struct ForeignEntityBatchQuery<'a> {
     source_ids: &'a [String],

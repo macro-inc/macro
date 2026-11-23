@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `foreign_entity`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Outbound adapters for foreign entity persistence.
 
 /// PostgreSQL repository implementation for foreign entity persistence.
