@@ -9,25 +9,25 @@ they need.
 
 ## Start here
 
-- `src/domain/models.rs`: shared message/thread models.
-- `src/domain/service.rs` + `src/domain/ports.rs`: use-case orchestration and
+- `core/src/models.rs`: shared message/thread models.
+- `core/src/service.rs` + `core/src/ports.rs`: use-case orchestration and
   the repository/delivery ports (feature `ports`).
-- `src/domain/api.rs`: `MessageServiceApi`, the boundary HTTP/agents/channel
+- `core/src/api.rs`: `MessageServiceApi`, the boundary HTTP/agents/channel
   adapters call through.
-- `src/inbound/axum_router.rs`: the HTTP surface (feature `inbound`).
-- `src/inbound/toolset.rs`: the AI tools for any entity's Discussion
+- `inbound/src/axum_router.rs`: the HTTP surface (feature `inbound`).
+- `inbound/src/toolset.rs`: the AI tools for any entity's Discussion
   (`ReadDiscussion`, `Comment`, `EditComment`, `DeleteComment`,
   `ResolveComment`; feature `ai_tools`), addressed by parent kind and id or by
   a thread or comment id alone. `DiscussionParentType::from_parent` is
   exhaustive: a new `MessageParent` variant decides there whether the tools
   address it.
-- `src/domain/discussions.rs`: a parent's live threads with all replies, the
+- `core/src/discussions.rs`: a parent's live threads with all replies, the
   read both `ReadDiscussion` and the document comment reader share.
-- `src/domain/service/guest_chat.rs` + `src/inbound/guest_chat.rs`: live guest
+- `core/src/service/guest_chat.rs` + `inbound/src/guest_chat.rs`: live guest
   call discussions; the call domain verifies RTC credentials and membership.
-- `src/outbound/pg_message_repo.rs` + `pg_discussion_context.rs`: Postgres
+- `outbound/src/pg_message_repo.rs` + `pg_discussion_context.rs`: Postgres
   adapters (feature `outbound`).
-- `src/outbound/connection_gateway.rs`, `notification_sender.rs`, `broker.rs`:
+- `outbound/src/connection_gateway.rs`, `notification_sender.rs`, `broker.rs`:
   realtime/notification delivery adapters (features `outbound`/`broker`).
 
 ## Scope
@@ -39,9 +39,20 @@ they need.
 
 ## Boundaries
 
-- Depends on (by feature): `entity_access` (ports/inbound), `model` (annotations),
+- Core uses `activity_core` timeline types, `entity_access_core` receipt/service contracts and
+  `macro_event_broker_core` envelopes; transport and database implementations
+  stay in the adapters. The facade preserves the original optional
+  `entity_access` activation for existing ports/inbound callers. That facade
+  edge is optional; Activity activation remains on the facade for compatibility.
+  Selected inbound and outbound adapters require the
+  entity-access ports unconditionally.
+- `messages_core::events::{MessageTopicEvent, MessageMacroEvent}` (feature
+  `broker`) holds the same wire envelopes re-exported at the legacy outbound
+  broker path. Event metadata, keys, serialization and publication order stay
+  unchanged; publication itself stays in outbound.
+- Depends on (by feature): `entity_access` (inbound adapters), `shared_types` (annotations),
   `properties`/`properties_types`/`model_notifications`/`notification`
-  (delivery), `initiative` (outbound), `macro_event_broker`/`macro_event_topics`
+  (delivery), `macro_event_broker`/`macro_event_topics`
   (broker).
 - Used by: `agent_harness`, `agent_session`, `agent_trigger`, `agent_tools`, `bots`,
   `channel_bots`, `channels`, `macrod`, `crm`, `documents`,
@@ -50,14 +61,17 @@ they need.
 
 ## Recipes
 
-- Add a message use case: `src/domain/ports.rs` (port) → `src/domain/service.rs`
-  → `src/domain/api.rs` → `src/inbound/axum_router.rs`.
-- Add a delivery channel: `src/domain/delivery.rs` → new adapter under
-  `src/outbound/` → feature-gate it in `Cargo.toml`.
+- Add a message use case: `core/src/ports.rs` (port) → `core/src/service.rs`
+  → `core/src/api.rs` → `inbound/src/axum_router.rs`.
+- Add a delivery channel: `core/src/delivery.rs` → new adapter under
+  `outbound/src/` → feature-gate it in `Cargo.toml`.
 
 ## Checks
 
-- `cargo test -p messages --all-features` (`SQLX_OFFLINE` unset).
+- Test `messages_core` and `messages_inbound` individually.
+- Test `messages_outbound` against explicitly selected owned Postgres; retain
+  the original SQLx migrator and fixture inputs.
+- `cargo test -p messages --all-features` checks the compatibility facade.
 
 A finalized bot reply (`NotifyAsPostedMessage` edit by the bot itself) carries
 `completed_reply` on its patch event so agent triggers evaluate it like a new

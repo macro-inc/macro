@@ -30,6 +30,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`external_chat`](external_chat/AGENTS.md) | External chats: a chat from another messaging service (WhatsApp is the one provider) added to Macro as an independently shared `ExternalChat` entity. |
 | [`mention_utils`](mention_utils/AGENTS.md) | Shared infrastructure for the `@mention` feature, used by messages, documents, and notifications. |
 | [`messages`](messages/AGENTS.md) | The messaging/discussions feature: anchored discussions on channels and documents. |
+| [`messages/core`](messages/core/AGENTS.md) (package `messages_core`) | Part of `messages`: the domain: models, ports and services. No direct adapter I/O. |
+| [`messages/inbound`](messages/inbound/AGENTS.md) (package `messages_inbound`) | Part of `messages`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`messages/outbound`](messages/outbound/AGENTS.md) (package `messages_outbound`) | Part of `messages`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`slack_integration`](slack_integration/AGENTS.md) | Part of the channels/chat (messaging) feature — lets a team bring its Slack history into Macro. |
 
 ## Recipes

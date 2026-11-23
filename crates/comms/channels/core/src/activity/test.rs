@@ -13,7 +13,7 @@ use crate::broker_events::{
     ChannelAccessRequestedMetadata, ChannelCreatedMetadata, ChannelParticipantAddedMetadata,
 };
 use crate::models::ChannelType;
-use messages::domain::events::MessagePostedMetadata;
+use messages_core::events::MessagePostedMetadata;
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(id.to_string()).expect("valid user id")

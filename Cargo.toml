@@ -96,6 +96,9 @@ members = [
   "crates/comms/contacts_outbound",
   "crates/comms/external_chat",
   "crates/comms/messages",
+  "crates/comms/messages/core",
+  "crates/comms/messages/inbound",
+  "crates/comms/messages/outbound",
   "crates/comms/slack_integration",
   "crates/databases/crm",
   "crates/databases/database_sql_engine",
@@ -1046,6 +1049,9 @@ mention_utils = { path = "crates/comms/mention_utils" }
 message_id = { path = "crates/types/message_id" }
 message_parent = { path = "crates/types/message_parent" }
 messages = { path = "crates/comms/messages", default-features = false }
+messages_core = { path = "crates/comms/messages/core", default-features = false }
+messages_inbound = { path = "crates/comms/messages/inbound", default-features = false }
+messages_outbound = { path = "crates/comms/messages/outbound", default-features = false }
 microsoft_graph_url = { path = "crates/platform/service_urls/microsoft_graph_url" }
 microsoft_login_page_url = { path = "crates/platform/service_urls/microsoft_login_page_url" }
 microsoft_login_url = { path = "crates/platform/service_urls/microsoft_login_url" }

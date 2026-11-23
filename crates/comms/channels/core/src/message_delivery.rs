@@ -12,7 +12,7 @@ use super::{
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::{
+use messages_core::{
     delivery::MessageRealtime,
     models::{
         Message, MessageParent, PatchMessageNotificationPolicy, PostMessageNotificationPolicy,

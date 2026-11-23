@@ -20,7 +20,7 @@ use crate::{
 use bot_id::BotIdStr;
 use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use messages::domain::models::{PostMessageNotificationPolicy, SimpleMention};
+use messages_core::models::{PostMessageNotificationPolicy, SimpleMention};
 use std::collections::HashSet;
 use thread_id::ThreadId;
 use tracing::Instrument as _;

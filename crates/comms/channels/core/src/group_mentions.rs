@@ -1,7 +1,7 @@
 //! Channel policy for resolving authored group mentions into human recipients.
 use super::ports::ChannelRepo;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::ports::{MessageError, MessageGroupRecipients};
+use messages_core::ports::{MessageError, MessageGroupRecipients};
 use uuid::Uuid;
 
 /// Current active human members, independent of the composing client's cached roster.

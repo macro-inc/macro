@@ -29,7 +29,7 @@ ports = [
   "dep:rootcause",
   "dep:tokio",
   "entity_access_core/ports",
-  "messages/ports",
+  "messages_core/ports",
 ]
 schema = [
   "channel_sender/schema",
@@ -37,7 +37,7 @@ schema = [
   "dep:utoipa",
   "item_filters/schema",
   "macro_user_id/schema",
-  "messages/schema",
+  "messages_core/schema",
 ]
 
 [dependencies]
@@ -59,7 +59,7 @@ item_filters = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
-messages = { workspace = true, features = ["broker"] }
+messages_core = { workspace = true, default-features = false, features = ["broker"] }
 model_file_type = { workspace = true }
 pagination_types = { workspace = true }
 rootcause = { workspace = true, optional = true }

@@ -16,8 +16,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::broker_events::ChannelTopicEvent;
-use messages::domain::models::MessageParent;
-use messages::outbound::broker::MessageTopicEvent;
+use messages_core::events::MessageTopicEvent;
+use messages_core::models::MessageParent;
 
 /// Channel-exclusive actions. Common lifecycle actions go through
 /// [`Activity::common`] and need no representation here.

@@ -7,7 +7,7 @@ use crate::{
 };
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::models::{MessageAttachment, SimpleMention};
+use messages_core::models::{MessageAttachment, SimpleMention};
 use std::time::Duration;
 use std::{
     collections::HashSet,
@@ -179,7 +179,7 @@ fn repo() -> MockChannelRepo {
 
 fn message() -> Message {
     Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id: Uuid::from_u128(1),
         parent: MessageParent::Channel(CHANNEL),
         thread_id: None,
@@ -430,7 +430,7 @@ async fn thread_updates_stay_off_the_channel_side_effect_path() {
     );
     delivery
         .publish(event(MessageChange::ThreadUpdated {
-            state: messages::domain::models::ThreadState {
+            state: messages_core::models::ThreadState {
                 root_id: Uuid::from_u128(1),
                 user_id: SENDER.into(),
                 resolved: true,

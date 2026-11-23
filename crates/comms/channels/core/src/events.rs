@@ -8,7 +8,7 @@ use crate::{
 };
 use channel_sender::ChannelSender;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::models::{PostMessageNotificationPolicy, SimpleMention};
+use messages_core::models::{PostMessageNotificationPolicy, SimpleMention};
 use uuid::Uuid;
 
 /// Context needed to notify a channel message author about a reaction.
