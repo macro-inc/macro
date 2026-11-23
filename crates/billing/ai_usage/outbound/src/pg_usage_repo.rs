@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use crate::domain::{
+use ai_usage_core::{
     AiFeature, CompletionUsage, ModelPricing, Price, Result, Usage, UsageAmount, UsageApiParams,
     UsageError, UsageRepo, normalize_model_id,
 };
@@ -146,7 +146,8 @@ impl UsageRepo for PgUsageRepo {
             usage.agent_session_id,
         )
         .execute(&self.inner)
-        .await?;
+        .await
+        .map_err(db_error)?;
 
         Ok(())
     }
@@ -167,7 +168,8 @@ impl UsageRepo for PgUsageRepo {
             normalize_model_id(model),
         )
         .fetch_optional(&self.inner)
-        .await?;
+        .await
+        .map_err(db_error)?;
 
         Ok(row.map(
             |r| match (r.price_per_audio_minute, r.price_per_provider_credit) {
@@ -203,7 +205,7 @@ impl UsageRepo for PgUsageRepo {
                 (0.0, 0.0, None, None, None, Some(per_credit))
             }
         };
-        let mut tx = self.inner.begin().await?;
+        let mut tx = self.inner.begin().await.map_err(db_error)?;
 
         sqlx::query!(
             r#"
@@ -231,7 +233,8 @@ impl UsageRepo for PgUsageRepo {
             per_provider_credit,
         )
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(db_error)?;
 
         // Recompute the price of every recorded row for this model, at its
         // discounted rates.
@@ -262,9 +265,9 @@ impl UsageRepo for PgUsageRepo {
             model,
         )
         .execute(&mut *tx)
-        .await?;
+        .await.map_err(db_error)?;
 
-        tx.commit().await?;
+        tx.commit().await.map_err(db_error)?;
         Ok(())
     }
 
@@ -312,7 +315,8 @@ impl UsageRepo for PgUsageRepo {
             &features,
         )
         .fetch_all(&self.inner)
-        .await?;
+        .await
+        .map_err(db_error)?;
 
         rows.into_iter()
             .map(|r| {
@@ -377,11 +381,6 @@ fn token_column(tokens: u64) -> i64 {
     i64::try_from(tokens).unwrap_or(i64::MAX)
 }
 
-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
-// works on sqlx results throughout the crate's outbound code. The raw sqlx
-// error travels inside the report.
-impl From<sqlx::Error> for crate::domain::ports::UsageError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Db(rootcause::report!(e).into_dynamic())
-    }
+fn db_error(e: sqlx::Error) -> UsageError {
+    UsageError::Db(rootcause::report!(e).into_dynamic())
 }

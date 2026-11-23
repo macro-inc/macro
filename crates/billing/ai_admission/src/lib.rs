@@ -2,7 +2,7 @@
 //! The admission port for user-owned AI work and its public errors, split out
 //! of `ai_billing` so crates that only gate AI work need not compile billing.
 
-use ai_usage::AiFeature;
+use ai_usage_core::AiFeature;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use std::{future::Future, pin::Pin};

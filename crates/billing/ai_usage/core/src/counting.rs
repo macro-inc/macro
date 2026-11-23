@@ -18,6 +18,19 @@ pub enum AiUsageEnforcement {
     Enabled,
 }
 
+// Deserialize the startup policy as the same strict boolean. Reading
+// environment values remains in the facade startup configuration.
+impl<'de> serde::Deserialize<'de> for AiUsageEnforcement {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let enabled = bool::deserialize(deserializer)?;
+        Ok(if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        })
+    }
+}
+
 impl AiUsageEnforcement {
     /// Whether quota enforcement is enabled.
     pub const fn is_enabled(self) -> bool {

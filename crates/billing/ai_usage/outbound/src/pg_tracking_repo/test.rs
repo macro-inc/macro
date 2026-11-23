@@ -1,5 +1,6 @@
 use super::*;
-use crate::{SYSTEM_USER_ID, UsageTrackingService};
+use ai_usage_core::SYSTEM_USER_ID;
+use ai_usage_core::tracking::UsageTrackingService;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::Arc;
 
@@ -109,4 +110,20 @@ fn missing_usage_is_not_measured_zero_or_exempt() {
             ));
         }
     }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn observation_database_failure_preserves_sqlx_source(pool: sqlx::PgPool) {
+    pool.close().await;
+    let error = PgTrackingRepo::new(pool)
+        .begin(request())
+        .await
+        .unwrap_err();
+    let FinancialError::Infrastructure(report) = error else {
+        panic!("database failure must retain the existing domain error variant");
+    };
+    assert!(matches!(
+        report.downcast_current_context::<sqlx::Error>(),
+        Some(sqlx::Error::PoolClosed)
+    ));
 }

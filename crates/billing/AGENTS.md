@@ -13,7 +13,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`ai_admission`](ai_admission/AGENTS.md) | AI billing: the admission port (`AiAdmissionService`) that gates user-owned AI work, its public errors (`AiAdmissionError`, `DenyReason`) and their HTTP contract. |
 | [`ai_billing`](ai_billing/AGENTS.md) | Part of billing: meters and charges for AI usage across the product — plan allowances, prepaid credits, and post-paid overage for AI usage, priced at provider cost (plus … |
-| [`ai_usage`](ai_usage/AGENTS.md) | Part of billing: a robust log of AI usage with cost computed from model id and token counts (or audio duration, or provider credits a vendor such as Tavily bills) … |
+| [`ai_usage`](ai_usage/AGENTS.md) | AI usage facade; [core](ai_usage/core/AGENTS.md), [inbound](ai_usage/inbound/AGENTS.md), [outbound](ai_usage/outbound/AGENTS.md). |
+| [`ai_usage/core`](ai_usage/core/AGENTS.md) (package `ai_usage_core`) | Part of `ai_usage`: the domain: models, ports and services. No I/O. |
+| [`ai_usage/inbound`](ai_usage/inbound/AGENTS.md) (package `ai_usage_inbound`) | Part of `ai_usage`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`ai_usage/outbound`](ai_usage/outbound/AGENTS.md) (package `ai_usage_outbound`) | Part of `ai_usage`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`referral`](referral/AGENTS.md) | Part of the billing feature (referrals). |
 | [`stripe_inbox`](stripe_inbox/AGENTS.md) | Part of billing: the Stripe event inbox. |
 

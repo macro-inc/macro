@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-ai_usage = { workspace = true }
+ai_usage_core = { workspace = true }
 axum = { workspace = true }
 macro_user_id = { workspace = true }
 serde = { workspace = true }

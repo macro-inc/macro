@@ -1214,3 +1214,19 @@ impl UpgradeFixture for crate::outbound::PgBillingRepo {
         .await
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn funding_pool_acquire_preserves_sqlx_source(pool: sqlx::PgPool) {
+    pool.close().await;
+    let error = PgFundingRepo::new(pool, AiPricing::testing())
+        .period(user("closed-pool"), Utc::now())
+        .await
+        .unwrap_err();
+    let FinancialError::Infrastructure(report) = error else {
+        panic!("database failure must retain the existing domain error variant");
+    };
+    assert!(matches!(
+        report.downcast_current_context::<sqlx::Error>(),
+        Some(sqlx::Error::PoolClosed)
+    ));
+}

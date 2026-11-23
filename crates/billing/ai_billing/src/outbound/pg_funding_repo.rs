@@ -47,13 +47,15 @@ pub(super) async fn lock_payer(conn: &mut PgConnection, payer: &str) -> Financia
         payer,
     )
     .execute(&mut *conn)
-    .await?;
+    .await
+    .map_err(infrastructure_error)?;
     sqlx::query!(
         "SELECT user_id FROM ai_billing_account WHERE user_id = $1 FOR UPDATE",
         payer
     )
     .fetch_one(conn)
-    .await?;
+    .await
+    .map_err(infrastructure_error)?;
     Ok(())
 }
 
@@ -83,7 +85,7 @@ pub(super) async fn credit_commitments(
           COALESCE((SELECT SUM(prepaid_hold)::bigint FROM ai_funding_reservation WHERE payer_id = $1 AND NOT allocated), 0) AS "held!",
           COALESCE((SELECT SUM(units)::bigint FROM ai_funding_prepaid_release WHERE payer_id = $1), 0) AS "released!""#,
         payer,
-    ).fetch_one(conn).await?;
+    ).fetch_one(conn).await.map_err(infrastructure_error)?;
     Ok(CreditCommitments {
         remainder: CustomerMoney::from_units(units(row.remainder)?),
         held: CustomerMoney::from_units(units(row.held)?),
@@ -101,7 +103,7 @@ pub(super) async fn postpaid_commitments(
         r#"SELECT COALESCE(SUM(CASE WHEN allocated THEN postpaid ELSE postpaid_hold END), 0)::bigint AS "amount!"
            FROM ai_funding_reservation WHERE payer_id = $1 AND period_start = $2"#,
         payer, start,
-    ).fetch_one(conn).await?;
+    ).fetch_one(conn).await.map_err(infrastructure_error)?;
     Ok(CustomerMoney::from_units(units(amount)?))
 }
 
@@ -124,7 +126,7 @@ async fn read_period(
                              AND earlier.changed_at < reset.changed_at))
          )",
         seat, at,
-    ).fetch_optional(conn).await?;
+    ).fetch_optional(conn).await.map_err(infrastructure_error)?;
     row.map(|r| {
         Ok(FundingPeriod {
             seat: MacroUserIdStr::try_from(r.user_id)
@@ -169,11 +171,11 @@ impl PgFundingRepo {
         rollout.validate()?;
         let facts = &observation.subscription;
         let seat = observation.seat.as_ref();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
         sqlx::query!("INSERT INTO ai_billing_usage_rollout (policy, configuration) VALUES ('public_allowance_v1', $1) ON CONFLICT DO NOTHING", Json(rollout) as _)
-            .execute(&mut *tx).await?;
+            .execute(&mut *tx).await.map_err(infrastructure_error)?;
         let configured = sqlx::query_scalar!(r#"SELECT configuration AS "configuration: Json<UsageRollout>" FROM ai_billing_usage_rollout WHERE policy = 'public_allowance_v1'"#)
-            .fetch_one(&mut *tx).await?;
+            .fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
         if configured.0 != *rollout {
             return Err(FinancialError::FundingDenied);
         }
@@ -182,10 +184,11 @@ impl PgFundingRepo {
             seat
         )
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(infrastructure_error)?;
         let previous = sqlx::query!(r#"SELECT facts AS "facts: Json<SeatPeriodObservation>", decision AS "decision: Json<PeriodDecision>"
             FROM ai_billing_usage_observation WHERE event_id = $1 AND user_id = $2 AND subscription_id = $3 AND item_id = $4"#,
-            facts.event_id.as_str(), seat, facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await?;
+            facts.event_id.as_str(), seat, facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?;
         if let Some(previous) = previous {
             if previous.facts.0 != observation {
                 return Err(FinancialError::FundingDenied);
@@ -201,7 +204,7 @@ impl PgFundingRepo {
             "created": facts.subscription_created_at, "price": facts.price_id, "product": facts.product_id});
         let stored = sqlx::query!(r#"SELECT identity, state AS "state: Json<EligibilityState>" FROM ai_billing_usage_eligibility
             WHERE user_id = $1 AND subscription_id = $2 AND item_id = $3"#,
-            observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await?;
+            observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?;
         let identity_matches = stored.as_ref().is_none_or(|row| row.identity == identity);
         let mut state = stored.map(|row| row.state.0).unwrap_or_default();
         let mut decision = if verified_binding && identity_matches {
@@ -220,14 +223,14 @@ impl PgFundingRepo {
             period.validate()?;
             let overlaps = sqlx::query_scalar!(r#"SELECT EXISTS(SELECT 1 FROM ai_billing_usage_period
                 WHERE user_id = $1 AND (period_start > $2 OR (period_start < $3 AND period_end > $2))) AS "exists!""#,
-                seat, facts.period.start, facts.period.end).fetch_one(&mut *tx).await?;
+                seat, facts.period.start, facts.period.end).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
             let existing = read_period(&mut tx, seat, facts.period.start).await?;
             let legacy_in_use = sqlx::query_scalar!(r#"SELECT (
                 EXISTS(SELECT 1 FROM ai_billing_period_allowance WHERE user_id = $1 AND period_start = $2 AND $3 = ANY(billed_users))
                 OR EXISTS(SELECT 1 FROM ai_overage_charge WHERE user_id = $1 AND period_start = $2 AND accounting_policy = 'legacy')
                 OR EXISTS(SELECT 1 FROM ai_credit_ledger WHERE user_id = $1 AND period_start = $2 AND kind = 'consumption' AND funding_invocation_id IS NULL)
                 ) AS "used!""#, observation.payer.as_ref(), facts.period.start, seat)
-                .fetch_one(&mut *tx).await?;
+                .fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
             decision = decision.preserve_legacy(existing.is_none() && legacy_in_use);
             if overlaps && existing.as_ref() != Some(&period) {
                 decision = PeriodDecision::Exception(ActivationException::AmbiguousBinding);
@@ -238,16 +241,16 @@ impl PgFundingRepo {
                 };
                 sqlx::query!("INSERT INTO ai_billing_usage_period (user_id, payer_id, subscription_id, period_start, period_end, policy)
                     VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", seat, observation.payer.as_ref(), facts.subscription_id.as_str(),
-                    facts.period.start, facts.period.end, policy).execute(&mut *tx).await?;
+                    facts.period.start, facts.period.end, policy).execute(&mut *tx).await.map_err(infrastructure_error)?;
                 sqlx::query!("INSERT INTO ai_billing_usage_eligibility (user_id, subscription_id, item_id, identity, state)
                     VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id, subscription_id, item_id) DO UPDATE SET state = EXCLUDED.state",
-                    observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str(), identity, Json(state) as _).execute(&mut *tx).await?;
+                    observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str(), identity, Json(state) as _).execute(&mut *tx).await.map_err(infrastructure_error)?;
             }
         }
         sqlx::query!("INSERT INTO ai_billing_usage_observation (event_id, user_id, subscription_id, item_id, facts, decision)
             VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", facts.event_id.as_str(), seat, facts.subscription_id.as_str(),
-            facts.item_id.as_str(), Json(&observation) as _, Json(&decision) as _).execute(&mut *tx).await?;
-        tx.commit().await?;
+            facts.item_id.as_str(), Json(&observation) as _, Json(&decision) as _).execute(&mut *tx).await.map_err(infrastructure_error)?;
+        tx.commit().await.map_err(infrastructure_error)?;
         Ok(decision)
     }
 }
@@ -258,15 +261,20 @@ impl FundingRepo for PgFundingRepo {
         seat: MacroUserIdStr<'static>,
         at: DateTime<Utc>,
     ) -> FinancialFuture<'_, Option<FundingPeriod>> {
-        Box::pin(
-            async move { read_period(&mut *self.pool.acquire().await?, seat.as_ref(), at).await },
-        )
+        Box::pin(async move {
+            read_period(
+                &mut *self.pool.acquire().await.map_err(infrastructure_error)?,
+                seat.as_ref(),
+                at,
+            )
+            .await
+        })
     }
 
     fn record_period(&self, period: FundingPeriod) -> FinancialFuture<'_, ()> {
         Box::pin(async move {
             period.validate()?;
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
             // Serialize seat bindings across payer changes, then acquire the payer lock.
             // This lock is not used by admission, which never mutates period bindings.
             sqlx::query!(
@@ -274,7 +282,8 @@ impl FundingRepo for PgFundingRepo {
                 period.seat.as_ref()
             )
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(infrastructure_error)?;
             lock_payer(&mut tx, period.payer.as_ref()).await?;
             let overlap = sqlx::query_scalar!(
                 r#"SELECT EXISTS(SELECT 1 FROM ai_billing_usage_period
@@ -284,7 +293,8 @@ impl FundingRepo for PgFundingRepo {
                 period.period.end,
             )
             .fetch_one(&mut *tx)
-            .await?;
+            .await
+            .map_err(infrastructure_error)?;
             if overlap {
                 if read_period(&mut tx, period.seat.as_ref(), period.period.start)
                     .await?
@@ -304,8 +314,8 @@ impl FundingRepo for PgFundingRepo {
                  VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING",
                 period.seat.as_ref(), period.payer.as_ref(), period.subscription.as_str(),
                 period.period.start, period.period.end, policy,
-            ).execute(&mut *tx).await?;
-            tx.commit().await?;
+            ).execute(&mut *tx).await.map_err(infrastructure_error)?;
+            tx.commit().await.map_err(infrastructure_error)?;
             Ok(())
         })
     }
@@ -318,17 +328,17 @@ impl FundingRepo for PgFundingRepo {
         Box::pin(async move {
             rate.require_model(&request.model)?;
             let identity = admission_identity(&request, &rate);
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
             // Lock a global invocation identity before resolving/locking its payer.
             // This also serializes conflicting identities attributed to different payers.
             sqlx::query!(
                 "INSERT INTO ai_funding_intent (invocation_id, identity) VALUES ($1, $2) ON CONFLICT DO NOTHING",
                 request.invocation_id.as_uuid(), identity,
-            ).execute(&mut *tx).await?;
+            ).execute(&mut *tx).await.map_err(infrastructure_error)?;
             let intent = sqlx::query!(
                 "SELECT identity, denied FROM ai_funding_intent WHERE invocation_id = $1 FOR UPDATE",
                 request.invocation_id.as_uuid(),
-            ).fetch_one(&mut *tx).await?;
+            ).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
             if intent.identity != identity {
                 return Err(conflict(request.invocation_id, ReplayPhase::Begin));
             }
@@ -345,7 +355,7 @@ impl FundingRepo for PgFundingRepo {
             if let Some(row) = sqlx::query!(
                 r#"SELECT admission AS "admission: Json<AdmissionData>" FROM ai_funding_reservation WHERE invocation_id = $1"#,
                 request.invocation_id.as_uuid(),
-            ).fetch_optional(&mut *tx).await? {
+            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)? {
                 if row.admission.identity != identity {
                     return Err(conflict(request.invocation_id, ReplayPhase::Begin));
                 }
@@ -356,12 +366,13 @@ impl FundingRepo for PgFundingRepo {
                 period.payer.as_ref()
             )
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(infrastructure_error)?;
             let account = sqlx::query!(
                 "SELECT a.overage_enabled, a.overage_limit_cents, a.overage_suspended_at, a.authorization_revision,
                         f.next_sequence FROM ai_billing_account a JOIN ai_funding_state f USING (user_id) WHERE a.user_id = $1",
                 period.payer.as_ref(),
-            ).fetch_one(&mut *tx).await?;
+            ).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
             let settings = crate::domain::BillingSettings {
                 overage_enabled: account.overage_enabled,
                 overage_limit_cents: account.overage_limit_cents,
@@ -403,12 +414,12 @@ impl FundingRepo for PgFundingRepo {
                 funding.invocation_id.as_uuid(), funding.id.as_uuid(), period.payer.as_ref(), account.next_sequence,
                 period.seat.as_ref(), period.period.start, Json(data) as _,
                 db_units(holds.included_public.units())?, db_units(holds.prepaid.units())?, db_units(holds.postpaid.units())?,
-            ).execute(&mut *tx).await?;
+            ).execute(&mut *tx).await.map_err(infrastructure_error)?;
             // A conflicting ID under another payer must not receive a new authorization.
             let stored = sqlx::query!(
                 r#"SELECT admission AS "admission: Json<AdmissionData>" FROM ai_funding_reservation WHERE invocation_id = $1"#,
                 request.invocation_id.as_uuid(),
-            ).fetch_one(&mut *tx).await?;
+            ).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
             if stored.admission.authorization()? != funding {
                 return Err(conflict(request.invocation_id, ReplayPhase::Begin));
             }
@@ -417,8 +428,9 @@ impl FundingRepo for PgFundingRepo {
                 period.payer.as_ref()
             )
             .execute(&mut *tx)
-            .await?;
-            tx.commit().await?;
+            .await
+            .map_err(infrastructure_error)?;
+            tx.commit().await.map_err(infrastructure_error)?;
             Ok(funding)
         })
     }
@@ -436,11 +448,11 @@ impl FundingRepo for PgFundingRepo {
                 InvocationState::Unpriced { .. } | InvocationState::Unresolved { .. } => None,
                 _ => return Err(FinancialError::FundingDenied),
             };
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
             let row = sqlx::query!(
                 r#"SELECT payer_id, admission AS "admission: Json<AdmissionData>" FROM ai_funding_reservation WHERE invocation_id = $1"#,
                 id.as_uuid(),
-            ).fetch_optional(&mut *tx).await?.ok_or(FinancialError::InvocationNotFound)?;
+            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?.ok_or(FinancialError::InvocationNotFound)?;
             if row.admission.identity != identity
                 || row.admission.authorization()? != record.admission.funding
             {
@@ -452,7 +464,8 @@ impl FundingRepo for PgFundingRepo {
                 id.as_uuid()
             )
             .fetch_one(&mut *tx)
-            .await?
+            .await
+            .map_err(infrastructure_error)?
             .completion;
             if let Some(previous) = previous {
                 if previous != completion {
@@ -460,10 +473,10 @@ impl FundingRepo for PgFundingRepo {
                 }
             } else {
                 sqlx::query!("UPDATE ai_funding_reservation SET completion = $2, actual_public = $3 WHERE invocation_id = $1",
-                    id.as_uuid(), completion, actual).execute(&mut *tx).await?;
+                    id.as_uuid(), completion, actual).execute(&mut *tx).await.map_err(infrastructure_error)?;
             }
             reconcile_locked(&mut tx, &row.payer_id, self.pricing).await?;
-            tx.commit().await?;
+            tx.commit().await.map_err(infrastructure_error)?;
             Ok(())
         })
     }
@@ -473,7 +486,7 @@ impl FundingRepo for PgFundingRepo {
             let row = sqlx::query!(
                 "SELECT included_public, extra_public, prepaid, reclaimed_prepaid, postpaid, macro_absorbed
                  FROM ai_funding_reservation WHERE invocation_id = $1 AND allocated", id.as_uuid(),
-            ).fetch_optional(&self.pool).await?;
+            ).fetch_optional(&self.pool).await.map_err(infrastructure_error)?;
             row.map(|r| {
                 Ok(UsageAllocation {
                     included_public: PublicUsage::from_units(units(r.included_public)?),
@@ -494,7 +507,7 @@ impl FundingRepo for PgFundingRepo {
                 "SELECT invocation_id FROM ai_funding_reservation WHERE NOT allocated AND created_at < $1
                  AND ($2::uuid IS NULL OR invocation_id > $2) ORDER BY invocation_id LIMIT $3",
                 query.before, query.after.map(InvocationId::as_uuid), i64::from(query.limit.get()),
-            ).fetch_all(&self.pool).await?;
+            ).fetch_all(&self.pool).await.map_err(infrastructure_error)?;
             rows.into_iter()
                 .map(|r| r.invocation_id.try_into())
                 .collect()
@@ -503,10 +516,10 @@ impl FundingRepo for PgFundingRepo {
 
     fn reconcile(&self, payer: MacroUserIdStr<'static>) -> FinancialFuture<'_, ()> {
         Box::pin(async move {
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
             lock_payer(&mut tx, payer.as_ref()).await?;
             reconcile_locked(&mut tx, payer.as_ref(), self.pricing).await?;
-            tx.commit().await?;
+            tx.commit().await.map_err(infrastructure_error)?;
             Ok(())
         })
     }
@@ -522,8 +535,9 @@ async fn reject(
         id.as_uuid()
     )
     .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
+    .await
+    .map_err(infrastructure_error)?;
+    tx.commit().await.map_err(infrastructure_error)?;
     Err(error)
 }
 
@@ -540,14 +554,14 @@ async fn availability(
           COALESCE(SUM(postpaid_hold) FILTER (WHERE NOT allocated), 0)::bigint AS "postpaid_held!"
           FROM ai_funding_reservation WHERE payer_id = $1 AND period_start = $3"#,
         payer, period.seat.as_ref(), period.period.start,
-    ).fetch_one(&mut *conn).await?;
+    ).fetch_one(&mut *conn).await.map_err(infrastructure_error)?;
     let ledger = sqlx::query!(
         r#"SELECT
           COALESCE((SELECT SUM(delta_cents)::bigint FROM ai_credit_ledger WHERE user_id = $1), 0) AS "balance!",
           COALESCE((SELECT SUM(amount_cents)::bigint FROM ai_overage_charge WHERE user_id = $1 AND period_start = $2
             AND accounting_policy = 'legacy' AND (status <> 'failed' OR stripe_invoice_id IS NOT NULL)), 0) AS "charged!""#,
         payer, period.period.start,
-    ).fetch_one(&mut *conn).await?;
+    ).fetch_one(&mut *conn).await.map_err(infrastructure_error)?;
     let credits = credit_commitments(conn, payer).await?;
     funding_availability(
         FundingAvailability {
@@ -577,7 +591,7 @@ async fn reconcile_locked(
                       r.admission AS "admission: Json<AdmissionData>", f.next_sequence, f.prepaid_remainder
                FROM ai_funding_state f JOIN ai_funding_reservation r ON r.payer_id = f.user_id AND r.sequence = f.watermark
                WHERE f.user_id = $1 AND NOT r.allocated"#, payer,
-        ).fetch_optional(&mut *conn).await?;
+        ).fetch_optional(&mut *conn).await.map_err(infrastructure_error)?;
         let Some(row) = row else { break };
         let Some(actual) = row.actual_public else {
             break;
@@ -590,11 +604,12 @@ async fn reconcile_locked(
             row.period_start,
         )
         .fetch_one(&mut *conn)
-        .await?;
+        .await
+        .map_err(infrastructure_error)?;
         let releases = sqlx::query!(
             "SELECT sequence, units FROM ai_funding_prepaid_release WHERE payer_id = $1 AND through_sequence >= $2 ORDER BY sequence",
             payer, row.sequence,
-        ).fetch_all(&mut *conn).await?;
+        ).fetch_all(&mut *conn).await.map_err(infrastructure_error)?;
         let released = releases
             .iter()
             .try_fold(CustomerMoney::from_units(0), |total, r| {
@@ -620,7 +635,7 @@ async fn reconcile_locked(
                 "INSERT INTO ai_credit_ledger (id, user_id, kind, delta_cents, period_start, funding_invocation_id, note)
                  VALUES ($1, $2, 'consumption', $3, $4, $5, 'Authorized public-rate AI usage') ON CONFLICT (funding_invocation_id) DO NOTHING",
                 macro_uuid::generate_uuid_v7(), payer, -debit, row.period_start, row.invocation_id,
-            ).execute(&mut *conn).await?;
+            ).execute(&mut *conn).await.map_err(infrastructure_error)?;
         }
         let mut reclaim = db_units(allocation.reclaimed_prepaid.units())?;
         for release in releases {
@@ -632,10 +647,11 @@ async fn reconcile_locked(
                     release.sequence
                 )
                 .execute(&mut *conn)
-                .await?;
+                .await
+                .map_err(infrastructure_error)?;
             } else if take > 0 {
                 sqlx::query!("UPDATE ai_funding_prepaid_release SET units = units - $3 WHERE payer_id = $1 AND sequence = $2", payer, release.sequence, take)
-                    .execute(&mut *conn).await?;
+                    .execute(&mut *conn).await.map_err(infrastructure_error)?;
             }
             reclaim -= take;
         }
@@ -644,7 +660,7 @@ async fn reconcile_locked(
             sqlx::query!(
                 "INSERT INTO ai_funding_prepaid_release (payer_id, sequence, through_sequence, units) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
                 payer, row.sequence, row.next_sequence - 1, db_units(released.units())?,
-            ).execute(&mut *conn).await?;
+            ).execute(&mut *conn).await.map_err(infrastructure_error)?;
         }
         sqlx::query!(
             "UPDATE ai_funding_reservation SET allocated = TRUE, included_public = $2, extra_public = $3,
@@ -652,16 +668,17 @@ async fn reconcile_locked(
             row.invocation_id, db_units(allocation.included_public.units())?, db_units(allocation.extra_public.units())?,
             db_units(allocation.prepaid.units())?, db_units(allocation.reclaimed_prepaid.units())?,
             db_units(allocation.postpaid.units())?, db_units(allocation.macro_absorbed.units())?,
-        ).execute(&mut *conn).await?;
+        ).execute(&mut *conn).await.map_err(infrastructure_error)?;
         sqlx::query!("UPDATE ai_funding_state SET watermark = watermark + 1, prepaid_remainder = $2 WHERE user_id = $1", payer, db_units(remainder.units())?)
-            .execute(&mut *conn).await?;
+            .execute(&mut *conn).await.map_err(infrastructure_error)?;
         sqlx::query!(
             "DELETE FROM ai_funding_prepaid_release WHERE payer_id = $1 AND through_sequence <= $2",
             payer,
             row.sequence
         )
         .execute(&mut *conn)
-        .await?;
+        .await
+        .map_err(infrastructure_error)?;
     }
     Ok(())
 }
@@ -833,4 +850,8 @@ fn completion_identity(state: &InvocationState) -> FinancialResult<Value> {
         "request": evidence.provider_request_id.as_ref().map(ProviderRequestId::as_str),
         "outcome": outcome, "usage": usage, "status": status, "public_usage": amount}),
     )
+}
+
+fn infrastructure_error(error: sqlx::Error) -> FinancialError {
+    FinancialError::Infrastructure(rootcause::report!(error).into_dynamic())
 }

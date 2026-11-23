@@ -4,7 +4,7 @@
 //! to an `@macro.com` email.
 
 use super::models::UsageSummary;
-use crate::domain::{AiFeature, ModelPricing, UsageApiParams, UsageError, UsageService};
+use ai_usage_core::{AiFeature, ModelPricing, UsageApiParams, UsageError, UsageService};
 use axum::{
     Json, Router,
     extract::{FromRef, State},

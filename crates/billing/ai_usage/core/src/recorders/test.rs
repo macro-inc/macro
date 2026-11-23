@@ -1,5 +1,6 @@
 use super::*;
-use crate::domain::financial::{FinalizeInvocation, WriteDisposition};
+use crate::financial::{FinalizeInvocation, WriteDisposition};
+use crate::{AiFeature, FinancialFuture, TrackedInvocation, UsageContext};
 use std::sync::Mutex;
 
 #[derive(Default)]

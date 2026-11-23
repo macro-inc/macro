@@ -6,9 +6,9 @@ use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, types::Json};
 
-use crate::domain::financial::*;
-use crate::domain::financial_service::*;
-use crate::domain::ports::{FinancialFuture, FinancialRateResolver};
+use ai_usage_core::financial::*;
+use ai_usage_core::financial_service::*;
+use ai_usage_core::ports::{FinancialFuture, FinancialRateResolver};
 
 #[cfg(test)]
 mod test;
@@ -44,7 +44,8 @@ impl FinancialRateCatalog for PgFinancialUsageRepo {
                 data as _,
             )
             .execute(&self.pool)
-            .await?
+            .await
+            .map_err(infrastructure_error)?
             .rows_affected()
                 == 1;
             if inserted {
@@ -67,7 +68,8 @@ impl FinancialRateCatalog for PgFinancialUsageRepo {
                 version.as_uuid(),
             )
             .fetch_optional(&self.pool)
-            .await?;
+            .await
+            .map_err(infrastructure_error)?;
             row.map(|row| row.publication.0.decode()).transpose()
         })
     }
@@ -92,7 +94,8 @@ impl FinancialRateResolver for PgFinancialUsageRepo {
                 occurred_at,
             )
             .fetch_optional(&self.pool)
-            .await?
+            .await
+            .map_err(infrastructure_error)?
             .ok_or(FinancialError::RateUnavailable)?;
             let publication = row.publication.0.decode()?;
             if occurred_at >= publication.valid_until {
@@ -126,7 +129,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                 r#"INSERT INTO ai_financial_invocation (invocation_id, rate_version, occurred_at, request)
                    VALUES ($1, $2, $3, $4) ON CONFLICT (invocation_id) DO NOTHING"#,
                 request.invocation_id.as_uuid(), rate.version.as_uuid(), request.occurred_at, data as _,
-            ).execute(&self.pool).await?;
+            ).execute(&self.pool).await.map_err(infrastructure_error)?;
             let prepared = self
                 .prepared(request.invocation_id)
                 .await?
@@ -147,7 +150,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
                    WHERE j.invocation_id = $1"#,
                 id.as_uuid(),
-            ).fetch_optional(&self.pool).await?;
+            ).fetch_optional(&self.pool).await.map_err(infrastructure_error)?;
             row.map(JournalRow::prepared).transpose()
         })
     }
@@ -166,7 +169,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
             {
                 return Err(FinancialError::FundingDenied);
             }
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
             let row = sqlx::query_as!(
                 JournalRow,
                 r#"SELECT j.request AS "request: Json<RequestData>",
@@ -176,7 +179,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
                    WHERE j.invocation_id = $1 FOR UPDATE OF j"#,
                 admission.request.invocation_id.as_uuid(),
-            ).fetch_optional(&mut *tx).await?.ok_or(FinancialError::InvocationNotFound)?;
+            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?.ok_or(FinancialError::InvocationNotFound)?;
             let prepared = row.prepared()?;
             prepared.request.check_replay(&admission.request)?;
             if prepared.rate != admission.rate
@@ -200,10 +203,11 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                     data as _,
                 )
                 .execute(&mut *tx)
-                .await?;
+                .await
+                .map_err(infrastructure_error)?;
                 WriteDisposition::Inserted
             };
-            tx.commit().await?;
+            tx.commit().await.map_err(infrastructure_error)?;
             Ok(Recorded {
                 value: admission,
                 disposition,
@@ -215,7 +219,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
         Box::pin(async move {
             validate_final_record(&record)?;
             let id = record.admission.request.invocation_id;
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
             let row = sqlx::query_as!(
                 JournalRow,
                 r#"SELECT j.request AS "request: Json<RequestData>",
@@ -225,7 +229,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
                    WHERE j.invocation_id = $1 FOR UPDATE OF j"#,
                 id.as_uuid(),
-            ).fetch_optional(&mut *tx).await?.ok_or(FinancialError::InvocationNotFound)?;
+            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?.ok_or(FinancialError::InvocationNotFound)?;
             let existing = row.record()?.ok_or(FinancialError::InvocationNotFound)?;
             if existing.admission != record.admission {
                 return Err(conflict(id, ReplayPhase::Begin));
@@ -244,7 +248,8 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                     recovery_required,
                 )
                 .execute(&mut *tx)
-                .await?;
+                .await
+                .map_err(infrastructure_error)?;
                 WriteDisposition::Inserted
             } else {
                 if existing.state != record.state {
@@ -252,7 +257,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                 }
                 WriteDisposition::Replayed
             };
-            tx.commit().await?;
+            tx.commit().await.map_err(infrastructure_error)?;
             Ok(Recorded {
                 value: record,
                 disposition,
@@ -268,7 +273,8 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                 id.as_uuid(),
             )
             .execute(&self.pool)
-            .await?;
+            .await
+            .map_err(infrastructure_error)?;
             if result.rows_affected() == 0 {
                 return Err(FinancialError::InvocationNotFound);
             }
@@ -287,7 +293,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
                    WHERE j.invocation_id = $1"#,
                 id.as_uuid(),
-            ).fetch_optional(&self.pool).await?;
+            ).fetch_optional(&self.pool).await.map_err(infrastructure_error)?;
             match row {
                 Some(row) => row.record(),
                 None => Ok(None),
@@ -308,7 +314,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                      AND ($1::uuid IS NULL OR j.invocation_id > $1) AND j.occurred_at < $2
                    ORDER BY j.invocation_id LIMIT $3"#,
                 query.after.map(InvocationId::as_uuid), query.before, i64::from(query.limit.get()),
-            ).fetch_all(&self.pool).await?;
+            ).fetch_all(&self.pool).await.map_err(infrastructure_error)?;
             rows.into_iter()
                 .map(|row| row.record()?.ok_or(FinancialError::InvocationNotFound))
                 .collect()
@@ -331,7 +337,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
                      AND ($1::uuid IS NULL OR j.invocation_id > $1) AND j.occurred_at < $2
                    ORDER BY j.invocation_id LIMIT $3"#,
                 query.after.map(InvocationId::as_uuid), query.before, i64::from(query.limit.get()),
-            ).fetch_all(&self.pool).await?;
+            ).fetch_all(&self.pool).await.map_err(infrastructure_error)?;
             rows.into_iter().map(JournalRow::prepared).collect()
         })
     }
@@ -344,10 +350,8 @@ fn conflict(invocation_id: InvocationId, phase: ReplayPhase) -> FinancialError {
     }
 }
 
-impl From<sqlx::Error> for FinancialError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Infrastructure(rootcause::report!(error).into_dynamic())
-    }
+pub(super) fn infrastructure_error(error: sqlx::Error) -> FinancialError {
+    FinancialError::Infrastructure(rootcause::report!(error).into_dynamic())
 }
 
 // Explicit storage DTOs keep serialization outside the domain and preserve full u64
@@ -359,7 +363,7 @@ struct RequestData {
     run_id: Uuid,
     invocation_id: Uuid,
     user_id: String,
-    feature: crate::domain::AiFeature,
+    feature: ai_usage_core::AiFeature,
     entity: Option<Uuid>,
     provider: String,
     model: String,

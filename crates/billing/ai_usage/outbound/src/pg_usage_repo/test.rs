@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::service::UsageServiceImpl;
-use crate::domain::{
+use ai_usage_core::service::UsageServiceImpl;
+use ai_usage_core::{
     AiFeature, CompletionUsage, SYSTEM_USER_ID, Usage, UsageApiParams, UsageContext,
 };
 use chrono::Utc;
@@ -83,7 +83,7 @@ async fn seeded_pricing_is_available(pool: PgPool) {
             cache_write: None,
         }
     );
-    let cost = crate::Price::compute(
+    let cost = ai_usage_core::Price::compute(
         price,
         UsageAmount::Tokens {
             input: 100,
@@ -813,4 +813,20 @@ async fn repricing_cannot_apply_credit_rates_to_token_usage(pool: PgPool) {
     .unwrap();
     let rows = repo.query_usage(&UsageApiParams::default()).await.unwrap();
     assert!(rows[0].cost.price.is_none());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn analytics_database_failure_preserves_sqlx_source(pool: sqlx::PgPool) {
+    pool.close().await;
+    let error = PgUsageRepo::new(pool)
+        .get_pricing("closed-pool")
+        .await
+        .unwrap_err();
+    let ai_usage_core::ports::UsageError::Db(report) = error else {
+        panic!("database failure must retain the existing domain error variant");
+    };
+    assert!(matches!(
+        report.downcast_current_context::<sqlx::Error>(),
+        Some(sqlx::Error::PoolClosed)
+    ));
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{AiFeature, SYSTEM_USER_ID};
+use crate::{AiFeature, SYSTEM_USER_ID};
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering},

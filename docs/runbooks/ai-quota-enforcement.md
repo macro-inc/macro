@@ -16,7 +16,7 @@ The [startup loader](../../crates/billing/ai_usage/src/config.rs) accepts only r
 values fail startup. Hosts load the policy once, not per request. Changing it
 requires restarting/redeploying every participating process.
 
-The [shared policy](../../crates/billing/ai_usage/src/domain/counting.rs) is identical for
+The [shared policy](../../crates/billing/ai_usage/core/src/counting.rs) is identical for
 admission and recording:
 
 | Policy / work | Admission | New `ai_usage.count_usage` |
@@ -54,18 +54,18 @@ automatic reload opt-in, and denial decisions remain in the legacy ledger.
 
 ### Persistence
 
-The [usage service](../../crates/billing/ai_usage/src/domain/service.rs) computes the boolean
+The [usage service](../../crates/billing/ai_usage/core/src/service.rs) computes the boolean
 for both `record()` and `record_now()`, before the
-[repository insert](../../crates/billing/ai_usage/src/outbound/pg_usage_repo.rs). Clients cannot
+[repository insert](../../crates/billing/ai_usage/outbound/src/pg_usage_repo.rs). Clients cannot
 supply it. The [billing reader](../../crates/billing/ai_billing/src/outbound/pg_usage_reader.rs)
 uses the persisted literal `count_usage = TRUE`, not a mutable feature exclusion
 list. User/team-seat scoping, `[start, end)` periods, at-cost arithmetic, and
 fallback pricing for null totals are retained. Admin analytics still includes
 uncounted rows; repricing can change totals, never eligibility.
 
-[Counting tests](../../crates/billing/ai_usage/src/domain/counting/test.rs),
-[recording tests](../../crates/billing/ai_usage/src/domain/service/test.rs),
-[persistence/repricing tests](../../crates/billing/ai_usage/src/outbound/pg_usage_repo/test.rs),
+[Counting tests](../../crates/billing/ai_usage/core/src/counting/test.rs),
+[recording tests](../../crates/billing/ai_usage/core/src/service/test.rs),
+[persistence/repricing tests](../../crates/billing/ai_usage/outbound/src/pg_usage_repo/test.rs),
 and [billing-reader tests](../../crates/billing/ai_billing/src/outbound/pg_usage_reader/test.rs)
 cover these distinctions. Historical analytics and observations must never be
 backfilled into counted usage or financial authorizations.
@@ -355,8 +355,8 @@ requests settlement). Admission itself never records usage or calls settlement.
 | Repository chooser / AgentRepositoryChoice | [repository choice service](../../crates/agents/agent_harness/src/domain/repository_choice.rs) | Harness main → `CursorContainerManager`, the same settling recorder | [deterministic bypass / typed model refusal](../../crates/agents/agent_harness/src/domain/repository_choice/test.rs) |
 | Scheduled manual/cron/event model work / Automation | [shared executor](../../crates/agents/scheduled_action/src/domain/execution.rs) | [scheduled service](../../services/agent_harness_service/src/scheduling.rs): `pg_settling_recorder` for the condition classifier; agent targets are funded and metered by the harness | [claims, schedules, terminal events](../../crates/agents/scheduled_action/src/domain/execution/test.rs), [manual HTTP](../../crates/agents/scheduled_action/src/inbound/axum_router/test.rs) |
 | Scheduled agent targets / session funding policy | [target runner](../../crates/agents/scheduled_action/src/domain/target_runner.rs) → session/harness admission | Target runtime's recorder, not duplicate scheduler metering | [delegation and typed errors](../../crates/agents/scheduled_action/src/domain/target_runner/test.rs), [routine error transport](../../crates/agents/agent_session/src/inbound/routine_sessions/test.rs) |
-| Memory, projection, call summary, dictation, chat rename / exempt | [shared admission policy](../../crates/billing/ai_billing/src/domain/admission.rs) skips quota; ordinary permissions still apply | DCS/DSS configured recorders; [memory context](../../crates/ai/agent_tools/src/bin/memory/context.rs) uses T; DSS independent call-summary/dictation recorders use R | [all exempt features](../../crates/billing/ai_usage/src/domain/counting/test.rs), [no billing I/O](../../crates/billing/ai_billing/src/domain/admission/test.rs), [configured recording](../../crates/billing/ai_billing/src/composition/test.rs) |
-| Existing system task duplicate judge / Automation | [system attribution](../../crates/projects/task_dedup/src/outbound/judge.rs), no user quota gate | DSS main, independent R; system events stay uncounted | [system counting](../../crates/billing/ai_usage/src/domain/counting/test.rs), [system recorder behavior](../../crates/billing/ai_billing/src/outbound/settling_recorder/test.rs) |
+| Memory, projection, call summary, dictation, chat rename / exempt | [shared admission policy](../../crates/billing/ai_billing/src/domain/admission.rs) skips quota; ordinary permissions still apply | DCS/DSS configured recorders; [memory context](../../crates/ai/agent_tools/src/bin/memory/context.rs) uses T; DSS independent call-summary/dictation recorders use R | [all exempt features](../../crates/billing/ai_usage/core/src/counting/test.rs), [no billing I/O](../../crates/billing/ai_billing/src/domain/admission/test.rs), [configured recording](../../crates/billing/ai_billing/src/composition/test.rs) |
+| Existing system task duplicate judge / Automation | [system attribution](../../crates/projects/task_dedup/src/outbound/judge.rs), no user quota gate | DSS main, independent R; system events stay uncounted | [system counting](../../crates/billing/ai_usage/core/src/counting/test.rs), [system recorder behavior](../../crates/billing/ai_billing/src/outbound/settling_recorder/test.rs) |
 | Billing summary (not execution) | [billing service policy](../../crates/billing/ai_billing/src/domain/service.rs) | [authentication main](../../services/authentication_service/src/main.rs) configures the same flag plus `ENABLE_AI_USAGE_BILLING`, no usage producer | [settlement policy/free/unlimited/settlement](../../crates/billing/ai_billing/src/domain/service/test.rs), [authentication configuration](../../services/authentication_service/src/config/test.rs) |
 
 ## Limits and operational risks

@@ -7,19 +7,6 @@ use crate::domain::counting::AiUsageEnforcement;
 #[cfg(test)]
 mod test;
 
-// Keep configuration deserialization outside the domain policy. MacroConfig
-// parses the raw Doppler/environment value as a strict boolean.
-impl<'de> serde::Deserialize<'de> for AiUsageEnforcement {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let enabled = bool::deserialize(deserializer)?;
-        Ok(if enabled {
-            Self::Enabled
-        } else {
-            Self::Disabled
-        })
-    }
-}
-
 /// Load `ENABLE_AI_USAGE_ENFORCEMENT` once at service startup.
 ///
 /// Missing means disabled. Only `true` and `false` are accepted when present;

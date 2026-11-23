@@ -6,10 +6,10 @@ use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, types::Json};
 
-use super::pg_financial_usage_repo::StateData;
-use crate::domain::financial::*;
-use crate::domain::ports::{AiFeature, FinancialFuture};
-use crate::domain::tracking::{
+use super::pg_financial_usage_repo::{StateData, infrastructure_error};
+use ai_usage_core::financial::*;
+use ai_usage_core::ports::{AiFeature, FinancialFuture};
+use ai_usage_core::tracking::{
     TrackedInvocation, UsageTracking, UsageTrackingRepo, observation_state,
 };
 
@@ -42,7 +42,8 @@ impl UsageTracking for PgTrackingRepo {
                 data as _,
             )
             .execute(&self.pool)
-            .await?
+            .await
+            .map_err(infrastructure_error)?
             .rows_affected()
                 == 1;
             if inserted {
@@ -54,7 +55,8 @@ impl UsageTracking for PgTrackingRepo {
                 request.invocation_id.as_uuid(),
             )
             .fetch_one(&self.pool)
-            .await?;
+            .await
+            .map_err(infrastructure_error)?;
             if row.request.0.decode()? != request {
                 return Err(FinancialError::ReplayConflict {
                     invocation_id: request.invocation_id,
@@ -69,14 +71,15 @@ impl UsageTracking for PgTrackingRepo {
         Box::pin(async move {
             let id = evidence.invocation_id;
             let state = observation_state(evidence);
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
             let row = sqlx::query!(
                 r#"SELECT finalization AS "finalization: Json<StateData>"
                    FROM ai_usage_observation WHERE invocation_id = $1 FOR UPDATE"#,
                 id.as_uuid(),
             )
             .fetch_optional(&mut *tx)
-            .await?
+            .await
+            .map_err(infrastructure_error)?
             .ok_or(FinancialError::InvocationNotFound)?;
             let disposition = if let Some(existing) = row.finalization {
                 if existing.0.decode()? != state {
@@ -95,10 +98,11 @@ impl UsageTracking for PgTrackingRepo {
                     data as _,
                 )
                 .execute(&mut *tx)
-                .await?;
+                .await
+                .map_err(infrastructure_error)?;
                 WriteDisposition::Inserted
             };
-            tx.commit().await?;
+            tx.commit().await.map_err(infrastructure_error)?;
             Ok(disposition)
         })
     }

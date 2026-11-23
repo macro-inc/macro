@@ -1,7 +1,8 @@
 //! HTTP representations of usage. Keep existing token fields compatible while
 //! the domain represents billing units with enums.
 
-use crate::domain::{self, AiFeature, ModelPricing, UsageAmount};
+use ai_usage_core as domain;
+use ai_usage_core::{AiFeature, ModelPricing, UsageAmount};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;

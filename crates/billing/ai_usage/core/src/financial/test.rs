@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::ports::{FinancialFuture, FinancialUsage, NoOpUsageRecorder, UsageRecorder};
+use crate::ports::{FinancialFuture, FinancialUsage, NoOpUsageRecorder, UsageRecorder};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -270,8 +270,8 @@ async fn separate_object_safe_capability_fails_closed_for_activated_traffic() {
         Err(FinancialError::CapabilityUnavailable)
     ));
     fn assert_dyn_ports(
-        _: &dyn crate::domain::ports::FinancialRateResolver,
-        _: &dyn crate::domain::ports::InvocationFunding,
+        _: &dyn crate::ports::FinancialRateResolver,
+        _: &dyn crate::ports::InvocationFunding,
     ) {
     }
     let _ = assert_dyn_ports;

@@ -1,9 +1,9 @@
 use super::*;
-use crate::domain::{
+use crate::PgUsageRepo;
+use ai_usage_core::{
     AiFeature, CompletionUsage, ModelPricing, Price, SYSTEM_USER_ID, Usage, UsageAmount,
     UsageApiParams, UsageRepo,
 };
-use crate::outbound::PgUsageRepo;
 use chrono::Duration;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -431,4 +431,20 @@ async fn legacy_analytics_writes_and_repricing_leave_financial_evidence_unchange
             .unwrap(),
         admission.rate
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn financial_database_failure_preserves_sqlx_source(pool: sqlx::PgPool) {
+    pool.close().await;
+    let error = PgFinancialUsageRepo::new(pool)
+        .publication(RateVersion::new())
+        .await
+        .unwrap_err();
+    let FinancialError::Infrastructure(report) = error else {
+        panic!("database failure must retain the existing domain error variant");
+    };
+    assert!(matches!(
+        report.downcast_current_context::<sqlx::Error>(),
+        Some(sqlx::Error::PoolClosed)
+    ));
 }

@@ -12,13 +12,13 @@ flexible admin query API.
 - `src/lib.rs` doc comment: the layering (`domain`/`outbound`/`inbound`)
   and the split between best-effort analytics tracking and the awaited,
   fail-closed `FinancialUsage` capability for billable traffic.
-- `src/domain/financial.rs` + `src/domain/financial_service.rs`: immutable
+- `core/src/financial.rs` + `core/src/financial_service.rs`: immutable
   provider cost evidence and exact customer-money calculation.
-- `src/domain/tracking.rs`: `UsageTracking` — the always-recorded log, used
+- `core/src/tracking.rs`: `UsageTracking` — the always-recorded log, used
   for analytics regardless of billing status.
-- `src/domain/counting.rs`: `is_billable_feature` and the
+- `core/src/counting.rs`: `is_billable_feature` and the
   `NON_BILLABLE_AI_FEATURES` allowlist.
-- `src/outbound/pg_usage_repo.rs`, `pg_tracking_repo.rs`,
+- `outbound/src/pg_usage_repo.rs`, `pg_tracking_repo.rs`,
   `pg_financial_usage_repo.rs`: the Postgres adapters.
 
 ## Scope
@@ -29,7 +29,9 @@ flexible admin query API.
 
 ## Boundaries
 
-- Depends on: none notable outside the workspace-hack set.
+- The facade composes `ai_usage_core`, `ai_usage_inbound`, and `ai_usage_outbound`.
+- Core owns policy and pure recorder wrappers in `core/src/recorders.rs`;
+  startup readers stay in `src/config.rs`, with deserialization on the core policy type.
 - Used by: `agent`, `agent_session`, `agent_harness`, `agent_trigger`,
   `ai_billing`, `agent_tools`, `anthropic`, `call`,
   `documents`, `import`, `image_generation`, `memory`, `channel_bots`,
@@ -37,15 +39,17 @@ flexible admin query API.
 
 ## Recipes
 
-- Price a new model: `src/domain/financial.rs` (rate entry) →
+- Price a new model: `core/src/financial.rs` (rate entry) →
   `src/config.rs` (if a new Doppler-sourced rate) → test in
   `src/config/test.rs`.
-- Mark a feature non-billable: `src/domain/counting.rs`'s
+- Mark a feature non-billable: `core/src/counting.rs`'s
   `NON_BILLABLE_AI_FEATURES`.
 
 ## Checks
 
-- `cargo test -p ai_usage` (`SQLX_OFFLINE` unset).
+- Run `cargo test -p <package> --all-features` separately for `ai_usage`,
+  `ai_usage_core`, `ai_usage_inbound`, and `ai_usage_outbound`.
+  Keep `SQLX_OFFLINE` unset; outbound tests require dedicated local MacroDB.
 
 ## Gotchas
 

@@ -350,6 +350,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/billing/ai_usage/core",
+  "crates/billing/ai_usage/inbound",
+  "crates/billing/ai_usage/outbound",
   "crates/entities/foreign_entity/core",
   "crates/entities/foreign_entity/inbound",
   "crates/entities/foreign_entity/outbound",
@@ -773,6 +776,9 @@ ai_editing_worker_url = { path = "crates/platform/service_urls/ai_editing_worker
 ai_tool_annotations = { path = "crates/types/ai_tool_annotations" }
 ai_toolset = { path = "crates/ai/ai_toolset" }
 ai_usage = { path = "crates/billing/ai_usage" }
+ai_usage_core = { path = "crates/billing/ai_usage/core", default-features = false }
+ai_usage_inbound = { path = "crates/billing/ai_usage/inbound", default-features = false }
+ai_usage_outbound = { path = "crates/billing/ai_usage/outbound", default-features = false }
 analytics_client = { path = "crates/clients/analytics_client" }
 anthropic = { path = "crates/clients/anthropic" }
 api_gateway_url = { path = "crates/platform/service_urls/api_gateway_url" }

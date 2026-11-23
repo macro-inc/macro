@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `ai_usage`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Outbound adapters.
 
 pub mod pg_financial_usage_repo;
