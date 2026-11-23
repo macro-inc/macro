@@ -667,7 +667,7 @@ fn comment_reference(
         parent_entity_id: parent_entity_id.to_string(),
         message_id: Uuid::nil(),
         thread_id: None,
-        sender_id: "macro|user-a@test.com".to_string(),
+        sender_id: "macro|placeholder-sender@example.com".to_string(),
         message_content: "see the doc".to_string(),
         message_created_at: Utc::now(),
         attachment_created_at: Utc::now(),
@@ -686,7 +686,7 @@ fn references_repo() -> MockChannelRepo {
                             channel_name: None,
                             message_id: Uuid::nil(),
                             thread_id: None,
-                            sender_id: "macro|user-a@test.com".to_string(),
+                            sender_id: "macro|placeholder-sender@example.com".to_string(),
                             message_content: "in a channel".to_string(),
                             message_created_at: Utc::now(),
                             attachment_created_at: Utc::now(),
@@ -719,7 +719,7 @@ async fn attachment_references_keep_comments_only_on_viewable_parents() {
         .get_attachment_references(
             "document".to_string(),
             "target".to_string(),
-            "macro|user-a@test.com".to_string(),
+            "macro|placeholder-sender@example.com".to_string(),
         )
         .await
         .unwrap();
@@ -740,7 +740,7 @@ async fn attachment_references_withhold_comments_without_parent_access() {
         .get_attachment_references(
             "document".to_string(),
             "target".to_string(),
-            "macro|user-a@test.com".to_string(),
+            "macro|placeholder-sender@example.com".to_string(),
         )
         .await
         .unwrap();
@@ -759,7 +759,7 @@ async fn attachment_references_withhold_comments_without_parent_access() {
 #[tokio::test]
 async fn add_participants_touches_channel_once_when_any_membership_changes() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -767,7 +767,7 @@ async fn add_participants_touches_channel_once_when_any_membership_changes() {
     );
 
     svc.add_participants(
-        sender("macro|sender@test.com"),
+        sender("macro|placeholder-actor@example.com"),
         channel_id,
         AddParticipantsRequest {
             participants: HashSet::from([
@@ -787,7 +787,7 @@ async fn add_participants_touches_channel_once_when_any_membership_changes() {
 #[tokio::test]
 async fn add_participants_does_not_touch_channel_when_memberships_are_already_active() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -795,11 +795,11 @@ async fn add_participants_does_not_touch_channel_when_memberships_are_already_ac
     );
 
     svc.add_participants(
-        sender("macro|sender@test.com"),
+        sender("macro|placeholder-actor@example.com"),
         channel_id,
         AddParticipantsRequest {
             participants: HashSet::from([
-                macro_id("macro|sender@test.com"),
+                macro_id("macro|placeholder-actor@example.com"),
                 macro_id("macro|recipient@test.com"),
             ]),
         },
@@ -815,7 +815,7 @@ async fn add_participants_does_not_touch_channel_when_memberships_are_already_ac
 #[tokio::test]
 async fn add_participants_propagates_channel_touch_errors() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     repo.state.lock().unwrap().fail_channel_touches = true;
     let svc = mutation_service(
         repo.clone(),
@@ -825,7 +825,7 @@ async fn add_participants_propagates_channel_touch_errors() {
 
     let error = svc
         .add_participants(
-            sender("macro|sender@test.com"),
+            sender("macro|placeholder-actor@example.com"),
             channel_id,
             AddParticipantsRequest {
                 participants: HashSet::from([macro_id("macro|new@test.com")]),
@@ -844,7 +844,7 @@ async fn add_participants_propagates_channel_touch_errors() {
 #[tokio::test]
 async fn remove_participants_rejects_removing_channel_owner() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -857,7 +857,7 @@ async fn remove_participants_rejects_removing_channel_owner() {
             channel_id,
             RemoveParticipantsRequest {
                 participants: vec![
-                    "macro|sender@test.com".to_string(),
+                    "macro|placeholder-actor@example.com".to_string(),
                     "macro|recipient@test.com".to_string(),
                 ],
             },
@@ -872,7 +872,7 @@ async fn remove_participants_rejects_removing_channel_owner() {
 #[tokio::test]
 async fn remove_participants_allows_removing_non_owner() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -880,7 +880,7 @@ async fn remove_participants_allows_removing_non_owner() {
     );
 
     svc.remove_participants(
-        sender("macro|sender@test.com"),
+        sender("macro|placeholder-actor@example.com"),
         channel_id,
         RemoveParticipantsRequest {
             participants: vec!["macro|recipient@test.com".to_string()],
@@ -1001,12 +1001,12 @@ async fn signup_support_channel_via_user_create_channel_attributes_created_to_ow
 #[tokio::test]
 async fn create_channel_event_carries_channel_name() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(repo, events.clone(), FakeReferenceSharing::default());
 
     svc.create_channel(
-        sender("macro|sender@test.com"),
+        sender("macro|placeholder-actor@example.com"),
         None,
         crate::domain::models::CreateChannelRequest {
             name: Some("general".to_string()),
@@ -1231,12 +1231,12 @@ async fn channel_viewed_at_reads_the_viewers_own_activity_row() {
 #[tokio::test]
 async fn create_private_channel_allows_no_invited_participants() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(repo, events.clone(), FakeReferenceSharing::default());
 
     svc.create_channel(
-        sender("macro|sender@test.com"),
+        sender("macro|placeholder-actor@example.com"),
         None,
         crate::domain::models::CreateChannelRequest {
             name: Some("private notes".to_string()),
@@ -1253,26 +1253,26 @@ async fn create_private_channel_allows_no_invited_participants() {
     assert!(matches!(
         events.as_slice(),
         [ChannelEvent::ChannelCreated { participant_user_ids, .. }]
-            if participant_user_ids == &[macro_id("macro|sender@test.com")]
+            if participant_user_ids == &[macro_id("macro|placeholder-actor@example.com")]
     ));
 }
 
 #[tokio::test]
 async fn create_auto_join_team_channel_event_includes_current_team_members() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(repo, events.clone(), FakeReferenceSharing::default());
 
     svc.create_channel(
-        sender("macro|sender@test.com"),
+        sender("macro|placeholder-actor@example.com"),
         None,
         CreateChannelRequest {
             name: Some("general".to_string()),
             channel_type: ChannelType::Team,
             team_id: Some(Uuid::new_v4()),
             auto_join_team: true,
-            participants: HashSet::from([macro_id("macro|sender@test.com")]),
+            participants: HashSet::from([macro_id("macro|placeholder-actor@example.com")]),
         },
     )
     .await
@@ -1283,7 +1283,7 @@ async fn create_auto_join_team_channel_event_includes_current_team_members() {
         events.as_slice(),
         [ChannelEvent::ChannelCreated { participant_user_ids, .. }]
             if participant_user_ids.len() == 2
-                && participant_user_ids.contains(&macro_id("macro|sender@test.com"))
+                && participant_user_ids.contains(&macro_id("macro|placeholder-actor@example.com"))
                 && participant_user_ids.contains(&macro_id("macro|recipient@test.com"))
     ));
 }
@@ -1304,12 +1304,12 @@ fn create_channel_request_defaults_auto_join_team_to_false() {
 #[tokio::test]
 async fn create_channel_rejects_auto_join_for_non_team_channel() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(repo, FakeEvents::default(), FakeReferenceSharing::default());
 
     let err = svc
         .create_channel(
-            sender("macro|sender@test.com"),
+            sender("macro|placeholder-actor@example.com"),
             None,
             CreateChannelRequest {
                 name: Some("private notes".to_string()),
@@ -1330,7 +1330,7 @@ async fn auto_join_by_team_id_does_not_touch_channel_recency() {
     let channel_id = Uuid::new_v4();
     let team_id = Uuid::new_v4();
     let user_id = macro_id("macro|member@test.com");
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -1428,12 +1428,16 @@ async fn team_membership_operations_delegate_repo_errors() {
 #[tokio::test]
 async fn patch_channel_dispatches_channel_updated() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(repo, events.clone(), FakeReferenceSharing::default());
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Member),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Member,
+        ),
         PatchChannelRequest {
             channel_name: Some("Renamed".to_string()),
             convert_to_team_channel: None,
@@ -1447,7 +1451,7 @@ async fn patch_channel_dispatches_channel_updated() {
     assert!(matches!(
         events.as_slice(),
         [ChannelEvent::ChannelUpdated { previous_name: Some(previous), channel_name: Some(new), actor, .. }]
-            if previous == "Project" && new == "Renamed" && actor == &macro_id("macro|sender@test.com")
+            if previous == "Project" && new == "Renamed" && actor == &macro_id("macro|placeholder-actor@example.com")
     ));
 }
 
@@ -1493,7 +1497,7 @@ async fn patch_channel_announces_settings_changes_that_keep_the_name() {
 #[tokio::test]
 async fn noop_patch_channel_dispatches_nothing() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(
         repo.clone(),
@@ -1502,7 +1506,11 @@ async fn noop_patch_channel_dispatches_nothing() {
     );
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Member),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Member,
+        ),
         PatchChannelRequest {
             channel_name: None,
             convert_to_team_channel: None,
@@ -1522,7 +1530,7 @@ async fn noop_patch_channel_dispatches_nothing() {
 async fn patch_channel_conversion_uses_the_users_team() {
     let channel_id = Uuid::new_v4();
     let team_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     repo.state.lock().unwrap().user_team_id = Some(team_id);
     let svc = mutation_service(
         repo.clone(),
@@ -1531,7 +1539,11 @@ async fn patch_channel_conversion_uses_the_users_team() {
     );
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Admin),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Admin,
+        ),
         PatchChannelRequest {
             channel_name: None,
             convert_to_team_channel: Some(true),
@@ -1555,7 +1567,7 @@ async fn patch_channel_conversion_uses_the_users_team() {
 async fn patch_channel_conversion_names_an_unnamed_private_channel() {
     let channel_id = Uuid::new_v4();
     let team_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     {
         let mut state = repo.state.lock().unwrap();
         state.channel_name = None;
@@ -1568,7 +1580,11 @@ async fn patch_channel_conversion_names_an_unnamed_private_channel() {
     );
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Admin),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Admin,
+        ),
         PatchChannelRequest {
             channel_name: None,
             convert_to_team_channel: Some(true),
@@ -1590,7 +1606,7 @@ async fn patch_channel_conversion_names_an_unnamed_private_channel() {
 async fn patch_team_channel_conversion_to_private_clears_team_settings() {
     let channel_id = Uuid::new_v4();
     let team_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     {
         let mut state = repo.state.lock().unwrap();
         state.channel_type = ChannelType::Team;
@@ -1603,7 +1619,11 @@ async fn patch_team_channel_conversion_to_private_clears_team_settings() {
     );
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Admin),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Admin,
+        ),
         PatchChannelRequest {
             channel_name: None,
             convert_to_team_channel: Some(false),
@@ -1627,7 +1647,7 @@ async fn patch_team_channel_conversion_to_private_clears_team_settings() {
 #[tokio::test]
 async fn patch_channel_refuses_to_make_an_agent_dm_a_team_channel() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     {
         let mut state = repo.state.lock().unwrap();
         state.channel_type = ChannelType::DirectMessage;
@@ -1642,7 +1662,11 @@ async fn patch_channel_refuses_to_make_an_agent_dm_a_team_channel() {
 
     let err = svc
         .patch_channel(
-            patch_receipt("macro|sender@test.com", channel_id, AccessRole::Owner),
+            patch_receipt(
+                "macro|placeholder-actor@example.com",
+                channel_id,
+                AccessRole::Owner,
+            ),
             PatchChannelRequest {
                 channel_name: None,
                 convert_to_team_channel: Some(true),
@@ -1661,7 +1685,7 @@ async fn patch_channel_refuses_to_make_an_agent_dm_a_team_channel() {
 #[tokio::test]
 async fn patch_channel_conversion_requires_the_user_to_have_a_team() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -1670,7 +1694,11 @@ async fn patch_channel_conversion_requires_the_user_to_have_a_team() {
 
     let err = svc
         .patch_channel(
-            patch_receipt("macro|sender@test.com", channel_id, AccessRole::Admin),
+            patch_receipt(
+                "macro|placeholder-actor@example.com",
+                channel_id,
+                AccessRole::Admin,
+            ),
             PatchChannelRequest {
                 channel_name: None,
                 convert_to_team_channel: Some(true),
@@ -1689,7 +1717,7 @@ async fn patch_channel_conversion_requires_the_user_to_have_a_team() {
 #[tokio::test]
 async fn patch_channel_rejects_enabling_auto_join_on_a_non_team_channel() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -1698,7 +1726,11 @@ async fn patch_channel_rejects_enabling_auto_join_on_a_non_team_channel() {
 
     let err = svc
         .patch_channel(
-            patch_receipt("macro|sender@test.com", channel_id, AccessRole::Admin),
+            patch_receipt(
+                "macro|placeholder-actor@example.com",
+                channel_id,
+                AccessRole::Admin,
+            ),
             PatchChannelRequest {
                 channel_name: None,
                 convert_to_team_channel: None,
@@ -1718,7 +1750,7 @@ async fn patch_channel_rejects_enabling_auto_join_on_a_non_team_channel() {
 async fn patch_team_channel_auto_join_uses_its_existing_team() {
     let channel_id = Uuid::new_v4();
     let team_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     {
         let mut state = repo.state.lock().unwrap();
         state.channel_type = ChannelType::Team;
@@ -1731,7 +1763,11 @@ async fn patch_team_channel_auto_join_uses_its_existing_team() {
     );
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Admin),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Admin,
+        ),
         PatchChannelRequest {
             channel_name: None,
             convert_to_team_channel: None,
@@ -1751,7 +1787,7 @@ async fn patch_team_channel_auto_join_uses_its_existing_team() {
 #[tokio::test]
 async fn patch_channel_allows_disabling_auto_join_without_a_team() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(
         repo.clone(),
         FakeEvents::default(),
@@ -1759,7 +1795,11 @@ async fn patch_channel_allows_disabling_auto_join_without_a_team() {
     );
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Admin),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Admin,
+        ),
         PatchChannelRequest {
             channel_name: None,
             convert_to_team_channel: None,
@@ -1779,7 +1819,7 @@ async fn patch_channel_allows_disabling_auto_join_without_a_team() {
 #[tokio::test]
 async fn patch_channel_member_can_rename() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(
         repo.clone(),
@@ -1788,7 +1828,11 @@ async fn patch_channel_member_can_rename() {
     );
 
     svc.patch_channel(
-        patch_receipt("macro|sender@test.com", channel_id, AccessRole::Member),
+        patch_receipt(
+            "macro|placeholder-actor@example.com",
+            channel_id,
+            AccessRole::Member,
+        ),
         PatchChannelRequest {
             channel_name: Some("Member Name".to_string()),
             convert_to_team_channel: None,
@@ -1830,7 +1874,7 @@ async fn patch_channel_member_cannot_convert_or_change_auto_join() {
     ];
     for req in requests {
         let channel_id = Uuid::new_v4();
-        let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+        let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
         repo.state.lock().unwrap().user_team_id = Some(Uuid::new_v4());
         let events = FakeEvents::default();
         let svc = mutation_service(
@@ -1841,7 +1885,11 @@ async fn patch_channel_member_cannot_convert_or_change_auto_join() {
 
         let err = svc
             .patch_channel(
-                patch_receipt("macro|sender@test.com", channel_id, AccessRole::Member),
+                patch_receipt(
+                    "macro|placeholder-actor@example.com",
+                    channel_id,
+                    AccessRole::Member,
+                ),
                 req,
             )
             .await
@@ -1862,12 +1910,12 @@ async fn patch_channel_member_cannot_convert_or_change_auto_join() {
 #[tokio::test]
 async fn remove_participants_dispatches_participants_removed() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(repo, events.clone(), FakeReferenceSharing::default());
 
     svc.remove_participants(
-        sender("macro|sender@test.com"),
+        sender("macro|placeholder-actor@example.com"),
         channel_id,
         RemoveParticipantsRequest {
             participants: vec!["macro|recipient@test.com".to_string()],
@@ -1880,7 +1928,7 @@ async fn remove_participants_dispatches_participants_removed() {
     assert!(matches!(
         events.as_slice(),
         [ChannelEvent::ParticipantsRemoved { actor, removed_user_ids, .. }]
-            if actor == &macro_id("macro|sender@test.com")
+            if actor == &macro_id("macro|placeholder-actor@example.com")
                 && removed_user_ids == &vec![macro_id("macro|recipient@test.com")]
     ));
 }
@@ -1888,7 +1936,7 @@ async fn remove_participants_dispatches_participants_removed() {
 #[tokio::test]
 async fn leave_channel_dispatches_participants_removed_for_self() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     // A private channel needs more than 2 participants to allow leaving.
     repo.state
         .lock()
@@ -1920,7 +1968,7 @@ async fn leave_channel_dispatches_participants_removed_for_self() {
 #[tokio::test]
 async fn join_channel_touches_channel_when_membership_changes() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(
         repo.clone(),
@@ -1946,7 +1994,7 @@ async fn join_channel_touches_channel_when_membership_changes() {
 #[tokio::test]
 async fn join_channel_propagates_channel_touch_errors() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     repo.state.lock().unwrap().fail_channel_touches = true;
     let events = FakeEvents::default();
     let svc = mutation_service(
@@ -1971,7 +2019,7 @@ async fn join_channel_propagates_channel_touch_errors() {
 #[tokio::test]
 async fn private_channel_join_code_is_reused() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(repo, FakeEvents::default(), FakeReferenceSharing::default());
 
     let first = svc.get_channel_join_code(channel_id).await.unwrap();
@@ -1988,7 +2036,7 @@ async fn join_code_generation_is_forbidden_for_non_private_channels() {
         ChannelType::Team,
     ] {
         let channel_id = Uuid::new_v4();
-        let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+        let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
         repo.state.lock().unwrap().channel_type = channel_type;
         let svc = mutation_service(
             repo.clone(),
@@ -2006,7 +2054,7 @@ async fn join_code_generation_is_forbidden_for_non_private_channels() {
 #[tokio::test]
 async fn unknown_join_code_returns_not_found() {
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = mutation_service(repo, FakeEvents::default(), FakeReferenceSharing::default());
 
     let error = svc
@@ -2021,7 +2069,7 @@ async fn unknown_join_code_returns_not_found() {
 async fn join_by_code_rejects_non_private_channel() {
     let channel_id = Uuid::new_v4();
     let join_code = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     {
         let mut state = repo.state.lock().unwrap();
         state.join_code = Some(join_code);
@@ -2041,7 +2089,7 @@ async fn join_by_code_rejects_non_private_channel() {
 async fn join_by_code_adds_participant_and_dispatches_event() {
     let channel_id = Uuid::new_v4();
     let join_code = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     repo.state.lock().unwrap().join_code = Some(join_code);
     let events = FakeEvents::default();
     let svc = mutation_service(
@@ -2075,7 +2123,7 @@ async fn join_by_code_adds_participant_and_dispatches_event() {
 async fn join_by_code_is_idempotent_for_active_participant() {
     let channel_id = Uuid::new_v4();
     let join_code = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     repo.state.lock().unwrap().join_code = Some(join_code);
     let events = FakeEvents::default();
     let svc = mutation_service(
@@ -2084,7 +2132,7 @@ async fn join_by_code_is_idempotent_for_active_participant() {
         FakeReferenceSharing::default(),
     );
 
-    svc.join_channel_by_code(sender("macro|sender@test.com"), join_code)
+    svc.join_channel_by_code(sender("macro|placeholder-actor@example.com"), join_code)
         .await
         .unwrap();
 
@@ -2111,7 +2159,7 @@ impl ChannelPictureFiles for FakePictureFiles {
 
 fn owned_picture_file() -> ChannelPictureFile {
     ChannelPictureFile {
-        owner_id: "macro|sender@test.com".into(),
+        owner_id: "macro|placeholder-actor@example.com".into(),
         is_uploaded: true,
         content_type: "image/png".into(),
     }
@@ -2124,7 +2172,7 @@ async fn channel_picture_can_be_set_replaced_and_removed_by_any_participant() {
     };
     for role in [AccessRole::Member, AccessRole::Admin, AccessRole::Owner] {
         let channel_id = Uuid::new_v4();
-        let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+        let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
         let events = FakeEvents::default();
         let svc = mutation_service(
             repo.clone(),
@@ -2138,7 +2186,7 @@ async fn channel_picture_can_be_set_replaced_and_removed_by_any_participant() {
         let pictures = [Some(Uuid::new_v4()), Some(Uuid::new_v4()), None];
         for picture in pictures {
             let access = EntityAccessReceipt::<MemberParticipantRole>::try_new_authenticated_user(
-                macro_id("macro|sender@test.com"),
+                macro_id("macro|placeholder-actor@example.com"),
                 Entity {
                     entity_id: channel_id.to_string(),
                     entity_type: EntityType::Channel,
@@ -2156,8 +2204,8 @@ async fn channel_picture_can_be_set_replaced_and_removed_by_any_participant() {
         assert_eq!(events.len(), 3);
         assert!(events.iter().all(|event| matches!(event,
             ChannelEvent::PictureChanged { channel_id: id, recipients, actor }
-                if *id == channel_id && recipients.contains(&macro_id("macro|sender@test.com"))
-                    && actor == &macro_id("macro|sender@test.com")
+                if *id == channel_id && recipients.contains(&macro_id("macro|placeholder-actor@example.com"))
+                    && actor == &macro_id("macro|placeholder-actor@example.com")
         )));
     }
 }
@@ -2166,7 +2214,7 @@ async fn channel_picture_can_be_set_replaced_and_removed_by_any_participant() {
 async fn repeated_channel_picture_updates_do_not_publish_false_activity() {
     use entity_access::domain::models::MemberParticipantRole;
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let events = FakeEvents::default();
     let svc = mutation_service(repo, events.clone(), FakeReferenceSharing::default())
         .with_picture_files(FakePictureFiles {
@@ -2177,7 +2225,7 @@ async fn repeated_channel_picture_updates_do_not_publish_false_activity() {
     for (value, expected_events) in [(None, 0), (picture, 1), (picture, 1), (None, 2), (None, 2)] {
         let access =
             EntityAccessReceipt::<MemberParticipantRole>::dangerously_assert_authenticated_user(
-                macro_id("macro|sender@test.com"),
+                macro_id("macro|placeholder-actor@example.com"),
                 &channel_id.to_string(),
                 EntityType::Channel,
             );
@@ -2197,7 +2245,7 @@ fn channel_picture_write_access_requires_an_active_participant_role() {
     };
     assert!(
         EntityAccessReceipt::<MemberParticipantRole>::try_new_authenticated_user(
-            macro_id("macro|sender@test.com"),
+            macro_id("macro|placeholder-actor@example.com"),
             entity(),
             EntityPermission::ChannelRole {
                 role: AccessRole::Member
@@ -2208,7 +2256,7 @@ fn channel_picture_write_access_requires_an_active_participant_role() {
     // A viewer of a team channel they have not joined cannot edit its picture.
     assert!(
         EntityAccessReceipt::<MemberParticipantRole>::try_new_authenticated_user(
-            macro_id("macro|sender@test.com"),
+            macro_id("macro|placeholder-actor@example.com"),
             entity(),
             EntityPermission::ChannelViewOnly,
         )
@@ -2220,13 +2268,13 @@ fn channel_picture_write_access_requires_an_active_participant_role() {
 async fn channel_picture_rejects_direct_messages_and_non_channel_receipts() {
     use entity_access::domain::models::MemberParticipantRole;
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     repo.state.lock().unwrap().channel_type = ChannelType::DirectMessage;
     let svc = ChannelServiceImpl::new(repo.clone());
     for entity_type in [EntityType::Channel, EntityType::Document] {
         let access =
             EntityAccessReceipt::<MemberParticipantRole>::dangerously_assert_authenticated_user(
-                macro_id("macro|sender@test.com"),
+                macro_id("macro|placeholder-actor@example.com"),
                 &channel_id.to_string(),
                 entity_type,
             );
@@ -2274,7 +2322,7 @@ async fn channel_picture_rejects_foreign_missing_pending_non_image_and_unavailab
     ];
     for file in files {
         let channel_id = Uuid::new_v4();
-        let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+        let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
         let events = FakeEvents::default();
         let svc = mutation_service(
             repo.clone(),
@@ -2284,7 +2332,7 @@ async fn channel_picture_rejects_foreign_missing_pending_non_image_and_unavailab
         .with_picture_files(file);
         let access =
             EntityAccessReceipt::<MemberParticipantRole>::dangerously_assert_authenticated_user(
-                macro_id("macro|sender@test.com"),
+                macro_id("macro|placeholder-actor@example.com"),
                 &channel_id.to_string(),
                 EntityType::Channel,
             );
@@ -2302,11 +2350,11 @@ async fn channel_picture_rejects_foreign_missing_pending_non_image_and_unavailab
 async fn channel_picture_removal_does_not_require_static_file_availability() {
     use entity_access::domain::models::MemberParticipantRole;
     let channel_id = Uuid::new_v4();
-    let repo = FakeMutationRepo::new(channel_id, "macro|sender@test.com");
+    let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
     let svc = ChannelServiceImpl::new(repo.clone());
     let access =
         EntityAccessReceipt::<MemberParticipantRole>::dangerously_assert_authenticated_user(
-            macro_id("macro|sender@test.com"),
+            macro_id("macro|placeholder-actor@example.com"),
             &channel_id.to_string(),
             EntityType::Channel,
         );
