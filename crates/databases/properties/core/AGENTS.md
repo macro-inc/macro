@@ -23,6 +23,8 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
 - Entity-access receipts and broker events use the canonical `entity_access_core`
   (`ports`) and `macro_event_broker_core` contracts with defaults disabled.
   Adapter and composition activation remains outside this core.
+- Activity event mappings use the same ungated `activity_core` models with
+  defaults disabled; delivery and consumer features stay on adapter edges.
 
 ## Checks
 

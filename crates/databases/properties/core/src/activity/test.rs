@@ -1,4 +1,4 @@
-use ::activity::{Action, Actor};
+use ::activity_core::{Action, Actor};
 use chrono::Utc;
 use entity_kind::EntityType as ActivityEntityType;
 use macro_user_id::user_id::MacroUserIdStr;

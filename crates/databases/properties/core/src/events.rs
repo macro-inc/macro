@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod test;
 
-use activity::Actor;
+use activity_core::Actor;
 use chrono::{DateTime, Utc};
 use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroPropertiesTopic;

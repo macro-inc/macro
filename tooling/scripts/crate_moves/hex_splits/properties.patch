@@ -24,10 +24,10 @@ index ca39ac55751..d3bd120cc31 100644
  ## Scope
  
 diff --git a/crates/databases/properties/core/AGENTS.md b/crates/databases/properties/core/AGENTS.md
-index 25d06716511..4dc63ddc61c 100644
+index 25d06716511..f04f85992ec 100644
 --- a/crates/databases/properties/core/AGENTS.md
 +++ b/crates/databases/properties/core/AGENTS.md
-@@ -9,6 +9,21 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
+@@ -9,6 +9,23 @@ Part of `properties` (see [the family's AGENTS.md](../AGENTS.md)): the domain: m
  - Depends on: nothing in the family.
  - Used by: the facade and the other layers of the family; crates that need only the models and ports.
  
@@ -45,15 +45,17 @@ index 25d06716511..4dc63ddc61c 100644
 +- Entity-access receipts and broker events use the canonical `entity_access_core`
 +  (`ports`) and `macro_event_broker_core` contracts with defaults disabled.
 +  Adapter and composition activation remains outside this core.
++- Activity event mappings use the same ungated `activity_core` models with
++  defaults disabled; delivery and consumer features stay on adapter edges.
 +
  ## Checks
  
  - `cargo check -p properties_core --all-features --tests`
 diff --git a/crates/databases/properties/core/Cargo.toml b/crates/databases/properties/core/Cargo.toml
-index f4e916d0581..41b34327f71 100644
+index f4e916d0581..ac82ce76cfd 100644
 --- a/crates/databases/properties/core/Cargo.toml
 +++ b/crates/databases/properties/core/Cargo.toml
-@@ -5,9 +5,10 @@ publish = false
+@@ -5,19 +5,20 @@ publish = false
  version = "0.1.0"
  
  [features]
@@ -65,7 +67,9 @@ index f4e916d0581..41b34327f71 100644
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-@@ -16,8 +17,8 @@ anyhow = { workspace = true }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ anyhow = { workspace = true }
  bot_id = { workspace = true }
  chrono = { workspace = true }
  document_sub_type = { workspace = true, default-features = true }
@@ -76,11 +80,28 @@ index f4e916d0581..41b34327f71 100644
  macro_event_topics = { workspace = true }
  macro_user_id = { workspace = true }
  mockall = { workspace = true, optional = true }
+diff --git a/crates/databases/properties/core/src/activity.rs b/crates/databases/properties/core/src/activity.rs
+index 13e2ed51a15..e883c1a723b 100644
+--- a/crates/databases/properties/core/src/activity.rs
++++ b/crates/databases/properties/core/src/activity.rs
+@@ -8,7 +8,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use ::activity::{
++use ::activity_core::{
+     Action, Activity, ActivitySource, Actor, Attribution, CommonAction, DomainActivity, EntityType,
+     Ingest, InitiativeTaskChange, PropertyChange, event_time,
+ };
 diff --git a/crates/databases/properties/core/src/activity/test.rs b/crates/databases/properties/core/src/activity/test.rs
-index c05c92ec5d0..454082a7305 100644
+index c05c92ec5d0..8642c19bb4e 100644
 --- a/crates/databases/properties/core/src/activity/test.rs
 +++ b/crates/databases/properties/core/src/activity/test.rs
-@@ -4,7 +4,7 @@ use entity_kind::EntityType as ActivityEntityType;
+@@ -1,10 +1,10 @@
+-use ::activity::{Action, Actor};
++use ::activity_core::{Action, Actor};
+ use chrono::Utc;
+ use entity_kind::EntityType as ActivityEntityType;
  use macro_user_id::user_id::MacroUserIdStr;
  use uuid::Uuid;
  
@@ -104,12 +125,15 @@ index 0e919500580..cdfcbad937e 100644
  /// Domain error type for property operations.
  #[derive(Debug, Error)]
 diff --git a/crates/databases/properties/core/src/events.rs b/crates/databases/properties/core/src/events.rs
-index 966cfb89673..e1234cf66a2 100644
+index 966cfb89673..d640131d525 100644
 --- a/crates/databases/properties/core/src/events.rs
 +++ b/crates/databases/properties/core/src/events.rs
-@@ -8,7 +8,7 @@ mod test;
+@@ -6,9 +6,9 @@
+ #[cfg(test)]
+ mod test;
  
- use activity::Actor;
+-use activity::Actor;
++use activity_core::Actor;
  use chrono::{DateTime, Utc};
 -use macro_event_broker::{Event, MacroEvent, TopicEvent};
 +use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
@@ -219,11 +243,15 @@ index acd06fa3710..1eed8672061 100644
  use properties_types::EntityType;
  use properties_types::api::requests::SetPropertyValue;
 diff --git a/crates/databases/properties/core/src/service_impl.rs b/crates/databases/properties/core/src/service_impl.rs
-index 65bdb0d0094..1815c2f8139 100644
+index 65bdb0d0094..b525ffab531 100644
 --- a/crates/databases/properties/core/src/service_impl.rs
 +++ b/crates/databases/properties/core/src/service_impl.rs
-@@ -10,11 +10,11 @@ use std::sync::Arc;
- use activity::Actor;
+@@ -7,14 +7,14 @@ mod task_properties;
+ use std::collections::{HashMap, HashSet};
+ use std::sync::Arc;
+ 
+-use activity::Actor;
++use activity_core::Actor;
  use bot_id::BotIdStr;
  use document_sub_type::DocumentSubType;
 -use entity_access::domain::models::{

@@ -7,7 +7,7 @@ mod task_properties;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use activity::Actor;
+use activity_core::Actor;
 use bot_id::BotIdStr;
 use document_sub_type::DocumentSubType;
 use entity_access_core::models::{
