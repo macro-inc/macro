@@ -31,7 +31,7 @@ impl<M: MacroEventCollection> KafkaConsumerAdapter<Ungrouped, M> {
     /// Every current partition starts at `initial_offset`. Topic metadata must
     /// be fetched within `metadata_timeout`; failures are returned to the
     /// caller.
-    pub fn new(
+    pub fn new_ungrouped(
         consumer: KafkaEventConsumer<Ungrouped>,
         initial_offset: InitialOffset,
         metadata_timeout: Duration,

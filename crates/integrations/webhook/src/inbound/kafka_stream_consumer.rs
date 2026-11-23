@@ -52,8 +52,11 @@ pub async fn run_webhook_stream_consumer<R: WebhookWorkspaceResolver>(
     let (observer, progress) = ProgressCheck::start();
     let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
         .map_err(|error| rootcause::report!(error))?;
-    let consumer =
-        WebhookStreamKafkaAdapter::new(consumer, InitialOffset::Latest, METADATA_TIMEOUT)?;
+    let consumer = WebhookStreamKafkaAdapter::new_ungrouped(
+        consumer,
+        InitialOffset::Latest,
+        METADATA_TIMEOUT,
+    )?;
     let consumer = WebhookStreamKafkaConsumer::new(consumer);
 
     // One task, so heartbeats stop with the consumer; the check, not the

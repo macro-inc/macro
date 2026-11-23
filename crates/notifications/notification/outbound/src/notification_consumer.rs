@@ -61,9 +61,12 @@ where
         let (observer, health) = ConsumerHealth::start();
         let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
             .context("failed to create independent notification topic consumer")?;
-        let consumer =
-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
-                .context("failed to assign notification topic partitions")?;
+        let consumer = IndependentKafkaConsumer::new_ungrouped(
+            consumer,
+            InitialOffset::Latest,
+            TOPIC_METADATA_TIMEOUT,
+        )
+        .context("failed to assign notification topic partitions")?;
 
         tracing::info!(
             topics = ?DeclaredMacroEvent::topics(),

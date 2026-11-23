@@ -232,10 +232,10 @@ index 1f9b5e051aa..12c0b536573 100644
  
  /// A lifecycle event about `session`, as the session service publishes it.
 diff --git a/crates/ai/agent_tools/src/build_context.rs b/crates/ai/agent_tools/src/build_context.rs
-index 41aa81ec7d2..f199feb0d64 100644
+index 7ed0306575e..a8328dbe8c6 100644
 --- a/crates/ai/agent_tools/src/build_context.rs
 +++ b/crates/ai/agent_tools/src/build_context.rs
-@@ -403,7 +403,7 @@ pub async fn build_tool_service_context_from_env(
+@@ -404,7 +404,7 @@ pub async fn build_tool_service_context_from_env(
      let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
          macro_event_broker::KafkaEventPublisher::new(env.kafka_brokers.as_ref())
              .context("failed to create kafka event publisher")?,
@@ -245,7 +245,7 @@ index 41aa81ec7d2..f199feb0d64 100644
      let properties_service = crate::tool_context::build_properties_service_with_broker(
          pool.clone(),
 diff --git a/crates/ai/agent_tools/src/tool_context.rs b/crates/ai/agent_tools/src/tool_context.rs
-index a31f504dade..850afab1a5d 100644
+index cc74a719532..8109f34f1dd 100644
 --- a/crates/ai/agent_tools/src/tool_context.rs
 +++ b/crates/ai/agent_tools/src/tool_context.rs
 @@ -79,7 +79,6 @@ use system_properties::{
@@ -267,7 +267,7 @@ index a31f504dade..850afab1a5d 100644
  /// Event broker for tool domains (bots, properties, databases) across hosts that either do or do
  /// not have Kafka lifecycle publishing configured.
 diff --git a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
-index 76fc0685386..edad6e82f2f 100644
+index 2aec9039510..347c3797a95 100644
 --- a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
 +++ b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
 @@ -45,7 +45,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
@@ -292,10 +292,10 @@ index 805c750d20e..0679def74e5 100644
                  match message.decode_payload() {
                      Ok(DeclaredMacroEvent::ChannelMacroEvent(event)) => {
                          events_tx
-diff --git a/crates/comms/channels_inbound/src/teammate_dms_consumer.rs b/crates/comms/channels_inbound/src/teammate_dms_consumer.rs
-index 84387bbbc0f..d0de01795a0 100644
---- a/crates/comms/channels_inbound/src/teammate_dms_consumer.rs
-+++ b/crates/comms/channels_inbound/src/teammate_dms_consumer.rs
+diff --git a/crates/comms/channels/inbound/src/teammate_dms_consumer.rs b/crates/comms/channels/inbound/src/teammate_dms_consumer.rs
+index 60e9087874e..f1f7cb5530f 100644
+--- a/crates/comms/channels/inbound/src/teammate_dms_consumer.rs
++++ b/crates/comms/channels/inbound/src/teammate_dms_consumer.rs
 @@ -253,7 +253,7 @@ where
                          continue;
                      }
@@ -357,11 +357,45 @@ index c72d0cb7414..dfb33f944f2 100644
                  match message.decode_payload() {
                      Ok(event) => {
                          tracing::trace!(
-diff --git a/crates/notifications/notification_outbound/src/notification_consumer.rs b/crates/notifications/notification_outbound/src/notification_consumer.rs
-index 80484095d78..aa7ee4cd5b7 100644
---- a/crates/notifications/notification_outbound/src/notification_consumer.rs
-+++ b/crates/notifications/notification_outbound/src/notification_consumer.rs
-@@ -95,7 +95,7 @@ where
+diff --git a/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs b/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs
+index df2ab5a9149..1cb802d5ddc 100644
+--- a/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs
++++ b/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs
+@@ -52,8 +52,11 @@ pub async fn run_webhook_stream_consumer<R: WebhookWorkspaceResolver>(
+     let (observer, progress) = ProgressCheck::start();
+     let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
+         .map_err(|error| rootcause::report!(error))?;
+-    let consumer =
+-        WebhookStreamKafkaAdapter::new(consumer, InitialOffset::Latest, METADATA_TIMEOUT)?;
++    let consumer = WebhookStreamKafkaAdapter::new_ungrouped(
++        consumer,
++        InitialOffset::Latest,
++        METADATA_TIMEOUT,
++    )?;
+     let consumer = WebhookStreamKafkaConsumer::new(consumer);
+ 
+     // One task, so heartbeats stop with the consumer; the check, not the
+diff --git a/crates/notifications/notification/outbound/src/notification_consumer.rs b/crates/notifications/notification/outbound/src/notification_consumer.rs
+index 58f1bff4f95..1b162d7975e 100644
+--- a/crates/notifications/notification/outbound/src/notification_consumer.rs
++++ b/crates/notifications/notification/outbound/src/notification_consumer.rs
+@@ -61,9 +61,12 @@ where
+         let (observer, health) = ConsumerHealth::start();
+         let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
+             .context("failed to create independent notification topic consumer")?;
+-        let consumer =
+-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
+-                .context("failed to assign notification topic partitions")?;
++        let consumer = IndependentKafkaConsumer::new_ungrouped(
++            consumer,
++            InitialOffset::Latest,
++            TOPIC_METADATA_TIMEOUT,
++        )
++        .context("failed to assign notification topic partitions")?;
+ 
+         tracing::info!(
+             topics = ?DeclaredMacroEvent::topics(),
+@@ -95,7 +98,7 @@ where
                      expected,
                      actual,
                  }) => {
@@ -497,8 +531,22 @@ index cbac480acdd..e568a80a27d 100644
      );
  
      let handle = service
+diff --git a/crates/platform/macro_event_broker/outbound/AGENTS.md b/crates/platform/macro_event_broker/outbound/AGENTS.md
+index ed3419abb55..a0010b4a5ba 100644
+--- a/crates/platform/macro_event_broker/outbound/AGENTS.md
++++ b/crates/platform/macro_event_broker/outbound/AGENTS.md
+@@ -9,6 +9,9 @@ Part of `macro_event_broker` (see [the family's AGENTS.md](../AGENTS.md)): the o
+ - Depends on: `macro_event_broker_core`.
+ - Used by: the `macro_event_broker` facade and composition roots.
+ 
++`KafkaConsumerAdapter::new` wraps grouped consumers. Use `new_ungrouped` to
++manually assign the declared topics for independent consumers.
++
+ ## Checks
+ 
+ - `cargo check -p macro_event_broker_outbound --all-features --tests`
 diff --git a/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs b/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs
-index b7e3c440489..191b9e8ad3f 100644
+index b7e3c440489..23edce06a00 100644
 --- a/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs
 +++ b/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs
 @@ -10,6 +10,7 @@ use rdkafka::{
@@ -509,6 +557,15 @@ index b7e3c440489..191b9e8ad3f 100644
  use macro_event_broker_core::models::MessageWrapper;
  use macro_event_broker_core::ports::EventConsumer;
  use macro_event_broker_core::ports::MacroEventCollection;
+@@ -30,7 +31,7 @@ impl<M: MacroEventCollection> KafkaConsumerAdapter<Ungrouped, M> {
+     /// Every current partition starts at `initial_offset`. Topic metadata must
+     /// be fetched within `metadata_timeout`; failures are returned to the
+     /// caller.
+-    pub fn new(
++    pub fn new_ungrouped(
+         consumer: KafkaEventConsumer<Ungrouped>,
+         initial_offset: InitialOffset,
+         metadata_timeout: Duration,
 @@ -129,7 +130,7 @@ where
      T: Send + Sync + 'static,
      M: MacroEventCollection + 'static,
@@ -827,10 +884,10 @@ index 62dfb313584..3f276938c16 100644
                  match message.decode_payload() {
                      Ok(DeclaredMacroEvent::ProjectMacroEvent(event)) => {
                          events_tx
-diff --git a/crates/search/activity/src/inbound/kafka_consumer.rs b/crates/search/activity/src/inbound/kafka_consumer.rs
-index dd2a6b53297..36db09bed8c 100644
---- a/crates/search/activity/src/inbound/kafka_consumer.rs
-+++ b/crates/search/activity/src/inbound/kafka_consumer.rs
+diff --git a/crates/search/activity/inbound/src/kafka_consumer.rs b/crates/search/activity/inbound/src/kafka_consumer.rs
+index c72f99cac9b..d99f295649d 100644
+--- a/crates/search/activity/inbound/src/kafka_consumer.rs
++++ b/crates/search/activity/inbound/src/kafka_consumer.rs
 @@ -116,7 +116,7 @@ where
                              continue;
                          }
@@ -840,11 +897,27 @@ index dd2a6b53297..36db09bed8c 100644
                      let span = tracing::info_span!(
                          "activity_source_event",
                          topic = kafka_message.topic(),
-diff --git a/crates/search/activity/src/outbound/activity_topic_consumer.rs b/crates/search/activity/src/outbound/activity_topic_consumer.rs
-index 7c5ac22bf20..726a9377919 100644
---- a/crates/search/activity/src/outbound/activity_topic_consumer.rs
-+++ b/crates/search/activity/src/outbound/activity_topic_consumer.rs
-@@ -72,7 +72,7 @@ impl ActivityTopicConsumer {
+diff --git a/crates/search/activity/outbound/src/activity_topic_consumer.rs b/crates/search/activity/outbound/src/activity_topic_consumer.rs
+index 03716cd68e5..1c76a4c5b0a 100644
+--- a/crates/search/activity/outbound/src/activity_topic_consumer.rs
++++ b/crates/search/activity/outbound/src/activity_topic_consumer.rs
+@@ -40,9 +40,12 @@ impl ActivityTopicConsumer {
+     pub fn from_env(brokers: &str) -> Result<Self, Report> {
+         let consumer = KafkaEventConsumer::<Ungrouped>::from_env(brokers)
+             .context("failed to create independent activity topic consumer")?;
+-        let consumer =
+-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
+-                .context("failed to assign activity topic partitions")?;
++        let consumer = IndependentKafkaConsumer::new_ungrouped(
++            consumer,
++            InitialOffset::Latest,
++            TOPIC_METADATA_TIMEOUT,
++        )
++        .context("failed to assign activity topic partitions")?;
+ 
+         tracing::info!(
+             topics = ?DeclaredMacroEvent::topics(),
+@@ -72,7 +75,7 @@ impl ActivityTopicConsumer {
                      expected,
                      actual,
                  }) => {
@@ -867,10 +940,26 @@ index 5f0dc4949e1..e20983083ba 100644
                  // fan-out reads in the trace of the request that changed it
                  // instead of under the consumer's lifetime span.
 diff --git a/crates/search/soup_realtime_outbound/src/soup_consumer.rs b/crates/search/soup_realtime_outbound/src/soup_consumer.rs
-index 1423ba98416..fbb24e4134f 100644
+index 1423ba98416..49be43d3a81 100644
 --- a/crates/search/soup_realtime_outbound/src/soup_consumer.rs
 +++ b/crates/search/soup_realtime_outbound/src/soup_consumer.rs
-@@ -78,7 +78,7 @@ impl SoupTopicConsumer {
+@@ -45,9 +45,12 @@ impl SoupTopicConsumer {
+     pub fn from_env(brokers: &str) -> Result<Self, Report> {
+         let consumer = KafkaEventConsumer::<Ungrouped>::from_env(brokers)
+             .context("failed to create independent realtime Soup consumer")?;
+-        let consumer =
+-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
+-                .context("failed to assign realtime Soup topic partitions")?;
++        let consumer = IndependentKafkaConsumer::new_ungrouped(
++            consumer,
++            InitialOffset::Latest,
++            TOPIC_METADATA_TIMEOUT,
++        )
++        .context("failed to assign realtime Soup topic partitions")?;
+ 
+         tracing::info!(
+             topics = ?DeclaredMacroEvent::topics(),
+@@ -78,7 +81,7 @@ impl SoupTopicConsumer {
                      expected,
                      actual,
                  }) => {
@@ -880,10 +969,10 @@ index 1423ba98416..fbb24e4134f 100644
                          topic,
                          expected,
 diff --git a/services/agent_harness_service/src/cognition/api/context/test.rs b/services/agent_harness_service/src/cognition/api/context/test.rs
-index da586a85f4c..d40f818c1f0 100644
+index a939e6279c4..4faac21ffcd 100644
 --- a/services/agent_harness_service/src/cognition/api/context/test.rs
 +++ b/services/agent_harness_service/src/cognition/api/context/test.rs
-@@ -352,7 +352,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
+@@ -353,7 +353,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
      let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
          macro_event_broker::KafkaEventPublisher::new("localhost:9092")
              .expect("kafka producer config is valid"),
@@ -893,10 +982,10 @@ index da586a85f4c..d40f818c1f0 100644
      let properties_service = agent_tools::build_properties_service_with_broker(
          pool.clone(),
 diff --git a/services/agent_harness_service/src/cognition/server.rs b/services/agent_harness_service/src/cognition/server.rs
-index a93ccd55f03..9382bcaf0c9 100644
+index 8a644ecc276..316ceb832c2 100644
 --- a/services/agent_harness_service/src/cognition/server.rs
 +++ b/services/agent_harness_service/src/cognition/server.rs
-@@ -335,7 +335,7 @@ pub async fn build(
+@@ -336,7 +336,7 @@ pub async fn build(
      let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
          macro_event_broker::KafkaEventPublisher::new(config.kafka_brokers.as_ref())
              .context("failed to create kafka event publisher")?,
@@ -906,7 +995,7 @@ index a93ccd55f03..9382bcaf0c9 100644
      let properties_service = agent_tools::build_properties_service_with_broker(
          db.clone(),
 diff --git a/services/agent_harness_service/src/lib.rs b/services/agent_harness_service/src/lib.rs
-index a5b98db7cd6..fecb3d797b0 100644
+index e2861dec27e..27d5e6c68d1 100644
 --- a/services/agent_harness_service/src/lib.rs
 +++ b/services/agent_harness_service/src/lib.rs
 @@ -2539,9 +2539,9 @@ pub async fn run() -> anyhow::Result<()> {
@@ -935,7 +1024,7 @@ index a8556ec02c6..47b4cc63a4f 100644
                  async {
                      match message.decode_payload() {
 diff --git a/services/agent_harness_service/src/trigger.rs b/services/agent_harness_service/src/trigger.rs
-index b8dde573c7c..2e3025ef508 100644
+index adca001f14d..7da521bca31 100644
 --- a/services/agent_harness_service/src/trigger.rs
 +++ b/services/agent_harness_service/src/trigger.rs
 @@ -325,9 +325,9 @@ async fn consume<Events: TriggerEvents>(
@@ -951,7 +1040,7 @@ index b8dde573c7c..2e3025ef508 100644
                  Ok(decoded) => decoded.into_trigger(),
                  Err(error) => {
 diff --git a/services/agent_trigger_service/src/main.rs b/services/agent_trigger_service/src/main.rs
-index 8d011272a77..822f7891feb 100644
+index 59de8c9483a..d03f30d1797 100644
 --- a/services/agent_trigger_service/src/main.rs
 +++ b/services/agent_trigger_service/src/main.rs
 @@ -344,9 +344,9 @@ async fn consume<Events: TriggerEvents>(
@@ -988,7 +1077,7 @@ index b6d4c2ec8b9..050befc007e 100644
  pub(crate) type ChannelServiceType = ChannelServiceImpl<
      PgChannelsRepo,
 diff --git a/services/authentication_service/src/server.rs b/services/authentication_service/src/server.rs
-index f47861bc572..87d1792d895 100644
+index 5b759c7ecbc..86e5a1e508e 100644
 --- a/services/authentication_service/src/server.rs
 +++ b/services/authentication_service/src/server.rs
 @@ -461,7 +461,7 @@ async fn run_server() -> anyhow::Result<()> {
@@ -1036,7 +1125,7 @@ index 98cb62aea3f..c7bb1d53406 100644
  
      // Refreshes follow a committed write, so they share the broker's
 diff --git a/services/document_storage_service/src/api/context.rs b/services/document_storage_service/src/api/context.rs
-index 456009c8aee..0f49e7e37f4 100644
+index 535b6919371..96c4492c086 100644
 --- a/services/document_storage_service/src/api/context.rs
 +++ b/services/document_storage_service/src/api/context.rs
 @@ -169,7 +169,6 @@ use system_properties::{
@@ -1058,7 +1147,7 @@ index 456009c8aee..0f49e7e37f4 100644
  /// The notification service behind the GraphQL mutations that change a
  /// notification's state. Unlike [`agent_tools::ToolNotificationService`], it
 diff --git a/services/document_storage_service/src/server.rs b/services/document_storage_service/src/server.rs
-index f755250847d..59f58bac453 100644
+index bdb73688e99..47a2ceb98df 100644
 --- a/services/document_storage_service/src/server.rs
 +++ b/services/document_storage_service/src/server.rs
 @@ -380,7 +380,7 @@ async fn run_server() -> anyhow::Result<()> {

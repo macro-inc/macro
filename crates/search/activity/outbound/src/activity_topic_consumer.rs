@@ -40,9 +40,12 @@ impl ActivityTopicConsumer {
     pub fn from_env(brokers: &str) -> Result<Self, Report> {
         let consumer = KafkaEventConsumer::<Ungrouped>::from_env(brokers)
             .context("failed to create independent activity topic consumer")?;
-        let consumer =
-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
-                .context("failed to assign activity topic partitions")?;
+        let consumer = IndependentKafkaConsumer::new_ungrouped(
+            consumer,
+            InitialOffset::Latest,
+            TOPIC_METADATA_TIMEOUT,
+        )
+        .context("failed to assign activity topic partitions")?;
 
         tracing::info!(
             topics = ?DeclaredMacroEvent::topics(),
