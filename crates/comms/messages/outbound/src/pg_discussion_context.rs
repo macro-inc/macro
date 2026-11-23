@@ -1,3 +1,4 @@
+use self::sql_types::AccessLevel;
 use messages_core::{
     delivery::{DiscussionContext, DiscussionContextReader},
     models::MessageParent,
@@ -5,6 +6,8 @@ use messages_core::{
 };
 use sqlx::PgPool;
 use uuid::Uuid;
+
+mod sql_types;
 
 /// Parent metadata and discussion audience facts from MacroDB.
 #[derive(Clone)]
@@ -220,7 +223,7 @@ impl DiscussionContextReader for PgDiscussionContext {
                 let row = sqlx::query!(r#"SELECT d.name, d.owner, d."fileType" AS file_type,
                     (SELECT sp."linkShareAccessLevel"::"AccessLevel" FROM "DocumentPermission" dp
                         JOIN "SharePermission" sp ON sp.id = dp."sharePermissionId"
-                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')) AS "link_share_access: entity_access::domain::models::AccessLevel",
+                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')) AS "link_share_access: AccessLevel",
                     EXISTS (SELECT 1 FROM document_sub_type s WHERE s.document_id = d.id AND s.sub_type = 'task') AS "is_task!"
                     FROM "Document" d WHERE d.id = $1 AND d."deletedAt" IS NULL"#, parent.entity_id())
                     .fetch_one(&self.0).await?;
@@ -232,7 +235,7 @@ impl DiscussionContextReader for PgDiscussionContext {
                     participants: vec![],
                     assignees: vec![],
                     sender_profile_picture: None,
-                    link_share_access: row.link_share_access,
+                    link_share_access: row.link_share_access.map(Into::into),
                 }
             }
             MessageParent::Channel(_) | MessageParent::Call(_) => {
@@ -275,7 +278,7 @@ impl messages_core::delivery::DiscussionMentionSharing for PgDiscussionContext {
                 WHERE dp."documentId" = $1::uuid::text AND sp."linkShare" IN ('PUBLIC', 'TEAM')
                     AND sp."linkShareAccessLevel"::"AccessLevel" = $3 AND d."deletedAt" IS NULL)
             ON CONFLICT (entity_id, entity_type, source_id, source_type) WHERE granted_from_project_id IS NULL DO NOTHING"#,
-            document, &users, level as _).execute(&self.0).await?;
+            document, &users, AccessLevel::from(level) as _).execute(&self.0).await?;
         Ok(())
     }
 }

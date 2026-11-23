@@ -773,6 +773,19 @@ index b82c182de42..344dabf0e13 100644
  
  #[cfg(test)]
  mod test;
+diff --git a/crates/comms/messages/outbound/AGENTS.md b/crates/comms/messages/outbound/AGENTS.md
+index 8fdc73a20cb..1258f604cd6 100644
+--- a/crates/comms/messages/outbound/AGENTS.md
++++ b/crates/comms/messages/outbound/AGENTS.md
+@@ -7,6 +7,8 @@ Part of `messages` (see [the family's AGENTS.md](../AGENTS.md)): the outbound ad
+ ## Boundaries
+ 
+ - Depends on: `messages_core`.
++- SQLx AccessLevel codecs are private to the discussion-context adapter; public
++  signatures retain the canonical entity-access type through exhaustive conversions.
+ - Used by: the `messages` facade and composition roots.
+ 
+ ## Checks
 diff --git a/crates/comms/messages/outbound/Cargo.toml b/crates/comms/messages/outbound/Cargo.toml
 index 30b015eaa18..f73c056e14a 100644
 --- a/crates/comms/messages/outbound/Cargo.toml
@@ -930,6 +943,89 @@ index 4b65c32950a..d615edfcf80 100644
  
  /// Publishes committed message facts to the common event stream.
  #[derive(Clone)]
+diff --git a/crates/comms/messages/outbound/src/pg_discussion_context.rs b/crates/comms/messages/outbound/src/pg_discussion_context.rs
+index 157698c1ff6..8af19589062 100644
+--- a/crates/comms/messages/outbound/src/pg_discussion_context.rs
++++ b/crates/comms/messages/outbound/src/pg_discussion_context.rs
+@@ -1,3 +1,4 @@
++use self::sql_types::AccessLevel;
+ use messages_core::{
+     delivery::{DiscussionContext, DiscussionContextReader},
+     models::MessageParent,
+@@ -6,6 +7,8 @@ use messages_core::{
+ use sqlx::PgPool;
+ use uuid::Uuid;
+ 
++mod sql_types;
++
+ /// Parent metadata and discussion audience facts from MacroDB.
+ #[derive(Clone)]
+ pub struct PgDiscussionContext(pub PgPool);
+@@ -220,7 +223,7 @@ impl DiscussionContextReader for PgDiscussionContext {
+                 let row = sqlx::query!(r#"SELECT d.name, d.owner, d."fileType" AS file_type,
+                     (SELECT sp."linkShareAccessLevel"::"AccessLevel" FROM "DocumentPermission" dp
+                         JOIN "SharePermission" sp ON sp.id = dp."sharePermissionId"
+-                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')) AS "link_share_access: entity_access::domain::models::AccessLevel",
++                        WHERE dp."documentId" = d.id AND sp."linkShare" IN ('PUBLIC', 'TEAM')) AS "link_share_access: AccessLevel",
+                     EXISTS (SELECT 1 FROM document_sub_type s WHERE s.document_id = d.id AND s.sub_type = 'task') AS "is_task!"
+                     FROM "Document" d WHERE d.id = $1 AND d."deletedAt" IS NULL"#, parent.entity_id())
+                     .fetch_one(&self.0).await?;
+@@ -232,7 +235,7 @@ impl DiscussionContextReader for PgDiscussionContext {
+                     participants: vec![],
+                     assignees: vec![],
+                     sender_profile_picture: None,
+-                    link_share_access: row.link_share_access,
++                    link_share_access: row.link_share_access.map(Into::into),
+                 }
+             }
+             MessageParent::Channel(_) | MessageParent::Call(_) => {
+@@ -275,7 +278,7 @@ impl messages_core::delivery::DiscussionMentionSharing for PgDiscussionContext {
+                 WHERE dp."documentId" = $1::uuid::text AND sp."linkShare" IN ('PUBLIC', 'TEAM')
+                     AND sp."linkShareAccessLevel"::"AccessLevel" = $3 AND d."deletedAt" IS NULL)
+             ON CONFLICT (entity_id, entity_type, source_id, source_type) WHERE granted_from_project_id IS NULL DO NOTHING"#,
+-            document, &users, level as _).execute(&self.0).await?;
++            document, &users, AccessLevel::from(level) as _).execute(&self.0).await?;
+         Ok(())
+     }
+ }
+diff --git a/crates/comms/messages/outbound/src/pg_discussion_context/sql_types.rs b/crates/comms/messages/outbound/src/pg_discussion_context/sql_types.rs
+new file mode 100644
+index 00000000000..b881f8892e7
+--- /dev/null
++++ b/crates/comms/messages/outbound/src/pg_discussion_context/sql_types.rs
+@@ -0,0 +1,32 @@
++use entity_access::domain::models::AccessLevel as DomainAccessLevel;
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
 diff --git a/crates/comms/messages/src/lib.rs b/crates/comms/messages/src/lib.rs
 index 1de8c45344b..25517c02247 100644
 --- a/crates/comms/messages/src/lib.rs
