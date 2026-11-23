@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-macro_user_id = { workspace = true, default-features = false, features = ["schema"] }
-permissions_types = { workspace = true, default-features = false }
+macro_user_id = { workspace = true, features = ["schema"] }
+permissions_types = { workspace = true }
 serde = { workspace = true }
 utoipa = { workspace = true }
