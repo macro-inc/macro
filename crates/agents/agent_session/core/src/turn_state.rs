@@ -2,8 +2,8 @@
 
 use std::num::NonZeroUsize;
 
-use agent_fold::domain::lifecycle::LifecycleFold;
-use agent_fold::domain::model::TurnState;
+use agent_fold_core::lifecycle::LifecycleFold;
+use agent_fold_core::model::TurnState;
 use macro_uuid::Uuid;
 
 use super::error::Result;

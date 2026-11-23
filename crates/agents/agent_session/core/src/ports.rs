@@ -6,7 +6,7 @@ use super::model::*;
 use super::session::StopReason;
 use crate::events::AgentSessionLifecycleEvent;
 use agent_client_protocol::schema::v1::{McpServer, SessionId};
-use agent_fold::domain::model::TurnSignal;
+use agent_fold_core::model::TurnSignal;
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, PromptAttachment};
 use agent_runtime_protocol::domain::ports::Transport;
 use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
@@ -823,7 +823,7 @@ pub trait AgentSessionLogRepo: Send + Sync + 'static {
         log: AgentSessionLog,
         claim: Option<&'a SessionClaim>,
         boundary: Option<HistoryBoundary>,
-        turn_state: Option<agent_fold::domain::model::TurnState>,
+        turn_state: Option<agent_fold_core::model::TurnState>,
     ) -> impl Future<Output = Result<StoredAgentSessionLog>> + Send;
 
     /// Append a log entry and project any system event onto the session status.

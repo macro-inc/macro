@@ -1,6 +1,6 @@
 //! Which live frames should bypass the log's publication timer.
 
-use agent_fold::domain::model::{Author, FoldEvent, MessagePart, OwnedFoldEvent, TurnId};
+use agent_fold_core::model::{Author, FoldEvent, MessagePart, OwnedFoldEvent, TurnId};
 
 /// Keep the beginning of prose responsive across small provider chunks. A
 /// numbered-list marker, bold delimiter, or code-fence language can arrive

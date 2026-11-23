@@ -1,5 +1,5 @@
 use super::*;
-use agent_fold::testing::parse_log;
+use agent_fold_core::testing::parse_log;
 use serde_json::{Value, json};
 
 fn frame(direction: &str, mut content: Value) -> StoredAgentSessionLog {

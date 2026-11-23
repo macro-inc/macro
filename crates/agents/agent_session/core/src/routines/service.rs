@@ -1,5 +1,5 @@
-use agent_fold::domain::lifecycle::LifecycleFold;
-use agent_fold::domain::model::Author;
+use agent_fold_core::lifecycle::LifecycleFold;
+use agent_fold_core::model::Author;
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
 use model_owner::Owner;
 
@@ -364,9 +364,7 @@ fn activity(entries: Vec<crate::model::StoredAgentSessionLog>) -> RoutineActivit
                 .iter()
                 .filter(|message| matches!(message.author, Author::Agent))
                 .flat_map(|message| message.parts.iter())
-                .filter(|part| {
-                    matches!(part, agent_fold::domain::model::MessagePart::ToolUse { .. })
-                })
+                .filter(|part| matches!(part, agent_fold_core::model::MessagePart::ToolUse { .. }))
                 .count(),
         ),
         turns: count(

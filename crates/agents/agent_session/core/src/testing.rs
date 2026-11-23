@@ -73,7 +73,7 @@ pub struct InMemoryAgentSessionRepo {
     logs: Arc<Mutex<HashMap<AgentSessionId, Vec<StoredAgentSessionLog>>>>,
     log_transaction: Arc<Mutex<()>>,
     history_boundaries: Arc<Mutex<HashMap<AgentSessionId, macro_uuid::Uuid>>>,
-    turn_states: Arc<Mutex<HashMap<AgentSessionId, agent_fold::domain::model::TurnState>>>,
+    turn_states: Arc<Mutex<HashMap<AgentSessionId, agent_fold_core::model::TurnState>>>,
     /// Sessions whose turn was open when they last disconnected.
     interrupted_turns: Arc<Mutex<std::collections::HashSet<AgentSessionId>>>,
     working_branches: Arc<Mutex<HashMap<AgentSessionId, String>>>,
@@ -223,10 +223,7 @@ impl InMemoryAgentSessionRepo {
 
     /// The activity projection last committed with this session's log.
     #[must_use]
-    pub fn turn_state(
-        &self,
-        session: AgentSessionId,
-    ) -> Option<agent_fold::domain::model::TurnState> {
+    pub fn turn_state(&self, session: AgentSessionId) -> Option<agent_fold_core::model::TurnState> {
         self.turn_states.lock().unwrap().get(&session).copied()
     }
 
@@ -398,7 +395,7 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
             return Err(AgentSessionError::NotFound(id));
         }
         Ok(match self.turn_states.lock().unwrap().get(&id) {
-            Some(agent_fold::domain::model::TurnState::Disconnected) => {
+            Some(agent_fold_core::model::TurnState::Disconnected) => {
                 self.interrupted_turns.lock().unwrap().contains(&id)
             }
             Some(turn) => crate::turn_state::moves_session_list(*turn),
@@ -1000,7 +997,7 @@ impl crate::turn_state::SessionTurnProjectionRepo for InMemoryAgentSessionRepo {
         &self,
         session: AgentSessionId,
         last_log_id: Option<Uuid>,
-        turn_state: agent_fold::domain::model::TurnState,
+        turn_state: agent_fold_core::model::TurnState,
     ) -> Result<bool> {
         let _transaction = self.log_transaction.lock().unwrap();
         if !self.sessions.lock().unwrap().contains_key(&session) {
@@ -1137,7 +1134,7 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
         log: AgentSessionLog,
         claim: Option<&SessionClaim>,
         boundary: Option<crate::model::HistoryBoundary>,
-        turn_state: Option<agent_fold::domain::model::TurnState>,
+        turn_state: Option<agent_fold_core::model::TurnState>,
     ) -> Result<StoredAgentSessionLog> {
         if boundary.is_some() && claim.is_none() {
             return Err(AgentSessionError::FencedOut(log.agent_session_id));
@@ -1184,7 +1181,7 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
         if let Some(turn_state) = turn_state {
             let previous = self.turn_states.lock().unwrap().insert(session, turn_state);
             let mut interrupted = self.interrupted_turns.lock().unwrap();
-            if turn_state != agent_fold::domain::model::TurnState::Disconnected {
+            if turn_state != agent_fold_core::model::TurnState::Disconnected {
                 interrupted.remove(&session);
             } else if previous.is_some_and(crate::turn_state::moves_session_list) {
                 interrupted.insert(session);
@@ -1224,11 +1221,11 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
     }
 }
 
-/// The trivial [`agent_fold::domain::ports::LogRepo`] bridge: folding reads
+/// The trivial [`agent_fold_core::ports::LogRepo`] bridge: folding reads
 /// the log through the fold crate's own port, and this store already speaks
 /// [`AgentSessionLogRepo`], so bridging is one line - the same shape as the
 /// real Postgres adapter's impl.
-impl agent_fold::domain::ports::LogRepo for InMemoryAgentSessionRepo {
+impl agent_fold_core::ports::LogRepo for InMemoryAgentSessionRepo {
     async fn list_by_session(
         &self,
         session: AgentSessionId,

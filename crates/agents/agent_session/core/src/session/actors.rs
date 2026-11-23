@@ -33,7 +33,7 @@ use crate::ports::{
     AgentConnector, AgentSessionLogWriter, AgentSessionRepo, SessionToolCatalog,
     SessionTurnObserver,
 };
-use agent_fold::domain::model::TurnSignal;
+use agent_fold_core::model::TurnSignal;
 
 use super::telemetry::GenAiProjector;
 use super::{

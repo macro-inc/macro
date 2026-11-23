@@ -1,6 +1,6 @@
 use super::*;
 use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
-use agent_fold::testing::{TURN, parse_log_as};
+use agent_fold_core::testing::{TURN, parse_log_as};
 use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -96,12 +96,11 @@ fn keeps_recent_history_and_allows_selecting_an_earlier_turn() {
 #[test]
 fn preserves_failures_and_bounds_unicode_text_without_splitting_characters() {
     let mut messages = fold(parse_log_as(AgentSessionId::TEST_A, TURN));
-    messages[1].parts =
-        non_empty::NonEmpty::new(vec![agent_fold::domain::model::MessagePart::Text {
-            text: "🦀".repeat(4_001),
-        }])
-        .expect("one part");
-    messages[1].stop = Some(agent_fold::domain::model::StopReason::Failed {
+    messages[1].parts = non_empty::NonEmpty::new(vec![agent_fold_core::model::MessagePart::Text {
+        text: "🦀".repeat(4_001),
+    }])
+    .expect("one part");
+    messages[1].stop = Some(agent_fold_core::model::StopReason::Failed {
         message: "Unknown tool mcp__missing".into(),
         notice: None,
     });
@@ -125,7 +124,7 @@ fn preserves_failures_and_bounds_unicode_text_without_splitting_characters() {
 #[test]
 fn reports_truncated_failures_even_when_search_text_omits_them() {
     let mut messages = fold(parse_log_as(AgentSessionId::TEST_A, TURN));
-    messages[1].stop = Some(agent_fold::domain::model::StopReason::Failed {
+    messages[1].stop = Some(agent_fold_core::model::StopReason::Failed {
         message: " ".repeat(MAX_MESSAGE_CHARS + 1),
         notice: None,
     });

@@ -7,7 +7,7 @@
 //! and may propose a better name; it keeps the current one unless that has
 //! clearly stopped fitting, so names change rarely.
 
-use agent_fold::domain::model::{Author, FoldedMessage, MessagePart};
+use agent_fold_core::model::{Author, FoldedMessage, MessagePart};
 use serde::Serialize;
 
 #[cfg(test)]

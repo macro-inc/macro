@@ -1,5 +1,5 @@
 use super::*;
-use agent_fold::domain::model::TurnId;
+use agent_fold_core::model::TurnId;
 
 fn message(turn: u32, author: Author, parts: Vec<MessagePart>) -> FoldedMessage {
     FoldedMessage {

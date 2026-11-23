@@ -1,6 +1,6 @@
 //! Authorized conversation reads with bounded responses over the app's session fold.
 
-use agent_fold::domain::{fold::fold, model::FoldedMessage};
+use agent_fold_core::{fold::fold, model::FoldedMessage};
 use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
 use serde::Serialize;
 
@@ -127,7 +127,7 @@ fn conversation(
             let text = message.readable_text();
             let content: String = text.chars().take(MAX_MESSAGE_CHARS).collect();
             let (failure, failure_truncated) = match &message.stop {
-                Some(agent_fold::domain::model::StopReason::Failed { message, .. }) => {
+                Some(agent_fold_core::model::StopReason::Failed { message, .. }) => {
                     let failure: String = message.chars().take(MAX_MESSAGE_CHARS).collect();
                     let truncated = failure.len() < message.len();
                     (Some(failure), truncated)
@@ -137,8 +137,8 @@ fn conversation(
             SessionConversationMessage {
                 turn: message.id.0,
                 role: match message.author {
-                    agent_fold::domain::model::Author::User { .. } => SessionMessageRole::User,
-                    agent_fold::domain::model::Author::Agent => SessionMessageRole::Agent,
+                    agent_fold_core::model::Author::User { .. } => SessionMessageRole::User,
+                    agent_fold_core::model::Author::Agent => SessionMessageRole::Agent,
                 },
                 truncated: content.len() < text.len() || failure_truncated,
                 content,

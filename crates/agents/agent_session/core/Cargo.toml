@@ -26,13 +26,13 @@ schema = [
   "macro_user_id/schema",
   "trigger_context/schema",
 ]
-test-utils = ["dep:mockall", "agent_fold/test-utils"]
+test-utils = ["dep:mockall", "agent_fold_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, default-features = false }
 agent-client-protocol = { workspace = true }
-agent_fold = { workspace = true, default-features = true }
+agent_fold_core = { workspace = true, default-features = false }
 agent_runtime_protocol = { workspace = true, default-features = true }
 agent_session_id = { workspace = true }
 ai_admission = { workspace = true, default-features = false, optional = true }
@@ -74,7 +74,7 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 agent-client-protocol = { workspace = true }
-agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
+agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
 harness_id = { workspace = true, features = ["test-utils"] }

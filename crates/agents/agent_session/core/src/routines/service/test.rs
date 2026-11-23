@@ -9,7 +9,7 @@ use crate::ports::{
 };
 use crate::service::AgentSessionServiceImpl;
 use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
-use agent_fold::domain::service::FoldedMessageService;
+use agent_fold_core::service::FoldedMessageService;
 use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
 use bots::domain::models::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -567,7 +567,7 @@ async fn refuses_known_prompt_replays_even_after_completion() {
             "result": { "stopReason": "end_turn" }
         }
     });
-    fx.repo.extend_log(agent_fold::testing::parse_log_as(
+    fx.repo.extend_log(agent_fold_core::testing::parse_log_as(
         fx.session.id,
         &response.to_string(),
     ));
@@ -840,7 +840,7 @@ fn log_frame(
     crate::model::StoredAgentSessionLog {
         id: macro_uuid::generate_uuid_v7(),
         created_at: chrono::Utc::now(),
-        entry: agent_fold::testing::parse_log(
+        entry: agent_fold_core::testing::parse_log(
             &serde_json::json!({"direction": direction, "content": content}).to_string(),
         )
         .pop()

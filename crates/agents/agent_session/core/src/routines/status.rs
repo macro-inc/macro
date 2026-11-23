@@ -1,7 +1,7 @@
 //! Derive action completion from effective history, not connection state.
 
-use agent_fold::domain::lifecycle::LifecycleFold;
-use agent_fold::domain::model::{Author, PendingInteraction, StopReason, TurnSignal};
+use agent_fold_core::lifecycle::LifecycleFold;
+use agent_fold_core::model::{Author, PendingInteraction, StopReason, TurnSignal};
 use agent_runtime_protocol::domain::action::AgentActionId;
 use agent_runtime_protocol::domain::schema::v0::SystemEvent;
 

@@ -1,5 +1,5 @@
 use super::*;
-use agent_fold::domain::model::{ActivityRow, ActivityStatus, Segment};
+use agent_fold_core::model::{ActivityRow, ActivityStatus, Segment};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
@@ -234,7 +234,7 @@ async fn the_kill_switch_stops_summaries_before_any_model_call() {
         TurnSignal::Progressed {
             turn: TurnId(1),
             action_id: None,
-            phase: Some(agent_fold::domain::model::TurnPhase::Working),
+            phase: Some(agent_fold_core::model::TurnPhase::Working),
             segments: vec![ProjectedSegment {
                 segment: Segment {
                     index: 0,
@@ -292,7 +292,7 @@ async fn summaries_run_while_the_kill_switch_is_off() {
         TurnSignal::Progressed {
             turn: TurnId(1),
             action_id: None,
-            phase: Some(agent_fold::domain::model::TurnPhase::Working),
+            phase: Some(agent_fold_core::model::TurnPhase::Working),
             segments: vec![ProjectedSegment {
                 segment: Segment {
                     index: 0,

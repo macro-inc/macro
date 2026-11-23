@@ -12,7 +12,7 @@
 //! [`LiveSessionLogWriter`] rather than the bare repository. Anyone writing a
 //! run of frames in order has somewhere to keep state, so that writer holds an
 //! `agent_fold` machine and pushes each frame into it - which is what keeps a
-//! reconnecting session's [`TurnId`](agent_fold::domain::model::TurnId)s
+//! reconnecting session's [`TurnId`](agent_fold_core::model::TurnId)s
 //! counting from where the session actually is, rather than from zero. The
 //! streamed chunks that make up most of a log cost one push and no I/O. That
 //! is a session's actor, and equally `seed_jsonl` replaying a recording.
@@ -36,12 +36,12 @@ use agent_client_protocol::RawJsonRpcMessage;
 use agent_client_protocol::schema::v1::{
     McpServer, RequestId, Response, SessionId, SetSessionConfigOptionResponse,
 };
-use agent_fold::domain::lifecycle::LifecycleFold;
-use agent_fold::domain::model::{
+use agent_fold_core::lifecycle::LifecycleFold;
+use agent_fold_core::model::{
     Author, FoldedMessage, MessagePart, StopReason as TurnStopReason, TurnSignal, TurnState,
 };
-use agent_fold::domain::model_selection::model_selection;
-use agent_fold::domain::ports::FoldedMessageRepo;
+use agent_fold_core::model_selection::model_selection;
+use agent_fold_core::ports::FoldedMessageRepo;
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, AgentSetModelAction};
 use agent_runtime_protocol::domain::schema::v0::{
     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
@@ -1852,7 +1852,7 @@ const MAX_PENDING_LOG_FRAMES: usize = 256;
 /// reacted to. A writer without a claim writes every frame at once.
 ///
 /// This is also where a writer's fold lives, and the fold is what makes
-/// re-attaching correct: [`TurnId`](agent_fold::domain::model::TurnId)s are a
+/// re-attaching correct: [`TurnId`](agent_fold_core::model::TurnId)s are a
 /// counter over the log, so a connection has to know how far along the session
 /// already is. Carrying the machine from frame to frame rather than refolding
 /// the stored log per frame is what keeps that from being quadratic in the
@@ -2471,7 +2471,7 @@ where
     /// the first frame itself, live, and gets that frame's signals.
     ///
     /// This is what makes re-attaching correct.
-    /// [`TurnId`](agent_fold::domain::model::TurnId)s are a counter over the
+    /// [`TurnId`](agent_fold_core::model::TurnId)s are a counter over the
     /// log, so a fold starting empty would hand `TurnId(0)` to the next prompt
     /// of a session already five turns in - while a reader folding the whole
     /// log went on deriving turn five, and the two would disagree about which

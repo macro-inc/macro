@@ -46,8 +46,8 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdate, ToolKind,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
-use agent_fold::domain::harness::{ToolFrame, tool_name};
-use agent_fold::domain::model::{Harness, ToolName, ToolStatus};
+use agent_fold_core::harness::{ToolFrame, tool_name};
+use agent_fold_core::model::{Harness, ToolName, ToolStatus};
 use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
 use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
 use genai_telemetry::messages::{self, MediaSource};

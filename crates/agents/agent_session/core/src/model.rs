@@ -13,11 +13,11 @@ mod test;
 
 // The log vocabulary - the session id, the log entry, and the frame it
 // carries - is owned by `agent_fold`, the bottom of the agent session stack,
-// so that this crate can depend on the fold (see `agent_fold::domain::log`).
+// so that this crate can depend on the fold (see `agent_fold_core::log`).
 // Re-exported here because this is where callers expect session types.
 pub use super::sandbox_size::SandboxSize;
-pub use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
-pub use agent_fold::domain::model::{
+pub use agent_fold_core::log::{AgentSessionId, AgentSessionLog, Message};
+pub use agent_fold_core::model::{
     Author, AuthorKind, FoldEvent, MessageId, OwnedFoldEvent, TurnId,
 };
 pub use agent_session_id::{ManagerFence, ReplicaId};
@@ -868,7 +868,7 @@ pub fn cursor_run_checkpoint(message: &Message) -> Option<String> {
 pub struct LogAppended {
     /// The durable turn projection after these frames, for list viewers that
     /// have not loaded the conversation's history.
-    pub turn_state: Option<agent_fold::domain::model::TurnState>,
+    pub turn_state: Option<agent_fold_core::model::TurnState>,
     /// The session the entries belong to. The fold keys its messages on this,
     /// so a client must pass it through unchanged.
     pub agent_session_id: AgentSessionId,
@@ -921,7 +921,7 @@ pub struct FoldedSessionLog {
     /// The agent whose messages these are; see [`SessionLog::bot`].
     pub bot: SessionBot,
     /// Every message, oldest first.
-    pub messages: Vec<agent_fold::domain::model::FoldedMessage>,
+    pub messages: Vec<agent_fold_core::model::FoldedMessage>,
 }
 
 /// How an incoming channel context relates to an agent session.

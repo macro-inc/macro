@@ -12,7 +12,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_fold::domain::model::{ProjectedSegment, SegmentKind, TurnId, TurnSignal};
+use agent_fold_core::model::{ProjectedSegment, SegmentKind, TurnId, TurnSignal};
 use ai_admission::AiAdmissionService;
 use ai_usage_core::{AiFeature, UsageContext};
 use dashmap::DashMap;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::ports::AgentSessionLogRepo;
 use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
-use agent_fold::testing::{TURN, parse_log_as, test_session};
+use agent_fold_core::testing::{TURN, parse_log_as, test_session};
 
 #[test]
 fn only_open_work_moves_the_session_list() {

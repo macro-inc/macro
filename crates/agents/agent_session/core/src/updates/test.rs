@@ -1,9 +1,9 @@
 use super::*;
-use agent_fold::domain::model::{
+use agent_fold_core::model::{
     AgentRequestId, ElicitationRequest, ElicitationRequestId, PendingElicitation,
     PendingPermission, PendingToolApproval, PermissionOption, PermissionOptionKind, ToolUseId,
 };
-use agent_fold::domain::model::{Author, FoldedMessage, MessagePart, ToolName, ToolStatus, TurnId};
+use agent_fold_core::model::{Author, FoldedMessage, MessagePart, ToolName, ToolStatus, TurnId};
 use non_empty::NonEmpty;
 
 fn candidate(state: UpdateTurnState, harness: &str, archived: bool) -> UpdateCandidate {

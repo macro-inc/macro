@@ -10,9 +10,9 @@ use crate::session::{HandshakeStatus, PermissionPolicy};
 use crate::testing::{
     InMemoryAgentSessionRepo, RecordingLifecyclePublisher, RecordingRealtime, test_agent_session,
 };
-use agent_fold::domain::fold::fold;
-use agent_fold::domain::service::FoldedMessageService;
-use agent_fold::testing::{TURN, parse_log_as, test_session};
+use agent_fold_core::fold::fold;
+use agent_fold_core::service::FoldedMessageService;
+use agent_fold_core::testing::{TURN, parse_log_as, test_session};
 use agent_runtime_protocol::domain::ports::{
     Transport, TransportError, TransportReceiver, TransportSender,
 };
@@ -570,7 +570,7 @@ impl FoldedMessageRepo for FixedConversation {
         _session: AgentSessionId,
     ) -> std::result::Result<Vec<FoldedMessage>, rootcause::Report> {
         let message = |turn, author, text: &str| FoldedMessage {
-            id: agent_fold::domain::model::TurnId(turn),
+            id: agent_fold_core::model::TurnId(turn),
             author,
             request_id: None,
             parts: non_empty::NonEmpty::new(vec![MessagePart::Text { text: text.into() }])
@@ -592,8 +592,8 @@ impl FoldedMessageRepo for FixedConversation {
     async fn next_turn_id(
         &self,
         _session: AgentSessionId,
-    ) -> std::result::Result<agent_fold::domain::model::TurnId, rootcause::Report> {
-        Ok(agent_fold::domain::model::TurnId(1))
+    ) -> std::result::Result<agent_fold_core::model::TurnId, rootcause::Report> {
+        Ok(agent_fold_core::model::TurnId(1))
     }
 }
 
@@ -2639,8 +2639,8 @@ mod turn_projection;
 mod fold_signals {
     use super::*;
     use crate::ports::AgentSessionLogWriter as _;
-    use agent_fold::domain::model::{StopReason as FoldStop, TurnSignal};
-    use agent_fold::testing::parse_log_as;
+    use agent_fold_core::model::{StopReason as FoldStop, TurnSignal};
+    use agent_fold_core::testing::parse_log_as;
     use agent_runtime_protocol::domain::schema::v0::SystemEvent;
 
     #[tokio::test]

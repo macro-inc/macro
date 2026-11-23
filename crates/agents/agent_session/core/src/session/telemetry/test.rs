@@ -5,7 +5,7 @@ use super::*;
 use crate::model::Message;
 use crate::ports::SessionToolDefinition;
 use crate::session::CloseReason;
-use agent_fold::testing::{fixtures, parse_log};
+use agent_fold_core::testing::{fixtures, parse_log};
 use opentelemetry::trace::{SpanId, Status, TraceContextExt as _, TracerProvider as _};
 use opentelemetry::{Array, Value as OtelValue};
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};

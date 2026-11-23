@@ -181,7 +181,7 @@ async fn presentation_actor_accepts_idle_and_running_turn_without_prompting() {
 
 #[tokio::test]
 async fn presentation_frames_fold_to_the_shared_mcp_card_for_every_runtime() {
-    use agent_fold::domain::model::{ToolDetail, ToolName, ToolStatus};
+    use agent_fold_core::model::{ToolDetail, ToolName, ToolStatus};
     for runtime in ["macro-inmem", "cursor-acp", "codex-acp"] {
         let fx = fixture();
         let history = format!(

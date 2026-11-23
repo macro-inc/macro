@@ -36,3 +36,9 @@ features. Admission uses the same neutral `ai_admission` port and errors,
 while usage models come from `ai_usage_core`. Existing admission gates stay
 in Core; concrete billing/message adapter activation stays at the facade and
 adapters. Transitive purity still requires the dependency/feature checks.
+
+Fold log, model, lifecycle, model_selection and testing contracts use the
+actual agent_fold_core declarations with defaults disabled. The existing
+Core test-utils feature forwards to agent_fold_core/test-utils. Session
+facade and adapter CLI/default/DEV activation stays unchanged. Source-only
+retargeting does not prove graph purity, package gates or actual replay.

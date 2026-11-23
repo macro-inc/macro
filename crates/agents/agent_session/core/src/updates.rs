@@ -1,7 +1,7 @@
 //! Read-only view of coding sessions awaiting their owner.
 
-use agent_fold::domain::model::FoldedMessage;
-use agent_fold::domain::{
+use agent_fold_core::model::FoldedMessage;
+use agent_fold_core::{
     lifecycle::LifecycleFold,
     model::{MessagePart, PendingInteraction, ToolDetail},
 };
