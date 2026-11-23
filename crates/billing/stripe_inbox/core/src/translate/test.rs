@@ -3,24 +3,55 @@ use std::str::FromStr;
 use chrono::DateTime;
 use serde_json::json;
 
+use stripe::{PriceId, ProductId, SubscriptionId, SubscriptionItemId, SubscriptionStatus};
+use stripe_sdk_types::StripeSdk;
+
 use super::*;
-use crate::domain::model::{PeriodProof, SubscriptionEventKind};
+use crate::model::{PeriodProof, SubscriptionEventKind};
+
+// The translator through the SDK's own types, as the facade pins it.
+type InvoiceFacts = crate::model::InvoiceFacts<StripeSdk>;
+type InvoiceLine = crate::model::InvoiceLine<StripeSdk>;
+type ItemFacts = crate::model::ItemFacts<StripeSdk>;
+type SubscriptionChange = crate::model::SubscriptionChange<StripeSdk>;
+type Translated = super::Translated<StripeSdk>;
+
+fn received_event(payload: &str) -> Result<ReceivedEvent<StripeSdk>, TranslateError> {
+    super::received_event(payload)
+}
+
+fn translate(event_type: EventType, payload: &Value) -> Result<Translated, TranslateError> {
+    super::translate(event_type, payload)
+}
+
+fn customer_facts(
+    object: &Value,
+    deleted: bool,
+) -> Result<crate::model::CustomerFacts<StripeSdk>, TranslateError> {
+    super::customer_facts(object, deleted)
+}
+
+fn subscription_items(
+    items: &[Value],
+    subscription_period: Option<Period>,
+) -> Result<Vec<ItemFacts>, TranslateError> {
+    super::subscription_items(items, subscription_period)
+}
 
 const CLOVER_SUBSCRIPTION_UPDATED: &str =
-    include_str!("../../../fixtures/clover_subscription_updated.json");
+    include_str!("../../fixtures/clover_subscription_updated.json");
 const V2019_SUBSCRIPTION_UPDATED: &str =
-    include_str!("../../../fixtures/v2019_subscription_updated.json");
+    include_str!("../../fixtures/v2019_subscription_updated.json");
 const CLOVER_TEAM_SUBSCRIPTION_CREATED: &str =
-    include_str!("../../../fixtures/clover_team_subscription_created.json");
-const CLOVER_INVOICE_PAID: &str = include_str!("../../../fixtures/clover_invoice_paid.json");
+    include_str!("../../fixtures/clover_team_subscription_created.json");
+const CLOVER_INVOICE_PAID: &str = include_str!("../../fixtures/clover_invoice_paid.json");
 const V2019_INVOICE_PAYMENT_SUCCEEDED: &str =
-    include_str!("../../../fixtures/v2019_invoice_payment_succeeded.json");
+    include_str!("../../fixtures/v2019_invoice_payment_succeeded.json");
 const CLOVER_OVERAGE_FAILED: &str =
-    include_str!("../../../fixtures/clover_invoice_payment_failed_overage.json");
+    include_str!("../../fixtures/clover_invoice_payment_failed_overage.json");
 const CLOVER_CHECKOUT_COMPLETED: &str =
-    include_str!("../../../fixtures/clover_checkout_completed.json");
-const CLOVER_CUSTOMER_DELETED: &str =
-    include_str!("../../../fixtures/clover_customer_deleted.json");
+    include_str!("../../fixtures/clover_checkout_completed.json");
+const CLOVER_CUSTOMER_DELETED: &str = include_str!("../../fixtures/clover_customer_deleted.json");
 
 fn stored(payload: &str) -> (EventType, Value) {
     let event = received_event(payload).unwrap();

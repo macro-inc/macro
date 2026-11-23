@@ -8,10 +8,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::Value;
-use stripe::{
-    CheckoutSessionId, CustomerId, EventId, InvoiceId, PriceId, ProductId, SubscriptionId,
-    SubscriptionItemId, SubscriptionStatus,
-};
+use stripe_provider::StripeTypes;
 use uuid::Uuid;
 
 use super::model::{
@@ -77,8 +74,9 @@ impl IdOrObject {
 }
 
 #[derive(Deserialize)]
-struct RawEnvelope {
-    id: EventId,
+#[serde(bound = "")]
+struct RawEnvelope<P: StripeTypes> {
+    id: P::EventId,
     #[serde(rename = "type")]
     type_name: String,
     api_version: Option<String>,
@@ -108,9 +106,9 @@ fn timestamp(seconds: i64) -> Result<DateTime<Utc>, TranslateError> {
 }
 
 /// Parses a verified webhook body just enough to store and order it.
-pub fn received_event(payload: &str) -> Result<ReceivedEvent, TranslateError> {
+pub fn received_event<P: StripeTypes>(payload: &str) -> Result<ReceivedEvent<P>, TranslateError> {
     let payload: Value = serde_json::from_str(payload).map_err(malformed("event"))?;
-    let envelope = RawEnvelope::deserialize(&payload).map_err(malformed("event"))?;
+    let envelope = RawEnvelope::<P>::deserialize(&payload).map_err(malformed("event"))?;
     let head = RawObjectHead::deserialize(&envelope.data.object).map_err(malformed("object"))?;
     let api_version = envelope
         .api_version
@@ -157,26 +155,29 @@ pub fn received_event(payload: &str) -> Result<ReceivedEvent, TranslateError> {
 
 /// A translated stored event.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Translated {
+pub enum Translated<P: StripeTypes> {
     /// A subscription snapshot.
-    Subscription(SubscriptionChange),
+    Subscription(SubscriptionChange<P>),
     /// An invoice outcome.
-    Invoice(InvoiceFacts),
+    Invoice(InvoiceFacts<P>),
     /// A checkout session.
-    Checkout(CheckoutFacts),
+    Checkout(CheckoutFacts<P>),
     /// A customer change; projected only.
     Customer,
 }
 
 /// Translates a stored event of a known type.
-pub fn translate(event_type: EventType, payload: &Value) -> Result<Translated, TranslateError> {
-    let envelope = RawEnvelope::deserialize(payload).map_err(malformed("event"))?;
+pub fn translate<P: StripeTypes>(
+    event_type: EventType,
+    payload: &Value,
+) -> Result<Translated<P>, TranslateError> {
+    let envelope = RawEnvelope::<P>::deserialize(payload).map_err(malformed("event"))?;
     let api_version = envelope.api_version.unwrap_or_default();
     if !SUPPORTED_API_VERSIONS.contains(&api_version.as_str()) {
         return Err(TranslateError::UnsupportedApiVersion(api_version));
     }
     let object = &envelope.data.object;
-    let subscription_change = |kind| -> Result<Translated, TranslateError> {
+    let subscription_change = |kind| -> Result<Translated<P>, TranslateError> {
         Ok(Translated::Subscription(SubscriptionChange {
             kind,
             subscription: subscription_facts(object)?,
@@ -216,23 +217,25 @@ struct RawList<T> {
 }
 
 #[derive(Deserialize)]
-struct RawSubscription {
-    id: SubscriptionId,
+#[serde(bound = "")]
+struct RawSubscription<P: StripeTypes> {
+    id: P::SubscriptionId,
     customer: IdOrObject,
-    status: SubscriptionStatus,
+    status: P::SubscriptionStatus,
     created: i64,
     currency: Option<String>,
     #[serde(default)]
     metadata: HashMap<String, String>,
     current_period_start: Option<i64>,
     current_period_end: Option<i64>,
-    items: RawList<RawItem>,
+    items: RawList<RawItem<P>>,
 }
 
 #[derive(Deserialize)]
-struct RawItem {
-    id: SubscriptionItemId,
-    price: RawPrice,
+#[serde(bound = "")]
+struct RawItem<P: StripeTypes> {
+    id: P::SubscriptionItemId,
+    price: RawPrice<P>,
     quantity: Option<u64>,
     #[serde(default)]
     metadata: HashMap<String, String>,
@@ -241,8 +244,9 @@ struct RawItem {
 }
 
 #[derive(Deserialize)]
-struct RawPrice {
-    id: PriceId,
+#[serde(bound = "")]
+struct RawPrice<P: StripeTypes> {
+    id: P::PriceId,
     product: Option<IdOrObject>,
     unit_amount: Option<i64>,
     currency: Option<String>,
@@ -276,9 +280,11 @@ fn non_empty(metadata: &HashMap<String, String>, key: &str) -> Option<String> {
 }
 
 /// Translates one subscription, from an event payload or an API read.
-pub fn subscription_facts(object: &Value) -> Result<SubscriptionFacts, TranslateError> {
-    let raw = RawSubscription::deserialize(object).map_err(malformed("subscription"))?;
-    let customer: CustomerId = raw
+pub fn subscription_facts<P: StripeTypes>(
+    object: &Value,
+) -> Result<SubscriptionFacts<P>, TranslateError> {
+    let raw = RawSubscription::<P>::deserialize(object).map_err(malformed("subscription"))?;
+    let customer: P::CustomerId = raw
         .customer
         .id()
         .parse()
@@ -323,19 +329,19 @@ pub fn subscription_facts(object: &Value) -> Result<SubscriptionFacts, Translate
 /// Translates a subscription's items read page by page from the API. Those
 /// reads carry no item period on older API versions, so `subscription_period`
 /// fills it in.
-pub fn subscription_items(
+pub fn subscription_items<P: StripeTypes>(
     items: &[Value],
     subscription_period: Option<Period>,
-) -> Result<Vec<ItemFacts>, TranslateError> {
-    let raw = Vec::<RawItem>::deserialize(Value::Array(items.to_vec()))
+) -> Result<Vec<ItemFacts<P>>, TranslateError> {
+    let raw = Vec::<RawItem<P>>::deserialize(Value::Array(items.to_vec()))
         .map_err(malformed("subscription items"))?;
     item_facts(raw, subscription_period)
 }
 
-fn item_facts(
-    items: Vec<RawItem>,
+fn item_facts<P: StripeTypes>(
+    items: Vec<RawItem<P>>,
     subscription_period: Option<Period>,
-) -> Result<Vec<ItemFacts>, TranslateError> {
+) -> Result<Vec<ItemFacts<P>>, TranslateError> {
     items
         .into_iter()
         .map(|item| {
@@ -364,7 +370,7 @@ fn item_facts(
                 .price
                 .product
                 .as_ref()
-                .map(|product| product.id().parse::<ProductId>())
+                .map(|product| product.id().parse::<P::ProductId>())
                 .transpose()
                 .map_err(|_| TranslateError::Invalid("price product"))?;
             let monthly = item.price.price_type.as_deref() == Some("recurring")
@@ -386,26 +392,42 @@ fn item_facts(
         .collect()
 }
 
-#[derive(Deserialize, Default)]
-struct RawPrevious {
-    status: Option<SubscriptionStatus>,
-    items: Option<RawList<RawPreviousItem>>,
+#[derive(Deserialize)]
+#[serde(bound = "")]
+struct RawPrevious<P: StripeTypes> {
+    status: Option<P::SubscriptionStatus>,
+    items: Option<RawList<RawPreviousItem<P>>>,
     current_period_start: Option<i64>,
     metadata: Option<HashMap<String, Option<String>>>,
 }
 
+// Written out because `derive(Default)` would require `P::SubscriptionStatus: Default`.
+impl<P: StripeTypes> Default for RawPrevious<P> {
+    fn default() -> Self {
+        Self {
+            status: None,
+            items: None,
+            current_period_start: None,
+            metadata: None,
+        }
+    }
+}
+
 #[derive(Deserialize)]
-struct RawPreviousItem {
-    id: SubscriptionItemId,
+#[serde(bound = "")]
+struct RawPreviousItem<P: StripeTypes> {
+    id: P::SubscriptionItemId,
     price: Option<IdOrObject>,
     current_period_start: Option<i64>,
 }
 
-fn previous_attributes(previous: Option<&Value>) -> Result<PreviousAttributes, TranslateError> {
+fn previous_attributes<P: StripeTypes>(
+    previous: Option<&Value>,
+) -> Result<PreviousAttributes<P>, TranslateError> {
     let raw = match previous {
-        None | Some(Value::Null) => RawPrevious::default(),
+        None | Some(Value::Null) => RawPrevious::<P>::default(),
         Some(previous) => {
-            RawPrevious::deserialize(previous).map_err(malformed("previous attributes"))?
+            RawPrevious::<P>::deserialize(previous).map_err(malformed("previous attributes"))?
         }
     };
     let items = raw
@@ -417,7 +439,7 @@ fn previous_attributes(previous: Option<&Value>) -> Result<PreviousAttributes, T
                 .map(|item| {
                     let price = item
                         .price
-                        .map(|price| price.id().parse::<PriceId>())
+                        .map(|price| price.id().parse::<P::PriceId>())
                         .transpose()
                         .map_err(|_| TranslateError::Invalid("previous item price"))?;
                     Ok(PreviousItem {
@@ -444,8 +466,9 @@ fn previous_attributes(previous: Option<&Value>) -> Result<PreviousAttributes, T
 }
 
 #[derive(Deserialize)]
-struct RawInvoice {
-    id: InvoiceId,
+#[serde(bound = "")]
+struct RawInvoice<P: StripeTypes> {
+    id: P::InvoiceId,
     customer: Option<IdOrObject>,
     subscription: Option<IdOrObject>,
     parent: Option<RawInvoiceParent>,
@@ -503,18 +526,21 @@ struct RawLinePeriod {
     end: Option<i64>,
 }
 
-fn invoice_facts(object: &Value, paid: bool) -> Result<InvoiceFacts, TranslateError> {
-    let raw = RawInvoice::deserialize(object).map_err(malformed("invoice"))?;
+fn invoice_facts<P: StripeTypes>(
+    object: &Value,
+    paid: bool,
+) -> Result<InvoiceFacts<P>, TranslateError> {
+    let raw = RawInvoice::<P>::deserialize(object).map_err(malformed("invoice"))?;
     let customer = raw
         .customer
-        .map(|customer| customer.id().parse::<CustomerId>())
+        .map(|customer| customer.id().parse::<P::CustomerId>())
         .transpose()
         .map_err(|_| TranslateError::Invalid("invoice customer"))?;
     // Newer API versions moved the subscription under `parent`.
     let subscription = raw
         .subscription
         .or_else(|| raw.parent?.subscription_details?.subscription)
-        .map(|subscription| subscription.id().parse::<SubscriptionId>())
+        .map(|subscription| subscription.id().parse::<P::SubscriptionId>())
         .transpose()
         .map_err(|_| TranslateError::Invalid("invoice subscription"))?;
     let lines = raw
@@ -532,13 +558,13 @@ fn invoice_facts(object: &Value, paid: bool) -> Result<InvoiceFacts, TranslateEr
             let item = line
                 .subscription_item
                 .or(detail_item)
-                .map(|item| item.id().parse::<SubscriptionItemId>())
+                .map(|item| item.id().parse::<P::SubscriptionItemId>())
                 .transpose()
                 .map_err(|_| TranslateError::Invalid("invoice line item"))?;
             let price = line
                 .price
                 .or_else(|| line.pricing?.price_details?.price)
-                .map(|price| price.id().parse::<PriceId>())
+                .map(|price| price.id().parse::<P::PriceId>())
                 .transpose()
                 .map_err(|_| TranslateError::Invalid("invoice line price"))?;
             Ok(InvoiceLine {
@@ -566,16 +592,17 @@ fn invoice_facts(object: &Value, paid: bool) -> Result<InvoiceFacts, TranslateEr
 }
 
 #[derive(Deserialize)]
-struct RawCheckout {
-    id: CheckoutSessionId,
+#[serde(bound = "")]
+struct RawCheckout<P: StripeTypes> {
+    id: P::CheckoutSessionId,
     payment_status: Option<String>,
     amount_total: Option<i64>,
     #[serde(default)]
     metadata: Option<HashMap<String, String>>,
 }
 
-fn checkout_facts(object: &Value) -> Result<CheckoutFacts, TranslateError> {
-    let raw = RawCheckout::deserialize(object).map_err(malformed("checkout session"))?;
+fn checkout_facts<P: StripeTypes>(object: &Value) -> Result<CheckoutFacts<P>, TranslateError> {
+    let raw = RawCheckout::<P>::deserialize(object).map_err(malformed("checkout session"))?;
     Ok(CheckoutFacts {
         id: raw.id,
         paid: raw.payment_status.as_deref() == Some("paid"),
@@ -586,9 +613,9 @@ fn checkout_facts(object: &Value) -> Result<CheckoutFacts, TranslateError> {
 
 /// An event as Stripe's event list returns it, read only for the audit.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListedEvent {
+pub struct ListedEvent<P: StripeTypes> {
     /// The event.
-    pub id: EventId,
+    pub id: P::EventId,
     /// Its raw type.
     pub type_name: String,
     /// Its `created` time.
@@ -596,16 +623,17 @@ pub struct ListedEvent {
 }
 
 #[derive(Deserialize)]
-struct RawListedEvent {
-    id: EventId,
+#[serde(bound = "")]
+struct RawListedEvent<P: StripeTypes> {
+    id: P::EventId,
     #[serde(rename = "type")]
     type_name: String,
     created: i64,
 }
 
 /// Reads one entry of Stripe's event list.
-pub fn listed_event(event: &Value) -> Result<ListedEvent, TranslateError> {
-    let raw = RawListedEvent::deserialize(event).map_err(malformed("listed event"))?;
+pub fn listed_event<P: StripeTypes>(event: &Value) -> Result<ListedEvent<P>, TranslateError> {
+    let raw = RawListedEvent::<P>::deserialize(event).map_err(malformed("listed event"))?;
     Ok(ListedEvent {
         id: raw.id,
         type_name: raw.type_name,
@@ -614,16 +642,20 @@ pub fn listed_event(event: &Value) -> Result<ListedEvent, TranslateError> {
 }
 
 #[derive(Deserialize)]
-struct RawCustomer {
-    id: CustomerId,
+#[serde(bound = "")]
+struct RawCustomer<P: StripeTypes> {
+    id: P::CustomerId,
     email: Option<String>,
     #[serde(default)]
     deleted: bool,
 }
 
 /// Translates one customer, from an event payload or an API read.
-pub fn customer_facts(object: &Value, deleted: bool) -> Result<CustomerFacts, TranslateError> {
-    let raw = RawCustomer::deserialize(object).map_err(malformed("customer"))?;
+pub fn customer_facts<P: StripeTypes>(
+    object: &Value,
+    deleted: bool,
+) -> Result<CustomerFacts<P>, TranslateError> {
+    let raw = RawCustomer::<P>::deserialize(object).map_err(malformed("customer"))?;
     Ok(CustomerFacts {
         id: raw.id,
         email: raw.email.filter(|email| !email.is_empty()),

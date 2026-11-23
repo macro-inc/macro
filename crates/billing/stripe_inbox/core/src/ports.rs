@@ -1,7 +1,7 @@
 //! What the inbox needs from storage, from Stripe, and from its consumers.
 
 use chrono::{DateTime, Utc};
-use stripe::{CustomerId, EventId, SubscriptionId};
+use stripe_provider::StripeTypes;
 use uuid::Uuid;
 
 use super::audit::Mismatch;
@@ -30,7 +30,7 @@ pub enum Inserted {
 
 /// A failed attempt to record on a cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CursorFailure {
+pub struct CursorFailure<P: StripeTypes> {
     /// Failed attempts so far, this one included.
     pub attempts: u32,
     /// When to try again.
@@ -38,14 +38,14 @@ pub struct CursorFailure {
     /// The error, for operators.
     pub error: String,
     /// Set when the cursor is dead-lettered on this event.
-    pub dead: Option<DeadLetter>,
+    pub dead: Option<DeadLetter<P>>,
 }
 
 /// The event a cursor is dead-lettered on, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeadLetter {
+pub struct DeadLetter<P: StripeTypes> {
     /// The event that failed.
-    pub event: EventId,
+    pub event: P::EventId,
     /// Why it is dead.
     pub cause: DeadCause,
 }
@@ -62,7 +62,7 @@ pub enum Replayed {
 }
 
 /// The inbox tables.
-pub trait InboxRepo: Clone + Send + Sync + 'static {
+pub trait InboxRepo<P: StripeTypes>: Clone + Send + Sync + 'static {
     /// The storage error.
     type Err: std::error::Error + Send + Sync + 'static;
 
@@ -73,7 +73,7 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
     /// before the event, unless it was created before `rewind_after`.
     fn insert(
         &self,
-        event: &ReceivedEvent,
+        event: &ReceivedEvent<P>,
         wakes: &[CursorWake],
         traceparent: Option<&str>,
         rewind_after: DateTime<Utc>,
@@ -85,22 +85,22 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
         replica: Uuid,
         limit: u32,
         lease: chrono::Duration,
-    ) -> impl Future<Output = Result<Vec<ClaimedCursor>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Vec<ClaimedCursor<P>>, Self::Err>> + Send;
 
     /// The key's next events of the consumer's types after `after`, in order.
     fn pending_events(
         &self,
         consumer: Consumer,
         key: &OrderingKey,
-        after: Option<&Position>,
+        after: Option<&Position<P>>,
         limit: u32,
-    ) -> impl Future<Output = Result<Vec<StoredEvent>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Vec<StoredEvent<P>>, Self::Err>> + Send;
 
     /// Whether a paid outcome of `invoice_id` sorts before `before`.
     fn invoice_paid_before(
         &self,
         invoice_id: &str,
-        before: &Position,
+        before: &Position<P>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Whether a snapshot event of `object_id` sorting after `after` has
@@ -108,7 +108,7 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
     fn newer_snapshot_received(
         &self,
         object_id: &str,
-        after: &Position,
+        after: &Position<P>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Moves the cursor from `cursor.applied` past `to` and extends the
@@ -116,32 +116,32 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
     /// cursor back meanwhile.
     fn advance(
         &self,
-        cursor: &ClaimedCursor,
+        cursor: &ClaimedCursor<P>,
         replica: Uuid,
-        to: &Position,
+        to: &Position<P>,
         lease: chrono::Duration,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Records a failure and releases the lease.
     fn fail(
         &self,
-        cursor: &ClaimedCursor,
+        cursor: &ClaimedCursor<P>,
         replica: Uuid,
-        failure: &CursorFailure,
+        failure: &CursorFailure<P>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Releases the lease: idle when no event arrived during it, due again
     /// otherwise.
     fn release(
         &self,
-        cursor: &ClaimedCursor,
+        cursor: &ClaimedCursor<P>,
         replica: Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// The newest snapshot held of a subscription.
     fn subscription_snapshot(
         &self,
-        id: &SubscriptionId,
+        id: &P::SubscriptionId,
     ) -> impl Future<Output = Result<Option<serde_json::Value>, Self::Err>> + Send;
 
     /// Every subscription snapshot of `customer`, or `None` when its
@@ -149,13 +149,13 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
     /// lack ones created before the inbox).
     fn customer_subscriptions(
         &self,
-        customer: &CustomerId,
+        customer: &P::CustomerId,
     ) -> impl Future<Output = Result<Option<Vec<serde_json::Value>>, Self::Err>> + Send;
 
     /// The customer's snapshot and whether Stripe deleted it.
     fn customer_snapshot(
         &self,
-        customer: &CustomerId,
+        customer: &P::CustomerId,
     ) -> impl Future<Output = Result<Option<(serde_json::Value, bool)>, Self::Err>> + Send;
 
     /// Stores snapshots read from the API at `observed_at`, each only if
@@ -165,7 +165,7 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
         &self,
         snapshots: &[ObjectSnapshot],
         observed_at: DateTime<Utc>,
-        listed: Option<&CustomerId>,
+        listed: Option<&P::CustomerId>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Makes a cursor due again; with `skip_dead_event`, past the event that
@@ -209,59 +209,59 @@ pub enum StripeReadError {
 
 /// The few Stripe reads the inbox makes: settling ambiguity, filling a
 /// missing snapshot, and the audit. Implementations pace their calls.
-pub trait StripeReader: Send + Sync + 'static {
+pub trait StripeReader<P: StripeTypes>: Send + Sync + 'static {
     /// One subscription.
     fn retrieve_subscription(
         &self,
-        id: &SubscriptionId,
+        id: &P::SubscriptionId,
     ) -> impl Future<Output = Result<serde_json::Value, StripeReadError>> + Send;
 
     /// Every item of a subscription, paged.
     fn subscription_items(
         &self,
-        id: &SubscriptionId,
+        id: &P::SubscriptionId,
     ) -> impl Future<Output = Result<Vec<serde_json::Value>, StripeReadError>> + Send;
 
     /// Every subscription of a customer, any status, paged.
     fn customer_subscriptions(
         &self,
-        customer: &CustomerId,
+        customer: &P::CustomerId,
     ) -> impl Future<Output = Result<Vec<serde_json::Value>, StripeReadError>> + Send;
 
     /// One customer.
     fn retrieve_customer(
         &self,
-        customer: &CustomerId,
+        customer: &P::CustomerId,
     ) -> impl Future<Output = Result<serde_json::Value, StripeReadError>> + Send;
 
     /// A page of events created at or after `since`, newest first.
     fn events(
         &self,
         since: DateTime<Utc>,
-        starting_after: Option<&EventId>,
+        starting_after: Option<&P::EventId>,
     ) -> impl Future<Output = Result<Page, StripeReadError>> + Send;
 
     /// A page of all subscriptions, any status.
     fn subscriptions(
         &self,
-        starting_after: Option<&SubscriptionId>,
+        starting_after: Option<&P::SubscriptionId>,
     ) -> impl Future<Output = Result<Page, StripeReadError>> + Send;
 }
 
 /// The domains that act on events. One implementation dispatches to all of
 /// them; each consumer must be safe to apply again (its cursor advances
 /// after it succeeds).
-pub trait EventConsumers: Send + Sync + 'static {
+pub trait EventConsumers<P: StripeTypes>: Send + Sync + 'static {
     /// Applies one event for `consumer`.
     fn apply(
         &self,
         consumer: Consumer,
-        delivery: &Delivery,
+        delivery: &Delivery<P>,
     ) -> impl Future<Output = Result<(), ApplyError>> + Send;
 }
 
 /// The audit's storage.
-pub trait AuditRepo: Clone + Send + Sync + 'static {
+pub trait AuditRepo<P: StripeTypes>: Clone + Send + Sync + 'static {
     /// The storage error.
     type Err: std::error::Error + Send + Sync + 'static;
 
@@ -280,8 +280,8 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
     /// Which of `ids` are stored.
     fn stored_event_ids(
         &self,
-        ids: &[EventId],
-    ) -> impl Future<Output = Result<Vec<EventId>, Self::Err>> + Send;
+        ids: &[P::EventId],
+    ) -> impl Future<Output = Result<Vec<P::EventId>, Self::Err>> + Send;
 
     /// The distinct event types received since `since`.
     fn received_types(
@@ -292,7 +292,7 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
     /// The snapshots held of `ids`, with when each was observed.
     fn subscription_snapshots(
         &self,
-        ids: &[SubscriptionId],
+        ids: &[P::SubscriptionId],
     ) -> impl Future<Output = Result<Vec<(serde_json::Value, DateTime<Utc>)>, Self::Err>> + Send;
 
     /// Whether the customer's latest invoice outcome held is a failed
@@ -300,7 +300,7 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
     /// subscription live).
     fn last_invoice_failed(
         &self,
-        customer: &CustomerId,
+        customer: &P::CustomerId,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// How many cursors of each consumer are dead-lettered.
@@ -323,7 +323,7 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
 }
 
 /// Compares one Stripe subscription with the owning domains' state.
-pub trait DomainAudit: Send + Sync + 'static {
+pub trait DomainAudit<P: StripeTypes>: Send + Sync + 'static {
     /// The mismatches found; never changes anything. A domain that cannot
     /// be read yields a [`MismatchKind::Unchecked`](super::audit::MismatchKind::Unchecked)
     /// finding, not an error, so one unreadable account never stops the
@@ -332,7 +332,7 @@ pub trait DomainAudit: Send + Sync + 'static {
     /// live.
     fn check(
         &self,
-        subscription: &SubscriptionFacts,
+        subscription: &SubscriptionFacts<P>,
         last_invoice_failed: bool,
     ) -> impl Future<Output = Result<Vec<Mismatch>, rootcause::Report>> + Send;
 }

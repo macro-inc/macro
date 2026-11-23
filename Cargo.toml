@@ -356,6 +356,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/billing/stripe_inbox/core",
+  "crates/billing/stripe_inbox/inbound",
+  "crates/billing/stripe_inbox/outbound",
   "crates/agents/agent_session/core",
   "crates/agents/agent_session/inbound",
   "crates/agents/agent_session/outbound",
@@ -1152,6 +1155,9 @@ static_file_service_client = { path = "crates/clients/static_file_service_client
 static_file_service_url = { path = "crates/platform/service_urls/static_file_service_url" }
 stream = { path = "crates/platform/stream" }
 stripe_inbox = { path = "crates/billing/stripe_inbox" }
+stripe_inbox_core = { path = "crates/billing/stripe_inbox/core", default-features = false }
+stripe_inbox_inbound = { path = "crates/billing/stripe_inbox/inbound", default-features = false }
+stripe_inbox_outbound = { path = "crates/billing/stripe_inbox/outbound", default-features = false }
 stripe_provider = { path = "crates/types/stripe_provider" }
 stripe_sdk_types = { path = "crates/clients/stripe_sdk_types" }
 subsequence_match = { path = "crates/types/subsequence_match" }

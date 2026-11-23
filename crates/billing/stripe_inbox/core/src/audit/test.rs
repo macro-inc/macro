@@ -1,11 +1,12 @@
 use std::sync::Mutex;
 
 use serde_json::{Value, json};
-use stripe::CustomerId;
+use stripe::{CustomerId, EventId, SubscriptionId};
+use stripe_sdk_types::StripeSdk;
 
 use super::*;
-use crate::domain::model::Consumer;
-use crate::domain::ports::{Page, StripeReadError};
+use crate::model::Consumer;
+use crate::ports::{Page, StripeReadError};
 
 #[derive(Debug, thiserror::Error)]
 #[error("unused")]
@@ -28,7 +29,7 @@ fn subscription(id: &str, status: &str, price: &str) -> Value {
     })
 }
 
-impl AuditRepo for Held {
+impl AuditRepo<StripeSdk> for Held {
     type Err = Never;
 
     async fn claim_run(
@@ -106,7 +107,7 @@ impl AuditRepo for Held {
 /// Stripe with three events and two subscriptions, each on two pages.
 struct Listed;
 
-impl StripeReader for Listed {
+impl StripeReader<StripeSdk> for Listed {
     async fn retrieve_subscription(&self, _id: &SubscriptionId) -> Result<Value, StripeReadError> {
         Err(StripeReadError::RateLimited)
     }
@@ -181,10 +182,10 @@ impl StripeReader for Listed {
 /// Domain state that disagrees about one subscription.
 struct Domains;
 
-impl DomainAudit for Domains {
+impl DomainAudit<StripeSdk> for Domains {
     async fn check(
         &self,
-        subscription: &SubscriptionFacts,
+        subscription: &SubscriptionFacts<StripeSdk>,
         _last_invoice_failed: bool,
     ) -> Result<Vec<Mismatch>, rootcause::Report> {
         Ok(if subscription.id.as_str() == "sub_Current" {
@@ -203,7 +204,8 @@ impl DomainAudit for Domains {
 #[tokio::test]
 async fn the_audit_records_missing_events_unconsumed_types_drift_and_domain_findings() {
     let held = Held::default();
-    let audit = AuditService::new(held.clone(), Arc::new(Listed), Arc::new(Domains));
+    let audit =
+        AuditService::<StripeSdk, _, _, _>::new(held.clone(), Arc::new(Listed), Arc::new(Domains));
 
     let report = audit.run_if_due().await.unwrap().unwrap();
 
@@ -235,13 +237,22 @@ async fn the_audit_records_missing_events_unconsumed_types_drift_and_domain_find
 
 #[test]
 fn snapshot_drift_compares_status_and_item_prices() {
-    let held =
-        translate::subscription_facts(&subscription("sub_A", "active", "price_premium")).unwrap();
+    let held = translate::subscription_facts::<StripeSdk>(&subscription(
+        "sub_A",
+        "active",
+        "price_premium",
+    ))
+    .unwrap();
     let same = held.clone();
-    let canceled =
-        translate::subscription_facts(&subscription("sub_A", "canceled", "price_premium")).unwrap();
+    let canceled = translate::subscription_facts::<StripeSdk>(&subscription(
+        "sub_A",
+        "canceled",
+        "price_premium",
+    ))
+    .unwrap();
     let upgraded =
-        translate::subscription_facts(&subscription("sub_A", "active", "price_max")).unwrap();
+        translate::subscription_facts::<StripeSdk>(&subscription("sub_A", "active", "price_max"))
+            .unwrap();
 
     assert!(!snapshot_drifted(&same, &held));
     assert!(snapshot_drifted(&canceled, &held));
@@ -250,10 +261,15 @@ fn snapshot_drift_compares_status_and_item_prices() {
 
 #[test]
 fn snapshot_drift_compares_the_items_both_sides_show_when_a_list_is_incomplete() {
-    let held =
-        translate::subscription_facts(&subscription("sub_A", "active", "price_premium")).unwrap();
+    let held = translate::subscription_facts::<StripeSdk>(&subscription(
+        "sub_A",
+        "active",
+        "price_premium",
+    ))
+    .unwrap();
     let mut repriced =
-        translate::subscription_facts(&subscription("sub_A", "active", "price_max")).unwrap();
+        translate::subscription_facts::<StripeSdk>(&subscription("sub_A", "active", "price_max"))
+            .unwrap();
     repriced.items_complete = false;
     let mut more_items = held.clone();
     more_items.items_complete = false;

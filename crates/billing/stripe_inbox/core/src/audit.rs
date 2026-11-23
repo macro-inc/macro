@@ -4,10 +4,11 @@
 //! never changes anything; fixing one is an operator's replay.
 
 use std::collections::{HashMap, HashSet};
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use stripe::{EventId, SubscriptionId};
+use stripe_provider::StripeTypes;
 use uuid::Uuid;
 
 use super::model::{EventType, PAYLOAD_RETENTION, SubscriptionFacts};
@@ -76,22 +77,25 @@ pub struct AuditReport {
 }
 
 /// Runs the audit on whichever replica claims it.
-pub struct AuditService<Repo, Reader, Domains> {
+pub struct AuditService<P, Repo, Reader, Domains> {
+    stripe: PhantomData<fn() -> P>,
     repo: Repo,
     reader: Arc<Reader>,
     domains: Arc<Domains>,
     replica: Uuid,
 }
 
-impl<Repo, Reader, Domains> AuditService<Repo, Reader, Domains>
+impl<P, Repo, Reader, Domains> AuditService<P, Repo, Reader, Domains>
 where
-    Repo: AuditRepo,
-    Reader: StripeReader,
-    Domains: DomainAudit,
+    P: StripeTypes,
+    Repo: AuditRepo<P>,
+    Reader: StripeReader<P>,
+    Domains: DomainAudit<P>,
 {
     /// An audit reading Stripe through `reader` (paced for the audit).
     pub fn new(repo: Repo, reader: Arc<Reader>, domains: Arc<Domains>) -> Self {
         Self {
+            stripe: PhantomData,
             repo,
             reader,
             domains,
@@ -159,7 +163,7 @@ where
         report: &mut AuditReport,
     ) -> Result<Vec<Mismatch>, rootcause::Report> {
         let mut mismatches = Vec::new();
-        let mut starting_after: Option<EventId> = None;
+        let mut starting_after: Option<P::EventId> = None;
         loop {
             let page = self
                 .reader
@@ -169,13 +173,13 @@ where
             let listed = page
                 .data
                 .iter()
-                .map(translate::listed_event)
+                .map(translate::listed_event::<P>)
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
             report.events += listed.len();
 
-            let ids: Vec<EventId> = listed.iter().map(|event| event.id.clone()).collect();
-            let stored: HashSet<EventId> = self
+            let ids: Vec<P::EventId> = listed.iter().map(|event| event.id.clone()).collect();
+            let stored: HashSet<P::EventId> = self
                 .repo
                 .stored_event_ids(&ids)
                 .await
@@ -240,7 +244,7 @@ where
         report: &mut AuditReport,
     ) -> Result<Vec<Mismatch>, rootcause::Report> {
         let mut mismatches = Vec::new();
-        let mut starting_after: Option<SubscriptionId> = None;
+        let mut starting_after: Option<P::SubscriptionId> = None;
         loop {
             let page = self
                 .reader
@@ -249,7 +253,7 @@ where
                 .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
             let mut listed = Vec::with_capacity(page.data.len());
             for snapshot in &page.data {
-                match translate::subscription_facts(snapshot) {
+                match translate::subscription_facts::<P>(snapshot) {
                     Ok(facts) => listed.push(facts),
                     Err(error) => {
                         tracing::warn!(error = %error, "stripe audit could not read a subscription");
@@ -258,14 +262,14 @@ where
             }
             report.subscriptions += listed.len();
 
-            let ids: Vec<SubscriptionId> = listed.iter().map(|facts| facts.id.clone()).collect();
+            let ids: Vec<P::SubscriptionId> = listed.iter().map(|facts| facts.id.clone()).collect();
             let held = self
                 .repo
                 .subscription_snapshots(&ids)
                 .await
                 .map_err(storage)?;
             for (snapshot, observed_at) in held {
-                let Ok(held) = translate::subscription_facts(&snapshot) else {
+                let Ok(held) = translate::subscription_facts::<P>(&snapshot) else {
                     continue;
                 };
                 let Some(stripe) = listed.iter().find(|facts| facts.id == held.id) else {
@@ -275,8 +279,8 @@ where
                     mismatches.push(Mismatch {
                         kind: MismatchKind::StaleSnapshot,
                         object_id: stripe.id.to_string(),
-                        stripe_value: Some(serde_json::json!({ "status": stripe.status.as_str() })),
-                        macro_value: Some(serde_json::json!({ "status": held.status.as_str() })),
+                        stripe_value: Some(serde_json::json!({ "status": stripe.status.as_ref() })),
+                        macro_value: Some(serde_json::json!({ "status": held.status.as_ref() })),
                     });
                 }
             }
@@ -310,8 +314,11 @@ where
 /// Whether the held snapshot disagrees with Stripe on what consumers act
 /// on: the status, or an item's price or quantity. Items both sides show
 /// are compared; the item sets only when both lists are complete.
-pub fn snapshot_drifted(stripe: &SubscriptionFacts, held: &SubscriptionFacts) -> bool {
-    let items = |facts: &SubscriptionFacts| -> HashMap<String, (String, Option<u64>)> {
+pub fn snapshot_drifted<P: StripeTypes>(
+    stripe: &SubscriptionFacts<P>,
+    held: &SubscriptionFacts<P>,
+) -> bool {
+    let items = |facts: &SubscriptionFacts<P>| -> HashMap<String, (String, Option<u64>)> {
         facts
             .items
             .iter()

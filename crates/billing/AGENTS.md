@@ -22,6 +22,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`ai_usage/outbound`](ai_usage/outbound/AGENTS.md) (package `ai_usage_outbound`) | Part of `ai_usage`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`referral`](referral/AGENTS.md) | Part of the billing feature (referrals). |
 | [`stripe_inbox`](stripe_inbox/AGENTS.md) | Part of billing: the Stripe event inbox. |
+| [`stripe_inbox/core`](stripe_inbox/core/AGENTS.md) (package `stripe_inbox_core`) | Part of `stripe_inbox`: the domain: models, ports and services. No I/O. |
+| [`stripe_inbox/inbound`](stripe_inbox/inbound/AGENTS.md) (package `stripe_inbox_inbound`) | Part of `stripe_inbox`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`stripe_inbox/outbound`](stripe_inbox/outbound/AGENTS.md) (package `stripe_inbox_outbound`) | Part of `stripe_inbox`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

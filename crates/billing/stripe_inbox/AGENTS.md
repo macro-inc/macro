@@ -9,15 +9,15 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
 
 ## Start here
 
-- `src/domain/translate.rs`: the only code that reads Stripe JSON. Webhook
+- `core/src/translate.rs`: the only code that reads Stripe JSON. Webhook
   payloads (endpoint version: `2019-12-03` on dev, `2025-09-30.clover` on
   prod) and API reads (`async-stripe`'s `2023-10-16`) become the same facts.
-- `src/domain/model.rs`: `Consumer` (who applies which event types),
+- `core/src/model.rs`: `Consumer` (who applies which event types),
   `BillingInboxEvent`, `Delivery`.
-- `src/domain/service.rs`: `receive` (webhook), `claim` and `drain` (the
-  worker in `src/inbound/worker.rs` keeps up to `CLAIM_BATCH` drains in a
+- `core/src/service.rs`: `receive` (webhook), `claim` and `drain` (the
+  worker in `inbound/src/worker.rs` keeps up to `CLAIM_BATCH` drains in a
   `JoinSet`, claiming as each finishes), and `run_pass` (tests).
-- `src/outbound/pg.rs`: tables, leasing, the generation check on release.
+- `outbound/src/pg.rs`: tables, leasing, the generation check on release.
 
 ## Scope
 
@@ -25,11 +25,13 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
   `stripe_customer_listing`, `stripe_audit_run`, `stripe_audit_mismatch`.
 - Not here: what an event means for a domain. Consumers implement
   `EventConsumers` in the host (`services/authentication_service`
-  `src/outbound/stripe_consumers.rs`).
+  `outbound/src/stripe_consumers.rs`).
 
 ## Boundaries
 
-- Depends on: `async-stripe` (ids and raw reads), `macro_user_id`.
+- Depends on: `stripe_provider` (the core names Stripe ids through
+  `StripeTypes`), `stripe_sdk_types` and `async-stripe` (adapters and the
+  facade: the SDK's ids, raw reads), `macro_user_id`.
 - Used by: `services/authentication_service` (webhook, worker, audit,
   `POST /internal/stripe_inbox/replay`).
 
@@ -38,15 +40,25 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
 - Add a consumer: `Consumer` + its `event_types` → the `stripe_consumer`
   enum in a migration → the host's `EventConsumers::apply`.
 - Support a new endpoint API version: a fixture per event type in
-  `fixtures/` and a translator test → `SUPPORTED_API_VERSIONS`. Events in
+  `core/fixtures/` and a translator test → `SUPPORTED_API_VERSIONS`. Events in
   an unsupported version dead-letter.
 
 ## Checks
 
-- `cargo test -p stripe_inbox` (`SQLX_OFFLINE` unset; DB tests need a
-  migrated MacroDB).
+- `cargo test -p stripe_inbox_core` (translator, audit, backoff; no DB).
+- `cargo test -p stripe_inbox_outbound` (`SQLX_OFFLINE` unset; the inbox
+  tests need a migrated MacroDB).
+- `cargo check -p stripe_inbox_core` on its own: its normal graph must not
+  reach `async-stripe`.
 
 ## Gotchas
+
+- The core is generic over `P: StripeTypes` wherever it names a Stripe id
+  or status; the facade's `domain` pins every such type to `StripeSdk`, so
+  callers see `stripe::` types and the SDK's parsing, serde and errors.
+  Port traits carry the parameter: implement `EventConsumers<StripeSdk>`.
+  Never give the core a normal dependency on `async-stripe`: it brings the
+  SDK's HTTP runtime.
 
 - Consumers must be idempotent: a cursor advances after the apply returns,
   so a crash replays the last event. Stripe writes use

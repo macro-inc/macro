@@ -12,7 +12,8 @@ use stripe::{CustomerId, EventId, SubscriptionId};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
-use crate::domain::ports::{Page, StripeReadError, StripeReader};
+use stripe_inbox_core::ports::{Page, StripeReadError, StripeReader};
+use stripe_sdk_types::StripeSdk;
 
 /// Objects per list page; Stripe's maximum.
 const PAGE_SIZE: u64 = 100;
@@ -165,7 +166,7 @@ impl ListParams<'_> {
 #[derive(Serialize)]
 struct NoParams {}
 
-impl StripeReader for StripeApiReader {
+impl StripeReader<StripeSdk> for StripeApiReader {
     async fn retrieve_subscription(&self, id: &SubscriptionId) -> Result<Value, StripeReadError> {
         self.get(
             "retrieve_subscription",

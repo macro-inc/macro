@@ -1,11 +1,12 @@
 //! Receives verified events and applies them, per consumer and customer, in
 //! order.
 
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use chrono::Utc;
 use futures::future::join_all;
-use stripe::{CustomerId, SubscriptionId};
+use stripe_provider::StripeTypes;
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -66,7 +67,8 @@ pub struct PassReport {
 }
 
 /// The inbox: receive, and apply.
-pub struct InboxService<Repo, Reader, Consumers> {
+pub struct InboxService<P, Repo, Reader, Consumers> {
+    stripe: PhantomData<fn() -> P>,
     repo: Repo,
     reader: Arc<Reader>,
     consumers: Arc<Consumers>,
@@ -74,15 +76,17 @@ pub struct InboxService<Repo, Reader, Consumers> {
     livemode: bool,
 }
 
-impl<Repo, Reader, Consumers> InboxService<Repo, Reader, Consumers>
+impl<P, Repo, Reader, Consumers> InboxService<P, Repo, Reader, Consumers>
 where
-    Repo: InboxRepo,
-    Reader: StripeReader,
-    Consumers: EventConsumers,
+    P: StripeTypes,
+    Repo: InboxRepo<P>,
+    Reader: StripeReader<P>,
+    Consumers: EventConsumers<P>,
 {
     /// An inbox for a live (`livemode`) or test deployment.
     pub fn new(repo: Repo, reader: Arc<Reader>, consumers: Arc<Consumers>, livemode: bool) -> Self {
         Self {
+            stripe: PhantomData,
             repo,
             reader,
             consumers,
@@ -100,9 +104,9 @@ where
         err
     )]
     pub async fn receive(&self, payload: &str) -> Result<Inserted, ReceiveError> {
-        let event = translate::received_event(payload)?;
+        let event = translate::received_event::<P>(payload)?;
         let span = tracing::Span::current();
-        span.record("event_id", event.id.as_str());
+        span.record("event_id", event.id.as_ref());
         span.record("event_type", event.type_name.as_str());
         span.record("customer_id", event.ordering_key.0.as_str());
         if event.livemode != self.livemode {
@@ -153,7 +157,7 @@ where
 
     /// Leases up to `limit` due cursors, for the worker to drain one by one
     /// as slots free (see `inbound::worker`).
-    pub async fn claim(&self, limit: u32) -> Result<Vec<ClaimedCursor>, rootcause::Report> {
+    pub async fn claim(&self, limit: u32) -> Result<Vec<ClaimedCursor<P>>, rootcause::Report> {
         self.repo
             .claim(self.replica, limit, LEASE)
             .await
@@ -190,7 +194,7 @@ where
     /// Applies one leased cursor's pending events until it is caught up or
     /// one fails. Storage errors leave the lease to expire, so another pass
     /// retries.
-    pub async fn drain(&self, cursor: ClaimedCursor) {
+    pub async fn drain(&self, cursor: ClaimedCursor<P>) {
         if let Err(error) = self.drain_cursor(cursor.clone()).await {
             tracing::error!(
                 consumer = %cursor.consumer,
@@ -201,7 +205,7 @@ where
         }
     }
 
-    async fn drain_cursor(&self, mut cursor: ClaimedCursor) -> Result<(), Repo::Err> {
+    async fn drain_cursor(&self, mut cursor: ClaimedCursor<P>) -> Result<(), Repo::Err> {
         loop {
             let events = self
                 .repo
@@ -303,10 +307,10 @@ where
 
     fn failure(
         &self,
-        cursor: &ClaimedCursor,
-        event: &StoredEvent,
+        cursor: &ClaimedCursor<P>,
+        event: &StoredEvent<P>,
         error: &ApplyError,
-    ) -> CursorFailure {
+    ) -> CursorFailure<P> {
         let attempts = cursor.attempts + 1;
         let cause = match error {
             ApplyError::Reject(_) => Some(DeadCause::Rejected),
@@ -330,7 +334,7 @@ where
     async fn apply(
         &self,
         consumer: Consumer,
-        event: &StoredEvent,
+        event: &StoredEvent<P>,
     ) -> Result<ApplyOutcome, ApplyError> {
         // Retention cleared it: the event is older than anything Stripe
         // still redelivers, and a later snapshot carries its state.
@@ -338,7 +342,7 @@ where
             tracing::info!("stripe inbox event payload cleared by retention; skipping");
             return Ok(ApplyOutcome::Skipped);
         };
-        let translated = translate::translate(event.event_type, payload).map_err(reject)?;
+        let translated = translate::translate::<P>(event.event_type, payload).map_err(reject)?;
         let position = event.position();
 
         let (event_body, customer) = match translated {
@@ -363,7 +367,7 @@ where
                 // and a failure reported after the payment changes nothing.
                 if self
                     .repo
-                    .invoice_paid_before(invoice.id.as_str(), &position)
+                    .invoice_paid_before(invoice.id.as_ref(), &position)
                     .await
                     .map_err(retry)?
                 {
@@ -412,7 +416,7 @@ where
     }
 
     /// Pages the items a snapshot left out (it carries at most ten).
-    async fn fill_items(&self, subscription: &mut SubscriptionFacts) -> Result<(), ApplyError> {
+    async fn fill_items(&self, subscription: &mut SubscriptionFacts<P>) -> Result<(), ApplyError> {
         let items = self
             .reader
             .subscription_items(&subscription.id)
@@ -420,16 +424,19 @@ where
             .map_err(read_failed)?;
         let fallback_period = subscription.items.iter().find_map(|item| item.period);
         subscription.items =
-            translate::subscription_items(&items, fallback_period).map_err(reject)?;
+            translate::subscription_items::<P>(&items, fallback_period).map_err(reject)?;
         subscription.items_complete = true;
         Ok(())
     }
 
     /// The newest snapshot held of a subscription, read from Stripe once
     /// when none is held (an invoice before any subscription event).
-    async fn subscription(&self, id: &SubscriptionId) -> Result<SubscriptionFacts, ApplyError> {
+    async fn subscription(
+        &self,
+        id: &P::SubscriptionId,
+    ) -> Result<SubscriptionFacts<P>, ApplyError> {
         if let Some(snapshot) = self.repo.subscription_snapshot(id).await.map_err(retry)? {
-            return translate::subscription_facts(&snapshot).map_err(reject);
+            return translate::subscription_facts::<P>(&snapshot).map_err(reject);
         }
         let read_at = Utc::now();
         let snapshot = self
@@ -437,7 +444,7 @@ where
             .retrieve_subscription(id)
             .await
             .map_err(read_failed)?;
-        let facts = translate::subscription_facts(&snapshot).map_err(reject)?;
+        let facts = translate::subscription_facts::<P>(&snapshot).map_err(reject)?;
         self.repo
             .store_read(
                 &[ObjectSnapshot {
@@ -459,8 +466,8 @@ where
     /// customer so subscriptions older than the inbox are held too.
     async fn customer_subscriptions(
         &self,
-        customer: &CustomerId,
-    ) -> Result<Vec<SubscriptionFacts>, ApplyError> {
+        customer: &P::CustomerId,
+    ) -> Result<Vec<SubscriptionFacts<P>>, ApplyError> {
         let held = match self
             .repo
             .customer_subscriptions(customer)
@@ -478,7 +485,7 @@ where
                 let snapshots = listed
                     .into_iter()
                     .map(|snapshot| {
-                        let facts = translate::subscription_facts(&snapshot)?;
+                        let facts = translate::subscription_facts::<P>(&snapshot)?;
                         Ok(ObjectSnapshot {
                             id: facts.id.to_string(),
                             kind: ObjectKind::Subscription,
@@ -501,7 +508,7 @@ where
             }
         };
         held.iter()
-            .map(translate::subscription_facts)
+            .map(translate::subscription_facts::<P>)
             .collect::<Result<Vec<_>, _>>()
             .map_err(reject)
     }

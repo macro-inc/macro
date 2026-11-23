@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use roles_and_permissions::domain::model::RoleId;
 use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+use stripe_inbox::StripeSdk;
 use stripe_inbox::domain::audit::{Mismatch, MismatchKind};
 use stripe_inbox::domain::model::SubscriptionFacts;
 use stripe_inbox::domain::ports::DomainAudit;
@@ -19,7 +20,7 @@ pub struct StripeDomainAudit<Teams, Roles> {
     pub identity: PgStripeIdentity,
 }
 
-impl<Teams, Roles> DomainAudit for StripeDomainAudit<Teams, Roles>
+impl<Teams, Roles> DomainAudit<StripeSdk> for StripeDomainAudit<Teams, Roles>
 where
     Teams: TeamRepository,
     Roles: UserRolesAndPermissionsService,

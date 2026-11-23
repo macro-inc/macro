@@ -3,10 +3,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use stripe::{
-    CheckoutSessionId, CustomerId, EventId, InvoiceId, PriceId, ProductId, SubscriptionId,
-    SubscriptionItemId, SubscriptionStatus,
-};
+use stripe_provider::StripeTypes;
 use uuid::Uuid;
 
 /// An in-process consumer of Stripe events. Each keeps its own cursor per
@@ -196,11 +193,11 @@ impl std::fmt::Display for OrderingKey {
 
 /// A place in one ordering key's event sequence: `(created, id)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Position {
+pub struct Position<P: StripeTypes> {
     /// The event's `created` time.
     pub at: DateTime<Utc>,
     /// Breaks ties inside one second.
-    pub event_id: EventId,
+    pub event_id: P::EventId,
 }
 
 /// The kind of Stripe object the inbox keeps a snapshot of.
@@ -245,9 +242,9 @@ pub enum DeadCause {
 
 /// A verified event, parsed just enough to store and order it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ReceivedEvent {
+pub struct ReceivedEvent<P: StripeTypes> {
     /// `evt_…`; the dedupe key.
-    pub id: EventId,
+    pub id: P::EventId,
     /// The raw type; [`EventType`] when the inbox understands it.
     pub type_name: String,
     /// The API version the payload is rendered in.
@@ -266,7 +263,7 @@ pub struct ReceivedEvent {
     pub payload: serde_json::Value,
 }
 
-impl ReceivedEvent {
+impl<P: StripeTypes> ReceivedEvent<P> {
     /// The event type, when the inbox understands it.
     pub fn event_type(&self) -> Option<EventType> {
         self.type_name.parse().ok()
@@ -275,9 +272,9 @@ impl ReceivedEvent {
 
 /// A stored event, as the worker loads it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct StoredEvent {
+pub struct StoredEvent<P: StripeTypes> {
     /// `evt_…`.
-    pub id: EventId,
+    pub id: P::EventId,
     /// The event type.
     pub event_type: EventType,
     /// The event's `created` time.
@@ -292,9 +289,9 @@ pub struct StoredEvent {
     pub traceparent: Option<String>,
 }
 
-impl StoredEvent {
+impl<P: StripeTypes> StoredEvent<P> {
     /// Where this event sits in its key's sequence.
-    pub fn position(&self) -> Position {
+    pub fn position(&self) -> Position<P> {
         Position {
             at: self.created_at,
             event_id: self.id.clone(),
@@ -304,13 +301,13 @@ impl StoredEvent {
 
 /// A leased `(consumer, key)` cursor.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ClaimedCursor {
+pub struct ClaimedCursor<P: StripeTypes> {
     /// The consumer.
     pub consumer: Consumer,
     /// The ordering key.
     pub key: OrderingKey,
     /// The last applied event; `None` before the first.
-    pub applied: Option<Position>,
+    pub applied: Option<Position<P>>,
     /// Failed attempts at the next event so far.
     pub attempts: u32,
     /// Bumped by every received event; release compares it to tell whether
@@ -342,13 +339,13 @@ pub struct Attribution {
 
 /// One subscription item, in either API version's shape.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ItemFacts {
+pub struct ItemFacts<P: StripeTypes> {
     /// The item.
-    pub id: SubscriptionItemId,
+    pub id: P::SubscriptionItemId,
     /// Its price.
-    pub price: PriceId,
+    pub price: P::PriceId,
     /// The price's product.
-    pub product: Option<ProductId>,
+    pub product: Option<P::ProductId>,
     /// Undiscounted price in the currency's smallest unit.
     pub unit_amount: Option<i64>,
     /// The price's currency.
@@ -366,13 +363,13 @@ pub struct ItemFacts {
 /// One subscription, typed. Both the webhook payload and API reads become
 /// this; nothing else reads a subscription's JSON.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SubscriptionFacts {
+pub struct SubscriptionFacts<P: StripeTypes> {
     /// The subscription.
-    pub id: SubscriptionId,
+    pub id: P::SubscriptionId,
     /// Its customer.
-    pub customer: CustomerId,
+    pub customer: P::CustomerId,
     /// Its status.
-    pub status: SubscriptionStatus,
+    pub status: P::SubscriptionStatus,
     /// When it was created.
     pub created: DateTime<Utc>,
     /// Its currency.
@@ -386,18 +383,15 @@ pub struct SubscriptionFacts {
     /// Marketing attribution.
     pub attribution: Attribution,
     /// Its items.
-    pub items: Vec<ItemFacts>,
+    pub items: Vec<ItemFacts<P>>,
     /// Whether `items` holds every item.
     pub items_complete: bool,
 }
 
-impl SubscriptionFacts {
+impl<P: StripeTypes> SubscriptionFacts<P> {
     /// Whether the subscription grants access.
     pub fn is_live(&self) -> bool {
-        matches!(
-            self.status,
-            SubscriptionStatus::Active | SubscriptionStatus::Trialing
-        )
+        self.status == P::ACTIVE || self.status == P::TRIALING
     }
 
     /// The recurring value, in the currency's smallest unit, when positive.
@@ -431,22 +425,22 @@ pub enum SubscriptionEventKind {
 
 /// One item's values before an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PreviousItem {
+pub struct PreviousItem<P: StripeTypes> {
     /// The item.
-    pub id: SubscriptionItemId,
+    pub id: P::SubscriptionItemId,
     /// Its price before the update.
-    pub price: Option<PriceId>,
+    pub price: Option<P::PriceId>,
     /// Its period start before the update.
     pub period_start: Option<DateTime<Utc>>,
 }
 
 /// `previous_attributes` of a subscription update, typed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PreviousAttributes {
+pub struct PreviousAttributes<P: StripeTypes> {
     /// The status before the update.
-    pub status: Option<SubscriptionStatus>,
+    pub status: Option<P::SubscriptionStatus>,
     /// Items before the update, when they changed.
-    pub items: Option<Vec<PreviousItem>>,
+    pub items: Option<Vec<PreviousItem<P>>>,
     /// The subscription-level period start before the update.
     pub period_start: Option<DateTime<Utc>>,
     /// Whether the update set `macro_plan_change_at`.
@@ -455,24 +449,23 @@ pub struct PreviousAttributes {
 
 /// A subscription snapshot event.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SubscriptionChange {
+pub struct SubscriptionChange<P: StripeTypes> {
     /// Which event.
     pub kind: SubscriptionEventKind,
     /// The subscription as of the event.
-    pub subscription: SubscriptionFacts,
+    pub subscription: SubscriptionFacts<P>,
     /// What the update changed.
-    pub previous: PreviousAttributes,
+    pub previous: PreviousAttributes<P>,
 }
 
-impl SubscriptionChange {
+impl<P: StripeTypes> SubscriptionChange<P> {
     /// Whether this event is the subscription starting: its creation, or its
     /// first payment moving it out of `incomplete`.
     pub fn is_new(&self) -> bool {
         match self.kind {
             SubscriptionEventKind::Created => true,
             SubscriptionEventKind::Updated => {
-                self.previous.status == Some(SubscriptionStatus::Incomplete)
-                    && self.subscription.is_live()
+                self.previous.status == Some(P::INCOMPLETE) && self.subscription.is_live()
             }
             SubscriptionEventKind::Deleted
             | SubscriptionEventKind::Paused
@@ -482,7 +475,7 @@ impl SubscriptionChange {
 
     /// Whether the subscription entered `trialing` with this event.
     pub fn started_trial(&self) -> bool {
-        if self.subscription.status != SubscriptionStatus::Trialing {
+        if self.subscription.status != P::TRIALING {
             return false;
         }
         match self.kind {
@@ -493,18 +486,18 @@ impl SubscriptionChange {
             | SubscriptionEventKind::Resumed => self
                 .previous
                 .status
-                .is_some_and(|status| status != SubscriptionStatus::Trialing),
+                .is_some_and(|status| status != P::TRIALING),
         }
     }
 }
 
 /// One invoice line, in either API version's shape.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InvoiceLine {
+pub struct InvoiceLine<P: StripeTypes> {
     /// The subscription item it bills.
-    pub item: Option<SubscriptionItemId>,
+    pub item: Option<P::SubscriptionItemId>,
     /// The price it bills.
-    pub price: Option<PriceId>,
+    pub price: Option<P::PriceId>,
     /// Whether it is a proration.
     pub proration: Option<bool>,
     /// The period it bills.
@@ -525,13 +518,13 @@ pub enum PeriodProof {
 /// An invoice payment outcome. `invoice.paid` and
 /// `invoice.payment_succeeded` are the same fact.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InvoiceFacts {
+pub struct InvoiceFacts<P: StripeTypes> {
     /// The invoice.
-    pub id: InvoiceId,
+    pub id: P::InvoiceId,
     /// Its customer.
-    pub customer: Option<CustomerId>,
+    pub customer: Option<P::CustomerId>,
     /// The subscription it bills, if any.
-    pub subscription: Option<SubscriptionId>,
+    pub subscription: Option<P::SubscriptionId>,
     /// Paid, or a payment attempt failed.
     pub paid: bool,
     /// The invoice status.
@@ -541,16 +534,20 @@ pub struct InvoiceFacts {
     /// Its metadata (Macro's own invoices carry `macro_purpose`).
     pub metadata: HashMap<String, String>,
     /// Its lines.
-    pub lines: Vec<InvoiceLine>,
+    pub lines: Vec<InvoiceLine<P>>,
     /// Whether `lines` holds every line.
     pub lines_complete: bool,
 }
 
-impl InvoiceFacts {
+impl<P: StripeTypes> InvoiceFacts<P> {
     /// What this invoice proves about `item`'s period on `subscription`:
     /// only a complete, paid create or cycle invoice whose single matching
     /// non-proration line bills exactly that item, price and period.
-    pub fn period_proof(&self, subscription: &SubscriptionFacts, item: &ItemFacts) -> PeriodProof {
+    pub fn period_proof(
+        &self,
+        subscription: &SubscriptionFacts<P>,
+        item: &ItemFacts<P>,
+    ) -> PeriodProof {
         let Some(period) = item.period else {
             return PeriodProof::Snapshot;
         };
@@ -586,9 +583,9 @@ impl InvoiceFacts {
 
 /// A checkout session that completed or whose delayed payment arrived.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CheckoutFacts {
+pub struct CheckoutFacts<P: StripeTypes> {
     /// The session.
-    pub id: CheckoutSessionId,
+    pub id: P::CheckoutSessionId,
     /// Whether the money arrived.
     pub paid: bool,
     /// The session's total.
@@ -599,33 +596,33 @@ pub struct CheckoutFacts {
 
 /// A translated event, typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BillingInboxEvent {
+pub enum BillingInboxEvent<P: StripeTypes> {
     /// A subscription snapshot.
-    Subscription(SubscriptionChange),
+    Subscription(SubscriptionChange<P>),
     /// An invoice outcome, with the newest snapshot held of its
     /// subscription.
     Invoice {
         /// The invoice.
-        invoice: InvoiceFacts,
+        invoice: InvoiceFacts<P>,
         /// Its subscription's newest snapshot.
-        subscription: Option<SubscriptionFacts>,
+        subscription: Option<SubscriptionFacts<P>>,
     },
     /// A paid checkout.
-    Checkout(CheckoutFacts),
+    Checkout(CheckoutFacts<P>),
 }
 
 /// One event as a consumer receives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Delivery {
+pub struct Delivery<P: StripeTypes> {
     /// The event id; consumers key Stripe idempotency on it.
-    pub event_id: EventId,
+    pub event_id: P::EventId,
     /// The event's `created` time.
     pub created_at: DateTime<Utc>,
     /// The typed event.
-    pub event: BillingInboxEvent,
+    pub event: BillingInboxEvent<P>,
     /// The newest snapshot of every subscription of the event's customer,
     /// for consumers that [read them](Consumer::reads_customer_subscriptions).
-    pub customer_subscriptions: Vec<SubscriptionFacts>,
+    pub customer_subscriptions: Vec<SubscriptionFacts<P>>,
 }
 
 /// Why a consumer could not apply an event.
@@ -657,9 +654,9 @@ pub enum ApplyOutcome {
 
 /// A Stripe customer, as far as Macro needs one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CustomerFacts {
+pub struct CustomerFacts<P: StripeTypes> {
     /// The customer.
-    pub id: CustomerId,
+    pub id: P::CustomerId,
     /// Its billing email; never used to find a Macro account unless the
     /// customer maps to none.
     pub email: Option<String>,

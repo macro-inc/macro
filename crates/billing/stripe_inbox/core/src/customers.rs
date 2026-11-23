@@ -1,29 +1,36 @@
 //! Stripe customers as the inbox holds them: from `customer.*` events, or
 //! read from Stripe once when a consumer needs one the inbox never saw.
 
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use chrono::Utc;
-use stripe::CustomerId;
+use stripe_provider::StripeTypes;
 
 use super::model::{ApplyError, CustomerFacts, ObjectKind, ObjectSnapshot, SubscriptionFacts};
 use super::ports::{InboxRepo, StripeReader};
 use super::translate;
 
 /// Customer lookups for consumers.
-pub struct StripeCustomers<Repo, Reader> {
+pub struct StripeCustomers<P, Repo, Reader> {
+    stripe: PhantomData<fn() -> P>,
     repo: Repo,
     reader: Arc<Reader>,
 }
 
-impl<Repo, Reader> StripeCustomers<Repo, Reader>
+impl<P, Repo, Reader> StripeCustomers<P, Repo, Reader>
 where
-    Repo: InboxRepo,
-    Reader: StripeReader,
+    P: StripeTypes,
+    Repo: InboxRepo<P>,
+    Reader: StripeReader<P>,
 {
     /// Lookups over the inbox's snapshots, reading through `reader`.
     pub fn new(repo: Repo, reader: Arc<Reader>) -> Self {
-        Self { repo, reader }
+        Self {
+            stripe: PhantomData,
+            repo,
+            reader,
+        }
     }
 
     /// Every subscription of `customer` as Stripe lists it now, for a
@@ -32,32 +39,35 @@ where
     /// the caller must not act without it.
     pub async fn live_subscriptions(
         &self,
-        customer: &CustomerId,
-    ) -> Result<Vec<SubscriptionFacts>, ApplyError> {
+        customer: &P::CustomerId,
+    ) -> Result<Vec<SubscriptionFacts<P>>, ApplyError> {
         self.reader
             .customer_subscriptions(customer)
             .await
             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))?
             .iter()
-            .map(translate::subscription_facts)
+            .map(translate::subscription_facts::<P>)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))
     }
 
     /// The customer as held, without calling Stripe.
-    pub async fn held(&self, customer: &CustomerId) -> Result<Option<CustomerFacts>, ApplyError> {
+    pub async fn held(
+        &self,
+        customer: &P::CustomerId,
+    ) -> Result<Option<CustomerFacts<P>>, ApplyError> {
         let held = self
             .repo
             .customer_snapshot(customer)
             .await
             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))?;
-        held.map(|(snapshot, deleted)| translate::customer_facts(&snapshot, deleted))
+        held.map(|(snapshot, deleted)| translate::customer_facts::<P>(&snapshot, deleted))
             .transpose()
             .map_err(|error| ApplyError::Reject(rootcause::Report::new(error).into_dynamic()))
     }
 
     /// The customer as held, or read from Stripe once and then held.
-    pub async fn fetch(&self, customer: &CustomerId) -> Result<CustomerFacts, ApplyError> {
+    pub async fn fetch(&self, customer: &P::CustomerId) -> Result<CustomerFacts<P>, ApplyError> {
         if let Some(held) = self.held(customer).await? {
             return Ok(held);
         }
@@ -67,7 +77,7 @@ where
             .retrieve_customer(customer)
             .await
             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))?;
-        let facts = translate::customer_facts(&snapshot, false)
+        let facts = translate::customer_facts::<P>(&snapshot, false)
             .map_err(|error| ApplyError::Reject(rootcause::Report::new(error).into_dynamic()))?;
         self.repo
             .store_read(

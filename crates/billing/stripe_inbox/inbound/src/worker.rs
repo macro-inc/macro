@@ -10,9 +10,10 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
-use crate::domain::audit::AuditService;
-use crate::domain::ports::{AuditRepo, DomainAudit, EventConsumers, InboxRepo, StripeReader};
-use crate::domain::service::{CLAIM_BATCH, InboxService};
+use stripe_inbox_core::audit::AuditService;
+use stripe_inbox_core::ports::{AuditRepo, DomainAudit, EventConsumers, InboxRepo, StripeReader};
+use stripe_inbox_core::service::{CLAIM_BATCH, InboxService};
+use stripe_provider::StripeTypes;
 
 /// How often the worker looks for due cursors without a wake-up (retries
 /// and a missed notification).
@@ -24,14 +25,15 @@ pub const AUDIT_CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
 /// as each finishes, so one slow apply holds one slot, not the others. On
 /// `stop` it claims nothing more and waits for the drains in flight; their
 /// leases would otherwise only expire.
-pub async fn run_inbox_worker<Repo, Reader, Consumers>(
-    inbox: Arc<InboxService<Repo, Reader, Consumers>>,
+pub async fn run_inbox_worker<P, Repo, Reader, Consumers>(
+    inbox: Arc<InboxService<P, Repo, Reader, Consumers>>,
     wake: Arc<Notify>,
     stop: CancellationToken,
 ) where
-    Repo: InboxRepo,
-    Reader: StripeReader,
-    Consumers: EventConsumers,
+    P: StripeTypes,
+    Repo: InboxRepo<P>,
+    Reader: StripeReader<P>,
+    Consumers: EventConsumers<P>,
 {
     let mut drains = JoinSet::new();
     loop {
@@ -73,14 +75,15 @@ pub async fn run_inbox_worker<Repo, Reader, Consumers>(
 }
 
 /// Checks every `interval` whether the audit is due, until `stop`.
-pub async fn run_audit<Repo, Reader, Domains>(
-    audit: Arc<AuditService<Repo, Reader, Domains>>,
+pub async fn run_audit<P, Repo, Reader, Domains>(
+    audit: Arc<AuditService<P, Repo, Reader, Domains>>,
     interval: Duration,
     stop: CancellationToken,
 ) where
-    Repo: AuditRepo,
-    Reader: StripeReader,
-    Domains: DomainAudit,
+    P: StripeTypes,
+    Repo: AuditRepo<P>,
+    Reader: StripeReader<P>,
+    Domains: DomainAudit<P>,
 {
     loop {
         tokio::select! {

@@ -7,12 +7,16 @@ use sqlx::PgPool;
 use stripe::{CustomerId, EventId, SubscriptionId};
 use uuid::Uuid;
 
-use crate::domain::audit::Mismatch;
-use crate::domain::model::{
-    ClaimedCursor, Consumer, EventType, ObjectSnapshot, OrderingKey, Position, ReceivedEvent,
-    StoredEvent,
-};
-use crate::domain::ports::{AuditRepo, CursorFailure, CursorWake, InboxRepo, Inserted, Replayed};
+use stripe_inbox_core::audit::Mismatch;
+use stripe_inbox_core::model::{Consumer, EventType, ObjectSnapshot, OrderingKey};
+use stripe_inbox_core::ports::{AuditRepo, CursorWake, InboxRepo, Inserted, Replayed};
+use stripe_sdk_types::StripeSdk;
+
+type ClaimedCursor = stripe_inbox_core::model::ClaimedCursor<StripeSdk>;
+type CursorFailure = stripe_inbox_core::ports::CursorFailure<StripeSdk>;
+type Position = stripe_inbox_core::model::Position<StripeSdk>;
+type ReceivedEvent = stripe_inbox_core::model::ReceivedEvent<StripeSdk>;
+type StoredEvent = stripe_inbox_core::model::StoredEvent<StripeSdk>;
 
 #[cfg(test)]
 mod test;
@@ -99,7 +103,7 @@ async fn notify(connection: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> 
     Ok(())
 }
 
-impl InboxRepo for PgInbox {
+impl InboxRepo<StripeSdk> for PgInbox {
     type Err = PgInboxError;
 
     async fn insert(
@@ -658,7 +662,7 @@ impl InboxRepo for PgInbox {
     }
 }
 
-impl AuditRepo for PgInbox {
+impl AuditRepo<StripeSdk> for PgInbox {
     type Err = PgInboxError;
 
     async fn claim_run(

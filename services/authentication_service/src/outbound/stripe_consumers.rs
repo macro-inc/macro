@@ -19,6 +19,7 @@ use roles_and_permissions::domain::model::SubscriptionStatus as RoleStatus;
 use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
 use serde::Serialize;
 use stripe::{CustomerId, EventId, SubscriptionStatus};
+use stripe_inbox::StripeSdk;
 use stripe_inbox::domain::customers::StripeCustomers;
 use stripe_inbox::domain::model::{
     ApplyError, BillingInboxEvent, CheckoutFacts, Consumer, Delivery, InvoiceFacts,
@@ -68,15 +69,15 @@ fn idempotency_key(consumer: Consumer, event_id: &EventId, action: &str) -> Stri
     format!("{consumer}:{event_id}:{action}")
 }
 
-impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers
+impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers<StripeSdk>
     for StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
 where
     Roles: UserRolesAndPermissionsService,
     Teams: TeamService,
     Billing: BillingService,
     Gtm: GtmInviteService,
-    Repo: InboxRepo,
-    Reader: StripeReader,
+    Repo: InboxRepo<StripeSdk>,
+    Reader: StripeReader<StripeSdk>,
 {
     async fn apply(&self, consumer: Consumer, delivery: &Delivery) -> Result<(), ApplyError> {
         match (consumer, &delivery.event) {
@@ -153,8 +154,8 @@ where
     Teams: TeamService,
     Billing: BillingService,
     Gtm: GtmInviteService,
-    Repo: InboxRepo,
-    Reader: StripeReader,
+    Repo: InboxRepo<StripeSdk>,
+    Reader: StripeReader<StripeSdk>,
 {
     /// Whether Stripe deleted the customer; its subscriptions change
     /// nothing in Macro.

@@ -9,9 +9,11 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::*;
-use crate::domain::model::{ApplyError, BillingInboxEvent, Delivery};
-use crate::domain::ports::{EventConsumers, Page, StripeReadError, StripeReader};
-use crate::domain::service::{InboxService, LEASE, MAX_ATTEMPTS};
+use stripe_inbox_core::model::{ApplyError, BillingInboxEvent};
+use stripe_inbox_core::ports::{EventConsumers, Page, StripeReadError, StripeReader};
+use stripe_inbox_core::service::{InboxService, LEASE, MAX_ATTEMPTS};
+
+type Delivery = stripe_inbox_core::model::Delivery<StripeSdk>;
 
 /// Stripe as the tests see it: subscriptions by id, and a count of reads.
 #[derive(Default)]
@@ -20,7 +22,7 @@ struct FakeStripe {
     reads: Mutex<Vec<String>>,
 }
 
-impl StripeReader for FakeStripe {
+impl StripeReader<StripeSdk> for FakeStripe {
     async fn retrieve_subscription(&self, id: &SubscriptionId) -> Result<Value, StripeReadError> {
         self.reads
             .lock()
@@ -109,7 +111,7 @@ impl Recorder {
     }
 }
 
-impl EventConsumers for Recorder {
+impl EventConsumers<StripeSdk> for Recorder {
     async fn apply(&self, consumer: Consumer, delivery: &Delivery) -> Result<(), ApplyError> {
         let stalls = self
             .stall
@@ -152,7 +154,7 @@ impl EventConsumers for Recorder {
     }
 }
 
-type Inbox = InboxService<PgInbox, FakeStripe, Recorder>;
+type Inbox = InboxService<StripeSdk, PgInbox, FakeStripe, Recorder>;
 
 fn inbox(pool: &PgPool) -> (Inbox, Arc<FakeStripe>, Arc<Recorder>) {
     let stripe = Arc::new(FakeStripe::default());
@@ -895,7 +897,7 @@ async fn a_stalled_apply_does_not_hold_back_other_customers(pool: PgPool) {
     *recorder.applied_events.lock().unwrap() = Some(applied);
     let wake = Arc::new(tokio::sync::Notify::new());
     let stop = tokio_util::sync::CancellationToken::new();
-    let worker = tokio::spawn(crate::inbound::worker::run_inbox_worker(
+    let worker = tokio::spawn(stripe_inbox_inbound::worker::run_inbox_worker(
         inbox.clone(),
         wake.clone(),
         stop.clone(),
@@ -1041,6 +1043,6 @@ async fn a_live_mode_event_is_refused_by_a_test_deployment(pool: PgPool) {
 
     assert!(matches!(
         refused,
-        crate::domain::service::ReceiveError::WrongMode
+        stripe_inbox_core::service::ReceiveError::WrongMode
     ));
 }
