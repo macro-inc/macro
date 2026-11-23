@@ -4,7 +4,7 @@ use std::future::Future;
 
 use rootcause::Report;
 
-use crate::domain::models::{BookingCreated, CalError, CalWebhookEvent};
+use crate::models::{BookingCreated, CalError, CalWebhookEvent};
 
 /// Service that validates and processes cal.com webhook events.
 ///
@@ -29,14 +29,14 @@ pub trait CalWebhookService: Send + Sync + 'static {
 
 /// Outbound port: fires analytics events produced by the cal.com domain.
 ///
-/// Implementations live under [`crate::outbound`]; the default adapter wraps
+/// Implementations live under `calcom_webhooks_outbound`; the default adapter wraps
 /// `analytics_client::AnalyticsClient`.
 pub trait AnalyticsSink: Send + Sync + 'static {
     /// Track a `BOOKING_CREATED` event.
     ///
     /// `content_name` and `value` are resolved from the booking's `eventTypeId`
     /// by the service layer — see
-    /// [`crate::domain::service::CalConfig::event_type_meta`]. `value` is in
+    /// [`crate::service::CalConfig::event_type_meta`]. `value` is in
     /// USD and is emitted on the Meta Lead so Value Optimization can weigh
     /// different booking types differently.
     fn on_booking_created(

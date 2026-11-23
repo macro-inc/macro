@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `calcom_webhooks`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//!
 //! Inbound adapters for the cal.com integration.
 
 pub mod cal_webhook_router;
@@ -9,11 +12,24 @@ use axum::{
 };
 use model_error_response::ErrorResponse;
 
-use crate::domain::models::CalError;
+use calcom_webhooks_core::models::CalError;
 
-impl IntoResponse for CalError {
+/// HTTP rejection for a cal.com webhook failure.
+///
+/// Domain errors stay independent of HTTP; this adapter preserves the existing
+/// status codes and deliberately hides internal failures from the caller.
+#[derive(Debug)]
+pub struct CalApiError(CalError);
+
+impl From<CalError> for CalApiError {
+    fn from(error: CalError) -> Self {
+        Self(error)
+    }
+}
+
+impl IntoResponse for CalApiError {
     fn into_response(self) -> Response {
-        let (status, message): (StatusCode, &str) = match &self {
+        let (status, message): (StatusCode, &str) = match &self.0 {
             CalError::InvalidWebhookSignature => (StatusCode::UNAUTHORIZED, "unauthenticated"),
             CalError::InvalidPayload => {
                 tracing::warn!("cal webhook: invalid payload");
@@ -39,3 +55,6 @@ impl IntoResponse for CalError {
             .into_response()
     }
 }
+
+#[cfg(test)]
+mod test;

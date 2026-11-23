@@ -421,6 +421,10 @@ members = [
   "crates/integrations/import_notion/outbound",
   "crates/integrations/import_tracker/core",
   "crates/integrations/import_tracker/outbound",
+  "crates/calendar/calcom_webhooks",
+  "crates/calendar/calcom_webhooks/core",
+  "crates/calendar/calcom_webhooks/inbound",
+  "crates/calendar/calcom_webhooks/outbound",
 ]
 
 [workspace.dependencies]
@@ -852,6 +856,9 @@ bulk_upload_types = { path = "crates/types/bulk_upload_types" }
 cache-core = { path = "crates/client/cache-core" }
 cache-turso = { path = "crates/client/cache-turso" }
 calcom_webhooks = { path = "crates/calendar/calcom_webhooks" }
+calcom_webhooks_core = { path = "crates/calendar/calcom_webhooks/core", default-features = false }
+calcom_webhooks_inbound = { path = "crates/calendar/calcom_webhooks/inbound", default-features = false }
+calcom_webhooks_outbound = { path = "crates/calendar/calcom_webhooks/outbound", default-features = false }
 calendar_event_id = { path = "crates/types/calendar_event_id" }
 calendar_events = { path = "crates/calendar/calendar_events" }
 calendar_scheduling = { path = "crates/calendar/calendar_scheduling" }

@@ -1,4 +1,4 @@
-# cal
+# calcom_webhooks
 
 ## What it is
 
@@ -9,10 +9,10 @@ in the workspace yet.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/models.rs`: webhook event parsing and policy.
-- `src/inbound/cal_webhook_router.rs`: HTTP router validating and dispatching
+- `core/src/service.rs` + `core/src/models.rs`: webhook event parsing and policy.
+- `inbound/src/cal_webhook_router.rs`: HTTP router validating and dispatching
   cal.com webhook signatures (feature `axum`).
-- `src/outbound/analytics_client.rs`: analytics sink adapter (feature `outbound`).
+- `outbound/src/analytics_client.rs`: analytics sink adapter (feature `outbound`).
 
 ## Scope
 
@@ -29,12 +29,15 @@ in the workspace yet.
 
 ## Recipes
 
-- Handle a new cal.com event type: `src/domain/models.rs` (event variant) →
-  `src/domain/service.rs` → `src/inbound/cal_webhook_router.rs`.
+- Handle a new cal.com event type: `core/src/models.rs` (event variant) →
+  `core/src/service.rs` → `inbound/src/cal_webhook_router.rs`.
 
 ## Checks
 
-- `cargo test -p calcom_webhooks` (`SQLX_OFFLINE` unset).
+- `cargo test -p calcom_webhooks_core`.
+- `cargo test -p calcom_webhooks_inbound`.
+- `cargo test -p calcom_webhooks_outbound`.
+- `cargo test -p calcom_webhooks --all-features`.
 
 ## Gotchas
 
@@ -44,3 +47,8 @@ in the workspace yet.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`
+
+The facade keeps the original `all`, `axum`, and `outbound` activation and
+module paths. Core has no adapter features; HTTP errors are wrapped locally
+in inbound, while analytics remains in outbound. Source checkpoints do not
+replace the package checks or generated dependency artifacts.

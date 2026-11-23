@@ -6,10 +6,10 @@ use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 
-use crate::domain::models::{
+use crate::models::{
     BookingCreated, CalError, CalTriggerEvent, CalWebhookEnvelope, CalWebhookEvent,
 };
-use crate::domain::ports::{AnalyticsSink, CalWebhookService};
+use crate::ports::{AnalyticsSink, CalWebhookService};
 
 type HmacSha256 = Hmac<Sha256>;
 

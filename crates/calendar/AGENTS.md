@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`calcom_webhooks`](calcom_webhooks/AGENTS.md) | Part of Calendar: receives cal.com booking-event webhooks and fires analytics events in response. |
+| [`calcom_webhooks/core`](calcom_webhooks/core/AGENTS.md) (package `calcom_webhooks_core`) | Part of `calcom_webhooks`: the domain: models, ports and services. No I/O. |
+| [`calcom_webhooks/inbound`](calcom_webhooks/inbound/AGENTS.md) (package `calcom_webhooks_inbound`) | Part of `calcom_webhooks`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`calcom_webhooks/outbound`](calcom_webhooks/outbound/AGENTS.md) (package `calcom_webhooks_outbound`) | Part of `calcom_webhooks`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`calendar_events`](calendar_events/AGENTS.md) | Part of Calendar: owns the stable `CalendarEvent` entity — parsing from external sources (Google Calendar, Outlook, email invitations), mutation, reminder dispatch, team … |
 | [`calendar_scheduling`](calendar_scheduling/AGENTS.md) | Part of Calendar: personal and Macro-team booking pages — event types, availability, collective/round-robin hosts, booking limits, and the booking lifecycle. |
 

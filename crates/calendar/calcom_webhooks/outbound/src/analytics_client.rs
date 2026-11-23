@@ -1,4 +1,4 @@
-//! [`AnalyticsSink`](crate::domain::ports::AnalyticsSink) adapter over
+//! [`AnalyticsSink`](calcom_webhooks_core::ports::AnalyticsSink) adapter over
 //! `analytics_client::AnalyticsClient`.
 //!
 //! For `BOOKING_CREATED` this fires a Meta "Lead" event keyed on the first
@@ -11,8 +11,8 @@ use analytics_client::{AnalyticsClient, MetaActionSource, MetaUserData};
 use rootcause::Report;
 use serde::Serialize;
 
-use crate::domain::models::BookingCreated;
-use crate::domain::ports::AnalyticsSink;
+use calcom_webhooks_core::models::BookingCreated;
+use calcom_webhooks_core::ports::AnalyticsSink;
 
 /// Analytics sink backed by `analytics_client::AnalyticsClient`.
 pub struct AnalyticsClientSink {

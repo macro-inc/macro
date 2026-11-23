@@ -14,7 +14,9 @@ use axum::{
     routing::post,
 };
 
-use crate::domain::{models::CalError, ports::CalWebhookService};
+use calcom_webhooks_core::{models::CalError, ports::CalWebhookService};
+
+use crate::CalApiError;
 
 /// Maximum accepted cal.com webhook body size. Cal payloads carrying a full
 /// booking event are comfortably under this; the cap exists so an
@@ -52,20 +54,20 @@ where
     T: Send + Sync + Clone + 'static,
 {
     Router::new()
-        .route("/webhook", post(cal_webhook_handler::<S>))
+        .route("/webhook", post(cal_webhook_route::<S>))
         .with_state(state)
 }
 
 /// Extractor that reads the raw request body, verifies the
 /// `X-Cal-Signature-256` header against the configured webhook secret, and
-/// parses the body into a [`crate::domain::models::CalWebhookEvent`].
-pub struct CalWebhookEventExtractor(pub crate::domain::models::CalWebhookEvent);
+/// parses the body into a [`calcom_webhooks_core::models::CalWebhookEvent`].
+pub struct CalWebhookEventExtractor(pub calcom_webhooks_core::models::CalWebhookEvent);
 
 impl<S> FromRequest<CalWebhookRouterState<S>> for CalWebhookEventExtractor
 where
     S: CalWebhookService,
 {
-    type Rejection = CalError;
+    type Rejection = CalApiError;
 
     async fn from_request(
         req: Request,
@@ -101,4 +103,12 @@ pub async fn cal_webhook_handler<S: CalWebhookService>(
     tracing::info!("cal_webhook");
     state.service.process_webhook_event(&event).await?;
     Ok(StatusCode::OK)
+}
+
+// Keep the public handler's domain error result while adapting it for axum.
+async fn cal_webhook_route<S: CalWebhookService>(
+    state: State<CalWebhookRouterState<S>>,
+    event: CalWebhookEventExtractor,
+) -> Result<StatusCode, CalApiError> {
+    cal_webhook_handler(state, event).await.map_err(Into::into)
 }

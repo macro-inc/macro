@@ -8,7 +8,7 @@ use thiserror::Error;
 
 /// A validated cal.com webhook event.
 ///
-/// Produced by [`crate::domain::ports::CalWebhookService::validate_webhook_event`]
+/// Produced by [`crate::ports::CalWebhookService::validate_webhook_event`]
 /// after signature verification and JSON parsing.
 #[derive(Debug, Clone)]
 pub enum CalWebhookEvent {
