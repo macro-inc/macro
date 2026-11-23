@@ -183,7 +183,7 @@ async fn run(
     );
     let message_reader = Arc::new(messages::domain::service::MessageService::new(
         PgMessageRepository::new(pool.clone())
-            .with_initiatives(project::domain::lookup::InitiativeLookup::new(
+            .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
                 project::outbound::PgInitiativeRepo::new(pool.clone()),
             ))
             .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),

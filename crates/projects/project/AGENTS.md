@@ -8,19 +8,19 @@ properties, and activity.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/service/reads.rs`: lifecycle and read
+- `core/src/service.rs` + `core/src/service/reads.rs`: lifecycle and read
   logic. Reads check a project's tasks together through
   `InitiativeResources::view_documents`, never one task at a time.
-- `src/domain/service/lifecycle.rs`: `InitiativeLifecycleReads` supplies physical
+- `core/src/service/lifecycle.rs`: `InitiativeLifecycleReads` supplies physical
   identity existence to trusted imports without viewer access. Initiatives use
   permanent deletion; import-domain policy renews missing project generations.
-- `src/domain/models.rs`: `Initiative`, `InitiativeError`.
-- `src/domain/assignees.rs`, `src/domain/history.rs`, `src/domain/activity.rs`:
+- `core/src/models.rs`: `Initiative`, `InitiativeError`.
+- `core/src/assignees.rs`, `core/src/history.rs`, `core/src/activity.rs`:
   assignment policy, change history, and activity recording.
-- `src/outbound/pg_initiative_repo.rs` (+ `create.rs`, `list.rs`, `members.rs`,
+- `outbound/src/pg_initiative_repo.rs` (+ `create.rs`, `list.rs`, `members.rs`,
   `share.rs`): the Postgres adapter, split by operation.
-- `src/inbound/toolset/`: AI toolset surface (lifecycle, reads, sharing).
-- `src/inbound/axum_router/`: REST surface (create/get/list/update/delete, the
+- `inbound/src/toolset/`: AI toolset surface (lifecycle, reads, sharing).
+- `inbound/src/axum_router/`: REST surface (create/get/list/update/delete, the
   filtered `page` with properties and progress, and the `description` read), plus
   `activity.rs`, `GET /initiatives/{id}/activity` over
   `InitiativeHistory::read_range` with its own router state; `ReadInitiativeActivity`
@@ -44,22 +44,32 @@ properties, and activity.
 
 ## Recipes
 
-- Add a field or lifecycle rule: `src/domain/models.rs` →
-  `src/domain/service.rs` → `src/outbound/pg_initiative_repo.rs` → the
-  relevant `src/inbound/` surface (`toolset/` or `axum_router/`).
-- Add a toolset action: `src/inbound/toolset/<area>.rs` →
-  `src/domain/service.rs`.
+- Add a field or lifecycle rule: `core/src/models.rs` →
+  `core/src/service.rs` → `outbound/src/pg_initiative_repo.rs` → the
+  relevant `inbound/src/` surface (`toolset/` or `axum_router/`).
+- Add a toolset action: `inbound/src/toolset/<area>.rs` →
+  `core/src/service.rs`.
 
 Appearance writes use `activity::AppearanceUpdate` in the repository transaction;
 realtime appearance events do not re-ingest history.
 
+- Property compositions use `outbound::InitiativeAssigneeAdapter`; grant policy
+  remains in `domain::assignees::InitiativeAssignees`.
+- Messages compositions use `outbound::InitiativeMessageParentReader`; pure
+  initiative identity consumers keep `domain::lookup::InitiativeLookup`.
+
 ## Checks
+
+- `cargo test -p project_core --all-features` for pure policy.
+- `cargo test -p project_inbound --all-features` for HTTP and tool contracts.
+- `cargo test -p project_outbound --all-features` for database, resource, and
+  adapter contracts using the isolated test database.
 
 - `cargo test -p project --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 
-- Keep `inbound` forwarding `macro_user_id/schema`: its response schemas
+- Keep `inbound` forwarding core `schema`, including `macro_user_id/schema`: its response schemas
   include owner and member user ids even without the toolset feature.
 - `axum_router/update.rs` refuses share permission changes from a scoped
   agent session (`agent_correlation::context::refuse_sharing`, 403). Member

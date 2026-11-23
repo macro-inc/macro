@@ -407,6 +407,9 @@ members = [
   "crates/databases/properties/core",
   "crates/databases/properties/inbound",
   "crates/databases/properties/outbound",
+  "crates/projects/project/core",
+  "crates/projects/project/inbound",
+  "crates/projects/project/outbound",
 ]
 
 [workspace.dependencies]
@@ -1111,6 +1114,9 @@ pptx_engine = { path = "crates/engines/pptx_engine", default-features = false }
 predicate-index = { path = "crates/predicate_index" }
 preview_gateway_url = { path = "crates/platform/service_urls/preview_gateway_url" }
 project = { path = "crates/projects/project", default-features = false }
+project_outbound = { path = "crates/projects/project/outbound", default-features = false }
+project_inbound = { path = "crates/projects/project/inbound", default-features = false }
+project_core = { path = "crates/projects/project/core", default-features = false }
 project_id = { path = "crates/types/project_id" }
 projects_hex = { package = "folder", path = "crates/projects/folder" }
 properties = { path = "crates/databases/properties", default-features = false }

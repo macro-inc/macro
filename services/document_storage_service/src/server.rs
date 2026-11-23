@@ -595,7 +595,7 @@ async fn run_server() -> anyhow::Result<()> {
         )
         .with_event_broker(macro_event_broker.clone())
         .with_initiative_assignees(Arc::new(
-            project::domain::assignees::InitiativeAssignees::new(PgInitiativeRepo::new(db.clone())),
+            project::outbound::InitiativeAssigneeAdapter::new(PgInitiativeRepo::new(db.clone())),
         )),
     );
 
@@ -1555,7 +1555,7 @@ async fn run_server() -> anyhow::Result<()> {
     let discussion_delivery = messages::domain::delivery::DiscussionDelivery::new(
         messages::outbound::pg_discussion_context::PgDiscussionContext(db.clone())
             .with_initiatives(
-                project::domain::lookup::InitiativeLookup::new(
+                project::outbound::InitiativeMessageParentReader::new(
                     project::outbound::PgInitiativeRepo::new(db.clone()),
                 ),
                 properties_service.clone(),
@@ -1585,7 +1585,7 @@ async fn run_server() -> anyhow::Result<()> {
     let message_service = Arc::new(
         messages::domain::service::MessageService::new(
             messages::outbound::pg_message_repo::PgMessageRepository::new(db.clone())
-                .with_initiatives(project::domain::lookup::InitiativeLookup::new(
+                .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
                     project::outbound::PgInitiativeRepo::new(db.clone()),
                 ))
                 .with_crm(crm::outbound::lookup::PgCrmParentReader::new(db.clone())),

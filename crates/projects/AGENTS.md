@@ -15,6 +15,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`folder`](folder/AGENTS.md) | Part of the Projects feature (folder organization for documents and other entities). |
 | `initiative_description` |  |
 | [`project`](project/AGENTS.md) | Belongs to tasks/project management: initiatives are a named grouping of tasks. |
+| [`project/core`](project/core/AGENTS.md) (package `project_core`) | Part of `project`: the domain: models, ports and services. No I/O. |
+| [`project/inbound`](project/inbound/AGENTS.md) (package `project_inbound`) | Part of `project`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`project/outbound`](project/outbound/AGENTS.md) (package `project_outbound`) | Part of `project`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`task_dedup`](task_dedup/AGENTS.md) | Part of the Projects/Tasks feature — detects duplicate tasks by embedding a task, searching a pgvector corpus, and judging candidate duplicates with an LLM. |
 
 ## Recipes

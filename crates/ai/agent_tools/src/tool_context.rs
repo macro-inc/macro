@@ -298,7 +298,7 @@ pub fn shared_message_service<E: messages::domain::ports::MessageEventPublisher>
 > {
     messages::domain::service::MessageService::new(
         messages::outbound::pg_message_repo::PgMessageRepository::new(pool.clone())
-            .with_initiatives(project::domain::lookup::InitiativeLookup::new(
+            .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
                 project::outbound::PgInitiativeRepo::new(pool.clone()),
             ))
             .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
@@ -435,7 +435,7 @@ fn message_service_with_side_effects(
             messages::domain::delivery::DiscussionDelivery::new(
                 messages::outbound::pg_discussion_context::PgDiscussionContext(pool.clone())
                     .with_initiatives(
-                        project::domain::lookup::InitiativeLookup::new(
+                        project::outbound::InitiativeMessageParentReader::new(
                             project::outbound::PgInitiativeRepo::new(pool.clone()),
                         ),
                         build_properties_service(pool.clone(), Arc::new(access.clone())),
@@ -1347,11 +1347,9 @@ fn properties_service_with_events(
             )),
             Some(NoOpNotificationService),
         )
-        .with_initiative_assignees(Arc::new(
-            project::domain::assignees::InitiativeAssignees::new(
-                project::outbound::PgInitiativeRepo::new(pool),
-            ),
-        ))
+        .with_initiative_assignees(Arc::new(project::outbound::InitiativeAssigneeAdapter::new(
+            project::outbound::PgInitiativeRepo::new(pool),
+        )))
         .with_event_broker(broker),
     )
 }
