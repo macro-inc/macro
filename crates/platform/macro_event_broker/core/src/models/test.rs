@@ -4,7 +4,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::*;
-use crate::{MacroEventCollection, MessageParts};
+use crate::ports::MacroEventCollection;
+use crate::ports::MessageParts;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExampleCreatedMetadata {

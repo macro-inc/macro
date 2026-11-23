@@ -2,11 +2,13 @@ use super::*;
 use crate::domain::event_trigger::EventRejection;
 use macro_event_broker::Event;
 use macro_uuid::Uuid;
-use rdkafka::message::{OwnedMessage, Timestamp};
+use rdkafka::message::{OwnedMessage as KafkaOwnedMessage, Timestamp};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
+
+type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
 
 const EVENT_ID: &str = "01900000-0000-7000-8000-000000000003";
 const ENTITY_ID: &str = "01900000-0000-7000-8000-000000000001";
@@ -130,7 +132,7 @@ fn message(
     key: Option<Vec<u8>>,
     offset: i64,
 ) -> OwnedMessage {
-    OwnedMessage::new(
+    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
         payload,
         key,
         topic.to_owned(),
@@ -138,7 +140,7 @@ fn message(
         0,
         offset,
         None,
-    )
+    ))
 }
 
 fn document(offset: i64) -> OwnedMessage {

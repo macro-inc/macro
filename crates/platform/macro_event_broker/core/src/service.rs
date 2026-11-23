@@ -13,9 +13,9 @@ use opentelemetry::metrics::{Counter, Meter};
 use serde::Deserialize;
 use tracing::Instrument as _;
 
-use crate::MessageWrapper;
-use crate::domain::models::{EventBrokerError, MacroEvent, TopicEvent};
-use crate::domain::ports::{
+use crate::models::MessageWrapper;
+use crate::models::{EventBrokerError, MacroEvent, TopicEvent};
+use crate::ports::{
     EventConsumer, EventPublisher, MacroEventBroker, MacroEventCollection, Spawner,
 };
 
@@ -67,7 +67,7 @@ impl Drop for PublishCount {
     }
 }
 
-/// The wire `event_type` of a serialized [`Event`](crate::Event): the tag
+/// The wire `event_type` of a serialized [`Event`](crate::models::Event): the tag
 /// every [`TopicEvent`] enum serializes its variant under. It tells live
 /// changes from bulk work on one topic, e.g. `email.message_received` from
 /// `email.thread_backfilled`.

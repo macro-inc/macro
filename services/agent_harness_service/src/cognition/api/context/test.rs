@@ -352,7 +352,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
         macro_event_broker::KafkaEventPublisher::new("localhost:9092")
             .expect("kafka producer config is valid"),
-        TaskTracker::new(),
+        macro_event_broker::TrackedSpawner::new(TaskTracker::new()),
     );
     let properties_service = agent_tools::build_properties_service_with_broker(
         pool.clone(),

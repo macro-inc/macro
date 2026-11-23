@@ -144,7 +144,7 @@ async fn main() -> anyhow::Result<()> {
                     }
                 };
 
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 match message.decode_payload() {
                     Ok(DeclaredMacroEvent::ChannelMacroEvent(event)) => {
                         events_tx

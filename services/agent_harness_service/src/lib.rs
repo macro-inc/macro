@@ -2539,9 +2539,9 @@ pub async fn run() -> anyhow::Result<()> {
                         continue;
                     }
                 };
-                let span = consumer_span(message.inner(), AgentHarnessConsumerGroup::GROUP_NAME);
+                let span = consumer_span(&**message.inner(), AgentHarnessConsumerGroup::GROUP_NAME);
                 let processing = async {
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     let event = match message.decode_payload() {
                         Ok(DeclaredMacroEvent::AgentSessionMacroEvent(event)) => event,
                         Err(error) => {

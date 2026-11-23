@@ -1,7 +1,8 @@
 use kafka_util::Ungrouped;
 
 use super::*;
-use crate::{EventBrokerError, MessageParts};
+use macro_event_broker_core::models::EventBrokerError;
+use macro_event_broker_core::ports::MessageParts;
 
 struct TestEvents;
 

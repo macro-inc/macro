@@ -222,7 +222,7 @@ where
                 }
             },
         };
-        let span = kafka_util::consumer_span(message.inner(), EmailFocusGroup::GROUP_NAME);
+        let span = kafka_util::consumer_span(&**message.inner(), EmailFocusGroup::GROUP_NAME);
         let thread_id = match message.decode_payload() {
             Ok(FocusEvent::EmailMacroEvent(event)) => thread_to_classify(&event.event().event),
             Err(_) => {

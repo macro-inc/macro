@@ -344,9 +344,9 @@ async fn consume<Events: TriggerEvents>(
                         continue;
                     }
                 };
-                let span = consumer_span(message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
+                let span = consumer_span(&**message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
                 let result = async {
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     let decoded = match message.decode_payload() {
                         Ok(decoded) => decoded.into_trigger(),
                         Err(error) => {

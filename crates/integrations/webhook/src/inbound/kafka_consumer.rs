@@ -230,7 +230,7 @@ where
                         continue;
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 match message.decode_payload() {
                     Ok(event) => {
                         tracing::trace!(

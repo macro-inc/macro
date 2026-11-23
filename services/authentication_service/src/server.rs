@@ -461,7 +461,7 @@ async fn run_server() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        event_broker_tracker.clone(),
+        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
     );
     let entity_access_service_impl = Arc::new(EntityAccessServiceImpl::new(
         PgAccessRepository::new(db.clone()),

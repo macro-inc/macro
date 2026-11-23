@@ -15,11 +15,33 @@ use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{Event, EventBrokerError, MacroEvent, MessageWrapper, TopicEvent};
-use crate::domain::ports::{
-    EventConsumer, EventPublisher, MacroEventBroker, MessageParts, Spawner,
-};
-use crate::outbound::spawner::GlobalSpawner;
+use crate::models::{Event, EventBrokerError, MacroEvent, MessageWrapper, TopicEvent};
+use crate::ports::{EventConsumer, EventPublisher, MacroEventBroker, MessageParts, Spawner};
+
+// Service tests inject runtime-only fakes; real adapters are tested outbound.
+struct GlobalSpawner;
+
+impl Spawner for GlobalSpawner {
+    fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        tokio::spawn(future)
+    }
+}
+
+struct TrackedTestSpawner(TaskTracker);
+
+impl Spawner for TrackedTestSpawner {
+    fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.0.spawn(future)
+    }
+}
 
 /// A captured publish call: topic, key, and raw payload bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -444,7 +466,7 @@ async fn task_tracker_waits_for_unfinished_publish() {
             started: Arc::clone(&started),
             release: Arc::clone(&release),
         },
-        tracker.clone(),
+        TrackedTestSpawner(tracker.clone()),
     );
 
     let handle = service
@@ -479,7 +501,7 @@ async fn task_tracker_drains_hanging_publish_after_timeout() {
             started: Arc::clone(&started),
             dropped: Arc::clone(&dropped),
         },
-        tracker.clone(),
+        TrackedTestSpawner(tracker.clone()),
     );
 
     let handle = service

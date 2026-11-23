@@ -78,7 +78,7 @@ impl SoupTopicConsumer {
                     expected,
                     actual,
                 }) => {
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     tracing::warn!(
                         topic,
                         expected,

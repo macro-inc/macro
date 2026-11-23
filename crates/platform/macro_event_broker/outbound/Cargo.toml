@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "macro_event_broker_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["outbound"]
+outbound = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+kafka_util = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+agent_correlation = { workspace = true }
+tokio = { workspace = true, features = ["test-util", "time"] }
+uuid = { workspace = true }

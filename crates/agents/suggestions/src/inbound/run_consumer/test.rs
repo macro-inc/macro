@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_uuid::Uuid;
-use rdkafka::message::{OwnedMessage, Timestamp};
+use rdkafka::message::{OwnedMessage as KafkaOwnedMessage, Timestamp};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -15,12 +15,14 @@ use crate::domain::service::test::runs::run_harness;
 use crate::domain::service::test::{Harness, OWNER, user};
 use crate::outbound::pg_suggestion_repo::PgSuggestionRepo;
 
+type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
+
 const TOPIC: &str = "macro.agent_session_lifecycle";
 const SESSION: &str = "01900000-0000-7000-8000-0000000000a1";
 const ACTION: &str = "01900000-0000-7000-8000-0000000000b1";
 
 fn record(offset: i64, payload: &Value) -> OwnedMessage {
-    OwnedMessage::new(
+    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
         Some(serde_json::to_vec(payload).unwrap()),
         Some(SESSION.as_bytes().to_vec()),
         TOPIC.to_owned(),
@@ -28,7 +30,7 @@ fn record(offset: i64, payload: &Value) -> OwnedMessage {
         0,
         offset,
         None,
-    )
+    ))
 }
 
 /// A lifecycle event about `session`, as the session service publishes it.

@@ -26,7 +26,6 @@ use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
 use redis::aio::MultiplexedConnection;
 use sqlx::PgPool;
 use tokio_util::sync::CancellationToken;
-use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
 use crate::backfill_queue::CalendarBackfillMessage;
@@ -37,7 +36,8 @@ use crate::calendar_reauth::LinkManagerReauthNotifier;
 use calendar_events::outbound::gateway_refresh::GatewayCalendarRefresh;
 
 /// The event broker used by the backfill coordinator.
-pub type CalendarEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
+pub type CalendarEventBroker =
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
 
 /// Concrete Google Calendar backfill coordinator for this service.
 type GoogleCalendarBackfillService = GoogleCalendarBackfillCoordinator<

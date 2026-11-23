@@ -253,7 +253,7 @@ where
                         continue;
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 match message.decode_payload() {
                     Ok(DeclaredMacroEvent::TeamsMacroEventForDms(event)) => {
                         agent_correlation::context::scope(event.event().agent_correlation_id, handle_with_retry(

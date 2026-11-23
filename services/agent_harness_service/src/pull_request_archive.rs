@@ -68,7 +68,7 @@ pub async fn run(
                         continue;
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 let span = consumer_span(kafka_message, PullRequestArchiveConsumerGroup::GROUP_NAME);
                 async {
                     match message.decode_payload() {

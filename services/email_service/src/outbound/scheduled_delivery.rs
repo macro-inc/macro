@@ -23,7 +23,6 @@ use macro_event_broker::{KafkaEventPublisher, MacroEventBroker, MacroEventBroker
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::time::Instant;
-use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
 use email::domain::scheduled_delivery::identity::process_sent_message;
@@ -41,7 +40,8 @@ pub struct ScheduledDeliveryAdapter {
         std::sync::Arc<dyn email::domain::attachment_access::AuthorizedAttachmentBytes>,
     pub s3_client: s3_client::S3,
     pub attachment_bucket: String,
-    pub macro_event_broker: MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
+    pub macro_event_broker:
+        MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
     pub read_receipts: email::domain::read_receipts::ReadReceiptService<
         email::outbound::read_receipts_pg::ReadReceiptPgRepository,
     >,

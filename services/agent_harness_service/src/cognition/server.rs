@@ -335,7 +335,7 @@ pub async fn build(
     let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
         macro_event_broker::KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        event_broker_tracker.clone(),
+        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
     );
     let properties_service = agent_tools::build_properties_service_with_broker(
         db.clone(),

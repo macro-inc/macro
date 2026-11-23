@@ -1079,7 +1079,7 @@ async fn poll_events<L: Lane>(
                         }
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 let (span, decoded) =
                     receive_record(kafka_message, || message.decode_payload().map(Into::into));
                 let position = subscribed_topic(rdkafka::Message::topic(kafka_message)).map(|topic| {

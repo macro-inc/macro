@@ -6,7 +6,7 @@ use macro_event_topics::Topic;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
-use crate::domain::ports::{MacroEventCollection, MessageParts};
+use crate::ports::{MacroEventCollection, MessageParts};
 
 /// Event payload enum for a single [`Topic`].
 ///

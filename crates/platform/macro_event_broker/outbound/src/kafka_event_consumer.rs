@@ -10,7 +10,10 @@ use rdkafka::{
     message::{BorrowedMessage, Message as _},
 };
 
-use crate::{EventConsumer, MacroEventCollection, MessageWrapper};
+use crate::message::KafkaMessage;
+use macro_event_broker_core::models::MessageWrapper;
+use macro_event_broker_core::ports::EventConsumer;
+use macro_event_broker_core::ports::MacroEventCollection;
 
 /// Topic-aware wrapper around a [`KafkaEventConsumer`].
 ///
@@ -127,7 +130,7 @@ where
     T: Send + Sync + 'static,
     M: MacroEventCollection + 'static,
 {
-    type MessageType<'a> = BorrowedMessage<'a>;
+    type MessageType<'a> = KafkaMessage<BorrowedMessage<'a>>;
 
     async fn recv<'a>(
         &'a self,
@@ -142,7 +145,7 @@ where
             "received Kafka event message"
         );
 
-        Ok(MessageWrapper::new(message))
+        Ok(MessageWrapper::new(KafkaMessage::new(message)))
     }
 }
 

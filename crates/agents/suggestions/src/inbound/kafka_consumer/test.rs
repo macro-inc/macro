@@ -2,12 +2,14 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use macro_user_id::user_id::MacroUserIdStr;
-use rdkafka::message::{OwnedMessage, Timestamp};
+use rdkafka::message::{OwnedMessage as KafkaOwnedMessage, Timestamp};
 use serde_json::{Value, json};
 
 use super::*;
 use crate::domain::model::SuggestionError;
 use crate::domain::resolution::Resolved;
+
+type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
 
 const OWNER: &str = "macro|suggestions-consumer@macro.com";
 const THREAD: &str = "01900000-0000-7000-8000-0000000000a1";
@@ -16,7 +18,7 @@ const MESSAGE: &str = "01900000-0000-7000-8000-0000000000d1";
 const ROOT: &str = "01900000-0000-7000-8000-0000000000e1";
 
 fn record(topic: &str, offset: i64, payload: &Value) -> OwnedMessage {
-    OwnedMessage::new(
+    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
         Some(serde_json::to_vec(payload).unwrap()),
         Some(b"key".to_vec()),
         topic.to_owned(),
@@ -24,7 +26,7 @@ fn record(topic: &str, offset: i64, payload: &Value) -> OwnedMessage {
         0,
         offset,
         None,
-    )
+    ))
 }
 
 fn decoded(topic: &str, payload: &Value) -> Option<ResolutionEvent> {

@@ -5,11 +5,9 @@
 
 use kafka_util::{KafkaEventProducer, KafkaProducerError};
 use macro_event_topics::Topic;
-use rdkafka::Message;
 
-use crate::MessageParts;
-use crate::domain::models::EventBrokerError;
-use crate::domain::ports::EventPublisher;
+use macro_event_broker_core::models::EventBrokerError;
+use macro_event_broker_core::ports::EventPublisher;
 
 /// Kafka-backed implementation of [`EventPublisher`].
 #[derive(Clone)]
@@ -37,19 +35,5 @@ impl EventPublisher for KafkaEventPublisher {
             .send(T::TOPIC_STR, key, event_type, payload)
             .await
             .map_err(|error| EventBrokerError::Publish(error.to_string()))
-    }
-}
-
-impl<T: Message> MessageParts for T {
-    fn key(&self) -> Option<&str> {
-        Message::key(self).and_then(|key| std::str::from_utf8(key).ok())
-    }
-
-    fn payload(&self) -> Option<&[u8]> {
-        Message::payload(self)
-    }
-
-    fn topic(&self) -> &str {
-        Message::topic(self)
     }
 }

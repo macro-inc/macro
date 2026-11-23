@@ -67,7 +67,7 @@ pub type EmailSvc = EmailServiceImpl<
     entity_access_management::domain::service::EntityAccessManagementServiceImpl<
         entity_access_management::outbound::PgRepository,
     >,
-    MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
 >;
 
 pub struct Queues {
@@ -251,7 +251,7 @@ impl World {
         };
         let broker = MacroEventBrokerService::new(
             KafkaEventPublisher::new("127.0.0.1:9092").expect("kafka publisher"),
-            TaskTracker::new(),
+            macro_event_broker::TrackedSpawner::new(TaskTracker::new()),
         );
         let crm_service = crm::domain::service::CrmServiceImpl::new(
             crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),

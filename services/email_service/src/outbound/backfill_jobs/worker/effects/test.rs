@@ -84,7 +84,7 @@ async fn effects(
         )),
         macro_event_broker: macro_event_broker::MacroEventBrokerService::new(
             macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
-            tokio_util::task::TaskTracker::new(),
+            macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
         ),
         db,
     }

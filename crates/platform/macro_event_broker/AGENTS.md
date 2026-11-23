@@ -13,9 +13,9 @@ Macro's event topics.
   (inbound), `EventPublisher`/`EventConsumer`/`Spawner` (outbound), and
   `domain::service` for `MacroEventBrokerService` /
   `MacroEventConsumerService`.
-- `src/outbound/kafka_event_publisher.rs`, `kafka_event_consumer.rs`: the
+- `outbound/src/kafka_event_publisher.rs`, `kafka_event_consumer.rs`: the
   Kafka adapters (feature `outbound`, via `kafka_util`/`rdkafka`).
-- `src/outbound/spawner.rs`: `GlobalSpawner`, the Tokio task-spawning adapter.
+- `outbound/src/spawner.rs`: `GlobalSpawner`, the Tokio task-spawning adapter.
 - `examples/`: runnable usage examples.
 
 ## Scope
@@ -27,6 +27,13 @@ Macro's event topics.
 
 ## Boundaries
 
+- `macro_event_broker_core` owns the same envelopes, ports, services and
+  `declare_topics!`; model consumers use it directly without Kafka features.
+- `TrackedSpawner` wraps the composition root's existing `TaskTracker` clone.
+  Keep the original tracker for close/wait; do not create another tracker.
+- `KafkaMessage<M>` owns the original Kafka record and implements the core's
+  `MessageParts` port. Its `Deref` exposes that record to metadata, commit and
+  trace helpers without copying payloads or headers.
 - Depends on: `macro_event_topics`, `agent_correlation`, `kafka_util` (optional, feature
   `outbound`).
 - Used by: crates and services that publish or consume Macro events
@@ -35,7 +42,10 @@ Macro's event topics.
 
 ## Checks
 
-- `cargo test -p macro_event_broker` (`SQLX_OFFLINE` unset).
+- `cargo test -p macro_event_broker_core` for event, trace and service policy.
+- `cargo test -p macro_event_broker_outbound` for Kafka/runtime adapter tests.
+- Check facade defaults and `--no-default-features`, plus `user_events` and
+  each changed consumer package separately (`SQLX_OFFLINE` unset for tests).
 
 ## Gotchas
 

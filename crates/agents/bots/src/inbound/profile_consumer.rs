@@ -120,7 +120,7 @@ impl<R: BotRepo, P: BotProfilePublisher> BotProfileConsumer<R, P> {
                             continue;
                         }
                     };
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     let span = tracing::info_span!(
                         "bot_profile_push_event",
                         topic = kafka_message.topic(),

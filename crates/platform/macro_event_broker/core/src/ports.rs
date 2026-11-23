@@ -2,11 +2,11 @@
 
 use macro_event_topics::Topic;
 
-use crate::domain::models::{EventBrokerError, MacroEvent, MessageWrapper};
+use crate::models::{EventBrokerError, MacroEvent, MessageWrapper};
 
 /// Inbound port: the public API for sending events through the broker.
 ///
-/// Implemented by [`MacroEventBrokerService`](crate::domain::service::MacroEventBrokerService).
+/// Implemented by [`MacroEventBrokerService`](crate::service::MacroEventBrokerService).
 pub trait MacroEventBroker: Send + Sync + 'static {
     /// Serialize `event` to JSON and schedule it for publication to the topic declared by its
     /// typed payload, keyed by [`MacroEvent::key`].

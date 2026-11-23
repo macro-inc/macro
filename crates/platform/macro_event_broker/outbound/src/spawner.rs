@@ -3,7 +3,10 @@
 use tokio::task::JoinHandle;
 use tokio_util::task::TaskTracker;
 
-use crate::domain::ports::Spawner;
+use macro_event_broker_core::ports::Spawner;
+
+#[cfg(test)]
+mod test;
 
 /// A [`Spawner`] that uses the current Tokio runtime without tracking tasks.
 #[derive(Debug, Clone, Copy, Default)]
@@ -19,12 +22,23 @@ impl Spawner for GlobalSpawner {
     }
 }
 
-impl Spawner for TaskTracker {
+/// A [`Spawner`] using the composition root's existing task tracker.
+#[derive(Debug, Clone)]
+pub struct TrackedSpawner(TaskTracker);
+
+impl TrackedSpawner {
+    /// Track publishes on this tracker so its owner can close and drain them.
+    pub fn new(tracker: TaskTracker) -> Self {
+        Self(tracker)
+    }
+}
+
+impl Spawner for TrackedSpawner {
     fn spawn<F>(&self, future: F) -> JoinHandle<F::Output>
     where
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        TaskTracker::spawn(self, future)
+        self.0.spawn(future)
     }
 }

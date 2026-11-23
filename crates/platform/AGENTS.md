@@ -33,6 +33,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `macro_env` |  |
 | `macro_env_var` |  |
 | [`macro_event_broker`](macro_event_broker/AGENTS.md) | Belongs to shared infrastructure: a Kafka-backed event broker, ports-and-adapters style, giving services a typed publish/consume API over Macro's event topics. |
+| [`macro_event_broker/core`](macro_event_broker/core/AGENTS.md) (package `macro_event_broker_core`) | Part of `macro_event_broker`: the domain: models, ports and services. No I/O. |
+| [`macro_event_broker/outbound`](macro_event_broker/outbound/AGENTS.md) (package `macro_event_broker_outbound`) | Part of `macro_event_broker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `macro_event_topics` |  |
 | [`macro_middleware`](macro_middleware/AGENTS.md) | Belongs to shared infrastructure: a small grab bag of Axum middleware shared by several services, each piece gated behind its own Cargo feature. |
 | `macro_queues` |  |
