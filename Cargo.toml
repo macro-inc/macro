@@ -242,6 +242,7 @@ members = [
   "crates/testing/outlook_emulator",
   "crates/types/agent_attribution",
   "crates/types/agent_session_id",
+  "crates/types/ai_tool_annotations",
   "crates/types/bearer_token",
   "crates/types/bot_id",
   "crates/types/bot_token",
@@ -345,6 +346,7 @@ members = [
   "crates/comms/channels/core",
   "crates/comms/channels/inbound",
   "crates/comms/channels/outbound",
+  "crates/projects/folder",
 ]
 
 [workspace.dependencies]
@@ -741,6 +743,7 @@ ai_admission = { path = "crates/billing/ai_admission" }
 ai_billing = { path = "crates/billing/ai_billing" }
 ai_chat = { path = "crates/comms/ai_chat", default-features = false }
 ai_editing_worker_url = { path = "crates/platform/service_urls/ai_editing_worker_url" }
+ai_tool_annotations = { path = "crates/types/ai_tool_annotations" }
 ai_toolset = { path = "crates/ai/ai_toolset" }
 ai_usage = { path = "crates/billing/ai_usage" }
 analytics_client = { path = "crates/clients/analytics_client" }

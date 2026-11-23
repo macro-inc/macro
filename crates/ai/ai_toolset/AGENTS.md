@@ -19,8 +19,8 @@ deliberately stable and widely depended on.
   and how tools from different contexts combine.
 - `src/schema/generate.rs` + `src/schema/frontend_typegen.rs`: schema
   generation for both the model-facing JSON schema and frontend TS types.
-- `src/annotations.rs`: required MCP tool annotations (every tool must set
-  these).
+- `src/annotations.rs`: compatibility re-exports from the pure
+  `ai_tool_annotations` types crate (every tool must declare annotations).
 - `src/actor.rs`: session-only `acting_as` schema injection, required selection, and trusted owner/requester resolution; public tool inputs remain unchanged.
 - `src/context.rs`: `RequestContext`/`ServiceContext` and the `FromRef`
   extraction pattern.
@@ -35,7 +35,8 @@ deliberately stable and widely depended on.
 
 ## Boundaries
 
-- Depends on: `schemars`, `axum` (for `FromRef`-based context extraction).
+- Depends on: `ai_tool_annotations` (shared declarations), `schemars`,
+  `axum` (for `FromRef`-based context extraction).
 - Used by: nearly every domain crate that defines tools (`forms`,
   `activity`, `agent_session`, `anthropic`, `databases`, `mcp_toolset`,
   `crm`, `routines`, and many more) plus `agent_tools` itself and `agent`.
@@ -43,7 +44,7 @@ deliberately stable and widely depended on.
 ## Recipes
 
 - Define a new tool: implement `AsyncTool` in the owning domain crate →
-  add required annotations (`src/annotations.rs`) → wire it into that
+  declare `ToolAnnotated::ANNOTATIONS` → wire it into that
   crate's `inbound::toolset` module → picked up by `agent_tools`.
 
 ## Checks
@@ -53,7 +54,7 @@ deliberately stable and widely depended on.
 ## Gotchas
 
 - Every tool must declare MCP annotations; a tool without them fails to
-  compile/register (see `src/annotations.rs`).
+  compile/register (see [the declarations](../../types/ai_tool_annotations/src/lib.rs)).
 - Keep tool input roots free of `oneOf`, `anyOf`, and `allOf`; put tagged variants
   under a named property so provider validation accepts them. Schema generation
   rejects root composition when toolsets are built, including in their tests.
