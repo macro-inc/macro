@@ -414,6 +414,9 @@ members = [
   "crates/agents/agent_api_keys/outbound",
   "crates/agents/agent_fold/core",
   "crates/agents/agent_fold/inbound",
+  "crates/integrations/connectors/core",
+  "crates/integrations/connectors/inbound",
+  "crates/integrations/connectors/outbound",
 ]
 
 [workspace.dependencies]
@@ -889,6 +892,9 @@ connection_gateway_models = { path = "crates/types/connection_gateway_models" }
 connection_gateway_url = { path = "crates/platform/service_urls/connection_gateway_url" }
 connection_gateway_websocket_url = { path = "crates/platform/service_urls/connection_gateway_websocket_url" }
 connectors = { path = "crates/integrations/connectors" }
+connectors_outbound = { path = "crates/integrations/connectors/outbound", default-features = false }
+connectors_inbound = { path = "crates/integrations/connectors/inbound", default-features = false }
+connectors_core = { path = "crates/integrations/connectors/core", default-features = false }
 contacts = { path = "crates/comms/contacts", default-features = false }
 contacts_core = { path = "crates/comms/contacts_core" }
 contacts_inbound = { path = "crates/comms/contacts_inbound", default-features = false }

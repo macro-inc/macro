@@ -5,57 +5,73 @@
 Part of agent sessions / AI tooling. Owns Macro's integrations: the apps and
 MCP servers a user connects, which connection counts for each app, and how
 chat, agents, the sandbox proxy, imports, Granola sync and the web reach them.
-No other crate can name a source (native servers, the GitHub account link,
-Pipedream, Macro Connect) or tell which one holds a connection.
+Only the `connectors_*` crates name a source (native servers, the GitHub
+account link, Pipedream, Macro Connect); no consumer can tell which one holds
+a connection.
 
 ## Start here
 
-- `src/lib.rs`: the public surface. Everything else is private.
-- `src/domain/service.rs`: the three service traits, the only way in, and
+- `src/lib.rs`: the public surface, kept stable across the split. It pins the
+  core's MCP session parameter to rmcp: `Connectors`, `McpHandle`,
+  `McpConnections` and `Permitted<'a>` are aliases over `McpServer`, and
+  `UserMcpTools` is re-exported from `connectors_outbound`.
+- `core/` (`connectors_core`): models, ports, the rules, the services and the
+  tool request/response types (`tools.rs`). No I/O: the live MCP session is
+  the `McpRuntime::Server` parameter and toolsets are `McpRuntime::Tools`.
+- `core/src/service.rs`: the three service traits, the only way in, and
   `Connectors`, their one implementation: `McpConnectionsService` (a user's
   answer, tools for in-process agents, the sandbox proxy's upstream),
   `ApiConnectionsService` (an app's REST API through the counted connection),
   `ConnectionManagementService` (list, connect, add a server, enable, rename,
   remove).
-- `src/domain/resolve.rs`: the pure function that applies the rules (which
+- `core/src/resolve.rs`: the pure function that applies the rules (which
   source counts per app and flag, disabled is not connected, one answer per
   app, `slack_v2` is `slack`, a native row is an app only at its overlay URL,
   API access from the counted connection, a failed flag read is off). Its
   tests are the rule table and the properties. Agent scope (rule 7) is
-  `McpConnections::scoped`/`permit` in `domain/models.rs`;
+  `McpConnections::scoped`/`permit` in `core/src/models.rs`;
   `permit_unconnected` permits an app in scope the user cannot use, which
   `upstream` addresses only where its counted source can reach any user
   (`Source::address_unconnected`: Pipedream, by user and slug), for the
   proxy to list its tools before they connect. A GitHub link that
-  needs reauth (rule 8) is `outbound/github_link.rs`.
-- `src/domain/policy.rs`: the only reader of the `macro-connect` flag, through
-  one per-user cache. The string appears in no other Rust file (CI checks).
-- `src/composition.rs`: `build`/`compose`, the only constructor of adapters.
+  needs reauth (rule 8) is `outbound/src/github_link.rs`.
+- `outbound/src/macro_connect_flag.rs`: the only reader of the `macro-connect`
+  flag, through one per-user cache. The string appears in no other Rust file (CI checks).
+- `outbound/src/composition.rs` (re-exported as `connectors::composition`):
+  `build`/`compose`, the only constructor of adapters.
   Call one once per process; the flag, overlay and Connect catalog caches
   live in what it returns. It re-exports the config types hosts fill in.
-- `src/inbound/`: `axum_router.rs` (`/connectors`), `callbacks.rs` (the
+- `inbound/src/`: `axum_router.rs` (`/connectors`), `callbacks.rs` (the
   fixed-path routes vendors call: MCP OAuth callback and client metadata,
   Connect consent, Pipedream webhook), `toolset.rs` (`DiscoverConnectors`,
-  `ConnectMcpServer`; `run` keeps refusals and outages apart for hosts that
-  are not an agent loop).
-- `src/outbound/`: one module per source, each one `Source`
-  (`domain/ports.rs`): `native/`, `github_link.rs`, `pipedream/`,
+  `ConnectMcpServer`, whose request type is in `connectors_core::tools`;
+  `DiscoverConnectors::run` and `connect_mcp_server` keep refusals and
+  outages apart for hosts that are not an agent loop).
+- `outbound/src/mcp_runtime.rs`: `RmcpRuntime`, the core's MCP runtime over
+  rmcp, and `UserMcpTools`, the toolset over a user's dialed sessions.
+- `outbound/src/fake.rs`: `FakeConnectors` (feature `test-fakes`, re-exported
+  as `connectors::fake`) and the service tests that run over it.
+- `outbound/src/`: one module per source, each one `Source<McpServer>`
+  (`core/src/ports.rs`): `native/`, `github_link.rs`, `pipedream/`,
   `macro_connect/`; `hosted_connections.rs` is the table Pipedream and Connect
   share, each bound to its own `provider`.
 
 ## Boundaries
 
-- Depends on: `connect_client` (the only Connect crate; a pinned copy whose source stays unchanged; its
-  one user is `connectors`, in `src/outbound/macro_connect/`),
-  `mcp_toolset`, `ai_toolset`, `feature_flags`,
-  `authentication_service_client`, `rmcp`.
+- `connectors_core` depends only on pure crates (`ai_tool_annotations`,
+  `macro_user_id`, `http`, `url`, serde/schemars/utoipa); never `mcp_toolset`,
+  `ai_toolset`, `feature_flags`, `rmcp` or HTTP clients.
+- `connectors_outbound` depends on: `connect_client` (the only Connect crate;
+  a pinned copy whose source stays unchanged; its one user is `connectors`, in
+  `outbound/src/macro_connect/`), `mcp_toolset`, `ai_toolset`,
+  `feature_flags`, `authentication_service_client`, `rmcp`.
 - Used by: `agent_egress`, `agent_harness`, `agent_code_mode`, `agent_tools`,
   `import*`, `granola_sync`, `onboarding`, `services/agent_harness_service`,
   `services/document_storage_service`.
 
 ## Recipes
 
-- Add a source: a module under `src/outbound/` implementing `Source` (and
+- Add a source: a module under `outbound/src/` implementing `Source` (and
   `McpConnection`/`ApiConnection` for what it provides), a `SourceKind`,
   its column in `resolve.rs`'s table with rule tests first, then
   `composition.rs`.
@@ -64,8 +80,12 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 
 ## Checks
 
-- `cargo test -p connectors --features test-fakes` and without the feature
-  (`SQLX_OFFLINE` unset; the repository tests need local MacroDB).
+- `cargo test -p connectors_core` (pure: the rules, models and their
+  properties), `cargo test -p connectors_inbound`, and `cargo test -p
+  connectors_outbound` (the sources and the service tests over the fake;
+  `SQLX_OFFLINE` unset, the repository tests need local MacroDB).
+- `cargo check -p connectors_core` alone: its normal graph must stay free of
+  `mcp_toolset`, `ai_toolset`, `feature_flags`, `rmcp` and HTTP clients.
 - Consumers test against `fake::FakeConnectors` (feature `test-fakes`): the
   real services over in-memory sources, so a test can only hold states the
   rules produce. Never hand-write a fake store.
@@ -74,8 +94,15 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 
 ## Gotchas
 
+- Generic code over `S: McpConnectionsService` that needs the concrete rmcp
+  types binds them: `S: McpConnectionsService<Server = McpServer>` to name a
+  handle or answer, `Tools = UserMcpTools` to run the tools. A core keeps both
+  opaque.
+- The core's generic types write `Clone`/`Debug` by hand: a derive would
+  require `McpServer: Clone + Debug`, which it is not.
+
 - Every call to a user's server (transport, OAuth discovery, registration,
-  refresh) goes through `McpHttp` in `outbound/guarded_http.rs`, which refuses
+  refresh) goes through `McpHttp` in `outbound/src/guarded_http.rs`, which refuses
   non-public addresses on the address actually connected to. The egress
   proxy uses the same guard (`connectors::guarded_http`).
 - `pipedream_mcp_connections` is keyed `(user_id, app_slug)` for both hosted

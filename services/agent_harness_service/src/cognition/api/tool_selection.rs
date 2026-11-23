@@ -2,6 +2,7 @@ use crate::cognition::model::stream::ToolSet;
 use agent_tools::{AiToolSet, ToolServiceContext};
 use connectors::{McpConnectionsService, McpHandle, UserMcpTools};
 use macro_user_id::user_id::MacroUserIdStr;
+use mcp_toolset::McpServer;
 use std::sync::{Arc, LazyLock};
 
 #[cfg(test)]
@@ -70,7 +71,9 @@ pub(crate) fn structured_completion_prompt(
 
 /// The service's tools for `selection`: a database toolset, or every static
 /// tool plus the user's connectors.
-pub(crate) async fn service_tools<S: McpConnectionsService>(
+pub(crate) async fn service_tools<
+    S: McpConnectionsService<Server = McpServer, Tools = UserMcpTools>,
+>(
     selection: &ToolSet,
     static_tools: Arc<AiToolSet>,
     connectors: &S,
@@ -99,7 +102,9 @@ pub(crate) async fn service_tools<S: McpConnectionsService>(
 
 /// The tools of every connection the rules leave usable for `user_id`. A
 /// failed listing loads none: chat still answers, without connectors.
-pub(crate) async fn user_mcp_tools<S: McpConnectionsService>(
+pub(crate) async fn user_mcp_tools<
+    S: McpConnectionsService<Server = McpServer, Tools = UserMcpTools>,
+>(
     connectors: &S,
     user_id: &MacroUserIdStr<'static>,
 ) -> UserMcpTools {

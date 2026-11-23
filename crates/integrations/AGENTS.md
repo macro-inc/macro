@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`connectors`](connectors/AGENTS.md) | Owns connected apps and MCP servers, connection policy and the shared API/MCP services. |
+| [`connectors/core`](connectors/core/AGENTS.md) (package `connectors_core`) | Part of `connectors`: the domain: models, ports and services. No I/O. |
+| [`connectors/inbound`](connectors/inbound/AGENTS.md) (package `connectors_inbound`) | Part of `connectors`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`connectors/outbound`](connectors/outbound/AGENTS.md) (package `connectors_outbound`) | Part of `connectors`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`git_patch`](git_patch/AGENTS.md) | Shared infrastructure for the agent sessions and GitHub integration features: parses git-style unified diffs into per-file facts, cuts them to a size budget, and builds … |
 | [`github`](github/AGENTS.md) | Backs the GitHub integration used by agent sessions and document storage: GitHub account linking, the GitHub App install/webhook sync, and the OAuth link flow, following … |
 | [`github_pull_requests`](github_pull_requests/AGENTS.md) | Backs the GitHub integration's pull request surface (agent session changesets and PR review): the PR model, stored as `foreign_entity` records, the rules for merging … |

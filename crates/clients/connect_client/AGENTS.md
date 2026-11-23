@@ -15,7 +15,7 @@ Connect only through this crate.
 ## Scope
 
 - Owns: nothing. The source of truth is macro-inc/macro-connect.
-- Not here: how Macro uses Connect → `connectors` (`crates/integrations/connectors/src/outbound/macro_connect/`).
+- Not here: how Macro uses Connect → `connectors` (`crates/integrations/connectors/outbound/src/macro_connect/`).
 
 ## Gotchas
 

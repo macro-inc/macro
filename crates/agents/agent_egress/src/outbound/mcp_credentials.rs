@@ -17,6 +17,7 @@ use connectors::{
     PermitRefused, Permitted, Selection, Upstream,
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use mcp_toolset::McpServer;
 use std::sync::Arc;
 
 use crate::domain::error::EgressError;
@@ -36,7 +37,7 @@ pub struct ConnectorsMcpCredentials<Connections> {
 
 impl<Connections> ConnectorsMcpCredentials<Connections>
 where
-    Connections: McpConnectionsService,
+    Connections: McpConnectionsService<Server = McpServer>,
 {
     /// Build the adapter over the connectors service.
     pub fn new(connections: Arc<Connections>) -> Self {
@@ -155,7 +156,7 @@ fn upstream_call(upstream: Upstream) -> Result<UpstreamCall, EgressError> {
 
 impl<Connections> McpCredentials for ConnectorsMcpCredentials<Connections>
 where
-    Connections: McpConnectionsService,
+    Connections: McpConnectionsService<Server = McpServer>,
 {
     #[tracing::instrument(skip_all, err, fields(%owner, ?destination))]
     async fn resolve(

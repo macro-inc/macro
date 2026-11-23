@@ -484,7 +484,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
 impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService,
+    S: McpConnectionsService<Tools = UserMcpTools>,
     C: EntityCreator,
 {
     /// Fail discovery runs that outlived their own timeout: their process died
@@ -890,7 +890,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportService
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService,
+    S: McpConnectionsService<Tools = UserMcpTools>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user), err)]
@@ -987,7 +987,7 @@ where
 impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService,
+    S: McpConnectionsService<Tools = UserMcpTools>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user, metadata), err)]
@@ -1078,7 +1078,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportStager
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService,
+    S: McpConnectionsService<Tools = UserMcpTools>,
     C: EntityCreator,
 {
     async fn stage(
@@ -1170,7 +1170,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> NotionPageImpor
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService,
+    S: McpConnectionsService<Tools = UserMcpTools>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user), fields(page = page_url_or_id), err)]
@@ -1306,7 +1306,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportFinalizer
     for ImportServiceImpl<R, S, C, W, N>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
-    S: McpConnectionsService,
+    S: McpConnectionsService<Tools = UserMcpTools>,
     C: EntityCreator,
 {
     #[tracing::instrument(skip(self, user, name, content_markdown, properties), fields(properties = properties.values.len(), tags = properties.tags.len()), err)]
@@ -1391,7 +1391,7 @@ where
 /// as `notion-fetch` generally and as `fetch` on OpenAI-compatible surfaces.
 /// The tools of the user's connection to `source`'s app, when the connectors
 /// services count one as usable; `None` otherwise.
-pub(crate) async fn source_tools<S: McpConnectionsService>(
+pub(crate) async fn source_tools<S: McpConnectionsService<Tools = UserMcpTools>>(
     service: &S,
     user: &MacroUserIdStr<'static>,
     source: ImportSource,

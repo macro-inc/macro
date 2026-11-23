@@ -21,18 +21,18 @@ mod test;
 
 /// Opens Slack readers over the user's Slack connection, the one the
 /// connectors services count.
-pub struct McpSlackSource<S: McpConnectionsService> {
+pub struct McpSlackSource<S: McpConnectionsService<Tools = UserMcpTools>> {
     connections: Arc<S>,
 }
 
-impl<S: McpConnectionsService> McpSlackSource<S> {
+impl<S: McpConnectionsService<Tools = UserMcpTools>> McpSlackSource<S> {
     /// Read Slack through the host's connectors service.
     pub fn new(connections: Arc<S>) -> Self {
         Self { connections }
     }
 }
 
-impl<S: McpConnectionsService> SlackWorkspaceSource for McpSlackSource<S> {
+impl<S: McpConnectionsService<Tools = UserMcpTools>> SlackWorkspaceSource for McpSlackSource<S> {
     type Session = McpSlackSession;
 
     async fn open(

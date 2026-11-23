@@ -25,7 +25,7 @@ ignores:
   # app's REST call: the upstream headers and the app's status and headers
   # are the subject matter of its API port, so `http` is its domain language
   # here too.
-  - 'crates/integrations/connectors/src/domain/**'
+  - 'crates/integrations/connectors/core/src/**'
 rule:
   any:
     - kind: scoped_identifier

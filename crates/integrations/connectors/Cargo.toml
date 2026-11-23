@@ -5,53 +5,14 @@ edition = "2024"
 publish = false
 
 [features]
-default = ["providers"]
-providers = ["macro_env_var"]
-# `fake::FakeConnectors`: the real services over in-memory sources, for
-# consumers' tests.
-test-fakes = ["rmcp/server", "tokio/io-util"]
+default = ["providers", "connectors_outbound/default"]
+providers = ["macro_env_var", "connectors_outbound/providers"]
+test-fakes = ["connectors_outbound/test-fakes"]
+macro_env_var = ["connectors_outbound/macro_env_var"]
 
 [dependencies]
-aes-gcm.workspace = true
-ai_toolset = { workspace = true }
-anyhow.workspace = true
-async-trait.workspace = true
-authentication_service_client = { workspace = true }
-axum.workspace = true
-base64.workspace = true
-chrono.workspace = true
-connect_client = { workspace = true }
-feature_flags = { workspace = true }
-futures.workspace = true
-http.workspace = true
-macro_authorization = { workspace = true, default-features = false, features = [
-  "axum",
-] }
-macro_env = { workspace = true }
-macro_env_var = { workspace = true, optional = true }
-macro_user_id = { workspace = true }
-mcp_toolset = { workspace = true }
-model_error_response = { workspace = true }
-oauth2 = { version = "5.0", default-features = false }
-redis = { workspace = true, features = ["aio", "tokio-comp"] }
-reqwest.workspace = true
-rmcp = { workspace = true, features = ["auth", "client", "transport-streamable-http-client-reqwest"] }
-rootcause.workspace = true
-schemars.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-sqlx.workspace = true
-thiserror.workspace = true
-tokio = { workspace = true, features = ["net"] }
-tracing.workspace = true
-url.workspace = true
-utoipa.workspace = true
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-macro_db_migrator = { workspace = true }
-model_user = { workspace = true }
-proptest.workspace = true
-rmcp = { workspace = true, features = ["server"] }
-tokio = { workspace = true, features = ["io-util", "test-util"] }
-tower = { workspace = true }
+connectors_core = { workspace = true, default-features = false }
+connectors_inbound = { workspace = true, default-features = false }
+connectors_outbound = { workspace = true, default-features = false }
+mcp_toolset = { workspace = true }
