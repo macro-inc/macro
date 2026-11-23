@@ -13,7 +13,7 @@ addressed to one account, such as the resolution of an agent's access request.
 
 ## Boundaries
 
-- Depends on: `macro_event_broker`, `macro_event_topics`, `macro_user_id`.
+- Depends on: `macro_event_broker_core`, `macro_event_topics`, `macro_user_id`.
 - Used by: `document_storage_service`, `webhook`.
 
 ## Checks
