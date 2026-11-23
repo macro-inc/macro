@@ -1,0 +1,5 @@
+[place]
+testing = "core"
+
+[deps]
+facade = ["agent_fold", "agent_runtime_protocol"]

@@ -8,31 +8,31 @@ consumer talks to.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/ports.rs`: the session service and
+- `core/src/service.rs` + `core/src/ports.rs`: the session service and
   its ports — the widest surface in the crate.
-- `src/domain/lifecycle.rs`: create/resume/stop state machine.
-- `src/domain/model.rs`: the `AgentSession` entity shape.
-- `src/domain/turn_state.rs` + `src/domain/control.rs`: per-turn state and
+- `core/src/lifecycle.rs`: create/resume/stop state machine.
+- `core/src/model.rs`: the `AgentSession` entity shape.
+- `core/src/turn_state.rs` + `core/src/control.rs`: per-turn state and
   the control-plane commands (used by held tool-call approvals).
-- `src/inbound/axum_router.rs`: the HTTP surface. `GET /{id}/log` serves raw
+- `inbound/src/axum_router.rs`: the HTTP surface. `GET /{id}/log` serves raw
   frames for the web client's wasm fold; `GET /{id}/log/folded` serves the
   same fold run server-side for the SDK and agents.
-- `src/domain/read.rs` and `src/inbound/toolset/read_agent_session.rs`: bounded,
+- `core/src/read.rs` and `inbound/src/toolset/read_agent_session.rs`: bounded,
   view-authorized conversation reads using the shared transcript fold.
-- `src/domain/coding_agents.rs` + `src/inbound/coding_agents.rs`: coding persona
+- `core/src/coding_agents.rs` + `inbound/src/coding_agents.rs`: coding persona
   discovery and dispatch; `GET /coding-agents` serves the signed-in user's
   listing to the SDK, the `/internal/coding-agents` commands serve tools.
-- `src/domain/updates.rs`: owner-scoped blocked and stalled coding-session updates,
+- `core/src/updates.rs`: owner-scoped blocked and stalled coding-session updates,
   capped to 25 sessions before folding their logs. Served to the caller by
   `GET /agent-sessions/updates` (`inbound/axum_router/updates.rs`) and to the
   `ListAgentUpdates` tool by `/internal/coding-agents/updates`. In code mode,
   `macro.agentSessions.updates()` reads the route and an `agentUpdates` view
   draws the cards, only for sessions the viewer owns.
-- `src/domain/session_task.rs`: a session's task. The `link_task` MCP tool and
+- `core/src/session_task.rs`: a session's task. The `link_task` MCP tool and
   `PUT /agent-sessions/{id}/task` (`inbound/axum_router/task.rs`, owner only)
   share `SessionTasks::link_task`.
-- `src/outbound/postgres.rs`: the session repository.
-- `src/outbound/broker_lifecycle_publisher.rs` /
+- `outbound/src/postgres.rs`: the session repository.
+- `outbound/src/broker_lifecycle_publisher.rs` /
   `broker_log_realtime.rs`: Kafka publication of lifecycle and log events.
 
 ## Scope
@@ -45,6 +45,14 @@ consumer talks to.
 
 ## Boundaries
 
+- `core/` owns the current domain models, ports and services, including the
+  one `search::AgentSessionSearchMetadata` declaration and search allowlist
+  service. `agent_session::domain` reexports `agent_session_core` directly.
+- `inbound/` owns HTTP and tool adapters; `outbound/` owns the database,
+  broker and client implementations. Existing feature names and facade
+  defaults remain the caller API. Concrete adapter activation belongs to
+  these adapters, while domain admission/schema gates stay in Core.
+
 - Depends on: `agent_runtime_protocol`, `agent_fold`, `jev_classifier`, `teams`,
   `macro_authorization`.
 - Used by: `agent_harness`, `agent_inmem`, `agent_egress`, `agent_trigger`,
@@ -55,15 +63,15 @@ consumer talks to.
 
 ## Recipes
 
-- Add a session field: `src/domain/model.rs` → `src/outbound/postgres.rs`
-  (migration + query) → `src/inbound/axum_router.rs` (DTO) if exposed over
+- Add a session field: `core/src/model.rs` → `outbound/src/postgres.rs`
+  (migration + query) → `inbound/src/axum_router.rs` (DTO) if exposed over
   HTTP.
-- Add a lifecycle transition: `src/domain/lifecycle.rs` → `src/domain/service.rs`
-  → `src/outbound/broker_lifecycle_publisher.rs` if it should publish.
+- Add a lifecycle transition: `core/src/lifecycle.rs` → `core/src/service.rs`
+  → `outbound/src/broker_lifecycle_publisher.rs` if it should publish.
 
 ## Tool contracts
 
-- `src/inbound/toolset/`: session reads, creation, lifecycle actions, and sharing. Mutations preserve acting-user identity and existing owner/edit receipts; internal controls accept only prompt/stop, never human approvals. Only directly authenticated users with edit access may answer permissions or elicitations; agent programs and runtimes cannot answer. `link_task` returns a `mention` chip to paste when naming the task.
+- `inbound/src/toolset/`: session reads, creation, lifecycle actions, and sharing. Mutations preserve acting-user identity and existing owner/edit receipts; internal controls accept only prompt/stop, never human approvals. Only directly authenticated users with edit access may answer permissions or elicitations; agent programs and runtimes cannot answer. `link_task` returns a `mention` chip to paste when naming the task.
 
 `release_session` stops an idle actor silently (`CloseReason::Released`): the
 actor refuses with `SessionRelease::Busy` unless its machine is live with no
@@ -233,7 +241,7 @@ skips the turn before any model call; unset or unreadable, summaries run.
   bounded reads need a persisted conversation projection or a fold-aware port.
 - The row's fenced log writer and the Cursor projection both lock the
   session row `FOR UPDATE`; never add a second `NOWAIT` locker without
-  checking both paths (see git history on `src/domain/control.rs`).
+  checking both paths (see git history on `core/src/control.rs`).
 - The search indexing lease (`SearchIndexingRepo::lock`) returns
   `GrantedLease::granted_at`, read from the database clock in the locking
   statement itself. search-processing sends it as the version of every write

@@ -1,0 +1,461 @@
+diff --git a/crates/agents/AGENTS.md b/crates/agents/AGENTS.md
+index 5d6dc3ea67e..1a0fa420194 100644
+--- a/crates/agents/AGENTS.md
++++ b/crates/agents/AGENTS.md
+@@ -28,7 +28,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`agent_prompts`](agent_prompts/AGENTS.md) | Part of the agent sessions feature. |
+ | [`agent_runtime_protocol`](agent_runtime_protocol/AGENTS.md) | Part of agent sessions: the outer wire protocol every coding-agent transport (sandboxed containers, in-process, and the Cursor/Codex cloud-agent adapters) speaks — … |
+ | [`agent_session`](agent_session/AGENTS.md) | Part of agent sessions: the coding-agent session entity itself — lifecycle, control, sharing, and the Postgres/HTTP surface every agent-harness consumer talks to. |
+-| [`agent_session/core`](agent_session/core/AGENTS.md) (package `agent_session_core`) | Part of `agent_session`: the domain: models, ports and services. No I/O. |
++| [`agent_session/core`](agent_session/core/AGENTS.md) (package `agent_session_core`) | Part of `agent_session`: models, ports and services. No direct concrete I/O. |
+ | [`agent_session/inbound`](agent_session/inbound/AGENTS.md) (package `agent_session_inbound`) | Part of `agent_session`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`agent_session/outbound`](agent_session/outbound/AGENTS.md) (package `agent_session_outbound`) | Part of `agent_session`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+ | [`agent_session_realtime`](agent_session_realtime/AGENTS.md) | Part of agent sessions: fans out newly appended agent session log frames, from the harness' Redis Stream to whoever is subscribed over GraphQL, so an open session view … |
+diff --git a/crates/agents/agent_session/AGENTS.md b/crates/agents/agent_session/AGENTS.md
+index 8a25371a8ee..fa91e01d0f7 100644
+--- a/crates/agents/agent_session/AGENTS.md
++++ b/crates/agents/agent_session/AGENTS.md
+@@ -45,6 +45,14 @@ consumer talks to.
+ 
+ ## Boundaries
+ 
++- `core/` owns the current domain models, ports and services, including the
++  one `search::AgentSessionSearchMetadata` declaration and search allowlist
++  service. `agent_session::domain` reexports `agent_session_core` directly.
++- `inbound/` owns HTTP and tool adapters; `outbound/` owns the database,
++  broker and client implementations. Existing feature names and facade
++  defaults remain the caller API. Concrete adapter activation belongs to
++  these adapters, while domain admission/schema gates stay in Core.
++
+ - Depends on: `agent_runtime_protocol`, `agent_fold`, `jev_classifier`, `teams`,
+   `macro_authorization`.
+ - Used by: `agent_harness`, `agent_inmem`, `agent_egress`, `agent_trigger`,
+diff --git a/crates/agents/agent_session/Cargo.toml b/crates/agents/agent_session/Cargo.toml
+index 5897ac22041..fa24fdc40ff 100644
+--- a/crates/agents/agent_session/Cargo.toml
++++ b/crates/agents/agent_session/Cargo.toml
+@@ -99,6 +99,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
+ trigger_context = { workspace = true }
+ 
+ [dev-dependencies]
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ agent-client-protocol = { workspace = true }
+ agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
+ axum = { workspace = true, features = ["ws"] }
+diff --git a/crates/agents/agent_session/core/AGENTS.md b/crates/agents/agent_session/core/AGENTS.md
+index eb7d063955d..bc7ffec2864 100644
+--- a/crates/agents/agent_session/core/AGENTS.md
++++ b/crates/agents/agent_session/core/AGENTS.md
+@@ -2,7 +2,7 @@
+ 
+ ## What it is
+ 
+-Part of `agent_session` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Part of `agent_session` (see [the family's AGENTS.md](../AGENTS.md)): models, ports and services, with no direct concrete I/O.
+ 
+ ## Boundaries
+ 
+@@ -12,3 +12,20 @@ Part of `agent_session` (see [the family's AGENTS.md](../AGENTS.md)): the domain
+ ## Checks
+ 
+ - `cargo check -p agent_session_core --all-features --tests`
++
++## Public contracts
++
++`search::AgentSessionSearchMetadata` is the single declaration used by search
++ports and session repositories. The facade reexports this crate as `domain`,
++so `agent_session::domain::search::AgentSessionSearchMetadata` names the same
++type. Keep its fields and the authorized-allowlist service contract together;
++do not define a second transport or Search-owned copy.
++
++The ACP version and managed workspace constants are declared here and
++reexported at the facade root. Public in-memory test support remains gated by
++the existing `test-utils` feature; consuming layer tests select it only as a
++dev dependency.
++
++Entity-access models and authorization ports come directly from
++`entity_access_core` with defaults disabled and `ports` selected. The
++existing session domain services retain authorization and audience policy.
+diff --git a/crates/agents/agent_session/core/Cargo.toml b/crates/agents/agent_session/core/Cargo.toml
+index dcd224fdb83..65ee651e569 100644
+--- a/crates/agents/agent_session/core/Cargo.toml
++++ b/crates/agents/agent_session/core/Cargo.toml
+@@ -14,12 +14,10 @@ admission = [
+ ]
+ ai_tools = ["inbound", "dep:schemars"]
+ cli = ["outbound"]
+-inbound = ["admission", "entity_access/inbound", "schema"]
++inbound = ["admission", "schema"]
+ outbound = [
+   "admission",
+-  "bots/outbound",
+   "dep:ai_usage",
+-  "macro_user_id/sqlx",
+ ]
+ schema = [
+   "activity/schema",
+@@ -44,14 +42,14 @@ bot_id = { workspace = true }
+ bots = { workspace = true }
+ chrono = { workspace = true }
+ dashmap = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ feature_flags = { workspace = true, optional = true }
+ futures = { workspace = true }
+ genai_telemetry = { workspace = true }
+ harness_id = { workspace = true }
+ jev_classifier = { workspace = true, optional = true }
+ lazy-regex = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+@@ -78,7 +76,7 @@ uuid = { workspace = true }
+ agent-client-protocol = { workspace = true }
+ agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+-entity_access = { workspace = true, default-features = true }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ harness_id = { workspace = true, features = ["test-utils"] }
+ messages = { workspace = true, default-features = true, features = ["outbound"] }
+ non_empty = { workspace = true }
+diff --git a/crates/agents/agent_session/core/src/activity.rs b/crates/agents/agent_session/core/src/activity.rs
+index d0d7bcad8d6..092ac56819e 100644
+--- a/crates/agents/agent_session/core/src/activity.rs
++++ b/crates/agents/agent_session/core/src/activity.rs
+@@ -2,7 +2,7 @@
+ use super::error::AgentSessionError;
+ use activity::domain::ports::AgentActivityReads;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use serde::{Deserialize, Serialize};
+ use std::num::NonZeroU32;
+ use uuid::Uuid;
+@@ -30,7 +30,7 @@ pub struct AgentActivityPage {
+ }
+ 
+ /// Read using the session capability; CRM rows additionally require current record access.
+-pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::EntityAccessService>(
++pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAccessService>(
+     repository: &R,
+     permissions: &A,
+     access: &EntityAccessReceipt<ViewAccessLevel>,
+@@ -105,13 +105,13 @@ fn is_crm(kind: activity::EntityType) -> bool {
+     )
+ }
+ 
+-async fn crm_record_visible<A: entity_access::domain::ports::EntityAccessService>(
++async fn crm_record_visible<A: entity_access_core::ports::EntityAccessService>(
+     permissions: &A,
+     receipt: &EntityAccessReceipt<ViewAccessLevel>,
+     kind: activity::EntityType,
+     id: &str,
+ ) -> Result<bool, AgentSessionError> {
+-    use entity_access::domain::models::{
++    use entity_access_core::models::{
+         AccessError, BotAccessScope, BotReceiptScope, EntityAccessAuth, EntityType,
+     };
+     if !matches!(
+diff --git a/crates/agents/agent_session/core/src/audience.rs b/crates/agents/agent_session/core/src/audience.rs
+index 82f319f5b52..09442c6f8f6 100644
+--- a/crates/agents/agent_session/core/src/audience.rs
++++ b/crates/agents/agent_session/core/src/audience.rs
+@@ -4,7 +4,7 @@ use super::{
+     model::AgentSessionId,
+     ports::{AgentSessionRepo, SessionViewAccess},
+ };
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{AccessError, EntityType, ViewAccessLevel},
+     ports::EntityAccessService,
+ };
+diff --git a/crates/agents/agent_session/core/src/auto_archive.rs b/crates/agents/agent_session/core/src/auto_archive.rs
+index 94ffc5e8eaf..a23e5662075 100644
+--- a/crates/agents/agent_session/core/src/auto_archive.rs
++++ b/crates/agents/agent_session/core/src/auto_archive.rs
+@@ -6,7 +6,7 @@
+ //! archive stays when a person restores the session, so later triggers leave it visible.
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/agents/agent_session/core/src/control.rs b/crates/agents/agent_session/core/src/control.rs
+index 858a5b6c946..72ffc6e9671 100644
+--- a/crates/agents/agent_session/core/src/control.rs
++++ b/crates/agents/agent_session/core/src/control.rs
+@@ -1,7 +1,7 @@
+ //! Human approval remains distinct from a runtime forwarding a user's prompt.
+ 
+ use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use trigger_context::TriggerContext;
+ 
+diff --git a/crates/agents/agent_session/core/src/control/test.rs b/crates/agents/agent_session/core/src/control/test.rs
+index 4070f0f9a9b..2b4478410c2 100644
+--- a/crates/agents/agent_session/core/src/control/test.rs
++++ b/crates/agents/agent_session/core/src/control/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::model::PrompterKind;
+-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission, EntityType};
++use entity_access_core::models::{AccessLevel, Entity, EntityPermission, EntityType};
+ 
+ fn user() -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from_email("editor@example.com").unwrap()
+diff --git a/crates/agents/agent_session/core/src/events.rs b/crates/agents/agent_session/core/src/events.rs
+index c7e1af14ff8..7c27f88c6fe 100644
+--- a/crates/agents/agent_session/core/src/events.rs
++++ b/crates/agents/agent_session/core/src/events.rs
+@@ -15,7 +15,7 @@ mod test;
+ 
+ use agent_runtime_protocol::domain::action::AgentActionId;
+ use bots::domain::models::BotId;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroAgentSessionLifecycleTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+diff --git a/crates/agents/agent_session/core/src/lib.rs b/crates/agents/agent_session/core/src/lib.rs
+index bf5d947adbd..a7fdce25aa3 100644
+--- a/crates/agents/agent_session/core/src/lib.rs
++++ b/crates/agents/agent_session/core/src/lib.rs
+@@ -1,4 +1,5 @@
+-//! Part of `agent_session`: the domain: models, ports and services. No I/O.
++#![deny(missing_docs)]
++//! Part of `agent_session`: the domain: models, ports and services. No direct concrete I/O.
+ 
+ pub mod action_history;
+ pub mod activity;
+@@ -70,3 +71,11 @@ pub mod work_registration;
+ /// In-memory port implementations for tests.
+ #[cfg(any(test, feature = "test-utils"))]
+ pub mod testing;
++
++use agent_client_protocol::schema::ProtocolVersion;
++
++/// The ACP version spoken by agent sessions.
++pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion::V1;
++
++/// Physical directory inside the container where the agent works.
++pub const MANAGED_CONTAINER_WORKSPACE: &str = "/workspace";
+diff --git a/crates/agents/agent_session/core/src/pull_request_links.rs b/crates/agents/agent_session/core/src/pull_request_links.rs
+index 60897774009..73608973890 100644
+--- a/crates/agents/agent_session/core/src/pull_request_links.rs
++++ b/crates/agents/agent_session/core/src/pull_request_links.rs
+@@ -5,7 +5,7 @@ use std::collections::HashMap;
+ use std::sync::Arc;
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission,
+     ViewAccessLevel,
+ };
+diff --git a/crates/agents/agent_session/core/src/read.rs b/crates/agents/agent_session/core/src/read.rs
+index 6475d02af7b..ee9e15f8f94 100644
+--- a/crates/agents/agent_session/core/src/read.rs
++++ b/crates/agents/agent_session/core/src/read.rs
+@@ -1,7 +1,7 @@
+ //! Authorized conversation reads with bounded responses over the app's session fold.
+ 
+ use agent_fold::domain::{fold::fold, model::FoldedMessage};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+ use serde::Serialize;
+ 
+ use super::{
+diff --git a/crates/agents/agent_session/core/src/read/test.rs b/crates/agents/agent_session/core/src/read/test.rs
+index 8c3c1d00160..a75a4407d74 100644
+--- a/crates/agents/agent_session/core/src/read/test.rs
++++ b/crates/agents/agent_session/core/src/read/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
+ use agent_fold::testing::{TURN, parse_log_as};
+-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
++use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ #[tokio::test]
+diff --git a/crates/agents/agent_session/core/src/service.rs b/crates/agents/agent_session/core/src/service.rs
+index 7ddd5e48482..6d481d01255 100644
+--- a/crates/agents/agent_session/core/src/service.rs
++++ b/crates/agents/agent_session/core/src/service.rs
+@@ -48,7 +48,7 @@ use agent_runtime_protocol::domain::schema::v0::{
+ };
+ use dashmap::DashMap;
+ use dashmap::mapref::entry::Entry;
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use tokio::sync::{Mutex, mpsc, oneshot, watch};
+diff --git a/crates/agents/agent_session/core/src/service/test.rs b/crates/agents/agent_session/core/src/service/test.rs
+index 74256dde865..353f2ab5c9c 100644
+--- a/crates/agents/agent_session/core/src/service/test.rs
++++ b/crates/agents/agent_session/core/src/service/test.rs
+@@ -18,7 +18,7 @@ use agent_runtime_protocol::domain::ports::{
+ };
+ use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+ use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToServerMessage};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
+ use macro_uuid::Uuid;
+ use std::sync::{Arc, Mutex};
+ use tokio::sync::Notify;
+diff --git a/crates/agents/agent_session/core/src/sharing.rs b/crates/agents/agent_session/core/src/sharing.rs
+index 6353f55e266..07dd7b29f40 100644
+--- a/crates/agents/agent_session/core/src/sharing.rs
++++ b/crates/agents/agent_session/core/src/sharing.rs
+@@ -1,6 +1,6 @@
+ //! Sharing policy for persisted agent sessions.
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+ };
+ use permissions_types::share_permission::{
+diff --git a/crates/agents/agent_session/core/src/sharing/test.rs b/crates/agents/agent_session/core/src/sharing/test.rs
+index e2efcd907cb..d177ec8d761 100644
+--- a/crates/agents/agent_session/core/src/sharing/test.rs
++++ b/crates/agents/agent_session/core/src/sharing/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::{Entity, EntityPermission};
++use entity_access_core::models::{Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::{
+     LinkShare, channel_share_permission::UpdateChannelSharePermission,
+diff --git a/crates/agents/agent_session/core/src/work_registration.rs b/crates/agents/agent_session/core/src/work_registration.rs
+index f41c6d3ab8a..cfd59d2588a 100644
+--- a/crates/agents/agent_session/core/src/work_registration.rs
++++ b/crates/agents/agent_session/core/src/work_registration.rs
+@@ -10,7 +10,7 @@ use std::sync::Arc;
+ use std::time::Duration;
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use futures::{StreamExt as _, stream};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+diff --git a/crates/agents/agent_session/core/src/work_registration/test.rs b/crates/agents/agent_session/core/src/work_registration/test.rs
+index 2c7f4d94ea9..fd0f5f3db61 100644
+--- a/crates/agents/agent_session/core/src/work_registration/test.rs
++++ b/crates/agents/agent_session/core/src/work_registration/test.rs
+@@ -1,6 +1,6 @@
+ use std::sync::Mutex;
+ 
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType};
++use entity_access_core::models::{Entity, EntityPermission, EntityType};
+ use permissions_types::share_permission::access_level::AccessLevel;
+ 
+ use super::*;
+diff --git a/crates/agents/agent_session/inbound/Cargo.toml b/crates/agents/agent_session/inbound/Cargo.toml
+index 29319772c12..a99d9e5c689 100644
+--- a/crates/agents/agent_session/inbound/Cargo.toml
++++ b/crates/agents/agent_session/inbound/Cargo.toml
+@@ -69,6 +69,7 @@ utoipa = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
+ agent_session_outbound = { workspace = true, default-features = false }
+ axum = { workspace = true, features = ["ws"] }
+diff --git a/crates/agents/agent_session/inbound/src/axum_router/test.rs b/crates/agents/agent_session/inbound/src/axum_router/test.rs
+index e0711b8fa24..eed44dbb3ec 100644
+--- a/crates/agents/agent_session/inbound/src/axum_router/test.rs
++++ b/crates/agents/agent_session/inbound/src/axum_router/test.rs
+@@ -280,7 +280,7 @@ impl SessionOpener for RecordingOpener {
+             model: "claude".to_owned(),
+             harness: "opencode".to_owned(),
+             repo_url: Some("https://github.com/macro-inc/macro".to_owned()),
+-            workspace: crate::MANAGED_CONTAINER_WORKSPACE.to_owned(),
++            workspace: agent_session_core::MANAGED_CONTAINER_WORKSPACE.to_owned(),
+             sandbox_size: agent_session_core::model::SandboxSize::Default,
+             instructions: request.instructions.clone(),
+             mcp_servers: Default::default(),
+diff --git a/crates/agents/agent_session/inbound/src/lib.rs b/crates/agents/agent_session/inbound/src/lib.rs
+index abe50e08f39..a3b887bb904 100644
+--- a/crates/agents/agent_session/inbound/src/lib.rs
++++ b/crates/agents/agent_session/inbound/src/lib.rs
+@@ -1,3 +1,4 @@
++#![deny(missing_docs)]
+ //! Part of `agent_session`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //!
+ //! Inbound transport adapters for the agent session service.
+diff --git a/crates/agents/agent_session/outbound/Cargo.toml b/crates/agents/agent_session/outbound/Cargo.toml
+index 47e3430db10..84ed0577dd3 100644
+--- a/crates/agents/agent_session/outbound/Cargo.toml
++++ b/crates/agents/agent_session/outbound/Cargo.toml
+@@ -66,6 +66,7 @@ trigger_context = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ agent-client-protocol = { workspace = true }
+ agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
+ agent_session_inbound = { workspace = true, default-features = false }
+diff --git a/crates/agents/agent_session/outbound/src/lib.rs b/crates/agents/agent_session/outbound/src/lib.rs
+index 5d18224f8b0..dd37ab8d009 100644
+--- a/crates/agents/agent_session/outbound/src/lib.rs
++++ b/crates/agents/agent_session/outbound/src/lib.rs
+@@ -1,3 +1,4 @@
++#![deny(missing_docs)]
+ //! Part of `agent_session`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ //!
+ //! Adapters implementing the domain ports for external systems.
+diff --git a/crates/agents/agent_session/src/lib.rs b/crates/agents/agent_session/src/lib.rs
+index 0943ab2131d..68c5286dfd8 100644
+--- a/crates/agents/agent_session/src/lib.rs
++++ b/crates/agents/agent_session/src/lib.rs
+@@ -1,13 +1,11 @@
+ //! Facade over the split `agent_session` crates, kept so imports such as
+ //! `agent_session::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+-//! - `agent_session_core`: the domain: models, ports and services. No I/O.
++//! - `agent_session_core`: the domain: models, ports and services. No direct concrete I/O.
+ //! - `agent_session_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //! - `agent_session_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
+-use agent_client_protocol::schema::ProtocolVersion;
+-
+-/// The domain: models, ports and services. No I/O (`agent_session_core`).
++/// The domain: models, ports and services. No direct concrete I/O (`agent_session_core`).
+ pub use agent_session_core as domain;
+ 
+ /// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`agent_session_inbound`).
+@@ -18,11 +16,7 @@ pub use agent_session_inbound as inbound;
+ #[cfg(feature = "outbound")]
+ pub use agent_session_outbound as outbound;
+ 
+-/// The ACP version spoken by agent sessions.
+-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion::V1;
+-
+-/// Physical directory inside the container where the agent works.
+-pub const MANAGED_CONTAINER_WORKSPACE: &str = "/workspace";
++pub use agent_session_core::{MANAGED_CONTAINER_WORKSPACE, PROTOCOL_VERSION};
+ 
+ /// In-memory port implementations for tests.
+ #[cfg(any(test, feature = "test-utils"))]
+diff --git a/docs/architecture/cursor-agent-transport.md b/docs/architecture/cursor-agent-transport.md
+index 0f99b0c3894..0a5a174e39c 100644
+--- a/docs/architecture/cursor-agent-transport.md
++++ b/docs/architecture/cursor-agent-transport.md
+@@ -34,7 +34,7 @@ pub trait ContainerManager: Send + Sync + 'static {
+ ```
+ 
+ `AgentConnector` is just `Transport<ToRuntimeMessage, ToServerMessage>`
+-(`crates/agents/agent_session/src/domain/ports.rs`). And `SidecarTransport`
++(`crates/agents/agent_session/core/src/ports.rs`). And `SidecarTransport`
+ (`crates/agents/agent_harness/src/outbound/sidecar.rs`) exists purely to wrap a raw ACP
+ JSON-RPC websocket into those envelopes — its own doc comment says the sidecar
+ "is a byte pipe: it speaks bare ACP JSON-RPC ... and knows nothing about the

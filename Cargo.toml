@@ -350,6 +350,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/agents/agent_session/core",
+  "crates/agents/agent_session/inbound",
+  "crates/agents/agent_session/outbound",
   "crates/documents/collab_surface/core",
   "crates/documents/collab_surface/inbound",
   "crates/documents/collab_surface/outbound",
@@ -772,6 +775,9 @@ agent_preview = { path = "crates/agents/agent_preview" }
 agent_prompts = { path = "crates/agents/agent_prompts" }
 agent_runtime_protocol = { path = "crates/agents/agent_runtime_protocol", default-features = false }
 agent_session = { path = "crates/agents/agent_session", default-features = false }
+agent_session_core = { path = "crates/agents/agent_session/core", default-features = false }
+agent_session_inbound = { path = "crates/agents/agent_session/inbound", default-features = false }
+agent_session_outbound = { path = "crates/agents/agent_session/outbound", default-features = false }
 agent_session_id = { path = "crates/types/agent_session_id" }
 agent_session_realtime = { path = "crates/agents/agent_session_realtime", default-features = false }
 agent_tools = { path = "crates/ai/agent_tools" }
