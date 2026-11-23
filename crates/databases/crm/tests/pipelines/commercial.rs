@@ -305,7 +305,7 @@ async fn board_moves_cannot_clear_system_fields_even_after_regrouping(pool: PgPo
 
 async fn run_declined_migration(pool: &PgPool) {
     sqlx::raw_sql(include_str!(
-        "../../../macro_db_client/migrations/20261120183025_crm_pipeline_outcome_declined.sql"
+        "../../../../macro_db_client/migrations/20261120183025_crm_pipeline_outcome_declined.sql"
     ))
     .execute(pool)
     .await

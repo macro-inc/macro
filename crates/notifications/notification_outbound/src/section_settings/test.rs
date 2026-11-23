@@ -18,7 +18,7 @@ fn user(name: &str) -> MacroUserIdStr<'static> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("section_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("section_notification_settings"))
 )]
 async fn changes_merge_and_clearing_everything_deletes_the_row(pool: PgPool) {
     let repo = PgSectionNotificationSettingsRepository(pool.clone());
@@ -101,7 +101,7 @@ async fn changes_merge_and_clearing_everything_deletes_the_row(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("section_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("section_notification_settings"))
 )]
 async fn unknown_custom_section_is_rejected(pool: PgPool) {
     let repo = PgSectionNotificationSettingsRepository(pool);
@@ -127,7 +127,7 @@ async fn unknown_custom_section_is_rejected(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("section_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("section_notification_settings"))
 )]
 async fn ingress_reads_the_settings_of_the_users_asked_for(pool: PgPool) {
     let repo = PgSectionNotificationSettingsRepository(pool.clone());

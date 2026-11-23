@@ -167,7 +167,7 @@ mod with_posthog_and_the_database {
     #[sqlx::test(
         migrator = "MACRO_DB_MIGRATIONS",
         fixtures(
-            path = "../../../../../crates/email/fixtures",
+            path = "../../../../../crates/email/email/fixtures",
             scripts("email_focus", "email_focus_linked")
         )
     )]

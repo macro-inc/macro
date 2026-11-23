@@ -311,7 +311,7 @@ async fn is_participant_filter_inside_not_widens_candidates(pool: Pool<Postgres>
 }
 
 #[sqlx::test(
-    fixtures(path = "../../../fixtures", scripts("channels_repo")),
+    fixtures(path = "../../../channels/fixtures", scripts("channels_repo")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn a_by_id_read_that_mentions_participation_returns_every_channel_the_user_can_open(
@@ -377,7 +377,7 @@ async fn a_by_id_read_that_mentions_participation_returns_every_channel_the_user
 }
 
 #[sqlx::test(
-    fixtures(path = "../../../fixtures", scripts("channels_repo")),
+    fixtures(path = "../../../channels/fixtures", scripts("channels_repo")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn a_read_keyed_by_ids_or_team_keeps_joined_channels_only(
@@ -1103,7 +1103,7 @@ async fn get_viewed_at_reads_the_users_own_row_even_after_leaving(pool: Pool<Pos
 }
 
 #[sqlx::test(
-    fixtures(path = "../../../fixtures", scripts("channels_repo")),
+    fixtures(path = "../../../channels/fixtures", scripts("channels_repo")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn patch_channel_rename_advances_updated_at(pool: Pool<Postgres>) {
@@ -3444,7 +3444,7 @@ fn walk_channel(i: u32) -> (Uuid, DateTime<Utc>) {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../fixtures",
+        path = "../../../channels/fixtures",
         scripts("channels_repo", "channel_list_activity_walk")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -3571,7 +3571,7 @@ async fn walk_returns_channel_moved_mid_walk(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../fixtures",
+        path = "../../../channels/fixtures",
         scripts("channels_repo", "channel_list_activity_walk")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -3583,7 +3583,7 @@ async fn a_created_at_walk_returns_a_channel_that_moves_during_it(pool: Pool<Pos
 
 #[sqlx::test(
     fixtures(
-        path = "../../../fixtures",
+        path = "../../../channels/fixtures",
         scripts("channels_repo", "channel_list_activity_walk")
     ),
     migrator = "MACRO_DB_MIGRATIONS"

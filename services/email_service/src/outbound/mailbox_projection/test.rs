@@ -189,7 +189,7 @@ async fn upload_state(db: &PgPool) -> UploadState {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -241,7 +241,7 @@ async fn an_attachment_whose_download_keeps_being_interrupted_is_abandoned(db: P
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -301,7 +301,7 @@ impl<E: MailboxProjectionEffects> MailboxAttachmentAccess for OvertakenDownload<
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -353,7 +353,7 @@ async fn a_pass_that_lost_its_claim_leaves_the_next_pass_abandonment_alone(db: P
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -452,7 +452,7 @@ impl Logs {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -514,7 +514,7 @@ async fn a_failed_upload_logs_no_part_of_its_presigned_url(db: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -572,7 +572,7 @@ impl MailboxAttachmentAccess for LockedRowDownload {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]

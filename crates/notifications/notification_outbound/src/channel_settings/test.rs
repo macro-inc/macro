@@ -47,7 +47,7 @@ async fn mentions_only_rows(pool: &PgPool) -> i64 {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("channel_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("channel_notification_settings"))
 )]
 async fn a_channel_has_its_own_full_set_or_follows_its_sections(pool: PgPool) {
     let repo = PgChannelNotificationSettingsRepository(pool.clone());
@@ -139,7 +139,7 @@ async fn a_channel_has_its_own_full_set_or_follows_its_sections(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("channel_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("channel_notification_settings"))
 )]
 async fn inheriting_on_a_channel_without_settings_stores_nothing(pool: PgPool) {
     let repo = PgChannelNotificationSettingsRepository(pool);
@@ -162,7 +162,7 @@ async fn inheriting_on_a_channel_without_settings_stores_nothing(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("channel_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("channel_notification_settings"))
 )]
 async fn changing_kinds_replaces_a_legacy_mentions_only_preference(pool: PgPool) {
     let repo = PgChannelNotificationSettingsRepository(pool.clone());
@@ -194,7 +194,7 @@ async fn changing_kinds_replaces_a_legacy_mentions_only_preference(pool: PgPool)
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("channel_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("channel_notification_settings"))
 )]
 async fn unknown_channel_is_rejected(pool: PgPool) {
     let repo = PgChannelNotificationSettingsRepository(pool);
@@ -211,7 +211,7 @@ async fn unknown_channel_is_rejected(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("channel_notification_settings"))
+    fixtures(path = "../../fixtures", scripts("channel_notification_settings"))
 )]
 async fn ingress_reads_only_the_channel_and_users_asked_for(pool: PgPool) {
     let repo = PgChannelNotificationSettingsRepository(pool.clone());

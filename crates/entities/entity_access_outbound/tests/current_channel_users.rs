@@ -27,7 +27,7 @@ fn sorted(users: Vec<MacroUserIdStr<'static>>) -> Vec<String> {
 
 #[sqlx::test(
     migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../call/fixtures", scripts("call_repo"))
+    fixtures(path = "../../../comms/call/fixtures", scripts("call_repo"))
 )]
 async fn the_current_roster_sees_a_member_leave_that_the_cached_roster_has_not(
     pool: PgPool,

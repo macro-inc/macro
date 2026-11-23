@@ -248,7 +248,10 @@ mod with_the_database {
 
     #[sqlx::test(
         migrator = "MACRO_DB_MIGRATIONS",
-        fixtures(path = "../../../../../crates/email/fixtures", scripts("email_focus"))
+        fixtures(
+            path = "../../../../../crates/email/email/fixtures",
+            scripts("email_focus")
+        )
     )]
     async fn an_owner_away_for_a_week_gets_no_focus_work_until_seen(pool: Pool<Postgres>) {
         insert_person(&pool, OWNER).await;
@@ -318,7 +321,7 @@ mod with_the_database {
     #[sqlx::test(
         migrator = "MACRO_DB_MIGRATIONS",
         fixtures(
-            path = "../../../../../crates/email/fixtures",
+            path = "../../../../../crates/email/email/fixtures",
             scripts("email_focus", "email_focus_linked")
         )
     )]
