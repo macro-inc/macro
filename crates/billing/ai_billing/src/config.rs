@@ -20,7 +20,6 @@ use crate::domain::{
     AiPricing, AiUsageBilling, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances,
 };
 use rootcause::prelude::ResultExt as _;
-use serde::de::Error as _;
 
 #[cfg(test)]
 mod test;
@@ -31,8 +30,7 @@ pub const AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS: &str = "AI_USAGE_FREE_INCLUDED
 pub const AI_USAGE_INCLUDED_ALLOWANCE_CENTS: &str = "AI_USAGE_INCLUDED_ALLOWANCE_CENTS";
 /// Doppler key for the Max allowance.
 pub const AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS: &str = "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS";
-/// Doppler key for the overage markup.
-pub const AI_USAGE_OVERAGE_MARKUP_PERCENT: &str = "AI_USAGE_OVERAGE_MARKUP_PERCENT";
+pub use ai_billing_core::pricing::AI_USAGE_OVERAGE_MARKUP_PERCENT;
 
 /// The raw allowance values a host read itself, one per plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,39 +41,6 @@ pub struct RawPlanAllowances<'a> {
     pub premium: &'a str,
     /// `AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS`.
     pub max: &'a str,
-}
-
-// Keep configuration deserialization outside the domain policy. MacroConfig
-// parses the raw Doppler/environment value as a strict boolean.
-impl<'de> serde::Deserialize<'de> for AiUsageBilling {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let enabled = bool::deserialize(deserializer)?;
-        Ok(if enabled {
-            Self::Enabled
-        } else {
-            Self::Disabled
-        })
-    }
-}
-
-// The pricing newtypes deserialize from the raw Doppler number. MacroConfig
-// parses the string value as an integer; anything malformed or out of range
-// fails config loading, and so startup. The same allowance type backs every
-// plan's key, so the message names the kind of value rather than one key.
-impl<'de> serde::Deserialize<'de> for IncludedAllowanceCents {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let cents = i64::deserialize(deserializer)?;
-        Self::new(cents).map_err(|error| D::Error::custom(format!("AI usage allowance: {error}")))
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for OverageMarkupPercent {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let percent = i64::deserialize(deserializer)?;
-        Self::new(percent).map_err(|error| {
-            D::Error::custom(format!("{AI_USAGE_OVERAGE_MARKUP_PERCENT}: {error}"))
-        })
-    }
 }
 
 fn parse_allowance(

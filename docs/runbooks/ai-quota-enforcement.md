@@ -57,7 +57,7 @@ automatic reload opt-in, and denial decisions remain in the legacy ledger.
 The [usage service](../../crates/billing/ai_usage/core/src/service.rs) computes the boolean
 for both `record()` and `record_now()`, before the
 [repository insert](../../crates/billing/ai_usage/outbound/src/pg_usage_repo.rs). Clients cannot
-supply it. The [billing reader](../../crates/billing/ai_billing/src/outbound/pg_usage_reader.rs)
+supply it. The [billing reader](../../crates/billing/ai_billing/outbound/src/pg_usage_reader.rs)
 uses the persisted literal `count_usage = TRUE`, not a mutable feature exclusion
 list. User/team-seat scoping, `[start, end)` periods, at-cost arithmetic, and
 fallback pricing for null totals are retained. Admin analytics still includes
@@ -66,7 +66,7 @@ uncounted rows; repricing can change totals, never eligibility.
 [Counting tests](../../crates/billing/ai_usage/core/src/counting/test.rs),
 [recording tests](../../crates/billing/ai_usage/core/src/service/test.rs),
 [persistence/repricing tests](../../crates/billing/ai_usage/outbound/src/pg_usage_repo/test.rs),
-and [billing-reader tests](../../crates/billing/ai_billing/src/outbound/pg_usage_reader/test.rs)
+and [billing-reader tests](../../crates/billing/ai_billing/outbound/src/pg_usage_reader/test.rs)
 cover these distinctions. Historical analytics and observations must never be
 backfilled into counted usage or financial authorizations.
 
@@ -84,7 +84,7 @@ in production.
 
 Pricing is four mandatory Doppler values, loaded once at startup by every host that
 composes `ai_billing` (see [`config.rs`](../../crates/billing/ai_billing/src/config.rs) and
-[`pricing.rs`](../../crates/billing/ai_billing/src/domain/pricing.rs)): one allowance per plan,
+[`pricing.rs`](../../crates/billing/ai_billing/core/src/pricing.rs)): one allowance per plan,
 measured at provider cost — `AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS` (the free plan's
 hard cap, per user per UTC calendar month), `AI_USAGE_INCLUDED_ALLOWANCE_CENTS`
 (Premium, per seat per subscription period), and `AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS`
@@ -107,8 +107,8 @@ The hosts that participate:
 
 | Host | Gate | When disabled |
 | --- | --- | --- |
-| Authentication service | [`BillingServiceImpl::settle`](../../crates/billing/ai_billing/src/domain/service.rs) guards every caller: summary reads, automatic reload changes, credit-purchase webhooks, the internal settle endpoint, and the [reconciliation sweep](#reconciliation-sweep-and-closed-periods). It also reserves and collects automatic credit reloads | Returns without reading entitlements, consuming credits, reloading credits, or touching Stripe; the sweep is not started. Credit purchases are still booked and remain unconsumed |
-| Document cognition, agent harness, MCP, and scheduled action services | [`SettlingUsageRecorder`](../../crates/billing/ai_billing/src/outbound/settling_recorder.rs) requests settlement after counted usage lands. Document cognition composes it inline around its admission instance; the other three compose it through [`pg_settling_recorder`](../../crates/billing/ai_billing/src/composition.rs) with the [`SettlementRoute`](../../crates/billing/ai_billing/src/composition.rs) their configuration resolves | Usage is still recorded and counted; no settlement request is sent |
+| Authentication service | [`BillingServiceImpl::settle`](../../crates/billing/ai_billing/core/src/service.rs) guards every caller: summary reads, automatic reload changes, credit-purchase webhooks, the internal settle endpoint, and the [reconciliation sweep](#reconciliation-sweep-and-closed-periods). It also reserves and collects automatic credit reloads | Returns without reading entitlements, consuming credits, reloading credits, or touching Stripe; the sweep is not started. Credit purchases are still booked and remain unconsumed |
+| Document cognition, agent harness, MCP, and scheduled action services | [`SettlingUsageRecorder`](../../crates/billing/ai_billing/outbound/src/settling_recorder.rs) requests settlement after counted usage lands. Document cognition composes it inline around its admission instance; the other three compose it through [`pg_settling_recorder`](../../crates/billing/ai_billing/src/composition.rs) with the [`SettlementRoute`](../../crates/billing/ai_billing/src/composition.rs) their configuration resolves | Usage is still recorded and counted; no settlement request is sent |
 
 Every host composes admission through
 [`pg_admission_service`](../../crates/billing/ai_billing/src/composition.rs) (or document
@@ -137,12 +137,12 @@ reload whose collector died between reserving and invoicing) or never come (a
 period that closed after the payer's last completion). Two mechanisms in the
 authentication service recover such usage without a customer action:
 
-- **The sweep.** [`SettlementSweep`](../../crates/billing/ai_billing/src/domain/sweep.rs)
+- **The sweep.** [`SettlementSweep`](../../crates/billing/ai_billing/core/src/sweep.rs)
   runs on a schedule
-  ([`run_settlement_sweep`](../../crates/billing/ai_billing/src/inbound/sweep_worker.rs):
+  ([`run_settlement_sweep`](../../crates/billing/ai_billing/inbound/src/sweep_worker.rs):
   a minute after boot, then hourly) and settles, once each, every metered
   payer with a candidate in the last 24 hours
-  ([`PgSettlementCandidates`](../../crates/billing/ai_billing/src/outbound/pg_settlement_candidates.rs)):
+  ([`PgSettlementCandidates`](../../crates/billing/ai_billing/outbound/src/pg_settlement_candidates.rs)):
   users with counted usage, payers whose anchored subscription period began or
   ended, and payers holding a credit reload reserved more than ten minutes ago
   that was never collected. A failure for one payer is logged and the sweep
@@ -151,7 +151,7 @@ authentication service recover such usage without a customer action:
   shutdown.
 - **Closed periods.** `settle` no longer stops at the previous period. Before
   the open period it settles every period frozen within the last
-  [`RECONCILED_CLOSED_PERIODS`](../../crates/billing/ai_billing/src/domain/service.rs)
+  [`RECONCILED_CLOSED_PERIODS`](../../crates/billing/ai_billing/core/src/service.rs)
   (three) periods, each against its own frozen allowance and keyed exactly as
   its ledger, oldest first. A frozen period ends where the next period
   begins. The derived previous period is settled (from the live entitlement,
@@ -241,7 +241,7 @@ and is the only surface that turns usage billing on.
 
 ## Public failure contracts
 
-The [shared admission port](../../crates/billing/ai_billing/src/domain/admission.rs) returns
+The [shared admission port](../../crates/billing/ai_billing/core/src/admission.rs) returns
 `Denied(DenyReason)` or sanitized `Unavailable`. Authorization runs first; quota
 errors are not permission grants and must not disclose another user's quota.
 
@@ -253,7 +253,7 @@ errors are not permission grants and must not disclose another user's quota.
 | Overage payment failed | 402 | `ai_overage_payment_failed` | Billing problem must be resolved |
 | Could not validate billing | 503 | `ai_billing_unavailable` | Retry later with bounded backoff; never execute on uncertainty |
 
-The [common HTTP body](../../crates/billing/ai_billing/src/inbound/admission.rs) is
+The [common HTTP body](../../crates/billing/ai_billing/inbound/src/admission.rs) is
 `{"error":"<public explanation>","code":"<stable code>"}`. The 503 explanation is
 `AI usage validation is temporarily unavailable. Please try again.` Internal
 reports are logged server-side, not serialized. A `Retry-After` header is not
@@ -355,9 +355,9 @@ requests settlement). Admission itself never records usage or calls settlement.
 | Repository chooser / AgentRepositoryChoice | [repository choice service](../../crates/agents/agent_harness/src/domain/repository_choice.rs) | Harness main → `CursorContainerManager`, the same settling recorder | [deterministic bypass / typed model refusal](../../crates/agents/agent_harness/src/domain/repository_choice/test.rs) |
 | Scheduled manual/cron/event model work / Automation | [shared executor](../../crates/agents/scheduled_action/src/domain/execution.rs) | [scheduled service](../../services/agent_harness_service/src/scheduling.rs): `pg_settling_recorder` for the condition classifier; agent targets are funded and metered by the harness | [claims, schedules, terminal events](../../crates/agents/scheduled_action/src/domain/execution/test.rs), [manual HTTP](../../crates/agents/scheduled_action/src/inbound/axum_router/test.rs) |
 | Scheduled agent targets / session funding policy | [target runner](../../crates/agents/scheduled_action/src/domain/target_runner.rs) → session/harness admission | Target runtime's recorder, not duplicate scheduler metering | [delegation and typed errors](../../crates/agents/scheduled_action/src/domain/target_runner/test.rs), [routine error transport](../../crates/agents/agent_session/inbound/src/routine_sessions/test.rs) |
-| Memory, projection, call summary, dictation, chat rename / exempt | [shared admission policy](../../crates/billing/ai_billing/src/domain/admission.rs) skips quota; ordinary permissions still apply | DCS/DSS configured recorders; [memory context](../../crates/ai/agent_tools/src/bin/memory/context.rs) uses T; DSS independent call-summary/dictation recorders use R | [all exempt features](../../crates/billing/ai_usage/core/src/counting/test.rs), [no billing I/O](../../crates/billing/ai_billing/src/domain/admission/test.rs), [configured recording](../../crates/billing/ai_billing/src/composition/test.rs) |
-| Existing system task duplicate judge / Automation | [system attribution](../../crates/projects/task_dedup/src/outbound/judge.rs), no user quota gate | DSS main, independent R; system events stay uncounted | [system counting](../../crates/billing/ai_usage/core/src/counting/test.rs), [system recorder behavior](../../crates/billing/ai_billing/src/outbound/settling_recorder/test.rs) |
-| Billing summary (not execution) | [billing service policy](../../crates/billing/ai_billing/src/domain/service.rs) | [authentication main](../../services/authentication_service/src/main.rs) configures the same flag plus `ENABLE_AI_USAGE_BILLING`, no usage producer | [settlement policy/free/unlimited/settlement](../../crates/billing/ai_billing/src/domain/service/test.rs), [authentication configuration](../../services/authentication_service/src/config/test.rs) |
+| Memory, projection, call summary, dictation, chat rename / exempt | [shared admission policy](../../crates/billing/ai_billing/core/src/admission.rs) skips quota; ordinary permissions still apply | DCS/DSS configured recorders; [memory context](../../crates/ai/agent_tools/src/bin/memory/context.rs) uses T; DSS independent call-summary/dictation recorders use R | [all exempt features](../../crates/billing/ai_usage/core/src/counting/test.rs), [no billing I/O](../../crates/billing/ai_billing/core/src/admission/test.rs), [configured recording](../../crates/billing/ai_billing/src/composition/test.rs) |
+| Existing system task duplicate judge / Automation | [system attribution](../../crates/projects/task_dedup/src/outbound/judge.rs), no user quota gate | DSS main, independent R; system events stay uncounted | [system counting](../../crates/billing/ai_usage/core/src/counting/test.rs), [system recorder behavior](../../crates/billing/ai_billing/outbound/src/settling_recorder/test.rs) |
+| Billing summary (not execution) | [billing service policy](../../crates/billing/ai_billing/core/src/service.rs) | [authentication main](../../services/authentication_service/src/main.rs) configures the same flag plus `ENABLE_AI_USAGE_BILLING`, no usage producer | [settlement policy/free/unlimited/settlement](../../crates/billing/ai_billing/core/src/service/test.rs), [authentication configuration](../../services/authentication_service/src/config/test.rs) |
 
 ## Limits and operational risks
 

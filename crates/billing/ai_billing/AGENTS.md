@@ -11,14 +11,14 @@ provider cost (plus markup for overage).
 - `src/lib.rs` doc comment: the pricing model (free/premium/max allowances,
   overage markup) and the cost-cents vs. customer-cents unit split — read
   before touching any number.
-- `src/domain/pricing.rs` + `src/config.rs`: `AiPricing`, built once at
+- `core/src/pricing.rs` + `src/config.rs`: `AiPricing`, built once at
   startup from mandatory Doppler values.
-- `src/domain/admission.rs`: `AiAdmissionService` — the pre-call gate
+- `core/src/admission.rs`: `AiAdmissionService` — the pre-call gate
   (`ai_trigger`, etc. depend on this).
-- `src/domain/ledger.rs` + `src/domain/sweep.rs`: the credit/overage ledger
+- `core/src/ledger.rs` + `core/src/sweep.rs`: the credit/overage ledger
   and the settlement sweep.
-- `src/outbound/stripe_gateway.rs`: the only place Stripe is called.
-- `src/domain/invite_reward.rs`: the invite/referral reward — $10 prepaid
+- `outbound/src/stripe_gateway.rs`: the only place Stripe is called.
+- `core/src/invite_reward.rs`: the invite/referral reward — $10 prepaid
   credit for a paid user's payer, or +$10 monthly free allowance (capped at
   +$50, table `ai_free_allowance_bonus`) for a free user.
 
@@ -31,7 +31,7 @@ provider cost (plus markup for overage).
 ## Boundaries
 
 - Depends on: `ai_usage` (usage reader port). Team membership arrives
-  through the `TeamSeats` port (`src/domain/team_seats.rs`), never the
+  through the `TeamSeats` port (`core/src/team_seats.rs`), never the
   `teams` crate: roots pass `teams::outbound::team_repo::TeamRepositoryImpl`
   with `teams`' `ai_billing` feature, which also serves teams'
   `OpenSeatRelease` from `BillingServiceImpl`.
@@ -44,14 +44,16 @@ provider cost (plus markup for overage).
 ## Recipes
 
 - Change a pricing number: Doppler (never hardcode) → `src/config.rs` →
-  `src/domain/pricing.rs`.
-- Add an admission check: `src/domain/admission.rs` → `src/inbound/admission.rs`.
+  `core/src/pricing.rs`.
+- Add an admission check: `core/src/admission.rs` → `inbound/src/admission.rs`.
 - Grant a user credit (operator refund): `tooling/ai_billing_cli` →
-  `src/domain/credit_grant.rs` → `src/outbound/pg_credit_grant_repo.rs`.
+  `core/src/credit_grant.rs` → `outbound/src/pg_credit_grant_repo.rs`.
 
 ## Checks
 
-- `cargo test -p ai_billing` (`SQLX_OFFLINE` unset).
+- Run `cargo test -p <package> --all-features` separately for `ai_billing`,
+  `ai_billing_core`, `ai_billing_inbound`, and `ai_billing_outbound`.
+  Keep `SQLX_OFFLINE` unset and use dedicated local MacroDB for adapters.
 
 ## Gotchas
 

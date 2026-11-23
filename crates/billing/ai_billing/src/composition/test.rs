@@ -1,6 +1,7 @@
 use super::*;
 use crate::domain::{BillingTeam, TeamSeat};
 use crate::{AiAdmissionError, AiFeature};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use std::convert::Infallible;
@@ -55,7 +56,7 @@ impl TeamSeats for NoTeams {
     }
 }
 
-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable_usage(
     pool: PgPool,
 ) {
@@ -138,7 +139,7 @@ async fn configured_composition_skips_billing_only_for_disabled_or_exempt_work()
         pool.clone(),
         NoTeams,
         AiUsageEnforcement::Disabled,
-        AiPricing::testing(),
+        crate::pricing_fixture::pricing(),
     );
     assert_eq!(disabled.admit(&user, AiFeature::Chat).await, Ok(()));
 
@@ -146,7 +147,7 @@ async fn configured_composition_skips_billing_only_for_disabled_or_exempt_work()
         pool.clone(),
         NoTeams,
         AiUsageEnforcement::Enabled,
-        AiPricing::testing(),
+        crate::pricing_fixture::pricing(),
     );
     for feature in ai_usage::NON_BILLABLE_AI_FEATURES {
         assert_eq!(enabled.admit(&user, feature).await, Ok(()));

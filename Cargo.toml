@@ -384,6 +384,9 @@ members = [
   "crates/entities/roles_and_permissions",
   "crates/entities/roles_and_permissions/core",
   "crates/entities/roles_and_permissions/outbound",
+  "crates/billing/ai_billing/core",
+  "crates/billing/ai_billing/inbound",
+  "crates/billing/ai_billing/outbound",
 ]
 
 [workspace.dependencies]
@@ -784,6 +787,9 @@ agent_tools = { path = "crates/ai/agent_tools" }
 agent_trigger = { path = "crates/agents/agent_trigger" }
 ai_admission = { path = "crates/billing/ai_admission", default-features = false }
 ai_billing = { path = "crates/billing/ai_billing" }
+ai_billing_core = { path = "crates/billing/ai_billing/core", default-features = false }
+ai_billing_inbound = { path = "crates/billing/ai_billing/inbound", default-features = false }
+ai_billing_outbound = { path = "crates/billing/ai_billing/outbound", default-features = false }
 ai_chat = { path = "crates/comms/ai_chat", default-features = false }
 ai_editing_worker_url = { path = "crates/platform/service_urls/ai_editing_worker_url" }
 ai_tool_annotations = { path = "crates/types/ai_tool_annotations" }

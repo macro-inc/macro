@@ -1,5 +1,12 @@
 #![deny(missing_docs)]
+//! Facade over the split `ai_billing` crates, kept so imports such as
+//! `ai_billing::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `ai_billing_core`: the domain: models, ports and services. No I/O.
+//! - `ai_billing_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `ai_billing_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
+//!
 //! AI billing — plan allowances, prepaid credits, and post-paid overage.
 //!
 //! # The pricing model
@@ -49,12 +56,20 @@
 //! only its own plan allowance; credits and overage are shared by the payer.
 
 pub mod composition;
+
 pub mod config;
-pub mod domain;
-pub mod inbound;
-pub mod outbound;
+
+/// The domain: models, ports and services. No I/O (`ai_billing_core`).
+pub use ai_billing_core as domain;
+
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`ai_billing_inbound`).
+pub use ai_billing_inbound as inbound;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`ai_billing_outbound`).
+pub use ai_billing_outbound as outbound;
 
 pub use ai_usage::{AiFeature, AiUsageEnforcement};
+
 pub use domain::{
     AdmissionFuture, AiAdmissionError, AiAdmissionService, AiPricing, AiUsageBilling,
     AllowanceDecision, AutoReloadSnapshot, AutoReloadThresholds, BillingAdmissionService,
@@ -63,3 +78,7 @@ pub use domain::{
     Entitlement, IncludedAllowanceCents, OverageMarkupPercent, PayerScope, PlanAllowances,
     PlanTier, PricingError, UsageSnapshot, cost_cents,
 };
+
+#[cfg(test)]
+#[path = "../tests/support/pricing.rs"]
+mod pricing_fixture;

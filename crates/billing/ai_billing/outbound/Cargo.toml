@@ -1,0 +1,33 @@
+[package]
+edition = "2024"
+name = "ai_billing_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+pg-admission = ["roles_and_permissions/outbound", "ai_billing_core/pg-admission"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ai_billing_core = { workspace = true, default-features = false }
+ai_usage = { workspace = true }
+anyhow = { workspace = true }
+async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
+authentication_service_client = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true, features = ["schema"] }
+macro_uuid = { workspace = true }
+roles_and_permissions = { workspace = true, features = ["ports"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+ai_billing_inbound = { workspace = true, default-features = false }
+macro_db_migrator = { workspace = true }
+roles_and_permissions = { workspace = true, features = ["outbound"] }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }
