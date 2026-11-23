@@ -279,7 +279,7 @@ pub struct SessionThread {
     /// Update a reserved bot response for a task assignment.
     pub reuse_origin_message: bool,
     /// Channel or document the mentioning message was posted in.
-    pub parent: messages::domain::models::MessageParent,
+    pub parent: messages_core::models::MessageParent,
     /// Thread the session belongs to.
     pub thread_id: Uuid,
     /// The mentioning message itself.

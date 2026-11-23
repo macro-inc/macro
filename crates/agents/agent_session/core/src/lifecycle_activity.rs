@@ -8,7 +8,9 @@
 #[cfg(test)]
 mod test;
 
-use ::activity::{Activity, ActivitySource, Actor, CommonAction, EntityType, Ingest, event_time};
+use ::activity_core::{
+    Activity, ActivitySource, Actor, CommonAction, EntityType, Ingest, event_time,
+};
 use uuid::Uuid;
 
 use super::{events::AgentSessionLifecycleEvent, model::SessionSource};

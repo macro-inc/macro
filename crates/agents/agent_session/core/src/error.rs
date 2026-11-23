@@ -2,7 +2,7 @@ use crate::model::AgentSessionId;
 use agent_runtime_protocol::domain::action::ActionError;
 use agent_runtime_protocol::domain::ports::TransportError;
 #[cfg(feature = "admission")]
-pub use ai_billing::AiAdmissionError;
+pub use ai_admission::AiAdmissionError;
 use model_owner::OwnerType;
 use thiserror::Error;
 

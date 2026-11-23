@@ -18,7 +18,7 @@ fn identity() -> SessionIdentity {
         bot_name: "Macro Coder".to_owned(),
         owner_id: owner(),
         origin: Some(ThreadOrigin::new(
-            messages::domain::models::MessageParent::Channel(Uuid::from_u128(1)),
+            messages_core::models::MessageParent::Channel(Uuid::from_u128(1)),
             Uuid::from_u128(2),
             Uuid::from_u128(3),
         )),
@@ -116,7 +116,7 @@ fn one_of_each() -> Vec<AgentSessionLifecycleEvent> {
 #[cfg(feature = "admission")]
 #[test]
 fn admission_failures_have_only_sanitized_public_fields() {
-    use ai_billing::{AiAdmissionError, DenyReason};
+    use ai_admission::{AiAdmissionError, DenyReason};
     for error in [
         AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
         AiAdmissionError::Denied(DenyReason::OverageLimitReached),

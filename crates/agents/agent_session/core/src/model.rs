@@ -438,7 +438,7 @@ pub struct AgentSession {
     pub thread_id: Option<Uuid>,
     /// Entity owning the originating thread, derived from its root message.
     /// The persisted message parent is authoritative for routing and access.
-    pub thread_parent: Option<messages::domain::models::MessageParent>,
+    pub thread_parent: Option<messages_core::models::MessageParent>,
     /// The exact message that originally invoked the bot, if any.
     pub originating_message_id: Option<Uuid>,
     /// the bot id of the bot running the agent
@@ -991,7 +991,7 @@ pub struct SessionPreviewCandidate {
     /// team they belong to - gives them at least view access.
     pub has_grant: bool,
     /// Parent of the thread the session was opened from, when it was.
-    pub thread_parent: Option<messages::domain::models::MessageParent>,
+    pub thread_parent: Option<messages_core::models::MessageParent>,
 }
 
 /// The subset of an [`AgentSession`] a chip or mention renders.

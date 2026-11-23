@@ -100,14 +100,14 @@ impl crate::ports::SessionViewAccess for GrantingViewAccess {
 #[tokio::test]
 async fn previews_resolve_discussion_and_link_access_through_the_view_port() {
     for parent in [
-        messages::domain::models::MessageParent::parse("document", "doc-1").unwrap(),
-        messages::domain::models::MessageParent::Initiative(Uuid::from_u128(902)),
+        messages_core::models::MessageParent::parse("document", "doc-1").unwrap(),
+        messages_core::models::MessageParent::Initiative(Uuid::from_u128(902)),
     ] {
         let fx = fixture();
         let mut discussion_session = test_agent_session(AgentSessionId::new());
         discussion_session.thread_parent = Some(parent);
         let mut channel_session = test_agent_session(AgentSessionId::new());
-        channel_session.thread_parent = Some(messages::domain::models::MessageParent::Channel(
+        channel_session.thread_parent = Some(messages_core::models::MessageParent::Channel(
             Uuid::from_u128(9),
         ));
         fx.repo.insert_session(discussion_session.clone());

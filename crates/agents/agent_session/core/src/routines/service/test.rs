@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 #[test]
 #[cfg(feature = "admission")]
 fn definitive_admission_failures_survive_routine_preparation_and_prompt_mapping() {
-    use ai_billing::{AiAdmissionError, DenyReason};
+    use ai_admission::{AiAdmissionError, DenyReason};
     for error in [
         AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
         AiAdmissionError::Denied(DenyReason::OverageLimitReached),

@@ -29,3 +29,10 @@ dev dependency.
 Entity-access models and authorization ports come directly from
 `entity_access_core` with defaults disabled and `ports` selected. The
 existing session domain services retain authorization and audience policy.
+
+Activity and message contracts are consumed from their actual Core crates
+with defaults disabled; Messages keeps the explicit `ports` and `schema`
+features. Admission uses the same neutral `ai_admission` port and errors,
+while usage models come from `ai_usage_core`. Existing admission gates stay
+in Core; concrete billing/message adapter activation stays at the facade and
+adapters. Transitive purity still requires the dependency/feature checks.

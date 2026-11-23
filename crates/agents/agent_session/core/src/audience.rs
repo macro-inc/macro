@@ -9,7 +9,7 @@ use entity_access_core::{
     ports::EntityAccessService,
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::models::MessageParent;
+use messages_core::models::MessageParent;
 use std::collections::HashSet;
 
 /// Users tracking a session or a parent that renders its response chip.

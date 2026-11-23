@@ -1,5 +1,5 @@
 use super::*;
-use ai_billing::{AdmissionFuture, AiAdmissionError, DenyReason};
+use ai_admission::{AdmissionFuture, AiAdmissionError, DenyReason};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Admission(Result<(), AiAdmissionError>);

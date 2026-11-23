@@ -1,6 +1,6 @@
 //! Session-authorized history with current access for CRM record content.
 use super::error::AgentSessionError;
-use activity::domain::ports::AgentActivityReads;
+use activity_core::ports::AgentActivityReads;
 use chrono::{DateTime, Utc};
 use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ pub struct AgentActivityCursor {
 #[serde(rename_all = "camelCase")]
 pub struct AgentActivityPage {
     /// Original activity rows, also retained in the affected entities' histories.
-    pub activities: Vec<activity::ActivityWireRow>,
+    pub activities: Vec<activity_core::ActivityWireRow>,
     /// Resume position, present when more raw rows remain.
     pub next_cursor: Option<AgentActivityCursor>,
 }
@@ -85,7 +85,7 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
             allowed
         };
         if allowed {
-            activities.push(activity::ActivityWireRow::from(record));
+            activities.push(activity_core::ActivityWireRow::from(record));
         }
     }
     Ok(AgentActivityPage {
@@ -96,19 +96,19 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
     })
 }
 
-fn is_crm(kind: activity::EntityType) -> bool {
+fn is_crm(kind: activity_core::EntityType) -> bool {
     matches!(
         kind,
-        activity::EntityType::CrmCompany
-            | activity::EntityType::CrmContact
-            | activity::EntityType::CrmPipeline
+        activity_core::EntityType::CrmCompany
+            | activity_core::EntityType::CrmContact
+            | activity_core::EntityType::CrmPipeline
     )
 }
 
 async fn crm_record_visible<A: entity_access_core::ports::EntityAccessService>(
     permissions: &A,
     receipt: &EntityAccessReceipt<ViewAccessLevel>,
-    kind: activity::EntityType,
+    kind: activity_core::EntityType,
     id: &str,
 ) -> Result<bool, AgentSessionError> {
     use entity_access_core::models::{

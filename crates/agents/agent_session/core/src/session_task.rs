@@ -7,7 +7,7 @@
 use std::pin::Pin;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::models::MessageParent;
+use messages_core::models::MessageParent;
 use tracing::Instrument;
 
 use super::error::AgentSessionError;

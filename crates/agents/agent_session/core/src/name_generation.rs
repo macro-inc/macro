@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use ai_billing::{AiAdmissionService, AiFeature};
-use ai_usage::UsageContext;
+use ai_admission::AiAdmissionService;
+use ai_usage_core::{AiFeature, UsageContext};
 use jev_classifier::domain::{JevError, YesNoClassifier, YesNoQuestion};
 
 use super::{model::AgentSession, ports::AgentSessionNameGenerator, retitle::ConversationDigest};

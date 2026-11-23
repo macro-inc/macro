@@ -11,7 +11,7 @@ use entity_access_core::models::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::models::MessageParent;
+use messages_core::models::MessageParent;
 
 use super::error::{AgentSessionError, Result};
 use super::model::AgentSessionId;

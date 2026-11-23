@@ -19,7 +19,7 @@ use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroAgentSessionLifecycleTopic;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::models::MessageParent;
+use messages_core::models::MessageParent;
 use serde::{Deserialize, Serialize};
 
 use super::model::{
@@ -219,8 +219,8 @@ pub struct CommandFailure {
 }
 
 #[cfg(feature = "admission")]
-impl From<ai_billing::AiAdmissionError> for CommandFailure {
-    fn from(error: ai_billing::AiAdmissionError) -> Self {
+impl From<ai_admission::AiAdmissionError> for CommandFailure {
+    fn from(error: ai_admission::AiAdmissionError) -> Self {
         Self {
             code: error.code().to_owned(),
             message: error.to_string(),

@@ -7,8 +7,8 @@ publish = false
 [features]
 default = ["inbound", "outbound"]
 admission = [
-  "dep:ai_billing",
-  "dep:ai_usage",
+  "dep:ai_admission",
+  "dep:ai_usage_core",
   "dep:feature_flags",
   "dep:jev_classifier",
 ]
@@ -17,10 +17,10 @@ cli = ["outbound"]
 inbound = ["admission", "schema"]
 outbound = [
   "admission",
-  "dep:ai_usage",
+  "dep:ai_usage_core",
 ]
 schema = [
-  "activity/schema",
+  "activity_core/schema",
   "dep:utoipa",
   "agent_runtime_protocol/utoipa",
   "macro_user_id/schema",
@@ -30,13 +30,13 @@ test-utils = ["dep:mockall", "agent_fold/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
+activity_core = { workspace = true, default-features = false }
 agent-client-protocol = { workspace = true }
 agent_fold = { workspace = true, default-features = true }
 agent_runtime_protocol = { workspace = true, default-features = true }
 agent_session_id = { workspace = true }
-ai_billing = { workspace = true, optional = true }
-ai_usage = { workspace = true, optional = true }
+ai_admission = { workspace = true, default-features = false, optional = true }
+ai_usage_core = { workspace = true, default-features = false, optional = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true }
 bots = { workspace = true }
@@ -54,7 +54,7 @@ macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mention_utils = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["ports", "schema"] }
+messages_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
 mockall = { workspace = true, optional = true }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
@@ -78,7 +78,6 @@ agent_fold = { workspace = true, default-features = true, features = ["test-util
 bot_id = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
 harness_id = { workspace = true, features = ["test-utils"] }
-messages = { workspace = true, default-features = true, features = ["outbound"] }
 non_empty = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
