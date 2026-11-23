@@ -75,14 +75,14 @@ the entity-access domain service.
   `user_source_ids` so its span gets the count.
 - `EntityAudienceLookup::get_entity_audiences` resolves many entities' users at
   once: kinds whose users are exactly their `entity_access` grants go through
-  one grouped lookup (`../entity_access_outbound/src/pg_access_repo/queries/entity_audiences.rs`: grants, then team and
+  one grouped lookup (`outbound/src/pg_access_repo/queries/entity_audiences.rs`: grants, then team and
   channel members once per distinct source). CRM audiences always read current
   membership; other kinds and single ids use the cached per-entity
   `get_users_by_entity`. Keep it in step with
   `get_entity_users`. Channel rosters there are cached for 10 s per process
   (`get_channel_users`); `get_current_channel_users` reads one now, for a
   caller reacting to a membership change (`soup_realtime`).
-  `../entity_access_outbound/tests/current_channel_users.rs` runs with that cache on.
+  `outbound/tests/current_channel_users.rs` runs with that cache on.
 - `get_user_source_ids` is cached for 10 s per process and concurrent misses
   for one user share one query through `single_flight`. A failure then arrives
   as `Arc<sqlx::Error>`; `anyhow_access_error` classifies both forms, so route

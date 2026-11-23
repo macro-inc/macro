@@ -11,7 +11,7 @@ index 71219fe7fb2..6ae45905c86 100644
  | [`entity_registry`](entity_registry/AGENTS.md) | Shared infrastructure used across every owned-entity feature: the owning crate for the `entity` table, recording one owner per in-scope resource, plus the owner-grant … |
  | [`entity_registry_db_utils`](entity_registry_db_utils/AGENTS.md) | Shared infrastructure used across every owned-entity feature: transactional writes to the `entity` table, for callers to run inside their own resource-row transaction. |
 diff --git a/crates/entities/entity_access/AGENTS.md b/crates/entities/entity_access/AGENTS.md
-index 9c04f18f18d..d1542e3757b 100644
+index 9c04f18f18d..865036068c0 100644
 --- a/crates/entities/entity_access/AGENTS.md
 +++ b/crates/entities/entity_access/AGENTS.md
 @@ -14,10 +14,12 @@ depended-on crates in the backend.
@@ -38,7 +38,7 @@ index 9c04f18f18d..d1542e3757b 100644
    `entity_access_outbound`.
  
  The message sender extractor maps signed user `agent_id` attribution to a bot
-@@ -66,7 +69,7 @@ the entity-access domain service.
+@@ -66,20 +69,20 @@ the entity-access domain service.
    `entity_mutation`) takes a receipt, not a raw boolean/level.
  - Spans here never record a user id (a `MacroUserId` is an email): skip it.
    Checks record how many source ids they bound as `source_id_count`, through
@@ -47,6 +47,21 @@ index 9c04f18f18d..d1542e3757b 100644
    wraps its checks in `observe_source_ids` to record the count on its own span,
    as `initiative.read` does. A new check that fetches source ids goes through
    `user_source_ids` so its span gets the count.
+ - `EntityAudienceLookup::get_entity_audiences` resolves many entities' users at
+   once: kinds whose users are exactly their `entity_access` grants go through
+-  one grouped lookup (`../entity_access_outbound/src/pg_access_repo/queries/entity_audiences.rs`: grants, then team and
++  one grouped lookup (`outbound/src/pg_access_repo/queries/entity_audiences.rs`: grants, then team and
+   channel members once per distinct source). CRM audiences always read current
+   membership; other kinds and single ids use the cached per-entity
+   `get_users_by_entity`. Keep it in step with
+   `get_entity_users`. Channel rosters there are cached for 10 s per process
+   (`get_channel_users`); `get_current_channel_users` reads one now, for a
+   caller reacting to a membership change (`soup_realtime`).
+-  `../entity_access_outbound/tests/current_channel_users.rs` runs with that cache on.
++  `outbound/tests/current_channel_users.rs` runs with that cache on.
+ - `get_user_source_ids` is cached for 10 s per process and concurrent misses
+   for one user share one query through `single_flight`. A failure then arrives
+   as `Arc<sqlx::Error>`; `anyhow_access_error` classifies both forms, so route
 diff --git a/crates/entities/entity_access/Cargo.toml b/crates/entities/entity_access/Cargo.toml
 index cae3a13a883..0cce8e2b377 100644
 --- a/crates/entities/entity_access/Cargo.toml
@@ -2102,7 +2117,7 @@ index 33b65662904..fb0b7116313 100644
  
  `nix develop` can override `DATABASE_URL` with the shared stack's
 diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
-index ad972903ab3..9bd8344df07 100644
+index 43131b8b51c..977d9b987c2 100644
 --- a/docs/guides/add-entity.md
 +++ b/docs/guides/add-entity.md
 @@ -128,23 +128,23 @@ migrations, the SQLx cache, and tests.
