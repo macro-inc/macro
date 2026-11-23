@@ -1,11 +1,11 @@
 diff --git a/crates/entities/AGENTS.md b/crates/entities/AGENTS.md
-index 71219fe7fb2..6ae45905c86 100644
+index eb65db393d2..d8c0923310e 100644
 --- a/crates/entities/AGENTS.md
 +++ b/crates/entities/AGENTS.md
-@@ -18,7 +18,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
- | [`entity_access/inbound`](entity_access/inbound/AGENTS.md) (package `entity_access_inbound`) | Part of `entity_access`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
- | [`entity_access_db_utils`](entity_access_db_utils/AGENTS.md) | Shared infrastructure backing entity access across every feature: transactional helpers for the shared `entity_access` table — insert grant rows, and the … |
+@@ -20,7 +20,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
  | [`entity_access_management`](entity_access_management/AGENTS.md) | Shared infrastructure backing entity access, mainly for the Projects feature: manages `entity_access` row updates triggered by entity lifecycle events — adding/removing … |
+ | [`entity_access_management/core`](entity_access_management/core/AGENTS.md) (package `entity_access_management_core`) | Part of `entity_access_management`: the domain: models, ports and services. No I/O. |
+ | [`entity_access_management/outbound`](entity_access_management/outbound/AGENTS.md) (package `entity_access_management_outbound`) | Part of `entity_access_management`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 -| [`entity_access_outbound`](entity_access_outbound/AGENTS.md) | Shared infrastructure: the Postgres adapter behind `entity_access`'s `AccessRepository` port, plus the `explain_access` CLI. |
  | [`entity_mutation`](entity_mutation/AGENTS.md) | Shared infrastructure used across every entity-owning feature: the canonical mutation vocabulary (`rename`, `move`, `trash`, `restore`, `duplicate`, `permanently … |
  | [`entity_registry`](entity_registry/AGENTS.md) | Shared infrastructure used across every owned-entity feature: the owning crate for the `entity` table, recording one owner per in-scope resource, plus the owner-grant … |
@@ -77,15 +77,17 @@ index cae3a13a883..0cce8e2b377 100644
  
  [dependencies]
 diff --git a/crates/entities/entity_access/core/AGENTS.md b/crates/entities/entity_access/core/AGENTS.md
-index bd475f768ce..ccca9cb004d 100644
+index bd475f768ce..3e9f02ebbbd 100644
 --- a/crates/entities/entity_access/core/AGENTS.md
 +++ b/crates/entities/entity_access/core/AGENTS.md
-@@ -6,7 +6,12 @@ Part of `entity_access` (see [the family's AGENTS.md](../AGENTS.md)): the domain
+@@ -6,7 +6,14 @@ Part of `entity_access` (see [the family's AGENTS.md](../AGENTS.md)): the domain
  
  ## Boundaries
  
 -- Depends on: nothing in the family.
 +- Depends on: nothing in the family; SQLx mappings belong to outbound.
++- Disable `entity_access_management_types` defaults in core; within the family,
++  only outbound enables its `db` feature.
 +- `src/receipts.rs` owns fixed internal-service permission representations and
 +  recorded-owner comparison/minting. Preserve the historical generic-marker
 +  bypass only for these paths; ordinary resolved permissions use `try_new`.
@@ -95,10 +97,10 @@ index bd475f768ce..ccca9cb004d 100644
  
  ## Checks
 diff --git a/crates/entities/entity_access/core/Cargo.toml b/crates/entities/entity_access/core/Cargo.toml
-index 1336a713da2..7b2ef1b02a3 100644
+index 1336a713da2..c5f9b8f8d0d 100644
 --- a/crates/entities/entity_access/core/Cargo.toml
 +++ b/crates/entities/entity_access/core/Cargo.toml
-@@ -10,7 +10,6 @@ explain_binary = ["ports"]
+@@ -10,19 +10,18 @@ explain_binary = ["ports"]
  inbound = ["ports"]
  ports = ["dep:tokio"]
  schema = ["dep:utoipa"]
@@ -106,7 +108,9 @@ index 1336a713da2..7b2ef1b02a3 100644
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-@@ -19,10 +18,10 @@ entity_access_management_types = { workspace = true, default-features = true }
+ bot_id = { workspace = true }
+-entity_access_management_types = { workspace = true, default-features = true }
++entity_access_management_types = { workspace = true, default-features = false }
  entity_kind = { workspace = true }
  futures = { workspace = true }
  macro_user_id = { workspace = true }
@@ -1820,10 +1824,10 @@ index 8d0b0cb7b44..20261458464 100644
    `agent_harness` (which query source ids directly), `properties_service`,
    and many crates' tests as a dev-dependency.
 diff --git a/crates/entities/entity_access/outbound/Cargo.toml b/crates/entities/entity_access/outbound/Cargo.toml
-index 7f6ed2dd447..87501b76e2f 100644
+index 7f6ed2dd447..1ec4d39bac6 100644
 --- a/crates/entities/entity_access/outbound/Cargo.toml
 +++ b/crates/entities/entity_access/outbound/Cargo.toml
-@@ -25,7 +25,7 @@ cached = { workspace = true }
+@@ -25,11 +25,11 @@ cached = { workspace = true }
  clap = { workspace = true, optional = true }
  datastore_env_vars = { workspace = true, optional = true }
  futures = { workspace = true }
@@ -1832,6 +1836,11 @@ index 7f6ed2dd447..87501b76e2f 100644
  macro_entrypoint = { workspace = true, optional = true }
  macro_user_id = { workspace = true }
  entity_kind = { workspace = true }
+-entity_access_management_types = { workspace = true, default-features = true }
++entity_access_management_types = { workspace = true, default-features = false, features = ["db"] }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+ single_flight = { workspace = true }
 diff --git a/crates/entities/entity_access/outbound/src/lib.rs b/crates/entities/entity_access/outbound/src/lib.rs
 index 9fd0d3f3eb1..a05fa0fd441 100644
 --- a/crates/entities/entity_access/outbound/src/lib.rs
@@ -1844,6 +1853,19 @@ index 9fd0d3f3eb1..a05fa0fd441 100644
  
  pub use pg_access_repo::{
      PgAccessRepository, SharedEmailThread, SourceIds, accessible_session_ids,
+diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo.rs b/crates/entities/entity_access/outbound/src/pg_access_repo.rs
+index 024ca041d07..9b1cc2fdf97 100644
+--- a/crates/entities/entity_access/outbound/src/pg_access_repo.rs
++++ b/crates/entities/entity_access/outbound/src/pg_access_repo.rs
+@@ -1032,7 +1032,7 @@ impl AccessRepository for PgAccessRepository {
+     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+         queries::channel_users::read_channel_users(&self.pool, channel_id)
+             .await
+-            .map_err(AccessError::from)
++            .map_err(access_error)
+     }
+ 
+     #[tracing::instrument(err, skip(self))]
 diff --git a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access.rs b/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access.rs
 index be1c0887caa..076e6d84392 100644
 --- a/crates/entities/entity_access/outbound/src/pg_access_repo/queries/crm_company_access.rs
@@ -2117,7 +2139,7 @@ index 33b65662904..fb0b7116313 100644
  
  `nix develop` can override `DATABASE_URL` with the shared stack's
 diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
-index 43131b8b51c..977d9b987c2 100644
+index 82509db0003..2c93ff70a4c 100644
 --- a/docs/guides/add-entity.md
 +++ b/docs/guides/add-entity.md
 @@ -128,23 +128,23 @@ migrations, the SQLx cache, and tests.
@@ -2151,7 +2173,7 @@ index 43131b8b51c..977d9b987c2 100644
  - **`crates/entities/entity_access_db_utils/src/lib.rs`:** the channel-share matches.
  - **Legacy `SharePermission` storage** is only for initiative-style kinds; new
 diff --git a/docs/guides/add-http-endpoint.md b/docs/guides/add-http-endpoint.md
-index bf8023bac33..8b4dfa8adf0 100644
+index cc08ee669dd..2bb990aea65 100644
 --- a/docs/guides/add-http-endpoint.md
 +++ b/docs/guides/add-http-endpoint.md
 @@ -50,7 +50,7 @@ those in place, but new routers live in the crate.

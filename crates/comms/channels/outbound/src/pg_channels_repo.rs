@@ -487,7 +487,6 @@ fn id_to_display_name(user_id: &MacroUserIdStr<'static>, name_lookup: &NameLooku
 /// membership fence so the viewer's activity is read once by user rather than
 /// probed once per channel, which doubled the reads of a page sorted by view
 /// time.
-#[cfg(feature = "list")]
 static CHANNEL_LIST_PREFIX: &str = r#"
     WITH user_channels AS (
         SELECT c.*, m.viewed_at
@@ -518,7 +517,6 @@ static CHANNEL_LIST_PREFIX: &str = r#"
 /// and 147,000 done notifications), where behind the fences it rescanned them
 /// for every candidate and ran past the 15 s timeout. It keeps that earlier
 /// join's plans, including the cursor on `comms_channels` the fences prevent.
-#[cfg(feature = "list")]
 static CHANNEL_LIST_PREFIX_BY_CHANNEL: &str = r#"
     WITH user_channels AS (
         SELECT c.*, a.viewed_at
@@ -537,7 +535,6 @@ static CHANNEL_LIST_PREFIX_BY_CHANNEL: &str = r#"
 /// then keeps the ones the viewer participates in. Starting from the
 /// viewer's memberships would read all of them to answer for one id. The
 /// filter is completed by [`CHANNEL_LIST_KEYED_CLOSE`].
-#[cfg(feature = "list")]
 static CHANNEL_LIST_PREFIX_KEYED: &str = r#"
     WITH user_channels AS (
         SELECT c.*, a.viewed_at
@@ -547,7 +544,6 @@ static CHANNEL_LIST_PREFIX_KEYED: &str = r#"
             WHERE TRUE
 "#;
 
-#[cfg(feature = "list")]
 static CHANNEL_LIST_KEYED_CLOSE: &str = r#"
             OFFSET 0
         ) c
@@ -578,7 +574,6 @@ static CHANNEL_LIST_KEYED_CLOSE: &str = r#"
 /// candidate behind an `OFFSET 0` fence. A plain join lets a generic plan on
 /// stale statistics hash or nested-loop the viewer's whole activity against
 /// every candidate (1.9 s at 4,000 ids for a viewer in 15,000 channels).
-#[cfg(feature = "list")]
 static CHANNEL_LIST_PREFIX_NAMED_CHANNELS: &str = r#"
     WITH user_channels AS (
         SELECT c.*, a.viewed_at
@@ -880,7 +875,6 @@ fn channel_filter_mentions_participation(expr: &Expr<ChannelLiteral>) -> bool {
 
 /// Whether every channel the filter can match is one it names with
 /// [`ChannelLiteral::ChannelId`], so the read is bounded by its ids.
-#[cfg(feature = "list")]
 fn channel_filter_names_channels(expr: &Expr<ChannelLiteral>) -> bool {
     expr.collapse_frames(|frame: filter_ast::ExprFrame<bool, _>| match frame {
         filter_ast::ExprFrame::And(a, b) => a || b,
@@ -900,7 +894,6 @@ fn channel_filter_names_channels(expr: &Expr<ChannelLiteral>) -> bool {
 /// their AND or OR here too, `importance: false` (rendered `1=0`) matches
 /// no channel, and a NOT flips which side keys, so `NOT NOT id`,
 /// `id OR sender` and `id OR importance: false` still read the one channel.
-#[cfg(feature = "list")]
 fn channel_filter_keys_channels(expr: &Expr<ChannelLiteral>) -> bool {
     /// Whether the rendered subtree keys channels, and whether its negation
     /// does.
@@ -934,7 +927,6 @@ fn channel_filter_keys_channels(expr: &Expr<ChannelLiteral>) -> bool {
 }
 
 /// Whether the filter mentions [`ChannelLiteral::NotificationState`] anywhere.
-#[cfg(feature = "list")]
 fn channel_filter_mentions_notification_state(expr: &Expr<ChannelLiteral>) -> bool {
     expr.collapse_frames(|frame: filter_ast::ExprFrame<bool, _>| match frame {
         filter_ast::ExprFrame::And(a, b) | filter_ast::ExprFrame::Or(a, b) => a || b,
@@ -960,7 +952,6 @@ fn channel_filter_requires_participation(expr: &Expr<ChannelLiteral>) -> bool {
 /// The filter without its top-level `IsParticipant(true)` conjuncts, which
 /// joined candidates already satisfy; `None` when nothing else is left.
 /// Each conjunct is otherwise one more membership read per candidate.
-#[cfg(feature = "list")]
 fn drop_required_participation(expr: &Expr<ChannelLiteral>) -> Option<Expr<ChannelLiteral>> {
     let mut conjuncts = Vec::new();
     collect_conjuncts(expr, &mut conjuncts);
@@ -972,7 +963,6 @@ fn drop_required_participation(expr: &Expr<ChannelLiteral>) -> Option<Expr<Chann
 }
 
 /// Which channels a channel list reads before its filter applies.
-#[cfg(feature = "list")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ChannelCandidates {
     /// Channels the user participates in ([`CHANNEL_LIST_PREFIX`]).
@@ -991,7 +981,6 @@ enum ChannelCandidates {
     Named,
 }
 
-#[cfg(feature = "list")]
 impl ChannelCandidates {
     /// The candidates for `filter`, and the part of it left to apply to them.
     fn for_filter(filter: Option<Expr<ChannelLiteral>>) -> (Self, Option<Expr<ChannelLiteral>>) {
@@ -1039,7 +1028,6 @@ impl ChannelCandidates {
     }
 }
 
-#[cfg(feature = "list")]
 fn build_channel_list_query(
     filter_ast: &LiteralTree<ChannelLiteral>,
 ) -> QueryBuilder<'static, Postgres> {

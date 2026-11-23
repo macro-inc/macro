@@ -1032,7 +1032,7 @@ impl AccessRepository for PgAccessRepository {
     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
         queries::channel_users::read_channel_users(&self.pool, channel_id)
             .await
-            .map_err(AccessError::from)
+            .map_err(access_error)
     }
 
     #[tracing::instrument(err, skip(self))]

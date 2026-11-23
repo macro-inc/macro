@@ -1,5 +1,5 @@
 diff --git a/crates/comms/AGENTS.md b/crates/comms/AGENTS.md
-index 28de8042284..a7fc22b79a3 100644
+index 7d835c8cbb7..f3067fd7db5 100644
 --- a/crates/comms/AGENTS.md
 +++ b/crates/comms/AGENTS.md
 @@ -19,8 +19,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -10,7 +10,7 @@ index 28de8042284..a7fc22b79a3 100644
 -| [`channels_outbound`](channels_outbound/AGENTS.md) | Part of Chat: the adapters behind the `channels` ports. |
  | [`comms_db_client`](comms_db_client/AGENTS.md) | Part of Chat's shared infrastructure: the query layer for channel messages, participants, mentions, and activity — the shared tables behind channel/document … |
  | [`connection`](connection/AGENTS.md) | Part of shared infrastructure: a domain port over the connection gateway, sending realtime invalidation events and arbitrary channel messages to users, independent of … |
- | [`contacts`](contacts/AGENTS.md) | A facade that re-exports the split contacts crates under their old module paths (`contacts::domain` = `contacts_core`, `contacts::inbound` = `contacts_inbound` … |
+ | [`connection/core`](connection/core/AGENTS.md) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No direct adapter I/O. |
 diff --git a/crates/comms/channels/AGENTS.md b/crates/comms/channels/AGENTS.md
 index 5e52d130421..00676f0b82a 100644
 --- a/crates/comms/channels/AGENTS.md
@@ -84,14 +84,21 @@ index 9d814075e69..76748f15345 100644
  outbound = ["dep:channels_outbound"]
  
 diff --git a/crates/comms/channels/core/AGENTS.md b/crates/comms/channels/core/AGENTS.md
-index 2a11534ff48..d7b1fb09f0c 100644
+index 2a11534ff48..b5167bf5d81 100644
 --- a/crates/comms/channels/core/AGENTS.md
 +++ b/crates/comms/channels/core/AGENTS.md
-@@ -6,7 +6,10 @@ Part of `channels` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mod
+@@ -6,7 +6,17 @@ Part of `channels` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mod
  
  ## Boundaries
  
 -- Depends on: nothing in the family.
++- Event envelopes and broker ports come from `macro_event_broker_core`; keep
++  facade activation separate in dev-dependencies and composition roots.
++
++- Message contracts and envelopes come from `messages_core`; its `broker`
++  feature includes ports without activating `messages_outbound`. Keep delivery
++  adapter activation at the owning facades and composition roots.
++
 +- Depends on: nothing in the family. `channel_types` owns the two shared
 +  channel enums re-exported by `models`; only adapters and the facade enable
 +  their SQLx derives.
@@ -100,10 +107,10 @@ index 2a11534ff48..d7b1fb09f0c 100644
  
  ## Checks
 diff --git a/crates/comms/channels/core/Cargo.toml b/crates/comms/channels/core/Cargo.toml
-index a0bcb7dad79..b21c8444a21 100644
+index 1d9e92761cc..4322a4b33d9 100644
 --- a/crates/comms/channels/core/Cargo.toml
 +++ b/crates/comms/channels/core/Cargo.toml
-@@ -16,19 +16,19 @@ list = [
+@@ -16,20 +16,20 @@ list = [
    "frecency_core/ports",
  ]
  entity_mutation = [
@@ -123,19 +130,24 @@ index a0bcb7dad79..b21c8444a21 100644
    "dep:rootcause",
    "dep:tokio",
 -  "entity_access/ports",
+-  "messages/ports",
 +  "entity_access_core/ports",
-   "messages/ports",
++  "messages_core/ports",
  ]
  schema = [
-@@ -39,7 +39,6 @@ schema = [
+   "channel_sender/schema",
+@@ -37,9 +37,8 @@ schema = [
+   "dep:utoipa",
+   "item_filters/schema",
    "macro_user_id/schema",
-   "messages/schema",
+-  "messages/schema",
++  "messages_core/schema",
  ]
 -sqlx = ["channel_types/sqlx", "macro_user_id/sqlx"]
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-@@ -52,7 +51,7 @@ channel_id = { workspace = true }
+@@ -52,15 +51,15 @@ channel_id = { workspace = true }
  channel_sender = { workspace = true }
  channel_types = { workspace = true }
  chrono = { workspace = true }
@@ -144,6 +156,16 @@ index a0bcb7dad79..b21c8444a21 100644
  entity_kind = { workspace = true, optional = true }
  entity_mutation = { workspace = true, optional = true }
  frecency_core = { workspace = true, optional = true }
+ item_filters = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+-messages = { workspace = true, features = ["broker"] }
++messages_core = { workspace = true, default-features = false, features = ["broker"] }
+ model_file_type = { workspace = true }
+ pagination_types = { workspace = true }
+ rootcause = { workspace = true, optional = true }
 diff --git a/crates/comms/channels/core/src/access_requests.rs b/crates/comms/channels/core/src/access_requests.rs
 index 334246a4122..8dfdfeeae77 100644
 --- a/crates/comms/channels/core/src/access_requests.rs
@@ -157,6 +179,55 @@ index 334246a4122..8dfdfeeae77 100644
  
      /// Persistence for channel access requests.
      pub trait ChannelAccessRequestRepo: Send + Sync + 'static {
+diff --git a/crates/comms/channels/core/src/activity.rs b/crates/comms/channels/core/src/activity.rs
+index 4f1d824d4ee..23769a44170 100644
+--- a/crates/comms/channels/core/src/activity.rs
++++ b/crates/comms/channels/core/src/activity.rs
+@@ -16,8 +16,8 @@ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+ use super::broker_events::ChannelTopicEvent;
+-use messages::domain::models::MessageParent;
+-use messages::outbound::broker::MessageTopicEvent;
++use messages_core::events::MessageTopicEvent;
++use messages_core::models::MessageParent;
+ 
+ /// Channel-exclusive actions. Common lifecycle actions go through
+ /// [`Activity::common`] and need no representation here.
+diff --git a/crates/comms/channels/core/src/activity/test.rs b/crates/comms/channels/core/src/activity/test.rs
+index f6909d8a155..e5f8d213399 100644
+--- a/crates/comms/channels/core/src/activity/test.rs
++++ b/crates/comms/channels/core/src/activity/test.rs
+@@ -13,7 +13,7 @@ use crate::broker_events::{
+     ChannelAccessRequestedMetadata, ChannelCreatedMetadata, ChannelParticipantAddedMetadata,
+ };
+ use crate::models::ChannelType;
+-use messages::domain::events::MessagePostedMetadata;
++use messages_core::events::MessagePostedMetadata;
+ 
+ fn user(id: &str) -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from(id.to_string()).expect("valid user id")
+diff --git a/crates/comms/channels/core/src/broker_events.rs b/crates/comms/channels/core/src/broker_events.rs
+index b5e8456949e..74ffdf4542f 100644
+--- a/crates/comms/channels/core/src/broker_events.rs
++++ b/crates/comms/channels/core/src/broker_events.rs
+@@ -9,14 +9,14 @@ mod test;
+ 
+ use channel_sender::ChannelSender;
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroChannelsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+ 
+ use crate::models::ChannelType;
+-use messages::domain::models::SimpleMention;
++use messages_core::models::SimpleMention;
+ 
+ /// Attachment payload carried by channel wire events.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 diff --git a/crates/comms/channels/core/src/entity_mutation.rs b/crates/comms/channels/core/src/entity_mutation.rs
 index 18074cdf414..2ae4b6520a4 100644
 --- a/crates/comms/channels/core/src/entity_mutation.rs
@@ -170,6 +241,89 @@ index 18074cdf414..2ae4b6520a4 100644
      EntityAccessReceipt, MemberParticipantRole, RequiredPermission, ViewOnly,
  };
  use entity_kind::Entity;
+diff --git a/crates/comms/channels/core/src/events.rs b/crates/comms/channels/core/src/events.rs
+index 38ea01cb0d0..55db3ae246e 100644
+--- a/crates/comms/channels/core/src/events.rs
++++ b/crates/comms/channels/core/src/events.rs
+@@ -8,7 +8,7 @@ use crate::{
+ };
+ use channel_sender::ChannelSender;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::models::{PostMessageNotificationPolicy, SimpleMention};
++use messages_core::models::{PostMessageNotificationPolicy, SimpleMention};
+ use uuid::Uuid;
+ 
+ /// Context needed to notify a channel message author about a reaction.
+diff --git a/crates/comms/channels/core/src/group_mentions.rs b/crates/comms/channels/core/src/group_mentions.rs
+index f3da7b1df76..dffcc14ed5c 100644
+--- a/crates/comms/channels/core/src/group_mentions.rs
++++ b/crates/comms/channels/core/src/group_mentions.rs
+@@ -1,7 +1,7 @@
+ //! Channel policy for resolving authored group mentions into human recipients.
+ use super::ports::ChannelRepo;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::ports::{MessageError, MessageGroupRecipients};
++use messages_core::ports::{MessageError, MessageGroupRecipients};
+ use uuid::Uuid;
+ 
+ /// Current active human members, independent of the composing client's cached roster.
+diff --git a/crates/comms/channels/core/src/mention_events.rs b/crates/comms/channels/core/src/mention_events.rs
+index 348bb400e12..e7eeee55dea 100644
+--- a/crates/comms/channels/core/src/mention_events.rs
++++ b/crates/comms/channels/core/src/mention_events.rs
+@@ -11,7 +11,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroMentionsTopic;
+ use serde::{Deserialize, Serialize};
+ 
+diff --git a/crates/comms/channels/core/src/message_delivery.rs b/crates/comms/channels/core/src/message_delivery.rs
+index 1fba6f4d665..eb4043e0655 100644
+--- a/crates/comms/channels/core/src/message_delivery.rs
++++ b/crates/comms/channels/core/src/message_delivery.rs
+@@ -12,7 +12,7 @@ use super::{
+ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::{
++use messages_core::{
+     delivery::MessageRealtime,
+     models::{
+         Message, MessageParent, PatchMessageNotificationPolicy, PostMessageNotificationPolicy,
+diff --git a/crates/comms/channels/core/src/message_delivery/test.rs b/crates/comms/channels/core/src/message_delivery/test.rs
+index 18a506eb273..be7c48c487d 100644
+--- a/crates/comms/channels/core/src/message_delivery/test.rs
++++ b/crates/comms/channels/core/src/message_delivery/test.rs
+@@ -7,7 +7,7 @@ use crate::{
+ };
+ use chrono::Utc;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::models::{MessageAttachment, SimpleMention};
++use messages_core::models::{MessageAttachment, SimpleMention};
+ use std::time::Duration;
+ use std::{
+     collections::HashSet,
+@@ -179,7 +179,7 @@ fn repo() -> MockChannelRepo {
+ 
+ fn message() -> Message {
+     Message {
+-        kind: messages::domain::models::MessageKind::Message,
++        kind: messages_core::models::MessageKind::Message,
+         id: Uuid::from_u128(1),
+         parent: MessageParent::Channel(CHANNEL),
+         thread_id: None,
+@@ -430,7 +430,7 @@ async fn thread_updates_stay_off_the_channel_side_effect_path() {
+     );
+     delivery
+         .publish(event(MessageChange::ThreadUpdated {
+-            state: messages::domain::models::ThreadState {
++            state: messages_core::models::ThreadState {
+                 root_id: Uuid::from_u128(1),
+                 user_id: SENDER.into(),
+                 resolved: true,
 diff --git a/crates/comms/channels/core/src/ports.rs b/crates/comms/channels/core/src/ports.rs
 index 0075864234d..8f70104146f 100644
 --- a/crates/comms/channels/core/src/ports.rs
@@ -311,6 +465,22 @@ index 0cbb140704f..c938ef268c0 100644
      use entity_mutation::DeleteEntityPermanently;
  
      for allowed in [true, false] {
+diff --git a/crates/comms/channels/core/src/side_effects.rs b/crates/comms/channels/core/src/side_effects.rs
+index 0db39310798..64d0133cf04 100644
+--- a/crates/comms/channels/core/src/side_effects.rs
++++ b/crates/comms/channels/core/src/side_effects.rs
+@@ -18,9 +18,9 @@ use crate::{
+     },
+ };
+ use bot_id::BotIdStr;
+-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
++use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+-use messages::domain::models::{PostMessageNotificationPolicy, SimpleMention};
++use messages_core::models::{PostMessageNotificationPolicy, SimpleMention};
+ use std::collections::HashSet;
+ use thread_id::ThreadId;
+ use tracing::Instrument as _;
 diff --git a/crates/comms/channels/inbound/AGENTS.md b/crates/comms/channels/inbound/AGENTS.md
 index eeea90f77ac..727221f24f2 100644
 --- a/crates/comms/channels/inbound/AGENTS.md
@@ -786,6 +956,106 @@ index 2f4028c4879..e24de7b5782 100644
  use macro_user_id::user_id::MacroUserIdStr;
  use model_file_type::FileType;
  use permissions_types::share_permission::{
+diff --git a/crates/comms/channels/outbound/src/pg_channels_repo.rs b/crates/comms/channels/outbound/src/pg_channels_repo.rs
+index 14c3d1d6197..a973de6c59c 100644
+--- a/crates/comms/channels/outbound/src/pg_channels_repo.rs
++++ b/crates/comms/channels/outbound/src/pg_channels_repo.rs
+@@ -487,7 +487,6 @@ fn id_to_display_name(user_id: &MacroUserIdStr<'static>, name_lookup: &NameLooku
+ /// membership fence so the viewer's activity is read once by user rather than
+ /// probed once per channel, which doubled the reads of a page sorted by view
+ /// time.
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, m.viewed_at
+@@ -518,7 +517,6 @@ static CHANNEL_LIST_PREFIX: &str = r#"
+ /// and 147,000 done notifications), where behind the fences it rescanned them
+ /// for every candidate and ran past the 15 s timeout. It keeps that earlier
+ /// join's plans, including the cursor on `comms_channels` the fences prevent.
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX_BY_CHANNEL: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, a.viewed_at
+@@ -537,7 +535,6 @@ static CHANNEL_LIST_PREFIX_BY_CHANNEL: &str = r#"
+ /// then keeps the ones the viewer participates in. Starting from the
+ /// viewer's memberships would read all of them to answer for one id. The
+ /// filter is completed by [`CHANNEL_LIST_KEYED_CLOSE`].
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX_KEYED: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, a.viewed_at
+@@ -547,7 +544,6 @@ static CHANNEL_LIST_PREFIX_KEYED: &str = r#"
+             WHERE TRUE
+ "#;
+ 
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_KEYED_CLOSE: &str = r#"
+             OFFSET 0
+         ) c
+@@ -578,7 +574,6 @@ static CHANNEL_LIST_KEYED_CLOSE: &str = r#"
+ /// candidate behind an `OFFSET 0` fence. A plain join lets a generic plan on
+ /// stale statistics hash or nested-loop the viewer's whole activity against
+ /// every candidate (1.9 s at 4,000 ids for a viewer in 15,000 channels).
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX_NAMED_CHANNELS: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, a.viewed_at
+@@ -880,7 +875,6 @@ fn channel_filter_mentions_participation(expr: &Expr<ChannelLiteral>) -> bool {
+ 
+ /// Whether every channel the filter can match is one it names with
+ /// [`ChannelLiteral::ChannelId`], so the read is bounded by its ids.
+-#[cfg(feature = "list")]
+ fn channel_filter_names_channels(expr: &Expr<ChannelLiteral>) -> bool {
+     expr.collapse_frames(|frame: filter_ast::ExprFrame<bool, _>| match frame {
+         filter_ast::ExprFrame::And(a, b) => a || b,
+@@ -900,7 +894,6 @@ fn channel_filter_names_channels(expr: &Expr<ChannelLiteral>) -> bool {
+ /// their AND or OR here too, `importance: false` (rendered `1=0`) matches
+ /// no channel, and a NOT flips which side keys, so `NOT NOT id`,
+ /// `id OR sender` and `id OR importance: false` still read the one channel.
+-#[cfg(feature = "list")]
+ fn channel_filter_keys_channels(expr: &Expr<ChannelLiteral>) -> bool {
+     /// Whether the rendered subtree keys channels, and whether its negation
+     /// does.
+@@ -934,7 +927,6 @@ fn channel_filter_keys_channels(expr: &Expr<ChannelLiteral>) -> bool {
+ }
+ 
+ /// Whether the filter mentions [`ChannelLiteral::NotificationState`] anywhere.
+-#[cfg(feature = "list")]
+ fn channel_filter_mentions_notification_state(expr: &Expr<ChannelLiteral>) -> bool {
+     expr.collapse_frames(|frame: filter_ast::ExprFrame<bool, _>| match frame {
+         filter_ast::ExprFrame::And(a, b) | filter_ast::ExprFrame::Or(a, b) => a || b,
+@@ -960,7 +952,6 @@ fn channel_filter_requires_participation(expr: &Expr<ChannelLiteral>) -> bool {
+ /// The filter without its top-level `IsParticipant(true)` conjuncts, which
+ /// joined candidates already satisfy; `None` when nothing else is left.
+ /// Each conjunct is otherwise one more membership read per candidate.
+-#[cfg(feature = "list")]
+ fn drop_required_participation(expr: &Expr<ChannelLiteral>) -> Option<Expr<ChannelLiteral>> {
+     let mut conjuncts = Vec::new();
+     collect_conjuncts(expr, &mut conjuncts);
+@@ -972,7 +963,6 @@ fn drop_required_participation(expr: &Expr<ChannelLiteral>) -> Option<Expr<Chann
+ }
+ 
+ /// Which channels a channel list reads before its filter applies.
+-#[cfg(feature = "list")]
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ enum ChannelCandidates {
+     /// Channels the user participates in ([`CHANNEL_LIST_PREFIX`]).
+@@ -991,7 +981,6 @@ enum ChannelCandidates {
+     Named,
+ }
+ 
+-#[cfg(feature = "list")]
+ impl ChannelCandidates {
+     /// The candidates for `filter`, and the part of it left to apply to them.
+     fn for_filter(filter: Option<Expr<ChannelLiteral>>) -> (Self, Option<Expr<ChannelLiteral>>) {
+@@ -1039,7 +1028,6 @@ impl ChannelCandidates {
+     }
+ }
+ 
+-#[cfg(feature = "list")]
+ fn build_channel_list_query(
+     filter_ast: &LiteralTree<ChannelLiteral>,
+ ) -> QueryBuilder<'static, Postgres> {
 diff --git a/crates/comms/channels/outbound/src/pg_channels_repo/access_requests/test.rs b/crates/comms/channels/outbound/src/pg_channels_repo/access_requests/test.rs
 index 605189e7113..7c78317007e 100644
 --- a/crates/comms/channels/outbound/src/pg_channels_repo/access_requests/test.rs
@@ -826,7 +1096,7 @@ index 30cccec99ba..94e1de36096 100644
  `get_thread_notification_context` reads them from active `call_participants` rows, only when the
  thread's root is a `call_root`. A failed read notifies rather than loses the notification.
 diff --git a/docs/design/crm-references-scope.md b/docs/design/crm-references-scope.md
-index 9658951ee17..2a06707b727 100644
+index 5ab4ba3d80d..2fbf684ff6f 100644
 --- a/docs/design/crm-references-scope.md
 +++ b/docs/design/crm-references-scope.md
 @@ -40,7 +40,7 @@ for the task's property/reference union.
@@ -835,16 +1105,16 @@ index 9658951ee17..2a06707b727 100644
  | References UI | `lib/core/component/References.tsx` reads an unpaginated attachment-reference endpoint. Its generic-reference navigation only opens documents. It cannot represent the complete associated-item contract as-is. |
 -| Existing reference reads | `crates/comms/channels_outbound/src/pg_channels_repo.rs::get_attachment_references` reads `comms_attachments` and `comms_entity_mentions`. Channel rows check active membership and deleted messages; comment rows (messages on documents, initiatives, CRM records, and calls) are authorized per parent in the domain service through `CommentParentAccess`. The generic-source SQL has no viewer/source ACL predicate; the service forwards those results. Do not expose that raw result as an authorized CRM feed. |
 +| Existing reference reads | `crates/comms/channels/outbound/src/pg_channels_repo.rs::get_attachment_references` reads `comms_attachments` and `comms_entity_mentions`. Channel rows check active membership and deleted messages; comment rows (messages on documents, initiatives, CRM records, and calls) are authorized per parent in the domain service through `CommentParentAccess`. The generic-source SQL has no viewer/source ACL predicate; the service forwards those results. Do not expose that raw result as an authorized CRM feed. |
- | CRM mention vocabulary | `packages/lexical-core/utils/mentions.ts`, the editor mention plugin, and `crates/comms/messages/src/domain/mentions.rs` already recognize `crm_company` and `crm_contact`. The reference lookup passes unknown type strings through, so a blanket claim that the backend cannot accept CRM targets is inaccurate. |
+ | CRM mention vocabulary | `packages/lexical-core/utils/mentions.ts`, the editor mention plugin, and `crates/comms/messages/core/src/mentions.rs` already recognize `crm_company` and `crm_contact`. The reference lookup passes unknown type strings through, so a blanket claim that the backend cannot accept CRM targets is inaccurate. |
  | Document mention recording | In `MentionsMenu/utils/mentionHandlers.ts`, CRM contacts return after inserting a chip without calling `trackMention`; company selection falls through to tracking the target as `document`. These are concrete gaps in this insertion path. The backend document-creation tracker can separately extract canonical CRM types, so audit creation, editing, paste, and removal instead of assuming every path fails identically. |
  | Soup architecture | `crates/search/item_filters/src/ast.rs` has property filters but no cross-entity incoming-reference/CRM-association selector. Soup fans out to other domain services; its SQL is not the only candidate source. Property-based pruning can skip sources that have references but no matching property rows. |
 diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
-index 9bd8344df07..977d9b987c2 100644
+index 2fa340fc3ba..2c93ff70a4c 100644
 --- a/docs/guides/add-entity.md
 +++ b/docs/guides/add-entity.md
-@@ -339,11 +339,11 @@ Four vocabularies must agree:
- 3. `crates/comms/messages/src/domain/mentions.rs` `MessageReferenceKind` and the
-    reference authorization in `crates/comms/messages/src/domain/service.rs`. Unknown
+@@ -340,11 +340,11 @@ Four vocabularies must agree:
+ 3. `crates/comms/messages/core/src/mentions.rs` `MessageReferenceKind` and the
+    reference authorization in `crates/comms/messages/core/src/service.rs`. Unknown
     kinds are stored without an access check.
 -4. `crates/comms/channels/src/domain/models.rs` `ReferencedShareItemType` and
 +4. `crates/comms/channels/core/src/models.rs` `ReferencedShareItemType` and
