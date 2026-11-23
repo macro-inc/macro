@@ -27,6 +27,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `macro_redis` |  |
 | [`macro_sha_count_client`](macro_sha_count_client/AGENTS.md) | Part of document/file storage. |
 | [`openbao_client`](openbao_client/AGENTS.md) | Typed OpenBao 2.7.2 client for the Passwords provider. |
+| [`stripe_sdk_types`](stripe_sdk_types/AGENTS.md) | Billing: binds `stripe_provider::StripeTypes` to the `async-stripe` SDK's own ids and status (`StripeSdk`). |
 | [`opensearch_client`](opensearch_client/AGENTS.md) | Part of the Search feature. |
 | [`opensearch_query_builder`](opensearch_query_builder/AGENTS.md) | Part of the Search feature. |
 | [`search_service_client`](search_service_client/AGENTS.md) | Part of the Search feature. |

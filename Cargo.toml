@@ -82,6 +82,7 @@ members = [
   "crates/clients/gmail_client",
   "crates/clients/loops_client",
   "crates/clients/openbao_client",
+  "crates/clients/stripe_sdk_types",
   "crates/comms/channel_bots",
   "crates/comms/channel_labels",
   "crates/comms/channels",
@@ -290,6 +291,7 @@ members = [
   "crates/types/pairing_id",
   "crates/types/project_id",
   "crates/types/soup_property",
+  "crates/types/stripe_provider",
   "crates/types/subsequence_match",
   "crates/types/team_id",
   "crates/types/thread_id",
@@ -1150,6 +1152,8 @@ static_file_service_client = { path = "crates/clients/static_file_service_client
 static_file_service_url = { path = "crates/platform/service_urls/static_file_service_url" }
 stream = { path = "crates/platform/stream" }
 stripe_inbox = { path = "crates/billing/stripe_inbox" }
+stripe_provider = { path = "crates/types/stripe_provider" }
+stripe_sdk_types = { path = "crates/clients/stripe_sdk_types" }
 subsequence_match = { path = "crates/types/subsequence_match" }
 suggestion_generation = { path = "crates/agents/suggestion_generation" }
 suggestions = { path = "crates/agents/suggestions" }

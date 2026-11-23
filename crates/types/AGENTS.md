@@ -70,6 +70,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `sfs_types` |  |
 | [`shared_types`](shared_types/AGENTS.md) | Shared infrastructure underlying Documents, chat, and authentication. |
 | [`soup_property`](soup_property/AGENTS.md) | Soup and search: `SoupProperty`, the property (definition plus value) attached to a Soup item or search row. |
+| [`stripe_provider`](stripe_provider/AGENTS.md) | Billing: the `StripeTypes` trait a domain core names Stripe ids and subscription status through, without the Stripe SDK. |
 | [`subsequence_match`](subsequence_match/AGENTS.md) | Pure Unicode normalization and ordered-subsequence matching shared by server contact search and the client cache. |
 | [`team_id`](team_id/AGENTS.md) | Shared type for teams and accounts: `TeamId`, the id of a Macro team, a `uuid_id!` newtype (CS-10) that serializes as the UUID string. |
 | `team_types` |  |
