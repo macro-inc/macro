@@ -13,11 +13,11 @@ by policy.
 - `src/lib.rs`: doc comment has the full extractor/policy table (which
   principals each `AuthorizationPolicy` admits, and its narrowed output type)
   — read this before adding or choosing an extractor.
-- `src/domain/service.rs`: `MacroAuthorizationServiceImpl` — the composed
+- `core/src/service.rs`: `MacroAuthorizationServiceImpl` — the composed
   authorization service; bot and user-API-key authorizers are required
   explicitly (pass `NoBotAuthorizer`/`NoUserApiKeyAuthorizer` to opt out).
-- `src/inbound/axum.rs`: the Axum extractors and rejection type.
-- `src/outbound/pg_*.rs`: Postgres-backed bot/harness/user-API-key
+- `inbound/src/axum.rs`: the Axum extractors and rejection type.
+- `outbound/src/pg_*.rs`: Postgres-backed bot/harness/user-API-key
   authorization repos (feature `postgres`).
 
 ## Scope
@@ -38,7 +38,7 @@ by policy.
 ## Recipes
 
 - Add a new axum policy: add the `AuthorizationPolicy` impl + its narrowed
-  output type in `src/inbound/axum.rs` → document it in the `lib.rs` table →
+  output type in `inbound/src/axum.rs` → document it in the `lib.rs` table →
   re-export both from `lib.rs`.
 - Wire a new service with MacroDB: `PgBotAuthorizer` + `PgUserApiKeyAuthorizer`
   (feature `postgres`) in the composition root — see `calendar_service` or

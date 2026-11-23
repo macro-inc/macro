@@ -22,6 +22,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`kafka_util`](kafka_util/AGENTS.md) | Shared environment-aware Kafka transports: plaintext locally, MSK IAM in hosted environments, with trace propagation and typed grouped/ungrouped consumers. |
 | [`macro_auth`](macro_auth/AGENTS.md) | Belongs to shared infrastructure: low-level JWT and internal-credential primitives used across services — decoding Macro API tokens, validating the internal API key, and … |
 | [`macro_authorization`](macro_authorization/AGENTS.md) | Belongs to shared infrastructure: transport-independent authorization used by nearly every authenticated service. |
+| [`macro_authorization/core`](macro_authorization/core/AGENTS.md) (package `macro_authorization_core`) | Part of `macro_authorization`: the domain: models, ports and services. No I/O. |
+| [`macro_authorization/inbound`](macro_authorization/inbound/AGENTS.md) (package `macro_authorization_inbound`) | Part of `macro_authorization`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`macro_authorization/outbound`](macro_authorization/outbound/AGENTS.md) (package `macro_authorization_outbound`) | Part of `macro_authorization`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `macro_axum_utils` |  |
 | `macro_config` |  |
 | `macro_config_derive` |  |

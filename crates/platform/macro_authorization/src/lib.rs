@@ -51,13 +51,16 @@
 //! policy belong in the domain layer, typically using a typed entity-access
 //! receipt.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`macro_authorization_core`).
+pub use macro_authorization_core as domain;
+
 /// Inbound transport adapters backed by the authorization service.
 #[cfg(feature = "axum")]
-pub mod inbound;
+pub use macro_authorization_inbound as inbound;
+
 /// Adapters for validating credentials with external authentication systems and PostgreSQL.
 #[cfg(any(feature = "outbound", feature = "postgres"))]
-pub mod outbound;
+pub use macro_authorization_outbound as outbound;
 
 pub use domain::{
     bot_authorizer::BotAuthorizerService,
@@ -78,6 +81,7 @@ pub use domain::{
     service::MacroAuthorizationServiceImpl,
     user_api_key_authorizer::UserApiKeyAuthorizerService,
 };
+
 /// Service-backed Axum authorization extractors, state, headers, and rejection type.
 #[allow(deprecated)]
 #[cfg(feature = "axum")]
@@ -97,14 +101,17 @@ pub use inbound::{
     UserOrInternalService, UserOrInternalServiceAuthorization, is_agent_run, is_program_run,
     request_is_program, rewrite_program_json,
 };
+
 /// JWT validation adapters for user-authenticated and internal-only services.
 #[cfg(feature = "outbound")]
 pub use outbound::{MacroAuthJwtValidator, NoopMacroAuthJwtValidator};
+
 /// PostgreSQL bot authorization repository and concrete authorizer.
 #[cfg(feature = "postgres")]
 pub use outbound::{
     PgBotAuthorizationRepo, PgBotAuthorizer, PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
 };
+
 /// PostgreSQL harness authorization repository and concrete authorizer.
 #[cfg(feature = "postgres")]
 pub use outbound::{PgHarnessAuthorizationRepo, PgHarnessAuthorizer};
