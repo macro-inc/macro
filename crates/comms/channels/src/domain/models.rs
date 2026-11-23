@@ -1,4 +1,5 @@
 pub use channel_sender::ChannelSender;
+pub use channel_types::{ChannelType, ParticipantRole};
 use chrono::{DateTime, Utc};
 #[cfg(feature = "list")]
 use item_filters::ast::{
@@ -225,37 +226,6 @@ impl SortOn<CreatedAt> for ChannelAttachment {
     }
 }
 
-/// Role of a channel participant.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-#[cfg_attr(feature = "sqlx", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "sqlx",
-    sqlx(type_name = "comms_participant_role", rename_all = "lowercase")
-)]
-pub enum ParticipantRole {
-    /// Channel owner.
-    Owner,
-    /// Channel admin.
-    Admin,
-    /// Regular member.
-    #[default]
-    Member,
-}
-
-impl std::str::FromStr for ParticipantRole {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "owner" => Ok(Self::Owner),
-            "admin" => Ok(Self::Admin),
-            "member" => Ok(Self::Member),
-            other => Err(format!("unknown participant role: {other}")),
-        }
-    }
-}
-
 /// An active participant in a channel.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChannelParticipant {
@@ -395,29 +365,6 @@ pub struct ThreadReplyRow {
     pub updated_at: DateTime<Utc>,
     /// Edited timestamp.
     pub edited_at: Option<DateTime<Utc>>,
-}
-
-/// Type of channel.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
-)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "sqlx", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "sqlx",
-    sqlx(type_name = "comms_channel_type", rename_all = "snake_case")
-)]
-#[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
-pub enum ChannelType {
-    /// Public channel.
-    Public,
-    /// Private group channel.
-    Private,
-    /// One-to-one direct message channel.
-    DirectMessage,
-    /// Team channel.
-    Team,
 }
 
 /// Request to add a user to all organization channels.

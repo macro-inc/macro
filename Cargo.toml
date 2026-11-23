@@ -247,6 +247,7 @@ members = [
   "crates/types/bot_token",
   "crates/types/calendar_event_id",
   "crates/types/channel_id",
+  "crates/types/channel_types",
   "crates/types/chat_id",
   "crates/types/chat_message",
   "crates/types/computer_id",
@@ -759,6 +760,7 @@ channel_bots = { path = "crates/comms/channel_bots" }
 channel_id = { path = "crates/types/channel_id" }
 channel_labels = { path = "crates/comms/channel_labels" }
 channel_sender = { path = "crates/types/channel_sender" }
+channel_types = { path = "crates/types/channel_types" }
 channels = { path = "crates/comms/channels", default-features = false }
 channels_inbound = { path = "crates/comms/channels_inbound", default-features = false }
 channels_outbound = { path = "crates/comms/channels_outbound" }

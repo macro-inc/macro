@@ -5,8 +5,8 @@ mod test;
 
 use crate::domain::agent_dm::AgentDmProfile;
 use crate::domain::models::{
-    ChannelListItem, ChannelMessage, ChannelParticipant, ChannelType, ChannelWithLatest,
-    ChannelWithParticipants, CountedReaction, LatestMessage, MessageAttachment, ParticipantRole,
+    ChannelListItem, ChannelMessage, ChannelParticipant, ChannelWithLatest,
+    ChannelWithParticipants, CountedReaction, LatestMessage, MessageAttachment,
     RecentChannelMessage, ThreadInfo, ThreadReply, ThreadReplyRow, TopLevelMessageRow,
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -14,27 +14,6 @@ use soup_types::comms::{
     self as soup, OrganizationId, SoupAgentDmProfile, SoupChannel, SoupChannelThread,
     SoupCountedReaction, SoupMessageAttachment, SoupMessageSender, SoupThreadInfo, SoupThreadReply,
 };
-
-impl From<ChannelType> for soup::ChannelType {
-    fn from(channel_type: ChannelType) -> Self {
-        match channel_type {
-            ChannelType::Public => Self::Public,
-            ChannelType::Private => Self::Private,
-            ChannelType::DirectMessage => Self::DirectMessage,
-            ChannelType::Team => Self::Team,
-        }
-    }
-}
-
-impl From<ParticipantRole> for soup::ParticipantRole {
-    fn from(role: ParticipantRole) -> Self {
-        match role {
-            ParticipantRole::Owner => Self::Owner,
-            ParticipantRole::Admin => Self::Admin,
-            ParticipantRole::Member => Self::Member,
-        }
-    }
-}
 
 impl From<ChannelListItem> for soup::Channel {
     fn from(channel: ChannelListItem) -> Self {

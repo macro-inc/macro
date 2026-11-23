@@ -35,13 +35,14 @@ ports = [
 ]
 schema = [
   "channel_sender/schema",
+  "channel_types/schema",
   "dep:utoipa",
   "item_filters/schema",
   "macro_user_id/schema",
   "messages/schema",
 ]
-# `sqlx::Type` derives on domain types the Postgres adapter stores.
-sqlx = ["dep:sqlx", "macro_user_id/sqlx"]
+# `sqlx::Type` impls on the shared types the Postgres adapters store.
+sqlx = ["channel_types/sqlx", "macro_user_id/sqlx"]
 
 [dependencies]
 agent_correlation = { workspace = true }
@@ -50,6 +51,7 @@ anyhow = { workspace = true }
 bot_id = { workspace = true }
 channel_id = { workspace = true }
 channel_sender = { workspace = true }
+channel_types = { workspace = true }
 thread_id = { workspace = true }
 entity_mutation = { workspace = true, optional = true }
 chrono = { workspace = true }
@@ -64,8 +66,6 @@ model_file_type = { workspace = true }
 pagination_types = { workspace = true }
 rootcause = { workspace = true, optional = true }
 serde = { workspace = true }
-sqlx = { workspace = true, optional = true }
-strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync", "time"], optional = true }
 tracing = { workspace = true }

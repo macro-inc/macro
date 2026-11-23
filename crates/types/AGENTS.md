@@ -20,6 +20,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`calendar_event_id`](calendar_event_id/AGENTS.md) | Shared type for Calendar: `CalendarEventId`, the id of a calendar event row Macro stores, a `uuid_id!` newtype (CS-10). |
 | [`channel_id`](channel_id/AGENTS.md) | Shared type for Channels: `ChannelId`, the id of a Macro channel, a transparent `Uuid` newtype (CS-10). |
 | `channel_sender` |  |
+| [`channel_types`](channel_types/AGENTS.md) | Shared channel kind and participant role enums, with optional schema and SQLx derives. |
 | [`chat_id`](chat_id/AGENTS.md) | Shared type for AI chat: `ChatId`, the `TEXT` id of a chat, as a `nutype` String newtype (CS-10). |
 | [`chat_message`](chat_message/AGENTS.md) | Part of AI: the role (`Role`) and content (`ChatMessageContent`, `AssistantMessagePart`) of a stored AI chat message, shared by the agent loop, the chat domain, and the … |
 | [`computer_id`](computer_id/AGENTS.md) | Shared computer UUID identity, independent of the runtime and harness domains. |

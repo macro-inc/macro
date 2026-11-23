@@ -29,9 +29,11 @@ DMs, and the shared message store other domains discuss things on.
 
 ## Boundaries
 
-- Depends on: `entity_access` (ports), `messages`, `entity_kind`. Features
-  `schema`, `sqlx` and `agent_tools` add the utoipa, sqlx and JsonSchema derives
-  the adapter crates need.
+- Depends on: `entity_access` (ports), `messages`, `entity_kind`,
+  `channel_types` (`ChannelType` and `ParticipantRole`, re-exported from
+  `domain::models`). Feature `sqlx` turns on their `sqlx::Type` impls in
+  `channel_types` (the domain itself has no SQLx); `schema` and `ai_tools` add
+  the utoipa and JsonSchema derives the adapter crates need.
 - Used by: widely — `bots`, `call`, `teams`, `webhook`, `soup`/`soup_realtime_inbound`,
   `agent_harness`, `agent_trigger`, `macrod`, `comms_db_client`,
   `graphql_channel`, `search_service`, `name_search`, `agent_tools`, `memory`.

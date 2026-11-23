@@ -26,7 +26,7 @@ model.
 
 ## Boundaries
 
-- Depends on: `bot_id`, `call`, `channels`, `crm`, `document_sub_type`,
+- Depends on: `bot_id`, `call`, `channel_types`, `crm`, `document_sub_type`,
   `doppleganger`, `email`, `macro_user_id`, `model`, `entity_kind`,
   `model_owner`, `pagination_types`, `properties_types`.
 - Used by: `agent_tools`, `complete_graph`, `database_sql_runner`, `graphql_initiative`,
