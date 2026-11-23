@@ -29,6 +29,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`import_notion/core`](import_notion/core/AGENTS.md) (package `import_notion_core`) | Part of `import_notion`: the domain: models, ports and services. No I/O. |
 | [`import_notion/outbound`](import_notion/outbound/AGENTS.md) (package `import_notion_outbound`) | Part of `import_notion`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import_tracker`](import_tracker/AGENTS.md) | Shared read-only issue tracker contracts and Pipedream transport. |
+| [`import_tracker/core`](import_tracker/core/AGENTS.md) (package `import_tracker_core`) | Part of `import_tracker`: the domain: models, ports and services. No I/O. |
+| [`import_tracker/outbound`](import_tracker/outbound/AGENTS.md) (package `import_tracker_outbound`) | Part of `import_tracker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`unfurl`](unfurl/AGENTS.md) | Shared infrastructure for link previews, used by email and CRM — a hex crate for URL unfurling: fetches a URL's meta tags (title, description, image, favicon) with SSRF … |
 | [`webhook`](webhook/AGENTS.md) | Part of the integrations feature — lets external systems subscribe to Macro events. |
 | `webhook_signature` |  |

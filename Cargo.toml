@@ -419,6 +419,8 @@ members = [
   "crates/integrations/connectors/outbound",
   "crates/integrations/import_notion/core",
   "crates/integrations/import_notion/outbound",
+  "crates/integrations/import_tracker/core",
+  "crates/integrations/import_tracker/outbound",
 ]
 
 [workspace.dependencies]
@@ -1038,6 +1040,8 @@ import_notion = { path = "crates/integrations/import_notion" }
 import_notion_outbound = { path = "crates/integrations/import_notion/outbound", default-features = false }
 import_notion_core = { path = "crates/integrations/import_notion/core", default-features = false }
 import_tracker = { path = "crates/integrations/import_tracker" }
+import_tracker_core = { path = "crates/integrations/import_tracker/core", default-features = false }
+import_tracker_outbound = { path = "crates/integrations/import_tracker/outbound", default-features = false }
 initiative_description = { path = "crates/projects/initiative_description" }
 invite_email = { path = "crates/email/invite_email" }
 ip_extractor = { path = "crates/platform/ip_extractor" }

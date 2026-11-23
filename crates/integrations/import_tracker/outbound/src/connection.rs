@@ -10,7 +10,7 @@ use http::{HeaderMap, Method, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
 
-use crate::domain::model::TrackerError;
+use import_tracker_core::model::TrackerError;
 
 /// One account's request budget, retained across clients and retry delays.
 #[derive(Debug)]

@@ -1,0 +1,3 @@
+# Shared test support is included by sibling provider packages.
+[place]
+"test_support.rs" = "facade"

@@ -6,17 +6,24 @@ Shared read-only issue tracker contracts and the transport over a connected app'
 
 ## Start here
 
-- `src/domain/`: source-neutral typed inventory and ports.
-- `src/outbound/`: fixed reads, pagination and rate-limit handling.
+- `core/src/`: source-neutral typed inventory and ports.
+- `outbound/src/`: fixed reads, pagination and rate-limit handling.
 
 ## Boundaries
+
+The core owns source-neutral models and read ports without connectors.
+The outbound layer keeps the connectors facade API re-exports and its
+legacy normal provider/default request. The facade keeps the existing
+domain and outbound paths and unconditional adapter activation.
 
 Provider adapters read only. Planning, authorization, approval and writes to
 Macro belong to `import`; credentials belong to `connectors`.
 
 ## Checks
 
-- `cargo test -p import_tracker`
+- `cargo test -p import_tracker_core`
+- `cargo test -p import_tracker_outbound`
+- `cargo test -p import_linear -p import_jira`
 
 ## Gotchas
 
