@@ -20,7 +20,7 @@ macro_user_id = { workspace = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
-shared_types = { workspace = true }
+document_permission_types = { workspace = true, default-features = false }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true, optional = true }

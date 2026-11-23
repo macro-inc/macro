@@ -30,6 +30,8 @@ table.
 
 - `collab_surface_core` owns models, receipts-based parent policy, lifecycle
   services and tokens. It uses `entity_access_core` directly for the same receipts.
+- Token claims come directly from `document_permission_types`; the old
+  `shared_types::document` path reexports the same declaration.
 - `collab_surface_inbound` owns the router and its transparent HTTP rejection;
   `collab_surface_outbound` owns storage and sync/lexical initialization.
 - Depends on (by feature): `entity_access` (ports), `macro_authorization`

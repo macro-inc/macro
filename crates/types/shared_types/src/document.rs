@@ -3,7 +3,6 @@ pub mod response;
 #[cfg(test)]
 mod test;
 use document_sub_type::DocumentSubType;
-use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use schemars::JsonSchema;
 use utoipa::ToSchema;
@@ -21,25 +20,11 @@ pub use basic::{
 };
 mod document_family;
 pub use document_family::DocumentFamily;
-use permissions_types::share_permission::access_level::AccessLevel;
 
 /// The longest document name DSS accepts, counted in extended grapheme clusters.
 pub const MAX_DOCUMENT_NAME_GRAPHEMES: usize = 200;
 
-#[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
-pub struct DocumentPermissionsToken {
-    /// The users id if present
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_id: Option<MacroUserIdStr<'static>>,
-    /// The document id
-    pub document_id: String,
-    /// The access level of the user for the document
-    pub access_level: AccessLevel,
-    /// The expiration time of the token
-    pub exp: usize,
-    /// The issuer of the token
-    pub iss: String,
-}
+pub use document_permission_types::DocumentPermissionsToken;
 
 /// Sub type of a document with associated properties encoded in each variant.
 /// This ensures type-safety: task properties only exist when the document is a task.

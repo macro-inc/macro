@@ -1,19 +1,21 @@
 diff --git a/crates/documents/collab_surface/AGENTS.md b/crates/documents/collab_surface/AGENTS.md
-index 136faad34ab..fe7d2174d7c 100644
+index 136faad34ab..e1f25821881 100644
 --- a/crates/documents/collab_surface/AGENTS.md
 +++ b/crates/documents/collab_surface/AGENTS.md
-@@ -28,6 +28,10 @@ table.
+@@ -28,6 +28,12 @@ table.
  
  ## Boundaries
  
 +- `collab_surface_core` owns models, receipts-based parent policy, lifecycle
 +  services and tokens. It uses `entity_access_core` directly for the same receipts.
++- Token claims come directly from `document_permission_types`; the old
++  `shared_types::document` path reexports the same declaration.
 +- `collab_surface_inbound` owns the router and its transparent HTTP rejection;
 +  `collab_surface_outbound` owns storage and sync/lexical initialization.
  - Depends on (by feature): `entity_access` (ports), `macro_authorization`
    (inbound), `lexical_client` + `sync_service_client` (outbound init using default snapshot options),
    `macro_db_client` (postgres).
-@@ -48,8 +52,10 @@ table.
+@@ -48,8 +54,10 @@ table.
  
  ## Checks
  
@@ -26,11 +28,25 @@ index 136faad34ab..fe7d2174d7c 100644
  
  ## Gotchas
  
+diff --git a/crates/documents/collab_surface/core/AGENTS.md b/crates/documents/collab_surface/core/AGENTS.md
+index 5f25dc98354..9eac2ac9094 100644
+--- a/crates/documents/collab_surface/core/AGENTS.md
++++ b/crates/documents/collab_surface/core/AGENTS.md
+@@ -6,7 +6,8 @@ Part of `collab_surface` (see [the family's AGENTS.md](../AGENTS.md)): the domai
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Depends on: no family adapters; `document_permission_types` owns the shared
++  JWT claims declaration also reexported by `shared_types::document`.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
 diff --git a/crates/documents/collab_surface/core/Cargo.toml b/crates/documents/collab_surface/core/Cargo.toml
-index 753ea72ab62..dea87118579 100644
+index 753ea72ab62..b7bb9bf3f23 100644
 --- a/crates/documents/collab_surface/core/Cargo.toml
 +++ b/crates/documents/collab_surface/core/Cargo.toml
-@@ -5,15 +5,15 @@ publish = false
+@@ -5,22 +5,22 @@ publish = false
  version = "0.1.0"
  
  [features]
@@ -49,6 +65,14 @@ index 753ea72ab62..dea87118579 100644
  entity_kind = { workspace = true }
  macro_sync_service_jwt = { workspace = true }
  macro_user_id = { workspace = true }
+ permissions_types = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+-shared_types = { workspace = true }
++document_permission_types = { workspace = true, default-features = false }
+ thiserror = { workspace = true }
+ tokio = { workspace = true }
+ tracing = { workspace = true, optional = true }
 diff --git a/crates/documents/collab_surface/core/src/lib.rs b/crates/documents/collab_surface/core/src/lib.rs
 index 7f79d219d71..56b4a78f0c5 100644
 --- a/crates/documents/collab_surface/core/src/lib.rs
@@ -130,9 +154,18 @@ index 4c5eb81e51f..809b466e956 100644
              entity_type,
          },
 diff --git a/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs b/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs
-index c3141cb6420..d5b6925abfe 100644
+index c3141cb6420..ec98ee16da4 100644
 --- a/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs
 +++ b/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs
+@@ -314,7 +314,7 @@ async fn a_form_surface_token_requires_edit_on_the_form() {
+             .mint_token(&user("macro|a@b.c"), form_receipt(id, allowed), id)
+             .await
+             .unwrap();
+-        let claims: shared_types::document::DocumentPermissionsToken =
++        let claims: document_permission_types::DocumentPermissionsToken =
+             macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+         assert_eq!(claims.document_id, id.to_string());
+         assert_eq!(claims.access_level, allowed);
 @@ -328,8 +328,8 @@ async fn an_anonymous_visitor_never_gets_a_form_surface_token() {
      let svc = service_with(repo, MockSurfaceInitializer::new());
      // A public form resolves View for an anonymous visitor.
@@ -144,19 +177,78 @@ index c3141cb6420..d5b6925abfe 100644
              entity_id: id.to_string(),
              entity_type: EntityType::Form,
          },
+@@ -365,7 +365,7 @@ async fn other_parents_keep_view_tokens() {
+         .mint_token(&user("macro|a@b.c"), receipt, id)
+         .await
+         .unwrap();
+-    let claims: shared_types::document::DocumentPermissionsToken =
++    let claims: document_permission_types::DocumentPermissionsToken =
+         macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+     assert_eq!(claims.access_level, AccessLevel::View);
+ }
+diff --git a/crates/documents/collab_surface/core/src/service/test/owned.rs b/crates/documents/collab_surface/core/src/service/test/owned.rs
+index cdf19e8abcb..fc877b5fd2f 100644
+--- a/crates/documents/collab_surface/core/src/service/test/owned.rs
++++ b/crates/documents/collab_surface/core/src/service/test/owned.rs
+@@ -102,7 +102,7 @@ async fn the_public_api_mints_tokens_for_an_owned_surface() {
+         .mint_token(&user("macro|a@b.c"), initiative_receipt(id), id)
+         .await
+         .unwrap();
+-    let claims: shared_types::document::DocumentPermissionsToken =
++    let claims: document_permission_types::DocumentPermissionsToken =
+         macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+     assert_eq!(claims.document_id, id.to_string());
+     assert_eq!(claims.access_level, AccessLevel::Edit);
+diff --git a/crates/documents/collab_surface/core/src/service/test/tokens.rs b/crates/documents/collab_surface/core/src/service/test/tokens.rs
+index 13b5e8dc5f0..34d41364581 100644
+--- a/crates/documents/collab_surface/core/src/service/test/tokens.rs
++++ b/crates/documents/collab_surface/core/src/service/test/tokens.rs
+@@ -30,7 +30,7 @@ async fn mint_token_maps_channel_role_to_edit() {
+         .await
+         .unwrap();
+ 
+-    let claims: shared_types::document::DocumentPermissionsToken =
++    let claims: document_permission_types::DocumentPermissionsToken =
+         macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+     assert_eq!(claims.document_id, surface.id.to_string());
+     assert_eq!(claims.access_level, AccessLevel::Edit);
+@@ -202,7 +202,7 @@ async fn parent_comment_access_mints_a_read_only_token() {
+             .mint_token(&user("macro|a@b.c"), receipt(parent), id)
+             .await
+             .unwrap();
+-        let claims: shared_types::document::DocumentPermissionsToken =
++        let claims: document_permission_types::DocumentPermissionsToken =
+             macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+         assert_eq!(claims.document_id, id.to_string());
+         assert_eq!(claims.access_level, minted, "{parent:?}");
 diff --git a/crates/documents/collab_surface/core/src/token.rs b/crates/documents/collab_surface/core/src/token.rs
-index 785707440bd..9140a995cb2 100644
+index 785707440bd..e743c6c5096 100644
 --- a/crates/documents/collab_surface/core/src/token.rs
 +++ b/crates/documents/collab_surface/core/src/token.rs
-@@ -10,7 +10,7 @@
+@@ -1,7 +1,7 @@
+ //! Minting sync-service connection tokens for collab surfaces.
+ //!
+ //! A surface token is the same JWT shape the sync service already validates
+-//! for documents ([`shared_types::document::DocumentPermissionsToken`], signed with
++//! for documents ([`document_permission_types::DocumentPermissionsToken`], signed with
+ //! the shared `document_permission_jwt` secret): the worker string-compares
+ //! the `document_id` claim against its session key, so a surface id flows
+ //! through the existing claim unchanged. Deliberately not lifted into
+@@ -10,12 +10,12 @@
  
  use std::time::{SystemTime, UNIX_EPOCH};
  
 -use entity_access::domain::models::EntityPermission;
++use document_permission_types::DocumentPermissionsToken;
 +use entity_access_core::models::EntityPermission;
  use entity_kind::EntityType;
  use macro_sync_service_jwt::{DocumentPermissionToken, ISSUER, TOKEN_TTL_SECS};
  use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+-use shared_types::document::DocumentPermissionsToken;
+ 
+ use crate::models::CollabSurfaceError;
+ 
 diff --git a/crates/documents/collab_surface/inbound/src/axum_router.rs b/crates/documents/collab_surface/inbound/src/axum_router.rs
 index 2e9210f5387..a730f07e9f7 100644
 --- a/crates/documents/collab_surface/inbound/src/axum_router.rs

@@ -1,4 +1,4 @@
-# model
+# shared_types
 
 ## What it is
 
@@ -8,6 +8,8 @@ authentication — one of the most widely depended-on crates in the backend.
 
 ## Start here
 
+- `src/document.rs` reexports `document_permission_types::DocumentPermissionsToken`
+  as the same nominal claims type; signing stays in `macro_sync_service_jwt`.
 - `src/document.rs` + `src/document/`: document models, `DocumentFamily`,
   file type, listing, and API responses.
 - `src/item.rs` + `src/item/map_item.rs`: the generic item abstraction shared

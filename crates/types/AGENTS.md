@@ -32,6 +32,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`databases_types`](databases_types/AGENTS.md) | Part of Macro Databases. |
 | `dcs_types` |  |
 | [`document_id`](document_id/AGENTS.md) | Shared type for documents: `DocumentId`, a validated document id. |
+| [`document_permission_types`](document_permission_types/AGENTS.md) | Shared document permission claims and their existing wire/schema contract. |
 | `document_sub_type` |  |
 | [`email_thread_id`](email_thread_id/AGENTS.md) | Shared type for Email: `EmailThreadId`, the id of an email thread row Macro stores, a `uuid_id!` newtype (CS-10). |
 | [`email_types`](email_types/AGENTS.md) | Part of the Email feature. |

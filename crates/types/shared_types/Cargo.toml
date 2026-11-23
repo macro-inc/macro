@@ -13,6 +13,7 @@ axum = ["dep:axum"]
 anyhow = { workspace = true }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true }
+document_permission_types = { workspace = true, default-features = false }
 document_sub_type = { workspace = true, default-features = true }
 macro_user_id = { workspace = true, features = ["schema"] }
 entity_kind = { workspace = true }
