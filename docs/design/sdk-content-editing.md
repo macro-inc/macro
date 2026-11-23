@@ -36,7 +36,7 @@ Every direct edit tool has the same two layers:
    100 methods that validate arguments and append plain-data `DocumentOp`s, and
    `CanvasEditor` (`src/canvas/editor.ts`) for `CanvasOp`. Spreadsheets
    (`packages/spreadsheet/src/ai-types.ts`), Word
-   (`crates/documents/documents/src/domain/word_document/models.rs`) and PowerPoint
+   (`crates/documents/documents/core/src/word_document/models.rs`) and PowerPoint
    (`pptx_engine::EditOp`) have no model on the server: their tools take op
    arrays, written by the calling agent.
 2. **An engine that commits the ops**, on the server:

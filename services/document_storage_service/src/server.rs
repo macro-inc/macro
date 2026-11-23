@@ -627,6 +627,9 @@ async fn run_server() -> anyhow::Result<()> {
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(db.clone())));
     let document_repo = PgDocumentRepo::new(db.clone(), owned_entity_registrar.clone());
     let cloudfront_config = CloudFrontConfig {
+        signing_mode: std::sync::Arc::new(
+            documents_hex::outbound::signing_mode::CloudFrontSigningMode,
+        ),
         distribution_url: config
             .document_storage_service_cloudfront_distribution_url
             .as_ref()
@@ -650,8 +653,12 @@ async fn run_server() -> anyhow::Result<()> {
     );
     let markdown_initializer =
         documents_hex::outbound::markdown_init::LexicalSyncMarkdownInitializer::detached(
-            lexical_client.as_ref().clone(),
-            sync_service_client.as_ref().clone(),
+            documents_hex::outbound::clients::LexicalDocuments::new(
+                lexical_client.as_ref().clone(),
+            ),
+            documents_hex::outbound::clients::SyncServiceDocuments::new(
+                sync_service_client.as_ref().clone(),
+            ),
         );
 
     let connection_gateway = Arc::new(ConnectionGatewayImpl::new(conn_gateway_client.clone()));
@@ -719,7 +726,9 @@ async fn run_server() -> anyhow::Result<()> {
     let document_service = Arc::new(DocumentServiceImpl::new(
         document_repo,
         cloudfront_config,
-        sync_service_client.as_ref().clone(),
+        documents_hex::outbound::clients::SyncServiceDocuments::new(
+            sync_service_client.as_ref().clone(),
+        ),
         s3_upload_adapter,
         TaskPropertiesAdapter {
             system_properties: system_properties_service.clone(),
@@ -1820,7 +1829,9 @@ async fn run_server() -> anyhow::Result<()> {
         documents_hex::domain::word_document::WordDocumentService::new(
             document_service.clone(),
             editing_worker.clone(),
-            sync_service_client.clone(),
+            std::sync::Arc::new(documents_hex::outbound::clients::SyncServiceDocuments::new(
+                sync_service_client.clone(),
+            )),
             document_files.clone(),
             config.document_permission_jwt.as_ref().to_string(),
         ),

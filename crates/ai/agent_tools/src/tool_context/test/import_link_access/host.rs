@@ -57,13 +57,16 @@ pub(super) async fn host(pool: &PgPool) -> Host {
     let document_service = documents::domain::service::DocumentServiceImpl::new(
         documents::outbound::pg_document_repo::PgDocumentRepo::new(pool.clone(), registrar.clone()),
         documents::domain::models::CloudFrontConfig {
+            signing_mode: std::sync::Arc::new(
+                documents::outbound::signing_mode::CloudFrontSigningMode,
+            ),
             distribution_url: http.uri(),
             signer_public_key_id: "test".into(),
             signer_private_key: "test".into(),
             presigned_url_expiry_seconds: 60,
             browser_cache_expiry_seconds: 60,
         },
-        sync.clone(),
+        documents::outbound::clients::SyncServiceDocuments::new(sync.clone()),
         documents::outbound::s3_upload_url::S3UploadUrlAdapter::new(
             aws_sdk_s3::Client::from_conf(s3_config),
             "test",
@@ -95,8 +98,8 @@ pub(super) async fn host(pool: &PgPool) -> Host {
     documents.creator = documents::domain::create::DocumentCreator::new(
         documents.service.clone(),
         documents::outbound::markdown_init::LexicalSyncMarkdownInitializer::new(
-            lexical.clone(),
-            sync,
+            documents::outbound::clients::LexicalDocuments::new(lexical.clone()),
+            documents::outbound::clients::SyncServiceDocuments::new(sync),
         ),
         documents::outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
         documents::domain::ports::mentions::NoOpDocumentMentionTracker,

@@ -400,6 +400,10 @@ members = [
   "crates/billing/stripe_inbox/core",
   "crates/billing/stripe_inbox/inbound",
   "crates/billing/stripe_inbox/outbound",
+  "crates/documents/documents",
+  "crates/documents/documents/core",
+  "crates/documents/documents/inbound",
+  "crates/documents/documents/outbound",
 ]
 
 [workspace.dependencies]
@@ -900,6 +904,9 @@ document_sub_type = { path = "crates/types/document_sub_type", default-features 
 document_sync = { path = "crates/documents/document_sync" }
 document_sync_router = { path = "crates/documents/document_sync_router" }
 documents = { path = "crates/documents/documents", default-features = false }
+documents_outbound = { path = "crates/documents/documents/outbound", default-features = false }
+documents_inbound = { path = "crates/documents/documents/inbound", default-features = false }
+documents_core = { path = "crates/documents/documents/core", default-features = false }
 documents_hex = { package = "documents", path = "crates/documents/documents" }
 docx_engine = { path = "crates/engines/docx_engine" }
 dynamic_ui = { path = "crates/agents/dynamic_ui" }

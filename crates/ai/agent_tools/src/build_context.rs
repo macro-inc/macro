@@ -387,6 +387,7 @@ pub async fn build_tool_service_context_from_env(
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone())));
     let document_repo = PgDocumentRepo::new(pool.clone(), owned_entity_registrar.clone());
     let cloudfront_config = CloudFrontConfig {
+        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
         distribution_url: env
             .document_storage_service_cloudfront_distribution_url
             .to_string(),
@@ -449,7 +450,9 @@ pub async fn build_tool_service_context_from_env(
     let document_service = documents::domain::service::DocumentServiceImpl {
         repo: document_repo,
         cloudfront_config,
-        sync_service_client: sync_client.as_ref().clone(),
+        sync_service_client: documents::outbound::clients::SyncServiceDocuments::new(
+            sync_client.as_ref().clone(),
+        ),
         upload_url_service: s3_upload_adapter,
         task_properties_service,
         connection_service: NoOpConnectionService,

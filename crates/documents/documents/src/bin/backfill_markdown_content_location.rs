@@ -133,8 +133,12 @@ async fn main() -> anyhow::Result<()> {
         sync_service_url,
     )?;
 
-    let service =
-        MarkdownBackfillService::new(repo, sync_probe, object_reader, markdown_initializer);
+    let service = MarkdownBackfillService::new(
+        repo,
+        documents::outbound::clients::SyncServiceDocuments::new(sync_probe),
+        object_reader,
+        markdown_initializer,
+    );
     let report = service.run(options.clone()).await?;
 
     tracing::info!(
@@ -176,8 +180,14 @@ fn build_markdown_initializer(
 
     Ok(OptionalMarkdownInitializer::Enabled(
         LexicalSyncMarkdownInitializer::new(
-            LexicalClient::new(internal_api_secret_key, lexical_service_url),
-            SyncServiceClient::new(sync_service_auth_key, sync_service_url),
+            documents::outbound::clients::LexicalDocuments::new(LexicalClient::new(
+                internal_api_secret_key,
+                lexical_service_url,
+            )),
+            documents::outbound::clients::SyncServiceDocuments::new(SyncServiceClient::new(
+                sync_service_auth_key,
+                sync_service_url,
+            )),
         ),
     ))
 }

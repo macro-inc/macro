@@ -87,8 +87,10 @@ impl AppContext {
     /// Handle one normalized object-created event.
     pub async fn handle_object_created(&self, event: ObjectCreated) -> Result<(), anyhow::Error> {
         let markdown_initializer = LexicalSyncMarkdownInitializer::new(
-            self.lexical_client.clone(),
-            self.sync_service_client.clone(),
+            documents::outbound::clients::LexicalDocuments::new(self.lexical_client.clone()),
+            documents::outbound::clients::SyncServiceDocuments::new(
+                self.sync_service_client.clone(),
+            ),
         );
 
         self.finalizer

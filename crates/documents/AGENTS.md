@@ -17,7 +17,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`collab_surface/outbound`](collab_surface/outbound/AGENTS.md) (package `collab_surface_outbound`) | Part of `collab_surface`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`document_sync`](document_sync/AGENTS.md) | Part of the Documents (collaborative editing/sync) feature — a hex crate defining the sync service's domain ports and an axum router shim, used by … |
 | [`document_sync_router`](document_sync_router/AGENTS.md) | Document sync routing library hosted by DSS at `/sync/ws`. |
-| [`documents`](documents/AGENTS.md) | The core of the Documents feature: document CRUD, content storage, AI editing/tools, and file-type-specific services (spreadsheets, presentations, word docs … |
+| [`documents`](documents/AGENTS.md) | Compatibility facade over `documents_core` and optional inbound/outbound adapters, preserving existing document imports and features. |
+| [`documents/core`](documents/core/AGENTS.md) (package `documents_core`) | Part of `documents`: the domain: models, ports and services. No I/O. |
+| [`documents/inbound`](documents/inbound/AGENTS.md) (package `documents_inbound`) | Part of `documents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`documents/outbound`](documents/outbound/AGENTS.md) (package `documents_outbound`) | Part of `documents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `lexical_mention_extractor` |  |
 | [`static_file`](static_file/AGENTS.md) | Shared infrastructure for attachments and uploads — a hex crate for resolving static file (SFS) references into URLs or metadata without callers depending on … |
 

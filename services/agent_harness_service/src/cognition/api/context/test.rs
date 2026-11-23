@@ -336,6 +336,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         owned_entity_registrar.clone(),
     );
     let cloudfront_config = documents::domain::models::CloudFrontConfig {
+        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
         distribution_url: "https://test.cloudfront.net".to_string(),
         signer_public_key_id: "test-key-id".to_string(),
         signer_private_key: "test-private-key".to_string(),
@@ -368,7 +369,9 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     let document_service = documents::domain::service::DocumentServiceImpl::new(
         document_repo,
         cloudfront_config,
-        sync_service_client.as_ref().clone(),
+        documents::outbound::clients::SyncServiceDocuments::new(
+            sync_service_client.as_ref().clone(),
+        ),
         s3_upload_adapter,
         task_properties_service,
         agent_tools::NoOpConnectionService,

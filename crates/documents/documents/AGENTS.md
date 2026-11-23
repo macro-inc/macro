@@ -10,34 +10,34 @@ word docs, Illustrator/Photoshop files).
 
 - `src/lib.rs`: the hexagonal layout (`domain`/`inbound`/`outbound`) and which
   Cargo features gate each module.
-- `src/domain/service.rs` + `src/domain/ports.rs`: orchestration and the ports
+- `core/src/service.rs` + `core/src/ports.rs`: orchestration and the ports
   adapters implement.
-- `src/domain/service/lifecycle.rs`: `DocumentLifecycleReads` supplies physical
+- `core/src/service/lifecycle.rs`: `DocumentLifecycleReads` supplies physical
   existence/trash facts to trusted imports through the owning repository port.
   Missing rows are false; read failures propagate. No viewer or content access.
-- `src/domain/content.rs`: document content storage model (markdown vs legacy
+- `core/src/content.rs`: document content storage model (markdown vs legacy
   Office formats, S3 locations).
-- `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
+- `core/src/docx_export.rs`: DOCX export readiness policy; empty parts mean
   extraction is pending. Its entry point requires a checked document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
   ready SyncService content, with compensation on failure. `create_canvas` and
   CreateDocument with empty Canvas content need no browser initialization.
-- `src/domain/canvas.rs`: permission-scoped Canvas read/render/edit workflows, native
+- `core/src/canvas.rs`: permission-scoped Canvas read/render/edit workflows, native
   type checks, actor-bearing tokens, AI admission and per-model metering.
   `ReadCanvas`/`RenderCanvas` are view-scoped; `ApplyCanvasEdits` applies
   precise revision-checked SDK batches without a nested model, while `EditCanvas`
   delegates design work. Both use edit receipts and live scene
   deltas, never whole-file saves. Render output includes native media plus an
   immutable revision, crop/object mapping and actual DOM text bounds.
-- `src/domain/word_document.rs`: Word tools read and edit the DOCX live copy
+- `core/src/word_document.rs`: Word tools read and edit the DOCX live copy
   through the editing worker. A DOCX nobody has opened yet is seeded first from
   its stored parts (`S3DocumentFiles`), in the editor's exact Loro shape
   (`word_document/seed.rs`, mirroring the web `writeCollabState`); keep the
   two in step.
-- `src/inbound/toolset.rs`: one submodule per AI document tool (`create_document`,
+- `inbound/src/toolset.rs`: one submodule per AI document tool (`create_document`,
   `edit_document`, `word_document`, `spreadsheet`, `presentation`, ...).
-- `src/inbound/axum_router.rs`: the HTTP surface; `axum_router/get_text.rs`
-  serves `/text-content` through `src/domain/text.rs`. Native Markdown comes
+- `inbound/src/axum_router.rs`: the HTTP surface; `axum_router/get_text.rs`
+  serves `/text-content` through `core/src/text.rs`. Native Markdown comes
   from live collaborative storage, not the legacy S3 export, in the same
   internal format as `/{id}/markdown`. A write-back still takes its text and
   revision from one `/{id}/markdown` read (`contentWithRevision`), so it can't
@@ -45,27 +45,27 @@ word docs, Illustrator/Photoshop files).
 - `axum_router/appearance.rs` edits ordinary Markdown/snippet appearance through
   Edit receipts with atomic attributed history; copies and metadata reads retain
   overrides without changing content dates.
-- `src/domain/ai_edit.rs`: SDK editing of markdown documents and tasks by
+- `core/src/ai_edit.rs`: SDK editing of markdown documents and tasks by
   instructions. `POST /{id}/ai-edit` runs EditDocument's `AiEditingService`
   (admission, models, metering) with a token minted like EditDocument's: 422
   `edit_refused` is the worker's clarification, 502 `edit_failed` may have
   partly applied, and a client disconnect drops the worker call (never spawn
   it).
-- `src/inbound/axum_router/canvas.rs`: the SDK's canvas routes,
+- `inbound/src/axum_router/canvas.rs`: the SDK's canvas routes,
   `POST /{id}/canvas/{scene,render,edits,ai-edit}`, over `CanvasService` with
   `CanvasRouteDeps`. Calls run as `CanvasCaller` (the acting user, plus the bot
   as token actor). `edits` answers 409 `revision_conflict` and 422
   `edit_rejected` when nothing committed, 502 `edit_failed` when it may have;
   `render` stores the PNG through the `CanvasImageStore` port (DSS adapter:
-  `outbound/canvas_images.rs`).
-- `src/inbound/axum_router/spreadsheet.rs`: SDK spreadsheets over the
+  `outbound/src/canvas_images.rs`).
+- `inbound/src/axum_router/spreadsheet.rs`: SDK spreadsheets over the
   spreadsheet tools' `SpreadsheetService`: `POST /create_spreadsheet` and
   `POST /{id}/spreadsheet/read|calculate|edits`. Their tokens name the
   receipt's user and bot (`SpreadsheetCaller::Receipt`); the tools name the
   agent (`SpreadsheetCaller::Agent`). Worker 400/413 map to 400, 409 to a
   revision conflict, and anything else to 502 (an edit may have saved).
   `POST /{id}/spreadsheet/ai-edit` runs `SpreadsheetAiEditService`
-  (`domain/spreadsheet/instructions.rs`): admission, the worker's writer model,
+  (`core/src/spreadsheet/instructions.rs`): admission, the worker's writer model,
   and metering of its usage for every outcome; 422 refused, 409 conflict, 500
   failed unsaved, 502 may have saved.
 - `axum_router/presentation.rs`, `word_document.rs`, `design_files.rs`: the
@@ -75,11 +75,11 @@ word docs, Illustrator/Photoshop files).
   an acting user; a bot caller's id rides in the worker token as the actor.
   Caller-fixable failures (`PresentationError`, `WordDocumentRejected`, the
   readers' errors) are 400s.
-- `src/domain/markdown_body.rs`: `GET`/`PUT /{id}/markdown`, the SDK's
+- `core/src/markdown_body.rs`: `GET`/`PUT /{id}/markdown`, the SDK's
   `contentWithRevision`/`setContent`. The worker's `POST /markdown` reads the
   body with sync-service's revision and commits a write only at the revision
   the caller read (409 `revision_conflict` otherwise). No model, no billing.
-- `src/domain/text_comment.rs`: a comment thread anchored to quoted text, shared
+- `core/src/text_comment.rs`: a comment thread anchored to quoted text, shared
   by the `CommentOnText` tool and `POST /{id}/comments/text` (the SDK's
   `Document.commentOnText`). Markdown places the mark first and removes it if
   the post fails; 422 `quote_not_placed` is an ambiguous or missing quote. Word
@@ -106,6 +106,15 @@ word docs, Illustrator/Photoshop files).
 
 ## Boundaries
 
+- `documents_core` owns models, ports, receipts-based policy and orchestration;
+  other split families are reached through their actual core contracts.
+- `documents_inbound` owns `DocumentRejection<E>` and HTTP mapping. Helpers
+  and service ports keep the original domain errors.
+- `documents_outbound::clients` wraps existing sync/lexical handles for the
+  document ports; wrap clients before constructing services or initializers.
+- `CloudFrontConfig.signing_mode` is supplied by the host. The outbound mode
+  adapter reads local-AWS configuration per call; timestamps and batch
+  signing retain their existing behavior.
 - Depends on (feature-gated): `entity_access`/`entity_registry` (permissions),
   `illustrator_engine`/`ai_toolset`/`ai_billing`/`ai_usage` (AI tools), `pptx_engine`/
   `psd_engine` (file formats), `lexical_client` (sync-service calls),
@@ -116,16 +125,16 @@ word docs, Illustrator/Photoshop files).
 
 ## Recipes
 
-- Add an AI document tool: new module under `src/inbound/toolset/` → wire it
-  into `src/inbound/toolset.rs` → register it where `agent_tools`/`crates/ai/agent_tools`
+- Add an AI document tool: new module under `inbound/src/toolset/` → wire it
+  into `inbound/src/toolset.rs` → register it where `agent_tools`/`crates/ai/agent_tools`
   assembles the toolset.
-- Add a document route: `src/domain/service.rs` (new domain method) →
-  `src/inbound/axum_router.rs` → `src/domain/ports.rs` if it needs a new
+- Add a document route: `core/src/service.rs` (new domain method) →
+  `inbound/src/axum_router.rs` → `core/src/ports.rs` if it needs a new
   outbound capability.
 - Create tasks with explicit title pins by passing property definition IDs through `MarkdownSubtype::Task`; `MarkdownInitializationOptions` carries optional pins across the domain ports, leaving omitted pins implicit and preserving explicit empty lists.
 - Persist explicitly pinned empty fields as task-owned null assignments so every authorized task viewer can resolve them.
 - Create a document from a Notion page: `DocumentCreator::create_notion_markdown`
-  (`src/domain/create.rs`) with a `NotionMarkdown` (`src/domain/notion_markdown.rs`);
+  (`core/src/create.rs`) with a `NotionMarkdown` (`core/src/notion_markdown.rs`);
   lexical-service converts it through `MarkdownInitializationPort::initialize_existing_notion`
   and returns the Macro markdown that mention tracking reads.
 - Set creation-time link access with the canonical
@@ -136,26 +145,27 @@ word docs, Illustrator/Photoshop files).
   `NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`. Its folder
   and every folder above it then widen to those dates (`extend_project_dates`)
   instead of being marked updated now.
-- Change content storage/markdown lifecycle: `src/domain/content.rs` →
-  `src/outbound/s3_markdown_source.rs` / `src/outbound/markdown_init.rs` →
+- Change content storage/markdown lifecycle: `core/src/content.rs` →
+  `outbound/src/s3_markdown_source.rs` / `outbound/src/markdown_init.rs` →
   `src/bin/backfill_markdown_content_location.rs` if existing documents need
   migrating (run via `just backfill_markdown_content_location_dev` from this
   crate's `justfile`).
 - Queue email attachments that lost their links before the released-attachment
   queue existed: `src/bin/enqueue_orphaned_email_attachments.rs` over
-  `src/domain/released_attachments/orphans.rs`; see
+  `core/src/released_attachments/orphans.rs`; see
   [Orphaned email attachment scan](#orphaned-email-attachment-scan).
 
-Appearance writes use `activity::AppearanceUpdate` in the repository transaction;
+Appearance writes use `activity_core::AppearanceUpdate` in the repository transaction;
 realtime appearance events do not re-ingest history.
 
 ## Checks
 
-- `cargo test -p documents --all-features` (`SQLX_OFFLINE` unset; needs a
-  migrated local MacroDB for `outbound`/`document_create_adapters` tests).
-- Point `REDIS_URL` at the local Redis endpoint for editing-session tests;
-  the default is `redis://127.0.0.1:6379`.
-- `just -f crates/documents/documents/justfile check` for an all-features `cargo check`.
+- Run `cargo test -p documents_core --all-features` for domain policy/service cases.
+- Run `cargo test -p documents_inbound --all-features` for HTTP/tool boundaries.
+- Run `cargo test -p documents_outbound --all-features` with `SQLX_OFFLINE`
+  unset and a separately owned migrated MacroDB and Redis endpoint.
+- Check the facade's defaults, minimal feature sets and backfill binaries;
+  `just -f crates/documents/documents/justfile check` checks each layer.
 
 ## Gotchas
 
@@ -165,11 +175,11 @@ realtime appearance events do not re-ingest history.
   standalone.
 - The markdown backfill binary defaults to dry-run; the `_apply`/prod `just`
   recipes require a typed confirmation before writing.
-- `domain/released_attachments.rs` trashes email attachments whose mail is
+- `core/src/released_attachments.rs` trashes email attachments whose mail is
   gone, draining `released_email_attachment_documents` (filled by a trigger
   when a statement deletes a document's `document_email` rows) in batches of
   500, at most 20 batches per round. Its repository
-  (`outbound/pg_released_attachments.rs`) restates
+  (`outbound/src/pg_released_attachments.rs`) restates
   `PgDocumentRepo::soft_delete_document`'s writes set-based; change the two
   together, and keep its adoption checks (folder, grant or sharing change, an
   `edited` activity from `edit_document`, a second version without PDF

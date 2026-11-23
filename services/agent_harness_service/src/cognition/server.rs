@@ -319,6 +319,7 @@ pub async fn build(
     let document_repo = PgDocumentRepo::new(db.clone(), owned_entity_registrar.clone());
 
     let cloudfront_config = CloudFrontConfig {
+        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
         distribution_url: config
             .document_storage_service_cloudfront_distribution_url
             .to_string(),
@@ -357,7 +358,7 @@ pub async fn build(
     let document_service = DocumentServiceImpl::new(
         document_repo,
         cloudfront_config,
-        sync_service_client.clone(),
+        documents::outbound::clients::SyncServiceDocuments::new(sync_service_client.clone()),
         s3_upload_adapter,
         task_properties_service,
         NoOpConnectionService,

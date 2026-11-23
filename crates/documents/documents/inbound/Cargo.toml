@@ -1,0 +1,184 @@
+[package]
+edition = "2024"
+name = "documents_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+purge = [
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "outbound",
+  "documents_core/purge",
+  "documents_outbound/purge",
+]
+ai_tools = [
+  "dep:ai_billing",
+  "dep:base64",
+  "dep:ai_toolset",
+  "dep:ai_usage",
+  "dep:async-trait",
+  "dep:messages",
+  "dep:model_file_type",
+  "dep:pptx_engine",
+  "dep:schemars",
+  "document_create_adapters",
+  "outbound",
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "documents_core/ai_tools",
+  "documents_outbound/ai_tools",
+]
+attachment = [
+  "dep:ai_toolset",
+  "dep:attachment",
+  "dep:model_file_type",
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "documents_core/attachment",
+  "documents_outbound/attachment",
+]
+axum = [
+  "dep:axum",
+  "dep:axum-extra",
+  "dep:base64",
+  "dep:entity_registry",
+  "dep:macro_authorization",
+  "dep:model_error_response",
+  "dep:task_dedup",
+  "dep:utoipa",
+  "entity_access/axum",
+  "entity_registry/axum",
+  "messages?/inbound",
+  "schema",
+  "documents_core/axum",
+  "documents_outbound/axum",
+]
+backfill_binary = [
+  "documents_outbound/markdown_init",
+  "outbound",
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "documents_core/backfill_binary",
+  "documents_outbound/backfill_binary",
+]
+default = [
+  "ai_tools",
+  "axum",
+  "inbound",
+  "outbound",
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "service",
+  "documents_core/default",
+  "documents_outbound/default",
+]
+document_create = [
+  "dep:base64",
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "documents_core/document_create",
+  "documents_outbound/document_create",
+]
+document_create_adapters = [
+  "dep:sqlx",
+  "document_create",
+  "documents_outbound/markdown_init",
+  "documents_core/document_create_adapters",
+  "documents_outbound/document_create_adapters",
+]
+inbound = [
+  "axum",
+  "document_create_adapters",
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "documents_core/inbound",
+  "documents_outbound/inbound",
+]
+outbound = [
+  "activity/outbound",
+  "dep:base64",
+  "dep:entity_registry",
+  "dep:sqlx",
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "documents_core/outbound",
+  "documents_outbound/outbound",
+]
+schema = [
+  "dep:utoipa",
+  "macro_user_id/schema",
+  "pptx_engine?/openapi",
+  "documents_core/schema",
+  "documents_outbound/schema",
+]
+service = [
+  "documents_core/ports",
+  "documents_outbound/ports",
+  "documents_core/service",
+  "documents_outbound/service",
+]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+activity = { workspace = true }
+agent_correlation = { workspace = true }
+ai_billing = { workspace = true, optional = true }
+ai_toolset = { workspace = true, optional = true }
+ai_usage = { workspace = true, optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+attachment = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+axum-extra = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+bot_id = { workspace = true }
+document_id = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+documents_core = { workspace = true, default-features = false, features = ["ports"] }
+documents_outbound = { workspace = true, default-features = false, features = ["ports"] }
+entity_access = { workspace = true, default-features = true }
+entity_kind = { workspace = true }
+entity_registry = { workspace = true, optional = true }
+futures = { workspace = true }
+lexical_client = { workspace = true }
+macro_authorization = { workspace = true, optional = true, features = ["axum"] }
+macro_aws_config = { workspace = true, features = ["s3"] }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+messages = { workspace = true, optional = true, features = ["ports"] }
+model_error_response = { workspace = true, optional = true }
+model_file_type = { workspace = true, optional = true }
+model_owner = { workspace = true }
+non_empty = { workspace = true }
+permissions_types = { workspace = true }
+pptx_engine = { workspace = true, default-features = true, optional = true, features = ["embedded-fonts", "schema"] }
+reqwest = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_types = { workspace = true }
+sqlx = { workspace = true, optional = true }
+sync_service_client = { workspace = true }
+system_skills = { workspace = true }
+task_dedup = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+embedding = { workspace = true }
+http-body-util = { workspace = true }
+macro_sync_service_jwt = { workspace = true }
+messages = { workspace = true, features = ["ports", "test-utils"] }
+model_user = { workspace = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+tower = { workspace = true }
