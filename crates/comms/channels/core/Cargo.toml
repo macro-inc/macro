@@ -42,7 +42,7 @@ schema = [
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
+activity_core = { workspace = true, default-features = false }
 agent_correlation = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }

@@ -11,19 +11,19 @@ distribution.
 
 ## Start here
 
-- `src/domain/models.rs`: `Action`, `Activity`, and the `DomainActivity`
+- `core/src/models.rs`: `Action`, `Activity`, and the `DomainActivity`
   contract every domain crate implements.
-- `src/domain/service.rs` + `src/domain/ports.rs`: the ingest/query service
+- `core/src/service.rs` + `core/src/ports.rs`: the ingest/query service
   and the ports it depends on.
-- `src/outbound/pg_activity_repo.rs`: the single `activity_events` table.
+- `outbound/src/pg_activity_repo.rs`: the single `activity_events` table.
 - Use `AppearanceUpdate` and `pg_activity_repo::insert_activities` to commit attributed appearance history in the entity transaction; the adapter preserves agent correlation and SDK verbs, and appearance broker events must not insert duplicate history. `pg_activity_repo::appearance_changes_exceed` reads, in the same transaction, whether an entity's history holds more appearance changes than the domain counted, reading at most one entry past that count.
-- `src/inbound/kafka_consumer.rs` + `src/outbound/activity_topic_consumer.rs`:
+- `inbound/src/kafka_consumer.rs` + `outbound/src/activity_topic_consumer.rs`:
   generic Kafka consumer wired to per-domain event mappings.
-- `src/domain/activity_range.rs` (`reads`) and `src/inbound/axum_router.rs`
+- `core/src/activity_range.rs` (`reads`) and `inbound/src/axum_router.rs`
   (`axum`, mounted by cognition): `GET /activity`, the acting user's own
   activity through `ReadActivityResponse::read`, which the SDK's
   `macro.activity.mine()` reads. There is no direct AI tool for it.
-- `UserActivity::is_active(user, since)` (`src/outbound/pg_activity_repo/user_activity.rs`):
+- `UserActivity::is_active(user, since)` (`outbound/src/pg_activity_repo/user_activity.rs`):
   the check a per-user background job asks before spending work on someone.
   Active means seen (a signed-in client open, in `user_last_seen`, which the
   connection gateway writes through `SeenLog` on connect and hourly) or acted
@@ -47,7 +47,7 @@ distribution.
 
 - Depends on: `macro_event_broker`, `macro_event_topics`, `channel_sender`,
   `entity_kind`, `model_owner`.
-- `teammate_feed` (`src/outbound/pg_activity_repo/team_feed.sql`) reads other
+- `teammate_feed` (`outbound/src/pg_activity_repo/team_feed.sql`) reads other
   domains' tables to decide in SQL which teammate rows the viewer may see:
   `team_user`, `entity_access`, `comms_channel_participants`, `email_links`,
   `macro_user_links`, `email_threads`, and `call_entities`. It mirrors
@@ -66,13 +66,14 @@ distribution.
   domain's event type → map it in the domain crate's own consumer → register
   the topic in the hosting service's composition root. A new entity type stays
   out of the team feed until `team_feed.sql` gets a visibility case for it.
-- Add a feed/timeline query: `src/domain/timeline.rs` or
-  `src/domain/overview.rs` → `src/domain/ports.rs` → `src/outbound/pg_activity_repo.rs`.
+- Add a feed/timeline query: `core/src/timeline.rs` or
+  `core/src/overview.rs` → `core/src/ports.rs` → `outbound/src/pg_activity_repo.rs`.
 
 ## Checks
 
-- `cargo test -p activity --features reads` (`SQLX_OFFLINE` unset); without
-  `reads` the range tests in `domain/activity_range/test.rs` don't compile in.
+- `cargo test -p activity_core --all-features` and `cargo test -p activity_inbound --all-features`.
+- `cargo test -p activity_outbound --all-features` with SQLX_OFFLINE unset and an isolated migrated local database.
+- `cargo check -p activity --no-default-features` and `cargo check -p activity --all-features`.
 
 - External chats have their own unread state and are excluded from activity ranking/Soup until that integration is added.
 

@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`activity`](activity/AGENTS.md) | Shared infrastructure behind activity feeds, entity timelines, and attribution sorts across the product (Soup, Documents, Forms, Databases, Initiative, and more): one … |
+| [`activity/core`](activity/core/AGENTS.md) (package `activity_core`) | Part of `activity`: the domain: models, ports and services. No I/O. |
+| [`activity/inbound`](activity/inbound/AGENTS.md) (package `activity_inbound`) | Part of `activity`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`activity/outbound`](activity/outbound/AGENTS.md) (package `activity_outbound`) | Part of `activity`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`attention_feed`](attention_feed/AGENTS.md) | The shared layer under Macro's attention feeds: Home's work feed (`crates/search/work_feed`) and the notifications inbox (`crates/notifications/notification_inbox`). |
 | [`item_filters`](item_filters/AGENTS.md) | Belongs to Search (Soup): typed filter DTOs for every entity type searchable in soup/search, plus the AST layer that expands them into a strict, logically-combinable … |
 | [`name_search`](name_search/AGENTS.md) | Part of the Search feature. |

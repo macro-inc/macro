@@ -221,12 +221,12 @@ Required for anything people act on; Recent is built from activity.
 - **Activity:** implement `activity::ActivitySource` in
   `crates/<kind>/src/domain/activity.rs` with an exhaustive match. Shared actions
   use `CommonAction`; new `Action` variants go in
-  `crates/search/activity/src/domain/models.rs` (codec and `ActionTag`),
-  `crates/search/activity/src/domain/activity_range.rs` (`ToolActivityAction`), and
+  `crates/search/activity/core/src/models.rs` (codec and `ActionTag`),
+  `crates/search/activity/core/src/activity_range.rs` (`ToolActivityAction`), and
   `crates/graphql/graphql_activity/src/objects.rs`.
 - Register the topic in `services/document_storage_service/src/service/activity.rs`
   (`declare_topics!` and an `ingest` arm). Hard deletes return `Ingest::Purge`.
-- **`crates/search/activity/src/outbound/pg_activity_repo.rs`:** the const fn
+- **`crates/search/activity/outbound/src/pg_activity_repo.rs`:** the const fn
   `_rankable_entity_types_are_exhaustive` forces an arm, but the list in
   `rankable_entity_types()` beside it is not checked. Update both.
 - **Lesson:** events that reference other entities (an initiative's tasks) must be

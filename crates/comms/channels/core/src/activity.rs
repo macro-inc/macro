@@ -7,7 +7,7 @@
 #[cfg(test)]
 mod test;
 
-use ::activity::{
+use ::activity_core::{
     AccessRequest, Action, Activity, ActivitySource, Actor, CommonAction, DomainActivity,
     EntityType, Ingest, ParticipantChange, event_time,
 };
@@ -26,7 +26,7 @@ pub enum ChannelAction {
     /// A message was posted in the channel.
     Messaged,
     /// A channel's display name changed.
-    Renamed(::activity::domain::models::NameChange),
+    Renamed(::activity_core::models::NameChange),
     /// A channel's profile picture changed.
     PictureChanged,
     /// A principal was added to the channel.
@@ -255,7 +255,7 @@ impl ActivitySource for ChannelTopicEvent {
                 Actor::new_from_user(m.actor.clone()),
                 None,
                 m.channel_id,
-                ChannelAction::Renamed(::activity::domain::models::NameChange {
+                ChannelAction::Renamed(::activity_core::models::NameChange {
                     from: m.previous_name.clone(),
                     to: m.channel_name.clone(),
                 }),

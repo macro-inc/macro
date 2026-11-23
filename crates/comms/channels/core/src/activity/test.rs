@@ -1,6 +1,6 @@
-use ::activity::Action;
-use ::activity::Actor;
-use ::activity::EntityType;
+use ::activity_core::Action;
+use ::activity_core::Actor;
+use ::activity_core::EntityType;
 use bot_id::BotId;
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -54,7 +54,7 @@ fn rename_preserves_names_and_skips_noops() {
     };
     assert_eq!(
         rows[0].action,
-        Action::Renamed(::activity::domain::models::NameChange {
+        Action::Renamed(::activity_core::models::NameChange {
             from: Some("Before".into()),
             to: Some("After".into()),
         })
@@ -158,7 +158,7 @@ fn participant_added_yields_one_activity_per_user_with_stable_ordinals() {
     );
     assert_eq!(
         activities[0].action,
-        Action::ParticipantAdded(::activity::ParticipantChange {
+        Action::ParticipantAdded(::activity_core::ParticipantChange {
             participant: Actor::new_from_user(user("macro|a@example.com"))
         })
     );
@@ -188,7 +188,7 @@ fn access_requested_keeps_the_requesters_name_from_the_event() {
     assert_eq!(activities[0].subject_id, "macro|sarah@example.com");
     assert_eq!(
         activities[0].action,
-        Action::AccessRequested(::activity::AccessRequest {
+        Action::AccessRequested(::activity_core::AccessRequest {
             request_id: Uuid::from_u128(3),
             requester_name: Some("Sarah Lee".to_string()),
         })

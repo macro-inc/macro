@@ -1,0 +1,365 @@
+diff --git a/.agents/skills/query-writing/SKILL.md b/.agents/skills/query-writing/SKILL.md
+index e7c05c7ef5f..71bc1604e4a 100644
+--- a/.agents/skills/query-writing/SKILL.md
++++ b/.agents/skills/query-writing/SKILL.md
+@@ -95,7 +95,7 @@ ORDER BY e.occurred_at DESC, e.id DESC
+ LIMIT $4
+ ```
+ 
+-That is `crates/search/activity/src/outbound/pg_activity_repo/team_feed.sql`. Two
++That is `crates/search/activity/outbound/src/pg_activity_repo/team_feed.sql`. Two
+ details in it matter:
+ 
+ - The `ORDER BY` matches an index, column for column and direction for
+@@ -104,7 +104,7 @@ details in it matter:
+ - The first page uses `COALESCE`, not `$2 IS NULL OR (…) < (…)`. The `OR` form
+   stops being an index condition once the prepared statement gets a generic
+   plan. Separate first-page and next-page queries
+-  (`crates/search/activity/src/outbound/pg_activity_repo/timeline.rs`) work too.
++  (`crates/search/activity/outbound/src/pg_activity_repo/timeline.rs`) work too.
+ 
+ The scope key, the sort columns, and the tiebreaker must sit in one index on
+ one table. When the scope is on a parent (a channel's messages) and the sort
+diff --git a/crates/comms/channels/core/Cargo.toml b/crates/comms/channels/core/Cargo.toml
+index 595c66d2add..ca2417a6e92 100644
+--- a/crates/comms/channels/core/Cargo.toml
++++ b/crates/comms/channels/core/Cargo.toml
+@@ -42,7 +42,7 @@ schema = [
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ agent_correlation = { workspace = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true, optional = true }
+diff --git a/crates/comms/channels/core/src/activity.rs b/crates/comms/channels/core/src/activity.rs
+index 31d0db4ea4e..4f1d824d4ee 100644
+--- a/crates/comms/channels/core/src/activity.rs
++++ b/crates/comms/channels/core/src/activity.rs
+@@ -7,7 +7,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use ::activity::{
++use ::activity_core::{
+     AccessRequest, Action, Activity, ActivitySource, Actor, CommonAction, DomainActivity,
+     EntityType, Ingest, ParticipantChange, event_time,
+ };
+@@ -26,7 +26,7 @@ pub enum ChannelAction {
+     /// A message was posted in the channel.
+     Messaged,
+     /// A channel's display name changed.
+-    Renamed(::activity::domain::models::NameChange),
++    Renamed(::activity_core::models::NameChange),
+     /// A channel's profile picture changed.
+     PictureChanged,
+     /// A principal was added to the channel.
+@@ -255,7 +255,7 @@ impl ActivitySource for ChannelTopicEvent {
+                 Actor::new_from_user(m.actor.clone()),
+                 None,
+                 m.channel_id,
+-                ChannelAction::Renamed(::activity::domain::models::NameChange {
++                ChannelAction::Renamed(::activity_core::models::NameChange {
+                     from: m.previous_name.clone(),
+                     to: m.channel_name.clone(),
+                 }),
+diff --git a/crates/comms/channels/core/src/activity/test.rs b/crates/comms/channels/core/src/activity/test.rs
+index 2ca7f3460b3..f6909d8a155 100644
+--- a/crates/comms/channels/core/src/activity/test.rs
++++ b/crates/comms/channels/core/src/activity/test.rs
+@@ -1,6 +1,6 @@
+-use ::activity::Action;
+-use ::activity::Actor;
+-use ::activity::EntityType;
++use ::activity_core::Action;
++use ::activity_core::Actor;
++use ::activity_core::EntityType;
+ use bot_id::BotId;
+ use chrono::Utc;
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -54,7 +54,7 @@ fn rename_preserves_names_and_skips_noops() {
+     };
+     assert_eq!(
+         rows[0].action,
+-        Action::Renamed(::activity::domain::models::NameChange {
++        Action::Renamed(::activity_core::models::NameChange {
+             from: Some("Before".into()),
+             to: Some("After".into()),
+         })
+@@ -158,7 +158,7 @@ fn participant_added_yields_one_activity_per_user_with_stable_ordinals() {
+     );
+     assert_eq!(
+         activities[0].action,
+-        Action::ParticipantAdded(::activity::ParticipantChange {
++        Action::ParticipantAdded(::activity_core::ParticipantChange {
+             participant: Actor::new_from_user(user("macro|a@example.com"))
+         })
+     );
+@@ -188,7 +188,7 @@ fn access_requested_keeps_the_requesters_name_from_the_event() {
+     assert_eq!(activities[0].subject_id, "macro|sarah@example.com");
+     assert_eq!(
+         activities[0].action,
+-        Action::AccessRequested(::activity::AccessRequest {
++        Action::AccessRequested(::activity_core::AccessRequest {
+             request_id: Uuid::from_u128(3),
+             requester_name: Some("Sarah Lee".to_string()),
+         })
+diff --git a/crates/search/activity/AGENTS.md b/crates/search/activity/AGENTS.md
+index 905f719cca8..d6bdda320a3 100644
+--- a/crates/search/activity/AGENTS.md
++++ b/crates/search/activity/AGENTS.md
+@@ -71,8 +71,9 @@ distribution.
+ 
+ ## Checks
+ 
+-- `cargo test -p activity --features reads` (`SQLX_OFFLINE` unset); without
+-  `reads` the range tests in `domain/activity_range/test.rs` don't compile in.
++- `cargo test -p activity_core --all-features` and `cargo test -p activity_inbound --all-features`.
++- `cargo test -p activity_outbound --all-features` with SQLX_OFFLINE unset and an isolated migrated local database.
++- `cargo check -p activity --no-default-features` and `cargo check -p activity --all-features`.
+ 
+ - External chats have their own unread state and are excluded from activity ranking/Soup until that integration is added.
+ 
+diff --git a/crates/search/activity/core/AGENTS.md b/crates/search/activity/core/AGENTS.md
+index 46f268ab4f5..def70abf99b 100644
+--- a/crates/search/activity/core/AGENTS.md
++++ b/crates/search/activity/core/AGENTS.md
+@@ -9,6 +9,13 @@ Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mod
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
++Current project/CRM visibility, raw cursor handling, activity policy and realtime
++orchestration stay here behind ports. Broker event contracts come from
++`macro_event_broker_core`; consumer features must not activate its transport
++in core.
++
+ ## Checks
+ 
+ - `cargo check -p activity_core --all-features --tests`
++
++- `cargo test -p activity_core --all-features`.
+diff --git a/crates/search/activity/core/Cargo.toml b/crates/search/activity/core/Cargo.toml
+index 0c17d3d32f0..bc7d92225f9 100644
+--- a/crates/search/activity/core/Cargo.toml
++++ b/crates/search/activity/core/Cargo.toml
+@@ -14,7 +14,6 @@ consumer = [
+   "dep:rootcause",
+   "dep:tokio",
+   "dep:tracing",
+-  "macro_event_broker/outbound",
+ ]
+ default = ["consumer", "outbound", "realtime"]
+ outbound = ["dep:tracing"]
+@@ -36,7 +35,7 @@ chrono = { workspace = true }
+ chrono-tz = { workspace = true }
+ entity_kind = { workspace = true }
+ futures = { workspace = true, optional = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_owner = { workspace = true }
+diff --git a/crates/search/activity/core/src/events.rs b/crates/search/activity/core/src/events.rs
+index 8c0231db744..e37040100d1 100644
+--- a/crates/search/activity/core/src/events.rs
++++ b/crates/search/activity/core/src/events.rs
+@@ -13,7 +13,7 @@ mod test;
+ 
+ use chrono::{DateTime, Utc};
+ use entity_kind::EntityType;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroActivityTopic;
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+diff --git a/crates/search/activity/core/src/lib.rs b/crates/search/activity/core/src/lib.rs
+index 6a0eb77bb09..1de6be3af2c 100644
+--- a/crates/search/activity/core/src/lib.rs
++++ b/crates/search/activity/core/src/lib.rs
+@@ -7,19 +7,19 @@
+ //! tables.
+ //!
+ //! Ownership boundary: this crate owns **what an activity is** — the
+-//! durable [`Action`](domain::models::Action) vocabulary, the
+-//! [`Activity`](domain::models::Activity) row shape, and the
+-//! [`DomainActivity`](domain::models::DomainActivity) contract. Domain
++//! durable [`Action`](models::Action) vocabulary, the
++//! [`Activity`](models::Activity) row shape, and the
++//! [`DomainActivity`](models::DomainActivity) contract. Domain
+ //! crates own **what counts as activity in their domain**: they depend on
+ //! this crate with `default-features = false` (models only) and implement
+ //! their own event → activity mappings. The hosting service is the
+ //! composition root: it declares the consumed topics and dispatches each
+ //! decoded event to the owning domain's mapping.
+ //!
+-//! Features: `outbound` (Postgres adapter), `consumer` (generic Kafka
+-//! consumer and realtime Kafka adapters), `realtime` (user-scoped realtime
+-//! distribution); all on by default. The models and wire events are always
+-//! available.
++//! Feature markers preserve the family's policy and realtime configuration.
++//! Postgres and Kafka transports live in the sibling adapter packages;
++//! `consumer` and `realtime` enable core orchestration only. Models and wire
++//! events are always available.
+ //!
+ //! Domain layer: the activity model, storage and realtime ports, and the
+ //! realtime distribution service.
+@@ -41,3 +41,37 @@ pub mod visible_reads;
+ pub mod announcements;
+ #[cfg(feature = "consumer")]
+ pub mod materializer;
++
++pub use crate::events::{ActivityMacroEvent, ActivityTopicEvent, ActivityWireRow};
++
++pub use crate::models::{
++    AccessRequest, Action, ActionDecodeError, ActionTag, Activity, ActivityRecord, ActivitySource,
++    Actor, AppearanceChange, AppearanceUpdate, Attribution, CallStart, CommonAction,
++    DomainActivity, EntityType, Ingest, InitiativeTaskChange, NON_TOUCH_ACTION_TAGS,
++    ParticipantChange, PropertyChange, RecordedAction, VIEW_ACTION_TAGS, activity_id, event_time,
++};
++
++pub use crate::overview::{
++    ActivityOverview, ActivityOverviewError, ActivityWindow, ActivityWindowError, DayCount,
++    EntityRank, MAX_ACTIVITY_WINDOW_DAYS, TOP_ENTITY_LIMIT, trailing_year,
++};
++
++pub use crate::ports::{ActivityAudienceExpander, ActivityRealtimePublisher};
++
++pub use crate::ports::{
++    ActivityFeedPage, ActivityRange, ActivityReads, EntityActivityMap, SeenLog,
++    SubjectActivityPresence, UserActivity,
++};
++
++#[cfg(feature = "realtime")]
++pub use crate::realtime::{
++    ActivityRealtimeConsumerService, ActivitySubscription, ActivitySubscriptionExit,
++    ActivitySubscriptionService, ActivitySubscriptionUpdate, ActivityTopicEventConsumer,
++    NoOpActivitySubscriptionService,
++};
++
++#[cfg(feature = "reads")]
++pub use crate::{
++    ports::{ActivityMetadataResolver, ActivityPropertyMetadata},
++    service::{ActivityReadService, NoopActivityMetadataResolver, ResolvedActivityRange},
++};
+diff --git a/crates/search/activity/inbound/AGENTS.md b/crates/search/activity/inbound/AGENTS.md
+index 2b39791d064..3df2f5584a4 100644
+--- a/crates/search/activity/inbound/AGENTS.md
++++ b/crates/search/activity/inbound/AGENTS.md
+@@ -9,6 +9,11 @@ Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ada
+ - Depends on: `activity_core`.
+ - Used by: the `activity` facade and composition roots.
+ 
++HTTP and Kafka adapters forward verified identities and materialized envelopes
++to core services. Preserve agent correlation and verb context before ingest.
++
+ ## Checks
+ 
+ - `cargo check -p activity_inbound --all-features --tests`
++
++- `cargo test -p activity_inbound --all-features`.
+diff --git a/crates/search/activity/outbound/AGENTS.md b/crates/search/activity/outbound/AGENTS.md
+index 53c704c08a2..f125a934e90 100644
+--- a/crates/search/activity/outbound/AGENTS.md
++++ b/crates/search/activity/outbound/AGENTS.md
+@@ -9,6 +9,12 @@ Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the outbound ad
+ - Depends on: `activity_core`.
+ - Used by: the `activity` facade and composition roots.
+ 
++Postgres and broker transports implement the activity ports. Current-access
++audience checks use entity_access_core contracts with the host's primary-backed
++service. Preserve query bytes, SQL aliases, session indexes and fixture paths.
++
+ ## Checks
+ 
+ - `cargo check -p activity_outbound --all-features --tests`
++
++- `cargo test -p activity_outbound --all-features` (SQLX_OFFLINE unset, isolated local database).
+diff --git a/crates/search/activity/outbound/Cargo.toml b/crates/search/activity/outbound/Cargo.toml
+index e9b9aabccc4..63b6026401c 100644
+--- a/crates/search/activity/outbound/Cargo.toml
++++ b/crates/search/activity/outbound/Cargo.toml
+@@ -21,14 +21,14 @@ default = [
+   "realtime",
+   "activity_core/default",
+ ]
+-outbound = ["dep:sqlx", "dep:entity_access", "activity_core/outbound"]
++outbound = ["dep:sqlx", "dep:entity_access_core", "activity_core/outbound"]
+ realtime = ["dep:rootcause", "activity_core/realtime"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ activity_core = { workspace = true, default-features = false }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+ kafka_util = { workspace = true, optional = true }
+ macro_event_broker = { workspace = true }
+diff --git a/crates/search/activity/outbound/src/entity_access_audience.rs b/crates/search/activity/outbound/src/entity_access_audience.rs
+index f8e9f5ea553..2106ec1ad1f 100644
+--- a/crates/search/activity/outbound/src/entity_access_audience.rs
++++ b/crates/search/activity/outbound/src/entity_access_audience.rs
+@@ -16,9 +16,9 @@ impl<S> EntityAccessActivityAudience<S> {
+ 
+ impl<S> activity_core::ports::ActivityAudienceExpander for EntityAccessActivityAudience<S>
+ where
+-    S: entity_access::domain::ports::EntityAccessService,
++    S: entity_access_core::ports::EntityAccessService,
+ {
+-    type Err = entity_access::domain::models::AccessError;
++    type Err = entity_access_core::models::AccessError;
+ 
+     async fn visible_entities(
+         &self,
+@@ -47,7 +47,7 @@ where
+         entity_id: &str,
+         viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,
+     ) -> Result<bool, Self::Err> {
+-        use entity_access::domain::models::{AccessError, ViewAccessLevel};
++        use entity_access_core::models::{AccessError, ViewAccessLevel};
+         match self
+             .service
+             .generate_entity_access_receipt::<ViewAccessLevel>(viewer, None, entity_id, entity_type)
+@@ -76,7 +76,7 @@ where
+         {
+             // Entity kinds without an expandable audience report BadRequest;
+             // deliver those subject-only instead of surfacing an error.
+-            Err(entity_access::domain::models::AccessError::BadRequest(_)) => Ok(Vec::new()),
++            Err(entity_access_core::models::AccessError::BadRequest(_)) => Ok(Vec::new()),
+             result => result,
+         }
+     }
+diff --git a/crates/search/activity/outbound/src/pg_activity_repo/team_feed.rs b/crates/search/activity/outbound/src/pg_activity_repo/team_feed.rs
+index db65130368b..1a2f1001699 100644
+--- a/crates/search/activity/outbound/src/pg_activity_repo/team_feed.rs
++++ b/crates/search/activity/outbound/src/pg_activity_repo/team_feed.rs
+@@ -90,7 +90,7 @@ pub(super) async fn teammate_feed(
+     let limit = limit.get() as usize;
+     let rows = sqlx::query_file_as!(
+         TeamFeedRow,
+-        "src/outbound/pg_activity_repo/team_feed.sql",
++        "src/pg_activity_repo/team_feed.sql",
+         viewer_id,
+         cursor.map(|(occurred_at, _)| occurred_at),
+         cursor.map(|(_, id)| id),
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index 977d9b987c2..84d8796bd76 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -221,12 +221,12 @@ Required for anything people act on; Recent is built from activity.
+ - **Activity:** implement `activity::ActivitySource` in
+   `crates/<kind>/src/domain/activity.rs` with an exhaustive match. Shared actions
+   use `CommonAction`; new `Action` variants go in
+-  `crates/search/activity/src/domain/models.rs` (codec and `ActionTag`),
+-  `crates/search/activity/src/domain/activity_range.rs` (`ToolActivityAction`), and
++  `crates/search/activity/core/src/models.rs` (codec and `ActionTag`),
++  `crates/search/activity/core/src/activity_range.rs` (`ToolActivityAction`), and
+   `crates/graphql/graphql_activity/src/objects.rs`.
+ - Register the topic in `services/document_storage_service/src/service/activity.rs`
+   (`declare_topics!` and an `ingest` arm). Hard deletes return `Ingest::Purge`.
+-- **`crates/search/activity/src/outbound/pg_activity_repo.rs`:** the const fn
++- **`crates/search/activity/outbound/src/pg_activity_repo.rs`:** the const fn
+   `_rankable_entity_types_are_exhaustive` forces an arm, but the list in
+   `rankable_entity_types()` beside it is not checked. Update both.
+ - **Lesson:** events that reference other entities (an initiative's tasks) must be
