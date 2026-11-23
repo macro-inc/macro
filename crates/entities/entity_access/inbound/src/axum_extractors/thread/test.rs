@@ -24,7 +24,8 @@ use crate::axum_extractors::test_support::{
     VALID_BOT_TOKEN, malformed_system_bot_authentication, valid_bot_authentication,
 };
 use entity_access_core::models::{
-    BotAccessScope, EditAccessLevel, EntityAccessAuth, EntityPermission, ViewAccessLevel,
+    AccessLevel, BotAccessScope, EditAccessLevel, EntityAccessAuth, EntityPermission,
+    ViewAccessLevel,
 };
 
 const THREAD_ID: &str = "thread-1";

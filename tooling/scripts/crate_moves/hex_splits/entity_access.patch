@@ -1446,7 +1446,7 @@ index e4808f60b67..0aefcd8becf 100644
      })
  }
 diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/history.rs b/crates/entities/entity_access/inbound/src/axum_extractors/history.rs
-index 12de17ca803..a893f0d74d6 100644
+index 12de17ca803..f9281e86a50 100644
 --- a/crates/entities/entity_access/inbound/src/axum_extractors/history.rs
 +++ b/crates/entities/entity_access/inbound/src/axum_extractors/history.rs
 @@ -3,6 +3,7 @@
@@ -1457,7 +1457,18 @@ index 12de17ca803..a893f0d74d6 100644
  use std::marker::PhantomData;
  use std::sync::Arc;
  
-@@ -103,17 +104,12 @@ where
+@@ -18,9 +19,7 @@ use tracing::Level;
+ 
+ use super::{ExtractorError, RequiredPermission, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType},
+     ports::EntityAccessService,
+ };
+ /// Path parameters for history routes.
+@@ -103,17 +102,12 @@ where
  
          if macro_user_id.is_none() && is_internal_access {
              return Ok(Self {
@@ -1479,7 +1490,7 @@ index 12de17ca803..a893f0d74d6 100644
                  _marker: PhantomData,
              });
          }
-@@ -128,22 +124,17 @@ where
+@@ -128,22 +122,17 @@ where
          };
  
          let permission = EntityPermission::AccessLevel { access_level };
@@ -1746,7 +1757,7 @@ index ab635086da9..95103bffea9 100644
  
  /// The team receipt an authenticated user qualifies for, minted the way
 diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs b/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs
-index 0d83afcd66b..5d6f42c95e9 100644
+index 0d83afcd66b..db44e406c3d 100644
 --- a/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs
 +++ b/crates/entities/entity_access/inbound/src/axum_extractors/thread.rs
 @@ -3,6 +3,7 @@
@@ -1757,7 +1768,18 @@ index 0d83afcd66b..5d6f42c95e9 100644
  use std::collections::HashMap;
  use std::marker::PhantomData;
  use std::sync::Arc;
-@@ -99,17 +100,12 @@ where
+@@ -20,9 +21,7 @@ use tracing::Level;
+ 
+ use super::{ExtractorError, RequiredPermission, bot::generate_bot_entity_access_receipt};
+ use entity_access_core::{
+-    models::{
+-        AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+-    },
++    models::{Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType},
+     ports::EntityAccessService,
+ };
+ /// Validates that the user has at least the required access level to an email thread.
+@@ -99,17 +98,12 @@ where
  
          if macro_user_id.is_none() && is_internal_access {
              return Ok(Self {
@@ -1779,7 +1801,7 @@ index 0d83afcd66b..5d6f42c95e9 100644
                  _marker: PhantomData,
              });
          }
-@@ -128,22 +124,17 @@ where
+@@ -128,22 +122,17 @@ where
          };
  
          let permission = EntityPermission::AccessLevel { access_level };
@@ -1809,6 +1831,20 @@ index 0d83afcd66b..5d6f42c95e9 100644
              _marker: PhantomData,
          })
      }
+diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs
+index 35b98c8e7d8..27c76296a00 100644
+--- a/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs
++++ b/crates/entities/entity_access/inbound/src/axum_extractors/thread/test.rs
+@@ -24,7 +24,8 @@ use crate::axum_extractors::test_support::{
+     VALID_BOT_TOKEN, malformed_system_bot_authentication, valid_bot_authentication,
+ };
+ use entity_access_core::models::{
+-    BotAccessScope, EditAccessLevel, EntityAccessAuth, EntityPermission, ViewAccessLevel,
++    AccessLevel, BotAccessScope, EditAccessLevel, EntityAccessAuth, EntityPermission,
++    ViewAccessLevel,
+ };
+ 
+ const THREAD_ID: &str = "thread-1";
 diff --git a/crates/entities/entity_access/outbound/AGENTS.md b/crates/entities/entity_access/outbound/AGENTS.md
 index 8d0b0cb7b44..52ed6e00e59 100644
 --- a/crates/entities/entity_access/outbound/AGENTS.md
@@ -3517,7 +3553,7 @@ index 33b65662904..fb0b7116313 100644
  
  `nix develop` can override `DATABASE_URL` with the shared stack's
 diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
-index 82509db0003..2c93ff70a4c 100644
+index c4a55adf63a..cadb0c667fc 100644
 --- a/docs/guides/add-entity.md
 +++ b/docs/guides/add-entity.md
 @@ -128,23 +128,23 @@ migrations, the SQLx cache, and tests.
