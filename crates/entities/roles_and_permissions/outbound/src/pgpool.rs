@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
-use crate::domain::{
+use roles_and_permissions_core::{
     model::{Permission, PermissionId, RoleId, UserRolesAndPermissionsError},
     port::UserRolesAndPermissionsRepository,
 };
@@ -44,7 +44,8 @@ impl MacroDB {
             &roles
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
 
         Ok(())
     }
@@ -65,7 +66,8 @@ impl MacroDB {
             &roles
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
 
         Ok(())
     }
@@ -94,7 +96,8 @@ impl MacroDB {
             user_id.as_ref(),
         )
         .fetch_all(&self.pool)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .into_iter()
         .filter_map(|r| {
             let permission_id: Option<PermissionId> = r.id.parse().ok();
@@ -113,12 +116,11 @@ impl MacroDB {
     }
 }
 
-impl From<sqlx::Error> for UserRolesAndPermissionsError {
-    fn from(e: sqlx::Error) -> Self {
-        match e {
-            sqlx::Error::RowNotFound => Self::UserDoesNotExist,
-            _ => Self::StorageLayerError(e.into()),
-        }
+// The adapter owns SQLx conversion; the domain error stays independent of storage.
+fn map_sqlx_error(e: sqlx::Error) -> UserRolesAndPermissionsError {
+    match e {
+        sqlx::Error::RowNotFound => UserRolesAndPermissionsError::UserDoesNotExist,
+        _ => UserRolesAndPermissionsError::StorageLayerError(e.into()),
     }
 }
 
@@ -138,7 +140,8 @@ impl UserRolesAndPermissionsRepository for MacroDB {
             user_id.as_ref()
         )
         .fetch_all(&self.pool)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .iter()
         .filter_map(|r| {
             r.role_id.parse().ok().or_else(|| {

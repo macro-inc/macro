@@ -28,6 +28,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`frecency_inbound`](frecency_inbound/AGENTS.md) | Part of frecency scoring: the polling worker that periodically drives `frecency_core`'s event aggregator and persists aggregate scores. |
 | [`frecency_outbound`](frecency_outbound/AGENTS.md) | Part of frecency scoring: the adapters behind `frecency_core`'s ports. |
 | [`roles_and_permissions`](roles_and_permissions/AGENTS.md) | Part of shared infrastructure. |
+| [`roles_and_permissions/core`](roles_and_permissions/core/AGENTS.md) (package `roles_and_permissions_core`) | Part of `roles_and_permissions`: the domain: models, ports and services. No I/O. |
+| [`roles_and_permissions/outbound`](roles_and_permissions/outbound/AGENTS.md) (package `roles_and_permissions_outbound`) | Part of `roles_and_permissions`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`share_permission_db_utils`](share_permission_db_utils/AGENTS.md) | Part of shared infrastructure (sharing and permissions). |
 | `shared_entity_registry` |  |
 

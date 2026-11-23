@@ -339,6 +339,9 @@ members = [
   "crates/entities/entity_access_management",
   "crates/entities/entity_access_management/core",
   "crates/entities/entity_access_management/outbound",
+  "crates/entities/roles_and_permissions",
+  "crates/entities/roles_and_permissions/core",
+  "crates/entities/roles_and_permissions/outbound",
 ]
 
 [workspace.dependencies]
@@ -1014,6 +1017,8 @@ referral = { path = "crates/billing/referral" }
 reminders = { path = "crates/email/reminders" }
 remote_env_var = { path = "crates/platform/remote_env_var" }
 roles_and_permissions = { path = "crates/entities/roles_and_permissions", default-features = false }
+roles_and_permissions_core = { path = "crates/entities/roles_and_permissions/core", default-features = false }
+roles_and_permissions_outbound = { path = "crates/entities/roles_and_permissions/outbound", default-features = false }
 routine_program = { path = "crates/agents/routine_program" }
 routines = { path = "crates/agents/routines" }
 s3_client = { path = "crates/aws/s3_client" }

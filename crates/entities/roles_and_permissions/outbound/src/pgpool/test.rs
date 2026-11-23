@@ -6,7 +6,7 @@ use sqlx::{Pool, Postgres};
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_db = MacroDB::new(pool);
@@ -68,7 +68,7 @@ async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_db = MacroDB::new(pool);
@@ -120,7 +120,7 @@ async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()>
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn test_get_user_roles(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_db = MacroDB::new(pool);
@@ -160,7 +160,7 @@ async fn test_get_user_roles(pool: Pool<Postgres>) -> anyhow::Result<()> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn test_get_user_roles_after_add_and_remove(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_db = MacroDB::new(pool);

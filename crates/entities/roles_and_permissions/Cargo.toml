@@ -5,19 +5,21 @@ publish = false
 version = "0.1.0"
 
 [features]
-default = ["outbound", "ports"]
-outbound = ["dep:sqlx", "ports"]
-ports = []
+default = [
+  "outbound",
+  "ports",
+  "roles_and_permissions_core/default",
+  "roles_and_permissions_outbound?/default",
+]
+outbound = [
+  "ports",
+  "roles_and_permissions_core/outbound",
+  "dep:roles_and_permissions_outbound",
+  "roles_and_permissions_outbound/outbound",
+]
+ports = ["roles_and_permissions_core/ports"]
 
 [dependencies]
-anyhow = { workspace = true }
-macro_user_id = { workspace = true }
-non_empty = { workspace = true }
-sqlx = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-macro_db_migrator = { workspace = true }
-tokio = { workspace = true }
+roles_and_permissions_core = { workspace = true, default-features = false }
+roles_and_permissions_outbound = { workspace = true, default-features = false, optional = true }

@@ -1,6 +1,6 @@
 //! Tests for the service logic for roles and permissions
 use super::*;
-use crate::domain::model::Permission;
+use crate::model::Permission;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
