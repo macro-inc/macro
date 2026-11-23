@@ -1,7 +1,8 @@
 //! Pipeline grants, resolved through the caller's current sharing sources.
 
 use super::SourceIds;
-use entity_access_core::models::AccessLevel;
+use crate::sql_types::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 use sqlx::PgPool;
 use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
@@ -10,19 +11,20 @@ use uuid::Uuid;
 pub async fn list_pipeline_access(
     pool: &PgPool,
     sources: &SourceIds,
-) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
+) -> Result<Vec<(Uuid, DomainAccessLevel)>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT p.id, ea.access_level AS "access_level!: AccessLevel"
            FROM crm_pipeline_entities p JOIN entity_access ea ON ea.entity_id = p.id AND ea.entity_type = 'crm_pipeline'
            WHERE ea.source_id = ANY($1)"#,
         &sources.0,
     ).fetch_all(pool).await?;
-    let mut grants = BTreeMap::<Uuid, AccessLevel>::new();
+    let mut grants = BTreeMap::<Uuid, DomainAccessLevel>::new();
     for row in rows {
+        let access_level: DomainAccessLevel = row.access_level.into();
         grants
             .entry(row.id)
-            .and_modify(|level| *level = (*level).max(row.access_level))
-            .or_insert(row.access_level);
+            .and_modify(|level| *level = (*level).max(access_level))
+            .or_insert(access_level);
     }
     Ok(grants.into_iter().collect())
 }
@@ -32,7 +34,7 @@ pub async fn get_pipeline_access(
     pool: &PgPool,
     id: Uuid,
     sources: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let mut tx = Box::pin(pool.begin()).await?;
     sqlx::query!("SET LOCAL statement_timeout = '15s'")
         .execute(&mut *tx)
@@ -90,7 +92,7 @@ pub async fn get_pipelines_access(
     pool: &PgPool,
     ids: &[Uuid],
     sources: &SourceIds,
-) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
+) -> Result<HashMap<Uuid, DomainAccessLevel>, sqlx::Error> {
     // Probes each pipeline's few grants, fenced so a generic plan doesn't
     // start from the caller's sources instead: a member of many channels has
     // hundreds of them.
@@ -110,12 +112,13 @@ pub async fn get_pipelines_access(
     )
     .fetch_all(pool)
     .await?;
-    let mut grants = HashMap::<Uuid, AccessLevel>::new();
+    let mut grants = HashMap::<Uuid, DomainAccessLevel>::new();
     for row in rows {
+        let access_level: DomainAccessLevel = row.access_level.into();
         grants
             .entry(row.entity_id)
-            .and_modify(|level| *level = (*level).max(row.access_level))
-            .or_insert(row.access_level);
+            .and_modify(|level| *level = (*level).max(access_level))
+            .or_insert(access_level);
     }
     Ok(grants)
 }

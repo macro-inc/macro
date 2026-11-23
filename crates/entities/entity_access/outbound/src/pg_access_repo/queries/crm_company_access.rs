@@ -1,10 +1,11 @@
 //! Query for CRM company access level.
 
+use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
 use crate::sql_types::TeamRole;
-use entity_access_core::models::{AccessLevel, CrmEntityAccess};
+use entity_access_core::models::{AccessLevel as DomainAccessLevel, CrmEntityAccess};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -80,7 +81,7 @@ pub async fn get_team_crm_company_access(
     .await
 }
 
-/// Map a team role + hidden flag to an [`AccessLevel`].
+/// Map a team role + hidden flag to an [`DomainAccessLevel`].
 ///
 /// Every team role can edit visible CRM rows (members included, so they can
 /// change company properties like Stage / Owner / Revenue). Hidden CRM rows
@@ -90,11 +91,11 @@ pub async fn get_team_crm_company_access(
 pub(super) fn team_role_to_access_level(
     role: entity_access_core::models::TeamRole,
     hidden: bool,
-) -> Option<AccessLevel> {
+) -> Option<DomainAccessLevel> {
     match (role, hidden) {
         (entity_access_core::models::TeamRole::Member, true) => None,
-        (entity_access_core::models::TeamRole::Member, false) => Some(AccessLevel::Edit),
-        (entity_access_core::models::TeamRole::Admin, _) => Some(AccessLevel::Edit),
-        (entity_access_core::models::TeamRole::Owner, _) => Some(AccessLevel::Owner),
+        (entity_access_core::models::TeamRole::Member, false) => Some(DomainAccessLevel::Edit),
+        (entity_access_core::models::TeamRole::Admin, _) => Some(DomainAccessLevel::Edit),
+        (entity_access_core::models::TeamRole::Owner, _) => Some(DomainAccessLevel::Owner),
     }
 }

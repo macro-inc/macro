@@ -1,8 +1,7 @@
 use crate::pg_access_repo::{access_error, anyhow_access_error, queries};
+use crate::sql_types::AccessLevel;
 use entity_access_core::{
-    models::{
-        AccessError, AccessGrant, AccessLevel, EntityType, ForeignEntityAuthEntity, UserTeamInfo,
-    },
+    models::{AccessError, AccessGrant, EntityType, ForeignEntityAuthEntity, UserTeamInfo},
     ports::ExplainAccessRepository,
 };
 use entity_access_management_types::EntityAccessSourceType;
@@ -402,7 +401,7 @@ async fn explain_calendar_event_access(
                 .map(|row| AccessGrant::EntityAccess {
                     source_type: row.source_type,
                     source_id: row.source_id,
-                    access_level: row.access_level,
+                    access_level: row.access_level.into(),
                     granted_from_project_id: row.granted_from_project_id,
                 }),
         )

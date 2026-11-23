@@ -58,6 +58,8 @@ foreign key: the contacts worker removes them on account deletion.
 
 ## Boundaries
 
+- `src/share_permission/sql_types.rs` owns the private access-level SQL
+  codec; public grant arguments and decoded permissions keep the neutral enum.
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,
   `permissions_types`, `entity_access_management_types`, `shared_types`, `entity_kind`.
 - Used by: most Rust services and several domain crates (e.g. `documents`,

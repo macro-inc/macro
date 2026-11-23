@@ -47,6 +47,8 @@ threads, pins, recents, notifications, folders, activity.
 - Authenticated call routes are composed from `crates/comms/call` under `/call`;
   `src/api/swagger.rs` lists their OpenAPI paths and schemas, while
   `src/server.rs` supplies the per-caller start limiter.
+- `src/outbound/entity_mutation/sql_types.rs` owns the private SQL access-level
+  codec; lifecycle service records keep the public neutral enum.
 - `src/service/entity_mutation.rs`: generic entity-mutation plumbing used
   across item types. Folder duplication, trash, restore and permanent delete
   run on their own task (`run_on_own_task`), so a dropped request cannot stop

@@ -1,9 +1,10 @@
 //! Query for database row access level.
 
 use crate::pg_access_repo::queries::SourceIds;
+use crate::sql_types::AccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -20,7 +21,7 @@ pub async fn get_database_row_access(
     pool: &PgPool,
     row_id: &Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     if source_ids.0.is_empty() {
         return Ok(None);
     }
@@ -80,8 +81,8 @@ pub async fn get_database_rows_access(
     pool: &PgPool,
     row_ids: &[Uuid],
     source_ids: &SourceIds,
-) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
-    let mut highest: HashMap<Uuid, AccessLevel> = HashMap::new();
+) -> Result<HashMap<Uuid, DomainAccessLevel>, sqlx::Error> {
+    let mut highest: HashMap<Uuid, DomainAccessLevel> = HashMap::new();
     if row_ids.is_empty() || source_ids.0.is_empty() {
         return Ok(highest);
     }
@@ -129,10 +130,11 @@ pub async fn get_database_rows_access(
     .fetch_all(pool)
     .await?;
     for row in rows {
+        let access_level: DomainAccessLevel = row.access_level.into();
         highest
             .entry(row.id)
-            .and_modify(|level| *level = (*level).max(row.access_level))
-            .or_insert(row.access_level);
+            .and_modify(|level| *level = (*level).max(access_level))
+            .or_insert(access_level);
     }
     Ok(highest)
 }

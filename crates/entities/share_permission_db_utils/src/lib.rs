@@ -1,5 +1,7 @@
 //! Small SQL helpers for `SharePermission` and `ChannelSharePermission` rows.
 
+mod sql_types;
+
 pub mod team_share;
 
 /// Create private sharing state for an entity, without team defaults or grants.
@@ -15,10 +17,11 @@ where
     Ok(())
 }
 
+use crate::sql_types::{AccessLevel, LinkShare};
 use anyhow::Context;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use permissions_types::share_permission::access_level::AccessLevel;
-use permissions_types::share_permission::{LinkShare, TeamLinkShareDefault};
+use permissions_types::share_permission::TeamLinkShareDefault;
+use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
 use sqlx::{Executor, PgPool, Postgres};
 
 #[cfg(test)]
@@ -51,7 +54,7 @@ where
     .fetch_optional(executor)
     .await?;
 
-    Ok(row.map(|r| TeamLinkShareDefault(r.default_link_share)))
+    Ok(row.map(|r| TeamLinkShareDefault(r.default_link_share.map(Into::into))))
 }
 
 /// The result of attempting to insert a channel share permission row.
@@ -165,7 +168,7 @@ pub async fn insert_channel_share_permission<'e, E>(
     executor: E,
     share_permission_id: &str,
     channel_id: &str,
-    access_level: AccessLevel,
+    access_level: DomainAccessLevel,
 ) -> Result<InsertChannelSharePermissionResult, sqlx::Error>
 where
     E: Executor<'e, Database = Postgres>,
@@ -178,7 +181,7 @@ where
         "#,
         share_permission_id,
         channel_id,
-        access_level as _,
+        AccessLevel::from(access_level) as _,
     )
     .execute(executor)
     .await?;
@@ -266,7 +269,7 @@ pub async fn ensure_thread_share_permission(pool: &PgPool, thread_id: &str) -> a
         entity_access_db_utils::EntityType::EmailThread,
         owner_id.as_ref(),
         entity_access_db_utils::EntityAccessSourceType::User,
-        AccessLevel::Owner,
+        DomainAccessLevel::Owner,
     )
     .await
     .context("failed to insert owner entity access row for thread")?;
@@ -320,7 +323,7 @@ where
         update.link_share.is_some(),
         link,
         update.link_share_access_level.is_some(),
-        level as _
+        level.map(AccessLevel::from) as _
     )
     .execute(executor)
     .await?;

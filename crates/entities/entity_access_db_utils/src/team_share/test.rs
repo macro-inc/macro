@@ -1,3 +1,6 @@
+use crate::sql_types::AccessLevel;
+use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
+
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -16,12 +19,12 @@ async fn exact_direct_levels_and_attributable_deletion(pool: PgPool) -> Result<(
         &id,
         EntityType::Document,
         team,
-        AccessLevel::View,
+        DomainAccessLevel::View,
     )
     .await?;
     assert_eq!(
         direct_level(tx.as_mut(), &id, EntityType::Document, team).await?,
-        Some(AccessLevel::View)
+        Some(DomainAccessLevel::View)
     );
     delete_direct(tx.as_mut(), &id, EntityType::Document, team).await?;
     assert_eq!(
@@ -95,7 +98,7 @@ async fn same_team_refresh_drops_inherited_rows_outside_the_tree(
         &mut tx,
         &project_id,
         Some(team_id),
-        Some((team_id, AccessLevel::View)),
+        Some((team_id, DomainAccessLevel::View)),
     )
     .await?;
 
@@ -109,11 +112,8 @@ async fn same_team_refresh_drops_inherited_rows_outside_the_tree(
     )
     .fetch_all(tx.as_mut())
     .await?;
-    assert!(
-        inherited
-            .iter()
-            .all(|row| row.entity_id != stale_id && row.access_level == AccessLevel::View)
-    );
+    assert!(inherited.iter().all(|row| row.entity_id != stale_id
+        && DomainAccessLevel::from(row.access_level) == DomainAccessLevel::View));
     assert_eq!(
         inherited
             .iter()

@@ -2,6 +2,8 @@
 
 use std::str::FromStr;
 
+mod sql_types;
+
 #[cfg(test)]
 pub use MockSeedDb as Db;
 #[cfg(not(test))]
@@ -329,7 +331,7 @@ impl SeedDb {
             .bind(entity_type.as_ref())
             .bind(source_id)
             .bind(source_type)
-            .bind(access_level)
+            .bind(sql_types::AccessLevel::from(access_level))
             .bind(granted_from_project_id.as_deref())
             .execute(&self.inner)
             .await?;

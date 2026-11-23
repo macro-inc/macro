@@ -1,3 +1,6 @@
+use crate::sql_types::AccessLevel;
+use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
+
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -21,7 +24,7 @@ async fn project_grant_skips_legacy_children_and_preserves_modern_grants(pool: P
         &macro_uuid::Uuid::from_u128(0x20000000000000000000000000000001),
         EntityType::Project,
         &MacroUserIdStr::parse_from_str("macro|reader@example.com").unwrap(),
-        Some(AccessLevel::Comment),
+        Some(DomainAccessLevel::Comment),
         true,
     )
     .await
@@ -39,7 +42,7 @@ async fn project_grant_skips_legacy_children_and_preserves_modern_grants(pool: P
     assert!(
         grants
             .iter()
-            .all(|grant| grant.access_level == AccessLevel::Comment)
+            .all(|grant| DomainAccessLevel::from(grant.access_level) == DomainAccessLevel::Comment)
     );
     assert!(grants.iter().any(|grant| grant.entity_id
         == macro_uuid::Uuid::from_u128(0x20000000000000000000000000000002)

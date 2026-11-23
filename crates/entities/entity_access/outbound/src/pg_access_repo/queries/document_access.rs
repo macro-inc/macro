@@ -1,5 +1,6 @@
 //! Query for document access level.
 
+use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
 use crate::pg_access_repo::queries::list_entity_access_grants;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_kind::EntityType;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -22,7 +23,7 @@ pub async fn get_document_access(
     document_id: &uuid::Uuid,
     source_ids: &SourceIds,
     user_id: Option<&MacroUserId<Lowercase<'_>>>,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     // Check share permission access only
     if source_ids.0.is_empty() {
         let access_level = sqlx::query_scalar!(
@@ -39,7 +40,8 @@ pub async fn get_document_access(
             &document_id.to_string()
         )
         .fetch_optional(pool)
-        .await?;
+        .await
+        .map(|value| value.map(DomainAccessLevel::from))?;
 
         return Ok(access_level);
     }
@@ -64,7 +66,7 @@ pub async fn get_document_access(
     .await?;
 
     if is_direct_owner {
-        return Ok(Some(AccessLevel::Owner));
+        return Ok(Some(DomainAccessLevel::Owner));
     }
 
     let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
@@ -198,7 +200,10 @@ pub async fn get_document_access(
 
     let highest_level = all_level_strings
         .iter()
-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
+        .filter_map(|opt| {
+            opt.as_ref()
+                .and_then(|s| DomainAccessLevel::from_str(s).ok())
+        })
         .max();
 
     Ok(highest_level)
@@ -220,8 +225,8 @@ pub async fn get_documents_access(
     document_ids: &[uuid::Uuid],
     source_ids: &SourceIds,
     user_id: &MacroUserId<Lowercase<'_>>,
-) -> Result<HashMap<uuid::Uuid, AccessLevel>, sqlx::Error> {
-    let mut highest: HashMap<uuid::Uuid, AccessLevel> = HashMap::new();
+) -> Result<HashMap<uuid::Uuid, DomainAccessLevel>, sqlx::Error> {
+    let mut highest: HashMap<uuid::Uuid, DomainAccessLevel> = HashMap::new();
     if document_ids.is_empty() {
         return Ok(highest);
     }
@@ -242,10 +247,11 @@ pub async fn get_documents_access(
     transaction.commit().await?;
 
     for row in rows {
+        let access_level: DomainAccessLevel = row.access_level.into();
         highest
             .entry(row.document_id)
-            .and_modify(|level| *level = (*level).max(row.access_level))
-            .or_insert(row.access_level);
+            .and_modify(|level| *level = (*level).max(access_level))
+            .or_insert(access_level);
     }
     Ok(highest)
 }
@@ -294,7 +300,13 @@ async fn explain_document_link_shares(
         &document_id_str
     )
     .fetch_all(pool)
-    .await?;
+    .await
+    .map(|value| {
+        value
+            .into_iter()
+            .map(DomainAccessLevel::from)
+            .collect::<Vec<_>>()
+    })?;
 
     grants.extend(
         public_levels
@@ -329,7 +341,7 @@ async fn explain_document_link_shares(
     .await?;
 
     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
-        access_level: row.access_level,
+        access_level: row.access_level.into(),
         owner_team_id: row.owner_team_id,
     }));
 
@@ -410,7 +422,7 @@ pub async fn get_legacy_document_access(
     document_id: &str,
     source_ids: &SourceIds,
     user_id: Option<&MacroUserId<Lowercase<'_>>>,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let levels = sqlx::query_scalar!(
         r#"
         WITH RECURSIVE parent_projects AS (
@@ -463,6 +475,6 @@ pub async fn get_legacy_document_access(
     .await?;
     Ok(levels
         .iter()
-        .filter_map(|level| AccessLevel::from_str(level).ok())
+        .filter_map(|level| DomainAccessLevel::from_str(level).ok())
         .max())
 }

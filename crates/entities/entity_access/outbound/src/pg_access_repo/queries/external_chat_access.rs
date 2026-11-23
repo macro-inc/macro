@@ -1,7 +1,8 @@
 //! Query for an external chat's access level.
 
 use crate::pg_access_repo::queries::SourceIds;
-use entity_access_core::models::AccessLevel;
+use crate::sql_types::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 use sqlx::PgPool;
 
 /// Highest access level the caller's `source_ids` reach on an external chat,
@@ -13,7 +14,7 @@ pub async fn get_external_chat_access(
     pool: &PgPool,
     chat_id: &uuid::Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT external_chat_access_level($1, $2) AS "access_level?: AccessLevel""#,
         chat_id,
@@ -21,4 +22,5 @@ pub async fn get_external_chat_access(
     )
     .fetch_one(pool)
     .await
+    .map(|value| value.map(DomainAccessLevel::from))
 }

@@ -1,7 +1,8 @@
 //! Direct channel grants that preserve an existing sharing choice.
 
 use crate::scoped_grants::{Grant, refuse_added_access};
-use crate::{AccessLevel, EntityAccessSourceType, EntityType};
+use crate::sql_types::AccessLevel;
+use crate::{AccessLevel as DomainAccessLevel, EntityAccessSourceType, EntityType};
 use macro_uuid::Uuid;
 use permissions_types::share_permission::channel_share_permission::ChannelSharePermission;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -16,7 +17,7 @@ pub async fn insert_if_absent(
     entity_id: &Uuid,
     entity_type: EntityType,
     channel_id: &Uuid,
-    access_level: AccessLevel,
+    access_level: DomainAccessLevel,
 ) -> Result<(), sqlx::Error> {
     let channel = channel_id.to_string();
     let grant = Grant {
@@ -33,7 +34,7 @@ pub async fn insert_if_absent(
         entity_id,
         entity_type.as_ref(),
         channel_id.to_string(),
-        access_level as _,
+        AccessLevel::from(access_level) as _,
     )
     .execute(transaction.as_mut())
     .await?;
@@ -62,7 +63,7 @@ pub async fn get_direct_channel_grants(
         .into_iter()
         .map(|row| ChannelSharePermission {
             channel_id: row.channel_id,
-            access_level: row.access_level,
+            access_level: row.access_level.into(),
         })
         .collect())
 }

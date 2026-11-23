@@ -15,6 +15,8 @@ static-file uploads.
   resolution and the SQL name search behind `name_search`
   (`src/channel_name/match_channel_names.sql`).
 - `src/notification_sender.rs`: channel notification side effects.
+- `src/pg_channel_reference_share_permissions/test/sql_types.rs` owns the
+  test-query access-level codec; normal grant helpers use the public enum.
 
 ## Boundaries
 

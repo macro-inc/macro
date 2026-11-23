@@ -4,9 +4,10 @@
 //! folder or any folder above it, marked with `granted_from_project_id`.
 //! Callers hold [`crate::team_share::acquire_guard`] in the same transaction.
 
+use crate::sql_types::AccessLevel;
 use entity_access_management_types::EntityAccessSourceType;
 use entity_kind::EntityType;
-use permissions_types::share_permission::access_level::AccessLevel;
+use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
 use sqlx::{PgConnection, Postgres, QueryBuilder, Transaction};
 
 use crate::scoped_grants::{EntityGrant, Grant, refuse_added_access_across, refuse_grant};
@@ -22,7 +23,7 @@ pub struct ProjectGrantSource {
     /// What kind of grantee `source_id` is.
     pub source_type: EntityAccessSourceType,
     /// The level granted.
-    pub access_level: AccessLevel,
+    pub access_level: DomainAccessLevel,
 }
 
 /// The grants made directly on any of `project_ids`.
@@ -47,7 +48,7 @@ pub async fn project_grant_sources(
         project_id: r.entity_id,
         source_id: r.source_id,
         source_type: r.source_type,
-        access_level: r.access_level,
+        access_level: r.access_level.into(),
     })
     .fetch_all(transaction.as_mut())
     .await
@@ -179,7 +180,7 @@ pub async fn refuse_unregistered_filing(
 async fn unregistered_reach(
     transaction: &mut Transaction<'_, Postgres>,
     project_id: &str,
-) -> Result<Vec<(String, EntityAccessSourceType, AccessLevel)>, sqlx::Error> {
+) -> Result<Vec<(String, EntityAccessSourceType, DomainAccessLevel)>, sqlx::Error> {
     let chain = sqlx::query!(
         r#"
         WITH RECURSIVE chain AS (
@@ -220,14 +221,16 @@ async fn unregistered_reach(
             (
                 folder.user_id,
                 EntityAccessSourceType::User,
-                AccessLevel::Edit,
+                DomainAccessLevel::Edit,
             )
         })
-        .chain(
-            grants
-                .into_iter()
-                .map(|grant| (grant.source_id, grant.source_type, grant.access_level)),
-        )
+        .chain(grants.into_iter().map(|grant| {
+            (
+                grant.source_id,
+                grant.source_type,
+                grant.access_level.into(),
+            )
+        }))
         .collect())
 }
 
@@ -259,7 +262,7 @@ pub async fn inherit_project_grants(
             .push_bind(entity_type)
             .push_bind(&source.source_id)
             .push_bind(source.source_type)
-            .push_bind(source.access_level)
+            .push_bind(AccessLevel::from(source.access_level))
             .push_bind(source.project_id.to_string());
     });
     query.push(" ON CONFLICT DO NOTHING");

@@ -3,9 +3,10 @@
 use crate::pg_access_repo::queries::SourceIds;
 #[cfg(feature = "explain_binary")]
 use crate::pg_access_repo::queries::list_entity_access_grants;
+use crate::sql_types::AccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_kind::EntityType;
 use sqlx::PgPool;
@@ -28,7 +29,7 @@ pub async fn get_database_access(
     pool: &PgPool,
     database_id: &uuid::Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     if source_ids.0.is_empty() {
         return Ok(None);
     }
@@ -77,14 +78,14 @@ pub async fn get_database_access(
 /// The highest of a set of `access_level::text` values; an unknown level is a decode error.
 pub(super) fn highest_access_level(
     levels: &[Option<String>],
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     levels
         .iter()
         .flatten()
         .map(|level| {
-            AccessLevel::from_str(level).map_err(|error| sqlx::Error::Decode(error.into()))
+            DomainAccessLevel::from_str(level).map_err(|error| sqlx::Error::Decode(error.into()))
         })
-        .try_fold(None, |highest: Option<AccessLevel>, level| {
+        .try_fold(None, |highest: Option<DomainAccessLevel>, level| {
             Ok(highest.max(Some(level?)))
         })
 }
@@ -97,7 +98,7 @@ pub(super) fn highest_access_level(
 pub async fn list_database_access(
     pool: &PgPool,
     source_ids: &SourceIds,
-) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
+) -> Result<Vec<(Uuid, DomainAccessLevel)>, sqlx::Error> {
     if source_ids.0.is_empty() {
         return Ok(Vec::new());
     }
@@ -138,12 +139,13 @@ pub async fn list_database_access(
     .fetch_all(pool)
     .await?;
 
-    let mut highest: BTreeMap<Uuid, AccessLevel> = BTreeMap::new();
+    let mut highest: BTreeMap<Uuid, DomainAccessLevel> = BTreeMap::new();
     for row in rows {
+        let access_level: DomainAccessLevel = row.access_level.into();
         highest
             .entry(row.entity_id)
-            .and_modify(|level| *level = (*level).max(row.access_level))
-            .or_insert(row.access_level);
+            .and_modify(|level| *level = (*level).max(access_level))
+            .or_insert(access_level);
     }
     Ok(highest.into_iter().collect())
 }

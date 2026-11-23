@@ -1,5 +1,6 @@
 //! PostgreSQL implementation of the AccessRepository trait.
 
+use crate::sql_types::AccessLevel;
 pub(crate) mod queries;
 
 pub use queries::agent_session_access::accessible_session_ids;
@@ -15,8 +16,8 @@ use bot_id::BotIdStr;
 use entity_access_core::telemetry::{record_source_ids, span_count};
 use entity_access_core::{
     models::{
-        AccessError, AccessLevel, AgentSessionParent, BotId, CallChannelInfo, ChannelRoleResult,
-        CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
+        AccessError, AccessLevel as DomainAccessLevel, AgentSessionParent, BotId, CallChannelInfo,
+        ChannelRoleResult, CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
     },
     ports::AccessRepository,
 };
@@ -118,7 +119,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         document_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let source_ids = user_source_ids(&self.pool, user_id).await?;
         let Ok(document_uuid) = document_id.parse::<Uuid>() else {
             return queries::document_access::get_legacy_document_access(
@@ -149,7 +150,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         document_ids: &[String],
         user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<HashMap<String, AccessLevel>, AccessError> {
+    ) -> Result<HashMap<String, DomainAccessLevel>, AccessError> {
         let mut levels = HashMap::with_capacity(document_ids.len());
         if document_ids.is_empty() {
             return Ok(levels);
@@ -203,7 +204,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         chat_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let chat_uuid = chat_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid chat ID format"))?;
@@ -218,7 +219,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         project_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let project_uuid = project_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid project ID format"))?;
@@ -233,7 +234,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         thread_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let thread_uuid = thread_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid thread ID format"))?;
@@ -248,7 +249,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         event_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let event_id = event_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid calendar event ID format"))?;
@@ -297,11 +298,11 @@ impl AccessRepository for PgAccessRepository {
 
         Ok(access.and_then(|access| {
             if access.is_owner {
-                Some(AccessLevel::Owner)
+                Some(DomainAccessLevel::Owner)
             } else if access.is_linked {
-                Some(AccessLevel::Edit)
+                Some(DomainAccessLevel::Edit)
             } else if access.is_channel_shared {
-                Some(AccessLevel::View)
+                Some(DomainAccessLevel::View)
             } else {
                 None
             }
@@ -324,7 +325,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         call_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let call_uuid = call_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid call ID format"))?;
@@ -386,7 +387,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         agent_session_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let agent_session_uuid = agent_session_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid agent session ID format"))?;
@@ -405,7 +406,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         initiative_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let initiative_uuid = initiative_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid initiative ID format"))?;
@@ -420,7 +421,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let id = id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid pipeline ID"))?;
@@ -438,7 +439,7 @@ impl AccessRepository for PgAccessRepository {
     async fn list_pipeline_access(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<Vec<(Uuid, AccessLevel)>, AccessError> {
+    ) -> Result<Vec<(Uuid, DomainAccessLevel)>, AccessError> {
         let sources = queries::pipeline_access::user_sources(&self.pool, Some(user_id.as_ref()))
             .await
             .map_err(access_error)?;
@@ -453,7 +454,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         ids: &[Uuid],
         user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<HashMap<Uuid, AccessLevel>, AccessError> {
+    ) -> Result<HashMap<Uuid, DomainAccessLevel>, AccessError> {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -471,7 +472,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         database_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let database_uuid = database_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid database ID format"))?;
@@ -485,7 +486,7 @@ impl AccessRepository for PgAccessRepository {
     async fn list_database_access(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<Vec<(Uuid, AccessLevel)>, AccessError> {
+    ) -> Result<Vec<(Uuid, DomainAccessLevel)>, AccessError> {
         let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
         queries::database_access::list_database_access(&self.pool, &source_ids)
             .await
@@ -496,7 +497,7 @@ impl AccessRepository for PgAccessRepository {
     async fn list_form_access(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<Vec<(Uuid, AccessLevel)>, AccessError> {
+    ) -> Result<Vec<(Uuid, DomainAccessLevel)>, AccessError> {
         let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
         queries::form_access::list_form_access(&self.pool, &source_ids)
             .await
@@ -508,7 +509,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         form_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let form_uuid = form_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid form ID format"))?;
@@ -523,7 +524,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         harness_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let harness_uuid = harness_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid harness ID format"))?;
@@ -537,6 +538,7 @@ impl AccessRepository for PgAccessRepository {
         )
         .fetch_one(&self.pool)
         .await
+        .map(|value| value.map(DomainAccessLevel::from))
         .map_err(access_error)
     }
 
@@ -545,7 +547,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         group_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let group_uuid = group_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid external chat ID format"))?;
@@ -564,7 +566,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         row_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let row_uuid = row_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid database row ID format"))?;
@@ -579,7 +581,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         row_ids: &[Uuid],
         user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<std::collections::HashMap<Uuid, AccessLevel>, AccessError> {
+    ) -> Result<std::collections::HashMap<Uuid, DomainAccessLevel>, AccessError> {
         if row_ids.is_empty() {
             return Ok(std::collections::HashMap::new());
         }
@@ -594,7 +596,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         scheduled_action_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let Ok(scheduled_action_uuid) = scheduled_action_id.parse::<Uuid>() else {
             return Ok(None);
         };
@@ -626,7 +628,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         reminder_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let reminder_uuid = reminder_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid reminder ID format"))?;
@@ -647,7 +649,7 @@ impl AccessRepository for PgAccessRepository {
         .map_err(access_error)?;
 
         // Owner or nothing: a reminder has no sharing model to grade.
-        Ok(owns.then_some(AccessLevel::Owner))
+        Ok(owns.then_some(DomainAccessLevel::Owner))
     }
 
     #[tracing::instrument(err, skip(self), fields(source_id_count = tracing::field::Empty))]
@@ -657,7 +659,7 @@ impl AccessRepository for PgAccessRepository {
         team_id: Uuid,
         entity_id: &str,
         entity_type: EntityType,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<DomainAccessLevel>, AccessError> {
         let entity_uuid = entity_id
             .parse::<Uuid>()
             .map_err(|_| AccessError::BadRequest("Invalid entity ID format"))?;

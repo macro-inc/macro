@@ -1,4 +1,5 @@
 use super::*;
+use entity_access_core::models::AccessLevel;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -153,7 +154,7 @@ async fn insert_explicit_access(
         "#,
         chat_id,
         source_id,
-        access_level as AccessLevel,
+        crate::sql_types::AccessLevel::from(access_level) as _,
     )
     .execute(pool)
     .await?;
@@ -181,7 +182,7 @@ async fn insert_team_access(
         "#,
         chat_id,
         team_id.to_string(),
-        access_level as AccessLevel,
+        crate::sql_types::AccessLevel::from(access_level) as _,
     )
     .execute(pool)
     .await?;

@@ -1,4 +1,5 @@
 use super::*;
+use entity_access_core::models::AccessLevel;
 use entity_access_core::models::TeamRole;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;

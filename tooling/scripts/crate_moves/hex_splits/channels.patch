@@ -899,10 +899,15 @@ index ace2ff00987..438562e327e 100644
          };
      assert_eq!(bot_of(default_access), Some(bot_id::MACRO_AI_BOT_ID));
 diff --git a/crates/comms/channels/outbound/AGENTS.md b/crates/comms/channels/outbound/AGENTS.md
-index f1b7bff8558..f5896789be8 100644
+index f1b7bff8558..01a9dbc9f90 100644
 --- a/crates/comms/channels/outbound/AGENTS.md
 +++ b/crates/comms/channels/outbound/AGENTS.md
-@@ -18,7 +18,8 @@ static-file uploads.
+@@ -15,10 +15,13 @@ static-file uploads.
+   resolution and the SQL name search behind `name_search`
+   (`src/channel_name/match_channel_names.sql`).
+ - `src/notification_sender.rs`: channel notification side effects.
++- `src/pg_channel_reference_share_permissions/test/sql_types.rs` owns the
++  test-query access-level codec; normal grant helpers use the public enum.
  
  ## Boundaries
  
@@ -956,6 +961,329 @@ index 2f4028c4879..e24de7b5782 100644
  use macro_user_id::user_id::MacroUserIdStr;
  use model_file_type::FileType;
  use permissions_types::share_permission::{
+diff --git a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs
+index 8fb4648499f..a9b2653ca88 100644
+--- a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs
++++ b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs
+@@ -1,3 +1,8 @@
++use self::sql_types::AccessLevel;
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++mod sql_types;
++
+ use super::*;
+ use entity_access_db_utils::{EntityAccessSourceType, insert_entity_access_row};
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+@@ -9,7 +14,7 @@ async fn document_channel_levels(
+     pool: &PgPool,
+     document_id: &str,
+     channel_id: Uuid,
+-) -> (Option<AccessLevel>, Option<AccessLevel>) {
++) -> (Option<DomainAccessLevel>, Option<DomainAccessLevel>) {
+     let share_level = sqlx::query_scalar!(
+         r#"SELECT csp.access_level AS "access_level: AccessLevel"
+         FROM "ChannelSharePermission" csp
+@@ -20,7 +25,8 @@ async fn document_channel_levels(
+     )
+     .fetch_optional(pool)
+     .await
+-    .unwrap();
++    .unwrap()
++    .map(DomainAccessLevel::from);
+     let entity_access_level = sqlx::query_scalar!(
+         r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access
+         WHERE entity_id = $1 AND entity_type = 'document' AND source_id = $2
+@@ -30,7 +36,8 @@ async fn document_channel_levels(
+     )
+     .fetch_optional(pool)
+     .await
+-    .unwrap();
++    .unwrap()
++    .map(DomainAccessLevel::from);
+     (share_level, entity_access_level)
+ }
+ 
+@@ -40,14 +47,21 @@ async fn document_channel_levels(
+ )]
+ async fn pdf_references_grant_the_channel_comment_access(pool: PgPool) {
+     let item = ReferencedShareItem::from_raw(PDF_DOCUMENT_ID, "document").unwrap();
+-    for sharer_access in [AccessLevel::Comment, AccessLevel::Edit, AccessLevel::Owner] {
++    for sharer_access in [
++        DomainAccessLevel::Comment,
++        DomainAccessLevel::Edit,
++        DomainAccessLevel::Owner,
++    ] {
+         let channel_id = Uuid::now_v7();
+         share_referenced_item_with_channel(&pool, channel_id, &item, Some(sharer_access))
+             .await
+             .unwrap();
+         assert_eq!(
+             document_channel_levels(&pool, PDF_DOCUMENT_ID, channel_id).await,
+-            (Some(AccessLevel::Comment), Some(AccessLevel::Comment))
++            (
++                Some(DomainAccessLevel::Comment),
++                Some(DomainAccessLevel::Comment)
++            )
+         );
+     }
+ }
+@@ -59,12 +73,12 @@ async fn pdf_references_grant_the_channel_comment_access(pool: PgPool) {
+ async fn pdf_references_never_grant_more_than_the_sharer_holds(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(PDF_DOCUMENT_ID, "document").unwrap();
+-    share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::View))
++    share_referenced_item_with_channel(&pool, channel_id, &item, Some(DomainAccessLevel::View))
+         .await
+         .unwrap();
+     assert_eq!(
+         document_channel_levels(&pool, PDF_DOCUMENT_ID, channel_id).await,
+-        (Some(AccessLevel::View), Some(AccessLevel::View))
++        (Some(DomainAccessLevel::View), Some(DomainAccessLevel::View))
+     );
+ 
+     let unshared_channel_id = Uuid::now_v7();
+@@ -87,12 +101,12 @@ async fn pdf_references_never_grant_more_than_the_sharer_holds(pool: PgPool) {
+ async fn non_pdf_document_references_grant_the_channel_view_access(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(MD_DOCUMENT_ID, "document").unwrap();
+-    share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::Owner))
++    share_referenced_item_with_channel(&pool, channel_id, &item, Some(DomainAccessLevel::Owner))
+         .await
+         .unwrap();
+     assert_eq!(
+         document_channel_levels(&pool, MD_DOCUMENT_ID, channel_id).await,
+-        (Some(AccessLevel::View), Some(AccessLevel::View))
++        (Some(DomainAccessLevel::View), Some(DomainAccessLevel::View))
+     );
+ }
+ 
+@@ -103,15 +117,15 @@ async fn non_pdf_document_references_grant_the_channel_view_access(pool: PgPool)
+ async fn pdf_references_keep_the_channel_access_the_owner_already_chose(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(PDF_DOCUMENT_ID, "document").unwrap();
+-    ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, AccessLevel::View)
++    ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, DomainAccessLevel::View)
+         .await
+         .unwrap();
+-    share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::Owner))
++    share_referenced_item_with_channel(&pool, channel_id, &item, Some(DomainAccessLevel::Owner))
+         .await
+         .unwrap();
+     assert_eq!(
+         document_channel_levels(&pool, PDF_DOCUMENT_ID, channel_id).await,
+-        (Some(AccessLevel::View), Some(AccessLevel::View))
++        (Some(DomainAccessLevel::View), Some(DomainAccessLevel::View))
+     );
+ }
+ 
+@@ -120,9 +134,9 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
+     let channel_id = Uuid::now_v7();
+     for existing in [
+         None,
+-        Some(AccessLevel::View),
+-        Some(AccessLevel::Comment),
+-        Some(AccessLevel::Edit),
++        Some(DomainAccessLevel::View),
++        Some(DomainAccessLevel::Comment),
++        Some(DomainAccessLevel::Edit),
+     ] {
+         let session_id = Uuid::now_v7();
+         let item = ReferencedShareItem::new(
+@@ -144,7 +158,7 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
+             tx.commit().await.unwrap();
+         }
+         let automatic_level =
+-            grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++            grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+         for _ in 0..2 {
+             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, automatic_level)
+                 .await
+@@ -159,8 +173,11 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
+         )
+         .fetch_all(&pool)
+         .await
+-        .unwrap();
+-        assert_eq!(levels, vec![existing.unwrap_or(AccessLevel::View)]);
++        .unwrap()
++        .into_iter()
++        .map(DomainAccessLevel::from)
++        .collect::<Vec<_>>();
++        assert_eq!(levels, vec![existing.unwrap_or(DomainAccessLevel::View)]);
+     }
+ }
+ 
+@@ -169,13 +186,13 @@ async fn calendar_event_references_grant_the_channel_view_without_a_share_permis
+     let channel_id = Uuid::now_v7();
+     let event_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(event_id.to_string(), "calendar_event").unwrap();
+-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++    let level = grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+     for _ in 0..2 {
+         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
+             .await
+             .unwrap();
+     }
+-    let levels: Vec<AccessLevel> = sqlx::query_scalar(
++    let levels: Vec<DomainAccessLevel> = sqlx::query_scalar::<_, AccessLevel>(
+         r#"SELECT access_level FROM entity_access
+         WHERE entity_id = $1 AND entity_type = 'calendar_event' AND source_id = $2
+             AND source_type = 'channel' AND granted_from_project_id IS NULL"#,
+@@ -184,14 +201,21 @@ async fn calendar_event_references_grant_the_channel_view_without_a_share_permis
+     .bind(channel_id.to_string())
+     .fetch_all(&pool)
+     .await
+-    .unwrap();
+-    assert_eq!(levels, vec![AccessLevel::View]);
++    .unwrap()
++    .into_iter()
++    .map(DomainAccessLevel::from)
++    .collect::<Vec<_>>();
++    assert_eq!(levels, vec![DomainAccessLevel::View]);
+ }
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+-    for existing in [None, Some(AccessLevel::View), Some(AccessLevel::Edit)] {
++    for existing in [
++        None,
++        Some(DomainAccessLevel::View),
++        Some(DomainAccessLevel::Edit),
++    ] {
+         let form_id = Uuid::now_v7();
+         let item = ReferencedShareItem::from_raw(form_id.to_string(), "form").unwrap();
+         if let Some(level) = existing {
+@@ -208,7 +232,7 @@ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool:
+             .unwrap();
+             transaction.commit().await.unwrap();
+         }
+-        let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++        let level = grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+         for _ in 0..2 {
+             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
+                 .await
+@@ -223,8 +247,11 @@ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool:
+         )
+         .fetch_all(&pool)
+         .await
+-        .unwrap();
+-        assert_eq!(levels, vec![existing.unwrap_or(AccessLevel::View)]);
++        .unwrap()
++        .into_iter()
++        .map(DomainAccessLevel::from)
++        .collect::<Vec<_>>();
++        assert_eq!(levels, vec![existing.unwrap_or(DomainAccessLevel::View)]);
+     }
+ }
+ 
+@@ -239,7 +266,7 @@ async fn external_chat_mentions_let_the_channel_read_the_chat(pool: PgPool) {
+         None,
+         "someone who cannot see the chat shares nothing"
+     );
+-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++    let level = grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+     for _ in 0..2 {
+         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
+             .await
+@@ -254,8 +281,11 @@ async fn external_chat_mentions_let_the_channel_read_the_chat(pool: PgPool) {
+     )
+     .fetch_all(&pool)
+     .await
+-    .unwrap();
+-    assert_eq!(levels, vec![AccessLevel::View]);
++    .unwrap()
++    .into_iter()
++    .map(DomainAccessLevel::from)
++    .collect::<Vec<_>>();
++    assert_eq!(levels, vec![DomainAccessLevel::View]);
+ }
+ 
+ /// Explicit sharing refuses a direct agent conversation's sessions, which are
+@@ -301,9 +331,14 @@ async fn direct_conversation_session_references_grant_nothing(pool: PgPool) {
+             session_id.to_string(),
+             ReferencedShareItemType::AgentSession,
+         );
+-        share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::Owner))
+-            .await
+-            .unwrap();
++        share_referenced_item_with_channel(
++            &pool,
++            channel_id,
++            &item,
++            Some(DomainAccessLevel::Owner),
++        )
++        .await
++        .unwrap();
+     }
+ 
+     let granted = |session_id: Uuid| {
+@@ -319,10 +354,14 @@ async fn direct_conversation_session_references_grant_nothing(pool: PgPool) {
+             .fetch_optional(&pool)
+             .await
+             .unwrap()
++            .map(DomainAccessLevel::from)
+         }
+     };
+     assert_eq!(granted(private_session_id).await, None);
+-    assert_eq!(granted(shared_session_id).await, Some(AccessLevel::View));
++    assert_eq!(
++        granted(shared_session_id).await,
++        Some(DomainAccessLevel::View)
++    );
+ }
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+@@ -330,7 +369,11 @@ async fn a_external_chat_mention_by_someone_it_was_shared_with_shares_nothing(po
+     let channel_id = Uuid::now_v7();
+     let chat_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(chat_id.to_string(), "external_chat").unwrap();
+-    for sharer_access in [AccessLevel::View, AccessLevel::Comment, AccessLevel::Edit] {
++    for sharer_access in [
++        DomainAccessLevel::View,
++        DomainAccessLevel::Comment,
++        DomainAccessLevel::Edit,
++    ] {
+         let outcome =
+             share_referenced_item_with_channel(&pool, channel_id, &item, Some(sharer_access))
+                 .await
+diff --git a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test/sql_types.rs b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test/sql_types.rs
+new file mode 100644
+index 00000000000..e15a94ec475
+--- /dev/null
++++ b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test/sql_types.rs
+@@ -0,0 +1,32 @@
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
 diff --git a/crates/comms/channels/outbound/src/pg_channels_repo.rs b/crates/comms/channels/outbound/src/pg_channels_repo.rs
 index 14c3d1d6197..a973de6c59c 100644
 --- a/crates/comms/channels/outbound/src/pg_channels_repo.rs

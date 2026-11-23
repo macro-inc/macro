@@ -26,6 +26,9 @@ team-level link-share defaults and team sharing.
 
 ## Boundaries
 
+- `src/sql_types.rs` owns private access-level and TEXT link-share codecs.
+  Convert rows to neutral values before team-state validation and return
+  public values to callers; string-based link updates remain unchanged.
 - Depends on: `entity_access_db_utils`, `permissions_types`, `macro_user_id`,
   `macro_uuid`, `model_owner`.
 - Used by: `agent_session`, `call`, `channels`, `chat`, `databases`, `documents`,

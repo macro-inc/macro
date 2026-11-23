@@ -1,4 +1,4 @@
-use permissions_types::share_permission::access_level::AccessLevel;
+use crate::share_permission::sql_types::AccessLevel;
 use permissions_types::share_permission::channel_share_permission::ChannelSharePermissionRow;
 
 /// Retrieves all ChannelSharePermission rows for a specific channel ID
@@ -24,7 +24,7 @@ pub async fn get_channel_share_permissions_by_channel_id(
     .map(|row| ChannelSharePermissionRow {
         channel_id: row.channel_id,
         share_permission_id: row.share_permission_id,
-        access_level: row.access_level,
+        access_level: row.access_level.into(),
     })
     .fetch_all(db)
     .await?;

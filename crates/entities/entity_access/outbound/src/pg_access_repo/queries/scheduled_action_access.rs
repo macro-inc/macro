@@ -1,10 +1,11 @@
 //! Scheduled-action grants in `entity_access`.
 
+use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
 use crate::pg_access_repo::queries::SourceIds;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 use sqlx::PgPool;
 
 /// Highest grant the caller's sources hold on one scheduled action.
@@ -13,8 +14,8 @@ pub async fn get_scheduled_action_access(
     pool: &PgPool,
     id: &uuid::Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
-    let levels: Vec<AccessLevel> = sqlx::query_scalar!(
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+    let levels: Vec<DomainAccessLevel> = sqlx::query_scalar!(
         r#"
         SELECT access_level AS "access_level!: AccessLevel"
         FROM entity_access
@@ -24,7 +25,13 @@ pub async fn get_scheduled_action_access(
         &source_ids.0,
     )
     .fetch_all(pool)
-    .await?;
+    .await
+    .map(|value| {
+        value
+            .into_iter()
+            .map(DomainAccessLevel::from)
+            .collect::<Vec<_>>()
+    })?;
 
     Ok(levels.into_iter().max())
 }

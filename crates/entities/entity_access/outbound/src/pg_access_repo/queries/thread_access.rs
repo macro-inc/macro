@@ -1,5 +1,6 @@
 //! Query for email thread access level.
 
+use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
@@ -10,7 +11,7 @@ use crate::pg_access_repo::queries::list_entity_access_grants;
 use crate::sql_types::TeamRole;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_kind::EntityType;
 #[cfg(feature = "explain_binary")]
@@ -67,7 +68,7 @@ pub async fn get_thread_access(
     thread_id: &Uuid,
     source_ids: &SourceIds,
     user_id: Option<&MacroUserId<Lowercase<'_>>>,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
 
     // Thread-specific: the caller owns the thread's inbox, or a macro_user_links
@@ -97,7 +98,7 @@ pub async fn get_thread_access(
     .await?;
 
     if is_owner {
-        return Ok(Some(AccessLevel::Owner));
+        return Ok(Some(DomainAccessLevel::Owner));
     }
 
     // Check share permission access only
@@ -117,7 +118,8 @@ pub async fn get_thread_access(
             &thread_id.to_string()
         )
         .fetch_optional(pool)
-        .await?;
+        .await
+        .map(|value| value.map(DomainAccessLevel::from))?;
 
         return Ok(access_level);
     }
@@ -284,10 +286,13 @@ pub async fn get_thread_access(
 
     let highest_level = share_rows?
         .iter()
-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
+        .filter_map(|opt| {
+            opt.as_ref()
+                .and_then(|s| DomainAccessLevel::from_str(s).ok())
+        })
         .max();
 
-    let crm_level = crm_granted?.then_some(AccessLevel::Comment);
+    let crm_level = crm_granted?.then_some(DomainAccessLevel::Comment);
 
     Ok([highest_level, crm_level].into_iter().flatten().max())
 }
@@ -384,7 +389,13 @@ async fn explain_thread_link_shares(
         &thread_id_str
     )
     .fetch_all(pool)
-    .await?;
+    .await
+    .map(|value| {
+        value
+            .into_iter()
+            .map(DomainAccessLevel::from)
+            .collect::<Vec<_>>()
+    })?;
     grants.extend(
         public_levels
             .into_iter()
@@ -423,7 +434,7 @@ async fn explain_thread_link_shares(
     .fetch_all(pool)
     .await?;
     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
-        access_level: row.access_level,
+        access_level: row.access_level.into(),
         owner_team_id: row.owner_team_id,
     }));
 
@@ -547,7 +558,7 @@ async fn explain_thread_crm(
         .map(|row| AccessGrant::CrmTeam {
             team_id: row.team_id,
             team_role: row.team_role.into(),
-            access_level: AccessLevel::Comment,
+            access_level: DomainAccessLevel::Comment,
         })
         .collect())
 }

@@ -5,6 +5,8 @@
 #[cfg(test)]
 mod test;
 
+mod sql_types;
+
 pub mod channel_share;
 pub mod direct_share;
 pub mod project_grants;
@@ -55,7 +57,7 @@ pub async fn insert_entity_access_row(
         entity_type.as_ref(),
         source_id,
         source_type as _,
-        access_level as _,
+        sql_types::AccessLevel::from(access_level) as _,
     )
     .execute(transaction.as_mut())
     .await?;
@@ -294,7 +296,7 @@ pub async fn upsert_user_entity_access_bulk(
         "#,
         entity_id,
         entity_type.as_ref(),
-        access_level as _,
+        sql_types::AccessLevel::from(access_level) as _,
         macro_ids.as_slice(),
     )
     .execute(&mut *connection)
@@ -554,7 +556,7 @@ pub async fn update_entity_access_channel_share_permissions(
                         .push_bind("project")
                         .push_bind(channel_id)
                         .push_bind(EntityAccessSourceType::Channel)
-                        .push_bind(*access_level);
+                        .push_bind(sql_types::AccessLevel::from(*access_level));
                 });
                 qb.push(
                     " ON CONFLICT (entity_id, entity_type, source_id, source_type) \
@@ -603,7 +605,7 @@ pub async fn update_entity_access_channel_share_permissions(
                                 .push_bind(nested_type)
                                 .push_bind(channel_id)
                                 .push_bind(EntityAccessSourceType::Channel)
-                                .push_bind(*access_level)
+                                .push_bind(sql_types::AccessLevel::from(*access_level))
                                 .push_bind(&granted_from);
                         },
                     );
@@ -635,7 +637,7 @@ pub async fn update_entity_access_channel_share_permissions(
                         .push_bind(entity_type_str)
                         .push_bind(channel_id)
                         .push_bind(EntityAccessSourceType::Channel)
-                        .push_bind(*access_level);
+                        .push_bind(sql_types::AccessLevel::from(*access_level));
                 });
                 qb.push(
                     " ON CONFLICT (entity_id, entity_type, source_id, source_type) \

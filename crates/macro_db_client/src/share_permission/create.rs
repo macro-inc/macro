@@ -49,7 +49,7 @@ pub async fn create_share_permission(
             RETURNING id;
         "#,
         link_share_value,
-        link_share_access_level as _,
+        link_share_access_level.map(super::sql_types::AccessLevel::from) as _,
     )
     .fetch_one(transaction.as_mut())
     .await?;

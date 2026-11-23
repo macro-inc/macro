@@ -1,5 +1,6 @@
+use super::sql_types::AccessLevel;
 use anyhow::Context;
-use permissions_types::share_permission::access_level::AccessLevel;
+use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
 use permissions_types::share_permission::channel_share_permission::ChannelSharePermission;
 use permissions_types::share_permission::{LinkShare, SharePermissionV2};
 use shared_types::thread::EmailThreadPermission;
@@ -8,8 +9,8 @@ use std::str::FromStr;
 fn parse_share_permission(
     id: String,
     link_share: Option<String>,
-    link_share_access_level: Option<AccessLevel>,
-    team_share_access_level: Option<AccessLevel>,
+    link_share_access_level: Option<DomainAccessLevel>,
+    team_share_access_level: Option<DomainAccessLevel>,
     owner: String,
     channel_share_permissions: Option<serde_json::Value>,
 ) -> anyhow::Result<SharePermissionV2> {
@@ -171,8 +172,8 @@ pub async fn get_document_share_permission(
     parse_share_permission(
         result.id,
         result.link_share,
-        result.link_share_access_level,
-        result.team_share_access_level,
+        result.link_share_access_level.map(Into::into),
+        result.team_share_access_level.map(Into::into),
         result.owner,
         result.channel_share_permissions,
     )
@@ -216,8 +217,8 @@ pub async fn get_chat_share_permission(
     parse_share_permission(
         result.id,
         result.link_share,
-        result.link_share_access_level,
-        result.team_share_access_level,
+        result.link_share_access_level.map(Into::into),
+        result.team_share_access_level.map(Into::into),
         result.owner,
         result.channel_share_permissions,
     )

@@ -37,6 +37,9 @@ top of it.
 
 ## Boundaries
 
+- `src/sql_types.rs` owns private access-level and sharing-team-role SQL
+  codecs. Decode into the neutral values before comparing grants or returning
+  sharing facts; keep the public root access-level re-export unchanged.
 - Depends on: `agent_correlation`, `macro_user_id`, `entity_kind`,
   `model_owner`, `entity_access_management_types`, `permissions_types`.
 - Used by: `crates/entities/entity_access_management`, `crates/entities/entity_registry_db_utils`,

@@ -1,5 +1,6 @@
 //! Query for project access level.
 
+use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
 use crate::pg_access_repo::queries::list_entity_access_grants;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_kind::EntityType;
 use sqlx::PgPool;
@@ -20,7 +21,7 @@ pub async fn get_project_access(
     pool: &PgPool,
     project_id: &uuid::Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     // Check share permission access only
     if source_ids.0.is_empty() {
         let access_level = sqlx::query_scalar!(
@@ -38,7 +39,8 @@ pub async fn get_project_access(
             &project_id.to_string()
         )
         .fetch_optional(pool)
-        .await?;
+        .await
+        .map(|value| value.map(DomainAccessLevel::from))?;
 
         return Ok(access_level);
     }
@@ -86,7 +88,10 @@ pub async fn get_project_access(
 
     let highest_level = all_level_strings
         .iter()
-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
+        .filter_map(|opt| {
+            opt.as_ref()
+                .and_then(|s| DomainAccessLevel::from_str(s).ok())
+        })
         .max();
 
     Ok(highest_level)
@@ -117,7 +122,13 @@ pub async fn explain_project_access(
         &project_id_str
     )
     .fetch_all(pool)
-    .await?;
+    .await
+    .map(|value| {
+        value
+            .into_iter()
+            .map(DomainAccessLevel::from)
+            .collect::<Vec<_>>()
+    })?;
     grants.extend(
         public_levels
             .into_iter()
@@ -148,7 +159,7 @@ pub async fn explain_project_access(
     .fetch_all(pool)
     .await?;
     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
-        access_level: row.access_level,
+        access_level: row.access_level.into(),
         owner_team_id: row.owner_team_id,
     }));
 

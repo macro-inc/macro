@@ -19,7 +19,9 @@ while ~120 crates depend on its domain.
 ## Boundaries
 
 - Depends on: `entity_access_core` (models and ports). `src/sql_types.rs` owns
-  the SQLx `TeamRole` representation and its exhaustive domain conversions.
+  SQLx `TeamRole` and `AccessLevel` representations and their exhaustive domain
+  conversions. Decode access levels to the public enum before ordering grants
+  or returning repository results; only storage representations use SQLx.
 - Used by: composition roots, `agent_tools`, `search_service`, `email` and
   `agent_harness` (which query source ids directly), `properties_service`,
   and many crates' tests as a dev-dependency.

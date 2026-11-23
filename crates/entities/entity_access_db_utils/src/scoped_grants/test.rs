@@ -59,7 +59,7 @@ fn assert_refused(outcome: Result<(), sqlx::Error>) {
 }
 
 async fn grants(pool: &PgPool, entity_id: &Uuid) -> Vec<(String, String, AccessLevel)> {
-    sqlx::query_as::<_, (String, String, AccessLevel)>(
+    sqlx::query_as::<_, (String, String, crate::sql_types::AccessLevel)>(
         "SELECT source_id, source_type::text, access_level FROM entity_access \
          WHERE entity_id = $1 ORDER BY source_type::text, source_id",
     )
@@ -67,6 +67,9 @@ async fn grants(pool: &PgPool, entity_id: &Uuid) -> Vec<(String, String, AccessL
     .fetch_all(pool)
     .await
     .unwrap()
+    .into_iter()
+    .map(|(source_id, source_type, level)| (source_id, source_type, level.into()))
+    .collect()
 }
 
 async fn grant(

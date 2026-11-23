@@ -45,7 +45,9 @@ pub async fn create_channel_share_permissions(
                 query = query.bind(string);
             }
             ChannelSharePermissionParamaters::AccessLevel(access_level) => {
-                query = query.bind(access_level);
+                query = query.bind(crate::share_permission::sql_types::AccessLevel::from(
+                    access_level,
+                ));
             }
         }
     }
@@ -74,7 +76,7 @@ where
         "#,
         share_permission_id,
         channel_id,
-        access_level as _,
+        crate::share_permission::sql_types::AccessLevel::from(*access_level) as _,
     )
     .execute(executor)
     .await.map_err(|e| {

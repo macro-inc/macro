@@ -5,7 +5,11 @@
 //! Use `share_permission_db_utils::team_share` for canonical mutations.
 
 use crate::scoped_grants::{Grant, refuse_added_access, refuse_grant};
-use crate::{AccessLevel, EntityAccessSourceType, EntityType, get_nested_project_entities};
+use crate::sql_types::AccessLevel;
+use crate::{
+    AccessLevel as DomainAccessLevel, EntityAccessSourceType, EntityType,
+    get_nested_project_entities,
+};
 use macro_uuid::Uuid;
 use sqlx::{PgConnection, Postgres, QueryBuilder, Transaction};
 
@@ -64,7 +68,7 @@ pub async fn direct_level(
     entity_id: &Uuid,
     entity_type: EntityType,
     team_id: Uuid,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access
         WHERE entity_id = $1 AND entity_type = $2 AND source_type = 'team'
@@ -75,6 +79,7 @@ pub async fn direct_level(
     )
     .fetch_optional(connection)
     .await
+    .map(|level| level.map(DomainAccessLevel::from))
 }
 
 /// Set an already validated managed direct grant to the exact level, including downgrades.
@@ -84,7 +89,7 @@ pub async fn upsert_direct(
     entity_id: &Uuid,
     entity_type: EntityType,
     team_id: Uuid,
-    level: AccessLevel,
+    level: DomainAccessLevel,
 ) -> Result<(), sqlx::Error> {
     let team = team_id.to_string();
     let grant = Grant {
@@ -102,7 +107,7 @@ pub async fn upsert_direct(
         entity_id,
         entity_type.as_ref(),
         team_id.to_string(),
-        level as _,
+        AccessLevel::from(level) as _,
     )
     .execute(connection)
     .await?;
@@ -146,7 +151,7 @@ pub async fn replace_project_contributions(
     transaction: &mut Transaction<'_, Postgres>,
     project_id: &Uuid,
     previous_team_id: Option<Uuid>,
-    target: Option<(Uuid, AccessLevel)>,
+    target: Option<(Uuid, DomainAccessLevel)>,
 ) -> Result<(), sqlx::Error> {
     let project_id_str = project_id.to_string();
     if let Some(previous_team_id) = previous_team_id {
@@ -187,7 +192,7 @@ pub async fn replace_project_contributions(
                 .push_bind(nested_type)
                 .push_bind(team_id_str.clone())
                 .push_bind(EntityAccessSourceType::Team)
-                .push_bind(level)
+                .push_bind(AccessLevel::from(level))
                 .push_bind(project_id_str.clone());
         });
         query.push(

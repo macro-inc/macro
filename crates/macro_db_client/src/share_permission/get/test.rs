@@ -24,7 +24,7 @@ async fn fresh_permission_reads_distinguish_team_share_levels(
                 team_share_team_id = $2
             WHERE id IN ('sp-d1', 'sp-c1')
             "#,
-            level as _,
+            level.map(crate::share_permission::sql_types::AccessLevel::from) as _,
             level.map(|_| team_id),
         )
         .execute(&pool)

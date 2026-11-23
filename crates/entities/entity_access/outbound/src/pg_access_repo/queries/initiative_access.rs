@@ -1,5 +1,6 @@
 //! Query for initiative access level.
 
+use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
@@ -8,7 +9,7 @@ use crate::pg_access_repo::queries::SourceIds;
 use crate::pg_access_repo::queries::list_entity_access_grants;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_kind::EntityType;
 use sqlx::PgPool;
@@ -19,12 +20,12 @@ pub async fn get_initiative_access(
     pool: &PgPool,
     initiative_id: &uuid::Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let mut tx = Box::pin(pool.begin()).await?;
     sqlx::query!("SET LOCAL statement_timeout = '15s'")
         .execute(&mut *tx)
         .await?;
-    let levels: Vec<AccessLevel> = sqlx::query_scalar!(
+    let levels: Vec<DomainAccessLevel> = sqlx::query_scalar!(
         r#"
         WITH entity_access_grants AS (
             SELECT ea.access_level
@@ -63,7 +64,13 @@ pub async fn get_initiative_access(
         &source_ids.0,
     )
     .fetch_all(&mut *tx)
-    .await?;
+    .await
+    .map(|value| {
+        value
+            .into_iter()
+            .map(DomainAccessLevel::from)
+            .collect::<Vec<_>>()
+    })?;
     tx.commit().await?;
 
     Ok(levels.into_iter().max())
@@ -80,7 +87,7 @@ pub async fn explain_initiative_access(
     let mut grants =
         list_entity_access_grants(pool, initiative_id, EntityType::Initiative, source_ids).await?;
 
-    let public_level: Option<AccessLevel> = sqlx::query_scalar!(
+    let public_level: Option<DomainAccessLevel> = sqlx::query_scalar!(
         r#"
         SELECT sp."linkShareAccessLevel" AS "access_level!: AccessLevel"
         FROM initiative i
@@ -92,7 +99,8 @@ pub async fn explain_initiative_access(
         initiative_id,
     )
     .fetch_optional(pool)
-    .await?;
+    .await
+    .map(|value| value.map(DomainAccessLevel::from))?;
     grants.extend(public_level.map(|access_level| AccessGrant::PublicLink { access_level }));
 
     let team_rows = sqlx::query!(
@@ -115,7 +123,7 @@ pub async fn explain_initiative_access(
     .fetch_all(pool)
     .await?;
     grants.extend(team_rows.into_iter().map(|row| AccessGrant::TeamLink {
-        access_level: row.access_level,
+        access_level: row.access_level.into(),
         owner_team_id: row.owner_team_id,
     }));
 

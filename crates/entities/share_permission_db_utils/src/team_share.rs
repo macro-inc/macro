@@ -6,6 +6,7 @@
 //! error the caller must roll back the whole transaction, including metadata changes.
 //! Ordinary reads may use a short transaction and [`load_facts`] before domain policy.
 
+use crate::sql_types::AccessLevel;
 pub use entity_access_db_utils::team_share::acquire_guard;
 use entity_access_db_utils::team_share::{
     delete_direct, direct_level, replace_project_contributions, upsert_direct,
@@ -18,7 +19,7 @@ use model_owner::{
     team::{OwnerTeamFacts, owner_team},
 };
 use permissions_types::share_permission::{
-    access_level::AccessLevel,
+    access_level::AccessLevel as DomainAccessLevel,
     team_share::{
         AuthorizedTeamShareCommand, TeamShareCreation, TeamShareFacts, TeamShareGrant,
         TeamShareLevel, TeamShareMaintenance,
@@ -190,7 +191,7 @@ async fn load_state(connection: &mut PgConnection, entity: &Entity<'_>) -> TeamS
     {
         return Err(report!(TeamShareError::InvalidState));
     }
-    let current = match (row.level, row.team_id) {
+    let current = match (row.level.map(DomainAccessLevel::from), row.team_id) {
         (Some(level), Some(team_id)) => Some(TeamShareGrant {
             team_id,
             level: TeamShareLevel::try_from(level).context(TeamShareError::InvalidState)?,
@@ -395,7 +396,7 @@ pub async fn initialize(
         )
         .await
         .context(TeamShareError::Infrastructure)?
-            == Some(AccessLevel::Owner)
+            == Some(DomainAccessLevel::Owner)
     {
         return Ok(());
     }
@@ -446,7 +447,7 @@ async fn write_state(
             team_share_team_id = $3, team_share_revision = $4, "updatedAt" = NOW()
         WHERE id = $1"#,
         permission_id,
-        target.map(|g| AccessLevel::from(g.level)) as Option<AccessLevel>,
+        target.map(|g| AccessLevel::from(DomainAccessLevel::from(g.level))) as Option<AccessLevel>,
         target.map(|g| g.team_id),
         revision,
     )

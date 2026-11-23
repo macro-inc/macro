@@ -1,3 +1,6 @@
+use crate::sql_types::AccessLevel;
+use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
+
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use permissions_types::share_permission::team_share::{TeamShareRequest, authorize_team_share};
@@ -31,7 +34,7 @@ fn archived_call() -> Entity<'static> {
     EntityType::Call.with_entity_string("20000000-0000-0000-0000-000000000006".to_string())
 }
 
-fn command(facts: &TeamShareFacts, level: Option<AccessLevel>) -> AuthorizedTeamShareCommand {
+fn command(facts: &TeamShareFacts, level: Option<DomainAccessLevel>) -> AuthorizedTeamShareCommand {
     authorize_team_share(
         facts.owner.as_user(),
         facts,
@@ -50,7 +53,7 @@ async fn direct_team_rows(
     entity_id: &Uuid,
     entity_type: EntityType,
     team_id: Uuid,
-) -> sqlx::Result<Vec<AccessLevel>> {
+) -> sqlx::Result<Vec<DomainAccessLevel>> {
     sqlx::query_scalar!(
         r#"SELECT access_level AS "access_level: AccessLevel"
         FROM entity_access
@@ -63,6 +66,7 @@ async fn direct_team_rows(
     )
     .fetch_all(tx.as_mut())
     .await
+    .map(|levels| levels.into_iter().map(DomainAccessLevel::from).collect())
 }
 
 async fn apply_comment_view_and_clear(
@@ -75,17 +79,17 @@ async fn apply_comment_view_and_clear(
         .owner_team_id
         .expect("fixture owner belongs to a team");
 
-    apply(tx, &command(&facts, Some(AccessLevel::Comment))).await?;
+    apply(tx, &command(&facts, Some(DomainAccessLevel::Comment))).await?;
     assert_eq!(
         direct_team_rows(tx, &uuid, entity.entity_type, team_id).await?,
-        vec![AccessLevel::Comment]
+        vec![DomainAccessLevel::Comment]
     );
 
     let facts = load_facts(tx, entity).await?;
-    apply(tx, &command(&facts, Some(AccessLevel::View))).await?;
+    apply(tx, &command(&facts, Some(DomainAccessLevel::View))).await?;
     assert_eq!(
         direct_team_rows(tx, &uuid, entity.entity_type, team_id).await?,
-        vec![AccessLevel::View]
+        vec![DomainAccessLevel::View]
     );
 
     sqlx::query!(
@@ -115,8 +119,9 @@ async fn apply_comment_view_and_clear(
         entity.entity_type.as_ref(),
     )
     .fetch_one(tx.as_mut())
-    .await?;
-    assert_eq!(inherited, AccessLevel::Edit);
+    .await
+    .map(DomainAccessLevel::from)?;
+    assert_eq!(inherited, DomainAccessLevel::Edit);
     assert_eq!(load_facts(tx, entity).await?.current, None);
     Ok(())
 }
@@ -178,7 +183,7 @@ async fn legacy_session_facts_stay_valid_after_permission_initialization(
     let facts = load_facts(&mut tx, &entity).await?;
     assert_eq!(facts.current, None);
     assert_eq!(facts.revision, 0);
-    let authorized = command(&facts, Some(AccessLevel::View));
+    let authorized = command(&facts, Some(DomainAccessLevel::View));
 
     sqlx::query!(r#"INSERT INTO "SharePermission" (id) VALUES ('initialized-session')"#)
         .execute(tx.as_mut())
@@ -213,7 +218,7 @@ async fn database_without_permissions_is_shared_once_its_permission_exists(
     let facts = load_facts(&mut tx, &entity).await?;
     assert_eq!(facts.current, None);
     assert_eq!(facts.revision, 0);
-    let authorized = command(&facts, Some(AccessLevel::Edit));
+    let authorized = command(&facts, Some(DomainAccessLevel::Edit));
 
     sqlx::query!(r#"INSERT INTO "SharePermission" (id) VALUES ('database')"#)
         .execute(tx.as_mut())
@@ -299,7 +304,7 @@ async fn initialize_call_grants_view_to_creator_team_or_nothing(
     assert_eq!(facts.revision, 1);
     assert_eq!(
         direct_team_rows(&mut tx, &uuid, EntityType::Call, team_id).await?,
-        vec![AccessLevel::View]
+        vec![DomainAccessLevel::View]
     );
 
     // A creator without a team: nothing is promised, revision stays 0.
@@ -343,7 +348,7 @@ async fn initialize_explicit_task_grants_edit_to_owner_team(pool: PgPool) -> roo
     assert_eq!(facts.revision, 1);
     assert_eq!(
         direct_team_rows(&mut tx, &uuid, EntityType::Initiative, team_id).await?,
-        vec![AccessLevel::Edit]
+        vec![DomainAccessLevel::Edit]
     );
     Ok(())
 }
@@ -381,7 +386,7 @@ async fn apply_project_team_share_copies_and_clears_nested_contents(
     let team_id = facts
         .owner_team_id
         .expect("fixture owner belongs to a team");
-    apply(&mut tx, &command(&facts, Some(AccessLevel::Edit))).await?;
+    apply(&mut tx, &command(&facts, Some(DomainAccessLevel::Edit))).await?;
 
     let inherited = sqlx::query!(
         r#"SELECT entity_id, entity_type, access_level AS "access_level: AccessLevel"
@@ -396,9 +401,15 @@ async fn apply_project_team_share_copies_and_clears_nested_contents(
     assert_eq!(inherited.len(), 2);
     assert_eq!(inherited[0].entity_id, document_id);
     assert_eq!(inherited[0].entity_type, "document");
-    assert_eq!(inherited[0].access_level, AccessLevel::Edit);
+    assert_eq!(
+        DomainAccessLevel::from(inherited[0].access_level),
+        DomainAccessLevel::Edit
+    );
     assert_eq!(inherited[1].entity_id, nested_id);
-    assert_eq!(inherited[1].access_level, AccessLevel::Edit);
+    assert_eq!(
+        DomainAccessLevel::from(inherited[1].access_level),
+        DomainAccessLevel::Edit
+    );
 
     let stale_id = Uuid::from_u128(0x20000000_0000_0000_0000_000000000099);
     sqlx::query!(
@@ -413,7 +424,7 @@ async fn apply_project_team_share_copies_and_clears_nested_contents(
     .await?;
 
     let facts = load_facts(&mut tx, &entity).await?;
-    apply(&mut tx, &command(&facts, Some(AccessLevel::View))).await?;
+    apply(&mut tx, &command(&facts, Some(DomainAccessLevel::View))).await?;
     let inherited = sqlx::query!(
         r#"SELECT entity_id, entity_type, access_level AS "access_level: AccessLevel"
         FROM entity_access
@@ -425,9 +436,15 @@ async fn apply_project_team_share_copies_and_clears_nested_contents(
     .await?;
     assert_eq!(inherited.len(), 2);
     assert_eq!(inherited[0].entity_id, document_id);
-    assert_eq!(inherited[0].access_level, AccessLevel::View);
+    assert_eq!(
+        DomainAccessLevel::from(inherited[0].access_level),
+        DomainAccessLevel::View
+    );
     assert_eq!(inherited[1].entity_id, nested_id);
-    assert_eq!(inherited[1].access_level, AccessLevel::View);
+    assert_eq!(
+        DomainAccessLevel::from(inherited[1].access_level),
+        DomainAccessLevel::View
+    );
 
     sqlx::query!(
         r#"INSERT INTO entity_access

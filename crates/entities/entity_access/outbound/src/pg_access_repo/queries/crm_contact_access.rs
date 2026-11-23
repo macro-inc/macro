@@ -1,11 +1,12 @@
 //! Query for CRM contact access level.
 
+use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
 use crate::pg_access_repo::queries::crm_company_access::team_role_to_access_level;
 use crate::sql_types::TeamRole;
-use entity_access_core::models::{AccessLevel, CrmEntityAccess};
+use entity_access_core::models::CrmEntityAccess;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use sqlx::PgPool;
 use uuid::Uuid;

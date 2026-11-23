@@ -3,9 +3,10 @@
 use crate::pg_access_repo::queries::SourceIds;
 #[cfg(feature = "explain_binary")]
 use crate::pg_access_repo::queries::list_entity_access_grants;
+use crate::sql_types::AccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_kind::EntityType;
 use sqlx::PgPool;
@@ -24,7 +25,7 @@ pub async fn get_form_access(
     pool: &PgPool,
     form_id: &Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let all_level_strings: Vec<Option<String>> = sqlx::query_scalar!(
         r#"
         SELECT access_level::text
@@ -57,7 +58,7 @@ pub async fn get_form_access(
 pub async fn list_form_access(
     pool: &PgPool,
     source_ids: &SourceIds,
-) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
+) -> Result<Vec<(Uuid, DomainAccessLevel)>, sqlx::Error> {
     if source_ids.0.is_empty() {
         return Ok(Vec::new());
     }
@@ -76,12 +77,13 @@ pub async fn list_form_access(
     .fetch_all(pool)
     .await?;
 
-    let mut highest: BTreeMap<Uuid, AccessLevel> = BTreeMap::new();
+    let mut highest: BTreeMap<Uuid, DomainAccessLevel> = BTreeMap::new();
     for row in rows {
+        let access_level: DomainAccessLevel = row.access_level.into();
         highest
             .entry(row.entity_id)
-            .and_modify(|level| *level = (*level).max(row.access_level))
-            .or_insert(row.access_level);
+            .and_modify(|level| *level = (*level).max(access_level))
+            .or_insert(access_level);
     }
     Ok(highest.into_iter().collect())
 }

@@ -1,10 +1,10 @@
 //! Transactional facts and direct user grants for the shared access workflow.
+use crate::sql_types::{AccessLevel, SharingTeamRole};
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use permissions_types::{
-    share_permission::access_level::AccessLevel,
-    sharing::{SharingFacts, SharingTeamRole},
+    share_permission::access_level::AccessLevel as DomainAccessLevel, sharing::SharingFacts,
 };
 use sqlx::{Postgres, Transaction};
 
@@ -65,7 +65,7 @@ pub async fn facts(
     };
     let team_members = if let Owner::Team(team) = sponsor.as_ref().unwrap_or(&owner) {
         sqlx::query!("SELECT user_id, team_role AS \"team_role: SharingTeamRole\" FROM team_user WHERE team_id = $1 FOR SHARE", team)
-            .fetch_all(tx.as_mut()).await?.into_iter().map(|r| Ok((MacroUserIdStr::try_from(r.user_id)?, r.team_role))).collect::<anyhow::Result<Vec<_>>>()?
+            .fetch_all(tx.as_mut()).await?.into_iter().map(|r| Ok((MacroUserIdStr::try_from(r.user_id)?, r.team_role.into()))).collect::<anyhow::Result<Vec<_>>>()?
     } else {
         Vec::new()
     };
@@ -83,9 +83,9 @@ pub async fn list(
     tx: &mut Transaction<'_, Postgres>,
     id: &macro_uuid::Uuid,
     kind: EntityType,
-) -> anyhow::Result<Vec<(String, AccessLevel)>> {
+) -> anyhow::Result<Vec<(String, DomainAccessLevel)>> {
     Ok(sqlx::query!(r#"SELECT source_id, access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND entity_type = $2 AND source_type = 'user' AND granted_from_project_id IS NULL AND access_level <> 'owner' ORDER BY source_id"#, id, kind.as_ref())
-        .fetch_all(tx.as_mut()).await?.into_iter().map(|r| (r.source_id, r.access_level)).collect())
+        .fetch_all(tx.as_mut()).await?.into_iter().map(|r| (r.source_id, r.access_level.into())).collect())
 }
 
 /// Write a direct grant and its folder descendants. `upgrade_only` preserves stronger grants.
@@ -95,7 +95,7 @@ pub async fn set(
     id: &macro_uuid::Uuid,
     kind: EntityType,
     user: &MacroUserIdStr<'_>,
-    level: Option<AccessLevel>,
+    level: Option<DomainAccessLevel>,
     upgrade_only: bool,
 ) -> anyhow::Result<()> {
     if let Some(level) = level {
@@ -109,7 +109,7 @@ pub async fn set(
             VALUES ($1, $2, $3, 'user', $4)
             ON CONFLICT (entity_id, entity_type, source_id, source_type) WHERE granted_from_project_id IS NULL
             DO UPDATE SET access_level = CASE WHEN $5 THEN GREATEST(entity_access.access_level, EXCLUDED.access_level) ELSE EXCLUDED.access_level END, updated_at = now()
-            WHERE entity_access.access_level <> 'owner'"#, id, kind.as_ref(), user.as_ref(), level as _, upgrade_only).execute(tx.as_mut()).await?;
+            WHERE entity_access.access_level <> 'owner'"#, id, kind.as_ref(), user.as_ref(), AccessLevel::from(level) as _, upgrade_only).execute(tx.as_mut()).await?;
     } else {
         super::delete_user_entity_access_rows(tx, id, kind, std::slice::from_ref(user)).await?;
     }

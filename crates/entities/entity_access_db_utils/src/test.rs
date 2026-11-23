@@ -187,7 +187,7 @@ async fn insert_entity_access_for_test(
     .bind(entity_type.as_ref())
     .bind(source_id)
     .bind(source_type)
-    .bind(access_level)
+    .bind(crate::sql_types::AccessLevel::from(access_level))
     .bind(granted_from_project_id)
     .execute(transaction.as_mut())
     .await
@@ -1136,10 +1136,14 @@ async fn ensuring_comment_access_upgrades_view_and_preserves_stronger_grants(
             )
             .await?;
         }
-        let level = sqlx::query_scalar!(
-            r#"SELECT access_level AS "access_level!: AccessLevel" FROM entity_access WHERE entity_id = $1 AND entity_type = 'call' AND source_id = $2 AND source_type = 'user' AND granted_from_project_id IS NULL"#,
-            entity, user.as_ref(),
-        ).fetch_one(&pool).await?;
+        let level: AccessLevel = {
+            use crate::sql_types::AccessLevel;
+
+            sqlx::query_scalar!(
+                r#"SELECT access_level AS "access_level!: AccessLevel" FROM entity_access WHERE entity_id = $1 AND entity_type = 'call' AND source_id = $2 AND source_type = 'user' AND granted_from_project_id IS NULL"#,
+                entity, user.as_ref(),
+            )
+        }.fetch_one(&pool).await?.into();
         assert_eq!(
             level,
             match existing {

@@ -4,8 +4,10 @@ use crate::pg_access_repo::queries::SourceIds;
 #[cfg(feature = "explain_binary")]
 use crate::pg_access_repo::queries::list_entity_access_grants;
 #[cfg(feature = "explain_binary")]
+use crate::sql_types::AccessLevel;
+#[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
-use entity_access_core::models::AccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 #[cfg(feature = "explain_binary")]
 use entity_kind::EntityType;
 use sqlx::PgPool;
@@ -64,7 +66,7 @@ pub async fn get_agent_session_access(
     pool: &PgPool,
     agent_session_id: &uuid::Uuid,
     source_ids: &SourceIds,
-) -> Result<Option<AccessLevel>, sqlx::Error> {
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let all_level_strings: Vec<Option<String>> = sqlx::query_scalar!(
         r#"
         SELECT access_level::text
@@ -100,7 +102,10 @@ pub async fn get_agent_session_access(
 
     let highest_level = all_level_strings
         .iter()
-        .filter_map(|opt| opt.as_ref().and_then(|s| AccessLevel::from_str(s).ok()))
+        .filter_map(|opt| {
+            opt.as_ref()
+                .and_then(|s| DomainAccessLevel::from_str(s).ok())
+        })
         .max();
 
     Ok(highest_level)
@@ -139,11 +144,11 @@ pub async fn explain_agent_session_access(
     grants.extend(links.into_iter().filter_map(|row| {
         if row.is_public {
             Some(AccessGrant::PublicLink {
-                access_level: row.access_level,
+                access_level: row.access_level.into(),
             })
         } else {
             row.team_id.map(|owner_team_id| AccessGrant::TeamLink {
-                access_level: row.access_level,
+                access_level: row.access_level.into(),
                 owner_team_id,
             })
         }

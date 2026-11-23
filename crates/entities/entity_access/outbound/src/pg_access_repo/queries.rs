@@ -2,6 +2,8 @@
 //!
 //! Each module contains a single query function for checking access to a specific entity type.
 
+#[cfg(feature = "explain_binary")]
+use crate::sql_types::AccessLevel;
 #[cfg(not(test))]
 use cached::proc_macro::cached;
 
@@ -18,7 +20,7 @@ use sqlx::{Pool, Postgres};
 use std::sync::{Arc, LazyLock};
 
 #[cfg(feature = "explain_binary")]
-use entity_access_core::models::{AccessGrant, AccessLevel};
+use entity_access_core::models::AccessGrant;
 #[cfg(feature = "explain_binary")]
 use entity_access_management_types::EntityAccessSourceType;
 
@@ -360,7 +362,7 @@ pub async fn list_entity_access_grants(
         .map(|row| AccessGrant::EntityAccess {
             source_type: row.source_type,
             source_id: row.source_id,
-            access_level: row.access_level,
+            access_level: row.access_level.into(),
             granted_from_project_id: row.granted_from_project_id,
         })
         .collect())
