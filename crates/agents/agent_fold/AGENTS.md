@@ -9,37 +9,37 @@ web, exports) reads sessions through. The browser build is the
 
 ## How it works
 
-Raw log frames (`domain/log.rs`) go in; `domain/fold.rs` folds them, handling
+Raw log frames (`core/src/log.rs`) go in; `core/src/fold.rs` folds them, handling
 lifecycle and speculative state, and always succeeds (unaccounted frames are
-logged, not errored); `domain/model.rs` renderable messages come out, exposed
-to the browser via `inbound/wasm`.
+logged, not errored); `core/src/model.rs` renderable messages come out, exposed
+to the browser via `inbound/src/wasm.rs`.
 
 ## Start here
 
-- `src/domain/fold.rs`: the fold itself — read its module doc first; it's
+- `core/src/fold.rs`: the fold itself — read its module doc first; it's
   total by design (see "Why this cannot fail") and never errors on read.
-- `src/domain/fold/convert.rs` + `turn.rs`: map image blocks into attachments,
+- `core/src/fold/convert.rs` + `turn.rs`: map image blocks into attachments,
   using source URLs or inline data; attach live image chunks to the user prompt
   and deduplicate attachments by URI during replay.
-- `src/domain/model/segment/code_execution.rs`: how code-mode calls read in
+- `core/src/model/segment/code_execution.rs`: how code-mode calls read in
   conversations, independent of harness: internal code receipts expand into
   SDK activity rows, a run without them says only how far it got (its receipt's
   status marks a failed or cancelled program), and the
   agent's tool lookups (`DescribeCodeTools`, `ReadCodeDocs`, `SearchTools`,
   `LoadTools`) belong to no segment. People never see code wording.
-- `src/domain/model.rs`: the renderable vocabulary (`FoldedMessage`,
+- `core/src/model.rs`: the renderable vocabulary (`FoldedMessage`,
   `ToolStatus`, …) folds produce.
-- `src/domain/model/segment.rs`: activity rows for conversations. A row's
+- `core/src/model/segment.rs`: activity rows for conversations. A row's
   `card` is what its step put in front of the person; only the call the
   harness presents for `execution.views.present` (`view_<id>`) carries one.
-- `src/domain/fold/tool_call.rs`: `view_detail` folds `DisplayResults` and
+- `core/src/fold/tool_call.rs`: `view_detail` folds `DisplayResults` and
   the presented `PresentView` to `ToolDetail::View`, the `dynamic_ui::View`
   their result carries, decoded. Their arguments are the model's, streamed
   undecoded, and are never read.
-- `src/domain/log.rs`: the raw log vocabulary folds consume.
-- `src/domain/ports.rs`: `FoldedMessageRepo`, the driving port services call
-  directly — there is no HTTP adapter; only the browser gets `inbound/wasm`.
-- `src/testing/fixtures.rs` + `fixtures/`: hand-shaped and sanitized real
+- `core/src/log.rs`: the raw log vocabulary folds consume.
+- `core/src/ports.rs`: `FoldedMessageRepo`, the driving port services call
+  directly — there is no HTTP adapter; only the browser gets `inbound/src/wasm.rs`.
+- `core/src/testing/fixtures.rs` + `core/fixtures/`: hand-shaped and sanitized real
   recordings shared by this crate's and downstream tests.
 
 ## Scope
@@ -56,13 +56,13 @@ to the browser via `inbound/wasm`.
 - Used by: `agent_harness_service`, `agent_session`, `agent_harness`,
   `macrod`, `lexical_client`, `agent_changes`, `webhook`, and both
   harness-specific fold crates. Widely shared — check callers before changing
-  `domain/model.rs` or `domain/ports.rs`.
+  `core/src/model.rs` or `core/src/ports.rs`.
 
 ## Recipes
 
-- Add a new message/event kind: `src/domain/log.rs` (raw shape) →
-  `src/domain/fold.rs` (fold logic) → `src/domain/model.rs` (renderable type)
-  → `src/inbound/wire.rs` if the browser needs it → `cargo run -p agent_fold
+- Add a new message/event kind: `core/src/log.rs` (raw shape) →
+  `core/src/fold.rs` (fold logic) → `core/src/model.rs` (renderable type)
+  → `inbound/src/wire.rs` if the browser needs it → `cargo run -p agent_fold
   --bin agent_fold_types` to regenerate the TypeScript contract.
 - Debug a fold against a recorded session: `cargo run -p agent_fold --bin
   fold_jsonl -- <path>.jsonl`.
@@ -72,7 +72,7 @@ session reads (`ReadAgentSession`); `searchable_text` keeps only what the
 collapsed transcript shows, for the search index: no thoughts, no work inside
 tool calls, no question forms or answers, no error text behind a disclosure,
 and no `<m-agent-context>` block a prompt hides (`stripAgentContext`). A new
-part, tool kind or widget decides both in `domain/model/search.rs`, by what
+part, tool kind or widget decides both in `core/src/model/search.rs`, by what
 its component shows before it is expanded.
 
 `FoldedMessage::last_text` supplies the same terminal prose to live lifecycle
@@ -106,8 +106,9 @@ session projection carries that state to list rows without loading transcripts.
 
 ## Checks
 
-- `cargo test -p agent_fold`.
-- After changing `inbound/wire.rs` or exported `domain/model.rs` types:
+- `cargo test -p agent_fold_core --lib` and `cargo test -p agent_fold_inbound --lib`.
+- `cargo check -p agent_fold --all-features --bins` for the facade and native CLI entry points.
+- After changing `inbound/src/wire.rs` or exported `core/src/model.rs` types:
   `cargo run -p agent_fold --bin agent_fold_types` and commit the regenerated
   TypeScript: the web client's copy and the SDK's
   `packages/sdk/generated/agent-fold/`, which types
@@ -116,9 +117,9 @@ session projection carries that state to list rows without loading transcripts.
 ## Gotchas
 
 - A frame the fold can't account for is logged at `WARN` via `FoldError`, not
-  returned as an error — `fold` must stay total (see `domain/fold.rs` docs).
+  returned as an error — `fold` must stay total (see `core/src/fold.rs` docs).
 - `scripts/sanitize_recording.py` strips real-session fixtures before they
-  land under `fixtures/real/`; never commit an unsanitized recording.
+  land under `core/fixtures/real/`; never commit an unsanitized recording.
 - A user-issued `set_model` closes the open turn so later agent output gets
   a new turn id and sorts below the control line. A `set_model` with no
   `user_id` is the session applying its own model (create/resume) and draws

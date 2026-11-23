@@ -81,6 +81,8 @@ workspace-members = [
     # anyhow, either, nom, tracing, thiserror - is contributed by dozens of
     # other members anyway, so the deploy dependency layers are unchanged.
     "agent_fold",
+    "agent_fold_core",
+    "agent_fold_inbound",
     "agent_fold_wasm",
     # agent_session_id: the session and replica ids the fold's log carries.
     "agent_session_id",

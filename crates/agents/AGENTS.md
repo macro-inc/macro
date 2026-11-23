@@ -12,11 +12,15 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`agent_api_keys`](agent_api_keys/AGENTS.md) | Part of agents: an agent's own Anthropic or OpenAI API key. |
+| [`agent_api_keys/core`](agent_api_keys/core/AGENTS.md) (package `agent_api_keys_core`) | Part of `agent_api_keys`: the domain: models, ports and services. No I/O. |
+| [`agent_api_keys/outbound`](agent_api_keys/outbound/AGENTS.md) (package `agent_api_keys_outbound`) | Part of `agent_api_keys`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_changes`](agent_changes/AGENTS.md) | Part of agent sessions: after each turn, reviews the GitHub pull request linked to a coding-agent session and captures per-file diff facts, the patch, and a summary, so … |
 | [`agent_code_mode`](agent_code_mode/AGENTS.md) |  |
 | [`agent_credentials`](agent_credentials/AGENTS.md) | Validated bootstrap credentials shared by agent git, team-agent provisioning and the standalone brain gateway, and the agent teammates rollout for agent accounts. |
 | [`agent_egress`](agent_egress/AGENTS.md) | Part of agent sessions: the security boundary for sandboxed coding agents. |
 | [`agent_fold`](agent_fold/AGENTS.md) | Core to the agent sessions feature: collapses an agent session's raw ACP/ARP protocol log into the renderable message vocabulary every caller (harness, web, exports) … |
+| [`agent_fold/core`](agent_fold/core/AGENTS.md) (package `agent_fold_core`) | Part of `agent_fold`: the domain: models, ports and services. No I/O. |
+| [`agent_fold/inbound`](agent_fold/inbound/AGENTS.md) (package `agent_fold_inbound`) | Part of `agent_fold`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`agent_fold_wasm`](agent_fold_wasm/AGENTS.md) | The browser build of `agent_fold` (the agent transcript fold the web app runs in a worker). |
 | [`agent_git`](agent_git/AGENTS.md) | Agent teammates (`docs/design/agent-teammates.md`, "The repo"): exactly one bare git repo per agent user, served over smart HTTP behind Macro auth, plus the internal … |
 | [`agent_harness`](agent_harness/AGENTS.md) | Part of agent sessions: orchestrates sandboxed coding-agent sessions end to end — provisioning containers, speaking to each coding-agent runtime (Cursor, Codex), routing … |

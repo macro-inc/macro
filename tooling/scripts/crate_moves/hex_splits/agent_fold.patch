@@ -1,0 +1,376 @@
+diff --git a/.config/hakari.toml b/.config/hakari.toml
+index 4083365277e..def4ed1e9a9 100644
+--- a/.config/hakari.toml
++++ b/.config/hakari.toml
+@@ -79,6 +79,8 @@ workspace-members = [
+     # anyhow, either, nom, tracing, thiserror - is contributed by dozens of
+     # other members anyway, so the deploy dependency layers are unchanged.
+     "agent_fold",
++    "agent_fold_core",
++    "agent_fold_inbound",
+     "agent_fold_wasm",
+     # agent_session_id: the session and replica ids the fold's log carries.
+     "agent_session_id",
+diff --git a/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md b/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+index 8eb169700d8..56e75a8b9fa 100644
+--- a/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
++++ b/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+@@ -288,7 +288,7 @@ messages in a `Scroll` (component/Block.tsx), `AgentInput` with an unwired `onSe
+    derived messages `pending`. The confirmed row promotes it in place by action id (by
+    content for a stop), a foreign row rebases the suffix behind it, a failed POST retracts
+    it. Nothing is predicted about the runtime's answer: a pending stop reads as `stopping`,
+-   never as a closed turn. See `crates/agents/agent_fold/src/domain/speculation.rs`.
++   never as a closed turn. See `crates/agents/agent_fold/core/src/speculation.rs`.
+ 5. **Scroll (implemented)**: reuse `ThreadList` directly, as described in section 5.
+    If history restoration is later added, use its `measurements` snapshot contract,
+    not the retired Virtua cache or a second pinning loop.
+diff --git a/crates/agents/agent_fold/AGENTS.md b/crates/agents/agent_fold/AGENTS.md
+index e7b6997f577..9b3e70ba4d5 100644
+--- a/crates/agents/agent_fold/AGENTS.md
++++ b/crates/agents/agent_fold/AGENTS.md
+@@ -9,10 +9,10 @@ web, exports) reads sessions through. The browser build is the
+ 
+ ## How it works
+ 
+-Raw log frames (`domain/log.rs`) go in; `domain/fold.rs` folds them, handling
++Raw log frames (`core/src/log.rs`) go in; `core/src/fold.rs` folds them, handling
+ lifecycle and speculative state, and always succeeds (unaccounted frames are
+-logged, not errored); `domain/model.rs` renderable messages come out, exposed
+-to the browser via `inbound/wasm`.
++logged, not errored); `core/src/model.rs` renderable messages come out, exposed
++to the browser via `inbound/src/wasm.rs`.
+ 
+ ## Start here
+ 
+@@ -38,8 +38,8 @@ to the browser via `inbound/wasm`.
+   undecoded, and are never read.
+ - `core/src/log.rs`: the raw log vocabulary folds consume.
+ - `core/src/ports.rs`: `FoldedMessageRepo`, the driving port services call
+-  directly — there is no HTTP adapter; only the browser gets `inbound/wasm`.
+-- `core/src/testing/fixtures.rs` + `fixtures/`: hand-shaped and sanitized real
++  directly — there is no HTTP adapter; only the browser gets `inbound/src/wasm.rs`.
++- `core/src/testing/fixtures.rs` + `core/fixtures/`: hand-shaped and sanitized real
+   recordings shared by this crate's and downstream tests.
+ 
+ ## Scope
+@@ -56,7 +56,7 @@ to the browser via `inbound/wasm`.
+ - Used by: `agent_harness_service`, `agent_session`, `agent_harness`,
+   `macrod`, `lexical_client`, `agent_changes`, `webhook`, and both
+   harness-specific fold crates. Widely shared — check callers before changing
+-  `domain/model.rs` or `domain/ports.rs`.
++  `core/src/model.rs` or `core/src/ports.rs`.
+ 
+ ## Recipes
+ 
+@@ -72,7 +72,7 @@ session reads (`ReadAgentSession`); `searchable_text` keeps only what the
+ collapsed transcript shows, for the search index: no thoughts, no work inside
+ tool calls, no question forms or answers, no error text behind a disclosure,
+ and no `<m-agent-context>` block a prompt hides (`stripAgentContext`). A new
+-part, tool kind or widget decides both in `domain/model/search.rs`, by what
++part, tool kind or widget decides both in `core/src/model/search.rs`, by what
+ its component shows before it is expanded.
+ 
+ `FoldedMessage::last_text` supplies the same terminal prose to live lifecycle
+@@ -106,8 +106,9 @@ session projection carries that state to list rows without loading transcripts.
+ 
+ ## Checks
+ 
+-- `cargo test -p agent_fold`.
+-- After changing `inbound/wire.rs` or exported `domain/model.rs` types:
++- `cargo test -p agent_fold_core --lib` and `cargo test -p agent_fold_inbound --lib`.
++- `cargo check -p agent_fold --all-features --bins` for the facade and native CLI entry points.
++- After changing `inbound/src/wire.rs` or exported `core/src/model.rs` types:
+   `cargo run -p agent_fold --bin agent_fold_types` and commit the regenerated
+   TypeScript: the web client's copy and the SDK's
+   `packages/sdk/generated/agent-fold/`, which types
+@@ -116,9 +117,9 @@ session projection carries that state to list rows without loading transcripts.
+ ## Gotchas
+ 
+ - A frame the fold can't account for is logged at `WARN` via `FoldError`, not
+-  returned as an error — `fold` must stay total (see `domain/fold.rs` docs).
++  returned as an error — `fold` must stay total (see `core/src/fold.rs` docs).
+ - `scripts/sanitize_recording.py` strips real-session fixtures before they
+-  land under `fixtures/real/`; never commit an unsanitized recording.
++  land under `core/fixtures/real/`; never commit an unsanitized recording.
+ - A user-issued `set_model` closes the open turn so later agent output gets
+   a new turn id and sorts below the control line. A `set_model` with no
+   `user_id` is the session applying its own model (create/resume) and draws
+diff --git a/crates/agents/agent_fold/Cargo.toml b/crates/agents/agent_fold/Cargo.toml
+index 7de1e39907c..08380ade463 100644
+--- a/crates/agents/agent_fold/Cargo.toml
++++ b/crates/agents/agent_fold/Cargo.toml
+@@ -34,4 +34,5 @@ thiserror = { workspace = true }
+ tokio = { workspace = true, optional = true }
+ 
+ [dev-dependencies]
++agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ tokio = { workspace = true }
+diff --git a/crates/agents/agent_fold/core/AGENTS.md b/crates/agents/agent_fold/core/AGENTS.md
+index 1ec54d0d2f3..e80a9d7a170 100644
+--- a/crates/agents/agent_fold/core/AGENTS.md
++++ b/crates/agents/agent_fold/core/AGENTS.md
+@@ -2,13 +2,25 @@
+ 
+ ## What it is
+ 
+-Part of `agent_fold` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++The pure protocol-log vocabulary and fold, preserving the original
++`agent_fold::domain` types through the facade alias. Models, ports and
++folding policy have no persistence or transport implementation.
++
++## Start here
++
++- `src/fold.rs`: total fold over protocol frames.
++- `src/model_selection.rs`: pure projection into model choices.
++- `src/log.rs`, `src/model.rs`, `src/ports.rs`: frames, rendered messages and ports.
++- `src/testing.rs`, `fixtures/`: in-memory test support and recorded inputs.
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
+-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
++- `openapi` adds schemas; `test-utils` exposes reusable in-memory support.
++- Keep this crate and its dependency chain browser-safe: it is excluded from
++  Hakari alongside the existing facade and inbound crate.
++- Do not alter captured recordings or snapshot payloads when moving modules.
+ 
+ ## Checks
+ 
+-- `cargo check -p agent_fold_core --all-features --tests`
++- `cargo test -p agent_fold_core --lib`.
++- `cargo check -p agent_fold_core --target wasm32-unknown-unknown --no-default-features`.
+diff --git a/crates/agents/agent_fold/core/src/lib.rs b/crates/agents/agent_fold/core/src/lib.rs
+index dbf45e97526..a5657c82b96 100644
+--- a/crates/agents/agent_fold/core/src/lib.rs
++++ b/crates/agents/agent_fold/core/src/lib.rs
+@@ -4,28 +4,28 @@
+ //!
+ //! An agent session is recorded as a flat log of Agent Runtime Protocol
+ //! frames - `agent_session_log`, modelled by
+-//! [`domain::log::AgentSessionLog`]. That log is faithful but unreadable: a
++//! [`crate::log::AgentSessionLog`]. That log is faithful but unreadable: a
+ //! single session is hundreds of streamed chunks, tool-call patches and
+ //! token-usage reports. This crate collapses it into the handful of messages
+ //! a person would recognize as the story of the session.
+ //!
+ //! This crate is the bottom of the agent session stack: it owns the log
+-//! vocabulary ([`domain::log`]) and the fold over it, and `agent_session` -
++//! vocabulary ([`crate::log`]) and the fold over it, and `agent_session` -
+ //! which stores the log and orchestrates comms - depends on this crate, not
+ //! the other way around.
+ //!
+ //! Nothing here is persisted. The fiction of the crate is that folded
+-//! messages live in a database: [`domain::ports::FoldedMessageRepo`] is a
++//! messages live in a database: [`crate::ports::FoldedMessageRepo`] is a
+ //! repository-shaped query API, and
+-//! [`domain::service::FoldedMessageService`] answers it by delegating to
+-//! [`domain::ports::FoldSession`], which folds through
+-//! [`domain::ports::LogRepo`] - the one capability it asks of whoever stores
++//! [`crate::service::FoldedMessageService`] answers it by delegating to
++//! [`crate::ports::FoldSession`], which folds through
++//! [`crate::ports::LogRepo`] - the one capability it asks of whoever stores
+ //! the log. Because the messages are re-derived each time, the vocabulary in
+-//! [`domain::model`] can change without a migration.
++//! [`crate::model`] can change without a migration.
+ //!
+ //! A caller that follows a session rather than querying it uses the fold
+-//! directly, as a machine: [`domain::fold::FoldMachineImpl`] takes log frames
+-//! one at a time through [`domain::ports::FoldMachine`] and reports which
++//! directly, as a machine: [`crate::fold::FoldMachineImpl`] takes log frames
++//! one at a time through [`crate::ports::FoldMachine`] and reports which
+ //! message each one changed. That is the same fold - the batch form is a loop
+ //! over the machine - so a session rendered from the stream and the same
+ //! session rendered from a reload cannot disagree.
+@@ -38,9 +38,9 @@
+ //! Querying a session, as the rest of the system does:
+ //!
+ //! ```no_run
+-//! use agent_fold::domain::log::AgentSessionId;
+-//! use agent_fold::domain::ports::{FoldedMessageRepo, LogRepo};
+-//! use agent_fold::domain::service::FoldedMessageService;
++//! use agent_fold_core::log::AgentSessionId;
++//! use agent_fold_core::ports::{FoldedMessageRepo, LogRepo};
++//! use agent_fold_core::service::FoldedMessageService;
+ //!
+ //! # async fn run<R>(repo: R, session: AgentSessionId) -> Result<(), rootcause::Report>
+ //! # where R: LogRepo + Sync {
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__fold__folds_every_official_tool_kind.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__fold__folds_every_official_tool_kind.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__fold__folds_every_official_tool_kind.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__fold__folds_every_official_tool_kind.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap
+diff --git a/crates/agents/agent_fold/inbound/AGENTS.md b/crates/agents/agent_fold/inbound/AGENTS.md
+index 4ecfc5e5561..0a0b06e2544 100644
+--- a/crates/agents/agent_fold/inbound/AGENTS.md
++++ b/crates/agents/agent_fold/inbound/AGENTS.md
+@@ -2,13 +2,20 @@
+ 
+ ## What it is
+ 
+-Part of `agent_fold` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++Wire envelopes and wasm-bindgen glue around `agent_fold_core`'s vocabulary.
++The facade keeps the original `agent_fold::inbound` alias.
++
++## Start here
++
++- `src/wire.rs`: browser/HTTP wire messages and their derived schemas.
++- `src/wasm.rs`: browser fold entry points, compiled only for wasm32.
+ 
+ ## Boundaries
+ 
+-- Depends on: `agent_fold_core`.
+-- Used by: the `agent_fold` facade and composition roots.
++- Depends inward on `agent_fold_core`; folding policy stays in the core.
++- Keep the browser-safe dependency chain and Hakari exclusion intact.
+ 
+ ## Checks
+ 
+-- `cargo check -p agent_fold_inbound --all-features --tests`
++- `cargo test -p agent_fold_inbound --lib`.
++- `cargo check -p agent_fold_inbound --target wasm32-unknown-unknown --no-default-features`.
+diff --git a/crates/agents/agent_fold/inbound/src/lib.rs b/crates/agents/agent_fold/inbound/src/lib.rs
+index 24346b5b692..c20b5d6b3c4 100644
+--- a/crates/agents/agent_fold/inbound/src/lib.rs
++++ b/crates/agents/agent_fold/inbound/src/lib.rs
+@@ -1,5 +1,5 @@
+ #![deny(missing_docs)]
+-//! Part of `agent_fold`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++//! Part of `agent_fold`: wire envelopes and wasm-bindgen glue around the core.
+ //!
+ //! Adapters that drive the fold from outside.
+ //!
+diff --git a/crates/agents/agent_fold/src/lib.rs b/crates/agents/agent_fold/src/lib.rs
+index 86cdd213e31..e8931b5595a 100644
+--- a/crates/agents/agent_fold/src/lib.rs
++++ b/crates/agents/agent_fold/src/lib.rs
+@@ -3,7 +3,7 @@
+ //! `agent_fold::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+ //! - `agent_fold_core`: the domain: models, ports and services. No I/O.
+-//! - `agent_fold_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++//! - `agent_fold_inbound`: wire envelopes and wasm-bindgen glue around the core.
+ 
+ /// Domain models, the fold, and the query port.
+ pub use agent_fold_core as domain;
+diff --git a/docs/design/acp-elicitation.md b/docs/design/acp-elicitation.md
+index 7529b9f5a24..b37c938299c 100644
+--- a/docs/design/acp-elicitation.md
++++ b/docs/design/acp-elicitation.md
+@@ -243,7 +243,7 @@ Without the feature there is no `ClientCapabilities::elicitation`, no
+ `elicitation/create`. No pin bump is needed. One line in the workspace
+ `Cargo.toml` turns it on.
+ 
+-Zed-as-client recordings in `crates/agents/agent_fold/fixtures/real/` already
++Zed-as-client recordings in `crates/agents/agent_fold/core/fixtures/real/` already
+ advertise `"elicitation":{"form":{},"url":{}}` on `initialize`. That is
+ Zed's capability object, not ours.
+ 
+@@ -252,7 +252,7 @@ Zed's capability object, not ours.
+ What each popular ACP agent actually does when it wants to ask the user
+ something, from reading adapter source. The shared idiom (a select plus an
+ "Other" free-text companion, and the answer the harness settled on) is read
+-through two `HarnessReader` methods in `crates/agents/agent_fold/src/domain/harness/`
++through two `HarnessReader` methods in `crates/agents/agent_fold/core/src/harness/`
+ - `custom_answer_for` and `reported_elicitation_answer` - with the shared
+ marker as the neutral reading (`generic.rs`) and each harness's own marker
+ and naming fallback in its file (`claude_code.rs`, `codex.rs`). The fold
+@@ -756,7 +756,7 @@ service-level tests can drive the loop end-to-end.
+ 
+ ### 3. `agent_fold` — the type surface
+ 
+-`crates/agents/agent_fold/src/domain/model.rs`. Everything here is
++`crates/agents/agent_fold/core/src/model.rs`. Everything here is
+ `Serialize + specta::Type` and lands in
+ `apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts`
+ via `just gen-agent-fold-types`.

@@ -9,13 +9,13 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 
 ## Start here
 
-- `src/domain/service.rs`: the policy — which agents take a key, the paid-plan
+- `core/src/service.rs`: the policy — which agents take a key, the paid-plan
   check on save and on every turn, and `AgentKeys` for the chat runtime.
-- `src/domain/models.rs`: `ModelProvider`, `ProviderApiKey` (prefix rules),
+- `core/src/models.rs`: `ModelProvider`, `ProviderApiKey` (prefix rules),
   `KeyedAgent` (the agent a caller authorized).
-- `src/outbound/pg.rs`: `agent_api_keys`, joined to `bots` and
+- `outbound/src/pg.rs`: `agent_api_keys`, joined to `bots` and
   `agent_configs` so a turn sees the agent as configured now.
-- `src/outbound/plans.rs`: `KeyPlans` over ai_billing's entitlements.
+- `outbound/src/plans.rs`: `KeyPlans` over ai_billing's entitlements.
 
 ## Scope
 
@@ -33,7 +33,8 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 
 ## Checks
 
-- `cargo test -p agent_api_keys` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_api_keys_core --lib` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_api_keys_outbound --lib` (`SQLX_OFFLINE` unset; verified owned test database required).
 
 ## Gotchas
 

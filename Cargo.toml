@@ -410,6 +410,10 @@ members = [
   "crates/projects/project/core",
   "crates/projects/project/inbound",
   "crates/projects/project/outbound",
+  "crates/agents/agent_api_keys/core",
+  "crates/agents/agent_api_keys/outbound",
+  "crates/agents/agent_fold/core",
+  "crates/agents/agent_fold/inbound",
 ]
 
 [workspace.dependencies]
@@ -783,6 +787,8 @@ activity_core = { path = "crates/search/activity/core", default-features = false
 activity_inbound = { path = "crates/search/activity/inbound", default-features = false }
 activity_outbound = { path = "crates/search/activity/outbound", default-features = false }
 agent_api_keys = { path = "crates/agents/agent_api_keys" }
+agent_api_keys_outbound = { path = "crates/agents/agent_api_keys/outbound", default-features = false }
+agent_api_keys_core = { path = "crates/agents/agent_api_keys/core", default-features = false }
 agent_attribution = { path = "crates/types/agent_attribution" }
 agent_changes = { path = "crates/agents/agent_changes", default-features = false }
 agent_code_mode = { path = "crates/agents/agent_code_mode" }
@@ -790,6 +796,8 @@ agent_correlation = { path = "crates/platform/agent_correlation" }
 agent_credentials = { path = "crates/agents/agent_credentials" }
 agent_egress = { path = "crates/agents/agent_egress" }
 agent_fold = { path = "crates/agents/agent_fold", default-features = false }
+agent_fold_inbound = { path = "crates/agents/agent_fold/inbound", default-features = false }
+agent_fold_core = { path = "crates/agents/agent_fold/core", default-features = false }
 agent_git = { path = "crates/agents/agent_git", default-features = false }
 agent_git_service_url = { path = "crates/platform/service_urls/agent_git_service_url" }
 agent_harness = { path = "crates/agents/agent_harness" }
