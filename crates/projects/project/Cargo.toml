@@ -14,6 +14,7 @@ inbound = [
   "dep:model_error_response",
   "dep:utoipa",
   "entity_access/inbound",
+  "macro_user_id/schema",
   "ports",
 ]
 # Serves the messages domain's initiative-parent port from `InitiativeLookup`,

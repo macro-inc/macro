@@ -59,6 +59,8 @@ realtime appearance events do not re-ingest history.
 
 ## Gotchas
 
+- Keep `inbound` forwarding `macro_user_id/schema`: its response schemas
+  include owner and member user ids even without the toolset feature.
 - `axum_router/update.rs` refuses share permission changes from a scoped
   agent session (`agent_correlation::context::refuse_sharing`, 403). Member
   and assignee grants are checked where they are written
