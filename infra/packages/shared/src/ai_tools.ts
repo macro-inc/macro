@@ -17,7 +17,7 @@ export type AiToolsInfra = {
 /**
  * The key native MCP servers' credentials are encrypted with. A host of the
  * `connectors` crate reads it by name (`MCP_CREDENTIALS_KEY_SECRET_NAME`, see
- * `crates/ai_tools/src/connectors_config.rs`) and needs read access to it.
+ * `crates/ai/agent_tools/src/connectors_config.rs`) and needs read access to it.
  */
 export function getMcpCredentialsKey(): {
   secretName: string;

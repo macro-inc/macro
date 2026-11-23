@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::Report;
 use crate::connector::{ConnectStep, Connector, app_key};
 
-/// The header a user API key travels in (`crates/macro_auth` `credential.rs`).
+/// The header a user API key travels in (`crates/platform/macro_auth` `credential.rs`).
 const API_KEY_HEADER: &str = "x-macro-user-api-key";
 /// Longest one request may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);

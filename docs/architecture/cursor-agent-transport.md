@@ -1,8 +1,8 @@
 # Cursor-managed agents as a third session transport
 
-Status: implemented. This is the design as built; where the shipped code
-diverged from the original draft the text says so rather than describing a plan
-that no longer exists.
+Status: historical implementation design. The Cursor ACP crate described below
+is absent from the current workspace. Its implementation details and original
+source references are retained as historical context, not current source navigation.
 
 ## Goal
 
@@ -57,7 +57,7 @@ request. This matters: a Cursor cloud agent's filesystem lives inside Cursor's
 VM and we only observe it through SSE tool-call events. If the harness needed
 filesystem service from the agent side, this design would not work. It doesn't.
 
-### `crates/cursor_acp`
+### Historical Cursor ACP crate
 
 Already an ACP *agent* backed by the Cursor Cloud Agents API, written sans-io:
 
@@ -539,7 +539,7 @@ Consequences worth being explicit about:
   already handles this correctly: cancel the run, and the next prompt opens a
   *new* run on the same agent, so the conversation survives.
 
-## Changes needed in `crates/cursor_acp`
+## Changes identified for the historical Cursor ACP crate
 
 The crate is currently shaped for one process, one key, stdio. Four changes:
 

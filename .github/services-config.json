@@ -202,12 +202,12 @@
     "search-freshness-probe": {
       "source_paths": [
         "services/search_freshness_probe/**",
-        "crates/channels/**",
-        "crates/item_filters/**",
-        "crates/messages/**",
-        "crates/model/**",
-        "crates/models_properties/**",
-        "crates/models_search/**"
+        "crates/comms/channels/**",
+        "crates/search/item_filters/**",
+        "crates/comms/messages/**",
+        "crates/types/shared_types/**",
+        "crates/types/properties_types/**",
+        "crates/search/search_types/**"
       ],
       "stack_path": "infra/stacks/search-freshness-probe/**",
       "deploy_binaries": [

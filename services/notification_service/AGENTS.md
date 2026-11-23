@@ -43,7 +43,7 @@ worker that sends email/mobile-push/websocket notifications.
   so the ingress drops a repeat in the same window;
   `src/ping/outbound/allowance.rs` caps each sender at 1,000 notified
   recipients an hour and each recipient at 60 from others. It lives here, not in
-  `crates/notification`, because `model_notifications` depends on that crate.
+  `crates/notifications/notification`, because `model_notifications` depends on that crate.
 - `src/ping/outbound/flags.rs`: where the `enable-agent-notifications`
   flag is read from. `Pings::send` reads it for the sender before anything
   else.

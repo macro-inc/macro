@@ -42,7 +42,7 @@ still render. Web search and fetch are vendor-neutral tools in
 
 ## Gotchas
 
-- The old code-execution tool schemas live in `crates/ai_tools/src/schemas/anthropic_tools.rs`
+- The old code-execution tool schemas live in `crates/ai/agent_tools/src/schemas/anthropic_tools.rs`
   as frontend-only phantom tools; they are never offered to a model.
 
 ## Related

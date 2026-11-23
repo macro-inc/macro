@@ -59,7 +59,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Keep ownership immutable when editing a template.
 - Gate management actions on the current team and server-returned management permission.
 - Close management dialogs when the account, team, or edited selection changes.
-- Keep authorization and persistence in `crates/task_templates`; use generated API types.
+- Keep authorization and persistence in `crates/projects/task_templates`; use generated API types.
 - Use focused confirmation dialogs for destructive actions; do not open a separate template content editor.
 - Put No template after search, group templates under Personal and the team name, and put New template last.
 - Apply menu padding once around choices; keep grouped labels on the shared dropdown spacing.

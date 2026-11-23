@@ -71,7 +71,7 @@ workspace-members = [
     # Pure name matching shared by server reads and the WASM cache.
     "subsequence_match",
     # agent_fold and the leaf crates its model is built from. The fold runs in
-    # the browser (crates/client/agent-fold-wasm) as well as in services, so
+    # the browser (crates/agents/agent_fold_wasm) as well as in services, so
     # the whole chain must stay wasm-safe; workspace-hack pulls tokio, and so
     # mio, which does not build for wasm32.
     #

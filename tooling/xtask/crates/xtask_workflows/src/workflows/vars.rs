@@ -50,7 +50,7 @@ pub const MACRO_BUILD_ALERT_WEBHOOK_URL: Var = Var("MACRO_BUILD_ALERT_WEBHOOK_UR
 pub const CONNECTORS_E2E_ALERT_WEBHOOK_URL: Var = Var("CONNECTORS_E2E_ALERT_WEBHOOK_URL");
 
 /// What the connectors suite's test accounts hold, repo *variables*
-/// (`crates/connectors_e2e/AGENTS.md`): an app the flagged account connected
+/// (`crates/testing/connectors_e2e/AGENTS.md`): an app the flagged account connected
 /// through Macro Connect, an app the unflagged account connected through
 /// Pipedream, whether the unflagged account linked GitHub, an MCP server that
 /// needs no sign-in, and a Notion page to import.

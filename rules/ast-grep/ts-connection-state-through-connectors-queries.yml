@@ -5,7 +5,7 @@ language: typescript
 severity: error
 message: Read and change connections only through lib/queries/connectors/ (useConnectors); never the cognition client's connector endpoints or types, or the macro-connect flag.
 note: |-
-  The server decides what a user has connected (crates/connectors): which
+  The server decides what a user has connected (crates/integrations/connectors): which
   source counts, whether the connection is usable, and how to connect. The
   web shows that answer and asks the server what to open; it never picks a
   mechanism itself. So outside apps/web/src/lib/queries/connectors/:
