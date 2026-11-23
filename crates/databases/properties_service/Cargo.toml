@@ -19,7 +19,7 @@ entity_access_outbound = { workspace = true, default-features = true }
 macro_authorization = { workspace = true, default-features = true }
 properties_types = { workspace = true }
 notification = { workspace = true, default-features = true }
-notification_outbound = { workspace = true }
+notification_outbound = { workspace = true, default-features = true }
 properties = { workspace = true, default-features = true }
 serde_json = { workspace = true }
 utoipa = { workspace = true }

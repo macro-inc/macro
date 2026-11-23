@@ -166,7 +166,7 @@ opentelemetry = { workspace = true, features = ["metrics"] }
 soup_realtime_core = { workspace = true }
 soup_realtime_outbound = { workspace = true }
 notification_inbound = { workspace = true, features = ["ai_tool"] }
-notification_outbound = { workspace = true }
+notification_outbound = { workspace = true, default-features = true }
 png = { workspace = true }
 agent_prompts = { workspace = true }
 properties = { workspace = true, features = ["outbound"] }

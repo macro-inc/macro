@@ -163,7 +163,7 @@ permissions_types = { workspace = true }
 native_app_service = { workspace = true }
 non_empty = { workspace = true }
 notification = { workspace = true, default-features = true }
-notification_outbound = { workspace = true }
+notification_outbound = { workspace = true, default-features = true }
 onboarding = { workspace = true }
 rand = { workspace = true }
 rate_limit = { workspace = true }

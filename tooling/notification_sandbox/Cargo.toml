@@ -17,7 +17,7 @@ entity_kind = { workspace = true }
 model_notifications = { workspace = true }
 pagination_types = { workspace = true }
 notification = { workspace = true, default-features = true }
-notification_outbound = { workspace = true }
+notification_outbound = { workspace = true, default-features = true }
 rate_limit = { workspace = true, features = ["testing"] }
 redis = { workspace = true, features = [
   "aio",

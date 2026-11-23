@@ -6,50 +6,15 @@ version = "0.1.0"
 
 
 [features]
-# The JsonSchema derives the AI tool in `notification_inbound` reads.
-ai_tool = ["dep:schemars", "notification_state/schema"]
-clear_ios_push = []
-docs = ["dep:aquamarine"]
-schema = ["dep:utoipa", "macro_user_id/schema", "notification_state/schema"]
+ai_tool = ["notification_core/ai_tool", "notification_inbound?/ai_tool"]
+clear_ios_push = ["notification_core/clear_ios_push"]
+docs = ["notification_core/docs"]
+schema = ["notification_core/schema"]
+inbound = ["dep:notification_inbound"]
+outbound = ["dep:notification_outbound", "notification_outbound/default"]
 
 [dependencies]
-opentelemetry = { workspace = true, features = ["trace"] }
-tracing-opentelemetry = { workspace = true }
-aquamarine = { version = "0.6", optional = true }
-broadcast = { workspace = true }
-chrono = { workspace = true }
-cowlike = { workspace = true }
-either = { workspace = true }
-futures = { workspace = true }
-hex = { workspace = true }
-hmac = { workspace = true }
-itertools = { workspace = true }
-macro_event_broker = { workspace = true }
-macro_event_topics = { workspace = true }
-macro_user_id = { workspace = true }
-entity_kind = { workspace = true }
-pagination_types = { workspace = true }
-notification_state = { workspace = true }
-rate_limit = { workspace = true }
-rootcause = { workspace = true }
-schemars = { workspace = true, optional = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sha2 = { workspace = true }
-strum = { workspace = true }
-thiserror = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
-tokio-retry = { workspace = true }
-tracing = { workspace = true }
-url = { workspace = true }
-utoipa = { workspace = true, optional = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-opentelemetry = { workspace = true, features = ["trace"] }
-opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
-tracing-opentelemetry = { workspace = true }
-tracing-subscriber = { workspace = true }
-rate_limit = { workspace = true, features = ["testing"] }
-tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+notification_core = { workspace = true, default-features = false }
+notification_inbound = { workspace = true, optional = true, default-features = false }
+notification_outbound = { workspace = true, optional = true, default-features = false }

@@ -2,7 +2,7 @@
 
 ## What it is
 
-The notifications feature's hexagonal core. Fans a domain event out to
+A facade over `notification_core` and optional nested adapters. The core fans a domain event out to
 in-app realtime (WebSocket/Kafka), push (mobile/web), and email digests, and
 manages per-item preferences, snoozing, and muting.
 
@@ -16,15 +16,14 @@ through the same service.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/ports.rs`: the notification policy
+- `core/src/service.rs` + `core/src/ports.rs`: the notification policy
   and every port an adapter must implement.
-- The HTTP routes, AI tool and workers are `crates/notifications/notification_inbound`;
-  every adapter is `crates/notifications/notification_outbound`. This crate is
-  the domain only, so an adapter edit does not rebuild the ~100 crates that
-  depend on it.
-- `domain/retention.rs` (+ `notification_outbound`'s `retention.rs`): bounded
+- The HTTP routes, AI tool and workers are `crates/notifications/notification/inbound`;
+  every adapter is `crates/notifications/notification/outbound`. The facade re-exports the core; adapters stay optional and pure callers can
+  depend on `notification_core` directly.
+- `core/src/retention.rs` (+ `notification_outbound`'s `retention.rs`): bounded
   30-day cleanup.
-- `domain/active_notification_ids.rs` (+ `notification_outbound`'s
+- `core/src/active_notification_ids.rs` (+ `notification_outbound`'s
   `active_notification_ids.rs`): the ids of a user's active notifications of
   known event types (default 100, at most 500), for clients that act on a type
   without reading their feed. The service takes the known types from its caller
@@ -34,13 +33,13 @@ through the same service.
   event type, under a 5 s statement timeout; the `notification.active_ids` span
   records `notification.id_count` and `db.statement_timed_out`, and logs a
   timeout once at warn.
-- `domain/bulk_action.rs` (+ `notification_outbound`'s `bulk_action.rs`):
+- `core/src/bulk_action.rs` (+ `notification_outbound`'s `bulk_action.rs`):
   marking many of one user's notifications done as a stored action with a
   per-notification ledger: chunked, leased, resumable and undoable. The
   inbox's clear runs on it (`crates/notifications/notification_inbox`).
   Bulk-action state changes stay in one transaction over the action, ledger
   and notification; `done_by` is cleared by the existing trigger on other writes.
-- `domain/channel_settings.rs` + `../notification_outbound/src/channel_settings.rs`: a user's own
+- `core/src/channel_settings.rs` + `outbound/src/channel_settings.rs`: a user's own
   per-channel choice of which channel notification types they receive
   (`ChannelNotificationKind`, one per event type), stored in
   `user_channel_notification_setting`. A channel either follows its sections
@@ -49,7 +48,7 @@ through the same service.
   inside muted sections. A kind change or reset also deletes the channel's
   legacy mentions-only row, which these settings replace. Independent of mute
   and snooze.
-- `domain/section_settings.rs` + `../notification_outbound/src/section_settings.rs`: a user's own
+- `core/src/section_settings.rs` + `outbound/src/section_settings.rs`: a user's own
   settings for Chat sidebar sections (`ChannelSection`: a custom section by
   `channel_label` id, or Favorites, Direct messages, Team channels), stored in
   `user_channel_section_notification_setting`: kinds off, and mute or snooze.
@@ -61,7 +60,7 @@ through the same service.
   `ChannelSectionMembershipReader` port, implemented by
   `channel_labels::outbound::section_membership`; ingress without one
   (`NoChannelSections`) applies no section settings.
-- `../notification_outbound/src/notification_consumer/health.rs`: periodic per-instance Kafka
+- `outbound/src/notification_consumer/health.rs`: periodic per-instance Kafka
   backlog and telemetry-health logs; offsets stay uncommitted.
 
 ## Scope
@@ -73,7 +72,8 @@ through the same service.
 
 ## Boundaries
 
-- Depends on: `notification_state`, `rate_limit`, `macro_event_broker`.
+- The core depends on `notification_state`, `rate_limit_core` and
+  `macro_event_broker_core`; adapter implementations stay outside the core.
   Features `schema` and `ai_tool` add the utoipa and JsonSchema derives the
   inbound crate needs.
 - Used by: most feature crates that need to notify a user (`properties`,
@@ -82,15 +82,15 @@ through the same service.
 
 ## Recipes
 
-- Add a new delivery channel: a port in `src/domain/ports.rs` → an adapter
-  in `notification_outbound` → wire it in the service in `src/domain/service.rs`.
+- Add a new delivery channel: a port in `core/src/ports.rs` → an adapter
+  in `notification_outbound` → wire it in the service in `core/src/service.rs`.
 - Add a new notification trigger: `notification_inbound`'s
   `src/notification_events_listener.rs` (or the relevant inbound adapter) →
-  `src/domain/models.rs` for the event shape → `src/domain/service.rs`.
+  `core/src/models.rs` for the event shape → `core/src/service.rs`.
 
 ## Checks
 
-- `cargo test -p notification --all-features`; the database and Redis tests
+- `cargo test -p notification_core --all-features --lib`; the database and Redis tests
   are in `notification_outbound`.
 
 ## Gotchas
@@ -162,7 +162,7 @@ through the same service.
 - Android call pushes carry W3C trace context inside their existing JSON offer;
   keep propagation in the outbound SNS adapter, with no baggage or payload logging.
 - Ingress queue messages carry the sender's `traceparent`/`tracestate`
-  (`IngressQueueMessage.trace_context`, `src/trace_context.rs`); the worker's
+  (`IngressQueueMessage.trace_context`, `core/src/trace_context.rs`); the worker's
   `notification.ingress.process` span links to it, keeping its own parent.
   Never forward baggage or put payloads on that span.
 - iOS egress binds `recipientId` to each receiving account; channel pushes carry

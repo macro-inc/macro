@@ -1,16 +1,20 @@
-//! Notification service library.
-//!
-//! This crate provides a hexagonal architecture-based notification system
-//! for sending notifications via multiple channels (WebSocket, push, email).
-//!
-//! This crate is the domain. The HTTP routes, AI tool and queue workers are
-//! `notification_inbound`; the database, queue, Redis, WebSocket gateway, SNS
-//! and SES adapters are `notification_outbound`.
-
 #![deny(missing_docs)]
+//! Facade over the split `notification` crates, kept so imports such as
+//! `notification::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `notification_core`: the domain: models, ports and services. No I/O.
 
 /// Domain layer containing core business logic, models, and port definitions.
-pub mod domain;
+pub use notification_core as domain;
+
 /// W3C trace context carried across the ingress queue.
 #[doc(hidden)]
-pub mod trace_context;
+pub use notification_core::trace_context;
+
+/// The inbound adapters.
+#[cfg(feature = "inbound")]
+pub use notification_inbound as inbound;
+
+/// The outbound adapters.
+#[cfg(feature = "outbound")]
+pub use notification_outbound as outbound;

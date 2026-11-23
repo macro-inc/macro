@@ -1,0 +1,3 @@
+[place]
+# Queue-message construction and its crate-private capture helper stay together.
+trace_context = "core"

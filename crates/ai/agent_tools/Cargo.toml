@@ -94,7 +94,7 @@ pagination_types = { workspace = true }
 permissions_types = { workspace = true }
 notification = { workspace = true, default-features = true, features = ["ai_tool"] }
 notification_inbound = { workspace = true, features = ["ai_tool"] }
-notification_outbound = { workspace = true }
+notification_outbound = { workspace = true, default-features = true }
 agent_prompts = { workspace = true }
 properties_types = { workspace = true }
 search_types = { workspace = true }
