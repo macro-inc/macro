@@ -93,3 +93,34 @@ fn channel_conversion_keeps_bot_participants_apart_from_users() {
         .collect();
     assert_eq!(bots, [(channel_id, bot_id)]);
 }
+
+#[test]
+fn thread_reply_message_preserves_parent_and_message_fields() {
+    let parent_id = Uuid::from_u128(1);
+    let message_id = Uuid::from_u128(2);
+    let created_at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    let updated_at = chrono::DateTime::from_timestamp(1_700_000_060, 0).unwrap();
+    let reply = crate::domain::models::ThreadReply {
+        id: message_id,
+        sender_id: "macro|sender@example.com".to_string(),
+        triggered_by: None,
+        bot_profile: None,
+        content: "A thread reply".to_string(),
+        created_at,
+        updated_at,
+        edited_at: Some(updated_at),
+        reactions: Vec::new(),
+        attachments: Vec::new(),
+    };
+
+    let message = super::thread_reply_message(parent_id, reply);
+
+    assert_eq!(message.message_id, message_id);
+    assert_eq!(message.thread_id, Some(parent_id));
+    assert_eq!(message.sender_id, "macro|sender@example.com");
+    assert_eq!(message.content, "A thread reply");
+    assert_eq!(message.created_at, created_at);
+    assert_eq!(message.updated_at, updated_at);
+    assert_eq!(message.deleted_at, None);
+    assert!(message.mentions.is_empty());
+}

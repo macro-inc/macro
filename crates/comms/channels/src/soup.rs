@@ -231,18 +231,17 @@ impl From<ChannelMessage> for soup::ChannelMessage {
     }
 }
 
-impl From<(uuid::Uuid, ThreadReply)> for soup::ChannelMessage {
-    fn from((parent_id, reply): (uuid::Uuid, ThreadReply)) -> Self {
-        Self {
-            message_id: reply.id,
-            thread_id: Some(parent_id),
-            sender_id: reply.sender_id,
-            content: reply.content,
-            created_at: reply.created_at,
-            updated_at: reply.updated_at,
-            deleted_at: None,
-            mentions: Vec::new(),
-        }
+/// Convert a thread-preview reply into a Soup message under its parent.
+pub fn thread_reply_message(parent_id: uuid::Uuid, reply: ThreadReply) -> soup::ChannelMessage {
+    soup::ChannelMessage {
+        message_id: reply.id,
+        thread_id: Some(parent_id),
+        sender_id: reply.sender_id,
+        content: reply.content,
+        created_at: reply.created_at,
+        updated_at: reply.updated_at,
+        deleted_at: None,
+        mentions: Vec::new(),
     }
 }
 
