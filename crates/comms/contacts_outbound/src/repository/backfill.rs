@@ -25,13 +25,9 @@ fn provider(value: &str) -> Result<InboxProvider, Report> {
 impl LegacyDirectorySource for DbContactsRepository {
     #[tracing::instrument(name = "contacts.backfill.channel_page", skip(self), err)]
     async fn channel_page(&self, after: Uuid, limit: i64) -> Result<Vec<ChannelRecord>, Report> {
-        let rows = sqlx::query_file!(
-            "src/outbound/repository/backfill/channel_page.sql",
-            after,
-            limit
-        )
-        .fetch_all(&self.db)
-        .await?;
+        let rows = sqlx::query_file!("src/repository/backfill/channel_page.sql", after, limit)
+            .fetch_all(&self.db)
+            .await?;
 
         rows.into_iter()
             .map(|row| {
@@ -51,12 +47,9 @@ impl LegacyDirectorySource for DbContactsRepository {
         err
     )]
     async fn channel_members(&self, channels: &[Uuid]) -> Result<Vec<ChannelMember>, Report> {
-        let rows = sqlx::query_file!(
-            "src/outbound/repository/backfill/channel_members.sql",
-            channels
-        )
-        .fetch_all(&self.db)
-        .await?;
+        let rows = sqlx::query_file!("src/repository/backfill/channel_members.sql", channels)
+            .fetch_all(&self.db)
+            .await?;
 
         tracing::Span::current().record("members", rows.len() as i64);
         // An id the user-id parser rejects is not a person anyone can list.
@@ -75,13 +68,9 @@ impl LegacyDirectorySource for DbContactsRepository {
 
     #[tracing::instrument(name = "contacts.backfill.snapshot_page", skip(self), err)]
     async fn snapshot_page(&self, after: i32, limit: i64) -> Result<Vec<ChannelSnapshot>, Report> {
-        let rows = sqlx::query_file!(
-            "src/outbound/repository/backfill/snapshot_page.sql",
-            after,
-            limit
-        )
-        .fetch_all(&self.db)
-        .await?;
+        let rows = sqlx::query_file!("src/repository/backfill/snapshot_page.sql", after, limit)
+            .fetch_all(&self.db)
+            .await?;
 
         Ok(rows
             .into_iter()
@@ -110,7 +99,7 @@ impl LegacyDirectorySource for DbContactsRepository {
         since: Option<DateTime<Utc>>,
     ) -> Result<Vec<Uuid>, Report> {
         let ids = sqlx::query_file_scalar!(
-            "src/outbound/repository/backfill/direct_messages_with_person_message.sql",
+            "src/repository/backfill/direct_messages_with_person_message.sql",
             channels,
             since
         )
@@ -128,13 +117,9 @@ impl LegacyDirectorySource for DbContactsRepository {
         err
     )]
     async fn inbox_owner_page(&self, after: &str, limit: i64) -> Result<Vec<InboxOwner>, Report> {
-        let rows = sqlx::query_file!(
-            "src/outbound/repository/backfill/inbox_owner_page.sql",
-            after,
-            limit
-        )
-        .fetch_all(&self.db)
-        .await?;
+        let rows = sqlx::query_file!("src/repository/backfill/inbox_owner_page.sql", after, limit)
+            .fetch_all(&self.db)
+            .await?;
 
         rows.into_iter()
             .map(|row| {
@@ -171,7 +156,7 @@ impl LegacyDirectorySource for DbContactsRepository {
         limit: i64,
     ) -> Result<Vec<InboxContact>, Report> {
         let rows = sqlx::query_file!(
-            "src/outbound/repository/backfill/inbox_contact_page.sql",
+            "src/repository/backfill/inbox_contact_page.sql",
             owner,
             after,
             limit,
@@ -194,7 +179,7 @@ impl LegacyDirectorySource for DbContactsRepository {
     #[tracing::instrument(name = "contacts.backfill.legacy_edge_page", skip(self), err)]
     async fn legacy_edge_page(&self, after: i32, limit: i64) -> Result<Vec<LegacyEdge>, Report> {
         let rows = sqlx::query_file!(
-            "src/outbound/repository/backfill/legacy_edge_page.sql",
+            "src/repository/backfill/legacy_edge_page.sql",
             after,
             limit,
             ContactList::Invited.as_ref()
@@ -237,7 +222,7 @@ impl OrphanedListRows for DbContactsRepository {
         let interacted = ContactList::Interacted.as_ref();
         let rows: Vec<(String, Option<i64>)> = match kind {
             OrphanKind::ListOwner => sqlx::query_file!(
-                "src/outbound/repository/backfill/orphan_list_owners.sql",
+                "src/repository/backfill/orphan_list_owners.sql",
                 after,
                 limit
             )
@@ -247,7 +232,7 @@ impl OrphanedListRows for DbContactsRepository {
             .map(|row| (row.id, row.orphaned_rows))
             .collect(),
             OrphanKind::InboxOwner => sqlx::query_file!(
-                "src/outbound/repository/backfill/orphan_inbox_owners.sql",
+                "src/repository/backfill/orphan_inbox_owners.sql",
                 after,
                 limit
             )
@@ -257,7 +242,7 @@ impl OrphanedListRows for DbContactsRepository {
             .map(|row| (row.id, row.orphaned_rows))
             .collect(),
             OrphanKind::InteractedContact => sqlx::query_file!(
-                "src/outbound/repository/backfill/orphan_interacted_contacts.sql",
+                "src/repository/backfill/orphan_interacted_contacts.sql",
                 after,
                 limit,
                 interacted
@@ -292,7 +277,7 @@ impl OrphanedListRows for DbContactsRepository {
         let result = match kind {
             OrphanKind::ListOwner => {
                 sqlx::query_file!(
-                    "src/outbound/repository/backfill/delete_list_owner_rows.sql",
+                    "src/repository/backfill/delete_list_owner_rows.sql",
                     id,
                     limit
                 )
@@ -301,7 +286,7 @@ impl OrphanedListRows for DbContactsRepository {
             }
             OrphanKind::InboxOwner => {
                 sqlx::query_file!(
-                    "src/outbound/repository/backfill/delete_inbox_owner_rows.sql",
+                    "src/repository/backfill/delete_inbox_owner_rows.sql",
                     id,
                     limit
                 )
@@ -310,7 +295,7 @@ impl OrphanedListRows for DbContactsRepository {
             }
             OrphanKind::InteractedContact => {
                 sqlx::query_file!(
-                    "src/outbound/repository/backfill/delete_interacted_contact_rows.sql",
+                    "src/repository/backfill/delete_interacted_contact_rows.sql",
                     id,
                     limit,
                     ContactList::Interacted.as_ref()

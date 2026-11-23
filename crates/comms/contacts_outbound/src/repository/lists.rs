@@ -30,7 +30,7 @@ impl ContactListRepository for DbContactsRepository {
         let users = id_strings(users);
         let peers = id_strings(peers);
         let rows = sqlx::query_file!(
-            "src/outbound/repository/lists/record_interactions.sql",
+            "src/repository/lists/record_interactions.sql",
             &users as &[&str],
             &peers as &[&str],
             ContactList::Interacted.as_ref(),
@@ -67,7 +67,7 @@ impl ContactListRepository for DbContactsRepository {
         let list = ContactList::from(inbox.provider);
         let contacts = id_strings(contacts);
         let rows = sqlx::query_file!(
-            "src/outbound/repository/lists/record_inbox_contacts.sql",
+            "src/repository/lists/record_inbox_contacts.sql",
             inbox.owner.as_ref(),
             inbox.link_id,
             list.as_ref(),
@@ -94,7 +94,7 @@ impl ContactListRepository for DbContactsRepository {
         contact: &MacroUserIdStr<'static>,
     ) -> Result<bool, Report> {
         let added = sqlx::query_file_scalar!(
-            "src/outbound/repository/lists/record_invite.sql",
+            "src/repository/lists/record_invite.sql",
             owner.as_ref(),
             contact.as_ref(),
             ContactList::Invited.as_ref(),
@@ -118,12 +118,10 @@ impl ContactListRepository for DbContactsRepository {
         ids: &[MacroUserIdStr<'static>],
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
         let ids = id_strings(ids);
-        let missing = sqlx::query_file_scalar!(
-            "src/outbound/repository/lists/missing_profiles.sql",
-            &ids as &[&str],
-        )
-        .fetch_all(&self.db)
-        .await?;
+        let missing =
+            sqlx::query_file_scalar!("src/repository/lists/missing_profiles.sql", &ids as &[&str],)
+                .fetch_all(&self.db)
+                .await?;
 
         tracing::Span::current().record("missing", missing.len() as i64);
         missing
@@ -170,12 +168,10 @@ impl ContactListRepository for DbContactsRepository {
             ));
         }
 
-        let owners = sqlx::query_file_scalar!(
-            "src/outbound/repository/lists/delete_user_lists.sql",
-            user.as_ref(),
-        )
-        .fetch_all(&mut *tx)
-        .await?;
+        let owners =
+            sqlx::query_file_scalar!("src/repository/lists/delete_user_lists.sql", user.as_ref(),)
+                .fetch_all(&mut *tx)
+                .await?;
         tx.commit().await?;
 
         tracing::Span::current().record("owners", owners.len() as i64);

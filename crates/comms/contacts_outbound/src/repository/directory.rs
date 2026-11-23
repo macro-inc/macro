@@ -83,7 +83,7 @@ impl ContactListReader for DbContactsRepository {
             .execute(&mut *transaction)
             .await?;
         let ids = sqlx::query_file_scalar!(
-            "src/outbound/repository/directory/page.sql",
+            "src/repository/directory/page.sql",
             viewer.as_ref(),
             after.map(ContactCursor::position),
             i64::from(limit.get()) + 1,
@@ -117,7 +117,7 @@ impl ContactListReader for DbContactsRepository {
             .execute(&mut *transaction)
             .await?;
         let rows = sqlx::query_file_scalar!(
-            "src/outbound/repository/directory/lookup.sql",
+            "src/repository/directory/lookup.sql",
             viewer.as_ref(),
             &ids as &[&str],
         )
@@ -151,7 +151,7 @@ impl ContactListReader for DbContactsRepository {
             .execute(&mut *transaction)
             .await?;
         let rows = sqlx::query_file!(
-            "src/outbound/repository/directory/lists.sql",
+            "src/repository/directory/lists.sql",
             viewer.as_ref(),
             &ids as &[&str],
             ContactList::Teammates.as_ref(),
@@ -192,7 +192,7 @@ impl ContactListReader for DbContactsRepository {
             .execute(&mut *transaction)
             .await?;
         let ids = sqlx::query_file_scalar!(
-            "src/outbound/repository/directory/audience.sql",
+            "src/repository/directory/audience.sql",
             subject.as_ref(),
             after.map(ContactCursor::position),
             i64::from(limit.get()) + 1,
@@ -224,7 +224,7 @@ impl ContactListReader for DbContactsRepository {
             .execute(&mut *transaction)
             .await?;
         let rows = sqlx::query_file!(
-            "src/outbound/repository/directory/people_search.sql",
+            "src/repository/directory/people_search.sql",
             viewer.as_ref(),
             needle,
             i64::from(limit.get()),
@@ -275,7 +275,7 @@ impl ContactListReader for DbContactsRepository {
             .execute(&mut *transaction)
             .await?;
         let rows = sqlx::query_file_scalar!(
-            "src/outbound/repository/directory/inbox_contacts.sql",
+            "src/repository/directory/inbox_contacts.sql",
             viewer.as_ref(),
         )
         .fetch_all(&mut *transaction)
