@@ -447,7 +447,7 @@ index 0943ab2131d..68c5286dfd8 100644
  /// In-memory port implementations for tests.
  #[cfg(any(test, feature = "test-utils"))]
 diff --git a/docs/architecture/cursor-agent-transport.md b/docs/architecture/cursor-agent-transport.md
-index 0f99b0c3894..0a5a174e39c 100644
+index 0f99b0c3894..ff482638eff 100644
 --- a/docs/architecture/cursor-agent-transport.md
 +++ b/docs/architecture/cursor-agent-transport.md
 @@ -34,7 +34,7 @@ pub trait ContainerManager: Send + Sync + 'static {
@@ -459,3 +459,21 @@ index 0f99b0c3894..0a5a174e39c 100644
  (`crates/agents/agent_harness/src/outbound/sidecar.rs`) exists purely to wrap a raw ACP
  JSON-RPC websocket into those envelopes — its own doc comment says the sidecar
  "is a byte pipe: it speaks bare ACP JSON-RPC ... and knows nothing about the
+@@ -45,7 +45,7 @@ end of the pipe.** That is the whole reason this project is small.
+ 
+ ### What the harness actually asks of an ACP agent
+ 
+-From the session actor (`crates/agents/agent_session/src/domain/session/session.rs`):
++From the session actor (`crates/agents/agent_session/core/src/session/session.rs`):
+ 
+ - `initialize`
+ - one of `session/new`, `session/resume`, `session/load` (`SessionOpening`, line 309)
+@@ -578,7 +578,7 @@ Two independent gaps that only bite on the second prompt after a restart, so
+ they will not show up in a first happy-path test.
+ 
+ **The capability gate.** `begin_opening`
+-(`crates/agents/agent_session/src/domain/session/session.rs:270`) picks the opening
++(`crates/agents/agent_session/core/src/session/session.rs:270`) picks the opening
+ method from what the agent advertised at `initialize`:
+ 
+ ```rust
