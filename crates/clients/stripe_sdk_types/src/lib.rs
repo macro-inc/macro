@@ -1,3 +1,4 @@
+#![deny(missing_docs)]
 //! Binds [`stripe_provider::StripeTypes`] to the `async-stripe` SDK's own
 //! types. Facades pin their cores to [`StripeSdk`], so callers see exactly
 //! the SDK types and every parse, serde and error path is the SDK's.

@@ -1,3 +1,4 @@
+#![deny(missing_docs)]
 //! The Stripe ids and subscription status a domain core carries, named
 //! without depending on a Stripe SDK.
 //!
