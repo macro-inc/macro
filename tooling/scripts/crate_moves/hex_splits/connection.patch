@@ -1,0 +1,202 @@
+diff --git a/crates/comms/AGENTS.md b/crates/comms/AGENTS.md
+index 26f65aea519..01391c2b033 100644
+--- a/crates/comms/AGENTS.md
++++ b/crates/comms/AGENTS.md
+@@ -21,7 +21,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`channels/core`](channels/core/AGENTS.md) (package `channels_core`) | Part of `channels`: the domain: models, ports and services. No I/O. |
+ | [`comms_db_client`](comms_db_client/AGENTS.md) | Part of Chat's shared infrastructure: the query layer for channel messages, participants, mentions, and activity — the shared tables behind channel/document … |
+ | [`connection`](connection/AGENTS.md) | Part of shared infrastructure: a domain port over the connection gateway, sending realtime invalidation events and arbitrary channel messages to users, independent of … |
+-| [`connection/core`](connection/core/AGENTS.md) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No I/O. |
++| [`connection/core`](connection/core/AGENTS.md) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No direct adapter I/O. |
+ | [`connection/outbound`](connection/outbound/AGENTS.md) (package `connection_outbound`) | Part of `connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+ | [`contacts`](contacts/AGENTS.md) | A facade that re-exports the split contacts crates under their old module paths (`contacts::domain` = `contacts_core`, `contacts::inbound` = `contacts_inbound` … |
+ | [`contacts_core`](contacts_core/AGENTS.md) | Part of Contacts: the contact graph, meaning who each user knows, built from message and call activity and explicit relationships. |
+diff --git a/crates/comms/connection/AGENTS.md b/crates/comms/connection/AGENTS.md
+index a9ad71bbc57..563febd9426 100644
+--- a/crates/comms/connection/AGENTS.md
++++ b/crates/comms/connection/AGENTS.md
+@@ -8,7 +8,7 @@ users, independent of the HTTP client.
+ 
+ ## Start here
+ 
+-- `src/lib.rs`: hexagonal layout — domain + outbound only, no inbound.
++- `src/lib.rs`: thin compatibility facade over core and outbound, no inbound.
+ - `core/src/ports.rs`: `ConnectionGateway` (outbound trait) and
+   `ConnectionService` (the port callers depend on).
+ - `core/src/service.rs`: the service implementation adapting a
+@@ -25,8 +25,9 @@ users, independent of the HTTP client.
+ 
+ ## Boundaries
+ 
+-- Depends on: `entity_access` (ports), `connection_gateway_client` +
+-  `entity_kind` (outbound feature).
++- Core depends on `entity_access_core`; the facade retains the original
++  `entity_access` activation and forwards `ports` without enabling defaults.
++  The outbound adapter owns `connection_gateway_client` and `entity_kind`.
+ - Used by: `call`, `documents`, `agent_tools`, `document_storage_service` — a
+   composition root constructs the outbound adapter; domain crates depend on
+   `ConnectionService`/`ConnectionGateway`, never the client directly.
+@@ -39,7 +40,8 @@ users, independent of the HTTP client.
+ 
+ ## Checks
+ 
+-- `cargo test -p connection` (`SQLX_OFFLINE` unset).
++- `cargo test -p connection_core` and `cargo test -p connection_outbound`.
++- `cargo test -p connection` checks the compatibility facade.
+ 
+ ## Related
+ 
+diff --git a/crates/comms/connection/Cargo.toml b/crates/comms/connection/Cargo.toml
+index c7bcd2f6e6a..817a03df629 100644
+--- a/crates/comms/connection/Cargo.toml
++++ b/crates/comms/connection/Cargo.toml
+@@ -24,3 +24,8 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ connection_core = { workspace = true, default-features = false }
+ connection_outbound = { workspace = true, default-features = false, optional = true }
+ entity_access = { workspace = true }
++
++# Preserve the original entity-access facade activation for existing callers.
++# Core code uses the same contracts directly from entity_access_core.
++[package.metadata.cargo-shear]
++ignored = ["entity_access"]
+diff --git a/crates/comms/connection/core/AGENTS.md b/crates/comms/connection/core/AGENTS.md
+index 8db6f1ec2bb..0eb72c929e2 100644
+--- a/crates/comms/connection/core/AGENTS.md
++++ b/crates/comms/connection/core/AGENTS.md
+@@ -2,11 +2,12 @@
+ 
+ ## What it is
+ 
+-Part of `connection` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Part of `connection` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No direct adapter I/O.
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Depends on: `entity_access_core` models and, under `ports`, its service port.
++- Keep recipient filtering in this service; delivery uses `ConnectionGateway`.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/comms/connection/core/Cargo.toml b/crates/comms/connection/core/Cargo.toml
+index 4ac580820c3..dd4616d34ef 100644
+--- a/crates/comms/connection/core/Cargo.toml
++++ b/crates/comms/connection/core/Cargo.toml
+@@ -7,12 +7,12 @@ version = "0.1.0"
+ [features]
+ default = ["outbound", "ports"]
+ outbound = ["ports"]
+-ports = ["entity_access/ports"]
++ports = ["entity_access_core/ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+-entity_access = { workspace = true }
++entity_access_core = { workspace = true, default-features = false }
+ macro_user_id = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/comms/connection/core/src/lib.rs b/crates/comms/connection/core/src/lib.rs
+index 57c5a58677e..9abf19968a9 100644
+--- a/crates/comms/connection/core/src/lib.rs
++++ b/crates/comms/connection/core/src/lib.rs
+@@ -1,15 +1,10 @@
+ #![deny(missing_docs)]
+-//! Connection hexagonal architecture crate.
++//! Connection models, ports, and recipient-filtering service.
+ //!
+-//! Encapsulates connection gateway operations using a ports-and-adapters pattern.
+-//!
+-//! # Architecture
+-//!
+-//! - **domain**: Contains domain models, ports (traits), and the service implementation
+-//! - **outbound**: Contains adapters for external dependencies
+-//! - **inbound**: Contains adapters for incoming requests (Axum handlers)
+-//!
+-//! Domain layer: models, ports (trait interfaces), and service implementation.
++//! This core contains no direct adapter I/O. The service resolves recipients
++//! through the entity-access core port and delivers through `ConnectionGateway`.
++//! The gateway client implementation lives in `connection_outbound`; this
++//! family has no inbound adapter. Existing transitive dependencies are retained.
+ 
+ pub mod models;
+ 
+diff --git a/crates/comms/connection/core/src/models.rs b/crates/comms/connection/core/src/models.rs
+index fb39c71d1a9..b27eec8130c 100644
+--- a/crates/comms/connection/core/src/models.rs
++++ b/crates/comms/connection/core/src/models.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::borrow::Cow;
+ 
+-pub use entity_access::domain::models::{EntityAccessAuth, EntityType};
++pub use entity_access_core::models::{EntityAccessAuth, EntityType};
+ 
+ /// The invalidation message type
+ pub const INVALIDATION_MESSAGE_TYPE: &str = "invalidation";
+diff --git a/crates/comms/connection/core/src/service.rs b/crates/comms/connection/core/src/service.rs
+index 71b8fd420fc..e1a996d57e6 100644
+--- a/crates/comms/connection/core/src/service.rs
++++ b/crates/comms/connection/core/src/service.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::sync::Arc;
+ 
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use macro_user_id::{
+     lowercased::Lowercase,
+     user_id::{MacroUserId, MacroUserIdStr},
+@@ -50,21 +50,19 @@ impl<E: EntityAccessService, Cgw: ConnectionGateway> ConnectionService
+ 
+         // Filter out user who made the invalidation
+         let users = match &invalidation_event.invalidated_by {
+-            entity_access::domain::models::EntityAccessAuth::Authenticated(macro_user_id_str) => {
+-                users
+-                    .into_iter()
+-                    .filter_map(|p| {
+-                        if p.as_ref() != macro_user_id_str.as_ref() {
+-                            Some(p.0)
+-                        } else {
+-                            None
+-                        }
+-                    })
+-                    .collect::<Vec<MacroUserId<Lowercase<'a>>>>()
+-            }
+-            entity_access::domain::models::EntityAccessAuth::Bot(_)
+-            | entity_access::domain::models::EntityAccessAuth::Unauthenticated
+-            | entity_access::domain::models::EntityAccessAuth::Internal => {
++            entity_access_core::models::EntityAccessAuth::Authenticated(macro_user_id_str) => users
++                .into_iter()
++                .filter_map(|p| {
++                    if p.as_ref() != macro_user_id_str.as_ref() {
++                        Some(p.0)
++                    } else {
++                        None
++                    }
++                })
++                .collect::<Vec<MacroUserId<Lowercase<'a>>>>(),
++            entity_access_core::models::EntityAccessAuth::Bot(_)
++            | entity_access_core::models::EntityAccessAuth::Unauthenticated
++            | entity_access_core::models::EntityAccessAuth::Internal => {
+                 users.into_iter().map(|s| s.0.to_owned()).collect()
+             }
+         };
+diff --git a/crates/comms/connection/src/lib.rs b/crates/comms/connection/src/lib.rs
+index 838bf75c9ad..c5e92d3d033 100644
+--- a/crates/comms/connection/src/lib.rs
++++ b/crates/comms/connection/src/lib.rs
+@@ -2,10 +2,10 @@
+ //! Facade over the split `connection` crates, kept so imports such as
+ //! `connection::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+-//! - `connection_core`: the domain: models, ports and services. No I/O.
++//! - `connection_core`: the domain: models, ports and services, with no direct adapter I/O.
+ //! - `connection_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
+-/// The domain: models, ports and services. No I/O (`connection_core`).
++/// The domain: models, ports and services. No direct adapter I/O (`connection_core`).
+ pub use connection_core as domain;
+ 
+ /// The outbound adapters behind the core's ports: storage, queues and external clients (`connection_outbound`).

@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
 };
 
-use crate::domain::{
+use crate::{
     models::{ConnectionError, InvalidationEvent},
     ports::{ConnectionGateway, ConnectionService},
 };
@@ -50,21 +50,19 @@ impl<E: EntityAccessService, Cgw: ConnectionGateway> ConnectionService
 
         // Filter out user who made the invalidation
         let users = match &invalidation_event.invalidated_by {
-            entity_access::domain::models::EntityAccessAuth::Authenticated(macro_user_id_str) => {
-                users
-                    .into_iter()
-                    .filter_map(|p| {
-                        if p.as_ref() != macro_user_id_str.as_ref() {
-                            Some(p.0)
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<MacroUserId<Lowercase<'a>>>>()
-            }
-            entity_access::domain::models::EntityAccessAuth::Bot(_)
-            | entity_access::domain::models::EntityAccessAuth::Unauthenticated
-            | entity_access::domain::models::EntityAccessAuth::Internal => {
+            entity_access_core::models::EntityAccessAuth::Authenticated(macro_user_id_str) => users
+                .into_iter()
+                .filter_map(|p| {
+                    if p.as_ref() != macro_user_id_str.as_ref() {
+                        Some(p.0)
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<MacroUserId<Lowercase<'a>>>>(),
+            entity_access_core::models::EntityAccessAuth::Bot(_)
+            | entity_access_core::models::EntityAccessAuth::Unauthenticated
+            | entity_access_core::models::EntityAccessAuth::Internal => {
                 users.into_iter().map(|s| s.0.to_owned()).collect()
             }
         };

@@ -8,12 +8,12 @@ users, independent of the HTTP client.
 
 ## Start here
 
-- `src/lib.rs`: hexagonal layout — domain + outbound only, no inbound.
-- `src/domain/ports.rs`: `ConnectionGateway` (outbound trait) and
+- `src/lib.rs`: thin compatibility facade over core and outbound, no inbound.
+- `core/src/ports.rs`: `ConnectionGateway` (outbound trait) and
   `ConnectionService` (the port callers depend on).
-- `src/domain/service.rs`: the service implementation adapting a
+- `core/src/service.rs`: the service implementation adapting a
   `ConnectionGateway` to `ConnectionService`.
-- `src/outbound/connection_gateway_client.rs`: the `ConnectionGateway` adapter
+- `outbound/src/connection_gateway_client.rs`: the `ConnectionGateway` adapter
   over `connection_gateway_client`.
 
 ## Scope
@@ -25,21 +25,23 @@ users, independent of the HTTP client.
 
 ## Boundaries
 
-- Depends on: `entity_access` (ports), `connection_gateway_client` +
-  `entity_kind` (outbound feature).
+- Core depends on `entity_access_core`; the facade retains the original
+  `entity_access` activation and forwards `ports` without enabling defaults.
+  The outbound adapter owns `connection_gateway_client` and `entity_kind`.
 - Used by: `call`, `documents`, `agent_tools`, `document_storage_service` — a
   composition root constructs the outbound adapter; domain crates depend on
   `ConnectionService`/`ConnectionGateway`, never the client directly.
 
 ## Recipes
 
-- Add a new message kind: `src/domain/models.rs` (event/message type) →
-  `src/domain/ports.rs` → `src/domain/service.rs` →
-  `src/outbound/connection_gateway_client.rs`.
+- Add a new message kind: `core/src/models.rs` (event/message type) →
+  `core/src/ports.rs` → `core/src/service.rs` →
+  `outbound/src/connection_gateway_client.rs`.
 
 ## Checks
 
-- `cargo test -p connection` (`SQLX_OFFLINE` unset).
+- `cargo test -p connection_core` and `cargo test -p connection_outbound`.
+- `cargo test -p connection` checks the compatibility facade.
 
 ## Related
 

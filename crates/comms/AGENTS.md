@@ -21,6 +21,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`channels/core`](channels/core/AGENTS.md) (package `channels_core`) | Part of `channels`: the domain: models, ports and services. No I/O. |
 | [`comms_db_client`](comms_db_client/AGENTS.md) | Part of Chat's shared infrastructure: the query layer for channel messages, participants, mentions, and activity — the shared tables behind channel/document … |
 | [`connection`](connection/AGENTS.md) | Part of shared infrastructure: a domain port over the connection gateway, sending realtime invalidation events and arbitrary channel messages to users, independent of … |
+| [`connection/core`](connection/core/AGENTS.md) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No direct adapter I/O. |
+| [`connection/outbound`](connection/outbound/AGENTS.md) (package `connection_outbound`) | Part of `connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`contacts`](contacts/AGENTS.md) | A facade that re-exports the split contacts crates under their old module paths (`contacts::domain` = `contacts_core`, `contacts::inbound` = `contacts_inbound` … |
 | [`contacts_core`](contacts_core/AGENTS.md) | Part of Contacts: the contact graph, meaning who each user knows, built from message and call activity and explicit relationships. |
 | [`contacts_inbound`](contacts_inbound/AGENTS.md) | Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature `axum`) and the SQS worker that ingests contact-affecting events (feature `worker`), both driving … |

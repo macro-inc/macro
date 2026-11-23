@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "connection_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["outbound", "connection_core/ports", "connection_core/default"]
+outbound = ["connection_core/ports", "connection_core/outbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+anyhow = { workspace = true }
+connection_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
+connection_gateway_client = { workspace = true }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }

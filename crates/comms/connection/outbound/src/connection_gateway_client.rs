@@ -6,7 +6,7 @@ use macro_user_id::{
     user_id::{MacroUserId, MacroUserIdStr},
 };
 
-use crate::domain::{
+use connection_core::{
     models::{INVALIDATION_MESSAGE_TYPE, InvalidationEvent},
     ports::ConnectionGateway,
 };

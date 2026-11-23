@@ -7,7 +7,7 @@ use macro_user_id::{
     user_id::{MacroUserId, MacroUserIdStr},
 };
 
-use crate::domain::models::{ConnectionError, InvalidationEvent};
+use crate::models::{ConnectionError, InvalidationEvent};
 
 /// Repository for handling github oauth related actions.
 pub trait ConnectionGateway: Send + Sync + 'static {

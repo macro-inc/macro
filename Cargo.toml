@@ -88,6 +88,9 @@ members = [
   "crates/comms/channels/core",
   "crates/comms/channels/inbound",
   "crates/comms/channels/outbound",
+  "crates/comms/connection",
+  "crates/comms/connection/core",
+  "crates/comms/connection/outbound",
   "crates/comms/contacts_core",
   "crates/comms/contacts_inbound",
   "crates/comms/contacts_outbound",
@@ -819,6 +822,8 @@ computer_types = { path = "crates/types/computer_types" }
 connect_api_url = { path = "crates/platform/service_urls/connect_api_url" }
 connect_client = { path = "crates/clients/connect_client" }
 connection = { path = "crates/comms/connection", default-features = false }
+connection_core = { path = "crates/comms/connection/core", default-features = false }
+connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
 connection_gateway = { path = "services/connection_gateway" }
 connection_gateway_client = { path = "crates/clients/connection_gateway_client" }
 connection_gateway_models = { path = "crates/types/connection_gateway_models" }

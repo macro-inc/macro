@@ -1,0 +1,3 @@
+# Preserve the original facade entity-access dependency activation.
+[deps]
+facade = ["entity_access"]
