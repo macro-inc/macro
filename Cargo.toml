@@ -16,11 +16,15 @@ members = [
   "crates/accounts/user_api_key",
   "crates/accounts/user_language",
   "crates/agents/agent_api_keys",
+  "crates/agents/agent_api_keys/core",
+  "crates/agents/agent_api_keys/outbound",
   "crates/agents/agent_changes",
   "crates/agents/agent_code_mode",
   "crates/agents/agent_credentials",
   "crates/agents/agent_egress",
   "crates/agents/agent_fold",
+  "crates/agents/agent_fold/core",
+  "crates/agents/agent_fold/inbound",
   "crates/agents/agent_fold_wasm",
   "crates/agents/agent_git",
   "crates/agents/agent_harness",
@@ -29,6 +33,9 @@ members = [
   "crates/agents/agent_prompts",
   "crates/agents/agent_runtime_protocol",
   "crates/agents/agent_session",
+  "crates/agents/agent_session/core",
+  "crates/agents/agent_session/inbound",
+  "crates/agents/agent_session/outbound",
   "crates/agents/agent_session_realtime",
   "crates/agents/agent_trigger",
   "crates/agents/bots",
@@ -69,8 +76,21 @@ members = [
   "crates/ai/web_search",
   "crates/billing/ai_admission",
   "crates/billing/ai_billing",
+  "crates/billing/ai_billing/core",
+  "crates/billing/ai_billing/inbound",
+  "crates/billing/ai_billing/outbound",
   "crates/billing/ai_usage",
+  "crates/billing/ai_usage/core",
+  "crates/billing/ai_usage/inbound",
+  "crates/billing/ai_usage/outbound",
   "crates/billing/stripe_inbox",
+  "crates/billing/stripe_inbox/core",
+  "crates/billing/stripe_inbox/inbound",
+  "crates/billing/stripe_inbox/outbound",
+  "crates/calendar/calcom_webhooks",
+  "crates/calendar/calcom_webhooks/core",
+  "crates/calendar/calcom_webhooks/inbound",
+  "crates/calendar/calcom_webhooks/outbound",
   "crates/calendar/calendar_events",
   "crates/calendar/calendar_scheduling",
   "crates/client/cache-core",
@@ -108,9 +128,20 @@ members = [
   "crates/databases/database_webhooks",
   "crates/databases/databases",
   "crates/databases/forms",
+  "crates/databases/properties",
+  "crates/databases/properties/core",
+  "crates/databases/properties/inbound",
+  "crates/databases/properties/outbound",
   "crates/databases/properties_service",
   "crates/documents/collab_surface",
+  "crates/documents/collab_surface/core",
+  "crates/documents/collab_surface/inbound",
+  "crates/documents/collab_surface/outbound",
   "crates/documents/document_sync_router",
+  "crates/documents/documents",
+  "crates/documents/documents/core",
+  "crates/documents/documents/inbound",
+  "crates/documents/documents/outbound",
   "crates/email/email_api_client_core",
   "crates/email/email_api_client_outbound",
   "crates/email/generic_email_domains",
@@ -131,14 +162,23 @@ members = [
   "crates/entities/entity_access/core",
   "crates/entities/entity_access/inbound",
   "crates/entities/entity_access/outbound",
+  "crates/entities/entity_access_management",
+  "crates/entities/entity_access_management/core",
+  "crates/entities/entity_access_management/outbound",
   "crates/entities/entity_mutation",
   "crates/entities/entity_registry",
   "crates/entities/entity_registry_db_utils",
   "crates/entities/favorites",
   "crates/entities/foreign_entity",
+  "crates/entities/foreign_entity/core",
+  "crates/entities/foreign_entity/inbound",
+  "crates/entities/foreign_entity/outbound",
   "crates/entities/frecency_core",
   "crates/entities/frecency_inbound",
   "crates/entities/frecency_outbound",
+  "crates/entities/roles_and_permissions",
+  "crates/entities/roles_and_permissions/core",
+  "crates/entities/roles_and_permissions/outbound",
   "crates/entities/shared_entity_registry",
   "crates/graphql/complete_graph",
   "crates/graphql/graphql_activity",
@@ -162,28 +202,52 @@ members = [
   "crates/graphql/graphql_soup_filter_input",
   "crates/graphql/graphql_work_feed",
   "crates/integrations/connectors",
+  "crates/integrations/connectors/core",
+  "crates/integrations/connectors/inbound",
+  "crates/integrations/connectors/outbound",
   "crates/integrations/git_patch",
+  "crates/integrations/github_pull_requests",
+  "crates/integrations/github_pull_requests/core",
+  "crates/integrations/github_pull_requests/inbound",
+  "crates/integrations/github_pull_requests/outbound",
   "crates/integrations/granola_sync",
   "crates/integrations/import",
   "crates/integrations/import_jira",
   "crates/integrations/import_linear",
   "crates/integrations/import_notion",
+  "crates/integrations/import_notion/core",
+  "crates/integrations/import_notion/outbound",
   "crates/integrations/import_tracker",
+  "crates/integrations/import_tracker/core",
+  "crates/integrations/import_tracker/outbound",
   "crates/integrations/unfurl",
   "crates/integrations/webhook_signature",
   "crates/item_filter_index",
+  "crates/notifications/notification",
+  "crates/notifications/notification/core",
+  "crates/notifications/notification/inbound",
+  "crates/notifications/notification/outbound",
   "crates/notifications/notification_inbox",
   "crates/platform/agent_correlation",
   "crates/platform/broadcast",
   "crates/platform/feature_flags",
   "crates/platform/genai_telemetry",
   "crates/platform/macro_authorization",
+  "crates/platform/macro_authorization/core",
+  "crates/platform/macro_authorization/inbound",
+  "crates/platform/macro_authorization/outbound",
   "crates/platform/macro_config",
   "crates/platform/macro_event_broker",
+  "crates/platform/macro_event_broker/core",
+  "crates/platform/macro_event_broker/outbound",
   "crates/platform/macro_event_topics",
   "crates/platform/macro_queues",
   "crates/platform/macro_service_urls",
   "crates/platform/pinned_tls",
+  "crates/platform/rate_limit",
+  "crates/platform/rate_limit/core",
+  "crates/platform/rate_limit/inbound",
+  "crates/platform/rate_limit/outbound",
   "crates/platform/service_urls/agent_git_service_url",
   "crates/platform/service_urls/agent_harness_egress_url",
   "crates/platform/service_urls/agent_harness_service_url",
@@ -237,9 +301,15 @@ members = [
   "crates/projects/folder",
   "crates/projects/initiative_description",
   "crates/projects/project",
+  "crates/projects/project/core",
+  "crates/projects/project/inbound",
+  "crates/projects/project/outbound",
   "crates/projects/task_dedup",
   "crates/projects/task_templates",
   "crates/search/activity",
+  "crates/search/activity/core",
+  "crates/search/activity/inbound",
+  "crates/search/activity/outbound",
   "crates/search/attention_feed",
   "crates/search/search_service",
   "crates/search/soup_realtime_core",
@@ -355,76 +425,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/notifications/notification",
-  "crates/notifications/notification/core",
-  "crates/notifications/notification/inbound",
-  "crates/notifications/notification/outbound",
-  "crates/agents/agent_session/core",
-  "crates/agents/agent_session/inbound",
-  "crates/agents/agent_session/outbound",
-  "crates/documents/collab_surface/core",
-  "crates/documents/collab_surface/inbound",
-  "crates/documents/collab_surface/outbound",
-  "crates/integrations/github_pull_requests",
-  "crates/integrations/github_pull_requests/core",
-  "crates/integrations/github_pull_requests/inbound",
-  "crates/integrations/github_pull_requests/outbound",
-  "crates/billing/ai_usage/core",
-  "crates/billing/ai_usage/inbound",
-  "crates/billing/ai_usage/outbound",
-  "crates/entities/foreign_entity/core",
-  "crates/entities/foreign_entity/inbound",
-  "crates/entities/foreign_entity/outbound",
-  "crates/search/activity/core",
-  "crates/search/activity/inbound",
-  "crates/search/activity/outbound",
-  "crates/platform/rate_limit",
-  "crates/platform/rate_limit/core",
-  "crates/platform/rate_limit/inbound",
-  "crates/platform/rate_limit/outbound",
-  "crates/platform/macro_authorization/core",
-  "crates/platform/macro_authorization/inbound",
-  "crates/platform/macro_authorization/outbound",
-  "crates/platform/macro_event_broker/core",
-  "crates/platform/macro_event_broker/outbound",
-  "crates/entities/entity_access_management",
-  "crates/entities/entity_access_management/core",
-  "crates/entities/entity_access_management/outbound",
-  "crates/entities/roles_and_permissions",
-  "crates/entities/roles_and_permissions/core",
-  "crates/entities/roles_and_permissions/outbound",
-  "crates/billing/ai_billing/core",
-  "crates/billing/ai_billing/inbound",
-  "crates/billing/ai_billing/outbound",
-  "crates/billing/stripe_inbox/core",
-  "crates/billing/stripe_inbox/inbound",
-  "crates/billing/stripe_inbox/outbound",
-  "crates/documents/documents",
-  "crates/documents/documents/core",
-  "crates/documents/documents/inbound",
-  "crates/documents/documents/outbound",
-  "crates/databases/properties",
-  "crates/databases/properties/core",
-  "crates/databases/properties/inbound",
-  "crates/databases/properties/outbound",
-  "crates/projects/project/core",
-  "crates/projects/project/inbound",
-  "crates/projects/project/outbound",
-  "crates/agents/agent_api_keys/core",
-  "crates/agents/agent_api_keys/outbound",
-  "crates/agents/agent_fold/core",
-  "crates/agents/agent_fold/inbound",
-  "crates/integrations/connectors/core",
-  "crates/integrations/connectors/inbound",
-  "crates/integrations/connectors/outbound",
-  "crates/integrations/import_notion/core",
-  "crates/integrations/import_notion/outbound",
-  "crates/integrations/import_tracker/core",
-  "crates/integrations/import_tracker/outbound",
-  "crates/calendar/calcom_webhooks",
-  "crates/calendar/calcom_webhooks/core",
-  "crates/calendar/calcom_webhooks/inbound",
-  "crates/calendar/calcom_webhooks/outbound",
 ]
 
 [workspace.dependencies]
@@ -798,8 +798,8 @@ activity_core = { path = "crates/search/activity/core", default-features = false
 activity_inbound = { path = "crates/search/activity/inbound", default-features = false }
 activity_outbound = { path = "crates/search/activity/outbound", default-features = false }
 agent_api_keys = { path = "crates/agents/agent_api_keys" }
-agent_api_keys_outbound = { path = "crates/agents/agent_api_keys/outbound", default-features = false }
 agent_api_keys_core = { path = "crates/agents/agent_api_keys/core", default-features = false }
+agent_api_keys_outbound = { path = "crates/agents/agent_api_keys/outbound", default-features = false }
 agent_attribution = { path = "crates/types/agent_attribution" }
 agent_changes = { path = "crates/agents/agent_changes", default-features = false }
 agent_code_mode = { path = "crates/agents/agent_code_mode" }
@@ -807,8 +807,8 @@ agent_correlation = { path = "crates/platform/agent_correlation" }
 agent_credentials = { path = "crates/agents/agent_credentials" }
 agent_egress = { path = "crates/agents/agent_egress" }
 agent_fold = { path = "crates/agents/agent_fold", default-features = false }
-agent_fold_inbound = { path = "crates/agents/agent_fold/inbound", default-features = false }
 agent_fold_core = { path = "crates/agents/agent_fold/core", default-features = false }
+agent_fold_inbound = { path = "crates/agents/agent_fold/inbound", default-features = false }
 agent_git = { path = "crates/agents/agent_git", default-features = false }
 agent_git_service_url = { path = "crates/platform/service_urls/agent_git_service_url" }
 agent_harness = { path = "crates/agents/agent_harness" }
@@ -821,9 +821,9 @@ agent_prompts = { path = "crates/agents/agent_prompts" }
 agent_runtime_protocol = { path = "crates/agents/agent_runtime_protocol", default-features = false }
 agent_session = { path = "crates/agents/agent_session", default-features = false }
 agent_session_core = { path = "crates/agents/agent_session/core", default-features = false }
+agent_session_id = { path = "crates/types/agent_session_id" }
 agent_session_inbound = { path = "crates/agents/agent_session/inbound", default-features = false }
 agent_session_outbound = { path = "crates/agents/agent_session/outbound", default-features = false }
-agent_session_id = { path = "crates/types/agent_session_id" }
 agent_session_realtime = { path = "crates/agents/agent_session_realtime", default-features = false }
 agent_tools = { path = "crates/ai/agent_tools" }
 agent_trigger = { path = "crates/agents/agent_trigger" }
@@ -896,16 +896,16 @@ connect_api_url = { path = "crates/platform/service_urls/connect_api_url" }
 connect_client = { path = "crates/clients/connect_client" }
 connection = { path = "crates/comms/connection", default-features = false }
 connection_core = { path = "crates/comms/connection/core", default-features = false }
-connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
 connection_gateway = { path = "services/connection_gateway" }
 connection_gateway_client = { path = "crates/clients/connection_gateway_client" }
 connection_gateway_models = { path = "crates/types/connection_gateway_models" }
 connection_gateway_url = { path = "crates/platform/service_urls/connection_gateway_url" }
 connection_gateway_websocket_url = { path = "crates/platform/service_urls/connection_gateway_websocket_url" }
+connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
 connectors = { path = "crates/integrations/connectors" }
-connectors_outbound = { path = "crates/integrations/connectors/outbound", default-features = false }
-connectors_inbound = { path = "crates/integrations/connectors/inbound", default-features = false }
 connectors_core = { path = "crates/integrations/connectors/core", default-features = false }
+connectors_inbound = { path = "crates/integrations/connectors/inbound", default-features = false }
+connectors_outbound = { path = "crates/integrations/connectors/outbound", default-features = false }
 contacts = { path = "crates/comms/contacts", default-features = false }
 contacts_core = { path = "crates/comms/contacts_core" }
 contacts_inbound = { path = "crates/comms/contacts_inbound", default-features = false }
@@ -935,10 +935,10 @@ document_sub_type = { path = "crates/types/document_sub_type", default-features 
 document_sync = { path = "crates/documents/document_sync" }
 document_sync_router = { path = "crates/documents/document_sync_router" }
 documents = { path = "crates/documents/documents", default-features = false }
-documents_outbound = { path = "crates/documents/documents/outbound", default-features = false }
-documents_inbound = { path = "crates/documents/documents/inbound", default-features = false }
 documents_core = { path = "crates/documents/documents/core", default-features = false }
 documents_hex = { package = "documents", path = "crates/documents/documents" }
+documents_inbound = { path = "crates/documents/documents/inbound", default-features = false }
+documents_outbound = { path = "crates/documents/documents/outbound", default-features = false }
 docx_engine = { path = "crates/engines/docx_engine" }
 dynamic_ui = { path = "crates/agents/dynamic_ui" }
 dynamodb_client = { path = "crates/aws/dynamodb_client" }
@@ -1044,8 +1044,8 @@ import = { path = "crates/integrations/import" }
 import_jira = { path = "crates/integrations/import_jira" }
 import_linear = { path = "crates/integrations/import_linear" }
 import_notion = { path = "crates/integrations/import_notion" }
-import_notion_outbound = { path = "crates/integrations/import_notion/outbound", default-features = false }
 import_notion_core = { path = "crates/integrations/import_notion/core", default-features = false }
+import_notion_outbound = { path = "crates/integrations/import_notion/outbound", default-features = false }
 import_tracker = { path = "crates/integrations/import_tracker" }
 import_tracker_core = { path = "crates/integrations/import_tracker/core", default-features = false }
 import_tracker_outbound = { path = "crates/integrations/import_tracker/outbound", default-features = false }
@@ -1143,15 +1143,15 @@ pptx_engine = { path = "crates/engines/pptx_engine", default-features = false }
 predicate-index = { path = "crates/predicate_index" }
 preview_gateway_url = { path = "crates/platform/service_urls/preview_gateway_url" }
 project = { path = "crates/projects/project", default-features = false }
-project_outbound = { path = "crates/projects/project/outbound", default-features = false }
-project_inbound = { path = "crates/projects/project/inbound", default-features = false }
 project_core = { path = "crates/projects/project/core", default-features = false }
 project_id = { path = "crates/types/project_id" }
+project_inbound = { path = "crates/projects/project/inbound", default-features = false }
+project_outbound = { path = "crates/projects/project/outbound", default-features = false }
 projects_hex = { package = "folder", path = "crates/projects/folder" }
 properties = { path = "crates/databases/properties", default-features = false }
-properties_outbound = { path = "crates/databases/properties/outbound", default-features = false }
 properties_core = { path = "crates/databases/properties/core", default-features = false }
 properties_inbound = { path = "crates/databases/properties/inbound", default-features = false }
+properties_outbound = { path = "crates/databases/properties/outbound", default-features = false }
 properties_types = { path = "crates/types/properties_types" }
 psd_engine = { path = "crates/engines/psd_engine" }
 rate_limit = { path = "crates/platform/rate_limit" }
@@ -1207,9 +1207,9 @@ static_file_service_client = { path = "crates/clients/static_file_service_client
 static_file_service_url = { path = "crates/platform/service_urls/static_file_service_url" }
 stream = { path = "crates/platform/stream" }
 stripe_inbox = { path = "crates/billing/stripe_inbox" }
-stripe_inbox_outbound = { path = "crates/billing/stripe_inbox/outbound", default-features = false }
-stripe_inbox_inbound = { path = "crates/billing/stripe_inbox/inbound", default-features = false }
 stripe_inbox_core = { path = "crates/billing/stripe_inbox/core", default-features = false }
+stripe_inbox_inbound = { path = "crates/billing/stripe_inbox/inbound", default-features = false }
+stripe_inbox_outbound = { path = "crates/billing/stripe_inbox/outbound", default-features = false }
 stripe_provider = { path = "crates/types/stripe_provider" }
 stripe_sdk_types = { path = "crates/clients/stripe_sdk_types" }
 subsequence_match = { path = "crates/types/subsequence_match" }
