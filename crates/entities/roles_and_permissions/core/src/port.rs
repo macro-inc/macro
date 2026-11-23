@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::model::{
+use crate::model::{
     Permission, PermissionId, ProductTier, RoleId, SubscriptionStatus, UserRolesAndPermissionsError,
 };
 

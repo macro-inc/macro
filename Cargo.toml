@@ -356,6 +356,12 @@ members = [
   "crates/platform/macro_authorization/outbound",
   "crates/platform/macro_event_broker/core",
   "crates/platform/macro_event_broker/outbound",
+  "crates/entities/entity_access_management",
+  "crates/entities/entity_access_management/core",
+  "crates/entities/entity_access_management/outbound",
+  "crates/entities/roles_and_permissions",
+  "crates/entities/roles_and_permissions/core",
+  "crates/entities/roles_and_permissions/outbound",
 ]
 
 [workspace.dependencies]
@@ -860,6 +866,8 @@ entity_access_core = { path = "crates/entities/entity_access/core", default-feat
 entity_access_db_utils = { path = "crates/entities/entity_access_db_utils" }
 entity_access_inbound = { path = "crates/entities/entity_access/inbound", default-features = false }
 entity_access_management = { path = "crates/entities/entity_access_management", default-features = false }
+entity_access_management_core = { path = "crates/entities/entity_access_management/core", default-features = false }
+entity_access_management_outbound = { path = "crates/entities/entity_access_management/outbound", default-features = false }
 entity_access_management_types = { path = "crates/types/entity_access_management_types", default-features = false }
 entity_access_outbound = { path = "crates/entities/entity_access/outbound", default-features = false }
 entity_basic_types = { path = "crates/types/entity_basic_types" }
@@ -1042,6 +1050,8 @@ referral = { path = "crates/billing/referral" }
 reminders = { path = "crates/email/reminders" }
 remote_env_var = { path = "crates/platform/remote_env_var" }
 roles_and_permissions = { path = "crates/entities/roles_and_permissions", default-features = false }
+roles_and_permissions_core = { path = "crates/entities/roles_and_permissions/core", default-features = false }
+roles_and_permissions_outbound = { path = "crates/entities/roles_and_permissions/outbound", default-features = false }
 routine_program = { path = "crates/agents/routine_program" }
 routines = { path = "crates/agents/routines" }
 s3_client = { path = "crates/aws/s3_client" }

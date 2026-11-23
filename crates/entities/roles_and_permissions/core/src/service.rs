@@ -1,7 +1,7 @@
 //! Contains the service logic for roles and permissions
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::{
+use crate::{
     model::{ProductTier, RoleId, SubscriptionStatus, UserRolesAndPermissionsError},
     port::{UserRolesAndPermissionsRepository, UserRolesAndPermissionsService},
 };
