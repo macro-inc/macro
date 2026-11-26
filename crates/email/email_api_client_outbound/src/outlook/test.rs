@@ -1,4 +1,4 @@
-use models_email::email::service::message::RecentMailFolder;
+use email_types::email::service::message::RecentMailFolder;
 use reqwest::Method;
 use serde_json::json;
 use uuid::Uuid;

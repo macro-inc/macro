@@ -693,7 +693,7 @@ async fn parsed_search_messages_are_excluded_by_their_mailbox_facts(
         outlook_junk_pending,
         outlook_missing,
     ]);
-    let excluded = |messages: Vec<models_email::service::message::ParsedSearchMessage>| {
+    let excluded = |messages: Vec<email_types::service::message::ParsedSearchMessage>| {
         messages
             .into_iter()
             .filter(|message| message.excluded_from_search)

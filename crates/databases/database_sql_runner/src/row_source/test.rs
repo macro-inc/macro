@@ -123,7 +123,7 @@ fn soup_row(row: &Row) -> SoupItem<SoupPropertiesField> {
                         Cell::Number(number) => PropertyValue::Num(*number),
                         Cell::Bool(checked) => PropertyValue::Bool(*checked),
                         Cell::Date(date) => {
-                            PropertyValue::Date(models_properties::shared::DateValue::new(*date))
+                            PropertyValue::Date(properties_types::shared::DateValue::new(*date))
                         }
                         Cell::DateRange(range) => PropertyValue::DateRange(
                             properties_types::shared::DateRange::new(range.start, range.end)

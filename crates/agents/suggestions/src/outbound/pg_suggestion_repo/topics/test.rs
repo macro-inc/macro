@@ -1,6 +1,6 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_uuid::Uuid;
-use model_entity::EntityType;
+use entity_kind::EntityType;
 
 use super::*;
 use crate::domain::model::SessionKind;

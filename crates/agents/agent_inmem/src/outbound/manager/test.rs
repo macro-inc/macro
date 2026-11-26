@@ -202,8 +202,8 @@ fn a_retired_models_settings_carry_over_to_its_replacement() {
     let options = crate::domain::model_options::session_config_options(
         "openai/gpt-6.2-sol",
         &["openai/gpt-6.2-sol"],
-        agent::ReasoningEffort::Max,
-        agent::ModelSpeed::Ultrafast,
+        agent_loop::ReasoningEffort::Max,
+        agent_loop::ModelSpeed::Ultrafast,
     );
     let set: RawJsonRpcMessage = serde_json::from_value(serde_json::json!({
         "jsonrpc": "2.0",
@@ -233,10 +233,10 @@ fn a_retired_models_settings_carry_over_to_its_replacement() {
     };
 
     let sol = rebuilt("openai/gpt-6.1-sol");
-    assert_eq!(sol.reasoning_effort, agent::ReasoningEffort::Max);
-    assert_eq!(sol.speed, agent::ModelSpeed::Ultrafast);
+    assert_eq!(sol.reasoning_effort, agent_loop::ReasoningEffort::Max);
+    assert_eq!(sol.speed, agent_loop::ModelSpeed::Ultrafast);
     let luna = rebuilt("openai/gpt-5-mini");
-    assert_eq!(luna.speed, agent::ModelSpeed::Standard);
+    assert_eq!(luna.speed, agent_loop::ModelSpeed::Standard);
 }
 
 /// The same facts, with the session's row carrying `instructions`.

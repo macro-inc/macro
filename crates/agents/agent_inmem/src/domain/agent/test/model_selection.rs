@@ -77,7 +77,7 @@ async fn a_retired_model_choice_runs_on_its_replacement() {
         fn run_turn(
             &self,
             request: TurnRequest,
-        ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent_loop::AgentError>> {
             self.0.run_turn(request)
         }
     }

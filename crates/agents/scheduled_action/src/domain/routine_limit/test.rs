@@ -1,5 +1,5 @@
 use chrono::Utc;
-use model_entity::EntityAppearance;
+use entity_kind::EntityAppearance;
 use model_owner::Owner;
 use serde_json::{Value, json};
 

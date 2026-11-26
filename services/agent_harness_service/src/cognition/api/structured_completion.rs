@@ -104,7 +104,7 @@ pub async fn structured_completion(
 ) -> Result<Json<StructuredCompletionResponse>, StructuredCompletionError> {
     let ctx = Arc::new(state);
     // A caller that has not reloaded since a model retired still names it.
-    let model = chat::domain::models::current_model(&request.model).to_owned();
+    let model = ai_chat::domain::models::current_model(&request.model).to_owned();
     if !model_access.has_access(&model) {
         return Err(StructuredCompletionError {
             error: format!("No access to model {model}"),

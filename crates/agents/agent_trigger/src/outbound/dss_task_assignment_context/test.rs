@@ -135,7 +135,7 @@ async fn a_task_brief_names_the_current_status_priority_due_date_and_assignees()
                         is_multi_select: false,
                         is_system: true,
                         value: Some(PropertyValue::Date(
-                            models_properties::shared::DateValue::new(
+                            properties_types::shared::DateValue::new(
                                 Utc.with_ymd_and_hms(2026, 10, 15, 17, 0, 0).unwrap(),
                             ),
                         )),
@@ -149,7 +149,7 @@ async fn a_task_brief_names_the_current_status_priority_due_date_and_assignees()
                         is_multi_select: false,
                         is_system: true,
                         value: Some(PropertyValue::Date(
-                            models_properties::shared::DateValue::new(
+                            properties_types::shared::DateValue::new(
                                 Utc.with_ymd_and_hms(2026, 10, 12, 17, 0, 0).unwrap(),
                             ),
                         )),

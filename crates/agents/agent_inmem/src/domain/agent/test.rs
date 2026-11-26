@@ -975,7 +975,7 @@ async fn a_streamed_tool_call_opens_pending_and_is_peeked_at_while_written() {
 #[tokio::test]
 async fn a_dropped_call_closes_when_dropped() {
     let engine = Arc::new(ScriptedEngine::new(vec![
-        StreamPart::ToolCallStarted(agent::ToolCallStart {
+        StreamPart::ToolCallStarted(agent_loop::ToolCallStart {
             id: "call-1".into(),
             name: "NameSearch".into(),
             mcp: None,
@@ -987,18 +987,18 @@ async fn a_dropped_call_closes_when_dropped() {
         StreamPart::ToolCallDropped {
             id: "call-1".into(),
         },
-        StreamPart::ToolCallStarted(agent::ToolCallStart {
+        StreamPart::ToolCallStarted(agent_loop::ToolCallStart {
             id: "call-2".into(),
             name: "NameSearch".into(),
             mcp: None,
         }),
-        StreamPart::ToolCall(agent::ToolCall {
+        StreamPart::ToolCall(agent_loop::ToolCall {
             id: "call-2".into(),
             name: "NameSearch".into(),
             json: serde_json::json!({"query": "roadmap"}),
             mcp: None,
         }),
-        StreamPart::ToolResponse(agent::ToolResponse::Json {
+        StreamPart::ToolResponse(agent_loop::ToolResponse::Json {
             id: "call-2".into(),
             json: serde_json::json!({"hits": 1}),
             name: "NameSearch".into(),
@@ -2694,10 +2694,10 @@ impl TurnEngine for QuotingFailureEngine {
     fn run_turn(
         &self,
         _request: TurnRequest,
-    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent_loop::AgentError>> {
         let (parts, receiver) = tokio::sync::mpsc::channel(1);
         parts
-            .try_send(Err(agent::AgentError::Other(anyhow::anyhow!(
+            .try_send(Err(agent_loop::AgentError::Other(anyhow::anyhow!(
                 "upstream refused: the private supplier list"
             ))))
             .unwrap();

@@ -1,7 +1,7 @@
 use crate::EmailServiceClient;
 use email_types::email::service::message::RecentInboxMessagesResponse;
 
-pub use models_email::email::service::message::RecentMailFolder;
+pub use email_types::email::service::message::RecentMailFolder;
 
 #[cfg(test)]
 mod test;

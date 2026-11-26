@@ -88,7 +88,7 @@ fn ored_thread_ids(expr: &Expr<EmailLiteral>) -> Vec<Uuid> {
 
 #[test]
 fn a_short_page_that_goes_on_gets_a_cursor_below_where_the_read_walked() {
-    use models_pagination::{Base64Str, Cursor, CursorVal, Paginated};
+    use pagination_types::{Base64Str, Cursor, CursorVal, Paginated};
 
     let walked_to = (
         chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")

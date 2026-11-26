@@ -15,7 +15,7 @@ use email_api_client::{
     },
 };
 use macro_service_urls::MicrosoftGraphUrl;
-use models_email::service::{address::ContactInfo, message::MessageToSend};
+use email_types::service::{address::ContactInfo, message::MessageToSend};
 use outlook_emulator::{MessageChange, OutlookEmulator, Seed};
 use std::sync::{Arc, Mutex};
 

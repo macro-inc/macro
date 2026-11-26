@@ -14,9 +14,8 @@ mod test;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use activity::{
-    Action, Activity, Actor, DomainActivity, DroppedPropertyValue, MergedRecordName, RecordMerge,
-};
+use activity::domain::models::{DroppedPropertyValue, MergedRecordName, RecordMerge};
+use activity::{Action, Activity, Actor, DomainActivity};
 use databases::domain::models::{DatabaseId, OpBatch, Viewer};
 use databases::domain::storage::DatabaseStorageTransactions;
 use entity_kind::EntityType as FavoriteEntityType;

@@ -400,7 +400,7 @@ async fn catalog_compares_each_provider_field_and_retains_the_stored_identity() 
 fn rename(fake: &super::fakes::Fake, name: &str) {
     let mut s = fake.0.lock().unwrap();
     s.import.history = Some("1".into());
-    let stored: models_email::service::label::Label = super::fakes::label("Label_1").into();
+    let stored: email_types::service::label::Label = super::fakes::label("Label_1").into();
     let mut renamed = stored.clone();
     renamed.name = Some(name.into());
     s.import.catalog = vec![stored];
@@ -504,7 +504,7 @@ async fn a_label_that_keeps_its_name_reindexes_nothing() {
     {
         let mut s = fake.0.lock().unwrap();
         s.import.history = Some("1".into());
-        let stored: models_email::service::label::Label = super::fakes::label("Label_1").into();
+        let stored: email_types::service::label::Label = super::fakes::label("Label_1").into();
         let mut hidden = stored.clone();
         hidden.label_list_visibility = None;
         s.import.catalog = vec![stored];

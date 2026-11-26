@@ -643,7 +643,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         &self,
         user: &MacroUserIdStr<'static>,
         id: Uuid,
-        table: models_databases::TableId,
+        table: databases_types::TableId,
     ) -> anyhow::Result<import::domain::ports::ImportedDatabase> {
         imported_database(&self.import_database_detail(user, id).await?, table)
     }
@@ -653,9 +653,9 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         &self,
         user: &MacroUserIdStr<'static>,
         database: Uuid,
-        table: models_databases::TableId,
-        id: models_databases::views::ViewId,
-        view: models_databases::views::NewView,
+        table: databases_types::TableId,
+        id: databases_types::views::ViewId,
+        view: databases_types::views::NewView,
     ) -> anyhow::Result<()> {
         let exists = |detail: &DatabaseDetail| {
             detail.tables.iter().any(|entry| {
@@ -666,10 +666,10 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
             self,
             user,
             database,
-            vec![models_databases::DatabaseOp::View {
+            vec![databases_types::DatabaseOp::View {
                 table,
                 view: id,
-                change: models_databases::ViewChange::Create { view },
+                change: databases_types::ViewChange::Create { view },
             }],
         )
         .await;
@@ -920,7 +920,7 @@ fn database_access_failure(
 /// Reused copies follow their holder's marker, independent of UI tab order.
 fn imported_database(
     detail: &DatabaseDetail,
-    table: models_databases::TableId,
+    table: databases_types::TableId,
 ) -> anyhow::Result<import::domain::ports::ImportedDatabase> {
     let table = detail
         .tables

@@ -27,7 +27,7 @@ const TIMER_ID: Uuid = Uuid::from_u128(0x71e);
 fn soup_task(id: Uuid) -> SoupItem<()> {
     match soup_document(id) {
         SoupItem::Document(mut document) => {
-            document.sub_type = Some(models_soup::document::SoupDocumentSubType::Task {
+            document.sub_type = Some(soup_types::document::SoupDocumentSubType::Task {
                 is_completed: false,
             });
             SoupItem::Document(document)

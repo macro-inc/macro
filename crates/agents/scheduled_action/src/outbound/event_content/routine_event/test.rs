@@ -284,7 +284,7 @@ fn a_task_status_change_carries_the_task_as_it_reads_now() {
                 is_multi_select: false,
                 is_system: true,
                 value: Some(PropertyValue::Date(
-                    models_properties::shared::DateValue::new(
+                    properties_types::shared::DateValue::new(
                         Utc.with_ymd_and_hms(2026, 10, 9, 0, 0, 0).unwrap(),
                     ),
                 )),

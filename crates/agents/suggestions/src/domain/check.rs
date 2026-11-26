@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use model_entity::EntityType;
+use entity_kind::EntityType;
 use shown_text::{is_invisible, line, personal_detail};
 
 use super::model::{Category, KindName, NewKind, NewSuggestion, SuggestionKind, Target};

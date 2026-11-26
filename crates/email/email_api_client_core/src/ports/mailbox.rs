@@ -3,7 +3,7 @@
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
-use models_email::email::service::message::RecentMailFolder;
+use email_types::email::service::message::RecentMailFolder;
 use uuid::Uuid;
 
 use crate::models::{

@@ -416,11 +416,11 @@ fn continued<T>(
     if page.next_cursor.is_none()
         && let Some((last_val, id)) = continue_below
     {
-        page.next_cursor = Some(models_pagination::Base64Str::encode_json(
-            models_pagination::Cursor {
+        page.next_cursor = Some(pagination_types::Base64Str::encode_json(
+            pagination_types::Cursor {
                 id,
                 limit,
-                val: models_pagination::CursorVal {
+                val: pagination_types::CursorVal {
                     sort_type,
                     last_val,
                 },
