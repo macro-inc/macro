@@ -196,6 +196,9 @@ pub enum TrackerError {
 pub enum ForbiddenReason {
     /// The grant lacks a scope the read needs (HubSpot's `MISSING_SCOPES`).
     MissingScopes,
+    /// The resource is too large for the provider to serve this way
+    /// (Google's `exportSizeLimitExceeded`).
+    TooLarge,
     /// Any other refusal.
     Other,
 }

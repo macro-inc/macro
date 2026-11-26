@@ -184,3 +184,139 @@ async fn a_refusal_keeps_only_a_typed_reason_never_the_body() {
     // Nothing the provider wrote about who may read what reaches a log.
     assert!(!format!("{error:?} {error}").contains("Ada"));
 }
+
+fn bytes(status: StatusCode, body: &[u8], content_type: &str) -> connectors::ApiBytesResponse {
+    let mut headers = HeaderMap::new();
+    headers.insert(http::header::CONTENT_TYPE, content_type.parse().unwrap());
+    connectors::ApiBytesResponse {
+        status,
+        headers,
+        body: body.to_vec(),
+    }
+}
+
+#[tokio::test]
+async fn a_download_keeps_the_body_byte_for_byte_with_its_type() {
+    let pdf = b"%PDF-1.7\n\xff\xfe\x00\x80".to_vec();
+    let fake = FakeConnectors::new()
+        .with_catalog_app("google_drive")
+        .with_connection(
+            &support::user(),
+            FakeConnection::app("google_drive").answering_in_turn([bytes(
+                StatusCode::OK,
+                &pdf,
+                "application/pdf",
+            )]),
+        );
+    let connections = Connections::new(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+
+    let download = session
+        .read_bytes(
+            "https://www.googleapis.com/drive/v3/files/f1?alt=media",
+            "*/*",
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(download.bytes, pdf);
+    assert_eq!(download.content_type.as_deref(), Some("application/pdf"));
+    let calls = fake.api_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].headers[http::header::ACCEPT], "*/*");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_google_403_rate_limit_is_held_and_retried() {
+    let limited = bytes(
+        StatusCode::FORBIDDEN,
+        br#"{"error":{"code":403,"errors":[{"domain":"usageLimits","reason":"userRateLimitExceeded"}]}}"#,
+        "application/json",
+    );
+    let fake = FakeConnectors::new()
+        .with_catalog_app("google_drive")
+        .with_connection(
+            &support::user(),
+            FakeConnection::app("google_drive").answering_in_turn([
+                limited.clone(),
+                limited,
+                bytes(StatusCode::OK, b"done", "text/markdown"),
+            ]),
+        );
+    let connections = Connections::new(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let started = Instant::now();
+
+    let download = session
+        .read_bytes(
+            "https://www.googleapis.com/drive/v3/files/d1/export",
+            "text/markdown",
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(download.bytes, b"done");
+    // Exponential holds of 1 s, then 2 s.
+    assert_eq!(Instant::now() - started, Duration::from_secs(3));
+    assert_eq!(fake.api_calls().len(), 3);
+}
+
+#[tokio::test]
+async fn a_google_scope_refusal_is_typed_as_missing_scopes() {
+    let (_, service) = support::connected(
+        "google_drive",
+        vec![support::answer(
+            StatusCode::FORBIDDEN,
+            json!({"error":{"code":403,"errors":[{"reason":"insufficientPermissions"}],"status":"PERMISSION_DENIED"}}),
+        )],
+    );
+    let connections = Connections::new(service, "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+
+    let refused = session
+        .read(
+            Method::GET,
+            "https://www.googleapis.com/drive/v3/files",
+            None,
+        )
+        .await;
+
+    assert!(matches!(
+        refused,
+        Err(TrackerError::Forbidden {
+            status: 403,
+            reason: ForbiddenReason::MissingScopes,
+        })
+    ));
+}
+
+#[tokio::test]
+async fn a_google_export_size_refusal_is_typed_as_too_large() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("google_drive")
+        .with_connection(
+            &support::user(),
+            FakeConnection::app("google_drive").answering_in_turn([bytes(
+                StatusCode::FORBIDDEN,
+                br#"{"error":{"code":403,"errors":[{"reason":"exportSizeLimitExceeded"}]}}"#,
+                "application/json",
+            )]),
+        );
+    let connections = Connections::new(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+
+    let refused = session
+        .read_bytes(
+            "https://www.googleapis.com/drive/v3/files/d1/export",
+            "text/markdown",
+        )
+        .await;
+
+    assert!(matches!(
+        refused,
+        Err(TrackerError::Forbidden {
+            status: 403,
+            reason: ForbiddenReason::TooLarge,
+        })
+    ));
+}

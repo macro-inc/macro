@@ -25,3 +25,9 @@ writes to the connected provider. Keep pagination complete and reject cursors
 that repeat instead of silently truncating a workspace.
 A 401/403 becomes `TrackerError::Forbidden` with a typed `ForbiddenReason`;
 the provider's text is dropped at the transport because it can name people.
+`Session::read_bytes` downloads a fixed resource byte for byte (file contents,
+exports) with the same pacing and retries as `read`. Google's 403
+`userRateLimitExceeded`/`rateLimitExceeded` are rate limits, held and retried;
+its `insufficientPermissions` and HubSpot's `MISSING_SCOPES` are
+`ForbiddenReason::MissingScopes`; its `exportSizeLimitExceeded` is
+`ForbiddenReason::TooLarge`.
