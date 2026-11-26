@@ -109,11 +109,10 @@ export default {
   credentialsUnreadableTitle: 'Reconnect your inbox',
   credentialsUnreadableDetails:
     "Macro can't read this mailbox's saved password. Reconnect to continue.",
-  mailboxTooLargeTitle: 'Mailbox too large to sync yet',
-  mailboxSizeRetry:
-    'Unselect large folders in Mail settings, or Macro will retry at {{time}}. Previously synced messages remain available.',
-  mailboxSizePaused:
-    'Unselect large folders in Mail settings to try syncing again. Previously synced messages remain available.',
+  unreadableMessages: {
+    one: '{{count}} message could not be read',
+    other: '{{count}} messages could not be read',
+  },
   mailboxIssueDetails: 'Open mailbox settings for details before trying again.',
   mailboxIssue:
     'Mailbox sync needs attention. Open server settings for details.',
