@@ -5238,6 +5238,7 @@ dependencies = [
  "channels_core",
  "chrono",
  "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "frecency_core",
  "futures",
