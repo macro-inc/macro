@@ -20,7 +20,7 @@ use uuid::Uuid;
     strum::AsRefStr,
     strum::EnumString,
 )]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum ContactList {
