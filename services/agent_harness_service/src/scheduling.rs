@@ -871,7 +871,10 @@ where
             &suggestion_repo,
         ))))
         .with_owner_inboxes(Arc::new(EmailOwnerInboxes(
-            email::outbound::EmailPgRepo::new(db.clone()),
+            email::outbound::EmailPgRepo::new(
+                db.clone(),
+                Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+            ),
         )))
         .with_github_links(PgGithubInstallationClaims::new(db.clone()))
         .with_code(code, upgrades),
