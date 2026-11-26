@@ -256,6 +256,7 @@ pub enum Input<Token> {
     Closed(CloseReason),
 }
 
+/// An operation the session state machine asks its driver to perform.
 #[derive(Debug)]
 pub enum Effect<Token> {
     /// Log then send on the transport.

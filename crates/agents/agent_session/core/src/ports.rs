@@ -812,6 +812,7 @@ pub trait SessionOwnership: Send + Sync + 'static {
     fn begin_draining(&self, replica: ReplicaId) -> impl Future<Output = Result<()>> + Send;
 }
 
+/// Durable storage for session log frames and their lifecycle projections.
 #[cfg_attr(feature = "test-utils", mockall::automock)]
 pub trait AgentSessionLogRepo: Send + Sync + 'static {
     /// Append a frame and its authoritative fold projection atomically. A

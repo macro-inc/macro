@@ -14,6 +14,7 @@ use super::model::{AgentSessionLog, Message, StoredAgentSessionLog};
 pub enum RecordedAction {
     /// A prompt was recorded, without a terminal response or disconnect yet.
     Running {
+        /// The turn started by the recorded prompt.
         turn: TurnId,
         /// Original authenticated sender; absent on a system event.
         actor: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
@@ -22,12 +23,18 @@ pub enum RecordedAction {
     Finished {
         /// A validated system-only noop, with no assistant message.
         notification_noop: bool,
+        /// The turn whose terminal response was recorded.
         turn: TurnId,
+        /// Why the turn ended, as reported by the lifecycle fold.
         stop: StopReason,
+        /// The final assistant text captured for that turn, if any.
         last_text: Option<String>,
     },
     /// A disconnect was recorded after the prompt and before any response.
-    Interrupted { turn: TurnId },
+    Interrupted {
+        /// The turn interrupted by the disconnect.
+        turn: TurnId,
+    },
 }
 
 pub(super) fn recorded_action(

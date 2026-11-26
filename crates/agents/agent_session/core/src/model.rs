@@ -154,6 +154,7 @@ pub const DEFAULT_AGENT_SESSION_NAME: &str = "Agent Session";
 /// Maximum number of Unicode scalar values in a session name.
 pub const MAX_AGENT_SESSION_NAME_CHARS: usize = 100;
 
+/// The most recent reported state of a session connection.
 #[derive(Debug, Clone, Default, PartialEq, Eq, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum SessionStatus {
@@ -480,8 +481,11 @@ pub struct AgentSession {
     /// session. `None` for sandboxed sessions and for external sessions
     /// whose agent has not been minted yet.
     pub external: Option<ExternalSession>,
+    /// The latest connection status recorded for this session.
     pub status: SessionStatus,
+    /// When the session was created.
     pub created_at: DateTime<Utc>,
+    /// When the stored session was last modified.
     pub modified_at: DateTime<Utc>,
 }
 

@@ -14,14 +14,17 @@ pub mod coding_preferences;
 pub mod connection;
 /// Authorization of user and runtime session controls.
 pub mod control;
+/// Domain errors and results for agent sessions.
 pub mod error;
 pub mod events;
 pub mod lifecycle;
 /// Lifecycle events as their owner's activity.
 pub mod lifecycle_activity;
+/// Session identities, lifecycle state, and stored records.
 pub mod model;
 #[cfg(feature = "admission")]
 pub mod name_generation;
+/// Contracts for storage, runtime access, and other session capabilities.
 pub mod ports;
 pub mod pull_request;
 pub mod pull_request_links;

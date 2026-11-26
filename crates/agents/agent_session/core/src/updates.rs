@@ -23,12 +23,19 @@ const MAX_SESSIONS: usize = 25;
 /// Session facts selected by the persistence port, newest activity first.
 #[derive(Debug, Clone)]
 pub struct UpdateCandidate {
+    /// The session that may need the owner’s attention.
     pub id: AgentSessionId,
+    /// The session’s display name.
     pub name: String,
+    /// The runtime harness recorded for the session.
     pub harness: String,
+    /// The linked pull request URL, if present.
     pub pull_request_url: Option<String>,
+    /// The persisted turn state used to decide how to check for updates.
     pub turn_state: UpdateTurnState,
+    /// Whether this session has been archived.
     pub archived: bool,
+    /// The later of the session modification time and its newest log entry.
     pub last_activity: DateTime<Utc>,
 }
 
@@ -43,10 +50,12 @@ pub enum UpdateTurnState {
 
 /// Owner-scoped listing and effective log reads.
 pub trait CodingAgentUpdatesRepo: Send + Sync + 'static {
+    /// List update candidates for this owner in descending activity order.
     fn candidates(
         &self,
         owner: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Vec<UpdateCandidate>, CodingAgentError>> + Send;
+    /// Read the session’s effective log in replay order for lifecycle folding.
     fn log(
         &self,
         id: AgentSessionId,
@@ -73,9 +82,13 @@ impl CodingAgentUpdatesRepo for () {
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum AgentUpdateKind {
+    /// A tool permission request needs an answer.
     Permission,
+    /// The agent has asked the owner a question or requested form input.
     Elicitation,
+    /// A proposed tool action is awaiting the owner’s approval.
     ToolApproval,
+    /// A running session has gone at least 20 minutes without activity.
     Stalled,
 }
 

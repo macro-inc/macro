@@ -9,7 +9,9 @@ use std::pin::Pin;
 /// What a claim found; a miss says the first claim condition that failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WarmClaim {
+    /// The hidden warm session was promoted for use.
     Claimed,
+    /// The warm session was not promoted. The reason identifies the failed check.
     Missed(WarmMissReason),
 }
 
@@ -21,11 +23,17 @@ pub enum WarmMissReason {
     NotFound,
     /// The session is visible or belongs to a thread.
     NotWarm,
+    /// The stored owner differs from the requested owner.
     OwnerMismatch,
+    /// The stored bot differs from the requested bot.
     BotMismatch,
+    /// The configured model differs from the requested model.
     ModelMismatch,
+    /// The stored instructions differ from the requested instructions.
     InstructionsMismatch,
+    /// The stored session is no longer connected.
     Disconnected,
+    /// The session is outside the permitted warming window.
     Expired,
     /// Every condition held, but a concurrent claim promoted it first.
     LostRace,
