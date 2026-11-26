@@ -5,7 +5,6 @@ use axum::routing::get;
 use axum::{RequestPartsExt, Router};
 use axum_extra::extract::Cached;
 use contacts_core::models::list::ContactList;
-use contacts_core::models::messages::ContactsNodes;
 use contacts_core::models::page::{ContactCursor, ContactPageSize};
 use contacts_core::models::people::{PeopleSearchLimit, PeopleSearchQuery, PersonMatch};
 use contacts_core::ports::{ContactListMembersService, ContactsService, PeopleSearchService};
