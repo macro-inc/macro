@@ -9,7 +9,6 @@ use email::domain::mailbox::{MailboxError, MailboxKey};
 use email::domain::recent_inbox::{
     RecentInboxMailbox, RecentInboxMailboxes, RecentInboxReader, RecentMailFolder, RecentRead,
 };
-use email_api_client::GmailApiClientRepository;
 use email_api_client_core::{
     models::{EmailApiError, MailboxAccess, RateLimitOrigin},
     ports::{
@@ -18,6 +17,7 @@ use email_api_client_core::{
     },
     service::{EmailApiClientServiceImpl, mailbox::MailboxApiService},
 };
+use email_api_client_outbound::GmailApiClientRepository;
 use email_types::email::service::label::system_labels;
 use email_types::email::service::message::{Message, RecentInboxMessage};
 use email_types::service::link::UserProvider;
