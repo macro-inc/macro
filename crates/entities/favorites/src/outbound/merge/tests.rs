@@ -1,5 +1,5 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use model_entity::EntityType;
+use entity_kind::EntityType;
 use sqlx::PgPool;
 use uuid::Uuid;
 

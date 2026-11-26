@@ -5,7 +5,7 @@
 mod tests;
 
 use chrono::{DateTime, Utc};
-use model_entity::EntityType;
+use entity_kind::EntityType;
 use sqlx::PgConnection;
 
 /// A favorite of a merged entity, as it was before the merge.
