@@ -1,4 +1,5 @@
-use activity::{Action, ActivityRecord, RecordMerge, RecordedAction, TimeLog, TimeLogSource};
+use activity::domain::models::{RecordMerge, TimeLog, TimeLogSource};
+use activity::{Action, ActivityRecord, RecordedAction};
 use async_graphql::{Enum, ID, Json, SimpleObject, Union};
 use graphql_common::GraphqlEntityType;
 use serde_json::Value;

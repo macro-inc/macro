@@ -1,4 +1,5 @@
-use activity::{Action, Ingest, TimeLog, TimeLogSource, activity_id};
+use activity::domain::models::{TimeLog, TimeLogSource};
+use activity::{Action, Ingest, activity_id};
 use chrono::NaiveDate;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;

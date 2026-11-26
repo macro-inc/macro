@@ -1,4 +1,5 @@
-use activity::{Action, CallStart, PropertyChange, RecordedAction, TimeLog, TimeLogSource};
+use activity::domain::models::{TimeLog, TimeLogSource};
+use activity::{Action, CallStart, PropertyChange, RecordedAction};
 use chrono::{NaiveDate, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
@@ -90,7 +91,7 @@ fn logged_time_carries_its_length_day_and_source() {
 #[test]
 fn a_merge_names_the_merged_records_and_the_values_it_dropped() {
     let event = GraphqlActivityEvent::from(record(RecordedAction::Known(Action::RecordMerged(
-        activity::RecordMerge {
+        activity::domain::models::RecordMerge {
             merge_id: Uuid::nil(),
             merged: vec![activity::MergedRecordName {
                 id: "0199b1f2-3e22-75b2-97eb-d9c6b91accb1".to_string(),
