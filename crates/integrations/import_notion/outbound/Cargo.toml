@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+anyhow = { workspace = true }
 chrono = { workspace = true }
 connectors = { workspace = true }
 http = { workspace = true }
@@ -13,12 +14,15 @@ import_notion_core = { workspace = true, default-features = false }
 indexmap = { workspace = true, features = ["serde"] }
 macro_user_id = { workspace = true }
 rand = { workspace = true }
+reqwest = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+strum = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
 connectors = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }

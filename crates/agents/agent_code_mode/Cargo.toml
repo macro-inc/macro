@@ -21,6 +21,7 @@ code_mode_assets = { workspace = true }
 email = { workspace = true, features = ["ai_tools", "inbound"] }
 entity_access = { workspace = true, features = ["ports", "inbound"] }
 futures = { workspace = true }
+genai_telemetry = { workspace = true }
 import = { workspace = true }
 lazy-regex = { workspace = true }
 macro_authorization = { workspace = true, features = ["axum"] }
@@ -39,7 +40,7 @@ specta-typescript = { workspace = true }
 sqlx = { workspace = true, features = ["json"] }
 system_skills = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
@@ -51,7 +52,7 @@ code_execution_core = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 jev_classifier = { workspace = true, features = ["outbound"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 macro_db_migrator = { workspace = true }
 agent_session = { workspace = true, features = ["test-utils", "outbound"] }
 entity_access = { workspace = true, default-features = true }

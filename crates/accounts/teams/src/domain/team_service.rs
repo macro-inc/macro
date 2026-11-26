@@ -49,9 +49,9 @@ use crate::domain::{
         JoinTeamDirectlyError, JoinTeamError, PatchTeamCrmSettingsResponse, PatchTeamRequest,
         RemoveTeamInviteError, RemoveUserFromAllTeamsError, RemoveUserFromTeamError,
         RemovedTeamMember, RestorePermissionsForTeamMembersError,
-        RevokePermissionsForTeamMembersError, SeatPlan, SetTeamMemberPlanError, Team, TeamError,
-        TeamInvite, TeamInviteDetails, TeamMember, TeamMembers, TeamRole, TeamWithMembers,
-        ToggleAutoJoinDomainError, is_generic_email_domain, team_slug_from_name,
+        RevokePermissionsForTeamMembersError, SeatDowngrade, SeatPlan, SetTeamMemberPlanError,
+        Team, TeamError, TeamInvite, TeamInviteDetails, TeamMember, TeamMembers, TeamRole,
+        TeamWithMembers, ToggleAutoJoinDomainError, is_generic_email_domain, team_slug_from_name,
     },
     open_seat_release::{NoOpOpenSeatRelease, OpenSeatRelease, SeatPlanChange, SubscriptionStart},
     owned_entity_cleanup::{
@@ -369,7 +369,7 @@ where
         // Add the user to the team directly (no invite), then run the same
         // billing / roles / channels side effects as join_team, rolling
         // the membership back if any of them fail.
-        let Some(team_member) = self
+        let Some(mut team_member) = self
             .team_repository
             .add_user_to_team(&team_id, user_id, seat_billing == SeatBilling::Included)
             .await?
@@ -449,6 +449,21 @@ where
                 // Free membership never creates a paid seat or grants premium roles.
                 None => None,
                 Some(subscription_id) => {
+                    match self
+                        .joining_seat_plan(&team_id, user_id, &subscription_id, team_member.plan)
+                        .await
+                    {
+                        Ok(plan) => team_member.plan = plan,
+                        Err(e) => {
+                            self.rollback_add_user_to_team(
+                                &team_id,
+                                user_id,
+                                "choosing the seat plan",
+                            )
+                            .await;
+                            return Err(e.into());
+                        }
+                    }
                     if let Err(e) = self
                         .customer_repository
                         .increment_seat_count(&subscription_id, team_member.plan, 1)
@@ -868,11 +883,11 @@ where
         &self,
         subscription_id: Option<&stripe::SubscriptionId>,
         user_id: &MacroUserIdStr<'_>,
-        pending_plan: Option<SeatPlan>,
+        pending_downgrade: Option<SeatDowngrade>,
     ) {
-        if let (Some(subscription), Some(plan)) = (subscription_id, pending_plan) {
+        if let (Some(subscription), Some(downgrade)) = (subscription_id, pending_downgrade) {
             self.customer_repository
-                .schedule_seat_plan(subscription, user_id, Some(plan))
+                .schedule_seat_plan(subscription, user_id, Some(downgrade))
                 .await
                 .inspect_err(|error| {
                     tracing::error!(
@@ -1050,6 +1065,10 @@ where
             }
             Err(error) => return Err(error),
         };
+        let pending_downgrade = pending_plan.map(|to| SeatDowngrade {
+            from: removed_member.member.plan,
+            to,
+        });
 
         if let Some(subscription_id) = subscription_id.as_ref()
             && let Err(e) = async {
@@ -1072,7 +1091,7 @@ where
                     );
                 })
                 .ok();
-            self.restore_pending_seat_change(Some(subscription_id), user_id, pending_plan)
+            self.restore_pending_seat_change(Some(subscription_id), user_id, pending_downgrade)
                 .await;
             return Err(RemoveUserFromTeamError::CustomerError(e));
         }
@@ -1106,8 +1125,12 @@ where
                         );
                     })
                     .ok();
-                self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_plan)
-                    .await;
+                self.restore_pending_seat_change(
+                    subscription_id.as_ref(),
+                    user_id,
+                    pending_downgrade,
+                )
+                .await;
                 return Err(RemoveUserFromTeamError::TeamError(
                     channel_error_to_team_error(error),
                 ));
@@ -1130,7 +1153,7 @@ where
                 "removing team member roles",
             )
             .await;
-            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_plan)
+            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_downgrade)
                 .await;
             return Err(RemoveUserFromTeamError::RemoveRolesFromUserError(e));
         }
@@ -1157,7 +1180,7 @@ where
                 "releasing the open seat",
             )
             .await;
-            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_plan)
+            self.restore_pending_seat_change(subscription_id.as_ref(), user_id, pending_downgrade)
                 .await;
             return Err(RemoveUserFromTeamError::OpenSeatRelease(Box::new(error)));
         }
@@ -1405,6 +1428,32 @@ where
             .await
             .map_err(|error| TeamError::StorageLayerError(error.into()))?;
         Ok(live.is_some())
+    }
+
+    /// The plan a member joining a paying team is billed at: the plan their
+    /// membership records, raised to the cheapest plan sold at the
+    /// subscription's interval and recorded. Premium is sold monthly only, so
+    /// a member joining an annual team starts on Business.
+    async fn joining_seat_plan(
+        &self,
+        team_id: &uuid::Uuid,
+        user_id: &MacroUserIdStr<'_>,
+        subscription_id: &stripe::SubscriptionId,
+        plan: SeatPlan,
+    ) -> Result<SeatPlan, JoinTeamError> {
+        let cadence = self
+            .customer_repository
+            .subscription_terms(subscription_id)
+            .await?
+            .interval;
+        let cheapest = SeatPlan::cheapest_at(cadence);
+        if plan >= cheapest {
+            return Ok(plan);
+        }
+        self.team_repository
+            .patch_team_member_plan(team_id, user_id, cheapest)
+            .await?;
+        Ok(cheapest)
     }
 
     /// Best-effort rollback of a direct team add (from
@@ -1984,7 +2033,7 @@ where
             .await
             .map_err(JoinTeamError::TeamError)?;
 
-        let team_member = accepted_invite.member.clone();
+        let mut team_member = accepted_invite.member.clone();
         let enterprise = match self
             .team_repository
             .get_team_enterprise_status(&team_member.team_id)
@@ -2110,6 +2159,30 @@ where
                 // Free membership never creates a paid seat or grants premium roles.
                 None => None,
                 Some(subscription_id) => {
+                    match self
+                        .joining_seat_plan(
+                            &team_member.team_id,
+                            user_id,
+                            &subscription_id,
+                            team_member.plan,
+                        )
+                        .await
+                    {
+                        Ok(plan) => team_member.plan = plan,
+                        Err(e) => {
+                            self.team_repository
+                                .rollback_accept_team_invite(&accepted_invite)
+                                .await
+                                .inspect_err(|rollback_err| {
+                                    tracing::error!(
+                                        error=?rollback_err,
+                                        "unable to rollback accepted team invite after choosing the seat plan failed"
+                                    );
+                                })
+                                .ok();
+                            return Err(e);
+                        }
+                    }
                     if let Err(e) = self
                         .customer_repository
                         .increment_seat_count(&subscription_id, team_member.plan, 1)
@@ -2448,9 +2521,15 @@ where
                     .await?;
                 return Ok(member);
             }
-            if member.plan == SeatPlan::Max && plan == SeatPlan::Premium {
+            // A cheaper plan takes effect at renewal; the seat keeps what it
+            // paid for until then.
+            if plan < member.plan {
+                let downgrade = SeatDowngrade {
+                    from: member.plan,
+                    to: plan,
+                };
                 self.customer_repository
-                    .schedule_seat_plan(subscription, user_id, Some(plan))
+                    .schedule_seat_plan(subscription, user_id, Some(downgrade))
                     .await?;
                 return Ok(member);
             }

@@ -28,12 +28,19 @@ dwarf-debug-info = true
 [dependencies]
 cache-core = { workspace = true }
 
+# The build script parses the bundled schema into the tables the engine
+# decodes at startup (shell.rs `runtime_schema`).
+[build-dependencies]
+cache-schema = { path = "../cache-schema" }
+postcard = { workspace = true }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 async-lock = { workspace = true }
 cache-turso = { workspace = true }
 predicate-index = { workspace = true }
 soup-filter-cache-adapter = { workspace = true }
 js-sys = { workspace = true }
+postcard = { workspace = true }
 serde = { workspace = true }
 serde-wasm-bindgen = { workspace = true }
 serde_json = { workspace = true }

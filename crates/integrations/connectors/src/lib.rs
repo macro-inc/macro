@@ -25,7 +25,7 @@ pub use connectors_outbound as outbound;
 pub use domain::models::{
     AddedBy, ApiHandle, ApiRequest, ApiResponse, ConnectStep, Connector, ConnectorId, ConnectorKey,
     ConnectorsError, InvalidConnectorId, InvalidServerUrl, PermitRefused, Result, Selection,
-    ServerUrl, Status, Upstream,
+    ServerUrl, Sought, Status, Upstream,
 };
 pub use outbound::mcp_runtime::{RmcpRuntime, UserMcpTools};
 

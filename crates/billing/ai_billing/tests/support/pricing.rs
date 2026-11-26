@@ -7,6 +7,7 @@ pub(crate) fn pricing() -> AiPricing {
         PlanAllowances {
             free: IncludedAllowanceCents::new(500).unwrap(),
             premium: IncludedAllowanceCents::new(2_000).unwrap(),
+            business: IncludedAllowanceCents::new(4_000).unwrap(),
             max: IncludedAllowanceCents::new(10_000).unwrap(),
         },
         OverageMarkupPercent::new(5).unwrap(),

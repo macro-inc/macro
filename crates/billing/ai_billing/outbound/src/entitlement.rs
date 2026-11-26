@@ -3,7 +3,7 @@
 use ai_billing_core::period::{PeriodBindingSource, SubscriptionPeriod};
 use ai_billing_core::{
     BillingError, BillingTeam, Entitlement, EntitlementSource, PayerScope, PlanTier, Result,
-    TeamSeats,
+    TeamSeats, UserPlan,
 };
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -235,6 +235,23 @@ where
             } else {
                 PayerScope::TeamMember { team_id: team.id }
             },
+        })
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn user_plan(&self, user: &MacroUserIdStr<'_>) -> Result<UserPlan> {
+        if let Some(plan) = self
+            .teams
+            .user_billed_plan(user)
+            .await
+            .map_err(entitlement_err)?
+        {
+            return Ok(plan);
+        }
+        let tier = self.tier_of(user).await?;
+        Ok(UserPlan {
+            tier,
+            unlimited: false,
         })
     }
 

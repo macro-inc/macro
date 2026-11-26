@@ -21,6 +21,13 @@ impl TeamSeats for NoTeams {
         Ok(false)
     }
 
+    async fn user_billed_plan(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ai_billing_core::UserPlan>, Self::Err> {
+        Ok(None)
+    }
+
     async fn team_subscription_id(&self, _team_id: &Uuid) -> Result<Option<String>, Infallible> {
         Ok(None)
     }

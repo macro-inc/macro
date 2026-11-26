@@ -14,9 +14,8 @@ agent_correlation = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_broker_outbound = { workspace = true, default-features = false, optional = true }
 macro_event_topics = { workspace = true }
-serde = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "time"] }
 uuid = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util", "time"] }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }

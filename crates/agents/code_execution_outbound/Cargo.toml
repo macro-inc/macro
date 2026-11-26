@@ -20,7 +20,6 @@ nom = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec"] }

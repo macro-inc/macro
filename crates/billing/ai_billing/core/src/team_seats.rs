@@ -7,7 +7,7 @@ use std::future::Future;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
-use super::models::PlanTier;
+use super::models::{PlanTier, UserPlan};
 
 /// A team a user belongs to, as billing sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +45,12 @@ pub trait TeamSeats: Clone + Send + Sync + 'static {
         &self,
         team_id: &Uuid,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// The user's billed team plan, if their membership is on a paying or enterprise team.
+    fn user_billed_plan(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<UserPlan>, Self::Err>> + Send;
 
     /// The team's Stripe subscription id, kept after a cancellation.
     fn team_subscription_id(

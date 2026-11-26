@@ -28,6 +28,7 @@ email = { workspace = true, features = ["outbound"] }
 github = { workspace = true, features = ["installation_claims"] }
 glob = { workspace = true }
 feature_flags = { workspace = true }
+genai_telemetry = { workspace = true }
 jev_classifier = { workspace = true, features = ["outbound"] }
 lexical_client = { workspace = true }
 mention_utils = { workspace = true }
@@ -65,6 +66,8 @@ tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 futures = { workspace = true }
 tracing = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
 axum = { workspace = true }
 connection_gateway_client = { workspace = true }
 shared_types = { workspace = true }
@@ -78,6 +81,8 @@ macro_tower_layers = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
+tracing-subscriber = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }

@@ -17,7 +17,8 @@ crate: a mapping edit rebuilds only this crate and DSS.
 
 - Depends on: `soup_realtime_core` and the source domains' event types
   (`call`, `channels`, `chat`, `documents`, `email`, `github_pull_requests`,
-  `initiative`, `messages`, `projects`, `properties`, `system_properties`).
+  `initiative`, `messages`, `projects`, `properties`, `system_properties`,
+  `time_tracking`).
 - Used by: `services/document_storage_service` only.
 
 ## Recipes
@@ -72,6 +73,9 @@ crate: a mapping edit rebuilds only this crate and DSS.
 - Agent sessions have no source event here: their patches come from channel
   references, linked pull requests, and the harness publishing through
   `soup_realtime_outbound`'s `SoupWorkRegistrationSignal` for registered work.
+- Every `macro.time_entries` event refreshes its task's document row, which
+  carries the new Time logged property; the event itself is not a property
+  event, so this is the only way a total reaches other viewers live.
 - Only `call.record_imported` patches calls; native call lifecycle events on
   `macro.calls` are ignored. The web cache has no local call projection, so a
   call patch makes mounted lists that can contain calls refetch

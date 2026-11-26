@@ -99,9 +99,9 @@ impl Planner {
             CellValue::Boolean(checked) if data_type == DataType::Boolean => {
                 Ok(Some(PropertyValue::Bool(*checked)))
             }
-            CellValue::Date(date) if data_type == DataType::Date => {
-                Ok(Some(PropertyValue::Date(*date)))
-            }
+            CellValue::Date(date) if data_type == DataType::Date => Ok(Some(PropertyValue::Date(
+                properties_types::shared::DateValue::new(*date),
+            ))),
             CellValue::DateRange(range) if data_type == DataType::DateRange => {
                 properties_types::shared::DateRange::new(range.start, range.end)
                     .map(|range| Some(PropertyValue::DateRange(range)))

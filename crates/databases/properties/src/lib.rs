@@ -14,7 +14,7 @@ pub use properties_outbound as outbound;
 pub use properties_core::tag_color;
 
 pub use domain::error::PropertiesErr;
-
+pub use domain::managed::ManagedTeamDefinitions;
 pub use domain::model::{
     CRM_TEAM_STAGE_DEFINITION_NAME, EditReceipt, EntityPropertiesKey, EntityPropertyInfo,
     PropertyAccessReceiptExt, PropertyOptionInfo, PropertyTargetKey, ViewReceipt,

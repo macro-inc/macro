@@ -16,14 +16,15 @@ name = "authority_schema"
 required-features = ["schema"]
 
 [dependencies]
-apollo-compiler = { workspace = true }
 apollo-parser = { workspace = true }
+cache-schema = { path = "../cache-schema" }
 chrono = { workspace = true }
 database_sql_engine = { workspace = true }
+item-filter-index = { workspace = true }
 lru = { workspace = true }
 macro_user_id = { workspace = true }
 maybe_send = { workspace = true }
-miniz_oxide = { workspace = true }
+zlib-rs = { workspace = true }
 postcard = { workspace = true }
 predicate-index = { workspace = true }
 schemars = { workspace = true, optional = true }
@@ -35,10 +36,8 @@ subsequence_match = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
 
-[build-dependencies]
-sha2 = { workspace = true }
-
 [dev-dependencies]
+miniz_oxide = { workspace = true }
 database_sql_engine = { workspace = true, features = ["schema"] }
 schemars = { workspace = true }
 pollster = { workspace = true }

@@ -50,6 +50,10 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
+entity_access = { workspace = true, default-features = false, features = ["outbound"] }
+macro_db_migrator = { workspace = true }
+properties_outbound = { workspace = true, default-features = false }
+sqlx = { workspace = true }
 ai_toolset = { workspace = true }
 properties_core = { workspace = true, features = ["mock", "ports"], default-features = false }
 rootcause = { workspace = true }

@@ -184,6 +184,7 @@ sqlx-core = { workspace = true }
 sqs_client = { workspace = true, features = [
   "email",
   "gmail",
+  "search",
   "sfs_delete",
   "sfs_uploader"
 ] }

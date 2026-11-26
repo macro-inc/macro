@@ -93,7 +93,11 @@ members = [
   "crates/calendar/calcom_webhooks/outbound",
   "crates/calendar/calendar_events",
   "crates/calendar/calendar_scheduling",
+  "crates/capsolver_emulator",
+  "crates/client/cache-bench",
   "crates/client/cache-core",
+  "crates/client/cache-diff-fuzz",
+  "crates/client/cache-schema",
   "crates/client/cache-turso",
   "crates/client/cache-wasm",
   "crates/client/turso-opfs",
@@ -121,6 +125,7 @@ members = [
   "crates/comms/messages/inbound",
   "crates/comms/messages/outbound",
   "crates/comms/slack_integration",
+  "crates/computer_screen",
   "crates/databases/crm",
   "crates/databases/database_sql_engine",
   "crates/databases/database_sql_runner",
@@ -201,6 +206,8 @@ members = [
   "crates/graphql/graphql_soup",
   "crates/graphql/graphql_soup_filter_input",
   "crates/graphql/graphql_work_feed",
+  "crates/graphql_time_tracking",
+  "crates/import_hubspot",
   "crates/integrations/connectors",
   "crates/integrations/connectors/core",
   "crates/integrations/connectors/inbound",
@@ -325,6 +332,7 @@ members = [
   "crates/testing/local_e2e",
   "crates/testing/model_emulator",
   "crates/testing/outlook_emulator",
+  "crates/time_tracking",
   "crates/types/agent_attribution",
   "crates/types/agent_session_id",
   "crates/types/ai_tool_annotations",
@@ -576,6 +584,7 @@ md-5 = "0.10.6"
 merge = "0.2.0"
 mimalloc = { version = "0.1", default-features = false }
 miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+zlib-rs = { version = "0.6.3", default-features = false, features = ["rust-allocator"] }
 mockall = "0.13"
 nutype = { version = "0.8.0", features = ["serde", "derive_unchecked"] }
 nom = "8"
@@ -788,6 +797,7 @@ zip-inflate = { package = "zip", version = "9.0.5", default-features = false, fe
 ammonia = "4.1.9"
 html-escape = "0.2"
 subtle = "2.6.1"
+zstd = "0.14.3"
 
 # Workspace crates other members depend on, kept by `cargo x deps` at their
 # current paths. Depend on them with `name = { workspace = true }`.
@@ -1266,6 +1276,9 @@ tungstenite = { git = "https://github.com/signalapp/tungstenite-rs", rev = "a183
 utoipa-swagger-ui = { path = "vendor/utoipa-swagger-ui" }
 # Bundles a newer IANA tzdata release than crates.io; see vendor/chrono-tz/README-MACRO.md.
 chrono-tz = { path = "vendor/chrono-tz" }
+# A begin dropped mid-flight no longer strands its connection inside a
+# transaction; see vendor/sqlx-postgres/README-MACRO.md.
+sqlx-postgres = { path = "vendor/sqlx-postgres" }
 
 # cache-turso's storage tests load thousands of rows into the embedded SQL engine
 # to assert VM step budgets. Unoptimized, the engine made them the slowest tests

@@ -35,6 +35,27 @@ nothing, so a due date model's first call each start is not counted. A model
 with no stored price is logged ("no stored price") and its cost is not
 counted.
 
+## TypeSafe budget
+
+TypeSafe allows 100,000 tokens and 80 requests a second, shared with the agent
+services. The worker keeps its backfills and sweeps to 60,000 tokens a second,
+every call counting at least 1,250 tokens so the request limit holds too
+(`services/email_focus_worker/src/outbound/token_budget.rs`). New mail never
+waits on the budget, but what it spends is taken out of it, so a burst of new
+mail makes the backfill wait instead. When Jev finds TypeSafe unavailable
+after its own retries (a rate limit, overload, timeout, server error, or a
+connection failure, which Jev reports the same way) the rate halves, at most
+once per 30 seconds and down to 6,000, and climbs back a tenth each 30 seconds
+without one. `ClassifierSlowDowns` counts the halvings and
+`ClassifierBudgetWaitSeconds` how long background calls waited. The budget is
+per worker process: running a second task doubles what the worker may spend.
+
+At the full rate the worker classifies about 7 threads a second, so a rollout
+step that enrolls N inboxes at once is backfilled in about N × 15 / 7 seconds
+at the mean inbox (about 36 minutes per 1,000 inboxes) and longer when large
+inboxes are among them; the backfill time numbers below rise during such a
+step.
+
 ## Go/stop numbers
 
 | Check | Go while | First look |
@@ -43,10 +64,10 @@ counted.
 | Classifier unavailable or rejecting | under 1% of calls, hourly; the rules wait for 2 failures | Jev's API errors in the worker's `jev.evaluate` spans. Unavailable threads are retried by the next sweep. |
 | Due dates failing | under 5% of asks, hourly; the rules wait for 2 failures | `email_focus.due_date` spans, and the agent harness's `universal_input/thread-due-date` errors and latency. A failed ask stores the thread without a date. |
 | Mail waiting to be classified (p95) | under 2 minutes | `email_focus.queue` spans' `event_age_ms`, the Event stream lag panel, and classifier latency. |
-| Sweep duration | under 30 minutes | The "focus sweep finished" log (`inboxes`, `candidates`, `stopped_early`) and the `sweep` span; the stale-thread read below. |
-| Sweep failures | none | The "focus sweep failed" error log. |
+| Sweep duration | under 30 minutes | The "focus sweep finished" log (`inboxes`, `inboxes_read_in_full`, `candidates`, `stopped_early`) and the `sweep` span; the stale-thread read below. The first sweep after a start reads every inbox in full and is the slowest; later sweeps read about a twenty-fourth of them in full. |
+| Sweep failures | none | The "focus sweep failed" error log, and "focus sweep left out an inbox" for an inbox whose threads could not be read (the sweep goes on to the others; `inboxes_failed` on "focus sweep finished"). |
 | New inbox backfill time (p95) | under 15 minutes | `email_focus.backfill` spans: `candidates` per pass, and the classifier. Only inboxes that joined the rollout while the worker ran are timed; the inboxes its first look finds after a start are not. |
-| Stale-thread read (p95) | under 500 ms | MacroDB CPU and load on the Prod alerts dashboard; the read's plan for a large inbox. |
+| Stale-thread read (p95) | under 500 ms | MacroDB CPU and load on the Prod alerts dashboard; the read's plan for a large inbox; in database monitoring, the read's time and `shared_blks_read` per call by query signature. Most reads take only mail from the last day; each inbox's daily full read is the slow tail. Compare hours with one sweep: a start's extra sweep adds fast reads that lower the hour's p95. |
 | Worker restarts | at most 3 in 30 minutes | ECS stopped-task reasons for `email-focus-worker`, and the worker's last logs. A start counts only once the worker is up; a worker that fails earlier (configuration, database) shows only in ECS. No data for 30 minutes means the worker isn't publishing, and the rule fires. |
 | Focus tab opened empty | under 5% of opens | PostHog, from the web app's Focus tab events. |
 

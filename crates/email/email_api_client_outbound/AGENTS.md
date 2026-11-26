@@ -90,6 +90,9 @@ admission gate every Graph request passes.
 - `email_api_client_core::request_count::counted` counts the Graph requests one unit of work
   sends (the transport calls `record_sent`); Outlook token failures surface
   as `EmailApiError::CredentialsUnavailable`, apart from Graph failures.
+- Outlook's `recent_inbox_messages` reads the requested well-known folder,
+  `inbox` or `sentitems`, newest first: the inbox by `receivedDateTime`, sent
+  items by `sentDateTime`, which is also what a window read filters on.
 - The Outlook sync stores an event's HTML body as Graph returns it and
   never parses it. A Macro edit of an online meeting's description, and an
   event replacement, separate the Teams block (the outermost `me-email*`
@@ -144,6 +147,13 @@ admission gate every Graph request passes.
   vendored tz data (`vendor/chrono-tz`) lacks: Outlook writes send local
   times computed with them, so stale rules move an event; update the tz
   data first.
+- A draft's `content_fingerprint` is stored (checkpoints, `base_content`)
+  and compared after a deploy, so a change to how it is computed reads as an
+  edit of every waiting draft; `a_fingerprint_keeps_its_value_across_releases`
+  pins it. `field_digests` only names the changed field in a log.
+  `DraftContent` (from `ProviderDraft::content` or the sync read's
+  `MailboxMessage::draft_content`) carries the version it was read at;
+  `crates/email/email` uses it as a baseline only for that version.
 - The Graph root is `microsoft_graph_url::MicrosoftGraphUrl`, so
   `OVERRIDE_MICROSOFT_GRAPH_URL` points every Outlook client in a process at
   `crates/testing/outlook_emulator`; tests in other crates use

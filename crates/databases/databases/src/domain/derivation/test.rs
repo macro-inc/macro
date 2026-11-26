@@ -94,7 +94,9 @@ fn orders(price_kind: ColumnKind) -> Table {
 }
 
 fn date(text: &str) -> PropertyValue {
-    PropertyValue::Date(text.parse().unwrap())
+    PropertyValue::Date(properties_types::shared::DateValue::new(
+        text.parse().unwrap(),
+    ))
 }
 
 #[test]

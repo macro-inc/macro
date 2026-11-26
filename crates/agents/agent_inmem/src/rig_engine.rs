@@ -26,9 +26,7 @@ use std::sync::Arc;
 use agent_loop::{
     AgentError, AgentLoop, PromptSection, ReadToolResult, StreamPart, SystemPrompt, ToolResultLimit,
 };
-use agent_tools::user_tool_review::{
-    ReviewError, UserToolAuthorizer, authorized_user_tool_finisher,
-};
+use agent_tools::user_tool_review::{ReviewError, UserToolAuthorizer, authorized_user_tool_finisher};
 use agent_tools::{DeferredToolSet, ToolServiceContext};
 use ai_toolset::{AsyncToolCollection, ToolSet as AiToolSet};
 use axum::extract::FromRef;
@@ -430,7 +428,10 @@ impl TurnEngine for RigTurnEngine {
         let tool_context = self.tool_context.clone();
         let gate = Arc::clone(&self.gate);
         let metering = agent_loop::MeteringContext::current();
-        tokio::spawn(
+        // A turn whose content is withheld keeps it withheld in its task.
+        let withheld = genai_telemetry::content_withheld();
+        tokio::spawn(genai_telemetry::withhold_content_if(
+            withheld,
             agent_loop::MeteringContext::carry(metering, async move {
                 let mut request = request;
                 let Some(model) = select_auto_model(auto_model.as_ref(), &request).await else {
@@ -466,7 +467,7 @@ impl TurnEngine for RigTurnEngine {
                 forward_turn_result(turn, &parts).await;
             })
             .in_current_span(),
-        );
+        ));
         receiver
     }
 }

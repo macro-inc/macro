@@ -29,6 +29,20 @@ axum = [
   "entity_access/ports",
   "ports",
 ]
+# Merging records: one transaction across the owners of rows that name them.
+merge = [
+  "dep:activity",
+  "dep:macro_event_broker",
+  "dep:favorites",
+  "dep:entity_kind",
+  "dep:model_notifications",
+  "dep:notification",
+  "dep:saved_views",
+  "favorites/postgres",
+  "messages/outbound",
+  "outbound",
+  "properties/outbound",
+]
 # Links archived call records to CRM records from the call topic.
 call_link = [
   "dep:call",
@@ -67,6 +81,12 @@ ports = ["dep:async-trait", "dep:bot_id", "dep:csv", "dep:databases", "dep:futur
 search = ["dep:sqlx", "ports"]
 
 [dependencies]
+activity = { workspace = true, features = ["outbound"], optional = true }
+entity_kind = { workspace = true, optional = true }
+favorites = { workspace = true, optional = true }
+model_notifications = { workspace = true, optional = true }
+notification = { workspace = true, optional = true }
+saved_views = { workspace = true, optional = true }
 agent_correlation = { workspace = true, optional = true }
 bot_id = { workspace = true, optional = true }
 databases = { workspace = true, features = ["ports"], optional = true }

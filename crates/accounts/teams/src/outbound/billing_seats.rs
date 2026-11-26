@@ -7,7 +7,7 @@
 
 use ai_billing::domain::{
     BillingRepo, BillingServiceImpl, BillingTeam, EntitlementSource, PaymentGateway, PlanTier,
-    SeatPlanTransition, TeamSeat, TeamSeats, UsageReader,
+    SeatPlanTransition, TeamSeat, TeamSeats, UsageReader, UserPlan,
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
@@ -26,6 +26,7 @@ mod test;
 pub fn plan_tier(plan: SeatPlan) -> PlanTier {
     match plan {
         SeatPlan::Premium => PlanTier::Premium,
+        SeatPlan::Business => PlanTier::Business,
         SeatPlan::Max => PlanTier::Max,
     }
 }
@@ -48,6 +49,16 @@ impl TeamSeats for TeamRepositoryImpl {
 
     async fn team_payment_status(&self, team_id: &Uuid) -> Result<bool, TeamError> {
         self.get_team_payment_status(team_id).await
+    }
+
+    async fn user_billed_plan(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<Option<UserPlan>, TeamError> {
+        Ok(self.get_user_billed_seat(user).await?.map(|seat| UserPlan {
+            tier: plan_tier(seat.plan),
+            unlimited: seat.enterprise,
+        }))
     }
 
     async fn team_subscription_id(&self, team_id: &Uuid) -> Result<Option<String>, TeamError> {

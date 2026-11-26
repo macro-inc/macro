@@ -124,9 +124,7 @@ lexical_service_url = { workspace = true, optional = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_entrypoint = { workspace = true, optional = true }
 macro_env_var = { workspace = true }
-macro_event_broker = { workspace = true }
 rootcause = { workspace = true }
-serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 sync_service_client = { workspace = true }
 sync_service_url = { workspace = true, optional = true }

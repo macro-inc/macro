@@ -10,6 +10,7 @@ test-support = []
 [dependencies]
 connectors = { workspace = true }
 feature_flags = { workspace = true }
+import_hubspot = { path = "../../import_hubspot" }
 import_linear = { workspace = true }
 import_jira = { workspace = true }
 
@@ -26,6 +27,7 @@ ai_billing = { workspace = true, features = ["pg-admission"] }
 collab_surface = { workspace = true, features = ["postgres"] }
 project = { workspace = true, features = ["messages", "postgres", "resources", "toolset"] }
 initiative_description = { workspace = true }
+time_tracking = { path = "../../time_tracking", features = ["outbound", "toolset"] }
 activity = { workspace = true, features = ["json_schema", "outbound", "reads"] }
 agent_loop = { workspace = true }
 agent_session = { workspace = true, default-features = true, features = ["ai_tools"] }
@@ -59,7 +61,7 @@ connection_gateway_client = { workspace = true }
 contacts = { workspace = true, features = [
   "outbound",
 ] }
-crm = { workspace = true, default-features = true }
+crm = { workspace = true, default-features = true, features = ["merge"] }
 databases = { workspace = true, features = ["ai_tools", "entity_mutation", "gateway", "postgres"] }
 database_sql_runner = { workspace = true, features = ["ai_tools"] }
 documents = { workspace = true, default-features = true, features = ["ai_tools", "attachment", "purge"] }

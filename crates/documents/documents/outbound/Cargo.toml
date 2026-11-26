@@ -98,7 +98,6 @@ aws-sdk-s3 = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 chrono = { workspace = true }
 comms_db_client = { workspace = true, optional = true }
-document_id = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 documents_core = { workspace = true, default-features = false }
 entity_access_db_utils = { workspace = true, optional = true }

@@ -26,7 +26,7 @@ use sqlx::PgPool;
 use entity_kind::{Entity, EntityType};
 use sqlx::Row;
 
-use documents_core::content::{DocumentContent, DocumentContentState};
+use documents_core::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use documents_core::models::{
     BranchNameContext, CopyDocumentRepoArgs, CreateDocumentRepoArgs, DocumentError,
     DocumentTeamShare, EditDocumentRepoArgs, EmailImportRepoOutcome, ImportEmailAttachmentRepoArgs,
@@ -954,6 +954,35 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             return Err(sqlx::Error::RowNotFound);
         }
 
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(document_id), err)]
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), Self::Err> {
+        let content = DocumentContent::ready(DocumentContentLocation::SyncService);
+        let result = sqlx::query!(
+            r#"
+            UPDATE "Document"
+            SET "uploaded" = TRUE,
+                "contentState" = $2,
+                "contentLocation" = $3,
+                "updatedAt" = $4
+            WHERE id = $1 AND NOT "uploaded"
+            "#,
+            document_id,
+            content.state_db_value(),
+            content.location_db_value(),
+            edited_at.naive_utc(),
+        )
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(sqlx::Error::RowNotFound);
+        }
         Ok(())
     }
 

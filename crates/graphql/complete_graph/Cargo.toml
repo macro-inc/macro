@@ -45,6 +45,7 @@ graphql_properties = { workspace = true }
 graphql_registered_work = { workspace = true }
 graphql_scheduled_action = { workspace = true }
 graphql_soup = { workspace = true }
+graphql_time_tracking = { path = "../../graphql_time_tracking" }
 graphql_work_feed = { workspace = true }
 macro_authorization = { workspace = true, default-features = true, features = [
   "axum",
@@ -67,6 +68,7 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 saved_views = { workspace = true }
 
 [dev-dependencies]
+time_tracking = { path = "../../time_tracking", default-features = false }
 item_filters = { workspace = true, default-features = true }
 filter_ast = { workspace = true }
 calendar_event_id = { workspace = true }

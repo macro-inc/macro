@@ -35,6 +35,10 @@ pub struct ChannelNameSearch<'a> {
     /// matches its stored name or the display name of some participant other
     /// than the viewer.
     pub patterns: &'a [String],
+    /// Patterns no channel's name may match: a channel is left out when one
+    /// matches its stored name or the display name of some participant other
+    /// than the viewer. Read like `patterns`.
+    pub excluded_patterns: &'a [String],
     /// Patterns are case-insensitive POSIX regexes when set, `ILIKE` patterns
     /// otherwise.
     pub regex_patterns: bool,
@@ -68,7 +72,7 @@ pub trait ChannelNames: Send + Sync + 'static {
     ) -> ChannelNamesFuture<'a, HashMap<MacroUserIdStr<'static>, String>, Self::Err>;
 
     /// Channels whose name as the viewer sees it matches every pattern of
-    /// `search`, newest `updated_at` first.
+    /// `search` and none of its excluded patterns, newest `updated_at` first.
     fn match_channel_names<'a>(
         &'a self,
         search: ChannelNameSearch<'a>,

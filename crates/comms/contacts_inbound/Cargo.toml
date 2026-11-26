@@ -11,6 +11,7 @@ axum = [
   "dep:axum",
   "dep:axum-extra",
   "dep:macro_authorization",
+  "dep:pagination_types",
   "dep:rate_limit",
   "dep:utoipa",
 ]
@@ -34,6 +35,7 @@ macro_event_broker = { workspace = true, default-features = true, features = [
   "outbound",
 ], optional = true }
 macro_user_id = { workspace = true }
+pagination_types = { workspace = true, optional = true }
 rate_limit = { workspace = true, features = ["axum"], optional = true }
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true }
