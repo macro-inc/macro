@@ -6346,6 +6346,7 @@ dependencies = [
  "subsequence_match",
  "tokio",
  "tracing",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
