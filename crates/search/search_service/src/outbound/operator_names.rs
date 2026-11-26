@@ -1,10 +1,9 @@
 //! Postgres reads behind the names typed into search operators, through the
 //! queries the tag, inbox and channel name searches already run.
 
+use channels::domain::channel_names::ChannelNameSearch;
 use channels::domain::models::ChannelType;
-use channels::outbound::channel_name::{
-    ChannelNameSearch, batch_resolve_channel_names, match_channel_names,
-};
+use channels::outbound::channel_name::{batch_resolve_channel_names, match_channel_names};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use name_search::escape_regex;
