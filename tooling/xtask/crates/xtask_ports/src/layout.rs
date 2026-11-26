@@ -132,6 +132,8 @@ pub enum Port {
     /// The CapSolver emulator's control API, where a test scripts CAPTCHA
     /// outcomes.
     CapsolverEmulator = 8484,
+    /// Internal IMAP/SMTP engine. Appended to preserve existing instance offsets.
+    Imap = 8113,
 }
 
 impl Port {
