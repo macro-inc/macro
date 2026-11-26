@@ -12,10 +12,8 @@ use channels_core::access_requests::{
     ChannelAccessRequest, ChannelAccessRequestErr, ChannelAccessRequestService,
     ChannelAccessRequestState, ResolveChannelAccessRequest,
 };
-use entity_access_core::{
-    domain::{models::MemberParticipantRole, ports::EntityAccessService},
-    inbound::axum_extractors::ChannelAccessLevelExtractor,
-};
+use entity_access_core::{models::MemberParticipantRole, ports::EntityAccessService};
+use entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor;
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOnly};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;

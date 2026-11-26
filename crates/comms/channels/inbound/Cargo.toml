@@ -24,10 +24,10 @@ attachment = [
 axum = [
   "channels_core/schema",
   "dep:axum",
+  "dep:entity_access_inbound",
   "dep:macro_authorization",
   "dep:model_error_response",
   "dep:utoipa",
-  "entity_access_core/inbound",
   "pagination_types/axum",
 ]
 # The Kafka consumer that ensures teammate DMs after `team.member_joined`.
@@ -48,6 +48,7 @@ axum = { workspace = true, optional = true }
 channel_id = { workspace = true }
 channels_core = { workspace = true, features = ["ports"], default-features = false }
 entity_access_core = { workspace = true, features = ["ports"] }
+entity_access_inbound = { workspace = true, features = ["inbound"], optional = true }
 frecency_core = { workspace = true, optional = true }
 futures = { workspace = true, optional = true }
 kafka_util = { workspace = true, optional = true }

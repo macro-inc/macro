@@ -33,15 +33,13 @@ pub use channels_core::models::{
 use channels_core::ports::{ChannelMessagesErr, ChannelMutationErr, ChannelService};
 use chrono::{DateTime, Utc};
 use entity_access_core::{
-    domain::{
-        models::{
-            AccessError, AccessLevel, EntityAccessReceipt, EntityType, MemberParticipantRole,
-            RequiredPermission, ViewOnly,
-        },
-        ports::EntityAccessService,
+    models::{
+        AccessError, AccessLevel, EntityAccessReceipt, EntityType, MemberParticipantRole,
+        RequiredPermission, ViewOnly,
     },
-    inbound::axum_extractors::ChannelAccessLevelExtractor,
+    ports::EntityAccessService,
 };
+use entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor;
 use macro_authorization::{
     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
 };
