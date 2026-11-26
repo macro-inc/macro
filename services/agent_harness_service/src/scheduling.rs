@@ -859,7 +859,10 @@ where
         .with_event_routines(event_routines)
         .with_run_stops(run_stops)
         .with_routine_plans(EntitlementRoutinePlans::new(
-            ai_billing::composition::pg_entitlement_source(db.clone()),
+            ai_billing::composition::pg_entitlement_source(
+                db.clone(),
+                teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+            ),
         ))
         .with_conditions_enabled(conditions_enabled)
         .with_target_validation(

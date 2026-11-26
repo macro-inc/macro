@@ -76,7 +76,7 @@ pub type DcsAttachmentProvider = AttachmentProvider<
 /// Kafka-backed event broker with publish tasks tracked for graceful shutdown.
 pub type DcsEventBroker = macro_event_broker::MacroEventBrokerService<
     macro_event_broker::KafkaEventPublisher,
-    tokio_util::task::TaskTracker,
+    macro_event_broker::TrackedSpawner,
 >;
 
 /// Type alias for the message service wired to concrete DCS services.
