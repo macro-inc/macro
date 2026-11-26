@@ -48,7 +48,7 @@ fn a_browser_url_may_be_local_but_must_be_plain_http() {
 
 #[test]
 fn the_agent_exports_to_a_reachable_intake_tagged_with_the_deployment_and_to_none_on_loopback() {
-    use macro_service_urls::macro_env::Environment;
+    use macro_env::Environment;
     assert_eq!(
         telemetry(
             "https://macro-prox-dev.macroverse.workers.dev/i/otlp",

@@ -5,13 +5,13 @@
 use agent_harness_egress_url::AgentHarnessEgressUrl;
 use agent_harness_service_url::AgentHarnessServiceUrl;
 use api_gateway_url::ApiGatewayUrl;
+use app_service_url::AppServiceUrl;
 use auth_service_url::AuthServiceUrl;
 use connection_gateway_websocket_url::ConnectionGatewayWebsocketUrl;
 use document_cognition_service_url::DocumentCognitionServiceUrl;
 use document_storage_service_url::DocumentStorageServiceUrl;
 use mcp_service_url::McpServiceUrl;
 use scheduled_action_service_url::ScheduledActionServiceUrl;
-use app_service_url::AppServiceUrl;
 use team_agents::domain::{models::TeamAgentError, ports::EnrollmentEnvironment};
 use telemetry_intake_url::TelemetryIntakeUrl;
 
@@ -36,7 +36,7 @@ pub const TELEMETRY_ENVIRONMENT_KEY: &str = "OTEL_DEPLOYMENT_ENVIRONMENT";
 /// service's configured environment.
 pub struct AgentAddresses {
     /// The deployment the agent's spans are tagged with.
-    pub environment: macro_service_urls::macro_env::Environment,
+    pub environment: macro_env::Environment,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -45,7 +45,7 @@ struct UnreachableAddress {
     name: &'static str,
 }
 
-fn is_loopback(url: &macro_service_urls::Url) -> bool {
+fn is_loopback(url: &url::Url) -> bool {
     url.host_str().is_some_and(|host| {
         host.eq_ignore_ascii_case("localhost")
             || host.ends_with(".localhost")
@@ -81,7 +81,7 @@ fn checked(name: &'static str, raw: &str, websocket: bool) -> Result<String, Tea
 /// local stack's loopback web app is fine; it must still be plain http(s).
 fn browser_url(name: &'static str, raw: &str) -> Result<String, TeamAgentError> {
     let invalid = || TeamAgentError::internal(UnreachableAddress { name });
-    let url = macro_service_urls::Url::parse(raw).map_err(|_| invalid())?;
+    let url = url::Url::parse(raw).map_err(|_| invalid())?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host_str().is_none()
         || !url.username().is_empty()
@@ -99,9 +99,9 @@ fn browser_url(name: &'static str, raw: &str) -> Result<String, TeamAgentError> 
 /// computer can't reach (a local stack without a wired collector).
 fn telemetry(
     raw: &str,
-    environment: macro_service_urls::macro_env::Environment,
+    environment: macro_env::Environment,
 ) -> Result<Vec<(&'static str, String)>, TeamAgentError> {
-    let url = macro_service_urls::Url::parse(raw).map_err(|_| {
+    let url = url::Url::parse(raw).map_err(|_| {
         TeamAgentError::internal(UnreachableAddress {
             name: TELEMETRY_KEY,
         })
@@ -116,7 +116,7 @@ fn telemetry(
 }
 
 fn resolve(
-    environment: macro_service_urls::macro_env::Environment,
+    environment: macro_env::Environment,
 ) -> Result<Vec<(&'static str, String)>, TeamAgentError> {
     let storage = DocumentStorageServiceUrl::new().map_err(TeamAgentError::internal)?;
     let auth = AuthServiceUrl::new().map_err(TeamAgentError::internal)?;
