@@ -1287,6 +1287,7 @@ pub(crate) async fn dynamic_email_thread_cursor_with_discovery(
 )]
 pub(crate) async fn dynamic_email_thread_page_with_discovery(
     pool: &PgPool,
+    source_ids: &dyn UserSourceIds,
     link_ids: &[Uuid],
     limit: u32,
     view: &PreviewView,
@@ -1297,6 +1298,7 @@ pub(crate) async fn dynamic_email_thread_page_with_discovery(
 ) -> Result<(Vec<ThreadPreviewCursorDbRow>, Option<(DateTime<Utc>, Uuid)>), PreviewReadError> {
     read_page(
         pool,
+        source_ids,
         link_ids,
         limit,
         view,
