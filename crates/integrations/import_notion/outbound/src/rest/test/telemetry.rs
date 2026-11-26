@@ -13,8 +13,8 @@ use tracing_subscriber::registry::LookupSpan;
 
 use super::super::{NOTION_REQUEST_INTERVAL, NotionRestClient, RequestPacer, TransportResponse};
 use super::{ScriptedTransport, Step, ok};
-use crate::domain::model::NotionId;
-use crate::domain::ports::{NotionApi, NotionError, TransportClass};
+use import_notion_core::model::NotionId;
+use import_notion_core::ports::{NotionApi, NotionError, TransportClass};
 
 const PAGE: &str = "598337872cf94fdf8782e53db20768a5";
 const PAGE_DASHED: &str = "59833787-2cf9-4fdf-8782-e53db20768a5";
@@ -269,7 +269,7 @@ async fn a_rate_limit_that_never_lifts_records_status_429_and_exhausted() {
     );
 
     client
-        .search(crate::domain::model::SearchObject::Page, None)
+        .search(import_notion_core::model::SearchObject::Page, None)
         .await
         .unwrap_err();
 
