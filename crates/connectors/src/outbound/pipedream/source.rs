@@ -4,7 +4,8 @@
 
 use crate::domain::catalog;
 use crate::domain::models::{
-    ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces, Upstream,
+    ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces,
+    Upstream,
 };
 use crate::domain::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -58,6 +59,13 @@ pub(crate) trait PipedreamVendor: RevokeGrant {
         record: &PipedreamConnection,
         request: ApiRequest,
     ) -> Result<ApiResponse, Report>;
+
+    /// [`proxy`](Self::proxy), keeping the body byte for byte.
+    async fn proxy_bytes(
+        &self,
+        record: &PipedreamConnection,
+        request: ApiRequest,
+    ) -> Result<ApiBytesResponse, Report>;
 }
 
 #[async_trait::async_trait]
@@ -107,6 +115,16 @@ impl PipedreamVendor for PipedreamClient {
         request: ApiRequest,
     ) -> Result<ApiResponse, Report> {
         PipedreamClient::proxy(self, record, request)
+            .await
+            .into_rootcause()
+    }
+
+    async fn proxy_bytes(
+        &self,
+        record: &PipedreamConnection,
+        request: ApiRequest,
+    ) -> Result<ApiBytesResponse, Report> {
+        PipedreamClient::proxy_bytes(self, record, request)
             .await
             .into_rootcause()
     }
@@ -413,5 +431,9 @@ impl McpConnection for PipedreamApp {
 impl ApiConnection for PipedreamApp {
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
         self.vendor.proxy(&self.record, request).await
+    }
+
+    async fn call_bytes(&self, request: ApiRequest) -> Result<ApiBytesResponse, Report> {
+        self.vendor.proxy_bytes(&self.record, request).await
     }
 }

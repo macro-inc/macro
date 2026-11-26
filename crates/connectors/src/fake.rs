@@ -8,7 +8,7 @@
 //! rename, remove) land in the same store and show in the next answer.
 
 use crate::domain::catalog::Overlays;
-use crate::domain::models::{ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces};
+use crate::domain::models::{ApiBytesResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces};
 use crate::domain::ports::{
     GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
 };
@@ -21,6 +21,8 @@ use std::sync::Arc;
 pub use source::ApiCall;
 
 pub(crate) mod source;
+#[cfg(test)]
+mod test;
 
 /// A connection a test user holds.
 #[derive(Clone, Debug)]
@@ -31,7 +33,7 @@ pub struct FakeConnection {
     grant: GrantState,
     tools: Vec<String>,
     response: (http::StatusCode, String),
-    in_turn: Vec<ApiResponse>,
+    in_turn: Vec<ApiBytesResponse>,
 }
 
 #[derive(Clone, Debug)]
@@ -98,9 +100,13 @@ impl FakeConnection {
 
     /// Answer its API calls with `responses`, one per call in order, before
     /// falling back to what [`answering`](Self::answering) set: for a test of
-    /// a vendor client's paging or retries.
-    pub fn answering_in_turn(mut self, responses: impl IntoIterator<Item = ApiResponse>) -> Self {
-        self.in_turn = responses.into_iter().collect();
+    /// a vendor client's paging or retries. Text and byte answers share one
+    /// queue; a text call is answered with a byte answer's body as UTF-8.
+    pub fn answering_in_turn<Response: Into<ApiBytesResponse>>(
+        mut self,
+        responses: impl IntoIterator<Item = Response>,
+    ) -> Self {
+        self.in_turn = responses.into_iter().map(Into::into).collect();
         self
     }
 }

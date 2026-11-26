@@ -95,6 +95,14 @@ impl PipedreamVendor for FakePipedream {
     ) -> Result<ApiResponse, Report> {
         Err(rootcause::report!("not called in source tests"))
     }
+
+    async fn proxy_bytes(
+        &self,
+        _record: &PipedreamConnection,
+        _request: ApiRequest,
+    ) -> Result<ApiBytesResponse, Report> {
+        Err(rootcause::report!("not called in source tests"))
+    }
 }
 
 /// Revocations of Connect grants.

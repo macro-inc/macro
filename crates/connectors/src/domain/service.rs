@@ -5,9 +5,9 @@
 
 use crate::domain::catalog::{ConnectSupport, Overlays};
 use crate::domain::models::{
-    AddedBy, ApiHandle, ApiRequest, ApiResponse, ConnectStep, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
-    Surfaces, Upstream, UserMcpTools,
+    AddedBy, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ConnectStep, Connector,
+    ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted, Result,
+    ServerUrl, Sought, Status, Surfaces, Upstream, UserMcpTools,
 };
 use crate::domain::ports::{
     MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source, SourceConnection,
@@ -76,6 +76,16 @@ pub trait ApiConnectionsService: Send + Sync + 'static {
         connection: &ApiHandle,
         request: ApiRequest,
     ) -> impl Future<Output = Result<ApiResponse>> + Send;
+
+    /// Call the app's API through a connection and keep the answer's body
+    /// byte for byte: file downloads and binary exports, which
+    /// [`call`](Self::call) would decode as text. A connection whose source
+    /// cannot carry raw bodies fails.
+    fn call_bytes(
+        &self,
+        connection: &ApiHandle,
+        request: ApiRequest,
+    ) -> impl Future<Output = Result<ApiBytesResponse>> + Send;
 }
 
 /// Listing, connecting and changing a user's connections.
@@ -687,6 +697,21 @@ impl ApiConnectionsService for Connectors {
             .call(request)
             .await
             .map_err(refusal_error)
+    }
+
+    #[tracing::instrument(name = "connectors.api_call_bytes", skip_all, err, fields(app = %connection.app(), bytes = tracing::field::Empty))]
+    async fn call_bytes(
+        &self,
+        connection: &ApiHandle,
+        request: ApiRequest,
+    ) -> Result<ApiBytesResponse> {
+        let response = connection
+            .connection()
+            .call_bytes(request)
+            .await
+            .map_err(refusal_error)?;
+        tracing::Span::current().record("bytes", response.body.len());
+        Ok(response)
     }
 }
 

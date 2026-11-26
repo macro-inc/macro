@@ -14,7 +14,9 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - `src/domain/service.rs`: the three service traits, the only way in, and
   `Connectors`, their one implementation: `McpConnectionsService` (a user's
   answer, tools for in-process agents, the sandbox proxy's upstream),
-  `ApiConnectionsService` (an app's REST API through the counted connection),
+  `ApiConnectionsService` (an app's REST API through the counted connection;
+  `call` decodes the body as text, `call_bytes` keeps it byte for byte for
+  downloads, served by Pipedream's proxy only, other sources refuse),
   `ConnectionManagementService` (list, connect, add a server, enable, rename,
   remove).
 - `src/domain/resolve.rs`: the pure function that applies the rules (which
@@ -90,6 +92,8 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   one whose row shows a dead grant (a sign-in that never finished, an expired
   token with no refresh token) needs reauth, as the proxy would refuse it.
   A refresh token the server revoked is found only when dialing.
+- `FakeConnection::answering_in_turn` takes text and byte answers in one
+  queue; a text call answered with non-UTF-8 bytes fails, as a decode would.
 
 ## Related
 

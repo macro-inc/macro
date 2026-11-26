@@ -1,4 +1,4 @@
-use crate::domain::models::{ApiRequest, ApiResponse};
+use crate::domain::models::{ApiBytesResponse, ApiRequest, ApiResponse};
 use crate::outbound::app_directory::ConnectorDirectory;
 use crate::outbound::pipedream::models::{
     CatalogEntry, CatalogPage, ConnectToken, MacroUserIdStr, PipedreamAccount, PipedreamConnection,
@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod capabilities;
+#[cfg(test)]
+mod test;
 
 /// Default base URL of the Pipedream REST API.
 pub const DEFAULT_API_URL: &str = "https://api.pipedream.com";
@@ -443,6 +445,48 @@ impl PipedreamClient {
         connection: &PipedreamConnection,
         request: ApiRequest,
     ) -> anyhow::Result<ApiResponse> {
+        let response = self.send_proxied(connection, request).await?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response
+            .text()
+            .await
+            .context("reading the Pipedream Connect proxy response")?;
+        Ok(ApiResponse {
+            status,
+            headers,
+            body,
+        })
+    }
+
+    /// [`proxy`](Self::proxy), keeping the app's body byte for byte (file
+    /// downloads and binary exports).
+    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, user_id = %connection.user_id, method = ?request.method))]
+    pub(crate) async fn proxy_bytes(
+        &self,
+        connection: &PipedreamConnection,
+        request: ApiRequest,
+    ) -> anyhow::Result<ApiBytesResponse> {
+        let response = self.send_proxied(connection, request).await?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response
+            .bytes()
+            .await
+            .context("reading the Pipedream Connect proxy response")?
+            .to_vec();
+        Ok(ApiBytesResponse {
+            status,
+            headers,
+            body,
+        })
+    }
+
+    async fn send_proxied(
+        &self,
+        connection: &PipedreamConnection,
+        request: ApiRequest,
+    ) -> anyhow::Result<reqwest::Response> {
         let ApiRequest {
             method,
             url,
@@ -467,21 +511,10 @@ impl PipedreamClient {
             request = request.json(body);
         }
 
-        let response = request
+        request
             .send()
             .await
-            .context("calling the Pipedream Connect proxy")?;
-        let status = response.status();
-        let headers = response.headers().clone();
-        let body = response
-            .text()
-            .await
-            .context("reading the Pipedream Connect proxy response")?;
-        Ok(ApiResponse {
-            status,
-            headers,
-            body,
-        })
+            .context("calling the Pipedream Connect proxy")
     }
 }
 

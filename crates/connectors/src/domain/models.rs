@@ -666,15 +666,49 @@ impl ApiResponse {
     /// How long the app asked callers to wait, from a `Retry-After` header
     /// in seconds.
     pub fn retry_after(&self) -> Option<std::time::Duration> {
-        self.headers
-            .get(http::header::RETRY_AFTER)?
-            .to_str()
-            .ok()?
-            .trim()
-            .parse()
-            .ok()
-            .map(std::time::Duration::from_secs)
+        retry_after(&self.headers)
     }
+}
+
+/// A connected app's answer with its body exactly as sent, for downloads
+/// (file contents, exports) that are not text. Never log the body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApiBytesResponse {
+    /// The HTTP status.
+    pub status: http::StatusCode,
+    /// The app's response headers.
+    pub headers: http::HeaderMap,
+    /// The response body, byte for byte.
+    pub body: Vec<u8>,
+}
+
+impl ApiBytesResponse {
+    /// How long the app asked callers to wait, from a `Retry-After` header
+    /// in seconds.
+    pub fn retry_after(&self) -> Option<std::time::Duration> {
+        retry_after(&self.headers)
+    }
+}
+
+impl From<ApiResponse> for ApiBytesResponse {
+    fn from(response: ApiResponse) -> Self {
+        Self {
+            status: response.status,
+            headers: response.headers,
+            body: response.body.into_bytes(),
+        }
+    }
+}
+
+fn retry_after(headers: &http::HeaderMap) -> Option<std::time::Duration> {
+    headers
+        .get(http::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+        .map(std::time::Duration::from_secs)
 }
 
 /// Why a connectors service call failed.

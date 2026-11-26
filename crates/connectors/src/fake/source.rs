@@ -3,8 +3,8 @@
 
 use crate::domain::catalog::Overlays;
 use crate::domain::models::{
-    AddedBy, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
-    Upstream,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
+    ServerUrl, Surfaces, Upstream,
 };
 use crate::domain::ports::{
     ApiConnection, GrantState, McpConnection, ServerDirectory, Source, SourceConnection,
@@ -44,7 +44,7 @@ pub(crate) struct FakeRow {
     /// What every API call through it answers once `in_turn` is empty.
     pub(crate) response: (http::StatusCode, String),
     /// Answers given one per API call, in order, before `response`.
-    pub(crate) in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
+    pub(crate) in_turn: Arc<Mutex<VecDeque<ApiBytesResponse>>>,
 }
 
 impl FakeRow {
@@ -458,13 +458,12 @@ impl rmcp::ServerHandler for FakeServer {
 struct FakeApi {
     key: ConnectorKey,
     response: (http::StatusCode, String),
-    in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
+    in_turn: Arc<Mutex<VecDeque<ApiBytesResponse>>>,
     store: SharedStore,
 }
 
-#[async_trait::async_trait]
-impl ApiConnection for FakeApi {
-    async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {
+impl FakeApi {
+    fn answer(&self, request: ApiRequest) -> ApiBytesResponse {
         lock(&self.store).api_calls.push(ApiCall {
             key: self.key.clone(),
             method: request.method,
@@ -479,10 +478,32 @@ impl ApiConnection for FakeApi {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .pop_front();
 
-        Ok(queued.unwrap_or_else(|| ApiResponse {
+        queued.unwrap_or_else(|| ApiBytesResponse {
             status: self.response.0,
             headers: http::HeaderMap::new(),
-            body: self.response.1.clone(),
-        }))
+            body: self.response.1.clone().into_bytes(),
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl ApiConnection for FakeApi {
+    async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {
+        let ApiBytesResponse {
+            status,
+            headers,
+            body,
+        } = self.answer(request);
+        let body = String::from_utf8(body)
+            .map_err(|_| rootcause::report!("a text call was answered with non-UTF-8 bytes"))?;
+        Ok(ApiResponse {
+            status,
+            headers,
+            body,
+        })
+    }
+
+    async fn call_bytes(&self, request: ApiRequest) -> Result<ApiBytesResponse, rootcause::Report> {
+        Ok(self.answer(request))
     }
 }
