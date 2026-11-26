@@ -1,6 +1,6 @@
 //! Authorized, paginated project history with task references checked at read time.
 
-use activity_core::domain::ports::EntityActivityReads;
+use activity_core::ports::EntityActivityReads;
 use activity_core::{Action, ActivityRecord, RecordedAction};
 use chrono::{DateTime, Utc};
 use entity_access_core::{
