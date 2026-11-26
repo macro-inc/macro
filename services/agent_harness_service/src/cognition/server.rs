@@ -726,8 +726,14 @@ pub async fn build(
             Arc::new(ai_tools::HubspotCrmWriter::new(
                 &crm_tool_context,
                 &pipeline_tool_context,
-                entity_creator,
+                entity_creator.clone(),
             )),
+        )
+        .with_drive(
+            Arc::new(import_drive::outbound::client::DriveApi::new(Arc::clone(
+                &connections,
+            ))),
+            Arc::new(ai_tools::DriveDocumentWriter::new(entity_creator)),
         )
         .with_admission(admission.clone())
         .with_notifier(import_notify)
@@ -1016,8 +1022,8 @@ pub async fn build(
     })
 }
 
-/// The apps Macro imports from, and what each import reads: Linear, Jira and
-/// Notion through the app's REST API, Slack's channels and the agent-led
+/// The apps Macro imports from, and what each import reads: Linear, Jira,
+/// Notion and Google Drive through the app's REST API, Slack's channels and the agent-led
 /// imports (the web's connector-import catalog) through the app's MCP tools.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
@@ -1036,7 +1042,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
         ("confluence", ImportSurface::Mcp),
         ("dropbox", ImportSurface::Mcp),
         ("github", ImportSurface::Mcp),
-        ("google_drive", ImportSurface::Mcp),
+        ("google_drive", ImportSurface::Api),
         ("hubspot", ImportSurface::Mcp),
         ("microsoft_onedrive", ImportSurface::Mcp),
         ("monday", ImportSurface::Mcp),

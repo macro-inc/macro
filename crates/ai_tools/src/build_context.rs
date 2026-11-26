@@ -703,13 +703,17 @@ pub async fn build_tool_service_context_from_env(
             ))
             .with_hubspot(
                 Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                    connections,
+                    Arc::clone(&connections),
                 )),
                 Arc::new(crate::HubspotCrmWriter::new(
                     &crm_tool_context,
                     &pipeline_tool_context,
-                    entity_creator,
+                    entity_creator.clone(),
                 )),
+            )
+            .with_drive(
+                Arc::new(import_drive::outbound::client::DriveApi::new(connections)),
+                Arc::new(crate::DriveDocumentWriter::new(entity_creator)),
             )
             .with_admission(admission.clone())
             .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(

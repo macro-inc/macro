@@ -1783,7 +1783,7 @@ impl ToolEntityCreator {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn create_doc(
+    pub(crate) async fn create_doc(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Option<uuid::Uuid>,
@@ -2130,6 +2130,7 @@ fn imported_entity_type(source: import::domain::models::ImportSource) -> model_e
         }
         ImportSource::Slack => model_entity::EntityType::Channel,
         ImportSource::Hubspot => model_entity::EntityType::CrmCompany,
+        ImportSource::GoogleDrive => model_entity::EntityType::Document,
     }
 }
 

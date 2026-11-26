@@ -145,3 +145,9 @@ project, parent and label writes pass through the owning property services.
 for owner matching. Every host that builds the import service registers it
 with the `import_hubspot` reader.
 
+`src/import_drive.rs` (`DriveDocumentWriter`) is the Google Drive import's
+`DriveImportWriter`: folders through `WorkspaceWriter::create_folder`, Docs as
+markdown documents and files as file documents through the document creator,
+each with the ledger-derived id (a `Conflict` on repeat means it exists), as
+Macro AI for the user. Every host registers it with the `import_drive` reader.
+
