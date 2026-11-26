@@ -1,5 +1,6 @@
 //! Handler for `GET /documents/{document_id}`.
 
+use super::DocumentRejection;
 use axum::{
     Json,
     extract::{Path, State},
@@ -43,14 +44,18 @@ pub async fn get_document_handler<
     State(state): State<DocumentRouterState<T, Svc, Auth>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
     Path(Params { document_id }): Path<Params>,
-) -> Result<Json<GetDocumentResponse>, DocumentError> {
-    let response_data = state
-        .service
-        .get_document(access.entity_access_receipt)
-        .await?;
+) -> Result<Json<GetDocumentResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let response_data = state
+            .service
+            .get_document(access.entity_access_receipt)
+            .await?;
 
-    Ok(Json(GetDocumentResponse {
-        error: false,
-        data: response_data,
-    }))
+        Ok(Json(GetDocumentResponse {
+            error: false,
+            data: response_data,
+        }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

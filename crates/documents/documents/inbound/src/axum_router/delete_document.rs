@@ -1,5 +1,6 @@
 //! Handler for `DELETE /documents/{document_id}`.
 
+use super::DocumentRejection;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -43,13 +44,17 @@ pub async fn delete_document_handler<
     State(state): State<DocumentRouterState<T, Svc, Auth>>,
     doc: Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
-) -> Result<Json<GenericSuccessResponse>, DocumentError> {
-    tracing::info!("delete document");
+) -> Result<Json<GenericSuccessResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        tracing::info!("delete document");
 
-    state
-        .service
-        .delete_document(access.entity_access_receipt, doc.project_id.clone())
-        .await?;
+        state
+            .service
+            .delete_document(access.entity_access_receipt, doc.project_id.clone())
+            .await?;
 
-    Ok(Json(GenericSuccessResponse { success: true }))
+        Ok(Json(GenericSuccessResponse { success: true }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

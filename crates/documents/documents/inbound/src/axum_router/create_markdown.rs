@@ -1,5 +1,6 @@
 //! Handler for `POST /documents/create_markdown`.
 
+use super::DocumentRejection;
 use axum::{Json, extract::State};
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
@@ -44,52 +45,56 @@ pub async fn create_markdown_handler<
         Svc,
         Auth,
     >,
-) -> Result<Json<CreateMarkdownDocumentResponse>, DocumentError> {
-    let req = project.into_inner();
+) -> Result<Json<CreateMarkdownDocumentResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let req = project.into_inner();
 
-    let mut metadata = NewDocumentMetadata::builder(req.document_name);
-    if let Some(project_id) = req.project_id {
-        metadata = metadata.project_id(project_id);
-    }
-    if req.skip_history {
-        metadata = metadata.skip_history();
-    }
+        let mut metadata = NewDocumentMetadata::builder(req.document_name);
+        if let Some(project_id) = req.project_id {
+            metadata = metadata.project_id(project_id);
+        }
+        if req.skip_history {
+            metadata = metadata.skip_history();
+        }
 
-    let created = state
-        .creator
-        .create_markdown_text(
+        let created = state
+            .creator
+            .create_markdown_text(
+                &principal,
+                NewMarkdownTextDocument {
+                    metadata: metadata.build(),
+                    markdown: req.markdown.unwrap_or_default(),
+                    subtype: MarkdownSubtype::Note,
+                },
+            )
+            .await?;
+
+        let document_id = created.document_id().to_string();
+        let document_metadata = created
+            .response()
+            .document_response
+            .document_metadata
+            .metadata
+            .clone();
+
+        let token = encode_principal_permission_token(
             &principal,
-            NewMarkdownTextDocument {
-                metadata: metadata.build(),
-                markdown: req.markdown.unwrap_or_default(),
-                subtype: MarkdownSubtype::Note,
-            },
+            document_id.clone(),
+            AccessLevel::Edit,
+            &state.document_permission_jwt_secret,
         )
-        .await?;
+        .map_err(|e| {
+            tracing::error!(error=?e, "failed to encode permission token");
+            DocumentError::Internal(e.into())
+        })?
+        .into_inner();
 
-    let document_id = created.document_id().to_string();
-    let document_metadata = created
-        .response()
-        .document_response
-        .document_metadata
-        .metadata
-        .clone();
-
-    let token = encode_principal_permission_token(
-        &principal,
-        document_id.clone(),
-        AccessLevel::Edit,
-        &state.document_permission_jwt_secret,
-    )
-    .map_err(|e| {
-        tracing::error!(error=?e, "failed to encode permission token");
-        DocumentError::Internal(e.into())
-    })?
-    .into_inner();
-
-    Ok(Json(CreateMarkdownDocumentResponse {
-        document_id,
-        document_metadata,
-        token,
-    }))
+        Ok(Json(CreateMarkdownDocumentResponse {
+            document_id,
+            document_metadata,
+            token,
+        }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

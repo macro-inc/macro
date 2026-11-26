@@ -80,14 +80,18 @@ pub async fn get_task_duplicates_handler<
     _access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
     State(state): State<DocumentRouterState<T, Svc, Auth>>,
     Path(Params { document_id }): Path<Params>,
-) -> Result<Json<TaskDuplicatesResponse>, DocumentError> {
-    let duplicates = state
-        .task_dedup_service
-        .active_duplicates(&document_id)
-        .await
-        .map_err(task_dedup_error)?;
+) -> Result<Json<TaskDuplicatesResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let duplicates = state
+            .task_dedup_service
+            .active_duplicates(&document_id)
+            .await
+            .map_err(task_dedup_error)?;
 
-    Ok(Json(TaskDuplicatesResponse { duplicates }))
+        Ok(Json(TaskDuplicatesResponse { duplicates }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }
 
 /// Handler for `POST /documents/similarity_search`.
@@ -157,18 +161,22 @@ pub async fn dismiss_task_duplicates_handler<
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(Params { document_id }): Path<Params>,
     Json(request): Json<DismissTaskDuplicatesRequest>,
-) -> Result<Json<GenericSuccessResponse>, DocumentError> {
-    state
-        .task_dedup_service
-        .dismiss_matches(
-            &document_id,
-            &request.match_ids,
-            user.authorization.user.macro_user_id.as_ref(),
-        )
-        .await
-        .map_err(task_dedup_error)?;
+) -> Result<Json<GenericSuccessResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        state
+            .task_dedup_service
+            .dismiss_matches(
+                &document_id,
+                &request.match_ids,
+                user.authorization.user.macro_user_id.as_ref(),
+            )
+            .await
+            .map_err(task_dedup_error)?;
 
-    Ok(Json(GenericSuccessResponse { success: true }))
+        Ok(Json(GenericSuccessResponse { success: true }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }
 
 /// Handler for `POST /documents/{document_id}/duplicates/{match_id}/delete_this`.

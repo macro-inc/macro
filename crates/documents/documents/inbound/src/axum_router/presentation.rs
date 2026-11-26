@@ -225,52 +225,56 @@ pub async fn copy_presentation_handler<
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
     body: Result<Json<PresentationCopyRequest>, JsonRejection>,
-) -> Result<Json<PresentationEditOutcome>, DocumentError> {
-    let Json(request) =
-        body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
-    ensure_presentation(&document)?;
-    tracing::Span::current().record("operations", request.operations.len());
-    let name = request.name.trim().trim_end_matches(".pptx").trim();
-    if name.is_empty() {
-        return Err(DocumentError::BadRequest(
-            "name must name the new presentation".to_string(),
-        ));
-    }
-
-    let project_id = match request.project_id {
-        Some(project_id) => {
-            principal_entity_access_receipt::<EditAccessLevel>(
-                state.access_service.as_ref(),
-                &caller.authorization,
-                &project_id.to_string(),
-                EntityType::Project,
-            )
-            .await
-            .map_err(|error| {
-                tracing::info!(error = ?error, "presentation copy destination project denied");
-                DocumentError::Unauthorized
-            })?;
-            Some(project_id)
+) -> Result<Json<PresentationEditOutcome>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let Json(request) =
+            body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
+        ensure_presentation(&document)?;
+        tracing::Span::current().record("operations", request.operations.len());
+        let name = request.name.trim().trim_end_matches(".pptx").trim();
+        if name.is_empty() {
+            return Err(DocumentError::BadRequest(
+                "name must name the new presentation".to_string(),
+            ));
         }
-        None => original_project(&state, &caller, &document).await,
-    };
 
-    let (bytes, mut outcome) = state
-        .presentations
-        .edited_copy(access.entity_access_receipt, &request.operations)
-        .await
-        .map_err(presentation_error)?;
-    let mut metadata = NewDocumentMetadata::builder(name.to_string());
-    if let Some(project_id) = project_id {
-        metadata = metadata.project_id(project_id);
+        let project_id = match request.project_id {
+            Some(project_id) => {
+                principal_entity_access_receipt::<EditAccessLevel>(
+                    state.access_service.as_ref(),
+                    &caller.authorization,
+                    &project_id.to_string(),
+                    EntityType::Project,
+                )
+                .await
+                .map_err(|error| {
+                    tracing::info!(error = ?error, "presentation copy destination project denied");
+                    DocumentError::Unauthorized
+                })?;
+                Some(project_id)
+            }
+            None => original_project(&state, &caller, &document).await,
+        };
+
+        let (bytes, mut outcome) = state
+            .presentations
+            .edited_copy(access.entity_access_receipt, &request.operations)
+            .await
+            .map_err(presentation_error)?;
+        let mut metadata = NewDocumentMetadata::builder(name.to_string());
+        if let Some(project_id) = project_id {
+            metadata = metadata.project_id(project_id);
+        }
+        let file_type = NonMarkdownFileType::new(FileType::Pptx)?;
+        let created = state
+            .creator
+            .create_file(&principal, metadata.build(), file_type, bytes)
+            .await?;
+        outcome.document_id = created.document_id().to_string();
+        Ok(Json(outcome))
     }
-    let file_type = NonMarkdownFileType::new(FileType::Pptx)?;
-    let created = state
-        .creator
-        .create_file(&principal, metadata.build(), file_type, bytes)
-        .await?;
-    outcome.document_id = created.document_id().to_string();
-    Ok(Json(outcome))
+    .await;
+    result.map_err(DocumentRejection)
 }
 
 /// The original's project, when the caller may add documents to it.

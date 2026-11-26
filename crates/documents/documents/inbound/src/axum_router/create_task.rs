@@ -1,5 +1,6 @@
 //! Handler for `POST /documents/create_task`.
 
+use super::DocumentRejection;
 use axum::{Json, extract::State};
 use base64::Engine;
 use entity_access::domain::models::MemberTeamRole;
@@ -45,83 +46,87 @@ pub async fn create_task_handler<
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     optional_team: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Svc, Auth>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateTaskRequest, Svc, Auth>,
-) -> Result<Json<CreateTaskResponse>, DocumentError> {
-    let req = project.into_inner();
-    let task_name = req.task_name.clone();
-    let markdown = req.markdown.clone().unwrap_or_default();
+) -> Result<Json<CreateTaskResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let req = project.into_inner();
+        let task_name = req.task_name.clone();
+        let markdown = req.markdown.clone().unwrap_or_default();
 
-    let mut metadata = NewDocumentMetadata::builder(task_name.clone());
-    if let Some(project_id) = req.project_id {
-        metadata = metadata.project_id(project_id);
-    }
+        let mut metadata = NewDocumentMetadata::builder(task_name.clone());
+        if let Some(project_id) = req.project_id {
+            metadata = metadata.project_id(project_id);
+        }
 
-    // A session that may not share gets a private task by default
-    // (`CreateTaskRequest::share_with_team`) that is still numbered in its team.
-    let team_id = if req.share_with_team || !agent_correlation::context::may_share() {
-        optional_team
-            .entity_access_receipt
-            .map(|team| macro_uuid::string_to_uuid(&team.entity().entity_id).unwrap())
-    } else {
-        None
-    };
+        // A session that may not share gets a private task by default
+        // (`CreateTaskRequest::share_with_team`) that is still numbered in its team.
+        let team_id = if req.share_with_team || !agent_correlation::context::may_share() {
+            optional_team
+                .entity_access_receipt
+                .map(|team| macro_uuid::string_to_uuid(&team.entity().entity_id).unwrap())
+        } else {
+            None
+        };
 
-    let created = state
-        .creator
-        .create_markdown_text(
-            &principal,
-            NewMarkdownTextDocument {
-                metadata: metadata.build(),
-                markdown,
-                subtype: MarkdownSubtype::Task {
-                    property_values: req.property_values,
-                    pinned_property_definition_ids: req.pinned_property_definition_ids,
-                    share_with_team: req.share_with_team && team_id.is_some(), // we should only try and share if the user is in a team and they have share_with_team set
-                    team_id,
+        let created = state
+            .creator
+            .create_markdown_text(
+                &principal,
+                NewMarkdownTextDocument {
+                    metadata: metadata.build(),
+                    markdown,
+                    subtype: MarkdownSubtype::Task {
+                        property_values: req.property_values,
+                        pinned_property_definition_ids: req.pinned_property_definition_ids,
+                        share_with_team: req.share_with_team && team_id.is_some(), // we should only try and share if the user is in a team and they have share_with_team set
+                        team_id,
+                    },
                 },
+            )
+            .await?;
+
+        let task_metadata = &created.response().document_response.document_metadata;
+        let document_id = created.document_id().to_string();
+        let initial_snapshot = created.initial_snapshot().ok_or_else(|| {
+            DocumentError::Internal(anyhow::anyhow!(
+                "markdown creation did not return its initial snapshot"
+            ))
+        })?;
+        let initial_snapshot = base64::engine::general_purpose::STANDARD.encode(initial_snapshot);
+        spawn_task_duplicate_detection(
+            state.task_dedup_service.clone(),
+            state.lexical_client.clone(),
+            NewTask {
+                document_id: document_id.clone(),
+                owner: principal.owner().principal_id(),
+                team_id: task_metadata.team_id,
+                title: task_name,
+                // Filled from lexical (embedding format) inside the spawn; defaults
+                // to title-only so a failed render never embeds wrong-format text.
+                markdown: EmbeddingMarkdown::empty(),
             },
+        );
+
+        let token = encode_principal_permission_token(
+            &principal,
+            document_id.clone(),
+            AccessLevel::Edit,
+            &state.document_permission_jwt_secret,
         )
-        .await?;
+        .map_err(|e| {
+            tracing::error!(error=?e, "failed to encode permission token");
+            DocumentError::Internal(e.into())
+        })?
+        .into_inner();
 
-    let task_metadata = &created.response().document_response.document_metadata;
-    let document_id = created.document_id().to_string();
-    let initial_snapshot = created.initial_snapshot().ok_or_else(|| {
-        DocumentError::Internal(anyhow::anyhow!(
-            "markdown creation did not return its initial snapshot"
-        ))
-    })?;
-    let initial_snapshot = base64::engine::general_purpose::STANDARD.encode(initial_snapshot);
-    spawn_task_duplicate_detection(
-        state.task_dedup_service.clone(),
-        state.lexical_client.clone(),
-        NewTask {
-            document_id: document_id.clone(),
-            owner: principal.owner().principal_id(),
+        Ok(Json(CreateTaskResponse {
+            document_id,
+            document_metadata: task_metadata.metadata.clone(),
+            token,
+            initial_snapshot,
             team_id: task_metadata.team_id,
-            title: task_name,
-            // Filled from lexical (embedding format) inside the spawn; defaults
-            // to title-only so a failed render never embeds wrong-format text.
-            markdown: EmbeddingMarkdown::empty(),
-        },
-    );
-
-    let token = encode_principal_permission_token(
-        &principal,
-        document_id.clone(),
-        AccessLevel::Edit,
-        &state.document_permission_jwt_secret,
-    )
-    .map_err(|e| {
-        tracing::error!(error=?e, "failed to encode permission token");
-        DocumentError::Internal(e.into())
-    })?
-    .into_inner();
-
-    Ok(Json(CreateTaskResponse {
-        document_id,
-        document_metadata: task_metadata.metadata.clone(),
-        token,
-        initial_snapshot,
-        team_id: task_metadata.team_id,
-        team_task_id: task_metadata.team_task_id,
-    }))
+            team_task_id: task_metadata.team_task_id,
+        }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

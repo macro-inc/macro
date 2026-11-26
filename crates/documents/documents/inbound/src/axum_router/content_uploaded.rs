@@ -1,5 +1,6 @@
 //! Handler for `POST /internal/documents/{document_id}/content-uploaded`.
 
+use super::DocumentRejection;
 use axum::{
     Json,
     extract::{Path, State},
@@ -34,16 +35,20 @@ pub async fn content_uploaded_handler<
     _internal_authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(Params { document_id }): Path<Params>,
     Json(request): Json<ContentUploadedRequest>,
-) -> Result<StatusCode, DocumentError> {
-    state
-        .service
-        .publish_content_uploaded(
-            &DocumentId::parse(&document_id)
-                .map_err(|_| DocumentError::NotFound(document_id.clone()))?,
-            request.file_type,
-            request.document_version_id,
-        )
-        .await?;
+) -> Result<StatusCode, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        state
+            .service
+            .publish_content_uploaded(
+                &DocumentId::parse(&document_id)
+                    .map_err(|_| DocumentError::NotFound(document_id.clone()))?,
+                request.file_type,
+                request.document_version_id,
+            )
+            .await?;
 
-    Ok(StatusCode::OK)
+        Ok(StatusCode::OK)
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

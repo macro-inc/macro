@@ -1,5 +1,6 @@
 //! Handler for `GET /documents/{document_id}/github_prs`.
 
+use super::DocumentRejection;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -44,13 +45,17 @@ pub async fn get_github_pull_requests_handler<
     State(state): State<DocumentRouterState<T, Svc, Auth>>,
     Extension(document_context): Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
-) -> Result<Json<GithubPullRequestsResponse>, DocumentError> {
-    let response = state
-        .service
-        .get_task_github_pull_requests(access.entity_access_receipt, &document_context)
-        .await?;
+) -> Result<Json<GithubPullRequestsResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let response = state
+            .service
+            .get_task_github_pull_requests(access.entity_access_receipt, &document_context)
+            .await?;
 
-    Ok(Json(response))
+        Ok(Json(response))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }
 
 #[cfg(test)]

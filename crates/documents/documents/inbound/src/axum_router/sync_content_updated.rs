@@ -1,5 +1,6 @@
 //! Handler for sync-content notifications from the synchronization service.
 
+use super::DocumentRejection;
 use activity::Actor;
 use axum::{
     Json,
@@ -41,26 +42,30 @@ pub async fn sync_content_updated_handler<
     _internal_authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(Params { document_id }): Path<Params>,
     Json(request): Json<SyncContentUpdatedRequest>,
-) -> Result<StatusCode, DocumentError> {
-    let mut editors = request.editors;
-    // Sync releases before batched editors sent a single agent actor. Invalid
-    // legacy ids are dropped, as they always were, so search still extracts.
-    if let Some(actor) = request.actor.and_then(|actor| Actor::try_from(actor).ok()) {
-        editors.push(DocumentSyncEditor {
-            agent_correlation_id: None,
-            actor,
-            on_behalf_of: request
-                .on_behalf_of
-                .and_then(|user| MacroUserIdStr::try_from(user).ok()),
-        });
+) -> Result<StatusCode, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let mut editors = request.editors;
+        // Sync releases before batched editors sent a single agent actor. Invalid
+        // legacy ids are dropped, as they always were, so search still extracts.
+        if let Some(actor) = request.actor.and_then(|actor| Actor::try_from(actor).ok()) {
+            editors.push(DocumentSyncEditor {
+                agent_correlation_id: None,
+                actor,
+                on_behalf_of: request
+                    .on_behalf_of
+                    .and_then(|user| MacroUserIdStr::try_from(user).ok()),
+            });
+        }
+        state
+            .service
+            .publish_sync_content_updated(
+                &DocumentId::parse(&document_id)
+                    .map_err(|_| DocumentError::NotFound(document_id.clone()))?,
+                editors,
+            )
+            .await?;
+        Ok(StatusCode::OK)
     }
-    state
-        .service
-        .publish_sync_content_updated(
-            &DocumentId::parse(&document_id)
-                .map_err(|_| DocumentError::NotFound(document_id.clone()))?,
-            editors,
-        )
-        .await?;
-    Ok(StatusCode::OK)
+    .await;
+    result.map_err(DocumentRejection)
 }

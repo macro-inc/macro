@@ -1,5 +1,6 @@
 //! Handler for `GET /documents/{document_id}/short_id`.
 
+use super::DocumentRejection;
 use axum::{
     Json,
     extract::{Path, State},
@@ -48,11 +49,15 @@ pub async fn get_short_id_handler<
     State(state): State<DocumentRouterState<T, Svc, Auth>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
     Path(Params { document_id }): Path<Params>,
-) -> Result<Json<ShortIdResponse>, DocumentError> {
-    let short_id = state
-        .service
-        .get_short_id(access.entity_access_receipt)
-        .await?;
+) -> Result<Json<ShortIdResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let short_id = state
+            .service
+            .get_short_id(access.entity_access_receipt)
+            .await?;
 
-    Ok(Json(ShortIdResponse { short_id }))
+        Ok(Json(ShortIdResponse { short_id }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

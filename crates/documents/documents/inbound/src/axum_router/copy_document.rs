@@ -1,5 +1,6 @@
 //! Handler for `POST /documents/{document_id}/copy`.
 
+use super::DocumentRejection;
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -52,25 +53,30 @@ pub async fn copy_document_handler<
     Path(Params { document_id }): Path<Params>,
     Query(params): Query<CopyDocumentQueryParams>,
     Json(mut req): Json<CopyDocumentRequest>,
-) -> Result<Json<CopyDocumentResponse>, DocumentError> {
-    // Clean the document name (remove file extension if present)
-    req.document_name = shared_types::document::FileType::clean_document_name(&req.document_name)
-        .unwrap_or(req.document_name);
+) -> Result<Json<CopyDocumentResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        // Clean the document name (remove file extension if present)
+        req.document_name =
+            shared_types::document::FileType::clean_document_name(&req.document_name)
+                .unwrap_or(req.document_name);
 
-    let response = state
-        .service
-        .copy_document(
-            access.entity_access_receipt,
-            document_context.0,
-            &principal,
-            req.document_name,
-            params.version_id,
-            req.version_id,
-        )
-        .await?;
+        let response = state
+            .service
+            .copy_document(
+                access.entity_access_receipt,
+                document_context.0,
+                &principal,
+                req.document_name,
+                params.version_id,
+                req.version_id,
+            )
+            .await?;
 
-    Ok(Json(CopyDocumentResponse {
-        error: false,
-        data: response,
-    }))
+        Ok(Json(CopyDocumentResponse {
+            error: false,
+            data: response,
+        }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

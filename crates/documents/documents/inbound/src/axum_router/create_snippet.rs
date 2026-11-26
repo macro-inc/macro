@@ -1,5 +1,6 @@
 //! Handler for `POST /documents/create_snippet`.
 
+use super::DocumentRejection;
 use axum::{Json, extract::State};
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
@@ -37,27 +38,31 @@ pub async fn create_snippet_handler<
     State(state): State<DocumentRouterState<T, Svc, Auth>>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateSnippetRequest, Svc, Auth>,
-) -> Result<Json<CreateSnippetResponse>, DocumentError> {
-    let req = project.into_inner();
+) -> Result<Json<CreateSnippetResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let req = project.into_inner();
 
-    let mut metadata = NewDocumentMetadata::builder(req.snippet_name);
-    if let Some(project_id) = req.project_id {
-        metadata = metadata.project_id(project_id);
+        let mut metadata = NewDocumentMetadata::builder(req.snippet_name);
+        if let Some(project_id) = req.project_id {
+            metadata = metadata.project_id(project_id);
+        }
+
+        let created = state
+            .creator
+            .create_markdown_text(
+                &principal,
+                NewMarkdownTextDocument {
+                    metadata: metadata.build(),
+                    markdown: req.markdown.unwrap_or_default(),
+                    subtype: MarkdownSubtype::Snippet,
+                },
+            )
+            .await?;
+
+        Ok(Json(CreateSnippetResponse {
+            document_id: created.document_id().to_string(),
+        }))
     }
-
-    let created = state
-        .creator
-        .create_markdown_text(
-            &principal,
-            NewMarkdownTextDocument {
-                metadata: metadata.build(),
-                markdown: req.markdown.unwrap_or_default(),
-                subtype: MarkdownSubtype::Snippet,
-            },
-        )
-        .await?;
-
-    Ok(Json(CreateSnippetResponse {
-        document_id: created.document_id().to_string(),
-    }))
+    .await;
+    result.map_err(DocumentRejection)
 }

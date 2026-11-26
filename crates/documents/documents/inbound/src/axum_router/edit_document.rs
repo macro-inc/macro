@@ -1,5 +1,6 @@
 //! Handler for `PATCH /documents/{document_id}`.
 
+use super::DocumentRejection;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -59,26 +60,30 @@ pub async fn edit_document_handler<
     doc: Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, EditDocumentServiceArgs, Svc, Auth>,
-) -> Result<Json<EditDocumentResponse>, DocumentError> {
-    if doc.deleted_at.is_some() {
-        return Err(DocumentError::BadRequest(
-            "cannot modify deleted document".to_string(),
-        ));
+) -> Result<Json<EditDocumentResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        if doc.deleted_at.is_some() {
+            return Err(DocumentError::BadRequest(
+                "cannot modify deleted document".to_string(),
+            ));
+        }
+
+        let args = project.into_inner();
+        // A scoped session shares nothing; this route's path can't say whether
+        // its body does.
+        agent_correlation::context::refuse_sharing(args.share_permission.is_some())
+            .map_err(|refused| DocumentError::Forbidden(refused.to_string()))?;
+
+        state
+            .service
+            .edit_document(access.entity_access_receipt, doc.0, args)
+            .await?;
+
+        Ok(Json(EditDocumentResponse {
+            error: false,
+            data: GenericSuccessResponse::default(),
+        }))
     }
-
-    let args = project.into_inner();
-    // A scoped session shares nothing; this route's path can't say whether
-    // its body does.
-    agent_correlation::context::refuse_sharing(args.share_permission.is_some())
-        .map_err(|refused| DocumentError::Forbidden(refused.to_string()))?;
-
-    state
-        .service
-        .edit_document(access.entity_access_receipt, doc.0, args)
-        .await?;
-
-    Ok(Json(EditDocumentResponse {
-        error: false,
-        data: GenericSuccessResponse::default(),
-    }))
+    .await;
+    result.map_err(DocumentRejection)
 }

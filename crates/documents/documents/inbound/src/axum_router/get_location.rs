@@ -1,5 +1,6 @@
 //! Handler for `GET /documents/{document_id}/location_v3`.
 
+use super::DocumentRejection;
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -49,20 +50,24 @@ pub async fn get_location_v3_handler<
     Extension(document_context): Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
     Query(params): Query<LocationQueryParams>,
-) -> Result<(HeaderMap, Json<LocationResponseV3>), DocumentError> {
-    let response_data = state
-        .service
-        .get_document_location(&document_context, access.entity_access_receipt, params)
-        .await?;
+) -> Result<(HeaderMap, Json<LocationResponseV3>), DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let response_data = state
+            .service
+            .get_document_location(&document_context, access.entity_access_receipt, params)
+            .await?;
 
-    let mut header_map = HeaderMap::new();
-    header_map.append("content-type", "application/json".parse().unwrap());
-    let cache_control = if response_data.content().state == DocumentContentState::Ready {
-        "max-age=300"
-    } else {
-        "no-store"
-    };
-    header_map.append("Cache-Control", cache_control.parse().unwrap());
+        let mut header_map = HeaderMap::new();
+        header_map.append("content-type", "application/json".parse().unwrap());
+        let cache_control = if response_data.content().state == DocumentContentState::Ready {
+            "max-age=300"
+        } else {
+            "no-store"
+        };
+        header_map.append("Cache-Control", cache_control.parse().unwrap());
 
-    Ok((header_map, Json(response_data)))
+        Ok((header_map, Json(response_data)))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

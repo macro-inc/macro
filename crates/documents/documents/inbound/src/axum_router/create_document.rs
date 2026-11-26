@@ -50,23 +50,27 @@ pub async fn create_document_handler<
     State(state): State<DocumentRouterState<T, Svc, Auth>>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateDocumentRequest, Svc, Auth>,
-) -> Result<Json<CreateDocumentResponse>, DocumentError> {
-    let req = project.into_inner();
+) -> Result<Json<CreateDocumentResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let req = project.into_inner();
 
-    if req.email_attachment_id.is_some() {
-        return Err(DocumentError::Unauthorized);
+        if req.email_attachment_id.is_some() {
+            return Err(DocumentError::Unauthorized);
+        }
+
+        let job_id = req.job_id.clone();
+        let response_data = state
+            .service
+            .create_document(&principal, new_document(req), job_id)
+            .await?;
+
+        Ok(Json(CreateDocumentResponse {
+            error: false,
+            data: response_data,
+        }))
     }
-
-    let job_id = req.job_id.clone();
-    let response_data = state
-        .service
-        .create_document(&principal, new_document(req), job_id)
-        .await?;
-
-    Ok(Json(CreateDocumentResponse {
-        error: false,
-        data: response_data,
-    }))
+    .await;
+    result.map_err(DocumentRejection)
 }
 
 /// Handler for the internal `POST /internal/documents`.

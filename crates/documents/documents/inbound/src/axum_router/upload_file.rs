@@ -5,6 +5,7 @@
 //! PUT to the presigned object-storage URL `POST /documents` returns, so this
 //! route takes the bytes itself and uploads them server side.
 
+use super::DocumentRejection;
 use axum::{
     Json,
     body::Bytes,
@@ -91,37 +92,41 @@ pub async fn upload_file_handler<
     caller: MacroAuthorizationExtractor<Auth, AnyPrincipal>,
     Query(query): Query<UploadFileQuery>,
     body: Bytes,
-) -> Result<Json<UploadFileResponse>, DocumentError> {
-    let project = match query.project_id {
-        Some(project_id) => Some(
-            principal_entity_access_receipt::<EditAccessLevel>(
-                state.access_service.as_ref(),
-                &caller.authorization,
-                &project_id.to_string(),
-                EntityType::Project,
+) -> Result<Json<UploadFileResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let project = match query.project_id {
+            Some(project_id) => Some(
+                principal_entity_access_receipt::<EditAccessLevel>(
+                    state.access_service.as_ref(),
+                    &caller.authorization,
+                    &project_id.to_string(),
+                    EntityType::Project,
+                )
+                .await
+                .map_err(|error| {
+                    tracing::info!(error = ?error, "upload destination project denied");
+                    DocumentError::Unauthorized
+                })?,
+            ),
+            None => None,
+        };
+        let size_bytes = body.len();
+        let created = state
+            .creator
+            .upload_file(
+                &principal,
+                NewFileUpload {
+                    file_name: query.file_name,
+                    bytes: body.into(),
+                    project,
+                },
             )
-            .await
-            .map_err(|error| {
-                tracing::info!(error = ?error, "upload destination project denied");
-                DocumentError::Unauthorized
-            })?,
-        ),
-        None => None,
-    };
-    let size_bytes = body.len();
-    let created = state
-        .creator
-        .upload_file(
-            &principal,
-            NewFileUpload {
-                file_name: query.file_name,
-                bytes: body.into(),
-                project,
-            },
-        )
-        .await?;
-    Ok(Json(UploadFileResponse {
-        document_id: created.document_id().to_string(),
-        size_bytes,
-    }))
+            .await?;
+        Ok(Json(UploadFileResponse {
+            document_id: created.document_id().to_string(),
+            size_bytes,
+        }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }

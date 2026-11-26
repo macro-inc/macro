@@ -203,20 +203,24 @@ pub async fn create_spreadsheet_handler<
         Svc,
         Auth,
     >,
-) -> Result<Json<CreateSpreadsheetResponse>, DocumentError> {
-    let request = project.into_inner();
-    let mut metadata = NewDocumentMetadata::builder(request.document_name);
-    if let Some(project_id) = request.project_id {
-        metadata = metadata.project_id(project_id);
-    }
+) -> Result<Json<CreateSpreadsheetResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async move {
+        let request = project.into_inner();
+        let mut metadata = NewDocumentMetadata::builder(request.document_name);
+        if let Some(project_id) = request.project_id {
+            metadata = metadata.project_id(project_id);
+        }
 
-    let created = state
-        .creator
-        .create_spreadsheet(&principal, metadata.build())
-        .await?;
-    Ok(Json(CreateSpreadsheetResponse {
-        document_id: created.document_id().to_string(),
-    }))
+        let created = state
+            .creator
+            .create_spreadsheet(&principal, metadata.build())
+            .await?;
+        Ok(Json(CreateSpreadsheetResponse {
+            document_id: created.document_id().to_string(),
+        }))
+    }
+    .await;
+    result.map_err(DocumentRejection)
 }
 
 /// Read a native spreadsheet with view access: every sheet's summary, and the
