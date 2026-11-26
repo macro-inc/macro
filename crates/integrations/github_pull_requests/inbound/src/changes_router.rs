@@ -25,6 +25,8 @@ use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::axum_router::PullRequestHttpError;
+
 use github_pull_requests_core::{
     models::{GithubPullRequestChangesError, GithubPullRequestChangeset},
     ports::GithubPullRequestChanges,
@@ -99,11 +101,21 @@ where
     Router::new()
         .route(
             "/{id}/changes",
-            get(get_github_pull_request_changes_handler::<S, AccessSvc, Auth>),
+            get(|state, access| async move {
+                get_github_pull_request_changes_handler::<S, AccessSvc, Auth>(state, access)
+                    .await
+                    .map_err(PullRequestChangesHttpError)
+            }),
         )
         .route(
             "/{id}/changes/patch",
-            get(get_github_pull_request_changes_patch_handler::<S, AccessSvc, Auth>),
+            get(|state, access, query| async move {
+                get_github_pull_request_changes_patch_handler::<S, AccessSvc, Auth>(
+                    state, access, query,
+                )
+                .await
+                .map_err(PullRequestChangesHttpError)
+            }),
         )
         .with_state(state)
 }
@@ -235,10 +247,14 @@ fn changeset_dto(changeset: GithubPullRequestChangeset) -> ChangesetDto {
     }
 }
 
-impl IntoResponse for GithubPullRequestChangesError {
+struct PullRequestChangesHttpError(GithubPullRequestChangesError);
+
+impl IntoResponse for PullRequestChangesHttpError {
     fn into_response(self) -> Response {
-        let error = match self {
-            GithubPullRequestChangesError::PullRequest(error) => return error.into_response(),
+        let error = match self.0 {
+            GithubPullRequestChangesError::PullRequest(error) => {
+                return PullRequestHttpError(error).into_response();
+            }
             error => error,
         };
         let (status_code, message) = match &error {

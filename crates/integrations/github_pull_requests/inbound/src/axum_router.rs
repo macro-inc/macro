@@ -100,11 +100,23 @@ where
     Router::new()
         .route(
             "/facets",
-            get(get_github_pull_request_facets_handler::<S, AccessSvc, Auth>),
+            get(|state, authorization, team| async move {
+                get_github_pull_request_facets_handler::<S, AccessSvc, Auth>(
+                    state,
+                    authorization,
+                    team,
+                )
+                .await
+                .map_err(PullRequestHttpError)
+            }),
         )
         .route(
             "/{id}",
-            get(get_github_pull_request_handler::<S, AccessSvc, Auth>),
+            get(|state, access| async move {
+                get_github_pull_request_handler::<S, AccessSvc, Auth>(state, access)
+                    .await
+                    .map_err(PullRequestHttpError)
+            }),
         )
         .with_state(state)
 }
@@ -179,9 +191,12 @@ where
     Ok(Json(facets))
 }
 
-impl IntoResponse for GithubPullRequestError {
+pub(super) struct PullRequestHttpError(pub(super) GithubPullRequestError);
+
+impl IntoResponse for PullRequestHttpError {
     fn into_response(self) -> axum::response::Response {
-        let status_code = match &self {
+        let error = self.0;
+        let status_code = match &error {
             GithubPullRequestError::BadRequest(_) => StatusCode::BAD_REQUEST,
             GithubPullRequestError::NotFound(_)
             | GithubPullRequestError::ForeignEntity(ForeignEntityError::NotFound(_)) => {
@@ -193,11 +208,11 @@ impl IntoResponse for GithubPullRequestError {
         };
 
         if status_code.is_server_error() {
-            tracing::error!(error=?self, "internal server error");
+            tracing::error!(error=?error, "internal server error");
         }
 
-        let message = match &self {
-            GithubPullRequestError::BadRequest(_) => self.to_string(),
+        let message = match &error {
+            GithubPullRequestError::BadRequest(_) => error.to_string(),
             _ if status_code == StatusCode::NOT_FOUND => "pull request not found".to_string(),
             _ => "internal server error".to_string(),
         };
