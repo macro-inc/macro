@@ -15,7 +15,7 @@ use contacts::domain::backfill::{
     BackfillPass, BackfillRequest, BackfillSettings, DirectoryBackfill,
 };
 use contacts::outbound::repository::DbContactsRepository;
-use database_env_vars::DatabaseUrl;
+use datastore_env_vars::DatabaseUrl;
 use macro_entrypoint::MacroEntrypoint;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
