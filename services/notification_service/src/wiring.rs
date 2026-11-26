@@ -7,6 +7,7 @@ use attention_feed::outbound::soup::SoupCandidateSource;
 use call::domain::service::CallRecordQueryServiceImpl;
 use call::outbound::pg_call_repo::PgCallRepo;
 use channels::domain::list_service::ChannelListServiceImpl;
+use channels_outbound::channel_name::PgChannelNames;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use crm::domain::service::{CrmServiceImpl, NoOpCrmService};
 use crm::outbound::companies_repo::CompaniesRepositoryImpl;
@@ -15,6 +16,7 @@ use email::domain::ports::{NoOpEnqueuer, ReadonlyEmailPreviewAdapter};
 use email::domain::service::EmailServiceImpl;
 use email::outbound::EmailPgRepo;
 use entity_access_management::domain::service::EntityAccessManagementServiceImpl;
+use entity_access_outbound::PgAccessRepository;
 use foreign_entity::domain::service::ForeignEntityServiceImpl;
 use foreign_entity::outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
 use frecency::domain::services::FrecencyQueryServiceImpl;
@@ -57,7 +59,10 @@ pub(crate) fn soup_candidates(primary: PgPool) -> SoupCandidates {
     let frecency_storage = FrecencyPgStorage::new(primary.clone());
     let frecency = FrecencyQueryServiceImpl::new(frecency_storage.clone());
     let mail = EmailServiceImpl::new(
-        EmailPgRepo::new(primary.clone()),
+        EmailPgRepo::new(
+            primary.clone(),
+            Arc::new(PgAccessRepository::new(primary.clone())),
+        ),
         frecency.clone(),
         NoOpEnqueuer,
         NoOpCrmService,
@@ -75,7 +80,10 @@ pub(crate) fn soup_candidates(primary: PgPool) -> SoupCandidates {
             PgChannelsRepo::new(primary.clone()),
             frecency_storage,
         ),
-        CallRecordQueryServiceImpl::new(PgCallRepo::new(primary.clone())),
+        CallRecordQueryServiceImpl::new(PgCallRepo::new(
+            primary.clone(),
+            Arc::new(PgChannelNames::new(primary.clone())),
+        )),
         // The real one: the inbox lists CRM records through it.
         CrmServiceImpl::new(
             CompaniesRepositoryImpl::new(primary.clone()),
