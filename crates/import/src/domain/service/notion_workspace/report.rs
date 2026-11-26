@@ -51,7 +51,10 @@ pub(in crate::domain::service) fn report(
         error: run
             .filter(|run| {
                 run.error_kind.is_some()
-                    || (run.source == ImportSource::Hubspot && run.status == RunStatus::Completed)
+                    || (matches!(
+                        run.source,
+                        ImportSource::Hubspot | ImportSource::GoogleDrive
+                    ) && run.status == RunStatus::Completed)
             })
             .and_then(|run| run.error.clone()),
         error_kind: run.and_then(|run| run.error_kind),
@@ -354,7 +357,10 @@ pub(in crate::domain::service) fn report(
     report.details = details.map(details::Details::finish);
     // A settled run can still carry the completion summary from an older writer.
     if run.is_some_and(|run| {
-        run.source != ImportSource::Hubspot && run.status == RunStatus::Completed
+        !matches!(
+            run.source,
+            ImportSource::Hubspot | ImportSource::GoogleDrive
+        ) && run.status == RunStatus::Completed
     }) && let Some(error) = run.and_then(|run| run.error.as_deref())
         && let Some((count, summary)) = error.split_once(' ')
         && let Ok(count) = count.parse::<usize>()
@@ -372,6 +378,7 @@ pub(in crate::domain::service) fn report(
     }
     report.hubspot =
         super::super::hubspot_workspace::report(review_id, current.iter().map(|(row, _)| *row));
+    report.drive = super::super::drive_workspace::report(current.iter().map(|(row, _)| *row));
     Ok(report)
 }
 

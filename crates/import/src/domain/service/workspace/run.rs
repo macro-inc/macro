@@ -244,6 +244,13 @@ where
                             adopted += self.scoped(source).adopt_stalled(None).instrument(span.clone()).await;
                         }
                     }
+                    if self.drive.is_some() {
+                        adopted += self
+                            .scoped(ImportSource::GoogleDrive)
+                            .adopt_stalled(None)
+                            .instrument(span.clone())
+                            .await;
+                    }
                     span.record("adopted", adopted);
                 }
             }

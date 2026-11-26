@@ -481,7 +481,13 @@ impl NotionPlanRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         foreign_ids: &[String],
     ) -> Result<Vec<ImportEntity>> {
-        if foreign_ids.is_empty() || self.workspace_source == ImportSource::Slack {
+        // Google Drive imports are personal: nothing is shared with the team to link.
+        if foreign_ids.is_empty()
+            || matches!(
+                self.workspace_source,
+                ImportSource::Slack | ImportSource::GoogleDrive
+            )
+        {
             return Ok(Vec::new());
         }
         let mut transaction = self.pool.begin().await?;
@@ -543,7 +549,7 @@ impl NotionPlanRepo for PgImportRepo {
                 "#,
                 user.as_ref(), foreign_ids, self.workspace_source.as_ref(),
             ).fetch_all(&mut *transaction).await?,
-            ImportSource::Slack => return Ok(Vec::new()),
+            ImportSource::Slack | ImportSource::GoogleDrive => return Ok(Vec::new()),
         };
         transaction.commit().await?;
         rows.into_iter().map(ImportEntity::try_from).collect()

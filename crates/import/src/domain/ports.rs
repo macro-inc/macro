@@ -63,6 +63,9 @@ pub enum ImportError {
     /// The connected HubSpot portal could not be read.
     #[error(transparent)]
     Hubspot(#[from] import_hubspot::domain::HubspotError),
+    /// The connected Google Drive could not be read.
+    #[error(transparent)]
+    Drive(#[from] import_drive::domain::DriveError),
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
@@ -906,7 +909,8 @@ impl ImportedTarget {
     pub fn from_entity(id: &str, kind: &str) -> Option<Self> {
         let id = id.parse().ok()?;
         match kind {
-            "md" | "task" => Some(Self::Document(id)),
+            // `document`: a file document (a PDF, an image, a deck).
+            "md" | "task" | "document" => Some(Self::Document(id)),
             "project" => Some(Self::Folder(id)),
             "database" => Some(Self::Database(id)),
             "initiative" => Some(Self::Initiative(id)),
@@ -1583,6 +1587,57 @@ pub trait WrittenObjects: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         objects: &[WrittenObject],
     ) -> impl Future<Output = Result<Vec<WrittenObject>>> + Send;
+}
+
+/// Writes a Google Drive import into the user's own Macro through the
+/// project and document services, with the importing user's permissions.
+/// Object-safe so the import service holds it without a type parameter.
+/// Documents and files take the ledger-derived `id`, so a repeat after an
+/// interrupted attempt returns the existing one instead of a copy.
+#[async_trait::async_trait]
+pub trait DriveImportWriter: Send + Sync + 'static {
+    /// The Macro file type a Drive file with this name and MIME type is
+    /// stored as, or `None` when Macro cannot store it.
+    fn file_type(&self, name: &str, mime_type: &str) -> Option<String>;
+
+    /// Create a folder, inside `parent` when given. Returns its id.
+    async fn create_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        name: &str,
+        parent: Option<Uuid>,
+        visibility: ImportVisibility,
+    ) -> anyhow::Result<Uuid>;
+
+    /// Create markdown document `id` in `folder` when given, keeping the
+    /// source's `dates` when known. Safe to repeat.
+    #[allow(clippy::too_many_arguments)]
+    async fn create_markdown(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        name: &str,
+        markdown: &str,
+        folder: Option<Uuid>,
+        dates: Option<SourceDates>,
+        visibility: ImportVisibility,
+    ) -> anyhow::Result<Uuid>;
+
+    /// Create file document `id` of `file_type` (from [`Self::file_type`])
+    /// from `bytes`, in `folder` when given, keeping `dates` when known.
+    /// Safe to repeat.
+    #[allow(clippy::too_many_arguments)]
+    async fn create_file(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        name: &str,
+        file_type: &str,
+        bytes: Vec<u8>,
+        folder: Option<Uuid>,
+        dates: Option<SourceDates>,
+        visibility: ImportVisibility,
+    ) -> anyhow::Result<Uuid>;
 }
 
 /// A team's CRM as a HubSpot import writes it.

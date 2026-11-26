@@ -32,6 +32,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod admission;
+mod drive_workspace;
 mod hubspot_workspace;
 pub(crate) mod lifecycle;
 mod notion_workspace;
@@ -320,6 +321,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
         Arc<dyn import_tracker::domain::model::TrackerConnections>,
     >,
     hubspot: Option<HubspotImport>,
+    drive: Option<DriveImport>,
     slack_source: Arc<W>,
     mcp_tools: Arc<S>,
     creator: Arc<C>,
@@ -336,6 +338,13 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
 struct HubspotImport {
     reader: Arc<dyn import_hubspot::domain::HubspotConnections>,
     writer: Arc<dyn crate::domain::ports::CrmImportWriter>,
+}
+
+/// The Google Drive reader and the document writer a host wires together.
+#[derive(Clone)]
+struct DriveImport {
+    reader: Arc<dyn import_drive::domain::DriveConnections>,
+    writer: Arc<dyn crate::domain::ports::DriveImportWriter>,
 }
 
 /// Weak slots keep in-run mirror exclusion per user without retaining inactive locks.
@@ -374,6 +383,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             workspace_source: self.workspace_source,
             trackers: self.trackers.clone(),
             hubspot: self.hubspot.clone(),
+            drive: self.drive.clone(),
             slack_source: self.slack_source.clone(),
             mcp_tools: self.mcp_tools.clone(),
             creator: self.creator.clone(),
@@ -401,6 +411,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             workspace_source: ImportSource::Notion,
             trackers: Default::default(),
             hubspot: None,
+            drive: None,
             slack_source: Arc::new(NoSlackSource),
             mcp_tools,
             creator,
@@ -426,6 +437,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            drive: self.drive,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,
@@ -457,6 +469,18 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         writer: Arc<dyn crate::domain::ports::CrmImportWriter>,
     ) -> Self {
         self.hubspot = Some(HubspotImport { reader, writer });
+        self
+    }
+
+    /// Read users' My Drive through `reader` and write folders, documents
+    /// and files through `writer`. Hosts without it report Google Drive as
+    /// unavailable.
+    pub fn with_drive(
+        mut self,
+        reader: Arc<dyn import_drive::domain::DriveConnections>,
+        writer: Arc<dyn crate::domain::ports::DriveImportWriter>,
+    ) -> Self {
+        self.drive = Some(DriveImport { reader, writer });
         self
     }
 
@@ -492,6 +516,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            drive: self.drive,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,
@@ -757,7 +782,10 @@ where
             }
             // Notion rows go through the agent session, never here; Jira and
             // HubSpot rows only through their reviewed workspace writes.
-            ImportSource::Notion | ImportSource::Jira | ImportSource::Hubspot => return,
+            ImportSource::Notion
+            | ImportSource::Jira
+            | ImportSource::Hubspot
+            | ImportSource::GoogleDrive => return,
         };
 
         let persisted = match created {
@@ -1399,6 +1427,11 @@ where
             ImportSource::Hubspot => {
                 return Err(ImportError::NotReady(
                     "HubSpot imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::GoogleDrive => {
+                return Err(ImportError::NotReady(
+                    "Google Drive imports require an approved workspace review.",
                 ));
             }
             ImportSource::Slack => {

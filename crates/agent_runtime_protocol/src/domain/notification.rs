@@ -214,6 +214,8 @@ pub enum ImportWorkspace {
     Jira,
     /// HubSpot deal pipelines, companies, contacts and deals.
     Hubspot,
+    /// Google Drive folders, Docs and files.
+    GoogleDrive,
 }
 
 /// How an approved import's write ended.

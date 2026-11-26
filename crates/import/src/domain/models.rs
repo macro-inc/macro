@@ -66,6 +66,8 @@ pub enum ImportSource {
     Slack,
     /// HubSpot CRM companies, contacts, deals and deal pipelines.
     Hubspot,
+    /// Google Drive's My Drive: folders, Docs, Sheets, Slides and files.
+    GoogleDrive,
 }
 
 impl ImportSource {
@@ -77,17 +79,19 @@ impl ImportSource {
             Self::Notion => "Notion",
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
+            Self::GoogleDrive => "Google Drive",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 5] {
+    pub fn all() -> [ImportSource; 6] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
             ImportSource::Notion,
             ImportSource::Slack,
             ImportSource::Hubspot,
+            ImportSource::GoogleDrive,
         ]
     }
 
@@ -101,6 +105,7 @@ impl ImportSource {
             ImportSource::Notion => "notion",
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
+            ImportSource::GoogleDrive => "google_drive",
         })
     }
 
@@ -113,6 +118,7 @@ impl ImportSource {
             ImportSource::Notion => ImportKind::Page,
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
+            ImportSource::GoogleDrive => ImportKind::DriveDocument,
         }
     }
 
@@ -126,6 +132,9 @@ impl ImportSource {
             // Companies are the bulk of a CRM import; each written row records
             // its own kind's entity type.
             ImportSource::Hubspot => "crm_company",
+            // Docs and files are documents; each written row records its own
+            // kind's entity type.
+            ImportSource::GoogleDrive => "md",
         }
     }
 
@@ -139,7 +148,10 @@ impl ImportSource {
             return None;
         }
         Some(match self {
-            ImportSource::Linear | ImportSource::Jira | ImportSource::Hubspot => raw.to_string(),
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Hubspot
+            | ImportSource::GoogleDrive => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
             ImportSource::Notion => notion_page_id(raw).unwrap_or_else(|| raw.to_string()),
@@ -209,6 +221,13 @@ pub enum ImportKind {
     HubspotContact,
     /// A HubSpot deal.
     HubspotDeal,
+    /// A Google Drive folder.
+    DriveFolder,
+    /// A Google Doc, imported as a markdown document.
+    DriveDocument,
+    /// A Drive file (uploaded, or a Sheet or Slides deck exported), imported
+    /// as a file document.
+    DriveFile,
 }
 
 impl ImportKind {
@@ -227,6 +246,9 @@ impl ImportKind {
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            ImportKind::DriveFolder | ImportKind::DriveDocument | ImportKind::DriveFile => {
+                ImportSource::GoogleDrive
+            }
         }
     }
 }
@@ -852,6 +874,9 @@ pub fn validate_metadata(
         ImportSource::Hubspot => Err(serde::de::Error::custom(
             "HubSpot rows are staged only by the HubSpot importer",
         )),
+        ImportSource::GoogleDrive => Err(serde::de::Error::custom(
+            "Google Drive rows are staged only by the Google Drive importer",
+        )),
     }
 }
 
@@ -862,7 +887,8 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         ImportSource::Linear
         | ImportSource::Jira
         | ImportSource::Notion
-        | ImportSource::Hubspot => "title",
+        | ImportSource::Hubspot
+        | ImportSource::GoogleDrive => "title",
         ImportSource::Slack => "name",
     };
     metadata
@@ -1121,6 +1147,73 @@ pub struct HubspotReport {
     pub custom_properties: Vec<String>,
 }
 
+/// What a Drive item loses, or why it is not imported.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    specta::Type,
+    ToSchema,
+    strum::EnumIter,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum DriveLoss {
+    /// A file over the import's size limit; it is not imported.
+    TooLarge,
+    /// A file whose type Macro cannot store; it is not imported.
+    UnsupportedFileType,
+    /// A Form, Drawing, Site, Map or other Google-native item with no file
+    /// to import; it is not imported.
+    UnsupportedGoogleType,
+    /// A shortcut; it is not imported (its target is, when it is in My Drive).
+    Shortcut,
+}
+
+/// How many items lost one thing.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveLossCount {
+    /// What was lost.
+    pub loss: DriveLoss,
+    /// Items affected.
+    pub count: u32,
+}
+
+/// What a Google Drive plan holds, for the review card.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveReport {
+    /// Folders, each becoming a Macro folder.
+    pub folders: u32,
+    /// Google Docs, each becoming a markdown document.
+    pub documents: u32,
+    /// Files (uploads, and Sheets and Slides exported), each becoming a file.
+    pub files: u32,
+    /// Bytes of the files to download, as Drive lists them.
+    pub bytes: u64,
+    /// Items the Drive account sees outside My Drive (shared with the user
+    /// but not added, or in shared drives): not imported.
+    pub outside_my_drive: u32,
+    /// Items already in Macro from an earlier import, left as they are.
+    pub already_imported: u32,
+    /// The largest file the import downloads, in bytes.
+    pub file_limit: u64,
+    /// What cannot be carried over, by kind.
+    pub losses: Vec<DriveLossCount>,
+}
+
 /// Where a Notion workspace import stands.
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
@@ -1230,4 +1323,7 @@ pub struct NotionImportReport {
     /// A HubSpot plan's counts, owners and losses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hubspot: Option<HubspotReport>,
+    /// A Google Drive plan's counts, sizes and losses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive: Option<DriveReport>,
 }

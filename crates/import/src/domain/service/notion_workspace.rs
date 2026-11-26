@@ -199,6 +199,11 @@ where
             // CRM records belong to the team; there is no personal copy.
             self.check_crm_access(user).await?;
             NotionSharing::Team
+        } else if self.workspace_source == ImportSource::GoogleDrive {
+            // v1 imports into the user's own Macro; sharing is per document
+            // afterwards.
+            self.check_drive_ready(user).await?;
+            NotionSharing::Personal
         } else {
             match (sharing, self.repo.user_team_id(user).await?) {
                 (Some(sharing), _) => sharing,
@@ -582,13 +587,20 @@ where
         } else {
             match &outcome {
                 Ok(0) => (RunStatus::Completed, None, None),
-                Ok(failed) if self.workspace_source == ImportSource::Hubspot => (
-                    RunStatus::Completed,
-                    Some(format!(
-                        "{failed} objects could not be imported. Plan again to retry them."
-                    )),
-                    None,
-                ),
+                Ok(failed)
+                    if matches!(
+                        self.workspace_source,
+                        ImportSource::Hubspot | ImportSource::GoogleDrive
+                    ) =>
+                {
+                    (
+                        RunStatus::Completed,
+                        Some(format!(
+                            "{failed} objects could not be imported. Plan again to retry them."
+                        )),
+                        None,
+                    )
+                }
                 Ok(failed) => (
                     RunStatus::Completed,
                     Some(report::partial_write_error(*failed)),
@@ -962,6 +974,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         },
         ImportError::Tracker(error) => tracker_failure_kind(error),
         ImportError::Hubspot(error) => hubspot_failure_kind(error),
+        ImportError::Drive(error) => drive_failure_kind(error),
         ImportError::NotionNotConnected => RunErrorKind::NotConnected,
         ImportError::Admission(_) => RunErrorKind::UsageRefused,
         ImportError::UnsupportedDiscovery(_)
@@ -1009,6 +1022,25 @@ fn hubspot_failure_kind(error: &import_hubspot::domain::HubspotError) -> RunErro
             RunErrorKind::Unreachable
         }
         HubspotError::Decode(_) => RunErrorKind::Internal,
+    }
+}
+
+/// The kind of a Google Drive failure.
+fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind {
+    use import_drive::domain::DriveError;
+    match error {
+        DriveError::NotConnected => RunErrorKind::NotConnected,
+        DriveError::MissingScope => RunErrorKind::Forbidden,
+        DriveError::Upstream { status: 401, .. } => RunErrorKind::AccessLost,
+        DriveError::Upstream { status: 403, .. } => RunErrorKind::Forbidden,
+        DriveError::Upstream { status: 404, .. } => RunErrorKind::NotFound,
+        DriveError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
+        DriveError::Unavailable | DriveError::Upstream { .. } | DriveError::Transport(_) => {
+            RunErrorKind::Unreachable
+        }
+        DriveError::ExportTooLarge | DriveError::TooLarge { .. } | DriveError::Decode(_) => {
+            RunErrorKind::Internal
+        }
     }
 }
 

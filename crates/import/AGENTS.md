@@ -554,3 +554,33 @@ only a company the owner left out leaves its contacts without one
 (`ContactWithoutCompany`, counted for this review only). Left open: a crash between creating a name-only company, an
 address-less contact or a pipeline and recording its marker duplicates that
 one record. Deleted CRM copies are not re-imported (their targets read as live).
+
+## Google Drive imports
+
+`ImportFromGoogleDrive` uses the same reviewed lifecycle with no decision
+model (`domain/service/drive_workspace.rs`). The host registers an
+`import_drive::domain::DriveConnections` reader and a `DriveImportWriter`
+(`ai_tools::DriveDocumentWriter`) with `with_drive`; hosts without them answer
+"not available". A plan needs a Google Drive connection with API access
+(`DriveError::NotConnected`, which the tool turns into a connect prompt),
+checked before the run starts. Imports are personal (`NotionSharing::Personal`,
+`ImportVisibility::Personal`, no team claim and no team copies, so no team
+object index); the card offers no sharing choice.
+
+Rows are keyed by the Drive file id. The plan stages one synthetic root folder
+row ("Google Drive", keyed by My Drive's root id), then the tree breadth first:
+folders are `drive_folder`, Docs `drive_document` (exported to markdown,
+embedded `data:` images dropped), Sheets and Slides `drive_file` exported to
+xlsx/pptx, uploads `drive_file` byte for byte. Files over `FILE_LIMIT` (50 MB),
+shortcuts, other Google types and file types `DriveImportWriter::file_type`
+refuses are `skip` with a typed `DriveLoss`, counted into the report's `drive`
+section with the `outside_my_drive` count kept on the root row
+(`driveSummary`). Writes go folders, documents, files; an item goes into its
+folder when that folder is in Macro, at the top otherwise. Documents and files
+take `Uuid::new_v5(ledger row, "drive-document")`, so a repeat after a crash
+returns the one already made; folders resume through a `WrittenKind::Folder`
+marker. Left open: a crash between creating a folder and recording its marker
+duplicates that one folder, and an item whose create succeeded but answered
+an error is failed, so the next plan (a new ledger row, a new id) writes it
+again. Drive runs are swept with the other workspace
+sources when the host registered Drive.
