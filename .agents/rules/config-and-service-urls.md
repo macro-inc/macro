@@ -45,7 +45,7 @@ startup loudly.
   `GoogleOauthRevokeUrl`, `GoogleOauthTokenInfoUrl` for `crates/testing/gmail_emulator`;
   `MicrosoftGraphUrl` for `crates/testing/outlook_emulator`;
   `GoogleGenerativeAiApiUrl` for `crates/testing/model_emulator`; `CapsolverApiUrl`
-  for `crates/capsolver_emulator`; `TypesafeApiUrl` for
+  for `crates/testing/capsolver_emulator`; `TypesafeApiUrl` for
   the model stand-in of `crates/testing/email_e2e`): the provider's host in
   every environment, with the override as the only way to point elsewhere.
   They are not part of the hand-copied table below.

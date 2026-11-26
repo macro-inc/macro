@@ -98,7 +98,7 @@ domain operation doesn't exist, add it to the domain crate first.
   `SoupEntityEdges` also needs the new type: `crates/graphql/graphql_initiative/src/test.rs`,
   `crates/graphql/graphql_favorite/src/mutations/test.rs`,
   `crates/graphql/graphql_entity_mutation/src/mutations/test.rs`, and
-  `crates/graphql_time_tracking/src/test.rs`.
+  `crates/graphql/graphql_time_tracking/src/test.rs`.
 - **New crate?** Add it to `members` in the root `Cargo.toml` and as a dependency
   of `complete_graph` and `document_storage_service`. Then run `cargo x deps` and
   commit `crates/workspace-hack` and `.github/workspace-dep-closures.json`. Add an

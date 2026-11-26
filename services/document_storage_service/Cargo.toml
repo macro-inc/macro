@@ -170,7 +170,7 @@ graphql_soup = { workspace = true }
 graphql_crm = { workspace = true }
 graphql_initiative = { workspace = true }
 graphql_databases = { workspace = true }
-graphql_time_tracking = { path = "../../crates/graphql_time_tracking" }
+graphql_time_tracking = { workspace = true }
 
 graphql_calendar = { workspace = true }
 graphql_contacts = { workspace = true }
@@ -292,7 +292,7 @@ document_sync = { workspace = true, features = [
 system_properties = { workspace = true }
 task_dedup = { workspace = true }
 task_templates = { workspace = true }
-time_tracking = { path = "../../crates/time_tracking", features = ["inbound", "outbound"] }
+time_tracking = { workspace = true, features = ["inbound", "outbound"] }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }

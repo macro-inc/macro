@@ -12,6 +12,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`connectors_e2e`](connectors_e2e/AGENTS.md) | The connector end-to-end harness and scenarios against the public APIs. |
+| [`capsolver_emulator`](capsolver_emulator/AGENTS.md) | Scripted CapSolver API stand-in for agent harness tests. |
 | [`email_e2e`](email_e2e/AGENTS.md) | The end-to-end test suite for Email and Calendar: the real `email_service` API, its `pubsub_workers` (queue workers and the Outlook mailbox loops) and, when a scenario … |
 | [`gmail_emulator`](gmail_emulator/AGENTS.md) | Test support for the Email and Calendar features: a stateful fake of the Google APIs our email, calendar and sign-in code call. |
 | [`local_e2e`](local_e2e/AGENTS.md) | Belongs to local dev tooling: end-to-end Rust tests (`local_e2e` package) that run against an isolated local stack started through the xtask local orchestrator, seeded … |

@@ -25,7 +25,7 @@ macro_authorization = { workspace = true, features = [
 ] }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
-import_hubspot = { path = "../../import_hubspot" }
+import_hubspot = { workspace = true }
 import_notion = { workspace = true }
 import_tracker = { workspace = true }
 databases_types = { workspace = true }

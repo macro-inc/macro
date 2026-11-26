@@ -8,8 +8,8 @@ publish = false
 base64 = { workspace = true }
 chrono = { workspace = true }
 computer_id = { workspace = true, features = ["sqlx"] }
-harness_id = { path = "../types/harness_id", features = ["sqlx"] }
-macro_user_id = { path = "../types/macro_user_id" }
+harness_id = { workspace = true, features = ["sqlx"] }
+macro_user_id = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -22,9 +22,9 @@ tracing = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 rootcause = { workspace = true }
 uuid = { workspace = true, features = ["v7", "serde"] }
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
-harness_id = { path = "../types/harness_id", features = ["test-utils"] }
-macro_db_migrator = { path = "../macro_db_migrator" }
+harness_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

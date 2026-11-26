@@ -79,7 +79,7 @@ events to the `macro.properties` Kafka topic.
   columns live in their database's own namespace and are not checked.
 
 - Time logged (`SystemPropertyKey::TimeLogged`, `0x16`) is the sum of a task's
-  time entries, written only by `crates/time_tracking`. Every value mutator
+  time entries, written only by `crates/projects/time_tracking`. Every value mutator
   calls `reject_derived_property` first and answers a validation error, for
   internal callers too; a new value mutator calls it as well. Deleting all of
   an entity's properties (`delete_entity_properties`) still removes it.

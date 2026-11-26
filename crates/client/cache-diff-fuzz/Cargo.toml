@@ -10,17 +10,17 @@ path = "src/main.rs"
 
 [dependencies]
 apollo-compiler = { workspace = true }
-cache-core = { path = "../cache-core" }
-cache-turso = { path = "../cache-turso" }
+cache-core = { workspace = true }
+cache-turso = { workspace = true }
 clap = { workspace = true }
 pollster = { workspace = true }
-predicate-index = { path = "../../predicate_index" }
+predicate-index = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["unbounded_depth"] }
 sha2 = { workspace = true }
-soup-filter-cache-adapter = { path = "../../soup_filter_cache_adapter" }
-soup-filter-projection = { path = "../../soup_filter_projection", default-features = false }
+soup-filter-cache-adapter = { workspace = true }
+soup-filter-projection = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 tracing = { workspace = true }
 turso_core = { workspace = true, features = ["fs"] }

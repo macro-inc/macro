@@ -17,7 +17,7 @@ required-features = ["schema"]
 
 [dependencies]
 apollo-parser = { workspace = true }
-cache-schema = { path = "../cache-schema" }
+cache-schema = { workspace = true }
 chrono = { workspace = true }
 database_sql_engine = { workspace = true }
 item-filter-index = { workspace = true }

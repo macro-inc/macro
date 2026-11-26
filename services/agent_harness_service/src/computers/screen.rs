@@ -5,7 +5,7 @@
 //! a program or an agent account); `GET /computers/{harness_id}/screen/ws?ticket=…`
 //! opens the screen socket with it. Media reaches the guest only through
 //! [`tunnel::GuestTunnel`]s; the domain (tickets, lease, audit, the agent
-//! hold) is `crates/computer_screen`.
+//! hold) is `crates/agents/computer_screen`.
 
 use std::sync::Arc;
 

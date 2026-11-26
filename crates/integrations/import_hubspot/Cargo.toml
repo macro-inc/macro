@@ -6,10 +6,10 @@ publish = false
 
 [dependencies]
 async-trait = { workspace = true }
-connectors = { path = "../integrations/connectors" }
+connectors = { workspace = true }
 http = { workspace = true }
-import_tracker = { path = "../integrations/import_tracker" }
-macro_user_id = { path = "../types/macro_user_id" }
+import_tracker = { workspace = true }
+macro_user_id = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
@@ -17,8 +17,8 @@ strum = { workspace = true }
 thiserror = { workspace = true }
 url = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
-connectors = { path = "../integrations/connectors", features = ["test-fakes"] }
+connectors = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util", "macros"] }

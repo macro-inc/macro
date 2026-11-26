@@ -25,7 +25,7 @@ tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 
 [dev-dependencies]
-agent_credentials = { path = "../../../agents/agent_credentials" }
+agent_credentials = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 http-body-util = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }

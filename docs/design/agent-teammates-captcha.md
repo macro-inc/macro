@@ -88,7 +88,7 @@ query, or page text.
 - `packages/starter-agent`: detection on literal page facts, the driver lease, the relay's brain
   routes, Chromium against local fixture pages (test site keys, no third-party scripts) with a
   stand-in harness, and the whole chain through a real OpenCode with a scripted stand-in model.
-- `crates/capsolver_emulator`: a scripted CapSolver for the harness's tests and for local runs
+- `crates/testing/capsolver_emulator`: a scripted CapSolver for the harness's tests and for local runs
   (`OVERRIDE_CAPSOLVER_API_URL`).
 - `brain_bench` (`agent_harness_service`, feature `brain-bench`, never built by default): the
   brain CAPTCHA and Fireworks routes alone, with a fixed bench key, an in-memory usage ledger and a

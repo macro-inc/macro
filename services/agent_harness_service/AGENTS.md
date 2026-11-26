@@ -154,7 +154,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   or outage while polling is waited out). The solve runs on its own task, so
   a caller that hangs up neither cancels it nor skips its usage. `capsolver.rs`
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
-  `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
+  `crates/testing/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
   process for five minutes. `CAPSOLVER_API_KEY` is optional: unset or empty
   answers `notConfigured` (no run needed). Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
@@ -278,7 +278,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   sign-in when setup is unfinished or the credential expired. Spans:
   `computer.harnessd.command`/`.refresh`/`.refresh_all`.
 - `src/computers/screen.rs` + `src/computers/screen/`: agent screens over
-  VNC (domain in `crates/computer_screen`). `POST
+  VNC (domain in `crates/agents/computer_screen`). `POST
   /computers/{harness_id}/screen/tickets` `{transport: vnc, surface: desktop,
   mode}` → `{ticket, expiresAt, url}` takes the account holder's own
   credential (`AccountHolderOrInternal`), refuses programs

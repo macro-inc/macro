@@ -12,9 +12,9 @@ path = "src/main.rs"
 clap = { workspace = true }
 rootcause = { workspace = true }
 apollo-compiler = { workspace = true }
-predicate-index = { path = "../../predicate_index" }
+predicate-index = { workspace = true }
 serde_json = { workspace = true }
-soup-filter-projection = { path = "../../soup_filter_projection", default-features = false }
+soup-filter-projection = { workspace = true }
 uuid = { workspace = true }
-cache-core = { path = "../cache-core" }
-soup-filter-cache-adapter = { path = "../../soup_filter_cache_adapter" }
+cache-core = { workspace = true }
+soup-filter-cache-adapter = { workspace = true }

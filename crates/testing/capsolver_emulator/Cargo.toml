@@ -8,8 +8,8 @@ description = "Test support: a scripted stand-in for the CapSolver createTask/ge
 [dependencies]
 axum = { workspace = true }
 clap = { workspace = true }
-macro_entrypoint = { path = "../platform/macro_entrypoint" }
-macro_env = { path = "../platform/macro_env" }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -17,7 +17,7 @@ tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sig
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
 reqwest = { workspace = true }

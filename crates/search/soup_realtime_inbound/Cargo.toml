@@ -26,7 +26,7 @@ rdkafka = { workspace = true }
 rootcause = { workspace = true }
 soup_realtime_core = { workspace = true }
 system_properties = { workspace = true }
-time_tracking = { path = "../../time_tracking", default-features = false }
+time_tracking = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 tokio-retry = { workspace = true }
 tracing = { workspace = true }

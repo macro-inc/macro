@@ -23,6 +23,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`github_pull_requests/outbound`](github_pull_requests/outbound/AGENTS.md) (package `github_pull_requests_outbound`) | Part of `github_pull_requests`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`granola_sync`](granola_sync/AGENTS.md) | Imports Granola meeting notes as private Macro calls. |
 | [`import`](import/AGENTS.md) | Belongs to AI chat and Settings: the import pipeline tracking external items (Linear and Jira issues, Notion pages, Slack channels) as they're discovered, accepted, and … |
+| [`import_hubspot`](import_hubspot/AGENTS.md) | HubSpot import source and connection handling. |
 | [`import_jira`](import_jira/AGENTS.md) | Read-only Jira Cloud workspace inventory. |
 | [`import_linear`](import_linear/AGENTS.md) | Read-only Linear workspace inventory. |
 | [`import_notion`](import_notion/AGENTS.md) | Part of the Notion import feature. |

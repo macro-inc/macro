@@ -59,7 +59,7 @@ pub use unfurl_service_url::UnfurlServiceUrl;
 service_url! {
     /// CapSolver's task API, which the agent harness's CAPTCHA gateway
     /// calls. CapSolver's host in every environment; override it to run
-    /// against `crates/capsolver_emulator`.
+    /// against `crates/testing/capsolver_emulator`.
     pub struct CapsolverApiUrl {
         local: "https://api.capsolver.com",
         dev: "https://api.capsolver.com",

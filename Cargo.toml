@@ -46,6 +46,7 @@ members = [
   "crates/agents/codex_cloud_agents",
   "crates/agents/codex_connection",
   "crates/agents/codex_fold",
+  "crates/agents/computer_screen",
   "crates/agents/cursor_api_key",
   "crates/agents/cursor_cloud_agents",
   "crates/agents/dynamic_ui",
@@ -93,7 +94,6 @@ members = [
   "crates/calendar/calcom_webhooks/outbound",
   "crates/calendar/calendar_events",
   "crates/calendar/calendar_scheduling",
-  "crates/capsolver_emulator",
   "crates/client/cache-bench",
   "crates/client/cache-core",
   "crates/client/cache-diff-fuzz",
@@ -125,7 +125,6 @@ members = [
   "crates/comms/messages/inbound",
   "crates/comms/messages/outbound",
   "crates/comms/slack_integration",
-  "crates/computer_screen",
   "crates/databases/crm",
   "crates/databases/database_sql_engine",
   "crates/databases/database_sql_runner",
@@ -205,9 +204,8 @@ members = [
   "crates/graphql/graphql_scheduled_action",
   "crates/graphql/graphql_soup",
   "crates/graphql/graphql_soup_filter_input",
+  "crates/graphql/graphql_time_tracking",
   "crates/graphql/graphql_work_feed",
-  "crates/graphql_time_tracking",
-  "crates/import_hubspot",
   "crates/integrations/connectors",
   "crates/integrations/connectors/core",
   "crates/integrations/connectors/inbound",
@@ -219,6 +217,7 @@ members = [
   "crates/integrations/github_pull_requests/outbound",
   "crates/integrations/granola_sync",
   "crates/integrations/import",
+  "crates/integrations/import_hubspot",
   "crates/integrations/import_jira",
   "crates/integrations/import_linear",
   "crates/integrations/import_notion",
@@ -313,6 +312,7 @@ members = [
   "crates/projects/project/outbound",
   "crates/projects/task_dedup",
   "crates/projects/task_templates",
+  "crates/projects/time_tracking",
   "crates/search/activity",
   "crates/search/activity/core",
   "crates/search/activity/inbound",
@@ -326,13 +326,13 @@ members = [
   "crates/search/work_feed",
   "crates/soup_filter_cache_adapter",
   "crates/soup_filter_projection",
+  "crates/testing/capsolver_emulator",
   "crates/testing/connectors_e2e",
   "crates/testing/email_e2e",
   "crates/testing/gmail_emulator",
   "crates/testing/local_e2e",
   "crates/testing/model_emulator",
   "crates/testing/outlook_emulator",
-  "crates/time_tracking",
   "crates/types/agent_attribution",
   "crates/types/agent_session_id",
   "crates/types/ai_tool_annotations",
@@ -864,6 +864,7 @@ bots = { path = "crates/agents/bots", default-features = false }
 broadcast = { path = "crates/platform/broadcast" }
 bulk_upload_types = { path = "crates/types/bulk_upload_types" }
 cache-core = { path = "crates/client/cache-core" }
+cache-schema = { path = "crates/client/cache-schema" }
 cache-turso = { path = "crates/client/cache-turso" }
 calcom_webhooks = { path = "crates/calendar/calcom_webhooks" }
 calcom_webhooks_core = { path = "crates/calendar/calcom_webhooks/core", default-features = false }
@@ -874,6 +875,7 @@ calendar_events = { path = "crates/calendar/calendar_events" }
 calendar_scheduling = { path = "crates/calendar/calendar_scheduling" }
 calendar_service_url = { path = "crates/platform/service_urls/calendar_service_url" }
 call = { path = "crates/comms/call", default-features = false }
+capsolver_emulator = { path = "crates/testing/capsolver_emulator" }
 channel_bots = { path = "crates/comms/channel_bots" }
 channel_id = { path = "crates/types/channel_id" }
 channel_labels = { path = "crates/comms/channel_labels" }
@@ -901,6 +903,7 @@ collab_surface_outbound = { path = "crates/documents/collab_surface/outbound", d
 comms_db_client = { path = "crates/comms/comms_db_client" }
 complete_graph = { path = "crates/graphql/complete_graph" }
 computer_id = { path = "crates/types/computer_id" }
+computer_screen = { path = "crates/agents/computer_screen" }
 computer_types = { path = "crates/types/computer_types" }
 connect_api_url = { path = "crates/platform/service_urls/connect_api_url" }
 connect_client = { path = "crates/clients/connect_client" }
@@ -1039,6 +1042,7 @@ graphql_registered_work = { path = "crates/graphql/graphql_registered_work" }
 graphql_scheduled_action = { path = "crates/graphql/graphql_scheduled_action" }
 graphql_soup = { path = "crates/graphql/graphql_soup" }
 graphql_soup_filter_input = { path = "crates/graphql/graphql_soup_filter_input" }
+graphql_time_tracking = { path = "crates/graphql/graphql_time_tracking" }
 graphql_work_feed = { path = "crates/graphql/graphql_work_feed" }
 grouping_types = { path = "crates/types/grouping_types" }
 gtm_invite = { path = "crates/accounts/gtm_invite" }
@@ -1051,6 +1055,7 @@ illustrator_engine = { path = "crates/engines/illustrator_engine" }
 image_generation = { path = "crates/ai/image_generation" }
 image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_service_url" }
 import = { path = "crates/integrations/import" }
+import_hubspot = { path = "crates/integrations/import_hubspot" }
 import_jira = { path = "crates/integrations/import_jira" }
 import_linear = { path = "crates/integrations/import_linear" }
 import_notion = { path = "crates/integrations/import_notion" }
@@ -1096,6 +1101,7 @@ macro_event_topics = { path = "crates/platform/macro_event_topics" }
 macro_middleware = { path = "crates/platform/macro_middleware", default-features = false }
 macro_queues = { path = "crates/platform/macro_queues" }
 macro_redis = { path = "crates/clients/macro_redis" }
+macro_service_urls = { path = "crates/platform/macro_service_urls" }
 macro_sha_count_client = { path = "crates/clients/macro_sha_count_client" }
 macro_sync_service_jwt = { path = "crates/types/macro_sync_service_jwt" }
 macro_tower_layers = { path = "crates/platform/macro_tower_layers" }
@@ -1240,6 +1246,7 @@ team_types = { path = "crates/types/team_types" }
 teams = { path = "crates/accounts/teams", default-features = false }
 telemetry_intake_url = { path = "crates/platform/service_urls/telemetry_intake_url" }
 thread_id = { path = "crates/types/thread_id" }
+time_tracking = { path = "crates/projects/time_tracking" }
 trigger_context = { path = "crates/types/trigger_context" }
 turso-opfs = { path = "crates/client/turso-opfs" }
 typesafe_api_url = { path = "crates/platform/service_urls/typesafe_api_url" }
