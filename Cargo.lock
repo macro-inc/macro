@@ -354,28 +354,72 @@ dependencies = [
 name = "agent_changes"
 version = "0.1.0"
 dependencies = [
- "agent_fold",
- "agent_session",
+ "agent_changes_core",
+ "agent_changes_inbound",
+ "agent_changes_outbound",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_changes_core"
+version = "0.1.0"
+dependencies = [
+ "agent_fold_core",
+ "agent_session_core",
+ "agent_session_id",
  "anyhow",
- "aws-sdk-s3",
- "axum",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "git_patch",
- "github_pull_requests",
- "macro_authorization",
- "macro_db_migrator",
+ "github_pull_requests_core",
  "macro_user_id",
  "macro_uuid",
  "rootcause",
  "serde",
- "serde_json",
- "sqlx",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_changes_inbound"
+version = "0.1.0"
+dependencies = [
+ "agent_changes_core",
+ "agent_session_core",
+ "agent_session_id",
+ "axum",
+ "chrono",
+ "entity_access_core",
+ "entity_access_inbound",
+ "git_patch",
+ "macro_authorization",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tracing",
  "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_changes_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent_changes_core",
+ "agent_session_id",
+ "aws-sdk-s3",
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "rootcause",
+ "serde_json",
+ "sqlx",
+ "tracing",
  "workspace-hack",
 ]
 

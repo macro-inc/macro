@@ -23,6 +23,9 @@ members = [
   "crates/agents/agent_api_keys/core",
   "crates/agents/agent_api_keys/outbound",
   "crates/agents/agent_changes",
+  "crates/agents/agent_changes/core",
+  "crates/agents/agent_changes/inbound",
+  "crates/agents/agent_changes/outbound",
   "crates/agents/agent_code_mode",
   "crates/agents/agent_credentials",
   "crates/agents/agent_egress",
@@ -471,9 +474,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/agents/agent_changes/core",
-  "crates/agents/agent_changes/inbound",
-  "crates/agents/agent_changes/outbound",
 ]
 
 [workspace.dependencies]
