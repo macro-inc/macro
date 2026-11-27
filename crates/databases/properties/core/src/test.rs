@@ -43,7 +43,7 @@ use properties_types::{
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 fn entity_property(

@@ -23,7 +23,7 @@ use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_option::PropertyOption;
 use properties_types::service::property_value::PropertyValue;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use super::error::PropertiesErr;

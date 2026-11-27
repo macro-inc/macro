@@ -26,7 +26,7 @@ properties_types = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-system_properties = { workspace = true }
+system_properties_core = { workspace = true, default-features = false }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }

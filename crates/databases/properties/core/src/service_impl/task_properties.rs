@@ -14,7 +14,7 @@ use properties_types::EntityType;
 use properties_types::api::requests::SetPropertyValue;
 use properties_types::service::{entity_property::EntityProperty, property_value::PropertyValue};
 use properties_types::shared::EntityReference;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use crate::error::PropertiesErr;

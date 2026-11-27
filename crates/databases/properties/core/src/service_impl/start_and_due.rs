@@ -5,7 +5,7 @@ use properties_types::EntityType;
 use properties_types::service::property_change_source::PropertyChangeSource;
 use properties_types::service::property_value::PropertyValue;
 use properties_types::shared::DateValue;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use crate::error::PropertiesErr;

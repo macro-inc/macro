@@ -6,7 +6,7 @@ use properties_types::service::property_value::PropertyValue;
 use properties_types::{DataType, EntityType, PropertyOwner};
 
 use crate::error::PropertiesErr;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 /// Whether a tag-typed property with the given owner is visible to the caller.

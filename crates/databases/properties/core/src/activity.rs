@@ -15,7 +15,7 @@ use ::activity_core::{
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::EntityType as PropertyEntityType;
 use properties_types::service::property_value::PropertyValue;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use super::events::{EntityPropertyUpdatedMetadata, PropertyTopicEvent};
