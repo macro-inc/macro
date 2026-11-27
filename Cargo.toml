@@ -107,6 +107,10 @@ members = [
   "crates/clients/loops_client",
   "crates/clients/openbao_client",
   "crates/clients/stripe_sdk_types",
+  "crates/comms/call",
+  "crates/comms/call/core",
+  "crates/comms/call/inbound",
+  "crates/comms/call/outbound",
   "crates/comms/channel_bots",
   "crates/comms/channel_labels",
   "crates/comms/channels",
@@ -875,6 +879,9 @@ calendar_events = { path = "crates/calendar/calendar_events" }
 calendar_scheduling = { path = "crates/calendar/calendar_scheduling" }
 calendar_service_url = { path = "crates/platform/service_urls/calendar_service_url" }
 call = { path = "crates/comms/call", default-features = false }
+call_core = { path = "crates/comms/call/core", default-features = false }
+call_inbound = { path = "crates/comms/call/inbound", default-features = false }
+call_outbound = { path = "crates/comms/call/outbound", default-features = false }
 capsolver_emulator = { path = "crates/testing/capsolver_emulator" }
 channel_bots = { path = "crates/comms/channel_bots" }
 channel_id = { path = "crates/types/channel_id" }

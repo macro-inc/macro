@@ -1,0 +1,8 @@
+# Soup is transport; keep the legacy unconditional facade alias.
+[place]
+soup = "inbound"
+fixtures = "facade"
+
+# Preserve original facade activation while core uses the same core contracts.
+[deps]
+facade = ["activity", "connection", "messages", "entity_access", "notification", "macro_event_broker"]

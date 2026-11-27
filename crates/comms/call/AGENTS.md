@@ -8,29 +8,29 @@ in-call chat.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/models.rs`: call lifecycle policy.
-- `src/domain/service.rs`: programmatic start/join policy, per-call leave,
+- `core/src/service.rs` + `core/src/models.rs`: call lifecycle policy.
+- `core/src/service.rs`: programmatic start/join policy, per-call leave,
   join access, and program-only expiry. Keep these decisions out of HTTP handlers.
-- `src/domain/service/guest_chat.rs`: active guest authorization for the shared
+- `core/src/service/guest_chat.rs`: active guest authorization for the shared
   call discussion; message storage and delivery belong to `messages`.
-- `src/domain/meetings.rs`: scheduled-meeting ↔ call association (used by
+- `core/src/meetings.rs`: scheduled-meeting ↔ call association (used by
   `calendar_events`/`calendar_scheduling` meeting links).
-- `src/domain/notification_events.rs`: public call event contract for
+- `core/src/notification_events.rs`: public call event contract for
   access-checked webhook and stream subscribers.
-- `src/inbound/axum_router.rs`, `src/inbound/stale_call_sweeper.rs`: HTTP routes
+- `inbound/src/axum_router.rs`, `inbound/src/stale_call_sweeper.rs`: HTTP routes
   and the sweeper that ends abandoned calls and deletes orphaned RTC rooms
-  (`src/domain/service/orphan_rooms.rs`).
-- `src/outbound/livekit_rtc_client.rs`: LiveKit adapter.
-- `src/outbound/programmatic_calls.rs`: per-caller server flag for explicit
+  (`core/src/service/orphan_rooms.rs`).
+- `outbound/src/livekit_rtc_client.rs`: LiveKit adapter.
+- `outbound/src/programmatic_calls.rs`: per-caller server flag for explicit
   start and leave, and nonhuman join-by-ID requests. Human sessions can join
   existing calls by ID while the flag is disabled; legacy GET remains available.
-- `src/outbound/pg_call_repo.rs`, `src/outbound/pg_voice_repo.rs`: Postgres.
-- `src/outbound/pg_call_repo/call_list.rs` (+ `call_list/page.sql`,
+- `outbound/src/pg_call_repo.rs`, `outbound/src/pg_voice_repo.rs`: Postgres.
+- `outbound/src/pg_call_repo/call_list.rs` (+ `call_list/page.sql`,
   `call_list/people.sql`): the call list behind Soup's call views and CRM
   Calls tabs, read from the viewer's grants outward.
-- `src/outbound/pg_call_repo/lifecycle.rs`: atomic empty and program-only
+- `outbound/src/pg_call_repo/lifecycle.rs`: atomic empty and program-only
   archival checks; the latter uses the last human departure and a 60-second grace.
-- `src/outbound/ai_call_summarizer.rs`, `src/outbound/s3_recording_storage.rs`:
+- `outbound/src/ai_call_summarizer.rs`, `outbound/src/s3_recording_storage.rs`:
   call recording/summarization.
 - Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`.
 
@@ -43,6 +43,19 @@ in-call chat.
 
 ## Boundaries
 
+- Core consumes the same canonical `activity_core`, `connection_core`,
+  `entity_access_core`, `messages_core`, `notification_core`, and
+  `macro_event_broker_core` contracts, with defaults disabled. The facade retains
+  the original feature activation outside core; no constructor or type shim is added.
+- Soup conversion lives in inbound and keeps its unconditional `call::soup` alias.
+- HTTP routes return a local `CallHttpError` wrapping the unchanged domain error;
+  status, JSON, redaction, refusal helpers, and policy remain unchanged.
+- `test-utils` is a default-off core feature for generated mocks and an adapter-test
+  wrapper around the private generic speaker-enrollment helper. Only adapter
+  dev-dependencies enable it; normal facade features do not forward it.
+- The Postgres repository keeps AccessLevel SQLx codecs private; decoded values
+  return to the canonical public enum before domain policy or public results.
+
 - Depends on: `channels` (feature `outbound`), `agent`/`ai_usage` (call summarization),
   `entity_access_db_utils`, `livekit-api`/`livekit-protocol`.
 - Used by: `memory`, `agent_tools`, `soup_types`, `agent_trigger`, `crm`, `soup`,
@@ -50,15 +63,17 @@ in-call chat.
 
 ## Recipes
 
-- Add a call event/activity: `src/domain/activity.rs` → `src/domain/events.rs`
-  → `src/outbound/pg_call_repo.rs`.
-- Add a public call notification: `src/domain/notification_events.rs` →
-  `src/domain/service.rs` or its meeting/channel submodule → `crates/integrations/webhook`.
-- Change ringing/decline behavior: `src/domain/service.rs` → `src/inbound/axum_router.rs`.
-- Add an AI tool over calls: `src/inbound/toolset.rs` (feature `ai_tools`).
+- Add a call event/activity: `core/src/activity.rs` → `core/src/events.rs`
+  → `outbound/src/pg_call_repo.rs`.
+- Add a public call notification: `core/src/notification_events.rs` →
+  `core/src/service.rs` or its meeting/channel submodule → `crates/integrations/webhook`.
+- Change ringing/decline behavior: `core/src/service.rs` → `inbound/src/axum_router.rs`.
+- Add an AI tool over calls: `inbound/src/toolset.rs` (feature `ai_tools`).
 
 ## Checks
 
+- Test `call_core`, `call_inbound`, and `call_outbound` individually; outbound
+  SQLx tests require a separately selected owned database operation.
 - `cargo test -p call` (`SQLX_OFFLINE` unset).
 - `just -f crates/comms/call/justfile check` for an all-features compile check.
 

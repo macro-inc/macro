@@ -13,6 +13,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`ai_chat`](ai_chat/AGENTS.md) | Part of AI chat: chats and chat messages, persistence, HTTP/toolset adapters, and lifecycle events. |
 | [`call`](call/AGENTS.md) | Part of Calls: Macro's video/audio call management (hexagonal), using LiveKit as the RTC backend — call lifecycle, LiveKit rooms, recordings, and in-call chat. |
+| [`call/core`](call/core/AGENTS.md) (package `call_core`) | Part of `call`: the domain: models, ports and services. No direct adapter I/O. |
+| [`call/inbound`](call/inbound/AGENTS.md) (package `call_inbound`) | Part of `call`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`call/outbound`](call/outbound/AGENTS.md) (package `call_outbound`) | Part of `call`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`channel_bots`](channel_bots/AGENTS.md) | Part of Chat and Documents: built-in agents for document comments and channel messages. |
 | [`channel_labels`](channel_labels/AGENTS.md) | Part of Chat: shared or private named groups of chat channels shown in the Chat sidebar, following the standard hexagonal crate layout. |
 | [`channels`](channels/AGENTS.md) | Part of Chat: paginated channel messages — threads, reactions, attachments, DMs, and the shared message store other domains discuss things on. |

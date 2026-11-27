@@ -1,0 +1,69 @@
+[package]
+edition = "2024"
+name = "call_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:async-trait", "ports"]
+default = [
+  "ai_tools",
+  "inbound",
+  "outbound",
+  "ports",
+]
+inbound = [
+  "dep:utoipa",
+  "item_filters/schema",
+  "ports",
+]
+outbound = ["ports"]
+ports = [
+  "dep:entity_access_core",
+  "dep:tokio",
+  "dep:async-trait",
+  "dep:messages_core",
+  "dep:futures",
+]
+
+test-utils = ["dep:mockall", "ports"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+activity_core = { workspace = true, default-features = false }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+bot_id = { workspace = true }
+chrono = { workspace = true }
+connection_core = { workspace = true, default-features = false, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+entity_kind = { workspace = true }
+entity_mutation = { workspace = true }
+filter_ast = { workspace = true }
+futures = { workspace = true, optional = true }
+invite_email = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+mockall = { workspace = true, optional = true }
+messages_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+notification_core = { workspace = true, default-features = false }
+pagination_types = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros"], optional = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+mockall = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }
