@@ -16,6 +16,13 @@ impl SpanFields {
     /// Captures the spans of the current thread until the guard drops.
     pub(in crate::api::search) fn install() -> (Self, tracing::subscriber::DefaultGuard) {
         let fields = Self::default();
+        // A process default that takes every span, so a callsite another thread
+        // reaches first, with no capture of its own, is not cached as disabled
+        // for the threads that capture.
+        static PROCESS_DEFAULT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+        PROCESS_DEFAULT.get_or_init(|| {
+            let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+        });
         let guard =
             tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
         tracing::callsite::rebuild_interest_cache();
@@ -72,3 +79,6 @@ impl Visit for FieldValues<'_> {
         self.0.insert(field.name(), format!("{value:?}"));
     }
 }
+
+#[cfg(test)]
+mod test;
