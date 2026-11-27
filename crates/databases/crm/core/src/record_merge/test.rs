@@ -354,7 +354,7 @@ mod service {
     use std::sync::{Arc, Mutex};
 
     use bot_id::BotId;
-    use entity_access::domain::models::{
+    use entity_access_core::models::{
         BotReceiptScope, Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
         TeamRole,
     };

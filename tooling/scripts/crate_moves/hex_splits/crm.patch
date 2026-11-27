@@ -668,14 +668,40 @@ index b33f146f4d9..be12d4128d3 100644
 +    databases_core::models::DatabaseError::InvalidOp(databases_core::models::OpRefusal {
          op,
 diff --git a/crates/databases/crm/core/src/record_import.rs b/crates/databases/crm/core/src/record_import.rs
-index 803cb6ffdd2..2bef7789600 100644
+index 803cb6ffdd2..67eaed84964 100644
 --- a/crates/databases/crm/core/src/record_import.rs
 +++ b/crates/databases/crm/core/src/record_import.rs
-@@ -9,3 +9,3 @@ use std::sync::Arc;
+@@ -9,5 +9,5 @@ use std::sync::Arc;
  
 -use databases::domain::models::Viewer;
 +use databases_core::models::Viewer;
  use databases_types::MAX_OPTION_LABEL_LEN;
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+@@ -285,3 +285,3 @@ where
+             Uuid,
+-            entity_access::domain::models::TeamRole,
++            entity_access_core::models::TeamRole,
+         )>,
+diff --git a/crates/databases/crm/core/src/record_merge/service.rs b/crates/databases/crm/core/src/record_merge/service.rs
+index e2dffa5d502..cd14a37af2c 100644
+--- a/crates/databases/crm/core/src/record_merge/service.rs
++++ b/crates/databases/crm/core/src/record_merge/service.rs
+@@ -4,3 +4,3 @@ use std::{collections::HashSet, sync::Arc};
+ 
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/crm/core/src/record_merge/test.rs b/crates/databases/crm/core/src/record_merge/test.rs
+index e96abf529b1..54410714d0f 100644
+--- a/crates/databases/crm/core/src/record_merge/test.rs
++++ b/crates/databases/crm/core/src/record_merge/test.rs
+@@ -356,3 +356,3 @@ mod service {
+     use bot_id::BotId;
+-    use entity_access::domain::models::{
++    use entity_access_core::models::{
+         BotReceiptScope, Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
 diff --git a/crates/databases/crm/core/src/search_service.rs b/crates/databases/crm/core/src/search_service.rs
 index ba958fe1cf8..dd3352b3e1c 100644
 --- a/crates/databases/crm/core/src/search_service.rs

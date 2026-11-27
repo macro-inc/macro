@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use databases_core::models::Viewer;
 use databases_types::MAX_OPTION_LABEL_LEN;
-use entity_access::domain::{
+use entity_access_core::{
     models::{
         AccessError, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
         MemberTeamRole, ViewAccessLevel,
@@ -283,7 +283,7 @@ where
         Option<(
             EntityAccessReceipt<ViewAccessLevel>,
             Uuid,
-            entity_access::domain::models::TeamRole,
+            entity_access_core::models::TeamRole,
         )>,
         TransferError,
     > {
