@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
-use opensearch_client::search::unified::{UnifiedEmailSearchArgs, UnifiedSearchArgs};
+use opensearch_client::search::unified::{
+    UnifiedEmailSearchArgs, UnifiedSearchArgs, UnifiedSearchQuery as _,
+};
 use opensearch_types::OpenSearchEntityType;
 use search_cursor_types::SearchCursorOption;
 

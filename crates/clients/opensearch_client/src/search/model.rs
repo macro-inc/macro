@@ -3,10 +3,11 @@ mod test;
 
 use std::{collections::HashMap, fmt::Display};
 
-use chrono::{DateTime, Utc};
-use opensearch_types::SearchEntityType;
-
 use crate::search::{channels::LINKS_KEY, query::Keys};
+pub use opensearch_types::search::model::{
+    AgentSessionAuthor, Highlight, SearchGotoAgentSession, SearchGotoCallRecord, SearchGotoChannel,
+    SearchGotoChat, SearchGotoContent, SearchGotoDocument, SearchGotoEmail, SearchHit,
+};
 
 /// Injects `fragment_size` into every highlight field config in the query JSON.
 /// The `opensearch_query_builder` crate doesn't support `fragment_size` natively,
@@ -247,33 +248,6 @@ pub(crate) struct Hit<T> {
     pub inner_hits: Option<serde_json::Value>,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize, Default, Clone)]
-pub struct Highlight {
-    /// The highlight name match if present
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-
-    /// The highlight content matches
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub content: Vec<String>,
-
-    /// The highlight match on the user (owner) of the entity
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_id: Option<String>,
-    /// The highlight match on the sender (email only)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sender: Option<String>,
-    /// The highlight match on the recipients (email only)
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub recipients: Vec<String>,
-    /// The highlight match on the cc (email only)
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub cc: Vec<String>,
-    /// The highlight match on the bcc (email only)
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub bcc: Vec<String>,
-}
-
 pub(crate) fn parse_highlight_hit(
     highlight: HashMap<String, Vec<String>>,
     keys: Keys,
@@ -395,114 +369,4 @@ impl<T> SearchResponse<T> {
             );
         }
     }
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-pub struct SearchGotoDocument {
-    /// The node id of the document.
-    /// This is either a 0-indexed page number for pdfs (and docx since they are pdfs)
-    /// or a uuid of a lexical node for md. This can be ignored for all other
-    /// file types.
-    pub node_id: String,
-    /// The raw content of the document
-    pub raw_content: Option<String>,
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-pub struct SearchGotoChat {
-    /// The chat message id
-    pub chat_message_id: uuid::Uuid,
-    /// The role of the chat message
-    pub role: String,
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-pub struct SearchGotoEmail {
-    /// The email message id
-    pub email_message_id: uuid::Uuid,
-    /// The bcc of the email
-    pub bcc: Vec<String>,
-    /// The cc of the email
-    pub cc: Vec<String>,
-    /// The inbox holding the email
-    pub link_id: String,
-    /// The labels of the email, when the caller may read its inbox's labels
-    pub labels: Vec<String>,
-    /// The sent_at timestamp of the email
-    pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
-    /// The sender of the email
-    pub sender: String,
-    /// The recipients of the email
-    pub recipients: Vec<String>,
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-pub struct SearchGotoChannel {
-    /// The channel message id
-    pub channel_message_id: uuid::Uuid,
-    pub thread_id: Option<uuid::Uuid>,
-    pub sender_id: String,
-    pub created_at: chrono::DateTime<chrono::Utc>,
-    pub updated_at: chrono::DateTime<chrono::Utc>,
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-pub struct SearchGotoCallRecord {
-    pub channel_id: Option<uuid::Uuid>,
-    pub transcript_id: uuid::Uuid,
-    pub speaker_id: String,
-    pub sequence_num: i32,
-    pub started_at: chrono::DateTime<chrono::Utc>,
-    pub ended_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub participant_ids: Vec<String>,
-}
-
-/// Enum containing structs for all data needed to handle search "goto" in the frontend
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-#[serde(untagged)]
-pub enum SearchGotoContent {
-    AgentSessions(SearchGotoAgentSession),
-    Documents(SearchGotoDocument),
-    Chats(SearchGotoChat),
-    Emails(SearchGotoEmail),
-    Channels(SearchGotoChannel),
-    CallRecords(SearchGotoCallRecord),
-    // there is no goto needed for projects
-}
-
-/// Identity of a user-visible folded message within a session.
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-pub struct SearchGotoAgentSession {
-    /// Fold-assigned turn number.
-    pub message_turn: u32,
-    /// Side of the conversation within that turn.
-    pub author: AgentSessionAuthor,
-}
-
-/// Author sides emitted by the ACP fold.
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentSessionAuthor {
-    /// User-authored prompt.
-    User,
-    /// Agent-authored response.
-    Agent,
-}
-
-/// This struct represents a single search hit for a given entity
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
-pub struct SearchHit {
-    /// The id of the entity
-    pub entity_id: uuid::Uuid,
-    /// The entity type
-    pub entity_type: SearchEntityType,
-    /// The score of the match
-    pub score: Option<f64>,
-    /// The highlight of the match
-    pub highlight: Highlight,
-    /// The goto content for the entity
-    pub goto: Option<SearchGotoContent>,
-    /// Timestamp for sorting across sources (None sorts to bottom)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<DateTime<Utc>>,
 }

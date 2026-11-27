@@ -59,7 +59,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`natural_time`](natural_time/AGENTS.md) | Reads English date and time phrases ("next friday at 3", "end of month", "nov 5-7", "in 2 hours") into calendar dates for task due dates, reminders and calendar events … |
 | `non_empty` |  |
 | [`notification_state`](notification_state/AGENTS.md) | Part of the notifications feature. |
-| `opensearch_types` |  |
+| `opensearch_types` | Part of Search: the OpenSearch index and entity names, and the search arguments and hits (`search`) the OpenSearch client takes and returns, with no I/O. |
 | [`pagination_types`](pagination_types/AGENTS.md) | Shared infrastructure. |
 | [`pairing_id`](pairing_id/AGENTS.md) | Shared pairing UUID identity, independent of the runtime and harness domains. |
 | [`permissions_types`](permissions_types/AGENTS.md) | Part of entity sharing/permissions, used across nearly every feature. |

@@ -26,7 +26,7 @@ cross-entity response.
 ## Boundaries
 
 - Depends on: `item_filters`, `model_file_type`, `opensearch_types`,
-  `soup_property`, `opensearch_client`, `document_sub_type`.
+  `soup_property`, `document_sub_type`.
 - Used by: `agent_tools`, `search_processing_service`, `search_service(_client)`,
   `skills`.
 

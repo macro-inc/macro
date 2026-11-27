@@ -12,6 +12,9 @@ use opensearch_query_builder::{
     BoolQuery, BoolQueryBuilder, QueryType, Script, ScriptQuery, WildcardQuery,
 };
 use opensearch_types::OpenSearchEntityType;
+pub use opensearch_types::search::emails::{
+    EmailLabelCondition, EmailTextCondition, EmailTextFields,
+};
 
 mod terms;
 
@@ -72,60 +75,26 @@ const EMAIL_TEXT_FIELDS: &[&str] = &[
     "bcc_names",
 ];
 
-/// The part of a message an [`EmailTextCondition`] matches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EmailTextFields {
-    /// Every field a search term matches.
-    Any,
-    Subject,
-    /// The sender's name or address.
-    From,
-    /// The names and addresses of every recipient: To, Cc and Bcc.
-    To,
-    Cc,
-    Bcc,
-}
-
-impl EmailTextFields {
-    /// The address fields and the text fields, as [`terms_query`] matches them.
-    fn fields(self) -> (&'static [&'static str], &'static [&'static str]) {
-        match self {
-            Self::Any => (EMAIL_KEYWORD_FIELDS, EMAIL_TEXT_FIELDS),
-            Self::Subject => (&[], &["subject"]),
-            Self::From => (&["sender", "sender.parts"], &["sender_name"]),
-            Self::To => (
-                &[
-                    "recipients",
-                    "cc",
-                    "bcc",
-                    "recipients.parts",
-                    "cc.parts",
-                    "bcc.parts",
-                ],
-                &["recipient_names", "cc_names", "bcc_names"],
-            ),
-            Self::Cc => (&["cc", "cc.parts"], &["cc_names"]),
-            Self::Bcc => (&["bcc", "bcc.parts"], &["bcc_names"]),
-        }
+/// The address fields and the text fields of `part`, as [`terms_query`] matches them.
+fn fields_of(part: EmailTextFields) -> (&'static [&'static str], &'static [&'static str]) {
+    match part {
+        EmailTextFields::Any => (EMAIL_KEYWORD_FIELDS, EMAIL_TEXT_FIELDS),
+        EmailTextFields::Subject => (&[], &["subject"]),
+        EmailTextFields::From => (&["sender", "sender.parts"], &["sender_name"]),
+        EmailTextFields::To => (
+            &[
+                "recipients",
+                "cc",
+                "bcc",
+                "recipients.parts",
+                "cc.parts",
+                "bcc.parts",
+            ],
+            &["recipient_names", "cc_names", "bcc_names"],
+        ),
+        EmailTextFields::Cc => (&["cc", "cc.parts"], &["cc_names"]),
+        EmailTextFields::Bcc => (&["bcc", "bcc.parts"], &["bcc_names"]),
     }
-}
-
-/// A word or phrase every hit must, or must not, match in one part of the
-/// message, by the same rules as a search term.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EmailTextCondition {
-    pub fields: EmailTextFields,
-    pub text: String,
-    pub exclude: bool,
-}
-
-/// A tag or provider label every hit's thread must, or must not, carry: any
-/// of `labels` or of the tag options `tag_option_ids`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EmailLabelCondition {
-    pub labels: Vec<String>,
-    pub tag_option_ids: Vec<String>,
-    pub exclude: bool,
 }
 
 /// A message's sent time, read as the unified sort reads it.
@@ -396,7 +365,7 @@ impl EmailQueryBuilder {
         let term_clauses: usize = terms
             .chain(conditions)
             .map(|(text, fields)| {
-                let (keyword_fields, text_fields) = fields.fields();
+                let (keyword_fields, text_fields) = fields_of(fields);
                 clauses(text, keyword_fields, text_fields)
             })
             .sum();
@@ -431,7 +400,7 @@ impl EmailQueryBuilder {
         // A condition that must match scores and highlights like a term; one
         // that must not leaves its messages out.
         for condition in &self.text_conditions {
-            let (keyword_fields, text_fields) = condition.fields.fields();
+            let (keyword_fields, text_fields) = fields_of(condition.fields);
             let query = terms_query(
                 std::slice::from_ref(&condition.text),
                 &self.inner.match_type,

@@ -24,14 +24,19 @@ projects.
 - Owns: index document shapes, OpenSearch request/response mapping, and the
   unified search query across entity types.
 - Not here: the generic query DSL used to build those requests →
-  `opensearch_query_builder`; deciding what gets (re)indexed and when →
-  `search_service`, `services/search_processing_service`.
+  `opensearch_query_builder`; the search arguments and hits callers pass and
+  read (`UnifiedSearchArgs`, `SearchHit`, the search modes, the email text and
+  label conditions, ...) →
+  `opensearch_types::search`, re-exported here at their old paths, so a new
+  field goes there and query building stays here (`UnifiedSearchQuery`);
+  deciding what gets (re)indexed and when → `search_service`,
+  `services/search_processing_service`.
 
 ## Boundaries
 
 - Depends on: `opensearch_query_builder`, `opensearch_types`,
   `search_cursor_types`.
-- Used by: `search_types`, `search_service`,
+- Used by: `search_service`,
   `services/document_storage_service`, `services/search_processing_service`.
 
 ## Recipes

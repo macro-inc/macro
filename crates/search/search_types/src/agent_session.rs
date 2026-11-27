@@ -25,9 +25,9 @@ pub struct SearchGotoAgentSession {
     pub author: AgentSessionAuthor,
 }
 
-impl From<opensearch_client::search::model::SearchGotoAgentSession> for SearchGotoAgentSession {
-    fn from(value: opensearch_client::search::model::SearchGotoAgentSession) -> Self {
-        use opensearch_client::search::model::AgentSessionAuthor as Author;
+impl From<opensearch_types::search::model::SearchGotoAgentSession> for SearchGotoAgentSession {
+    fn from(value: opensearch_types::search::model::SearchGotoAgentSession) -> Self {
+        use opensearch_types::search::model::AgentSessionAuthor as Author;
         Self {
             message_turn: value.message_turn,
             author: match value.author {

@@ -47,16 +47,6 @@ macro_rules! delegate_methods {
     };
 }
 
-/// Sort mode for the channel content endpoint.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ChannelSortMode {
-    /// Sort by sent_at/updated_at (millis), entity_id as tiebreaker.
-    #[default]
-    Message,
-    /// Sort by thread_id, message_id as tiebreaker.
-    Thread,
-}
-
 /// Creates sort vec to sort by sent_at (preferred) or updated_at (fallback)
 /// with entity_id as a tiebreaker. Items without a timestamp are pushed to the
 /// end. Sorts on the millisecond-resolution `*_millis` fields.

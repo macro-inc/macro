@@ -122,8 +122,8 @@ pub struct SearchHighlight {
     pub bcc: Vec<String>,
 }
 
-impl From<opensearch_client::search::model::Highlight> for SearchHighlight {
-    fn from(highlight: opensearch_client::search::model::Highlight) -> Self {
+impl From<opensearch_types::search::model::Highlight> for SearchHighlight {
+    fn from(highlight: opensearch_types::search::model::Highlight) -> Self {
         Self {
             name: highlight.name,
             content: highlight.content,

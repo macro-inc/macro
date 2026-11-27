@@ -1,4 +1,6 @@
-pub use crate::search::builder::ChannelSortMode;
+pub use opensearch_types::search::channels::{
+    ChannelSearchArgs, ChannelSearchResults, ChannelSortMode,
+};
 
 use crate::{
     Result, delegate_methods,
@@ -157,21 +159,6 @@ impl From<ChannelMessageSearchArgs> for ChannelMessageQueryBuilder {
     }
 }
 
-/// Args for the dedicated channel content search endpoint.
-#[derive(Debug, Default, Clone)]
-pub struct ChannelSearchArgs {
-    pub user_id: String,
-    pub page_size: u32,
-    pub match_type: String,
-    pub cursor: SearchCursorOption,
-    pub terms: Vec<String>,
-    pub channel_ids: Vec<String>,
-    pub thread_ids: Vec<String>,
-    pub mentions: Vec<String>,
-    pub sender_ids: Vec<String>,
-    pub sort_mode: ChannelSortMode,
-}
-
 fn build_channel_search_request(
     args: &ChannelSearchArgs,
 ) -> Result<opensearch_query_builder::SearchRequest<'static>> {
@@ -224,12 +211,6 @@ fn build_channel_search_request(
     request_builder.highlight(highlight);
 
     Ok(request_builder.build())
-}
-
-pub struct ChannelSearchResults {
-    pub hits: Vec<SearchHit>,
-    pub next_cursor: SearchCursorOption,
-    pub total: i64,
 }
 
 #[tracing::instrument(skip(client, args))]

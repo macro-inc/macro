@@ -16,6 +16,7 @@ use crate::{
 use opensearch_query_builder::{
     BoolQueryBuilder, HasChildQuery, InnerHits, QueryType, ToOpenSearchJson,
 };
+pub use opensearch_types::search::call_records::CallRecordSearchMode;
 use opensearch_types::{OpenSearchEntityType, SearchEntityType};
 
 /// Relation names for the join field. Kept in sync with the upsert path
@@ -55,20 +56,6 @@ pub(crate) struct CallRecordSearchConfig;
 impl SearchQueryConfig for CallRecordSearchConfig {
     const TITLE_KEY: &'static str = "name";
     const ENTITY_INDEX: OpenSearchEntityType = OpenSearchEntityType::CallRecords;
-}
-
-/// Which fields a call search matches on. `Content` (the default) preserves
-/// the segment-only `has_child` behavior. `Name` matches the parent `name`.
-/// `NameContent` matches either. Mirrors `DocumentSearchMode`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum CallRecordSearchMode {
-    /// Match terms against the parent `name` only.
-    Name,
-    /// Match terms against segment `content` only.
-    #[default]
-    Content,
-    /// Match terms against either the parent `name` or segment `content`.
-    NameContent,
 }
 
 pub(crate) struct CallRecordQueryBuilder {

@@ -73,25 +73,25 @@ pub enum SearchGotoContent {
     CallRecords(SearchGotoCallRecord),
 }
 
-impl From<opensearch_client::search::model::SearchGotoContent> for SearchGotoContent {
-    fn from(goto: opensearch_client::search::model::SearchGotoContent) -> Self {
+impl From<opensearch_types::search::model::SearchGotoContent> for SearchGotoContent {
+    fn from(goto: opensearch_types::search::model::SearchGotoContent) -> Self {
         match goto {
-            opensearch_client::search::model::SearchGotoContent::AgentSessions(a) => {
+            opensearch_types::search::model::SearchGotoContent::AgentSessions(a) => {
                 Self::AgentSessions(a.into())
             }
-            opensearch_client::search::model::SearchGotoContent::Documents(a) => {
+            opensearch_types::search::model::SearchGotoContent::Documents(a) => {
                 SearchGotoContent::Documents(SearchGotoDocument {
                     node_id: a.node_id,
                     raw_content: a.raw_content,
                 })
             }
-            opensearch_client::search::model::SearchGotoContent::Chats(a) => {
+            opensearch_types::search::model::SearchGotoContent::Chats(a) => {
                 SearchGotoContent::Chats(SearchGotoChat {
                     chat_message_id: a.chat_message_id,
                     role: a.role,
                 })
             }
-            opensearch_client::search::model::SearchGotoContent::Emails(a) => {
+            opensearch_types::search::model::SearchGotoContent::Emails(a) => {
                 SearchGotoContent::Emails(SearchGotoEmail {
                     email_message_id: a.email_message_id,
                     bcc: a.bcc,
@@ -102,12 +102,12 @@ impl From<opensearch_client::search::model::SearchGotoContent> for SearchGotoCon
                     recipients: a.recipients,
                 })
             }
-            opensearch_client::search::model::SearchGotoContent::Channels(a) => {
+            opensearch_types::search::model::SearchGotoContent::Channels(a) => {
                 SearchGotoContent::Channels(SearchGotoChannel {
                     channel_message_id: a.channel_message_id,
                 })
             }
-            opensearch_client::search::model::SearchGotoContent::CallRecords(a) => {
+            opensearch_types::search::model::SearchGotoContent::CallRecords(a) => {
                 SearchGotoContent::CallRecords(SearchGotoCallRecord {
                     channel_id: a.channel_id,
                     transcript_id: a.transcript_id,
@@ -140,8 +140,8 @@ pub struct SimpleSearchResponse {
     pub results: Vec<SimpleSearchResponseItem>,
 }
 
-impl From<opensearch_client::search::model::SearchHit> for SimpleSearchResponseItem {
-    fn from(hit: opensearch_client::search::model::SearchHit) -> Self {
+impl From<opensearch_types::search::model::SearchHit> for SimpleSearchResponseItem {
+    fn from(hit: opensearch_types::search::model::SearchHit) -> Self {
         Self {
             entity_id: hit.entity_id,
             entity_type: hit.entity_type.to_string(),

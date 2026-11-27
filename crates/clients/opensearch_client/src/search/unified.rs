@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::{
     Result,
     error::{OpensearchClientError, OpensearchOperation, ResponseExt, error_chain},
@@ -11,7 +9,6 @@ use crate::{
         },
         call_records::{
             CallRecordIndex, CallRecordQueryBuilder, CallRecordSearchArgs, CallRecordSearchConfig,
-            CallRecordSearchMode,
         },
         channels::{
             ChannelMessageIndex, ChannelMessageQueryBuilder, ChannelMessageSearchArgs,
@@ -20,7 +17,6 @@ use crate::{
         chats::{ChatIndex, ChatQueryBuilder, ChatSearchArgs, ChatSearchConfig},
         documents::{
             DocumentIndex, DocumentQueryBuilder, DocumentSearchArgs, DocumentSearchConfig,
-            DocumentSearchMode, DocumentTermMatching, PropertyFilterArg,
         },
         emails::{
             EmailIndex, EmailLabelCondition, EmailQueryBuilder, EmailSearchArgs, EmailSearchConfig,
@@ -40,50 +36,27 @@ use chrono::Utc;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
 
 use opensearch_query_builder::*;
+pub use opensearch_types::search::unified::{
+    UnifiedCalendarEventSearchArgs, UnifiedCallRecordSearchArgs, UnifiedChannelMessageSearchArgs,
+    UnifiedChatSearchArgs, UnifiedDocumentSearchArgs, UnifiedEmailSearchArgs,
+    UnifiedProjectSearchArgs, UnifiedSearchArgs,
+};
 use opensearch_types::{OpenSearchEntityType, SearchEntityType};
 
-impl UnifiedSearchArgs {
+/// Builds the OpenSearch query of a unified search. A trait because
+/// [`UnifiedSearchArgs`] is declared in `opensearch_types`.
+pub trait UnifiedSearchQuery {
     /// Builds the OpenSearch query JSON for this set of search args.
-    pub fn to_query_json(&self) -> Result<serde_json::Value> {
+    fn to_query_json(&self) -> Result<serde_json::Value>;
+}
+
+impl UnifiedSearchQuery for UnifiedSearchArgs {
+    fn to_query_json(&self) -> Result<serde_json::Value> {
         let mut json = build_unified_search_request(self)?.to_json();
         inject_fragment_size(&mut json, 1000);
         exclude_source_content(&mut json);
         Ok(json)
     }
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedSearchArgs {
-    /// Authorized folded-agent-session search.
-    pub agent_session_search_args: super::agent_sessions::AgentSessionSearchArgs,
-    pub user_id: String,
-    pub page: u32,
-    pub page_size: u32,
-    pub match_type: String,
-    pub collapse: bool,
-    /// The cursor to use
-    pub cursor: SearchCursorOption,
-    /// The indices to search over
-    pub search_indices: HashSet<OpenSearchEntityType>,
-    /// Words and phrases a minus left out of the query. Every index leaves
-    /// out each item that would match one of them as a term, where that
-    /// index matches its terms in the search's mode; email leaves out mail
-    /// holding one in any part, as a Mail search does.
-    pub excluded_terms: Vec<String>,
-    /// The document search args
-    pub document_search_args: UnifiedDocumentSearchArgs,
-    /// The email search args. If None, we do not search emails
-    pub email_search_args: UnifiedEmailSearchArgs,
-    /// The channel message search args. If None, we do not search channel messages
-    pub channel_message_search_args: UnifiedChannelMessageSearchArgs,
-    /// The chat search args. If None, we do not search chats
-    pub chat_search_args: UnifiedChatSearchArgs,
-    /// The call record search args. If None, we do not search call records
-    pub call_record_search_args: UnifiedCallRecordSearchArgs,
-    /// The project search args. If None, we do not search projects
-    pub project_search_args: UnifiedProjectSearchArgs,
-    /// The calendar event search args. If None, we do not search calendar events
-    pub calendar_event_search_args: UnifiedCalendarEventSearchArgs,
 }
 
 impl From<UnifiedSearchArgs> for DocumentSearchArgs {
@@ -242,110 +215,6 @@ impl From<UnifiedSearchArgs> for CalendarEventSearchArgs {
             tag_groups: args.calendar_event_search_args.tag_groups,
         }
     }
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedChatSearchArgs {
-    pub terms: Vec<String>,
-    pub chat_ids: Vec<String>,
-    pub role: Vec<String>,
-    pub ids_only: bool,
-    pub tag_groups: Vec<Vec<String>>,
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedDocumentSearchArgs {
-    pub terms: Vec<String>,
-    pub document_ids: Vec<String>,
-    pub ids_only: bool,
-    pub sub_types: Vec<String>,
-    /// Sub types left out, such as tasks for a search of documents alone.
-    pub excluded_sub_types: Vec<String>,
-    pub mode: DocumentSearchMode,
-    pub property_filters: Vec<PropertyFilterArg>,
-    pub tag_groups: Vec<Vec<String>>,
-    pub term_matching: DocumentTermMatching,
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedEmailSearchArgs {
-    pub terms: Vec<String>,
-    /// The inboxes the caller reads, by link id: their own and those
-    /// delegated to them. Mail matches by the inbox holding it, not by its
-    /// owner, whose other inboxes may not be delegated.
-    pub inbox_link_ids: Vec<String>,
-    /// Threads reachable besides the `inbox_link_ids` inboxes, or, with
-    /// `ids_only`, the only threads searched.
-    pub thread_ids: Vec<String>,
-    /// Search only `thread_ids`, not the `inbox_link_ids` inboxes.
-    pub ids_only: bool,
-    /// When non-empty, every hit's thread must be one of these, on top of
-    /// the access filter.
-    pub required_thread_ids: Vec<String>,
-    pub link_ids: Vec<String>,
-    /// Links no hit may come from, whatever else matches it.
-    pub exclude_link_ids: Vec<String>,
-    pub sender: Vec<String>,
-    pub cc: Vec<String>,
-    pub bcc: Vec<String>,
-    pub recipients: Vec<String>,
-    /// The inboxes whose labels the caller may read: their own and the ones
-    /// they manage. Labels match, and come back on a hit, only in these.
-    pub label_link_ids: Vec<String>,
-    pub include_labels: Vec<String>,
-    pub exclude_labels: Vec<String>,
-    pub importance: Option<bool>,
-    pub subject_only: bool,
-    pub tag_groups: Vec<Vec<String>>,
-    pub text_conditions: Vec<EmailTextCondition>,
-    pub label_conditions: Vec<EmailLabelCondition>,
-    /// Threads no hit may belong to.
-    pub exclude_thread_ids: Vec<String>,
-    /// Only messages sent at or after this time, in epoch milliseconds.
-    pub sent_after_millis: Option<i64>,
-    /// Only messages sent before this time, in epoch milliseconds.
-    pub sent_before_millis: Option<i64>,
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedChannelMessageSearchArgs {
-    pub terms: Vec<String>,
-    pub channel_ids: Vec<String>,
-    pub thread_ids: Vec<String>,
-    pub mentions: Vec<String>,
-    pub sender_ids: Vec<String>,
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedCallRecordSearchArgs {
-    pub terms: Vec<String>,
-    pub call_ids: Vec<String>,
-    pub channel_ids: Vec<String>,
-    pub speaker_ids: Vec<String>,
-    pub ids_only: bool,
-    pub tag_groups: Vec<Vec<String>>,
-    pub mode: CallRecordSearchMode,
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedCalendarEventSearchArgs {
-    pub terms: Vec<String>,
-    pub calendar_event_ids: Vec<String>,
-    /// Inbox links the caller reads through delegation.
-    pub link_ids: Vec<String>,
-    pub statuses: Vec<String>,
-    pub organizer_emails: Vec<String>,
-    pub attendee_emails: Vec<String>,
-    pub ids_only: bool,
-    pub tag_groups: Vec<Vec<String>>,
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct UnifiedProjectSearchArgs {
-    pub terms: Vec<String>,
-    pub project_ids: Vec<String>,
-    pub ids_only: bool,
-    pub tag_groups: Vec<Vec<String>>,
 }
 
 /// Possible search result indices for unified search.

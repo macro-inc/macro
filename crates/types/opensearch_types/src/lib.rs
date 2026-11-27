@@ -3,6 +3,8 @@
 //! This crate should never contain utoipa or any service-level models.
 //! This is purely a crate containing models used for opensearch directly.
 
+pub mod search;
+
 /// Enum for all the search indices in OpenSearch.
 ///
 /// Every variant resolves to a stable alias name. The underlying physical
