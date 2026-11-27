@@ -488,6 +488,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/databases/forms/core",
+  "crates/databases/forms/inbound",
+  "crates/databases/forms/outbound",
 ]
 
 [workspace.dependencies]
@@ -1072,6 +1075,9 @@ foreign_entity_inbound = { path = "crates/entities/foreign_entity/inbound", defa
 foreign_entity_outbound = { path = "crates/entities/foreign_entity/outbound", default-features = false }
 form_id = { path = "crates/types/form_id" }
 forms = { path = "crates/databases/forms" }
+forms_core = { path = "crates/databases/forms/core", default-features = false }
+forms_inbound = { path = "crates/databases/forms/inbound", default-features = false }
+forms_outbound = { path = "crates/databases/forms/outbound", default-features = false }
 forms_types = { path = "crates/types/forms_types" }
 frecency = { path = "crates/entities/frecency" }
 frecency_core = { path = "crates/entities/frecency_core" }

@@ -45,6 +45,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`databases/inbound`](databases/inbound/AGENTS.md) (package `databases_inbound`) | Part of `databases`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`databases/outbound`](databases/outbound/AGENTS.md) (package `databases_outbound`) | Part of `databases`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`forms`](forms/AGENTS.md) | Backs the Forms feature: questionnaires that are views of a database table. |
+| [`forms/core`](forms/core/AGENTS.md) (package `forms_core`) | Part of `forms`: the domain: models, ports and services. No I/O. |
+| [`forms/inbound`](forms/inbound/AGENTS.md) (package `forms_inbound`) | Part of `forms`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`forms/outbound`](forms/outbound/AGENTS.md) (package `forms_outbound`) | Part of `forms`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`properties`](properties/AGENTS.md) | Part of the Databases and CRM features. |
 | [`properties/inbound`](properties/inbound/AGENTS.md) (package `properties_inbound`) | Part of `properties`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`properties/core`](properties/core/AGENTS.md) (package `properties_core`) | Part of `properties`: the domain: models, ports and services. No I/O. |

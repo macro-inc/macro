@@ -1,0 +1,783 @@
+diff --git a/crates/databases/forms/AGENTS.md b/crates/databases/forms/AGENTS.md
+index 135b378f248..02fb1297b20 100644
+--- a/crates/databases/forms/AGENTS.md
++++ b/crates/databases/forms/AGENTS.md
+@@ -31,4 +31,5 @@ service.
+ 
+-- Depends on: `databases` (ports), `collab_surface` (outbound, ports),
+-  `entity_access`, `forms_types`, `databases_types`, `macro_event_broker`,
++- Core contracts: `databases_core`, `entity_access_core`, `forms_types`,
++  `databases_types`, `macro_event_broker_core`, `activity_core`.
++- Adapters: `databases` (ports), `collab_surface_core` (ports), `entity_access`,
+   `static_file_service_client` (feature `static_files`: branding images must
+@@ -52,3 +53,9 @@ service.
+ 
+-- `cargo test -p forms --all-features` (`SQLX_OFFLINE` unset).
++- `cargo test -p forms_core --features ports` for policy and collaboration.
++- `cargo test -p forms_core --features outbound` for the repository-backed
++  collaboration namespace regression against the canonical adapter source.
++- `cargo test -p forms_inbound --all-features` for routes and tools.
++- `cargo test -p forms_outbound --all-features` (`SQLX_OFFLINE` unset) for
++  PostgreSQL and gateway adapters, using separately allocated test resources.
++- `cargo test -p forms --all-features` for facade compatibility.
+ 
+diff --git a/crates/databases/forms/core/AGENTS.md b/crates/databases/forms/core/AGENTS.md
+index cd6c146f3de..250f60c8fd5 100644
+--- a/crates/databases/forms/core/AGENTS.md
++++ b/crates/databases/forms/core/AGENTS.md
+@@ -8,3 +8,9 @@ Part of `forms` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models
+ 
+-- Depends on: nothing in the family.
++- Depends on: nothing in the family. Database and entity-access contracts come
++  from their owning cores; broker events and ports use `macro_event_broker_core`.
++- The existing outbound-gated namespace regression includes the canonical
++  `outbound/src/form_ids.rs` source under `cfg(test)` with a local core alias.
++  Only the `collab_surface_core` ports dev dependency provides its collaboration
++  trait; normal core builds
++  do not activate collaboration adapters.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+@@ -14 +20,3 @@ Part of `forms` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models
+ - `cargo check -p forms_core --all-features --tests`
++- `cargo test -p forms_core --features ports`
++- `cargo test -p forms_core --features outbound` (includes the namespace regression).
+diff --git a/crates/databases/forms/core/Cargo.toml b/crates/databases/forms/core/Cargo.toml
+index c840598fa4a..36597e00c5a 100644
+--- a/crates/databases/forms/core/Cargo.toml
++++ b/crates/databases/forms/core/Cargo.toml
+@@ -10,3 +10,3 @@ ai_tools = ["ports"]
+ entity_mutation = ["dep:entity_mutation", "ports"]
+-inbound = ["databases/ports", "entity_access/inbound", "ports"]
++inbound = ["ports"]
+ gateway = ["dep:serde_json", "outbound"]
+@@ -17,4 +17,4 @@ ports = [
+   "databases_types/schema",
+-  "databases/ports",
+-  "dep:entity_access",
++  "databases_core/ports",
++  "dep:entity_access_core",
+   "dep:tracing",
+@@ -24,3 +24,3 @@ ports = [
+ static_files = ["outbound"]
+-postgres = ["activity/outbound", "dep:serde_json", "outbound"]
++postgres = ["dep:serde_json", "outbound"]
+ 
+@@ -28,8 +28,8 @@ postgres = ["activity/outbound", "dep:serde_json", "outbound"]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ bot_id = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+-databases = { workspace = true }
++databases_core = { workspace = true, default-features = false }
+ databases_types = { workspace = true }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+@@ -38,3 +38,3 @@ forms_types = { workspace = true }
+ loro = { workspace = true, optional = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+@@ -54,4 +54,4 @@ uuid = { workspace = true }
+ bot_id = { workspace = true, features = ["test-utils"] }
+-collab_surface = { workspace = true, features = ["ports"] }
+-entity_access = { workspace = true }
++collab_surface_core = { workspace = true, default-features = false, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false }
+ properties_types = { workspace = true }
+diff --git a/crates/databases/forms/core/src/activity.rs b/crates/databases/forms/core/src/activity.rs
+index 786c1ddef7c..f3e68a541d0 100644
+--- a/crates/databases/forms/core/src/activity.rs
++++ b/crates/databases/forms/core/src/activity.rs
+@@ -8,3 +8,3 @@ mod test;
+ 
+-use ::activity::{
++use ::activity_core::{
+     Action, Activity, ActivitySource, Actor, Attribution, CommonAction, DomainActivity, EntityType,
+diff --git a/crates/databases/forms/core/src/activity/test.rs b/crates/databases/forms/core/src/activity/test.rs
+index 48064ed4e7a..4256b4ff733 100644
+--- a/crates/databases/forms/core/src/activity/test.rs
++++ b/crates/databases/forms/core/src/activity/test.rs
+@@ -1,5 +1,5 @@
+-use ::activity::{Action, activity_id};
++use ::activity_core::{Action, activity_id};
+ use chrono::{TimeZone as _, Utc};
+ use entity_kind::EntityType;
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/forms/core/src/authoring/ports.rs b/crates/databases/forms/core/src/authoring/ports.rs
+index b82aaae0b63..5a890a2db28 100644
+--- a/crates/databases/forms/core/src/authoring/ports.rs
++++ b/crates/databases/forms/core/src/authoring/ports.rs
+@@ -6,4 +6,4 @@ use crate::{
+ };
+-use databases::domain::models::Viewer;
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use databases_core::models::Viewer;
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use forms_types::{FormDetail, FormId, FormLayout};
+@@ -88,6 +88,6 @@ pub trait AuthoringAccess: Send + Sync + 'static {
+     /// Prove the minimum grant; callers do not manufacture their own receipts.
+-    fn receipt<Level: entity_access::domain::models::RequiredPermission>(
++    fn receipt<Level: entity_access_core::models::RequiredPermission>(
+         &self,
+         actor: &Viewer,
+-        entity: entity_access::domain::models::Entity,
++        entity: entity_access_core::models::Entity,
+     ) -> impl Future<Output = Result<EntityAccessReceipt<Level>, super::AuthoringError>> + Send;
+diff --git a/crates/databases/forms/core/src/authoring/workflow.rs b/crates/databases/forms/core/src/authoring/workflow.rs
+index 8505c2ff46a..51fe9b88c96 100644
+--- a/crates/databases/forms/core/src/authoring/workflow.rs
++++ b/crates/databases/forms/core/src/authoring/workflow.rs
+@@ -11,3 +11,3 @@ use super::{
+ };
+-use databases::domain::{
++use databases_core::{
+     models::{OpBatch, Viewer},
+@@ -16,3 +16,3 @@ use databases::domain::{
+ use databases_types::{ColumnChange, DatabaseOp, NewColumn, NewOption};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, Entity, EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission,
+diff --git a/crates/databases/forms/core/src/collaboration/test/seeding.rs b/crates/databases/forms/core/src/collaboration/test/seeding.rs
+index 3446b309ef1..393ca6e6cdb 100644
+--- a/crates/databases/forms/core/src/collaboration/test/seeding.rs
++++ b/crates/databases/forms/core/src/collaboration/test/seeding.rs
+@@ -320,3 +320,3 @@ fn the_rust_seeded_fixture_is_current() {
+ /// Rewrites the Rust-seeded fixture the TypeScript codec reads. Run by hand:
+-/// `cargo test -p forms --features ports write_rust_seeded_fixture -- --ignored`.
++/// `cargo test -p forms_core --features ports write_rust_seeded_fixture -- --ignored`.
+ #[test]
+diff --git a/crates/databases/forms/core/src/entity_mutation.rs b/crates/databases/forms/core/src/entity_mutation.rs
+index 8eeed787972..8ad017af3c9 100644
+--- a/crates/databases/forms/core/src/entity_mutation.rs
++++ b/crates/databases/forms/core/src/entity_mutation.rs
+@@ -6,4 +6,4 @@ use crate::drafts::{FormDraftRepository, FormDraftStore};
+ 
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel};
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel};
+ use entity_kind::Entity;
+@@ -13,3 +13,3 @@ use entity_mutation::{
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ 
+diff --git a/crates/databases/forms/core/src/events.rs b/crates/databases/forms/core/src/events.rs
+index 14b0f60d4cb..c09be3316bd 100644
+--- a/crates/databases/forms/core/src/events.rs
++++ b/crates/databases/forms/core/src/events.rs
+@@ -3,5 +3,5 @@
+ 
+-use activity::Actor;
++use activity_core::Actor;
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroFormsTopic;
+@@ -141,3 +141,3 @@ pub enum FormTopicEvent {
+         /// Previous and saved appearance.
+-        change: activity::AppearanceChange,
++        change: activity_core::AppearanceChange,
+     },
+diff --git a/crates/databases/forms/core/src/lib.rs b/crates/databases/forms/core/src/lib.rs
+index 6e57a8eddb5..8a0134ea7de 100644
+--- a/crates/databases/forms/core/src/lib.rs
++++ b/crates/databases/forms/core/src/lib.rs
+@@ -32 +32,10 @@ pub mod sharing;
+ pub mod authoring;
++
++// Compile the canonical adapter against this core only for its existing
++// repository-backed namespace regression; normal core builds own no adapter.
++#[cfg(all(test, feature = "outbound"))]
++extern crate self as forms_core;
++
++#[cfg(all(test, feature = "outbound"))]
++#[path = "../../outbound/src/form_ids.rs"]
++mod form_ids;
+diff --git a/crates/databases/forms/core/src/models.rs b/crates/databases/forms/core/src/models.rs
+index 59e8a52502c..1cfdb174354 100644
+--- a/crates/databases/forms/core/src/models.rs
++++ b/crates/databases/forms/core/src/models.rs
+@@ -4,3 +4,3 @@
+ use chrono::{DateTime, Utc};
+-use databases::domain::models::DatabaseError;
++use databases_core::models::DatabaseError;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/forms/core/src/ports.rs b/crates/databases/forms/core/src/ports.rs
+index 265bd6aea20..e24442d0612 100644
+--- a/crates/databases/forms/core/src/ports.rs
++++ b/crates/databases/forms/core/src/ports.rs
+@@ -5,4 +5,4 @@
+ use chrono::{DateTime, Utc};
+-use databases::domain::models::Viewer;
+-use entity_access::domain::models::{
++use databases_core::models::Viewer;
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+@@ -102,3 +102,3 @@ pub trait FormsRepo: Send + Sync + 'static {
+         id: FormId,
+-        update: activity::AppearanceUpdate,
++        update: activity_core::AppearanceUpdate,
+     ) -> impl Future<Output = Result<Option<entity_kind::EntityAppearance>, Self::Error>> + Send;
+diff --git a/crates/databases/forms/core/src/service.rs b/crates/databases/forms/core/src/service.rs
+index 5d9cd61aa4f..b6fe999ea18 100644
+--- a/crates/databases/forms/core/src/service.rs
++++ b/crates/databases/forms/core/src/service.rs
+@@ -21,5 +21,5 @@ use std::sync::Arc;
+ 
+-use databases::domain::models::{DatabaseError, TableDetail, Viewer};
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+-use entity_access::domain::models::{
++use databases_core::models::{DatabaseError, TableDetail, Viewer};
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
+@@ -27,3 +27,3 @@ use entity_access::domain::models::{
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -117,3 +117,3 @@ fn receipt_attribution<Level: RequiredPermission>(
+         EntityAccessAuth::Bot(bot) => Some(events::Attribution {
+-            actor: activity::Actor::new_from_bot(bot.bot_id()),
++            actor: activity_core::Actor::new_from_bot(bot.bot_id()),
+             on_behalf_of: bot.scope().acting_user_id().cloned(),
+@@ -363,6 +363,6 @@ where
+         let attribution = receipt_attribution(&receipt);
+-        let update = activity::AppearanceUpdate {
++        let update = activity_core::AppearanceUpdate {
+             appearance: appearance.clone(),
+             attribution: attribution.as_ref().map(|value| {
+-                activity::Attribution::new(value.actor.clone(), value.on_behalf_of.clone())
++                activity_core::Attribution::new(value.actor.clone(), value.on_behalf_of.clone())
+             }),
+@@ -381,3 +381,3 @@ where
+                 attribution,
+-                change: activity::AppearanceChange {
++                change: activity_core::AppearanceChange {
+                     from: (!previous.is_default()).then_some(previous),
+diff --git a/crates/databases/forms/core/src/service/create.rs b/crates/databases/forms/core/src/service/create.rs
+index 373eada01a1..18f39779c7a 100644
+--- a/crates/databases/forms/core/src/service/create.rs
++++ b/crates/databases/forms/core/src/service/create.rs
+@@ -5,9 +5,9 @@ use crate::drafts::{FormDraftRepository, FormDraftStore};
+ 
+-use databases::domain::models::{CreateDatabase, DatabaseError, OpBatch, TableDetail, Viewer};
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use databases_core::models::{CreateDatabase, DatabaseError, OpBatch, TableDetail, Viewer};
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+ use databases_types::{ColumnChange, ColumnKind, DatabaseOp, NewColumn, TableChange};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ 
+diff --git a/crates/databases/forms/core/src/service/drafts.rs b/crates/databases/forms/core/src/service/drafts.rs
+index f20d02bf79c..86f0dfa4c2a 100644
+--- a/crates/databases/forms/core/src/service/drafts.rs
++++ b/crates/databases/forms/core/src/service/drafts.rs
+@@ -3,7 +3,7 @@
+ 
+-use databases::domain::models::TableDetail;
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use databases_core::models::TableDetail;
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use forms_types::{FormCollaboration, FormPublicationProblem};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ 
+diff --git a/crates/databases/forms/core/src/service/layout.rs b/crates/databases/forms/core/src/service/layout.rs
+index 0e0430c887c..e34c683b3d7 100644
+--- a/crates/databases/forms/core/src/service/layout.rs
++++ b/crates/databases/forms/core/src/service/layout.rs
+@@ -7,10 +7,10 @@ use std::collections::{HashMap, HashSet};
+ 
+-use databases::domain::catalog::{self, PropertyType};
+-use databases::domain::models::TableDetail;
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use databases_core::catalog::{self, PropertyType};
++use databases_core::models::TableDetail;
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+ use databases_types::ColumnKind;
+ use databases_types::views::{FilterGroup, SchemaColumn, ViewLayout, ViewQuery, check};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+ use forms_types::{MAX_TEXT_LENGTH, MAX_TITLE_LENGTH};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use uuid::Uuid;
+diff --git a/crates/databases/forms/core/src/service/lifecycle.rs b/crates/databases/forms/core/src/service/lifecycle.rs
+index 1f1bfa2764d..85aebccbe63 100644
+--- a/crates/databases/forms/core/src/service/lifecycle.rs
++++ b/crates/databases/forms/core/src/service/lifecycle.rs
+@@ -8,5 +8,5 @@ use std::collections::HashMap;
+ 
+-use databases::domain::models::Viewer;
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+-use entity_access::domain::models::{
++use databases_core::models::Viewer;
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel,
+@@ -14,3 +14,3 @@ use entity_access::domain::models::{
+ use forms_types::MAX_TEXT_LENGTH;
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/forms/core/src/service/names.rs b/crates/databases/forms/core/src/service/names.rs
+index f82830660f6..45e6013bf12 100644
+--- a/crates/databases/forms/core/src/service/names.rs
++++ b/crates/databases/forms/core/src/service/names.rs
+@@ -9,5 +9,5 @@ use std::collections::{HashMap, HashSet};
+ 
+-use databases::domain::models::DatabaseError;
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+-use entity_access::domain::models::{
++use databases_core::models::DatabaseError;
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+@@ -15,3 +15,3 @@ use entity_access::domain::models::{
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ 
+diff --git a/crates/databases/forms/core/src/service/responses.rs b/crates/databases/forms/core/src/service/responses.rs
+index 0843432c913..7dd1388bfe0 100644
+--- a/crates/databases/forms/core/src/service/responses.rs
++++ b/crates/databases/forms/core/src/service/responses.rs
+@@ -8,7 +8,7 @@ use std::collections::HashMap;
+ 
+-use databases::domain::models::DatabaseError;
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use databases_core::models::DatabaseError;
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+ use databases_types::{CellValue, ColumnKind, OptionRef, RowId};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+-use macro_event_broker::MacroEventBroker;
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/forms/core/src/service/sharing.rs b/crates/databases/forms/core/src/service/sharing.rs
+index c4620cf3056..3b2f6bfd0de 100644
+--- a/crates/databases/forms/core/src/service/sharing.rs
++++ b/crates/databases/forms/core/src/service/sharing.rs
+@@ -7,5 +7,5 @@ use std::collections::HashSet;
+ 
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+-use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel};
+-use macro_event_broker::MacroEventBroker;
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use entity_access_core::models::{EntityAccessReceipt, OwnerAccessLevel};
++use macro_event_broker_core::MacroEventBroker;
+ use permissions_types::share_permission::access_level::AccessLevel as ShareAccessLevel;
+diff --git a/crates/databases/forms/core/src/service/submit.rs b/crates/databases/forms/core/src/service/submit.rs
+index 546d3b9f793..52593d0f6f0 100644
+--- a/crates/databases/forms/core/src/service/submit.rs
++++ b/crates/databases/forms/core/src/service/submit.rs
+@@ -9,4 +9,4 @@ use std::collections::HashMap;
+ use chrono::{DateTime, DurationRound, TimeDelta, Utc};
+-use databases::domain::models::{DatabaseError, OpBatch, TableDetail, Viewer};
+-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use databases_core::models::{DatabaseError, OpBatch, TableDetail, Viewer};
++use databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+ use databases_types::{
+@@ -15,5 +15,5 @@ use databases_types::{
+ };
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+ use forms_types::UnlockedBooking;
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/forms/core/src/service/test.rs b/crates/databases/forms/core/src/service/test.rs
+index fe7e9fefa7d..74f3fa2bf3c 100644
+--- a/crates/databases/forms/core/src/service/test.rs
++++ b/crates/databases/forms/core/src/service/test.rs
+@@ -6,5 +6,5 @@ use std::sync::{Arc, Mutex};
+ 
+-use ::databases::domain::models::Viewer;
++use ::databases_core::models::Viewer;
+ use chrono::{DateTime, TimeZone, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+diff --git a/crates/databases/forms/core/src/service/test/anonymous.rs b/crates/databases/forms/core/src/service/test/anonymous.rs
+index 081361ad653..9fea89aeadc 100644
+--- a/crates/databases/forms/core/src/service/test/anonymous.rs
++++ b/crates/databases/forms/core/src/service/test/anonymous.rs
+@@ -4,3 +4,3 @@
+ use databases_types::{CellValue, CellWrite, DatabaseOp, OptionRef, RowsChange};
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
+ 
+diff --git a/crates/databases/forms/core/src/service/test/booking.rs b/crates/databases/forms/core/src/service/test/booking.rs
+index a214b09783f..336df68c70f 100644
+--- a/crates/databases/forms/core/src/service/test/booking.rs
++++ b/crates/databases/forms/core/src/service/test/booking.rs
+@@ -5,3 +5,3 @@
+ use databases_types::{CellValue, OptionRef};
+-use entity_access::domain::models::ViewAccessLevel;
++use entity_access_core::models::ViewAccessLevel;
+ use forms_types::{BookingEventTypeId, BookingProfileId, BookingTarget, UnlockedBooking};
+@@ -402,3 +402,3 @@ async fn a_refused_edit_reveals_no_destination() {
+     world.lock().unwrap().refuse_next_batch =
+-        Some(::databases::domain::models::DatabaseError::NotFound);
++        Some(::databases_core::models::DatabaseError::NotFound);
+     let refused = edit_as(&forms, VIEWER, answers(EMPLOYEE))
+diff --git a/crates/databases/forms/core/src/service/test/branching.rs b/crates/databases/forms/core/src/service/test/branching.rs
+index dc5cdafdf21..5dc3be44dc0 100644
+--- a/crates/databases/forms/core/src/service/test/branching.rs
++++ b/crates/databases/forms/core/src/service/test/branching.rs
+@@ -10,3 +10,3 @@ use databases_types::{
+ };
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
+ 
+diff --git a/crates/databases/forms/core/src/service/test/create.rs b/crates/databases/forms/core/src/service/test/create.rs
+index cf6d329f733..eae901dbb48 100644
+--- a/crates/databases/forms/core/src/service/test/create.rs
++++ b/crates/databases/forms/core/src/service/test/create.rs
+@@ -4,5 +4,5 @@
+ 
+-use ::databases::domain::models::DatabaseError;
++use ::databases_core::models::DatabaseError;
+ use databases_types::{ColumnChange, DatabaseOp, NewColumn};
+-use entity_access::domain::models::OwnerAccessLevel;
++use entity_access_core::models::OwnerAccessLevel;
+ 
+diff --git a/crates/databases/forms/core/src/service/test/end_to_end.rs b/crates/databases/forms/core/src/service/test/end_to_end.rs
+index e8ab3c29e0d..66d493663e1 100644
+--- a/crates/databases/forms/core/src/service/test/end_to_end.rs
++++ b/crates/databases/forms/core/src/service/test/end_to_end.rs
+@@ -5,4 +5,4 @@ use std::collections::BTreeMap;
+ 
+-use ::databases::domain::models::OpBatch;
+-use ::databases::domain::ports::DatabasesService;
++use ::databases_core::models::OpBatch;
++use ::databases_core::ports::DatabasesService;
+ use databases_types::views::{
+@@ -14,3 +14,3 @@ use databases_types::{
+ };
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
+ use uuid::Uuid;
+diff --git a/crates/databases/forms/core/src/service/test/fakes.rs b/crates/databases/forms/core/src/service/test/fakes.rs
+index a946b405c56..dc614870e81 100644
+--- a/crates/databases/forms/core/src/service/test/fakes.rs
++++ b/crates/databases/forms/core/src/service/test/fakes.rs
+@@ -10,4 +10,4 @@ use std::sync::{Arc, Mutex};
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::AccessLevel;
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
++use entity_access_core::models::AccessLevel;
++use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -89,3 +89,3 @@ pub(crate) struct World {
+     pub(crate) adopt_new_database_before_next_batch: bool,
+-    pub(crate) refuse_next_batch: Option<::databases::domain::models::DatabaseError>,
++    pub(crate) refuse_next_batch: Option<::databases_core::models::DatabaseError>,
+     /// Every database rename the service asked for, refused ones included.
+@@ -93,3 +93,3 @@ pub(crate) struct World {
+     /// Refuse the next database rename with this error.
+-    pub(crate) refuse_next_database_rename: Option<::databases::domain::models::DatabaseError>,
++    pub(crate) refuse_next_database_rename: Option<::databases_core::models::DatabaseError>,
+     /// Fail every read of a database's own facts.
+@@ -337,3 +337,3 @@ impl FormsRepo for FakeRepo {
+         id: FormId,
+-        update: activity::AppearanceUpdate,
++        update: activity_core::AppearanceUpdate,
+     ) -> Result<Option<entity_kind::EntityAppearance>, FakeError> {
+diff --git a/crates/databases/forms/core/src/service/test/fakes/databases.rs b/crates/databases/forms/core/src/service/test/fakes/databases.rs
+index 651a9a66484..c8ce56fcc4b 100644
+--- a/crates/databases/forms/core/src/service/test/fakes/databases.rs
++++ b/crates/databases/forms/core/src/service/test/fakes/databases.rs
+@@ -6,5 +6,5 @@ use std::collections::{BTreeMap, HashMap};
+ 
+-use ::databases::domain::catalog::{self, PropertyType};
+-use ::databases::domain::journal::{RowHistoryEntry, TableChanges, UndoOutcome};
+-use ::databases::domain::models::{
++use ::databases_core::catalog::{self, PropertyType};
++use ::databases_core::journal::{RowHistoryEntry, TableChanges, UndoOutcome};
++use ::databases_core::models::{
+     AppliedOps, Awareness, CardPosition, ChangeId, Column, ColumnCast, ColumnConfig,
+@@ -14,3 +14,3 @@ use ::databases::domain::models::{
+ };
+-use ::databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
++use ::databases_core::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+ use chrono::{TimeZone, Utc};
+@@ -22,3 +22,3 @@ use databases_types::{
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, OwnerAccessLevel,
+@@ -575,3 +575,3 @@ impl DatabasesService for FakeDatabases {
+         let grant = match receipt.entity_permission() {
+-            entity_access::domain::models::EntityPermission::AccessLevel { access_level } => {
++            entity_access_core::models::EntityPermission::AccessLevel { access_level } => {
+                 *access_level
+@@ -600,3 +600,3 @@ impl DatabasesService for FakeDatabases {
+             level: match receipt.entity_permission() {
+-                entity_access::domain::models::EntityPermission::AccessLevel { access_level } => {
++                entity_access_core::models::EntityPermission::AccessLevel { access_level } => {
+                     Some(*access_level)
+diff --git a/crates/databases/forms/core/src/service/test/layout.rs b/crates/databases/forms/core/src/service/test/layout.rs
+index 80202458c44..0d8b3949bab 100644
+--- a/crates/databases/forms/core/src/service/test/layout.rs
++++ b/crates/databases/forms/core/src/service/test/layout.rs
+@@ -4,3 +4,3 @@
+ use databases_types::views::{DateOperator, TextOperator};
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
+ 
+diff --git a/crates/databases/forms/core/src/service/test/lifecycle.rs b/crates/databases/forms/core/src/service/test/lifecycle.rs
+index 85925d7f867..91f66e416ca 100644
+--- a/crates/databases/forms/core/src/service/test/lifecycle.rs
++++ b/crates/databases/forms/core/src/service/test/lifecycle.rs
+@@ -3,3 +3,3 @@
+ 
+-use entity_access::domain::models::{EditAccessLevel, OwnerAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, OwnerAccessLevel, ViewAccessLevel};
+ 
+diff --git a/crates/databases/forms/core/src/service/test/liveness.rs b/crates/databases/forms/core/src/service/test/liveness.rs
+index c448c07d54a..2ad67e10072 100644
+--- a/crates/databases/forms/core/src/service/test/liveness.rs
++++ b/crates/databases/forms/core/src/service/test/liveness.rs
+@@ -6,3 +6,3 @@
+ use databases_types::{CellValue, OptionRef};
+-use entity_access::domain::models::{EditAccessLevel, OwnerAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, OwnerAccessLevel, ViewAccessLevel};
+ 
+diff --git a/crates/databases/forms/core/src/service/test/names.rs b/crates/databases/forms/core/src/service/test/names.rs
+index d9e39b68615..6c33226528f 100644
+--- a/crates/databases/forms/core/src/service/test/names.rs
++++ b/crates/databases/forms/core/src/service/test/names.rs
+@@ -5,5 +5,5 @@
+ 
+-use ::databases::domain::models::DatabaseError;
++use ::databases_core::models::DatabaseError;
+ use bot_id::BotId;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     BotReceiptScope, EditAccessLevel, OwnerAccessLevel, ViewAccessLevel,
+diff --git a/crates/databases/forms/core/src/service/test/races.rs b/crates/databases/forms/core/src/service/test/races.rs
+index 9a71761656f..227fbec2bea 100644
+--- a/crates/databases/forms/core/src/service/test/races.rs
++++ b/crates/databases/forms/core/src/service/test/races.rs
+@@ -5,3 +5,3 @@
+ 
+-use entity_access::domain::models::EditAccessLevel;
++use entity_access_core::models::EditAccessLevel;
+ 
+diff --git a/crates/databases/forms/core/src/service/test/responses.rs b/crates/databases/forms/core/src/service/test/responses.rs
+index eb4c4b83e2d..5d1b1b36490 100644
+--- a/crates/databases/forms/core/src/service/test/responses.rs
++++ b/crates/databases/forms/core/src/service/test/responses.rs
+@@ -9,3 +9,3 @@ use databases_types::{
+ };
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
+ 
+diff --git a/crates/databases/forms/core/src/service/test/schema_changes.rs b/crates/databases/forms/core/src/service/test/schema_changes.rs
+index 5790117c7fe..6cf2821a458 100644
+--- a/crates/databases/forms/core/src/service/test/schema_changes.rs
++++ b/crates/databases/forms/core/src/service/test/schema_changes.rs
+@@ -6,3 +6,3 @@
+ use databases_types::{CellValue, OptionRef};
+-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
+ 
+diff --git a/crates/databases/forms/core/src/service/test/sharing.rs b/crates/databases/forms/core/src/service/test/sharing.rs
+index 723db14a6a3..9cef53b717d 100644
+--- a/crates/databases/forms/core/src/service/test/sharing.rs
++++ b/crates/databases/forms/core/src/service/test/sharing.rs
+@@ -2,3 +2,3 @@
+ 
+-use entity_access::domain::models::OwnerAccessLevel;
++use entity_access_core::models::OwnerAccessLevel;
+ use permissions_types::share_permission::access_level::AccessLevel as ShareAccessLevel;
+diff --git a/crates/databases/forms/core/src/service/test/submit.rs b/crates/databases/forms/core/src/service/test/submit.rs
+index a9ac0bedf62..22afc9c087c 100644
+--- a/crates/databases/forms/core/src/service/test/submit.rs
++++ b/crates/databases/forms/core/src/service/test/submit.rs
+@@ -5,3 +5,3 @@ use std::collections::BTreeMap;
+ 
+-use ::databases::domain::models::{DatabaseError, OpRefusal};
++use ::databases_core::models::{DatabaseError, OpRefusal};
+ use databases_types::{
+@@ -9,3 +9,3 @@ use databases_types::{
+ };
+-use entity_access::domain::models::ViewAccessLevel;
++use entity_access_core::models::ViewAccessLevel;
+ 
+diff --git a/crates/databases/forms/core/src/service/test/surface_retirement.rs b/crates/databases/forms/core/src/service/test/surface_retirement.rs
+index ed3e54882b1..d338d058994 100644
+--- a/crates/databases/forms/core/src/service/test/surface_retirement.rs
++++ b/crates/databases/forms/core/src/service/test/surface_retirement.rs
+@@ -7,4 +7,4 @@ use std::sync::Arc;
+ #[cfg(feature = "outbound")]
+-use collab_surface::domain::ports::FormIds;
+-use entity_access::domain::models::OwnerAccessLevel;
++use collab_surface_core::ports::FormIds;
++use entity_access_core::models::OwnerAccessLevel;
+ 
+@@ -12,5 +12,5 @@ use super::*;
+ use crate::drafts::{FormDraftError, FormDraftStore};
+-use crate::ports::FormsService;
+ #[cfg(feature = "outbound")]
+-use forms_outbound::collaborative_layout::RepositoryFormIds;
++use crate::form_ids::RepositoryFormIds;
++use crate::ports::FormsService;
+ 
+diff --git a/crates/databases/forms/core/src/sharing.rs b/crates/databases/forms/core/src/sharing.rs
+index 29a6b3ee4a2..7f4e5724b6b 100644
+--- a/crates/databases/forms/core/src/sharing.rs
++++ b/crates/databases/forms/core/src/sharing.rs
+@@ -4,3 +4,3 @@
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, OwnerAccessLevel};
+ use permissions_types::share_permission::channel_share_permission::{
+diff --git a/crates/databases/forms/outbound/AGENTS.md b/crates/databases/forms/outbound/AGENTS.md
+index b1bde490a64..176a547a9b3 100644
+--- a/crates/databases/forms/outbound/AGENTS.md
++++ b/crates/databases/forms/outbound/AGENTS.md
+@@ -8,3 +8,6 @@ Part of `forms` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapt
+ 
+-- Depends on: `forms_core`.
++- Depends on: `forms_core` and `collab_surface_core` ports (defaults disabled).
++- `src/form_ids.rs` owns the repository-backed collaboration namespace adapter;
++  `collaborative_layout::RepositoryFormIds` reexports that same type. Its source
++  is also included by the core only for the existing outbound-gated regression.
+ - Used by: the `forms` facade and composition roots.
+diff --git a/crates/databases/forms/outbound/Cargo.toml b/crates/databases/forms/outbound/Cargo.toml
+index f27e104987b..bbef57706f4 100644
+--- a/crates/databases/forms/outbound/Cargo.toml
++++ b/crates/databases/forms/outbound/Cargo.toml
+@@ -50,3 +50,3 @@ calendar_scheduling = { workspace = true, optional = true }
+ chrono = { workspace = true, features = ["serde"] }
+-collab_surface = { workspace = true, features = ["ports"] }
++collab_surface_core = { workspace = true, default-features = false, features = ["ports"] }
+ connection_gateway_client = { workspace = true, optional = true }
+diff --git a/crates/databases/forms/outbound/src/collaborative_layout.rs b/crates/databases/forms/outbound/src/collaborative_layout.rs
+index b8eafe706c2..6b379df9b55 100644
+--- a/crates/databases/forms/outbound/src/collaborative_layout.rs
++++ b/crates/databases/forms/outbound/src/collaborative_layout.rs
+@@ -4,6 +4,5 @@ use std::sync::Arc;
+ 
+-use collab_surface::domain::models::{CollabSurfaceError, SurfaceUpdate};
+-use collab_surface::domain::ports::{FormIds, OwnedSurfaceService};
++use collab_surface_core::models::{CollabSurfaceError, SurfaceUpdate};
++use collab_surface_core::ports::OwnedSurfaceService;
+ use entity_kind::EntityType;
+-use uuid::Uuid;
+ 
+@@ -11,3 +10,4 @@ use forms_core::drafts::{FormDraftError, FormDraftStore};
+ use forms_core::models::FormId;
+-use forms_core::ports::FormsRepo;
++
++pub use crate::form_ids::RepositoryFormIds;
+ 
+@@ -85,26 +85 @@ impl<Surfaces: OwnedSurfaceService> FormDraftStore for SurfaceFormDrafts<Surface
+ }
+-
+-/// The forms domain's ids, as collab surfaces ask for them, read through
+-/// the forms repository port: a form's id is its surface's id, so the
+-/// public surface API never takes one.
+-pub struct RepositoryFormIds<Repository> {
+-    repository: Arc<Repository>,
+-}
+-
+-impl<Repository> RepositoryFormIds<Repository> {
+-    /// Answer from the composition root's forms repository.
+-    pub fn new(repository: Arc<Repository>) -> Self {
+-        Self { repository }
+-    }
+-}
+-
+-impl<Repository: FormsRepo> FormIds for RepositoryFormIds<Repository> {
+-    async fn is_form_id(&self, id: Uuid) -> Result<bool, rootcause::Report> {
+-        Ok(self
+-            .repository
+-            .form(FormId::from_uuid(id))
+-            .await
+-            .map_err(|error| rootcause::Report::new(error).into_dynamic())?
+-            .is_some())
+-    }
+-}
+diff --git a/crates/databases/forms/outbound/src/form_ids.rs b/crates/databases/forms/outbound/src/form_ids.rs
+new file mode 100644
+index 00000000000..0236e314a9b
+--- /dev/null
++++ b/crates/databases/forms/outbound/src/form_ids.rs
+@@ -0,0 +1,33 @@
++//! Adapt the forms repository port to the collaboration form-id lookup.
++
++use std::sync::Arc;
++
++use collab_surface_core::ports::FormIds;
++use forms_core::models::FormId;
++use forms_core::ports::FormsRepo;
++use uuid::Uuid;
++
++/// The forms domain's ids, as collab surfaces ask for them, read through
++/// the forms repository port: a form's id is its surface's id, so the
++/// public surface API never takes one.
++pub struct RepositoryFormIds<Repository> {
++    repository: Arc<Repository>,
++}
++
++impl<Repository> RepositoryFormIds<Repository> {
++    /// Answer from the composition root's forms repository.
++    pub fn new(repository: Arc<Repository>) -> Self {
++        Self { repository }
++    }
++}
++
++impl<Repository: FormsRepo> FormIds for RepositoryFormIds<Repository> {
++    async fn is_form_id(&self, id: Uuid) -> Result<bool, rootcause::Report> {
++        Ok(self
++            .repository
++            .form(FormId::from_uuid(id))
++            .await
++            .map_err(|error| rootcause::Report::new(error).into_dynamic())?
++            .is_some())
++    }
++}
+diff --git a/crates/databases/forms/outbound/src/lib.rs b/crates/databases/forms/outbound/src/lib.rs
+index cc173ebe439..1fd2ea153de 100644
+--- a/crates/databases/forms/outbound/src/lib.rs
++++ b/crates/databases/forms/outbound/src/lib.rs
+@@ -7,2 +7,4 @@
+ 
++mod form_ids;
++
+ pub mod collaborative_layout;
+diff --git a/crates/databases/forms/outbound/src/wiring.rs b/crates/databases/forms/outbound/src/wiring.rs
+index 0dec630a039..9ac0db74be2 100644
+--- a/crates/databases/forms/outbound/src/wiring.rs
++++ b/crates/databases/forms/outbound/src/wiring.rs
+@@ -6,3 +6,3 @@ use std::sync::Arc;
+ 
+-use collab_surface::domain::ports::OwnedSurfaceService;
++use collab_surface_core::ports::OwnedSurfaceService;
+ use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+diff --git a/crates/databases/forms/src/lib.rs b/crates/databases/forms/src/lib.rs
+index c2c24d1f565..b1e16f8d788 100644
+--- a/crates/databases/forms/src/lib.rs
++++ b/crates/databases/forms/src/lib.rs
+@@ -19,6 +19,3 @@ pub use forms_outbound as outbound;
+ 
+-#[cfg(all(
+-    all(feature = "postgres", feature = "static_files"),
+-    any(feature = "outbound")
+-))]
++#[cfg(all(feature = "postgres", feature = "static_files", feature = "outbound"))]
+ pub use forms_outbound::wiring;

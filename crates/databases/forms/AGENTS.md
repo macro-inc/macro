@@ -9,14 +9,14 @@ service.
 
 ## Start here
 
-- `src/domain/service.rs`: the service — submodules are the use cases
+- `core/src/service.rs`: the service — submodules are the use cases
   (`answers`, `create`, `drafts`, `layout`, `lifecycle`, `sharing`, `submit`);
   all authorization policy beyond receipt minting lives here.
-- `src/domain/authoring.rs`: deterministic authoring workflows and the layout
-  edit model — Loro owns live draft content, `src/domain/drafts.rs` is the
+- `core/src/authoring.rs`: deterministic authoring workflows and the layout
+  edit model — Loro owns live draft content, `core/src/drafts.rs` is the
   validated relational projection the repository stores.
-- `src/wiring.rs`: the one Postgres assembly every host builds from.
-- `src/inbound/axum_router.rs` / `src/inbound/toolset.rs`: HTTP router and AI
+- `outbound/src/wiring.rs`: the one Postgres assembly every host builds from.
+- `inbound/src/axum_router.rs` / `inbound/src/toolset.rs`: HTTP router and AI
   authoring tools.
 - `set_appearance` replaces entity-owned icon/color metadata under Edit access, preserves content dates, and commits history-only activity in the same transaction.
 
@@ -29,28 +29,35 @@ service.
 
 ## Boundaries
 
-- Depends on: `databases` (ports), `collab_surface` (outbound, ports),
-  `entity_access`, `forms_types`, `databases_types`, `macro_event_broker`,
+- Core contracts: `databases_core`, `entity_access_core`, `forms_types`,
+  `databases_types`, `macro_event_broker_core`, `activity_core`.
+- Adapters: `databases` (ports), `collab_surface_core` (ports), `entity_access`,
   `static_file_service_client` (feature `static_files`: branding images must
-  be the setter's own image uploads; `src/outbound/static_file_images.rs`).
+  be the setter's own image uploads; `outbound/src/static_file_images.rs`).
 - Used by: `document_storage_service`, `agent_tools`.
 
 ## Recipes
 
-- Add a layout field: `src/domain/authoring/models.rs` → `src/domain/authoring/edit.rs`
-  → `src/domain/authoring/validate.rs` → `src/outbound/collaborative_layout.rs`.
-- Add an AI authoring tool: `src/inbound/toolset.rs` → `src/domain/authoring/workflow.rs`.
+- Add a layout field: `core/src/authoring/models.rs` → `core/src/authoring/edit.rs`
+  → `core/src/authoring/validate.rs` → `outbound/src/collaborative_layout.rs`.
+- Add an AI authoring tool: `inbound/src/toolset.rs` → `core/src/authoring/workflow.rs`.
 - Change section rules (gates, a questions section's `showWhen` branching):
-  `forms_types` → `src/domain/service/layout.rs` (`validate_layout`,
-  `gates_fit_table`) → `src/domain/service/answers.rs` (`evaluate`) →
-  `src/domain/authoring/validate.rs` → `src/outbound/pg_forms_repo/layout.rs`.
+  `forms_types` → `core/src/service/layout.rs` (`validate_layout`,
+  `gates_fit_table`) → `core/src/service/answers.rs` (`evaluate`) →
+  `core/src/authoring/validate.rs` → `outbound/src/pg_forms_repo/layout.rs`.
   A skipped section's answers are ignored and count as unanswered.
-- Add a submission rule: `src/domain/service.rs` (`submit`/`answers` modules)
-  → `src/outbound/pg_forms_repo.rs`.
+- Add a submission rule: `core/src/service.rs` (`submit`/`answers` modules)
+  → `outbound/src/pg_forms_repo.rs`.
 
 ## Checks
 
-- `cargo test -p forms --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p forms_core --features ports` for policy and collaboration.
+- `cargo test -p forms_core --features outbound` for the repository-backed
+  collaboration namespace regression against the canonical adapter source.
+- `cargo test -p forms_inbound --all-features` for routes and tools.
+- `cargo test -p forms_outbound --all-features` (`SQLX_OFFLINE` unset) for
+  PostgreSQL and gateway adapters, using separately allocated test resources.
+- `cargo test -p forms --all-features` for facade compatibility.
 
 ## Gotchas
 
