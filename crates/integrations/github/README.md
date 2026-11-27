@@ -40,7 +40,7 @@ The code paths are `apps/web/src/features/settings/GitHub.tsx`,
 `apps/web/src/lib/core/auth/authorize-github.ts`,
 `services/authentication_service/src/api/link/github.rs`,
 `services/authentication_service/src/api/oauth2/github.rs`, and this crate's
-`src/inbound/github_sync_router.rs` and `src/domain/service/sync.rs`.
+`inbound/src/github_sync_router.rs` and `core/src/service/sync.rs`.
 
 ## Ingestion and routines
 

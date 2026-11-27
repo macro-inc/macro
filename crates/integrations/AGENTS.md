@@ -17,6 +17,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`connectors/outbound`](connectors/outbound/AGENTS.md) (package `connectors_outbound`) | Part of `connectors`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`git_patch`](git_patch/AGENTS.md) | Shared infrastructure for the agent sessions and GitHub integration features: parses git-style unified diffs into per-file facts, cuts them to a size budget, and builds … |
 | [`github`](github/AGENTS.md) | Backs the GitHub integration used by agent sessions and document storage: GitHub account linking, the GitHub App install/webhook sync, and the OAuth link flow, following … |
+| [`github/core`](github/core/AGENTS.md) (package `github_core`) | Part of `github`: the domain: models, ports and services. No I/O. |
+| [`github/inbound`](github/inbound/AGENTS.md) (package `github_inbound`) | Part of `github`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`github/outbound`](github/outbound/AGENTS.md) (package `github_outbound`) | Part of `github`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`github_pull_requests`](github_pull_requests/AGENTS.md) | Backs the GitHub integration's pull request surface (agent session changesets and PR review): the PR model, stored as `foreign_entity` records, the rules for merging … |
 | [`github_pull_requests/core`](github_pull_requests/core/AGENTS.md) (package `github_pull_requests_core`) | Part of `github_pull_requests`: the domain: models, ports and services. No I/O. |
 | [`github_pull_requests/inbound`](github_pull_requests/inbound/AGENTS.md) (package `github_pull_requests_inbound`) | Part of `github_pull_requests`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

@@ -246,6 +246,10 @@ members = [
   "crates/integrations/connectors/inbound",
   "crates/integrations/connectors/outbound",
   "crates/integrations/git_patch",
+  "crates/integrations/github",
+  "crates/integrations/github/core",
+  "crates/integrations/github/inbound",
+  "crates/integrations/github/outbound",
   "crates/integrations/github_pull_requests",
   "crates/integrations/github_pull_requests/core",
   "crates/integrations/github_pull_requests/inbound",
@@ -1072,6 +1076,9 @@ generic_email_domains = { path = "crates/email/generic_email_domains" }
 gh_workflow = { path = "tooling/xtask/crates/gh_workflow" }
 git_patch = { path = "crates/integrations/git_patch" }
 github = { path = "crates/integrations/github", default-features = false }
+github_core = { path = "crates/integrations/github/core", default-features = false }
+github_inbound = { path = "crates/integrations/github/inbound", default-features = false }
+github_outbound = { path = "crates/integrations/github/outbound", default-features = false }
 github_pr_notification_types = { path = "crates/notifications/github_pr_notification_types" }
 github_pull_requests = { path = "crates/integrations/github_pull_requests", default-features = false }
 github_pull_requests_core = { path = "crates/integrations/github_pull_requests/core", default-features = false }

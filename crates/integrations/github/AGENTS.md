@@ -11,18 +11,18 @@ link flow, following the hexagonal architecture pattern.
 - `README.md` and `app-webhooks.json`: the GitHub App's reviewed webhook
   subscriptions, minimum read permissions, full event inventory, and manual
   registration steps. The JSON is a manifest fragment, not live configuration.
-- `src/domain/models.rs`: re-exports pull request domain types from
+- `core/src/models.rs`: re-exports pull request domain types from
   `github_pull_requests` alongside this crate's own link/installation/sync
   models — most "GitHub" domain types actually live in that crate.
-- `src/inbound/github_sync_router.rs`: GitHub App install redirect, OAuth
+- `inbound/src/github_sync_router.rs`: GitHub App install redirect, OAuth
   callback, and the webhook handler.
-- `src/inbound/pull_request_index_router.rs`: the HTTP surface for indexed PRs.
-- `src/broker.rs` + `src/domain/models/webhook_delivery.rs`: every verified
+- `inbound/src/pull_request_index_router.rs`: the HTTP surface for indexed PRs.
+- `core/src/broker.rs` + `core/src/models/webhook_delivery.rs`: every verified
   delivery, whatever its event, published to `macro.github_webhooks` for
   subscribers such as routines.
-- `src/outbound/github_sync_client.rs`, `src/outbound/github_auth_client.rs`:
+- `outbound/src/github_sync_client.rs`, `outbound/src/github_auth_client.rs`:
   GitHub's own REST/App API clients.
-- `src/outbound/pg_github_repo.rs`, `src/outbound/pg_github_sync_repo.rs`: the
+- `outbound/src/pg_github_repo.rs`, `outbound/src/pg_github_sync_repo.rs`: the
   Postgres adapters for links and sync state.
 
 ## Scope
@@ -39,8 +39,12 @@ link flow, following the hexagonal architecture pattern.
 ## Boundaries
 
 - Depends on: `github_pull_requests` (ports/schema), `foreign_entity`,
-  `documents`, `fusionauth`, `connection_gateway_client`, `app_service_url`,
-  `notification`/`model_notifications`.
+  `documents_core` (sync models/ports), `fusionauth`, `connection_gateway_client`, `app_service_url`,
+  `notification_core` and `github_pr_notification_types`.
+- The composition facade retains the existing normal `documents[ports]`
+  request under `sync`; moving the core edge must not silently remove its
+  facade dependency activation. Core defaults are disabled on the new edge;
+  this source change does not prove transitive purity or a resolved graph.
 - Used by: `agent_harness_service`, `agent_harness`, `agent_egress`,
   `document_storage_service`, `authentication_service`, `scheduled_action`.
 
@@ -50,12 +54,16 @@ link flow, following the hexagonal architecture pattern.
   apply the registration settings manually after approval. Ingestion already
   publishes any verified installation event; only new PR/installation sync
   behavior needs domain handlers or persistence changes.
-- Add a new GitHub API call: `src/outbound/github_sync_client.rs` or
+- Add a new GitHub API call: `outbound/src/github_sync_client.rs` or
   `github_auth_client.rs` → the domain service that needs it.
 
 ## Checks
 
 - `cargo test -p github --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p github_core --all-features` for domain policy.
+- `cargo test -p github_inbound --all-features` for HTTP and webhook contracts.
+- `cargo test -p github_outbound --all-features` for database/provider adapters
+  using the isolated test services below.
 - Start local PostgreSQL and Redis first (`docs/development/database.md`);
   `REDIS_URL` overrides the Redis test endpoint. Keep the token-cache race test
   enabled in CI, which provisions Redis.
