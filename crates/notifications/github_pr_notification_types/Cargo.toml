@@ -1,0 +1,14 @@
+[package]
+edition = "2024"
+name = "github_pr_notification_types"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+notification_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+serde = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }

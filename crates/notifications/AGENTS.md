@@ -11,6 +11,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
+| [`github_pr_notification_types`](github_pr_notification_types/AGENTS.md) | GitHub PR notification payloads and event tags. |
 | [`model_notifications`](model_notifications/AGENTS.md) | Part of the notifications feature. |
 | [`notification`](notification/AGENTS.md) | Compatibility facade over `notification_core` and optional inbound/outbound adapters. |
 | [`notification/inbound`](notification/inbound/AGENTS.md) (package `notification_inbound`) | Part of `notification`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

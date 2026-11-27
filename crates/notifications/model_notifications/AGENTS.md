@@ -12,7 +12,9 @@ types.
   metadata types — the fastest way to see every notification kind that exists.
   `NotifEvent::EVENT_TYPES` lists each variant's stored event type name.
 - `src/metadata.rs` + `src/metadata/`: one metadata struct per notification
-  kind (channel, CRM discussion, initiative discussion, GitHub PR, reminder, …).
+  kind (channel, CRM discussion, initiative discussion, reminder, …).
+- GitHub PR payloads are re-exported from `github_pr_notification_types`.
+  Stored-event dispatch remains in `src/lib.rs`.
 - `src/metadata/channel_push.rs`: channel push destinations, including the known
   thread root so clients can open directly without fetching notification metadata.
 - `src/digest_state.rs`: the digest batching state machine.

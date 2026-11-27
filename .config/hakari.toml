@@ -42,6 +42,8 @@ platforms = [
 workspace-members = [
     # Tool metadata is a dependency-free contract shared with pure domain crates.
     "ai_tool_annotations",
+    # GitHub notification contracts use the existing Core and schema dependencies.
+    "github_pr_notification_types",
     # Standalone protocol library. Until a deployable service consumes it,
     # ACP's schema features must not alter unrelated service build/codegen closures.
     "agent_runtime_protocol",
