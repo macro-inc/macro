@@ -1744,7 +1744,7 @@ index 76f7aa2f8f5..83ab72a1eb3 100644
          Ok(self.customer_repository.price(price_id).await?)
      }
 diff --git a/crates/accounts/teams/core/src/team_service/test.rs b/crates/accounts/teams/core/src/team_service/test.rs
-index 8c28482e851..2b6b274b8fe 100644
+index 8c28482e851..530564f29ac 100644
 --- a/crates/accounts/teams/core/src/team_service/test.rs
 +++ b/crates/accounts/teams/core/src/team_service/test.rs
 @@ -8,24 +8,24 @@ use std::{
@@ -1844,6 +1844,21 @@ index 8c28482e851..2b6b274b8fe 100644
      async fn set_member_crm_access(
          &self,
          team_id: uuid::Uuid,
+@@ -310,11 +327,11 @@ impl TeamRepository for MockTeamRepository {
+         async move { Ok(seat_included) }
+     }
+ 
+-    fn get_user_billed_seat(
++    async fn get_user_billed_seat(
+         &self,
+         _: &MacroUserIdStr<'_>,
+-    ) -> impl Future<Output = Result<Option<crate::model::UserTeamSeat>, TeamError>> + Send {
+-        async move { Ok(None) }
++    ) -> Result<Option<crate::model::UserTeamSeat>, TeamError> {
++        Ok(None)
+     }
+ 
+     fn get_stripe_customer_id(
 @@ -410,11 +427,8 @@ impl TeamRepository for MockTeamRepository {
          }
      }

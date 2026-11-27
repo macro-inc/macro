@@ -327,11 +327,11 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for MockTeamRepository {
         async move { Ok(seat_included) }
     }
 
-    fn get_user_billed_seat(
+    async fn get_user_billed_seat(
         &self,
         _: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<crate::model::UserTeamSeat>, TeamError>> + Send {
-        async move { Ok(None) }
+    ) -> Result<Option<crate::model::UserTeamSeat>, TeamError> {
+        Ok(None)
     }
 
     fn get_stripe_customer_id(
