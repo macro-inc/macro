@@ -18,6 +18,7 @@ axum = [
   "dep:axum",
   "dep:macro_authorization",
   "dep:model_error_response",
+  "dep:stripe_provider",
   "dep:utoipa",
   "entity_access/axum",
   "entity_access/inbound",
@@ -37,6 +38,7 @@ outbound = ["ports", "teams_core/outbound"]
 ports = ["teams_core/ports"]
 
 [dependencies]
+stripe_provider = { workspace = true, optional = true }
 stripe_sdk_types = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 ai_toolset = { workspace = true, optional = true }

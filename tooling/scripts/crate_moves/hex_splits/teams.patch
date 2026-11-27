@@ -2387,13 +2387,22 @@ index aa5cdc159e6..584fb7ea1cf 100644
 +extractors, program refusal, status codes and JSON mappings remain here.
 +The concrete SDK aliases bind core traits without moving provider calls here.
 diff --git a/crates/accounts/teams/inbound/Cargo.toml b/crates/accounts/teams/inbound/Cargo.toml
-index 518fd680aa4..2f361eff611 100644
+index 518fd680aa4..714266ff3aa 100644
 --- a/crates/accounts/teams/inbound/Cargo.toml
 +++ b/crates/accounts/teams/inbound/Cargo.toml
-@@ -37,6 +37,7 @@ outbound = ["ports", "teams_core/outbound"]
+@@ -18,6 +18,7 @@ axum = [
+   "dep:axum",
+   "dep:macro_authorization",
+   "dep:model_error_response",
++  "dep:stripe_provider",
+   "dep:utoipa",
+   "entity_access/axum",
+   "entity_access/inbound",
+@@ -37,6 +38,8 @@ outbound = ["ports", "teams_core/outbound"]
  ports = ["teams_core/ports"]
  
  [dependencies]
++stripe_provider = { workspace = true, optional = true }
 +stripe_sdk_types = { workspace = true }
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
  ai_toolset = { workspace = true, optional = true }
@@ -3152,7 +3161,7 @@ index 68b2d1cc9a6..52bdad93e14 100644
          .service
          .set_team_member_plan(access.entity_access_receipt, &member_user_id, req.plan)
 diff --git a/crates/accounts/teams/inbound/src/axum_router/premium_user.rs b/crates/accounts/teams/inbound/src/axum_router/premium_user.rs
-index 1301e5bed35..65a73c05a09 100644
+index 1301e5bed35..44b35a2043b 100644
 --- a/crates/accounts/teams/inbound/src/axum_router/premium_user.rs
 +++ b/crates/accounts/teams/inbound/src/axum_router/premium_user.rs
 @@ -16,7 +16,7 @@ use macro_authorization::{
@@ -3164,7 +3173,17 @@ index 1301e5bed35..65a73c05a09 100644
  
  use super::TeamRouterState;
  
-@@ -74,7 +74,7 @@ impl From<MacroAuthorizationRejection> for PremiumUserRejection {
+@@ -26,7 +26,8 @@ pub struct PremiumUserExtractor<Auth> {
+     /// The authenticated premium user's id.
+     pub macro_user_id: MacroUserIdStr<'static>,
+     /// The authenticated premium user's active or trialing Stripe subscription id.
+-    pub subscription_id: stripe::SubscriptionId,
++    pub subscription_id:
++        <stripe_sdk_types::StripeSdk as stripe_provider::StripeTypes>::SubscriptionId,
+     _authorization: PhantomData<fn() -> Auth>,
+ }
+ 
+@@ -74,7 +75,7 @@ impl From<MacroAuthorizationRejection> for PremiumUserRejection {
  
  impl<T, Eas, Auth> FromRequestParts<TeamRouterState<T, Eas, Auth>> for PremiumUserExtractor<Auth>
  where
@@ -3236,7 +3255,7 @@ index cdd659f30ea..37a7bbbebed 100644
          .service
          .remove_user_from_team(access.entity_access_receipt, &remove_user_id)
 diff --git a/crates/accounts/teams/inbound/src/axum_router/test.rs b/crates/accounts/teams/inbound/src/axum_router/test.rs
-index b6b6075c940..8a66bb8081a 100644
+index b6b6075c940..86fd485821c 100644
 --- a/crates/accounts/teams/inbound/src/axum_router/test.rs
 +++ b/crates/accounts/teams/inbound/src/axum_router/test.rs
 @@ -34,7 +34,7 @@ use serde_json::{Value, json};
@@ -3248,7 +3267,15 @@ index b6b6075c940..8a66bb8081a 100644
      model::{
          CreateTeamError, CustomerError, DeleteTeamError, InviteUsersToTeamError,
          JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome, JoinTeamDirectlyError,
-@@ -59,8 +59,96 @@ fn customer_error() -> CustomerError {
+@@ -53,14 +53,104 @@ use super::{
+     teams_router,
+ };
+ 
++type SubscriptionId = <stripe_sdk_types::StripeSdk as stripe_provider::StripeTypes>::SubscriptionId;
++
+ const CUSTOMER_ERROR_SENTINEL: &str = "sentinel customer repository failure";
+ 
+ fn customer_error() -> CustomerError {
      CustomerError::StorageLayerError(anyhow::anyhow!(CUSTOMER_ERROR_SENTINEL))
  }
  
@@ -3347,7 +3374,7 @@ index b6b6075c940..8a66bb8081a 100644
      let status = response.status();
      let body = to_bytes(response.into_body(), usize::MAX)
          .await
-@@ -72,7 +160,7 @@ async fn response_parts(error: impl IntoResponse) -> (StatusCode, String, Value)
+@@ -72,7 +162,7 @@ async fn response_parts(error: impl IntoResponse) -> (StatusCode, String, Value)
      (status, body_text, body_json)
  }
  
@@ -3356,7 +3383,7 @@ index b6b6075c940..8a66bb8081a 100644
      let (status, body_text, body_json) = response_parts(error).await;
  
      assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-@@ -85,26 +173,26 @@ async fn assert_customer_error_is_obfuscated(error: impl IntoResponse) {
+@@ -85,26 +175,26 @@ async fn assert_customer_error_is_obfuscated(error: impl IntoResponse) {
  async fn invite_link_errors_map_to_their_statuses() {
      for (error, status) in [
          (
@@ -3388,7 +3415,7 @@ index b6b6075c940..8a66bb8081a 100644
              StatusCode::INTERNAL_SERVER_ERROR,
          ),
      ] {
-@@ -313,7 +401,7 @@ impl FakeTeamService {
+@@ -313,12 +403,12 @@ impl FakeTeamService {
      }
  }
  
@@ -3397,7 +3424,22 @@ index b6b6075c940..8a66bb8081a 100644
      async fn create_team(
          &self,
          _user_id: &MacroUserIdStr<'_>,
-@@ -400,7 +488,7 @@ impl TeamService for FakeTeamService {
+         _team_name: &str,
+-        _subscription_id: Option<&stripe::SubscriptionId>,
++        _subscription_id: Option<&SubscriptionId>,
+         _allow_domain_join: bool,
+     ) -> Result<Team, CreateTeamError> {
+         panic!("unexpected create_team call")
+@@ -327,7 +417,7 @@ impl TeamService for FakeTeamService {
+     async fn is_user_premium(
+         &self,
+         _user_id: &MacroUserIdStr<'_>,
+-    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
++    ) -> Result<Option<SubscriptionId>, TeamError> {
+         panic!("unexpected is_user_premium call")
+     }
+ 
+@@ -400,7 +490,7 @@ impl TeamService for FakeTeamService {
      async fn restore_permissions_for_team_members(
          &self,
          _team_id: &team_id::TeamId,
@@ -3406,7 +3448,24 @@ index b6b6075c940..8a66bb8081a 100644
      ) -> Result<(), RestorePermissionsForTeamMembersError> {
          panic!("unexpected restore_permissions_for_team_members call")
      }
-@@ -526,7 +614,7 @@ impl TeamService for FakeTeamService {
+@@ -408,14 +498,14 @@ impl TeamService for FakeTeamService {
+     async fn team_subscription_id(
+         &self,
+         _team_id: &team_id::TeamId,
+-    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
++    ) -> Result<Option<SubscriptionId>, TeamError> {
+         panic!("unexpected team_subscription_id call")
+     }
+ 
+     async fn patch_team_subscription_id(
+         &self,
+         _team_id: &team_id::TeamId,
+-        _subscription_id: &stripe::SubscriptionId,
++        _subscription_id: &SubscriptionId,
+     ) -> Result<(), TeamError> {
+         panic!("unexpected patch_team_subscription_id call")
+     }
+@@ -526,7 +616,7 @@ impl TeamService for FakeTeamService {
      async fn remove_user_from_all_teams(
          &self,
          _user_id: &MacroUserIdStr<'_>,

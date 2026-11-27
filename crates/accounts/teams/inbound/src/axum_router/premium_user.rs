@@ -26,7 +26,8 @@ pub struct PremiumUserExtractor<Auth> {
     /// The authenticated premium user's id.
     pub macro_user_id: MacroUserIdStr<'static>,
     /// The authenticated premium user's active or trialing Stripe subscription id.
-    pub subscription_id: stripe::SubscriptionId,
+    pub subscription_id:
+        <stripe_sdk_types::StripeSdk as stripe_provider::StripeTypes>::SubscriptionId,
     _authorization: PhantomData<fn() -> Auth>,
 }
 

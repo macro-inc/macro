@@ -53,6 +53,8 @@ use super::{
     teams_router,
 };
 
+type SubscriptionId = <stripe_sdk_types::StripeSdk as stripe_provider::StripeTypes>::SubscriptionId;
+
 const CUSTOMER_ERROR_SENTINEL: &str = "sentinel customer repository failure";
 
 fn customer_error() -> CustomerError {
@@ -406,7 +408,7 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
         &self,
         _user_id: &MacroUserIdStr<'_>,
         _team_name: &str,
-        _subscription_id: Option<&stripe::SubscriptionId>,
+        _subscription_id: Option<&SubscriptionId>,
         _allow_domain_join: bool,
     ) -> Result<Team, CreateTeamError> {
         panic!("unexpected create_team call")
@@ -415,7 +417,7 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
     async fn is_user_premium(
         &self,
         _user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
+    ) -> Result<Option<SubscriptionId>, TeamError> {
         panic!("unexpected is_user_premium call")
     }
 
@@ -496,14 +498,14 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
     async fn team_subscription_id(
         &self,
         _team_id: &team_id::TeamId,
-    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
+    ) -> Result<Option<SubscriptionId>, TeamError> {
         panic!("unexpected team_subscription_id call")
     }
 
     async fn patch_team_subscription_id(
         &self,
         _team_id: &team_id::TeamId,
-        _subscription_id: &stripe::SubscriptionId,
+        _subscription_id: &SubscriptionId,
     ) -> Result<(), TeamError> {
         panic!("unexpected patch_team_subscription_id call")
     }
