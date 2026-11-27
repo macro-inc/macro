@@ -2294,6 +2294,19 @@ index 3667d04a0d8..861b87a52c8 100644
 @@ -1 +1,2 @@
 +#[cfg(feature = "axum")]
  mod http;
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs b/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs
+index 2dbd425053f..b0bd3845173 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/record_merge.rs
+@@ -11,6 +11,4 @@ use databases::outbound::{
+ use databases::wiring::{PgDatabasesService, build_service};
+-use entity_access::{
+-    domain::models::MemberTeamRole, domain::service::EntityAccessServiceImpl,
+-    outbound::PgAccessRepository,
+-};
++use entity_access::domain::{models::MemberTeamRole, service::EntityAccessServiceImpl};
++use entity_access_outbound::PgAccessRepository;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 diff --git a/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs b/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs
 index f3f649b9623..930095c4803 100644
 --- a/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs
