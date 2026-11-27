@@ -154,6 +154,9 @@ members = [
   "crates/databases/databases/inbound",
   "crates/databases/databases/outbound",
   "crates/databases/forms",
+  "crates/databases/forms/core",
+  "crates/databases/forms/inbound",
+  "crates/databases/forms/outbound",
   "crates/databases/properties",
   "crates/databases/properties/core",
   "crates/databases/properties/inbound",
@@ -488,9 +491,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/databases/forms/core",
-  "crates/databases/forms/inbound",
-  "crates/databases/forms/outbound",
 ]
 
 [workspace.dependencies]
