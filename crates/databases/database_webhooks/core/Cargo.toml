@@ -1,0 +1,29 @@
+[package]
+edition = "2024"
+name = "database_webhooks_core"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = []
+postgres = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+chrono = { workspace = true, features = ["serde"] }
+databases_core = { workspace = true, default-features = false, features = ["ports"] }
+databases_types = { workspace = true }
+entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+hex = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

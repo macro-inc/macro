@@ -6,48 +6,16 @@ version = "0.1.0"
 
 [features]
 default = []
-# Axum HTTP router: managing a database's webhooks, and receiving one.
 inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "databases/inbound",
-  "entity_access/inbound",
+  "database_webhooks_core/inbound",
+  "dep:database_webhooks_inbound",
+  "database_webhooks_inbound/inbound",
+  "database_webhooks_outbound?/inbound",
 ]
-# Postgres persistence, and receipts minted through entity access.
-postgres = ["dep:sqlx", "databases/outbound"]
+postgres = ["database_webhooks_core/postgres", "dep:database_webhooks_outbound", "database_webhooks_outbound/postgres"]
 
 [dependencies]
-axum = { workspace = true, optional = true }
-chrono = { workspace = true, features = ["serde"] }
-databases = { workspace = true, features = ["ports"] }
-entity_access = { workspace = true, features = ["ports"] }
-hex = { workspace = true }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
-macro_user_id = { workspace = true }
-macro_uuid = { workspace = true }
-model_error_response = { workspace = true, optional = true }
-databases_types = { workspace = true }
-rand = { workspace = true }
-rootcause = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sha2 = { workspace = true }
-sqlx = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-utoipa = { workspace = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-bot_id = { workspace = true }
-model_user = { workspace = true }
-tower = { workspace = true }
-# The real databases service and entity access, for the end-to-end test.
-databases = { workspace = true, features = ["postgres"] }
-entity_access = { workspace = true }
-entity_access_outbound = { workspace = true, default-features = true }
-macro_db_migrator = { workspace = true }
-macro_event_broker = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+database_webhooks_core = { workspace = true, default-features = false }
+database_webhooks_inbound = { workspace = true, default-features = false, optional = true }
+database_webhooks_outbound = { workspace = true, default-features = false, optional = true }

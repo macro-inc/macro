@@ -11,9 +11,9 @@ use databases::outbound::entity_access_creators::EntityAccessCreators;
 use entity_access::domain::ports::EntityAccessService;
 use sqlx::PgPool;
 
-use crate::domain::service::DatabaseWebhooksServiceImpl;
-use crate::outbound::databases_tables::DatabasesServiceTables;
-use crate::outbound::pg_webhooks_repo::PgWebhooksRepo;
+use crate::databases_tables::DatabasesServiceTables;
+use crate::pg_webhooks_repo::PgWebhooksRepo;
+use database_webhooks_core::service::DatabaseWebhooksServiceImpl;
 
 /// The service as every host builds it.
 pub type PgDatabaseWebhooksService<Databases, EntityAccess> = DatabaseWebhooksServiceImpl<

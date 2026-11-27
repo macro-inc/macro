@@ -2,18 +2,18 @@ mod fakes;
 
 use std::collections::HashMap;
 
-use databases::domain::models::{DatabaseError, OpRefusal};
+use databases_core::models::{DatabaseError, OpRefusal};
 use databases_types::{CellValue, CellWrite, ColumnId, ColumnKind, DatabaseId, RowId, TableId};
-use entity_access::domain::models::{EntityAccessReceipt, EntityType};
+use entity_access_core::models::{EntityAccessReceipt, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 use uuid::Uuid;
 
 use self::fakes::{FakeAccess, FakeRepo, FakeTables, Insert};
 use super::*;
-use crate::domain::mapping::WebhookColumn;
-use crate::domain::models::{NewWebhook, PayloadProblem};
-use crate::domain::token;
+use crate::mapping::WebhookColumn;
+use crate::models::{NewWebhook, PayloadProblem};
+use crate::token;
 
 const ALICE: &str = "macro|alice@acme.com";
 const DATABASE: DatabaseId = DatabaseId::from_uuid(Uuid::from_u128(1));

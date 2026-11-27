@@ -24,10 +24,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use database_webhooks_core::models::{
     CreatedWebhook, DatabaseWebhook, DatabaseWebhookError, Delivery, PayloadProblem, WebhookId,
 };
-use crate::domain::ports::DatabaseWebhooksService;
+use database_webhooks_core::ports::DatabaseWebhooksService;
 
 /// Router state for the webhooks endpoints.
 pub struct DatabaseWebhooksRouterState<Service, EntityAccess, Authorization> {
@@ -290,9 +290,14 @@ pub struct InvalidDatabaseWebhookPayloadResponse {
     pub problems: Vec<DatabaseWebhookPayloadProblem>,
 }
 
-impl IntoResponse for DatabaseWebhookError {
+/// HTTP response mapping for database webhook use-case errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct DatabaseWebhookApiError(#[from] DatabaseWebhookError);
+
+impl IntoResponse for DatabaseWebhookApiError {
     fn into_response(self) -> axum::response::Response {
-        let (status, message) = match self {
+        let (status, message) = match self.0 {
             DatabaseWebhookError::InvalidPayload(problems) => {
                 return (
                     StatusCode::BAD_REQUEST,
@@ -304,7 +309,10 @@ impl IntoResponse for DatabaseWebhookError {
                 )
                     .into_response();
             }
-            DatabaseWebhookError::Database(error) => return error.into_response(),
+            DatabaseWebhookError::Database(error) => {
+                return databases::inbound::axum_router::DatabaseApiError::from(error)
+                    .into_response();
+            }
             DatabaseWebhookError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
             DatabaseWebhookError::Forbidden(reason) => (StatusCode::FORBIDDEN, reason.to_string()),
             DatabaseWebhookError::Repository(ref report) => {
@@ -347,7 +355,7 @@ pub async fn create_webhook_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
     State(state): State<DatabaseWebhooksRouterState<Service, EntityAccess, Authorization>>,
     Json(request): Json<CreateDatabaseWebhookRequest>,
-) -> Result<(StatusCode, Json<CreatedDatabaseWebhookResponse>), DatabaseWebhookError>
+) -> Result<(StatusCode, Json<CreatedDatabaseWebhookResponse>), DatabaseWebhookApiError>
 where
     Service: DatabaseWebhooksService,
     EntityAccess: EntityAccessService,
@@ -378,7 +386,7 @@ where
 pub async fn list_webhooks_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
     State(state): State<DatabaseWebhooksRouterState<Service, EntityAccess, Authorization>>,
-) -> Result<Json<ListDatabaseWebhooksResponse>, DatabaseWebhookError>
+) -> Result<Json<ListDatabaseWebhooksResponse>, DatabaseWebhookApiError>
 where
     Service: DatabaseWebhooksService,
     EntityAccess: EntityAccessService,
@@ -416,7 +424,7 @@ pub async fn delete_webhook_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
     State(state): State<DatabaseWebhooksRouterState<Service, EntityAccess, Authorization>>,
     Path(path): Path<(Uuid, WebhookId)>,
-) -> Result<StatusCode, DatabaseWebhookError>
+) -> Result<StatusCode, DatabaseWebhookApiError>
 where
     Service: DatabaseWebhooksService,
     EntityAccess: EntityAccessService,
@@ -454,7 +462,7 @@ pub async fn deliver_handler<Service, EntityAccess, Authorization>(
     State(state): State<DatabaseWebhooksRouterState<Service, EntityAccess, Authorization>>,
     Path(token): Path<String>,
     body: Bytes,
-) -> Result<(StatusCode, Json<DatabaseWebhookDeliveryResponse>), DatabaseWebhookError>
+) -> Result<(StatusCode, Json<DatabaseWebhookDeliveryResponse>), DatabaseWebhookApiError>
 where
     Service: DatabaseWebhooksService,
 {

@@ -57,8 +57,8 @@ fn new_webhook(database_id: DatabaseId, table_id: TableId, token: &str) -> NewWe
         database_id,
         table_id,
         created_by: ALICE.to_string(),
-        token_hash: crate::domain::token::hash(token),
-        token_prefix: crate::domain::token::prefix(token),
+        token_hash: database_webhooks_core::token::hash(token),
+        token_prefix: database_webhooks_core::token::prefix(token),
     }
 }
 
@@ -90,14 +90,14 @@ async fn a_webhook_is_found_by_its_token_hash_and_listed_with_its_database(pool:
     );
     assert_eq!(
         repository
-            .webhook_by_token_hash(crate::domain::token::hash(token))
+            .webhook_by_token_hash(database_webhooks_core::token::hash(token))
             .await
             .unwrap(),
         Some(stored.clone())
     );
     assert_eq!(
         repository
-            .webhook_by_token_hash(crate::domain::token::hash("mdbw_unknown"))
+            .webhook_by_token_hash(database_webhooks_core::token::hash("mdbw_unknown"))
             .await
             .unwrap(),
         None

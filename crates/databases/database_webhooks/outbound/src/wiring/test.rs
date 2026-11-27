@@ -13,8 +13,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 
 use super::*;
-use crate::domain::models::{DatabaseWebhookError, PayloadProblem};
-use crate::domain::ports::DatabaseWebhooksService;
+use database_webhooks_core::models::{DatabaseWebhookError, PayloadProblem};
+use database_webhooks_core::ports::DatabaseWebhooksService;
 
 /// Table events no one listens to.
 struct Unheard;

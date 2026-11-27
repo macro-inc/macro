@@ -141,6 +141,9 @@ members = [
   "crates/databases/database_sql_runner",
   "crates/databases/database_sql_wasm",
   "crates/databases/database_webhooks",
+  "crates/databases/database_webhooks/core",
+  "crates/databases/database_webhooks/inbound",
+  "crates/databases/database_webhooks/outbound",
   "crates/databases/databases",
   "crates/databases/databases/core",
   "crates/databases/databases/inbound",
@@ -958,6 +961,9 @@ database_id = { path = "crates/types/database_id" }
 database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }
 database_webhooks = { path = "crates/databases/database_webhooks" }
+database_webhooks_core = { path = "crates/databases/database_webhooks/core", default-features = false }
+database_webhooks_inbound = { path = "crates/databases/database_webhooks/inbound", default-features = false }
+database_webhooks_outbound = { path = "crates/databases/database_webhooks/outbound", default-features = false }
 databases = { path = "crates/databases/databases" }
 databases_core = { path = "crates/databases/databases/core", default-features = false }
 databases_inbound = { path = "crates/databases/databases/inbound", default-features = false }

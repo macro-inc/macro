@@ -12,7 +12,7 @@ use databases_types::{
 };
 use serde_json::{Map, Value};
 
-use crate::domain::models::PayloadProblem;
+use crate::models::PayloadProblem;
 
 /// The most rows one call may insert.
 pub const MAX_ROWS: usize = 100;

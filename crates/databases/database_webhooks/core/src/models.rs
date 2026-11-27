@@ -1,7 +1,7 @@
 //! A webhook, and what creating and calling one answers.
 
 use chrono::{DateTime, Utc};
-use databases::domain::models::DatabaseError;
+use databases_core::models::DatabaseError;
 use databases_types::{DatabaseId, RowId, TableId};
 use uuid::Uuid;
 

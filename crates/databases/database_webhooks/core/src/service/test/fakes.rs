@@ -4,16 +4,16 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use chrono::{TimeZone, Utc};
-use databases::domain::models::{DatabaseError, Viewer};
-use databases::domain::ports::CreatorAccess;
+use databases_core::models::{DatabaseError, Viewer};
+use databases_core::ports::CreatorAccess;
 use databases_types::{CellWrite, DatabaseId, RowId, TableId};
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
+use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::mapping::WebhookColumn;
-use crate::domain::models::{DatabaseWebhook, NewWebhook, WebhookId};
-use crate::domain::ports::{DatabaseWebhooksRepo, WebhookTables};
+use crate::mapping::WebhookColumn;
+use crate::models::{DatabaseWebhook, NewWebhook, WebhookId};
+use crate::ports::{DatabaseWebhooksRepo, WebhookTables};
 
 /// Webhooks kept with their token hashes.
 #[derive(Debug, Clone, Default)]

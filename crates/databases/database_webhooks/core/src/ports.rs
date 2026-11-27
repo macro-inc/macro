@@ -1,12 +1,12 @@
 //! What the webhooks service needs, and what it offers.
 
-use databases::domain::models::{DatabaseError, Viewer};
+use databases_core::models::{DatabaseError, Viewer};
 use databases_types::{CellWrite, DatabaseId, RowId, TableId};
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
+use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
 use serde_json::Value;
 
-use crate::domain::mapping::WebhookColumn;
-use crate::domain::models::{
+use crate::mapping::WebhookColumn;
+use crate::models::{
     CreatedWebhook, DatabaseWebhook, DatabaseWebhookError, Delivery, NewWebhook, WebhookId,
 };
 

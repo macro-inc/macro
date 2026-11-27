@@ -1,0 +1,33 @@
+[package]
+edition = "2024"
+name = "database_webhooks_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = ["databases/inbound", "entity_access/inbound", "database_webhooks_core/inbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+database_webhooks_core = { workspace = true, default-features = false, features = ["inbound"] }
+databases = { workspace = true, features = ["inbound"] }
+databases_types = { workspace = true }
+entity_access = { workspace = true, features = ["ports", "inbound"] }
+macro_authorization = { workspace = true, features = ["axum"] }
+model_error_response = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true }
+entity_access = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }

@@ -13,8 +13,8 @@ use entity_access::domain::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
 };
 
-use crate::domain::mapping::WebhookColumn;
-use crate::domain::ports::WebhookTables;
+use database_webhooks_core::mapping::WebhookColumn;
+use database_webhooks_core::ports::WebhookTables;
 
 /// [`WebhookTables`] over the databases service.
 #[derive(Debug)]

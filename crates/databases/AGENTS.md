@@ -39,7 +39,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`database_sql_engine`](database_sql_engine/AGENTS.md) | Part of the Databases feature: the SQL subset agents and the console use to read and write Macro databases. |
 | [`database_sql_runner`](database_sql_runner/AGENTS.md) | Part of the Databases feature: runs the `database_sql_engine` engine over Macro databases for agents and authenticated HTTP clients, alongside the browser's direct … |
 | [`database_sql_wasm`](database_sql_wasm/AGENTS.md) | The browser build of `database_sql_engine` (the database SQL engine the web app runs in the browser). |
-| `database_webhooks` |  |
+| [`database_webhooks`](database_webhooks/AGENTS.md) | Secret webhook URLs that insert validated rows with their creator's current access. |
 | [`databases`](databases/AGENTS.md) | The core of the Databases feature (also underlies CRM and Forms storage): tables of typed rows whose cells are entity properties, behind a hexagonal service with Axum … |
 | [`databases/core`](databases/core/AGENTS.md) (package `databases_core`) | Part of `databases`: the domain: models, ports and services. No I/O. |
 | [`databases/inbound`](databases/inbound/AGENTS.md) (package `databases_inbound`) | Part of `databases`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

@@ -4,22 +4,22 @@
 #[cfg(test)]
 mod test;
 
-use databases::domain::models::{DatabaseError, Viewer};
-use databases::domain::ports::CreatorAccess;
+use databases_core::models::{DatabaseError, Viewer};
+use databases_core::ports::CreatorAccess;
 use databases_types::{DatabaseId, TableId};
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 
-use crate::domain::mapping::{WebhookColumn, rows_from_payload};
-use crate::domain::models::{
+use crate::mapping::{WebhookColumn, rows_from_payload};
+use crate::models::{
     CreatedWebhook, DatabaseWebhook, DatabaseWebhookError, Delivery, NewWebhook, PayloadProblem,
     WebhookId,
 };
-use crate::domain::ports::{DatabaseWebhooksRepo, DatabaseWebhooksService, WebhookTables};
-use crate::domain::token;
+use crate::ports::{DatabaseWebhooksRepo, DatabaseWebhooksService, WebhookTables};
+use crate::token;
 
 /// The webhooks service over its ports.
 #[derive(Debug, Clone)]

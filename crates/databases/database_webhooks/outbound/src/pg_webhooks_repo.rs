@@ -8,8 +8,8 @@ use databases_types::{DatabaseId, TableId};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{DatabaseWebhook, NewWebhook, WebhookId};
-use crate::domain::ports::DatabaseWebhooksRepo;
+use database_webhooks_core::models::{DatabaseWebhook, NewWebhook, WebhookId};
+use database_webhooks_core::ports::DatabaseWebhooksRepo;
 
 /// [`DatabaseWebhooksRepo`] over MacroDB.
 #[derive(Debug, Clone)]
