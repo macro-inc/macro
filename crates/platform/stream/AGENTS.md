@@ -2,34 +2,44 @@
 
 ## What it is
 
-Shared infrastructure — a Redis Streams abstraction (typed append/read/ack
-over `entity_kind` payloads) for services that want an ordered,
-consumer-group event log without a full Kafka dependency.
+Shared infrastructure for durable payload streams: Redis stores ordered items
+and lifecycle notifications, PostgreSQL indexes active streams, and a manager
+merges an entity's streams for each subscriber.
 
 ## Start here
 
-- `src/domain/traits.rs`: the stream port(s) consumers implement against.
-- `src/domain/types.rs`: stream entry and cursor types.
-- `src/outbound/mod.rs`: the Redis-backed adapter.
+- `core/src/traits.rs`: the stream port(s) consumers implement against.
+- `core/src/types.rs`: stream entry and cursor types.
+- `outbound/src/redis_pg/`: Redis storage and PostgreSQL active-stream indexing.
 - `src/bin/stream_stdin.rs`: a CLI for piping stdin lines onto a stream, handy
   for manual testing against a local Redis.
 
 ## Scope
 
-- Owns: the Redis Streams read/append/ack contract and its Redis adapter.
+- Owns: append/read/close and subscription contracts, their shared stream-key
+  representation, and the Redis/PostgreSQL adapters.
 - Not here: Kafka topics or `macro_event_broker` — this is for services that
   want an ordered, consumer-group log without a full Kafka dependency.
 
 ## Boundaries
 
-- Depends on: `entity_kind`, `redis` (streams/aio/tokio-comp).
+- `stream_core` owns the same public models, ports, key parsing/formatting and
+  stream-writing extension. `stream_outbound` owns Redis and SQLx, including
+  mapping provider errors to the unchanged domain storage-error text.
+- The facade preserves `domain`/`outbound` paths and the `redis-test` feature.
 - Used by: `services/agent_harness_service`, `services/connection_gateway`.
 
 ## Checks
 
-- `cargo test -p stream` for unit tests (no Redis required).
+- `cargo test -p stream_core` for pure key and domain tests.
+- `cargo test -p stream_outbound` includes the seven SQLx query tests; bind a
+  verified owned database endpoint, never an ambient/default database.
 - `just crates/platform/stream/test_integration` — starts a local Redis container via
   the `redis-test` feature, for the `#[ignore]`d integration tests.
+- Run integration tests only with separately owned Redis/PostgreSQL resources;
+  the recipe's default container is not an ownership guarantee.
+- Preserve the existing schema descriptions on stream DTOs; their narrow
+  documentation lint expectations avoid changing generated API specs.
 
 ## Related
 

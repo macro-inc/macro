@@ -1,0 +1,139 @@
+diff --git a/crates/documents/document_sync/AGENTS.md b/crates/documents/document_sync/AGENTS.md
+index 720a0b7a356..e86e644815f 100644
+--- a/crates/documents/document_sync/AGENTS.md
++++ b/crates/documents/document_sync/AGENTS.md
+@@ -1,22 +1,22 @@
+-# sync_service
++# document_sync
+ 
+ ## What it is
+ 
+ Part of the Documents (collaborative editing/sync) feature — a hex crate
+-defining the sync service's domain ports and an axum router shim, used by
++defining the sync wakeup dispatch port and an axum router shim, used by
+ `document_storage_service`'s in-process sync integration. Package name is
+ `document_sync` (not `sync_service`) — depend on it with
+ `document_sync = { workspace = true }`.
+ 
+ ## Start here
+ 
+-- `core/src/models.rs`, `core/src/ports.rs`: the domain's document-state
+-  port, implemented by the actual sync-service document store.
++- `core/src/models.rs`, `core/src/ports.rs`: bulk wakeup payloads and the
++  fire-and-forget dispatch contract.
+ - `inbound/src/axum_router.rs` (feature `inbound`): HTTP router shim.
+ 
+ ## Scope
+ 
+-- Owns: the port contract for document sync state used by
++- Owns: the wakeup dispatch contract used by
+   `services/document_storage_service`'s in-process sync integration.
+ - Not here: the deployed Cloudflare Durable Object sync service itself →
+   `services/sync-service`; calling it over HTTP → `crates/clients/sync_service_client`.
+@@ -28,7 +28,12 @@ defining the sync service's domain ports and an axum router shim, used by
+ 
+ ## Checks
+ 
+-- `cargo test -p document_sync` (`SQLX_OFFLINE` unset).
++- Check `document_sync_core` separately with no features and `inbound`
++  (schema derives only), then check `document_sync_inbound` and the facade.
++- `cargo test -p document_sync_core` and `cargo test -p document_sync_inbound`
++  (`SQLX_OFFLINE` unset), plus the existing facade callers.
++- Keep DTO and endpoint descriptions unchanged unless regenerating the API
++  specs; narrow `missing_docs` expectations preserve those descriptions here.
+ 
+ ## Related
+ 
+diff --git a/crates/documents/document_sync/core/src/lib.rs b/crates/documents/document_sync/core/src/lib.rs
+index 875faca753f..f6e6ed2accc 100644
+--- a/crates/documents/document_sync/core/src/lib.rs
++++ b/crates/documents/document_sync/core/src/lib.rs
+@@ -1,4 +1,7 @@
+-//! Part of `document_sync`: the domain: models, ports and services. No I/O.
++#![deny(missing_docs)]
++//! Wakeup requests, responses, and the dispatch service contract. No I/O.
+ 
++/// Bulk wakeup request and response models.
+ pub mod models;
++/// Wakeup dispatch service contract.
+ pub mod ports;
+diff --git a/crates/documents/document_sync/core/src/models.rs b/crates/documents/document_sync/core/src/models.rs
+index ac3bcf6e8b5..cebb22cd900 100644
+--- a/crates/documents/document_sync/core/src/models.rs
++++ b/crates/documents/document_sync/core/src/models.rs
+@@ -2,12 +2,20 @@ use serde::{Deserialize, Serialize};
+ 
+ #[derive(Debug, Deserialize, Serialize)]
+ #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[expect(
++    missing_docs,
++    reason = "Preserve the existing generated OpenAPI descriptions during the crate split."
++)]
+ pub struct BulkWakeupRequest {
+     pub document_ids: Vec<String>,
+ }
+ 
+ #[derive(Debug, Deserialize, Serialize)]
+ #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[expect(
++    missing_docs,
++    reason = "Preserve the existing generated OpenAPI descriptions during the crate split."
++)]
+ pub struct BulkWakeupResponse {
+     pub dispatched: usize,
+ }
+diff --git a/crates/documents/document_sync/core/src/ports.rs b/crates/documents/document_sync/core/src/ports.rs
+index 2e26bbd20eb..bbde9a5fcb1 100644
+--- a/crates/documents/document_sync/core/src/ports.rs
++++ b/crates/documents/document_sync/core/src/ports.rs
+@@ -1,3 +1,4 @@
++/// Accepts document wakeups for asynchronous dispatch.
+ pub trait SyncWakeupService: Send + Sync + 'static {
+     /// Dispatch wakeups for the given documents and return the number accepted for dispatch.
+     ///
+diff --git a/crates/documents/document_sync/inbound/src/axum_router.rs b/crates/documents/document_sync/inbound/src/axum_router.rs
+index aa3b03bf98f..cf9afcef9cc 100644
+--- a/crates/documents/document_sync/inbound/src/axum_router.rs
++++ b/crates/documents/document_sync/inbound/src/axum_router.rs
+@@ -17,8 +17,11 @@ use document_sync_core::{
+     ports::SyncWakeupService,
+ };
+ 
++/// Dispatch and authentication services shared by the wakeup endpoint.
+ pub struct SyncServiceRouterState<Svc, Auth> {
++    /// Service accepting document wakeups.
+     pub service: Arc<Svc>,
++    /// Authorization state for the existing user-or-internal policy.
+     pub authorization_state: MacroAuthorizationState<Auth>,
+ }
+ 
+@@ -37,6 +40,7 @@ impl<Svc, Auth> FromRef<SyncServiceRouterState<Svc, Auth>> for MacroAuthorizatio
+     }
+ }
+ 
++/// Build the authenticated wakeup router from its services.
+ pub fn sync_service_router<Svc, Auth, S>(state: SyncServiceRouterState<Svc, Auth>) -> Router<S>
+ where
+     Svc: SyncWakeupService,
+@@ -59,6 +63,10 @@ where
+         (status = 401, description = "Authentication required (JSON error response)"),
+     )
+ )]
++#[expect(
++    missing_docs,
++    reason = "Preserve the endpoint's existing generated OpenAPI summary during the crate split."
++)]
+ pub async fn bulk_wakeup_handler<Svc, Auth>(
+     State(state): State<SyncServiceRouterState<Svc, Auth>>,
+     _user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+diff --git a/crates/documents/document_sync/inbound/src/lib.rs b/crates/documents/document_sync/inbound/src/lib.rs
+index c4c838c8af2..c2727d7ef6f 100644
+--- a/crates/documents/document_sync/inbound/src/lib.rs
++++ b/crates/documents/document_sync/inbound/src/lib.rs
+@@ -1,3 +1,5 @@
+-//! Part of `document_sync`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++#![deny(missing_docs)]
++//! HTTP adapters for dispatching document wakeups.
+ 
++/// Authenticated bulk wakeup endpoint.
+ pub mod axum_router;

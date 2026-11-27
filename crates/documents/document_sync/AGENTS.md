@@ -1,22 +1,22 @@
-# sync_service
+# document_sync
 
 ## What it is
 
 Part of the Documents (collaborative editing/sync) feature — a hex crate
-defining the sync service's domain ports and an axum router shim, used by
+defining the sync wakeup dispatch port and an axum router shim, used by
 `document_storage_service`'s in-process sync integration. Package name is
 `document_sync` (not `sync_service`) — depend on it with
 `document_sync = { workspace = true }`.
 
 ## Start here
 
-- `src/domain/models.rs`, `src/domain/ports.rs`: the domain's document-state
-  port, implemented by the actual sync-service document store.
-- `src/inbound/axum_router.rs` (feature `inbound`): HTTP router shim.
+- `core/src/models.rs`, `core/src/ports.rs`: bulk wakeup payloads and the
+  fire-and-forget dispatch contract.
+- `inbound/src/axum_router.rs` (feature `inbound`): HTTP router shim.
 
 ## Scope
 
-- Owns: the port contract for document sync state used by
+- Owns: the wakeup dispatch contract used by
   `services/document_storage_service`'s in-process sync integration.
 - Not here: the deployed Cloudflare Durable Object sync service itself →
   `services/sync-service`; calling it over HTTP → `crates/clients/sync_service_client`.
@@ -28,7 +28,12 @@ defining the sync service's domain ports and an axum router shim, used by
 
 ## Checks
 
-- `cargo test -p document_sync` (`SQLX_OFFLINE` unset).
+- Check `document_sync_core` separately with no features and `inbound`
+  (schema derives only), then check `document_sync_inbound` and the facade.
+- `cargo test -p document_sync_core` and `cargo test -p document_sync_inbound`
+  (`SQLX_OFFLINE` unset), plus the existing facade callers.
+- Keep DTO and endpoint descriptions unchanged unless regenerating the API
+  specs; narrow `missing_docs` expectations preserve those descriptions here.
 
 ## Related
 

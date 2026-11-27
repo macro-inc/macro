@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "document_sync_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+document_sync_core = { workspace = true, default-features = false, features = ["inbound"] }
+macro_authorization = { workspace = true, features = ["axum"] }
+utoipa = { workspace = true }

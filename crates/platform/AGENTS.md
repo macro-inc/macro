@@ -50,6 +50,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `serde_utils` |  |
 | [`single_flight`](single_flight/AGENTS.md) | Shared infrastructure: lets concurrent callers that ask for the same thing share one piece of running work instead of each starting their own. |
 | [`stream`](stream/AGENTS.md) | Shared infrastructure — a Redis Streams abstraction (typed append/read/ack over `entity_kind` payloads) for services that want an ordered, consumer-group event log … |
+| [`stream/core`](stream/core/AGENTS.md) (package `stream_core`) | Part of `stream`: the domain: models, ports and services. No I/O. |
+| [`stream/outbound`](stream/outbound/AGENTS.md) (package `stream_outbound`) | Part of `stream`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`upstream_error`](upstream_error/AGENTS.md) | Shared classification for failures of third-party services (GitHub, FusionAuth, ...) so they reach clients as 502/503 with a message the user can act on, instead of a … |
 | [`user_events`](user_events/AGENTS.md) | Kafka event models for the `macro.users` topic: changes to a user's own profile that other people see, such as a new profile picture. |
 | [`worker_rs_otel`](worker_rs_otel/AGENTS.md) | Shared infrastructure for observability — OpenTelemetry tracing support for Cloudflare Workers built with `worker-rs` (used by `services/sync-service`). |

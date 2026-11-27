@@ -8,10 +8,10 @@ service, Redis subscriber, or Pulumi stack.
 
 ## Start here
 
-- `src/domain/router.rs`: document subscriptions, bounded queues, route epochs.
-- `src/domain/ports.rs`: socket delivery and downstream lifecycle contracts.
-- `src/outbound/do_downstream.rs`: scoped-token WebSocket dialing and frame pumps.
-- `src/session.rs`: socket-owned task
+- `core/src/router.rs`: document subscriptions, bounded queues, route epochs.
+- `core/src/ports.rs`: socket delivery and downstream lifecycle contracts.
+- `outbound/src/do_downstream.rs`: scoped-token WebSocket dialing and frame pumps.
+- `inbound/src/session.rs`: socket-owned task
   tracking, cancellation, and local delivery adapter.
 
 ## Scope
@@ -19,10 +19,14 @@ service, Redis subscriber, or Pulumi stack.
 - Owns routing and cancellation, not document state or authorization.
 - `services/sync-service` validates each document-scoped token and owns CRDT state.
 - Browser envelopes are generated from `services/sync-service/bebop/schema.bop`.
+- Core owns the frame limit and envelope/router policy; inbound owns socket
+  sessions and composes the downstream adapter. The facade preserves `session`.
 
 ## Checks
 
-- `cargo test -p document_sync_router` (no live external services required).
+- Run `cargo test` for `document_sync_router_core`, `document_sync_router_inbound`,
+  and `document_sync_router_outbound` separately, then check the facade and DSS.
+  No live external services are required.
 - Session tests exercise real local downstream sockets, isolation, backpressure,
   cancellation, and byte budgets.
 - After dependency changes, regenerate and check `cargo x deps`.

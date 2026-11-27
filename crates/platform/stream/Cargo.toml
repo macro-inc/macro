@@ -2,33 +2,21 @@
 name = "stream"
 version = "0.1.0"
 edition = "2024"
-publish=false
+publish = false
 
 [features]
-redis-test=[]
+redis-test = ["stream_outbound/redis-test"]
 
 [dependencies]
-utoipa = { workspace = true }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = { workspace = true }
-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
-thiserror = { workspace = true }
-futures = { workspace = true }
-tracing = { workspace = true }
-redis = { workspace = true, features = [
-"streams",
-"aio",
-  "tokio-comp",
-  "tokio-rustls-comp",
-] }
-async-trait = { workspace = true }
-async-stream = { workspace = true }
-entity_kind = { workspace = true }
-anyhow = { workspace = true }
-dashmap = { workspace = true }
-sqlx = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+anyhow = { workspace = true }
+entity_kind = { workspace = true }
+redis = { workspace = true, features = ["streams", "aio", "tokio-comp", "tokio-rustls-comp"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+stream_core = { workspace = true, default-features = false }
+stream_outbound = { workspace = true, default-features = false }
+tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
-serial_test = "3.3.1"

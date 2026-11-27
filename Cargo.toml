@@ -161,11 +161,21 @@ members = [
   "crates/documents/collab_surface/core",
   "crates/documents/collab_surface/inbound",
   "crates/documents/collab_surface/outbound",
+  "crates/documents/document_sync",
+  "crates/documents/document_sync/core",
+  "crates/documents/document_sync/inbound",
   "crates/documents/document_sync_router",
+  "crates/documents/document_sync_router/core",
+  "crates/documents/document_sync_router/inbound",
+  "crates/documents/document_sync_router/outbound",
   "crates/documents/documents",
   "crates/documents/documents/core",
   "crates/documents/documents/inbound",
   "crates/documents/documents/outbound",
+  "crates/documents/static_file",
+  "crates/documents/static_file/core",
+  "crates/documents/static_file/inbound",
+  "crates/documents/static_file/outbound",
   "crates/email/email_api_client_core",
   "crates/email/email_api_client_outbound",
   "crates/email/generic_email_domains",
@@ -322,6 +332,9 @@ members = [
   "crates/platform/service_urls/typesafe_api_url",
   "crates/platform/service_urls/unfurl_service_url",
   "crates/platform/single_flight",
+  "crates/platform/stream",
+  "crates/platform/stream/core",
+  "crates/platform/stream/outbound",
   "crates/platform/upstream_error",
   "crates/platform/user_events",
   "crates/platform/worker_rs_otel",
@@ -983,7 +996,12 @@ document_storage_service_client = { path = "crates/clients/document_storage_serv
 document_storage_service_url = { path = "crates/platform/service_urls/document_storage_service_url" }
 document_sub_type = { path = "crates/types/document_sub_type", default-features = false }
 document_sync = { path = "crates/documents/document_sync" }
+document_sync_core = { path = "crates/documents/document_sync/core", default-features = false }
+document_sync_inbound = { path = "crates/documents/document_sync/inbound", default-features = false }
 document_sync_router = { path = "crates/documents/document_sync_router" }
+document_sync_router_core = { path = "crates/documents/document_sync_router/core", default-features = false }
+document_sync_router_inbound = { path = "crates/documents/document_sync_router/inbound", default-features = false }
+document_sync_router_outbound = { path = "crates/documents/document_sync_router/outbound", default-features = false }
 documents = { path = "crates/documents/documents", default-features = false }
 documents_core = { path = "crates/documents/documents/core", default-features = false }
 documents_hex = { package = "documents", path = "crates/documents/documents" }
@@ -1260,10 +1278,15 @@ source_items = { path = "crates/search/source_items" }
 sqs_client = { path = "crates/aws/sqs_client", default-features = false }
 sqs_worker = { path = "crates/aws/sqs_worker" }
 static_file = { path = "crates/documents/static_file", default-features = false }
+static_file_core = { path = "crates/documents/static_file/core", default-features = false }
+static_file_inbound = { path = "crates/documents/static_file/inbound", default-features = false }
+static_file_outbound = { path = "crates/documents/static_file/outbound", default-features = false }
 static_file_public_url = { path = "crates/platform/service_urls/static_file_public_url" }
 static_file_service_client = { path = "crates/clients/static_file_service_client" }
 static_file_service_url = { path = "crates/platform/service_urls/static_file_service_url" }
 stream = { path = "crates/platform/stream" }
+stream_core = { path = "crates/platform/stream/core", default-features = false }
+stream_outbound = { path = "crates/platform/stream/outbound", default-features = false }
 stripe_inbox = { path = "crates/billing/stripe_inbox" }
 stripe_inbox_core = { path = "crates/billing/stripe_inbox/core", default-features = false }
 stripe_inbox_inbound = { path = "crates/billing/stripe_inbox/inbound", default-features = false }
