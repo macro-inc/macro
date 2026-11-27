@@ -8,8 +8,10 @@ pub(crate) mod helpers;
 
 mod activity_property_edges;
 mod blocked_domains;
+#[cfg(feature = "inbound")]
 mod company_aliases;
 mod company_domains;
+#[cfg(feature = "inbound")]
 mod contact_aliases;
 mod contact_emails;
 mod contact_filing;

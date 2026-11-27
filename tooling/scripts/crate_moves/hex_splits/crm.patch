@@ -2030,6 +2030,17 @@ index 00000000000..7619121e0d7
 +        }
 +    }
 +}
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test.rs b/crates/databases/crm/outbound/src/companies_repo/test.rs
+index bda2c212780..677f09f3d02 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test.rs
+@@ -10,4 +10,6 @@ mod activity_property_edges;
+ mod blocked_domains;
++#[cfg(feature = "inbound")]
+ mod company_aliases;
+ mod company_domains;
++#[cfg(feature = "inbound")]
+ mod contact_aliases;
 diff --git a/crates/databases/crm/outbound/src/companies_repo/test/company_domains.rs b/crates/databases/crm/outbound/src/companies_repo/test/company_domains.rs
 index 1d8c5dee044..a1881c5baf1 100644
 --- a/crates/databases/crm/outbound/src/companies_repo/test/company_domains.rs
@@ -2276,6 +2287,13 @@ index 4cc6d627c74..91c9fa8c25a 100644
 -    let receipt = CrmTeamReceipt::<MemberTeamRole>::dangerously_internal(team);
 +    let receipt = crate::test_receipts::team::<MemberTeamRole>(team);
  
+diff --git a/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs b/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs
+index 3667d04a0d8..861b87a52c8 100644
+--- a/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs
++++ b/crates/databases/crm/outbound/src/companies_repo/test/list_company_contacts_page.rs
+@@ -1 +1,2 @@
++#[cfg(feature = "axum")]
+ mod http;
 diff --git a/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs b/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs
 index f3f649b9623..930095c4803 100644
 --- a/crates/databases/crm/outbound/src/companies_repo/test/set_company_hidden.rs
