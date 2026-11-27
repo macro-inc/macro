@@ -7,7 +7,7 @@ use attention_feed::domain::models::{
 use chrono::{DateTime, Utc};
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::bulk_action::BulkActionLease;
+use notification_core::bulk_action::BulkActionLease;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -388,7 +388,7 @@ pub struct InboxClearRequest {
 }
 
 /// Where a clear is in its life.
-pub use notification::domain::bulk_action::BulkActionStatus as ClearStatus;
+pub use notification_core::bulk_action::BulkActionStatus as ClearStatus;
 
 /// A clear as stored: what it covers, frozen when it started, and how far
 /// it has got.

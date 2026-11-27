@@ -247,6 +247,8 @@ members = [
   "crates/notifications/notification/inbound",
   "crates/notifications/notification/outbound",
   "crates/notifications/notification_inbox",
+  "crates/notifications/notification_inbox/core",
+  "crates/notifications/notification_inbox/outbound",
   "crates/platform/agent_correlation",
   "crates/platform/broadcast",
   "crates/platform/feature_flags",
@@ -1161,6 +1163,8 @@ notification_db_client = { path = "crates/notifications/notification_db_client" 
 notification_hex = { package = "notification", path = "crates/notifications/notification" }
 notification_inbound = { path = "crates/notifications/notification/inbound", default-features = false }
 notification_inbox = { path = "crates/notifications/notification_inbox" }
+notification_inbox_core = { path = "crates/notifications/notification_inbox/core", default-features = false }
+notification_inbox_outbound = { path = "crates/notifications/notification_inbox/outbound", default-features = false }
 notification_outbound = { path = "crates/notifications/notification/outbound", default-features = false }
 notification_service_url = { path = "crates/platform/service_urls/notification_service_url" }
 notification_state = { path = "crates/types/notification_state" }

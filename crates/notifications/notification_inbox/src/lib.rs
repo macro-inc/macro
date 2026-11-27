@@ -1,21 +1,13 @@
 #![deny(missing_docs)]
-//! The notifications inbox: the viewer's pending notifications grouped by
-//! the entity they are filed under and cut into rows, one per conversation
-//! thread, channel top level, email thread, task, pull request, request or
-//! agent session, served as one paginated, live-updating list. Each row also
-//! says who it is from and what the viewer can do from it, as data.
-//!
-//! # Architecture
-//!
-//! - **domain**: rows, membership policy, and the page, recompute, done,
-//!   clear, seen and undo use cases.
-//! - **outbound**: clear updates to the viewer's sessions over the
-//!   connection gateway.
-//!
-//! Paging, notification loading, acknowledgment and the adapters over the
-//! services that own the data are the shared feed layer's
-//! (`crates/search/attention_feed`).
+//! Facade over the split `notification_inbox` crates, kept so imports such as
+//! `notification_inbox::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `notification_inbox_core`: the domain: models, ports and services. No direct adapter I/O.
+//! - `notification_inbox_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No direct adapter I/O (`notification_inbox_core`).
+pub use notification_inbox_core as domain;
+
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`notification_inbox_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use notification_inbox_outbound as outbound;

@@ -18,6 +18,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`notification/core`](notification/core/AGENTS.md) (package `notification_core`) | Part of `notification`: the domain: models, ports and services. No I/O. |
 | [`notification_db_client`](notification_db_client/AGENTS.md) | Part of the notifications feature. |
 | [`notification_inbox`](notification_inbox/AGENTS.md) | The unified notifications inbox: the viewer's pending notifications grouped by the entity they are filed under and cut into rows (one per channel thread, channel top … |
+| [`notification_inbox/core`](notification_inbox/core/AGENTS.md) (package `notification_inbox_core`) | Part of `notification_inbox`: the domain: models, ports and services. No direct adapter I/O. |
+| [`notification_inbox/outbound`](notification_inbox/outbound/AGENTS.md) (package `notification_inbox_outbound`) | Part of `notification_inbox`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

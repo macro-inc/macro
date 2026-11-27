@@ -9,20 +9,20 @@ agent session, runtime or team-scoped vault access request). Built on the shared
 
 ## Start here
 
-- `src/domain/rows.rs`: the row rules — every notification's home row,
+- `core/src/rows.rs`: the row rules — every notification's home row,
   one message one row, one stack per top-level message and per entity's
   comments, a ping on its entity's own row, noise hidden in
   its natural row.
-- `src/domain/service.rs`: page, recompute, done (of rows or of one notification of a
+- `core/src/service.rs`: page, recompute, done (of rows or of one notification of a
   stack), clear, seen and undo.
-- `src/domain/service.rs` (`start_clear`, `run_clear`, `undo_clear`,
+- `core/src/service.rs` (`start_clear`, `run_clear`, `undo_clear`,
   `claim_stalled_clears`): a clear as a stored action applied in chunks. Its
-  storage is `notification::domain::bulk_action::BulkActionStore`.
-- `src/domain/service/unread.rs`: the unread rows of the whole inbox by
+  storage is `notification_core::bulk_action::BulkActionStore`.
+- `core/src/service/unread.rs`: the unread rows of the whole inbox by
   kind, for the sidebar's counts, without paging the inbox.
-- `src/domain/ports.rs` and `src/outbound/`: clear updates to the viewer's
+- `core/src/ports.rs` and `outbound/src/`: clear updates to the viewer's
   sessions over the connection gateway (feature `outbound`).
-- `src/domain/policy.rs`: which groups the inbox lists.
+- `core/src/policy.rs`: which groups the inbox lists.
 
 ## Scope
 
@@ -34,7 +34,7 @@ agent session, runtime or team-scoped vault access request). Built on the shared
 
 ## Boundaries
 
-- Depends on: `attention_feed`, `notification` (the bulk action store port),
+- Depends on: `attention_feed`, `notification_core` (the bulk action store port),
   `item_filters`, `filter_ast`, `model_notifications`.
 - Used by: `graphql_notification_inbox`, `document_storage_service`,
   `notification_service` (`new_notification_listing`, for pings)
@@ -43,19 +43,20 @@ agent session, runtime or team-scoped vault access request). Built on the shared
 ## Recipes
 
 - Give a new notification kind a row: `place_event` (or the channel and
-  discussion rules) in `src/domain/rows.rs` → a row type in
-  `src/domain/models.rs` → `graphql_notification_inbox` inputs → a test in
+  discussion rules) in `core/src/rows.rs` → a row type in
+  `core/src/models.rs` → `graphql_notification_inbox` inputs → a test in
   `rows/test.rs`. The `place_event` match is exhaustive on purpose. A kind Chat's
   sidebar shows as unread also goes in `unread_in_chat`.
-- Offer a button on a row: `actions` in `src/domain/rows.rs` →
+- Offer a button on a row: `actions` in `core/src/rows.rs` →
   `InboxRowActionKind` → its GraphQL enum. The client performs the action
   through the API of what it acts on.
 
 ## Checks
 
-- `cargo test -p notification_inbox --all-features`. The store's own
-  transactions are tested against Postgres in `notification`
-  (`cargo test -p notification bulk_action`).
+- Run `cargo test -p notification_inbox_core` for row and clear policy,
+  `cargo test -p notification_inbox_outbound` for clear-update payloads, and
+  `cargo check -p notification_inbox --all-features` for the facade. The
+  notification store owns the separate database transaction tests.
 
 ## Gotchas
 
@@ -72,7 +73,7 @@ agent session, runtime or team-scoped vault access request). Built on the shared
 - Row contents must not depend on the scope; scopes only filter rows, so the
   web cache can normalize rows by id across inboxes.
 - A scope lists a row by its `row_type` or any of its `also_listed_as` kinds
-  (`also_listed_as` in `src/domain/rows.rs`), for pages, live changes and
+  (`also_listed_as` in `core/src/rows.rs`), for pages, live changes and
   clears alike: a thread whose reply mentions the viewer is listed under
   channel mentions too, and a clear of mentions takes the whole thread. A pull
   request or agent session row that mentions the viewer is also a discussion

@@ -1,6 +1,6 @@
 //! What the inbox needs beyond the shared feed layer. A clear's storage is
 //! the notification crate's bulk action store
-//! (`notification::domain::bulk_action::BulkActionStore`).
+//! (`notification_core::bulk_action::BulkActionStore`).
 
 use std::future::Future;
 

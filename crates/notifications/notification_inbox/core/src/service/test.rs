@@ -6,7 +6,7 @@ use attention_feed::{
     test_support::*,
 };
 use entity_kind::Entity;
-use notification::domain::models::NotificationState;
+use notification_core::models::NotificationState;
 use serde_json::json;
 
 use std::sync::{Arc, Mutex};
@@ -15,7 +15,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 use self::fake_clears::FakeClears;
 use super::*;
-use crate::domain::models::ClearStatus;
+use crate::models::ClearStatus;
 
 mod fake_clears;
 mod unread_rows;

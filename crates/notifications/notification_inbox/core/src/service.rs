@@ -16,7 +16,7 @@ use attention_feed::domain::{
 };
 use chrono::{DateTime, Utc};
 use entity_kind::{Entity, EntityType};
-use notification::domain::bulk_action::{
+use notification_core::bulk_action::{
     ApplyChunk, BulkAction, BulkActionItem, BulkActionLease, BulkActionStatus, BulkActionStore,
     ChunkOutcome, CreatedBulkAction, NewBulkAction, UndoRequested,
 };

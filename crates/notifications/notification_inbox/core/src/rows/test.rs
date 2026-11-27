@@ -1,10 +1,10 @@
 use attention_feed::test_support::*;
 use entity_kind::Entity;
-use notification::domain::models::NotificationState;
+use notification_core::models::NotificationState;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::domain::models::InboxScope;
+use crate::models::InboxScope;
 
 mod chat;
 

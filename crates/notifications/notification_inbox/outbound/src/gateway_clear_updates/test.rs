@@ -3,7 +3,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{ClearStatus, InboxRowType, InboxScope};
+use notification_inbox_core::models::{ClearStatus, InboxRowType, InboxScope};
 
 #[test]
 fn the_update_names_the_clear_and_its_revision_only() {

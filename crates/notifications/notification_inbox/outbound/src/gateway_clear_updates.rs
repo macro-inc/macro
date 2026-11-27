@@ -10,7 +10,7 @@ use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 
-use crate::domain::{models::ClearAction, ports::ClearUpdates};
+use notification_inbox_core::{models::ClearAction, ports::ClearUpdates};
 
 #[cfg(test)]
 mod test;

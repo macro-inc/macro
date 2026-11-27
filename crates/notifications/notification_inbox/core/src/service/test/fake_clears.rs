@@ -10,7 +10,7 @@ use std::{
 use attention_feed::test_support::{FakeNotifications, at, with_state};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::{
+use notification_core::{
     bulk_action::{
         AppliedChunk, ApplyChunk, BulkAction, BulkActionLease, BulkActionStatus, BulkActionStore,
         ChunkOutcome, CreatedBulkAction, NewBulkAction, RevertedChunk, UndoRequested,
