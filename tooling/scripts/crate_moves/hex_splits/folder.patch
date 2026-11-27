@@ -640,6 +640,18 @@ index b51347d321e..8c440a5f57e 100644
          )
          .with_state(state)
  }
+diff --git a/crates/projects/folder/inbound/src/axum_router/tests.rs b/crates/projects/folder/inbound/src/axum_router/tests.rs
+index c73842cbf7b..c8e583b7daa 100644
+--- a/crates/projects/folder/inbound/src/axum_router/tests.rs
++++ b/crates/projects/folder/inbound/src/axum_router/tests.rs
+@@ -1389,6 +1389,6 @@ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
+ 
+ #[test]
+ fn project_error_conflict_maps_to_409() {
+-    let response = ProjectError::Conflict("stale".into()).into_response();
++    let response = super::ProjectApiError(ProjectError::Conflict("stale".into())).into_response();
+     assert_eq!(response.status(), StatusCode::CONFLICT);
+ }
 diff --git a/crates/projects/folder/outbound/AGENTS.md b/crates/projects/folder/outbound/AGENTS.md
 index fd36feb869e..ff8a3cf39c9 100644
 --- a/crates/projects/folder/outbound/AGENTS.md

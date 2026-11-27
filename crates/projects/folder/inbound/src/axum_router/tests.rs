@@ -1389,6 +1389,6 @@ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
 
 #[test]
 fn project_error_conflict_maps_to_409() {
-    let response = ProjectError::Conflict("stale".into()).into_response();
+    let response = super::ProjectApiError(ProjectError::Conflict("stale".into())).into_response();
     assert_eq!(response.status(), StatusCode::CONFLICT);
 }
