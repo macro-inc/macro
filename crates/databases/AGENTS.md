@@ -38,6 +38,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`database_sql_wasm`](database_sql_wasm/AGENTS.md) | The browser build of `database_sql_engine` (the database SQL engine the web app runs in the browser). |
 | `database_webhooks` |  |
 | [`databases`](databases/AGENTS.md) | The core of the Databases feature (also underlies CRM and Forms storage): tables of typed rows whose cells are entity properties, behind a hexagonal service with Axum … |
+| [`databases/core`](databases/core/AGENTS.md) (package `databases_core`) | Part of `databases`: the domain: models, ports and services. No I/O. |
+| [`databases/inbound`](databases/inbound/AGENTS.md) (package `databases_inbound`) | Part of `databases`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`databases/outbound`](databases/outbound/AGENTS.md) (package `databases_outbound`) | Part of `databases`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`forms`](forms/AGENTS.md) | Backs the Forms feature: questionnaires that are views of a database table. |
 | [`properties`](properties/AGENTS.md) | Part of the Databases and CRM features. |
 | [`properties/inbound`](properties/inbound/AGENTS.md) (package `properties_inbound`) | Part of `properties`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
@@ -46,6 +49,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`properties_service`](properties_service/AGENTS.md) | Part of the Databases and CRM features. |
 | [`saved_views`](saved_views/AGENTS.md) |  |
 | [`system_properties`](system_properties/AGENTS.md) | Part of the shared properties feature — database operations for system-managed properties: predefined properties (e.g. |
+| [`system_properties/core`](system_properties/core/AGENTS.md) (package `system_properties_core`) | Part of `system_properties`: the domain: models, ports and services. No I/O. |
+| [`system_properties/outbound`](system_properties/outbound/AGENTS.md) (package `system_properties_outbound`) | Part of `system_properties`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

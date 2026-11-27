@@ -1,7 +1,7 @@
 /**
  * Tool renderers for the Macro Databases toolsets: QueryDatabase and
  * SaveDatabaseQuery from `crates/databases/database_sql_runner/src/toolset`, the rest from
- * `crates/databases/databases/src/inbound/toolset`.
+ * `crates/databases/databases/inbound/src/toolset`.
  */
 
 import { AppAnswerDisplay } from '@app/features/database-query/answer-display';

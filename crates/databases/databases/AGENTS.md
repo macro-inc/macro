@@ -11,10 +11,10 @@ service with Axum, agent-tool and Postgres adapters.
 - `README.md`: the op/result contract (`POST /databases/{id}/ops`), the
   `databases`/`database_entities` storage-vs-app-entity split, and a review map
   of every module.
-- `src/domain/service.rs` + `src/domain/ports.rs`: orchestration and the ports
+- `core/src/service.rs` + `core/src/ports.rs`: orchestration and the ports
   adapters implement. `DatabaseLifecycleReads` exposes only existence/trash
   facts to trusted backend hosts, independently of viewer permissions.
-- `src/domain/models.rs`: `Database`, `DatabaseStorage`, typed ops/results.
+- `core/src/models.rs`: `Database`, `DatabaseStorage`, typed ops/results.
 - `set_appearance` updates `database_entities` presentation under Edit access, preserving content dates and committing history-only activity in the same transaction.
 
 ## Scope
@@ -29,6 +29,12 @@ service with Axum, agent-tool and Postgres adapters.
 
 ## Boundaries
 
+- Current core owns database creation and project filing policy. The outbound
+  adapter performs the existing owner-only creation transaction.
+- The original inverse replay regression runs at its private core entry point
+  with the same PostgreSQL provider source under its test gate.
+
+
 - Depends on: `entity_access` (permission scoping), `entity_access_db_utils` and
   `share_permission_db_utils` (channel grants and the team share), `properties` (cell values),
   `macro_event_broker`/`macro_event_topics` (change notifications),
@@ -38,12 +44,12 @@ service with Axum, agent-tool and Postgres adapters.
   `DatabaseStorage`, no `database_entities` row), `database_webhooks` (writes
   as its creator, re-checked through the `CreatorAccess` port and its
   `outbound::entity_access_creators` adapter), `agent_tools`, `complete_graph`,
-  `graphql_crm`. The document storage service mounts `src/inbound/axum_router.rs`.
+  `graphql_crm`. The document storage service mounts `inbound/src/axum_router.rs`.
 
 ## Recipes
 
-- Add a new op kind: `databases_types` (op/result shape) → `src/domain/service/ops/`
-  (per README's review map) → `src/outbound/pg_databases_repo.rs` → add a row to
+- Add a new op kind: `databases_types` (op/result shape) → `core/src/service/ops/`
+  (per README's review map) → `outbound/src/pg_databases_repo.rs` → add a row to
   the README's op/result tables.
 - Add a Postgres-backed read/write path for a new host (like CRM/forms): use
   `DatabaseStorage::create_storage`/`apply_storage_writes` via the `postgres`
@@ -82,7 +88,7 @@ service with Axum, agent-tool and Postgres adapters.
   purging the folder returns the database to the root without the folder's
   grants; trashing goes through `PgDatabaseFolders`, which the projects
   domain reaches through its `FiledItemsUnfiler` port.
-- Sharing (`src/domain/sharing.rs`): channel grants and a team share; no share
+- Sharing (`core/src/sharing.rs`): channel grants and a team share; no share
   link. The team share's state lives in a `SharePermission` row that
   `database_entities.share_permission_id` points at, made the first time the
   owner sets it, and its grant is a team-source `entity_access` row that rows,

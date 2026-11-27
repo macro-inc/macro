@@ -1,61 +1,30 @@
-//! System properties crate.
-//!
-//! Provides types and database operations for system-managed properties.
-//! System properties are predefined by the system and cannot be created or deleted by users,
-//! but users can apply them to entities and manage their values.
-//!
-//! # Architecture
-//!
-//! This crate follows hexagonal architecture:
-//! - `domain::model` - Domain models (entities, value objects, errors)
-//! - `domain::port` - Port definitions (traits/interfaces)
-//! - `domain::service` - Service trait and implementation
-//! - `outbound` - Outbound adapters (e.g., PostgreSQL implementation)
-//!
-//! # Example
-//!
-//! ```ignore
-//! use system_properties::{
-//!     domain::{
-//!         model::{EmailAttachmentInput, EmailAttachmentProperty},
-//!         service::{SystemPropertiesService, SystemPropertiesServiceImpl},
-//!     },
-//!     outbound::pgpool::PgSystemPropertiesRepository,
-//! };
-//!
-//! let repository = PgSystemPropertiesRepository::new(pool);
-//! let service = SystemPropertiesServiceImpl::new(repository);
-//!
-//! service.set_email_attachment_properties(vec![
-//!     EmailAttachmentInput {
-//!         entity_id: "doc_123".to_string(),
-//!         entity_type: EntityType::Document,
-//!         properties: EmailAttachmentProperty {
-//!             subject: Some("Hello".to_string()),
-//!             ..Default::default()
-//!         },
-//!     },
-//! ]).await?;
-//! ```
+//! Facade over the split `system_properties` crates, kept so imports such as
+//! `system_properties::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `system_properties_core`: the domain: models, ports and services. No I/O.
+//! - `system_properties_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 /// Domain layer containing models, ports, and services.
-pub mod domain;
+pub use system_properties_core as domain;
 
 /// Outbound adapters for database implementations.
-pub mod outbound;
+pub use system_properties_outbound as outbound;
 
 /// The Time logged total on a task, written inside the time tracking repository's transactions.
-pub mod time_logged;
+pub use system_properties_outbound::time_logged;
 
 // Re-export commonly used types for convenience
 pub use domain::model::PropertyRow;
+
 pub use domain::model::{
     CrmRecordLink, EffortOption, EmailAttachmentInput, EmailAttachmentProperty, PriorityOption,
     SourceEntity, StageOption, StatusOption, SystemPropertyError, SystemPropertyKey,
 };
+
 pub use domain::port::SystemPropertiesRepository;
 
-/// Name of a team's CRM stage definition. Written by the CRM crate, read by the property loaders.
-pub const CRM_TEAM_STAGE_DEFINITION_NAME: &str = "Deal Stage";
+pub use system_properties_core::CRM_TEAM_STAGE_DEFINITION_NAME;
+
 pub use domain::service::{SystemPropertiesService, SystemPropertiesServiceImpl};
+
 pub use outbound::pgpool::PgSystemPropertiesRepository;

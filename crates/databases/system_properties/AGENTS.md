@@ -10,10 +10,10 @@ for their fixed property catalogs.
 
 ## Start here
 
-- `src/domain/service.rs`: `SystemPropertiesServiceImpl`, the entry point for
+- `core/src/service.rs`: `SystemPropertiesServiceImpl`, the entry point for
   setting/reading system property values.
-- `src/domain/port.rs`: the repository port.
-- `src/outbound/pgpool.rs`: the Postgres adapter.
+- `core/src/port.rs`: the repository port.
+- `outbound/src/pgpool.rs`: the Postgres adapter.
 
 ## Scope
 
@@ -34,10 +34,10 @@ for their fixed property catalogs.
 ## Recipes
 
 - Add a new system property: a line in `define_system_properties!`
-  (`src/domain/model/constants/system_property_key.rs`, with its test
+  (`core/src/model/constants/system_property_key.rs`, with its test
   counts) → a migration seeding its `property_definitions` row at the same
-  UUID → `src/domain/port.rs` (repository method, if new storage shape) →
-  `src/domain/service.rs` → `src/outbound/pgpool.rs`.
+  UUID → `core/src/port.rs` (repository method, if new storage shape) →
+  `core/src/service.rs` → `outbound/src/pgpool.rs`.
 
 ## Gotchas
 

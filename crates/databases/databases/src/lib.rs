@@ -1,18 +1,25 @@
 #![deny(missing_docs)]
-//! Macro Databases: tables of typed rows whose cells are entity properties,
-//! behind a domain service with Axum, agent-tool and Postgres adapters.
+//! Facade over the split `databases` crates, kept so imports such as
+//! `databases::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `databases_core`: the domain: models, ports and services. No I/O.
+//! - `databases_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `databases_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`databases_core`).
+pub use databases_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`databases_inbound`).
 #[cfg(any(feature = "inbound", feature = "ai_tools"))]
-pub mod inbound;
+pub use databases_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`databases_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use databases_outbound as outbound;
 
-#[cfg(feature = "postgres")]
-pub mod wiring;
+#[cfg(all(feature = "postgres", any(feature = "outbound")))]
+pub use databases_outbound::wiring;
 
 /// The one-off backfill of formula columns' stored cells.
-#[cfg(feature = "postgres")]
-pub mod backfill;
+#[cfg(all(feature = "postgres", any(feature = "outbound")))]
+pub use databases_outbound::backfill;

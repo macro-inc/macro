@@ -135,12 +135,18 @@ members = [
   "crates/databases/database_sql_wasm",
   "crates/databases/database_webhooks",
   "crates/databases/databases",
+  "crates/databases/databases/core",
+  "crates/databases/databases/inbound",
+  "crates/databases/databases/outbound",
   "crates/databases/forms",
   "crates/databases/properties",
   "crates/databases/properties/core",
   "crates/databases/properties/inbound",
   "crates/databases/properties/outbound",
   "crates/databases/properties_service",
+  "crates/databases/system_properties",
+  "crates/databases/system_properties/core",
+  "crates/databases/system_properties/outbound",
   "crates/documents/collab_surface",
   "crates/documents/collab_surface/core",
   "crates/documents/collab_surface/inbound",
@@ -941,6 +947,9 @@ database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }
 database_webhooks = { path = "crates/databases/database_webhooks" }
 databases = { path = "crates/databases/databases" }
+databases_core = { path = "crates/databases/databases/core", default-features = false }
+databases_inbound = { path = "crates/databases/databases/inbound", default-features = false }
+databases_outbound = { path = "crates/databases/databases/outbound", default-features = false }
 databases_types = { path = "crates/types/databases_types" }
 datastore_env_vars = { path = "crates/platform/datastore_env_vars" }
 dcs_types = { path = "crates/types/dcs_types" }
@@ -1243,6 +1252,8 @@ sync_service_bebop_schema = { path = "services/sync-service/bebop-schema" }
 sync_service_client = { path = "crates/clients/sync_service_client" }
 sync_service_url = { path = "crates/platform/service_urls/sync_service_url" }
 system_properties = { path = "crates/databases/system_properties" }
+system_properties_core = { path = "crates/databases/system_properties/core", default-features = false }
+system_properties_outbound = { path = "crates/databases/system_properties/outbound", default-features = false }
 system_skills = { path = "crates/agents/system_skills" }
 system_status = { path = "crates/accounts/system_status" }
 task_dedup = { path = "crates/projects/task_dedup" }

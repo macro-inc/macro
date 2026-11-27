@@ -152,17 +152,17 @@ through `apply_ops`.
 
 | Concern | Implementation |
 | --- | --- |
-| Domain contracts and orchestration | `src/domain/models.rs`, `ports.rs`, `service.rs` |
-| Catalog entries | `src/domain/catalog.rs` |
-| Typed ops | `src/domain/service/ops.rs`, `databases_types` |
-| Rows, cells, imports, and column definitions | `src/outbound/pg_databases_repo.rs`, `pg_cell_store.rs`, `pg_definition_store.rs` |
-| Table, column and cell ops | `src/domain/service/ops/tables.rs`, `columns.rs`, `cells.rs`, `src/outbound/pg_databases_repo/schema.rs` |
-| Column casts and inference | `src/domain/service/casts.rs`, `column_types.rs`, `infer_column_type.rs` |
-| Typed views and a board's card places | `databases_types::views`, `src/domain/service/ops/views.rs`, `src/outbound/pg_databases_repo/views.rs` |
-| Saved queries, sharing, imports, starter data | Corresponding modules under `src/domain/` |
-| Duplicates | `src/domain/duplicate.rs`, `src/domain/service/duplicate.rs`, `src/outbound/pg_cell_store/duplicate.rs` |
-| HTTP transport | `src/inbound/axum_router.rs`, `starter_router.rs` |
-| Service construction and notifications | `src/outbound/build.rs`, `gateway_event_publisher.rs` |
+| Domain contracts and orchestration | `core/src/models.rs`, `ports.rs`, `service.rs` |
+| Catalog entries | `core/src/catalog.rs` |
+| Typed ops | `core/src/service/ops.rs`, `databases_types` |
+| Rows, cells, imports, and column definitions | `outbound/src/pg_databases_repo.rs`, `pg_cell_store.rs`, `pg_definition_store.rs` |
+| Table, column and cell ops | `core/src/service/ops/tables.rs`, `columns.rs`, `cells.rs`, `outbound/src/pg_databases_repo/schema.rs` |
+| Column casts and inference | `core/src/service/casts.rs`, `column_types.rs`, `infer_column_type.rs` |
+| Typed views and a board's card places | `databases_types::views`, `core/src/service/ops/views.rs`, `outbound/src/pg_databases_repo/views.rs` |
+| Saved queries, sharing, imports, starter data | Corresponding modules under `core/src/` |
+| Duplicates | `core/src/duplicate.rs`, `core/src/service/duplicate.rs`, `outbound/src/pg_cell_store/duplicate.rs` |
+| HTTP transport | `inbound/src/axum_router.rs`, `starter_router.rs` |
+| Service construction and notifications | `outbound/src/build.rs`, `gateway_event_publisher.rs` |
 
 Authorization and business policy live in domain services. HTTP adapters obtain
 typed access receipts and pass requests inward. Persistence adapters implement
