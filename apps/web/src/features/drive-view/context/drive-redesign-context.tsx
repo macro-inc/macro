@@ -1,8 +1,9 @@
 import type { EntityData, ProjectEntity } from '@entity';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { type Accessor, createContext, useContext } from 'solid-js';
+import type { DriveShareScope } from '../core/drive-share-provenance';
+import type { DriveLocation } from '../core/types';
 import type { DriveInlineEditState } from '../primitives/drive-inline-edit';
-import type { DriveInspectorState } from '../primitives/drive-inspector';
 import type { DriveUndoManager } from '../primitives/drive-undo';
 import type { DriveViewPreferences } from '../primitives/drive-view-preferences';
 import type { DriveAgentsInfo } from '../primitives/use-drive-agents';
@@ -53,10 +54,12 @@ export type DriveRedesignHostActions = {
   canMutateEntity: (entity: EntityData) => boolean;
   /** Opens a folder in a new split when available. */
   openFolderInNewSplit: (folder: ProjectEntity) => void;
-  /** Opens Macro AI contextualized to selected items, active folder, or search query. */
+  /** Opens an agent session contextualized to the active folder, Drive area, or selection. */
   askAi: (context?: {
     selected?: readonly EntityData[];
     folder?: ProjectEntity;
+    location?: DriveLocation;
+    shareScope?: DriveShareScope;
     searchQuery?: string;
   }) => Promise<void>;
 };
@@ -64,7 +67,6 @@ export type DriveRedesignHostActions = {
 export type DriveRedesignContextValue = {
   preferences: DriveViewPreferences;
   inlineEdit: DriveInlineEditState;
-  inspector: DriveInspectorState;
   undo: DriveUndoManager;
   trash: DriveTrashSource;
   host: DriveRedesignHostActions;
@@ -74,10 +76,7 @@ export type DriveRedesignContextValue = {
   shareProvenance?: DriveShareProvenanceSource;
   /** Creates a live folder contents source for inline expansion & Miller columns. */
   createFolderContents: (folderId: Accessor<string | null>) => DriveListSource;
-  /** Currently inspected entity (derived from list/grid/column focus or selection). */
-  inspectedEntity: Accessor<EntityData | undefined>;
-  setInspectedEntity: (entity: EntityData | undefined) => void;
-  /** Currently selected entities across the active view for Inspector multi-select summary. */
+  /** Currently selected entities across the active view. */
   selectedEntities: Accessor<EntityData[]>;
   setSelectedEntities: (entities: EntityData[]) => void;
   /** Clears selection in the active browser view. */

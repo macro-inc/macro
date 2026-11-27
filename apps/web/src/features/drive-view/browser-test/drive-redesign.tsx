@@ -74,7 +74,6 @@ import {
 import type { DriveTrashItem } from '../core/drive-trash';
 import type { DriveState } from '../core/types';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
-import { createDriveInspector } from '../primitives/drive-inspector';
 import { createDriveList } from '../primitives/drive-list';
 import { createDriveState } from '../primitives/drive-state';
 import { createDriveUndoManager } from '../primitives/drive-undo';
@@ -84,7 +83,6 @@ import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mob
 import { DriveRedesignColumns } from '../views/redesign/drive-redesign-columns';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
-import { DriveRedesignInspector } from '../views/redesign/drive-redesign-inspector';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
 import { DriveRedesignStarred } from '../views/redesign/drive-redesign-starred';
 import { DriveRedesignTrash } from '../views/redesign/drive-redesign-trash';
@@ -534,13 +532,6 @@ function DriveRedesignFixture() {
 
   const preferences = createDriveViewPreferences();
   const inlineEdit = createDriveInlineEdit();
-  const inspector = createDriveInspector({
-    open: preferences.inspectorOpen,
-    setOpen: preferences.setInspectorOpen,
-  });
-  const [inspectedEntity, setInspectedEntity] = createSignal<
-    EntityData | undefined
-  >();
   const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
     []
   );
@@ -922,7 +913,6 @@ function DriveRedesignFixture() {
                           value={{
                             preferences,
                             inlineEdit,
-                            inspector,
                             undo,
                             trash: trashSource,
                             host,
@@ -1037,8 +1027,6 @@ function DriveRedesignFixture() {
                               };
                             })(),
                             createFolderContents,
-                            inspectedEntity,
-                            setInspectedEntity,
                             selectedEntities,
                             setSelectedEntities,
                             clearActiveSelection: () =>
@@ -1203,13 +1191,6 @@ function DriveRedesignFixture() {
                                                   </Match>
                                                 </Switch>
                                               </div>
-                                              <Show
-                                                when={
-                                                  !isTrash() && !isStarred()
-                                                }
-                                              >
-                                                <DriveRedesignInspector />
-                                              </Show>
                                             </div>
                                           </ViewShell.Content>
                                         </div>

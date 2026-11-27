@@ -17,16 +17,17 @@ import {
 import ShareIcon from '@icon/share.svg';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
-import EyeIcon from '@icon/system/regular/eye.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
+import UserIcon from '@icon/system/regular/user.svg';
+import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import { Key } from '@solid-primitives/keyed';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button, cn, Dropdown, Tooltip } from '@ui';
+import { Button, ComposerSurface, cn, Dropdown, Tooltip } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -41,6 +42,7 @@ import {
   DriveContentSkeleton,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
+import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
 import { DriveSelectionToolbar } from '../../components/redesign/drive-selection-toolbar';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import {
@@ -64,7 +66,6 @@ import {
 function GridCardMenu(props: {
   row: DriveDisplayRow;
   onActivate: () => void;
-  onQuickLook: () => void;
   onStartRename: () => void;
 }) {
   const { host } = useDriveRedesign();
@@ -88,10 +89,6 @@ function GridCardMenu(props: {
               ? t('drive.openFolder')
               : t('drive.openFullView')}
           </span>
-        </Dropdown.Item>
-        <Dropdown.Item onSelect={props.onQuickLook}>
-          <EyeIcon class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{t('drive.quickLook')}</span>
         </Dropdown.Item>
         <Show when={canMutate()}>
           <Dropdown.Item onSelect={props.onStartRename}>
@@ -143,6 +140,7 @@ function FolderGridCard(props: {
   row: DriveDisplayRow;
   focused: boolean;
   selected: boolean;
+  hasAnySelection: boolean;
   selectedEntities: () => EntityData[];
   onClearSelection: () => void;
   splitId: string;
@@ -152,7 +150,7 @@ function FolderGridCard(props: {
   onActivate: (event?: MouseEvent) => void;
 }) {
   const { actions } = useDriveView();
-  const { inlineEdit, inspector, host, shareProvenance } = useDriveRedesign();
+  const { inlineEdit, host, shareProvenance } = useDriveRedesign();
   const isShared = () => {
     const ownerId =
       'ownerId' in props.row.entity ? props.row.entity.ownerId : undefined;
@@ -194,8 +192,9 @@ function FolderGridCard(props: {
   };
 
   return (
-    <div
-      ref={(el) => {
+    <ComposerSurface
+      as="div"
+      ref={(el: HTMLDivElement) => {
         dropTarget?.ref(el);
         attachDrag(el);
       }}
@@ -203,15 +202,13 @@ function FolderGridCard(props: {
       aria-selected={props.selected}
       data-drive-card-id={props.row.id}
       class={cn(
-        'group/card relative flex h-14 min-w-0 items-center gap-3 rounded-xl border px-3 transition-colors select-none',
+        'group/card relative z-[1] flex h-16 min-w-0 items-center gap-3 rounded-xl px-3.5 transition-colors select-none not-touch:hover:bg-hover',
         props.selected
-          ? 'border-accent bg-accent/10'
-          : props.focused
-            ? 'border-edge-focus bg-hover/70'
-            : 'border-edge-muted bg-panel hover:border-edge hover:bg-hover/50',
-        dropTarget?.isOver() && 'border-accent bg-accent/14 ring-2 ring-accent'
+          ? 'bg-accent/10 ring-2 ring-accent'
+          : props.focused && 'bg-hover ring-1 ring-accent/45',
+        dropTarget?.isOver() && 'bg-accent/14 ring-2 ring-accent'
       )}
-      onClick={(event) => {
+      onClick={(event: MouseEvent) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey) {
           props.onFocus();
           props.onToggleSelect(event.shiftKey);
@@ -222,32 +219,46 @@ function FolderGridCard(props: {
       }}
     >
       <div
-        class={cn(
-          'flex size-5 shrink-0 items-center justify-center transition-opacity',
-          props.selected
-            ? 'opacity-100'
-            : 'opacity-0 group-hover/card:opacity-100 focus-within:opacity-100'
-        )}
-        onClick={(event) => event.stopPropagation()}
+        class="group/icon relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset/70 text-ink"
+        onClick={(event) => {
+          if (props.selected || props.hasAnySelection) event.stopPropagation();
+        }}
       >
-        <MultiSelectCheckbox
-          checked={props.selected}
-          onChecked={(_checked, shiftKey) =>
-            props.onToggleSelect(Boolean(shiftKey))
-          }
-        />
+        <span
+          class={cn(
+            'flex items-center justify-center transition-opacity',
+            props.selected || props.hasAnySelection
+              ? 'opacity-0'
+              : 'opacity-100 group-hover/icon:opacity-0 group-focus-within/icon:opacity-0'
+          )}
+        >
+          <EntityRowIcon entity={props.row.entity} class="size-4.5" />
+        </span>
+        <div
+          class={cn(
+            'absolute inset-0 flex items-center justify-center transition-opacity',
+            props.selected || props.hasAnySelection
+              ? 'opacity-100'
+              : 'opacity-0 group-hover/icon:opacity-100 group-focus-within/icon:opacity-100'
+          )}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <MultiSelectCheckbox
+            showBorder
+            checked={props.selected}
+            onChecked={(_checked, shiftKey) =>
+              props.onToggleSelect(Boolean(shiftKey))
+            }
+          />
+        </div>
       </div>
 
-      <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink">
-        <EntityRowIcon entity={props.row.entity} class="size-4.5" />
-      </span>
-
-      <div class="flex min-w-0 flex-1 flex-col">
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
         <Show
           when={isRenamingHere()}
           fallback={
             <Tooltip label={props.row.entity.name} class="min-w-0 max-w-full">
-              <span class="truncate text-sm font-medium text-ink">
+              <span class="block truncate text-sm leading-5 font-medium text-ink">
                 {props.row.entity.name || t('drive.folderNamePlaceholder')}
               </span>
             </Tooltip>
@@ -268,12 +279,16 @@ function FolderGridCard(props: {
             onCancel={inlineEdit.cancelRename}
           />
         </Show>
-        <div class="flex items-center gap-1.5 text-[11px] text-ink-muted">
+        <div class="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-ink-muted">
           <Show
             when={props.row.subfolderCount > 0}
-            fallback={<span>{t('drive.kindFolder')}</span>}
+            fallback={
+              <span class="shrink-0 whitespace-nowrap">
+                {t('drive.kindFolder')}
+              </span>
+            }
           >
-            <span>
+            <span class="shrink-0 whitespace-nowrap">
               {t('drive.subfolderCount', { count: props.row.subfolderCount })}
             </span>
           </Show>
@@ -300,14 +315,10 @@ function FolderGridCard(props: {
         <GridCardMenu
           row={props.row}
           onActivate={() => props.onActivate()}
-          onQuickLook={() => {
-            props.onFocus();
-            inspector.open('preview');
-          }}
           onStartRename={startRename}
         />
       </div>
-    </div>
+    </ComposerSurface>
   );
 }
 
@@ -323,7 +334,7 @@ function FileGridCard(props: {
   onActivate: (event?: MouseEvent) => void;
 }) {
   const { actions } = useDriveView();
-  const { inlineEdit, inspector, host, shareProvenance } = useDriveRedesign();
+  const { inlineEdit, host, shareProvenance } = useDriveRedesign();
   const isShared = () => {
     const ownerId =
       'ownerId' in props.row.entity ? props.row.entity.ownerId : undefined;
@@ -373,20 +384,19 @@ function FileGridCard(props: {
   };
 
   return (
-    <div
-      ref={(el) => attachDrag(el)}
+    <ComposerSurface
+      as="div"
+      ref={(el: HTMLDivElement) => attachDrag(el)}
       role="gridcell"
       aria-selected={props.selected}
       data-drive-card-id={props.row.id}
       class={cn(
-        'group/card relative flex min-w-0 flex-col overflow-hidden rounded-xl border transition-colors select-none',
+        'group/card relative z-[1] flex min-w-0 flex-col overflow-hidden rounded-xl transition-colors select-none not-touch:hover:bg-hover',
         props.selected
-          ? 'border-accent bg-accent/10'
-          : props.focused
-            ? 'border-edge-focus bg-panel ring-1 ring-edge-focus/40'
-            : 'border-edge-muted bg-panel hover:border-edge'
+          ? 'bg-accent/10 ring-2 ring-accent'
+          : props.focused && 'bg-hover ring-1 ring-accent/45'
       )}
-      onClick={(event) => {
+      onClick={(event: MouseEvent) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey) {
           props.onFocus();
           props.onToggleSelect(event.shiftKey);
@@ -397,15 +407,15 @@ function FileGridCard(props: {
       }}
     >
       {/* Visual preview stage */}
-      <div class="relative flex h-28 w-full items-center justify-center border-b border-edge-muted/70 bg-inset/60">
+      <div class="relative flex h-28 w-full items-center justify-center border-b border-edge-muted/60 bg-ink/[0.03]">
         {/* Decorative miniature document sheet framing the entity icon */}
-        <div class="flex size-14 flex-col items-center justify-center rounded-xl border border-edge-muted bg-surface shadow-xs transition-transform duration-150 group-hover/card:scale-105">
+        <div class="flex size-14 flex-col items-center justify-center rounded-xl border border-edge-muted/80 bg-surface/90 shadow-xs transition-transform duration-150 group-hover/card:scale-105">
           <span class="size-7">
             <EntityRowIcon entity={props.row.entity} />
           </span>
         </div>
 
-        <span class="absolute right-2.5 bottom-2 rounded-md border border-edge-muted bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-ink-muted">
+        <span class="absolute right-2.5 bottom-2 rounded-md border border-edge-muted/80 bg-surface/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-ink-muted">
           {driveKindExtensionBadge(kind(), fileType())}
         </span>
 
@@ -420,6 +430,7 @@ function FileGridCard(props: {
           onClick={(event) => event.stopPropagation()}
         >
           <MultiSelectCheckbox
+            showBorder
             checked={props.selected}
             onChecked={(_checked, shiftKey) =>
               props.onToggleSelect(Boolean(shiftKey))
@@ -427,24 +438,11 @@ function FileGridCard(props: {
           />
         </div>
 
-        {/* Top-right Quick Look, Star, More actions */}
+        {/* Top-right Star, More actions */}
         <div
           class="absolute top-2 right-2 flex items-center gap-1 opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100"
           onClick={(event) => event.stopPropagation()}
         >
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('drive.quickLook')}
-            tooltip={`${t('drive.quickLook')} (Space)`}
-            class="bg-surface/85 backdrop-blur-xs"
-            onClick={() => {
-              props.onFocus();
-              inspector.open('preview');
-            }}
-          >
-            <EyeIcon class="size-3.5" aria-hidden="true" />
-          </Button>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -467,10 +465,6 @@ function FileGridCard(props: {
           <GridCardMenu
             row={props.row}
             onActivate={() => props.onActivate()}
-            onQuickLook={() => {
-              props.onFocus();
-              inspector.open('preview');
-            }}
             onStartRename={startRename}
           />
         </div>
@@ -530,21 +524,14 @@ function FileGridCard(props: {
           </Show>
         </div>
       </div>
-    </div>
+    </ComposerSurface>
   );
 }
 
 export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const {
-    preferences,
-    inlineEdit,
-    inspector,
-    host,
-    setInspectedEntity,
-    setSelectedEntities,
-    registerClearSelection,
-  } = useDriveRedesign();
+  const { inlineEdit, host, setSelectedEntities, registerClearSelection } =
+    useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
@@ -557,18 +544,33 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const containerSize = createElementSize(containerRef);
 
   const [focusedId, setFocusedId] = createSignal<string | undefined>();
+  const [keyboardNavActive, setKeyboardNavActive] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
+  const [collapsedGroups, setCollapsedGroups] = createSignal<Set<string>>(
+    new Set()
+  );
+
+  const toggleGroupCollapsed = (key: string) => {
+    setCollapsedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const isGroupExpanded = (key: string) => !collapsedGroups().has(key);
 
   createEffect(() => {
     state.value().location;
     setSelectedIds(new Set<string>());
+    setCollapsedGroups(new Set<string>());
+    setKeyboardNavActive(false);
   });
 
   const rows = display.items;
+  // In card/grid view, always separate compact horizontal folder cards into
+  // their own band above vertical file cards so their heights never mismatch.
   const splitBands = createMemo(() => {
-    if (!preferences.foldersFirst()) {
-      return { folders: [] as DriveDisplayRow[], files: rows() };
-    }
     const { folders, files } = partitionFoldersAndFiles(
       rows().map((row) => ({ ...row, type: row.entity.type }))
     );
@@ -583,10 +585,27 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     display.shareScope() === 'all' &&
     display.sharedGroups().hasResolvedProvenance;
 
+  const partitionedSharedGroups = createMemo(() =>
+    display.sharedGroups().groups.map((group) => {
+      const { folders, files } = partitionFoldersAndFiles(
+        group.items.map((row) => ({ ...row, type: row.entity.type }))
+      );
+      return {
+        ...group,
+        folders: folders as DriveDisplayRow[],
+        files: files as DriveDisplayRow[],
+      };
+    })
+  );
+
   // Flat ordered sequence matching visual order for 2D keyboard navigation.
   const visualRows = createMemo(() => {
     if (isGroupedShared()) {
-      return display.sharedGroups().groups.flatMap((group) => group.items);
+      return partitionedSharedGroups().flatMap((group) =>
+        isGroupExpanded(`shared:${group.bucket}`)
+          ? [...group.folders, ...group.files]
+          : []
+      );
     }
     return [...splitBands().folders, ...splitBands().files];
   });
@@ -612,15 +631,11 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     const list = visualRows();
     if (list.length === 0) {
       setFocusedId(undefined);
-      setInspectedEntity(undefined);
       return;
     }
     const existing = list.find((row) => row.id === focusedId());
-    if (existing) {
-      setInspectedEntity(existing.entity);
-    } else {
+    if (!existing) {
       setFocusedId(list[0].id);
-      setInspectedEntity(list[0].entity);
     }
   });
 
@@ -688,9 +703,6 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
       if (selectedIds().size > 0) {
         event.preventDefault();
         clearSelection();
-      } else if (inspector.isOpen()) {
-        event.preventDefault();
-        inspector.close();
       }
       return true;
     }
@@ -705,13 +717,6 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     const nestedControl = (event.target as HTMLElement | null)?.closest(
       'button, a, [role="checkbox"], [role="radio"], [role="menuitem"]'
     );
-    if (event.key === ' ') {
-      if (nestedControl) return;
-      event.preventDefault();
-      setInspectedEntity(focusedRow.entity);
-      inspector.toggle();
-      return;
-    }
     if (event.key === 'Enter') {
       if (nestedControl) return;
       event.preventDefault();
@@ -773,6 +778,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     const moveDir = GRID_DIR_MAP[event.key];
     if (moveDir) {
       event.preventDefault();
+      setKeyboardNavActive(true);
       const nextIndex = gridNextIndex(
         idx,
         list.length,
@@ -782,7 +788,6 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
       const target = list[nextIndex];
       if (target) {
         setFocusedId(target.id);
-        setInspectedEntity(target.entity);
         containerRef()
           ?.querySelector(`[data-drive-card-id="${CSS.escape(target.id)}"]`)
           ?.scrollIntoView({ block: 'nearest' });
@@ -827,6 +832,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
         aria-multiselectable="true"
         tabIndex={0}
         class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
+        onPointerDown={() => setKeyboardNavActive(false)}
         onKeyDown={handleKeyDown}
       >
         <Switch>
@@ -899,9 +905,12 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             {splitBands().folders.length}
                           </span>
                         </div>
-                        <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5">
+                        <div class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5">
                           <Show when={isCreatingInlineHere()}>
-                            <div class="flex h-14 items-center gap-2.5 rounded-xl border border-accent bg-accent/5 px-3">
+                            <ComposerSurface
+                              as="div"
+                              class="flex h-16 items-center gap-2.5 rounded-xl px-3.5 ring-2 ring-accent"
+                            >
                               <FolderPlusIcon
                                 class="size-5 shrink-0 text-accent"
                                 aria-hidden="true"
@@ -923,22 +932,24 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                 }
                                 onCancel={inlineEdit.cancelCreateFolder}
                               />
-                            </div>
+                            </ComposerSurface>
                           </Show>
                           <Key each={splitBands().folders} by="id">
                             {(row) => (
                               <FolderGridCard
                                 row={row()}
-                                focused={focusedId() === row().id}
+                                focused={
+                                  keyboardNavActive() &&
+                                  focusedId() === row().id
+                                }
                                 selected={selectedIds().has(row().id)}
+                                hasAnySelection={selectedIds().size > 0}
                                 selectedEntities={selectedRowEntities}
                                 onClearSelection={clearSelection}
                                 splitId={panel.handle.id}
                                 createDropTarget={createDropTarget}
                                 onFocus={() => {
-                                  const current = row();
-                                  setFocusedId(current.id);
-                                  setInspectedEntity(current.entity);
+                                  setFocusedId(row().id);
                                 }}
                                 onToggleSelect={(shift) =>
                                   toggleSelect(row().id, shift)
@@ -974,15 +985,16 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                 fallback={
                                   <FileGridCard
                                     row={row()}
-                                    focused={focusedId() === row().id}
+                                    focused={
+                                      keyboardNavActive() &&
+                                      focusedId() === row().id
+                                    }
                                     selected={selectedIds().has(row().id)}
                                     selectedEntities={selectedRowEntities}
                                     onClearSelection={clearSelection}
                                     splitId={panel.handle.id}
                                     onFocus={() => {
-                                      const current = row();
-                                      setFocusedId(current.id);
-                                      setInspectedEntity(current.entity);
+                                      setFocusedId(row().id);
                                     }}
                                     onToggleSelect={(shift) =>
                                       toggleSelect(row().id, shift)
@@ -995,16 +1007,18 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                               >
                                 <FolderGridCard
                                   row={row()}
-                                  focused={focusedId() === row().id}
+                                  focused={
+                                    keyboardNavActive() &&
+                                    focusedId() === row().id
+                                  }
                                   selected={selectedIds().has(row().id)}
+                                  hasAnySelection={selectedIds().size > 0}
                                   selectedEntities={selectedRowEntities}
                                   onClearSelection={clearSelection}
                                   splitId={panel.handle.id}
                                   createDropTarget={createDropTarget}
                                   onFocus={() => {
-                                    const current = row();
-                                    setFocusedId(current.id);
-                                    setInspectedEntity(current.entity);
+                                    setFocusedId(row().id);
                                   }}
                                   onToggleSelect={(shift) =>
                                     toggleSelect(row().id, shift)
@@ -1022,8 +1036,9 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                   </>
                 }
               >
-                <For each={display.sharedGroups().groups}>
+                <For each={partitionedSharedGroups()}>
                   {(group) => {
+                    const groupKey = `shared:${group.bucket}`;
                     const title = () =>
                       group.bucket === 'direct'
                         ? t('drive.sharedSectionDirectTitle')
@@ -1038,34 +1053,44 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                         aria-label={title()}
                         data-drive-shared-grid-section={group.bucket}
                       >
-                        <div class="mb-2.5 flex items-center gap-2">
-                          <h2 class="text-xs font-semibold tracking-wide text-ink uppercase">
-                            {title()}
-                          </h2>
-                          <span class="rounded-full bg-inset px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-muted">
-                            {group.items.length}
-                          </span>
-                          <span class="hidden text-xs text-ink-subtle sm:inline">
-                            · {hint()}
-                          </span>
-                        </div>
-                        <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-3">
-                          <Key each={group.items} by="id">
-                            {(row) => (
-                              <Show
-                                when={row().isFolder}
-                                fallback={
-                                  <FileGridCard
+                        <DriveGroupHeader
+                          title={title()}
+                          count={group.items.length}
+                          hint={hint()}
+                          icon={
+                            group.bucket === 'direct' ? (
+                              <UserIcon class="size-3.5" aria-hidden="true" />
+                            ) : (
+                              <UsersThreeIcon
+                                class="size-3.5"
+                                aria-hidden="true"
+                              />
+                            )
+                          }
+                          expanded={isGroupExpanded(groupKey)}
+                          onToggle={() => toggleGroupCollapsed(groupKey)}
+                          flush
+                          class="mb-3"
+                        />
+                        <Show when={isGroupExpanded(groupKey)}>
+                          <Show when={group.folders.length > 0}>
+                            <div class="mb-3 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5">
+                              <Key each={group.folders} by="id">
+                                {(row) => (
+                                  <FolderGridCard
                                     row={row()}
-                                    focused={focusedId() === row().id}
+                                    focused={
+                                      keyboardNavActive() &&
+                                      focusedId() === row().id
+                                    }
                                     selected={selectedIds().has(row().id)}
+                                    hasAnySelection={selectedIds().size > 0}
                                     selectedEntities={selectedRowEntities}
                                     onClearSelection={clearSelection}
                                     splitId={panel.handle.id}
+                                    createDropTarget={createDropTarget}
                                     onFocus={() => {
-                                      const current = row();
-                                      setFocusedId(current.id);
-                                      setInspectedEntity(current.entity);
+                                      setFocusedId(row().id);
                                     }}
                                     onToggleSelect={(shift) =>
                                       toggleSelect(row().id, shift)
@@ -1074,32 +1099,39 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                                       actions.openEntity(row().entity, event)
                                     }
                                   />
-                                }
-                              >
-                                <FolderGridCard
-                                  row={row()}
-                                  focused={focusedId() === row().id}
-                                  selected={selectedIds().has(row().id)}
-                                  selectedEntities={selectedRowEntities}
-                                  onClearSelection={clearSelection}
-                                  splitId={panel.handle.id}
-                                  createDropTarget={createDropTarget}
-                                  onFocus={() => {
-                                    const current = row();
-                                    setFocusedId(current.id);
-                                    setInspectedEntity(current.entity);
-                                  }}
-                                  onToggleSelect={(shift) =>
-                                    toggleSelect(row().id, shift)
-                                  }
-                                  onActivate={(event) =>
-                                    actions.openEntity(row().entity, event)
-                                  }
-                                />
-                              </Show>
-                            )}
-                          </Key>
-                        </div>
+                                )}
+                              </Key>
+                            </div>
+                          </Show>
+                          <Show when={group.files.length > 0}>
+                            <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-3">
+                              <Key each={group.files} by="id">
+                                {(row) => (
+                                  <FileGridCard
+                                    row={row()}
+                                    focused={
+                                      keyboardNavActive() &&
+                                      focusedId() === row().id
+                                    }
+                                    selected={selectedIds().has(row().id)}
+                                    selectedEntities={selectedRowEntities}
+                                    onClearSelection={clearSelection}
+                                    splitId={panel.handle.id}
+                                    onFocus={() => {
+                                      setFocusedId(row().id);
+                                    }}
+                                    onToggleSelect={(shift) =>
+                                      toggleSelect(row().id, shift)
+                                    }
+                                    onActivate={(event) =>
+                                      actions.openEntity(row().entity, event)
+                                    }
+                                  />
+                                )}
+                              </Key>
+                            </div>
+                          </Show>
+                        </Show>
                       </section>
                     );
                   }}

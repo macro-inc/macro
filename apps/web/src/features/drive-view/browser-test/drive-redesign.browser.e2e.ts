@@ -77,7 +77,7 @@ test('desktop My Drive unifies folders and files, supports inline expand, Grid, 
   ).toBeVisible();
 });
 
-test('desktop keyboard navigation, Quick Look Inspector, extension-preserving inline rename, trash, undo, and Trash restore', async ({
+test('desktop keyboard navigation, extension-preserving inline rename, trash, undo, and Trash restore', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -86,19 +86,6 @@ test('desktop keyboard navigation, Quick Look Inspector, extension-preserving in
   const grid = page.getByRole('grid', { name: 'Drive files' });
   await expect(grid).toBeVisible({ timeout: 15_000 });
   await grid.focus();
-
-  // Press Space on focused folder to open Quick Look Inspector.
-  await page.keyboard.press('Space');
-  const inspector = page.getByRole('complementary', { name: 'Details' });
-  await expect(inspector).toBeVisible();
-  await inspector
-    .getByRole('radiogroup', { name: 'Details' })
-    .getByText('Details')
-    .click();
-  await expect(inspector.getByText('Kind')).toBeVisible();
-  await grid.focus();
-  await page.keyboard.press('Escape');
-  await expect(inspector).toHaveCount(0);
 
   // Create a new folder inline via Cmd/Ctrl+Shift+N.
   await page.keyboard.press('Control+Shift+N');

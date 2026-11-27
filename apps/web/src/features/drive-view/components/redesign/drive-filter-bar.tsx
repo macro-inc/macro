@@ -8,7 +8,7 @@ import RobotIcon from '@icon/system/regular/robot.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
-import { Button, cn, Dropdown, Tabs, Tooltip } from '@ui';
+import { Button, Dropdown, Layer, Tabs } from '@ui';
 import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
@@ -36,47 +36,54 @@ type FilterPillProps = {
 
 function FilterPillTrigger(props: FilterPillProps) {
   return (
-    <div
-      data-testid={props.testId}
-      class={cn(
-        'inline-flex h-7 max-w-52 items-center rounded-lg border text-xs transition-colors select-none',
-        props.active
-          ? 'border-accent/40 bg-accent/10 text-accent'
-          : 'border-edge-muted bg-surface text-ink hover:bg-hover'
-      )}
-    >
-      <Dropdown.Trigger
-        as="button"
-        type="button"
-        class={cn(
-          'inline-flex h-full min-w-0 items-center gap-1.5 px-2.5 font-medium outline-none focus-visible:outline-2 focus-visible:outline-accent',
-          props.active ? 'rounded-l-lg pr-1.5' : 'rounded-lg'
-        )}
-      >
-        <span class="truncate">
-          {props.active && props.activeLabel ? props.activeLabel : props.label}
+    <Show
+      when={props.active}
+      fallback={
+        <span data-testid={props.testId} class="inline-flex">
+          <Dropdown.Trigger
+            as={Button}
+            variant="secondary"
+            size="sm"
+            class="h-7 max-w-52 gap-1.5 px-2.5 text-xs"
+          >
+            <span class="truncate">{props.label}</span>
+            <CaretDownIcon
+              class="size-3 shrink-0 opacity-75"
+              aria-hidden="true"
+            />
+          </Dropdown.Trigger>
         </span>
-        <Show when={!props.active}>
-          <CaretDownIcon
-            class="size-3 shrink-0 text-ink-muted"
-            aria-hidden="true"
-          />
-        </Show>
-      </Dropdown.Trigger>
-      <Show when={props.active && props.onClear}>
-        <button
-          type="button"
-          aria-label={t('drive.activeFilterRemove', { label: props.label })}
-          class="inline-flex h-full items-center justify-center rounded-r-lg border-l border-accent/25 px-1.5 text-accent/80 transition-colors hover:bg-accent/15 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onClear?.();
-          }}
+      }
+    >
+      <Layer depth={2}>
+        <div
+          data-testid={props.testId}
+          class="inline-flex h-7 max-w-52 items-stretch overflow-clip rounded-full border border-accent/35 bg-accent/12 text-xs text-accent select-none"
         >
-          <CloseIcon class="size-3" aria-hidden="true" />
-        </button>
-      </Show>
-    </div>
+          <Dropdown.Trigger
+            as="button"
+            type="button"
+            class="inline-flex min-w-0 items-center gap-1.5 px-2.5 font-medium outline-none transition-colors hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span class="truncate">{props.activeLabel ?? props.label}</span>
+          </Dropdown.Trigger>
+          <Show when={props.onClear}>
+            <div class="w-px self-stretch bg-accent/25 shrink-0" />
+            <button
+              type="button"
+              aria-label={t('drive.activeFilterRemove', { label: props.label })}
+              class="inline-flex items-center justify-center px-1.5 text-accent/80 transition-colors hover:bg-accent/18 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+              onClick={(event) => {
+                event.stopPropagation();
+                props.onClear?.();
+              }}
+            >
+              <CloseIcon class="size-3" aria-hidden="true" />
+            </button>
+          </Show>
+        </div>
+      </Layer>
+    </Show>
   );
 }
 
@@ -249,6 +256,8 @@ export function DriveDesktopFilterBar(props: {
           await host.askAi({
             selected: selectedEntities(),
             folder: activeFolder(),
+            location: state.value().location,
+            shareScope: filters.shareScope(),
             searchQuery: state.value().search,
           });
         } finally {
@@ -315,18 +324,18 @@ export function DriveDesktopFilterBar(props: {
       class="flex shrink-0 flex-wrap items-center gap-2 border-b border-edge-muted bg-panel/45 px-4 py-2"
     >
       {/* Ask AI action pill */}
-      <Tooltip label={t('drive.askAiTooltip')}>
-        <button
-          type="button"
-          data-testid="drive-ask-ai"
-          disabled={askingAi()}
-          class="inline-flex h-7 items-center gap-1.5 rounded-full border border-accent/35 bg-accent/12 px-3 text-xs font-semibold text-accent transition-colors hover:bg-accent/18 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
-          onClick={handleAskAi}
-        >
-          <SparkleIcon class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{t('drive.askAi')}</span>
-        </button>
-      </Tooltip>
+      <Button
+        variant="secondary"
+        size="sm"
+        data-testid="drive-ask-ai"
+        tooltip={t('drive.askAiTooltip')}
+        disabled={askingAi()}
+        class="h-7 gap-1.5 px-3 text-xs font-medium text-ink"
+        onClick={handleAskAi}
+      >
+        <SparkleIcon class="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+        <span>{t('drive.askAi')}</span>
+      </Button>
 
       <div class="h-4 w-px shrink-0 bg-edge-muted" aria-hidden="true" />
 

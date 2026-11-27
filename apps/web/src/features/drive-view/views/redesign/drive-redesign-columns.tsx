@@ -13,7 +13,6 @@ import {
 import ShareIcon from '@icon/share.svg';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import EyeIcon from '@icon/system/regular/eye.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
@@ -56,7 +55,6 @@ function MillerColumnPane(props: {
   onCleanupColumn: (columnKey: string) => void;
   onSelectFolder: (folderId: string) => void;
   onSelectFile: (entity: EntityData) => void;
-  onPreviewEntity: (entity: EntityData) => void;
   onOpenFile: (entity: EntityData, event?: MouseEvent) => void;
 }) {
   const { state, sidebar, actions } = useDriveView();
@@ -295,13 +293,6 @@ function MillerColumnPane(props: {
                               } else {
                                 props.onOpenFile(current);
                               }
-                            } else if (event.key === ' ') {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              if (current.type !== 'project') {
-                                props.onSelectFile(current);
-                              }
-                              props.onPreviewEntity(current);
                             }
                           }}
                         >
@@ -393,13 +384,7 @@ function MillerColumnPane(props: {
  */
 export function DriveRedesignColumns() {
   const { state, sidebar, actions } = useDriveView();
-  const {
-    inlineEdit,
-    inspector,
-    host,
-    setInspectedEntity,
-    setSelectedEntities,
-  } = useDriveRedesign();
+  const { inlineEdit, host, setSelectedEntities } = useDriveRedesign();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
     onMove: host.moveEntitiesWithUndo,
@@ -429,15 +414,12 @@ export function DriveRedesignColumns() {
     return undefined;
   });
 
-  // Sync the live resolved file into the inspector when it changes or disappears.
+  // Clear selected file if it disappears from live column rows.
   createEffect(() => {
     const id = selectedFileId();
     const live = selectedFile();
     if (id && !live) {
       setSelectedFileId(undefined);
-      setInspectedEntity(undefined);
-    } else if (live) {
-      setInspectedEntity(live);
     }
   });
 
@@ -459,7 +441,6 @@ export function DriveRedesignColumns() {
       locationKey,
       () => {
         setSelectedFileId(undefined);
-        setInspectedEntity(undefined);
       },
       { defer: true }
     )
@@ -504,14 +485,6 @@ export function DriveRedesignColumns() {
       const parentId = path[path.length - 2];
       if (parentId) state.selectFolder(parentId);
       else state.selectTab('owned');
-      return;
-    }
-    if (event.key === ' ' && event.target === event.currentTarget) {
-      const file = selectedFile();
-      if (!file) return;
-      event.preventDefault();
-      setInspectedEntity(file);
-      inspector.toggle();
     }
   };
 
@@ -556,17 +529,10 @@ export function DriveRedesignColumns() {
             onCleanupColumn={handleCleanupColumn}
             onSelectFolder={(id) => {
               setSelectedFileId(undefined);
-              const folder = sidebar.folders().find((f) => f.id === id);
-              if (folder) setInspectedEntity(folderToProjectEntity(folder));
               state.selectFolder(id);
             }}
             onSelectFile={(entity) => {
               setSelectedFileId(entity.id);
-              setInspectedEntity(entity);
-            }}
-            onPreviewEntity={(entity) => {
-              setInspectedEntity(entity);
-              inspector.toggle();
             }}
             onOpenFile={(entity, event) => actions.openEntity(entity, event)}
           />
@@ -616,17 +582,6 @@ export function DriveRedesignColumns() {
                 >
                   <ArrowUpRightIcon class="size-3.5" aria-hidden="true" />
                   <span>{t('drive.openFullView')}</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setInspectedEntity(file());
-                    inspector.open('preview');
-                  }}
-                >
-                  <EyeIcon class="size-3.5" aria-hidden="true" />
-                  <span>{t('drive.quickLook')}</span>
                 </Button>
               </div>
 
@@ -690,7 +645,6 @@ export function DriveRedesignColumns() {
                     onClick={() => {
                       const target = file();
                       setSelectedFileId(undefined);
-                      setInspectedEntity(undefined);
                       fireAndForget(
                         host.trashEntitiesWithUndo([target]),
                         'drive-columns-trash'

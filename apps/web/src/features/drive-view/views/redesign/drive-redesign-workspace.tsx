@@ -2,7 +2,7 @@ import { CollectionPanes, ViewShell } from '@app/components/view-shell';
 import { FolderDropZone } from '@app/features/next-soup/actions';
 import { SplitRouter } from '@app/lib/split-router';
 import { SplitPanel } from '@components/app/split-panel';
-import { createMemo, type JSX, Match, Show, Suspense, Switch } from 'solid-js';
+import { createMemo, type JSX, Match, Suspense, Switch } from 'solid-js';
 import { DriveFileDropzone } from '../../components/drive-file-dropzone';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
@@ -14,7 +14,6 @@ import { DriveLoading } from '../drive-workspace';
 import { DriveRedesignColumns } from './drive-redesign-columns';
 import { DriveRedesignGrid } from './drive-redesign-grid';
 import { DriveRedesignHeader } from './drive-redesign-header';
-import { DriveRedesignInspector } from './drive-redesign-inspector';
 import { DriveRedesignList } from './drive-redesign-list';
 import { DriveRedesignSidebar } from './drive-redesign-sidebar';
 import { DriveRedesignStarred } from './drive-redesign-starred';
@@ -22,8 +21,8 @@ import { DriveRedesignTrash } from './drive-redesign-trash';
 
 /**
  * Desktop Drive Redesign workspace: pairs the redesigned navigation sidebar,
- * single-row drop-target breadcrumb header, List/Grid/Columns/Starred/Trash
- * views, and the Spacebar Quick Look + Details Inspector pane.
+ * single-row drop-target breadcrumb header, and List/Grid/Columns/Starred/Trash
+ * views.
  */
 export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
   const { state, sidebar, actions } = useDriveView();
@@ -133,9 +132,6 @@ export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
                           </FolderDropZone>
                         </Suspense>
                       </div>
-                      <Show when={!isTrash() && !isStarred()}>
-                        <DriveRedesignInspector />
-                      </Show>
                     </div>
                   </ViewShell.Content>
                 </div>

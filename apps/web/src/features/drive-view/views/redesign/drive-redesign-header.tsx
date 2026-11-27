@@ -18,7 +18,6 @@ import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import ListIcon from '@icon/system/regular/list.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
-import SidebarSimpleIcon from '@icon/system/regular/sidebar-simple.svg';
 import SortAscIcon from '@icon/system/regular/sort-ascending.svg';
 import SortDescIcon from '@icon/system/regular/sort-descending.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
@@ -49,7 +48,7 @@ export function DriveRedesignHeader(props: {
   onStartInlineFolder: () => void;
 }) {
   const { state, sidebar, actions } = useDriveView();
-  const { preferences, inlineEdit, inspector, host, registerFocusSearch } =
+  const { preferences, inlineEdit, host, registerFocusSearch } =
     useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
@@ -438,20 +437,6 @@ export function DriveRedesignHeader(props: {
                 </Dropdown.Content>
               </Dropdown>
             </Show>
-
-            <ButtonGroup.Button
-              size="icon-md"
-              aria-label={
-                inspector.isOpen()
-                  ? t('drive.hideInspector')
-                  : t('drive.showInspector')
-              }
-              tooltip={`${t('drive.quickLook')} (Space)`}
-              aria-pressed={inspector.isOpen()}
-              onClick={inspector.toggle}
-            >
-              <SidebarSimpleIcon class="size-4" aria-hidden="true" />
-            </ButtonGroup.Button>
           </HeaderActionGroup>
         </Show>
 

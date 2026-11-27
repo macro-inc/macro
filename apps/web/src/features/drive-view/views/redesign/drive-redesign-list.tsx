@@ -28,13 +28,14 @@ import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CaretUpDownIcon from '@icon/system/regular/caret-up-down.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
-import EyeIcon from '@icon/system/regular/eye.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
+import UserIcon from '@icon/system/regular/user.svg';
+import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn, Dropdown, Tooltip } from '@ui';
 import {
@@ -53,6 +54,7 @@ import {
   DriveContentSkeleton,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
+import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
 import { DriveSelectionToolbar } from '../../components/redesign/drive-selection-toolbar';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import { driveKindLabel } from '../../components/redesign/kind-label';
@@ -147,21 +149,21 @@ function InlineExpandedFolderChildren(props: {
     }));
   });
 
-  const indentPx = () => props.depth * 24;
+  const indentPx = () => props.depth * 20;
 
   return (
     <div class="relative">
       <div
         aria-hidden="true"
         class="pointer-events-none absolute top-0 bottom-1 w-px bg-edge-muted"
-        style={{ left: `${indentPx() + 26}px` }}
+        style={{ left: `${indentPx() + 18}px` }}
       />
       <Show
         when={!childSource.isLoading() || childRows().length > 0}
         fallback={
           <div
             class="flex h-9 items-center gap-2 text-xs text-ink-muted"
-            style={{ 'padding-left': `${indentPx() + 44}px` }}
+            style={{ 'padding-left': `${indentPx() + 34}px` }}
           >
             <SpinnerIcon class="size-3 animate-spin" aria-hidden="true" />
             <span>{t('drive.loadingMore')}</span>
@@ -173,7 +175,7 @@ function InlineExpandedFolderChildren(props: {
           fallback={
             <div
               class="flex h-9 items-center gap-2 text-xs text-ink-muted"
-              style={{ 'padding-left': `${indentPx() + 44}px` }}
+              style={{ 'padding-left': `${indentPx() + 34}px` }}
             >
               <span>{t('drive.loadFailed')}</span>
               <Button
@@ -193,7 +195,7 @@ function InlineExpandedFolderChildren(props: {
             fallback={
               <div
                 class="flex h-9 items-center text-xs text-ink-subtle"
-                style={{ 'padding-left': `${indentPx() + 44}px` }}
+                style={{ 'padding-left': `${indentPx() + 34}px` }}
               >
                 {t('drive.columnEmpty')}
               </div>
@@ -204,6 +206,8 @@ function InlineExpandedFolderChildren(props: {
                 <DriveListRowItem
                   row={row()}
                   depth={props.depth}
+                  showChevronSlot={childRows().some((child) => child.isFolder)}
+                  hasAnySelection={props.selectedIds.size > 0}
                   expandedIds={props.expandedIds}
                   onToggleExpand={props.onToggleExpand}
                   showLocationColumn={props.showLocationColumn}
@@ -226,7 +230,7 @@ function InlineExpandedFolderChildren(props: {
             <div
               role="status"
               class="flex h-9 items-center gap-2 text-xs text-ink-muted"
-              style={{ 'padding-left': `${indentPx() + 44}px` }}
+              style={{ 'padding-left': `${indentPx() + 34}px` }}
             >
               <SpinnerIcon class="size-3 animate-spin" aria-hidden="true" />
               <span>{t('drive.loadingMore')}</span>
@@ -235,7 +239,7 @@ function InlineExpandedFolderChildren(props: {
           <Show when={childSource.hasMore() && !childSource.isLoadingMore()}>
             <div
               class="flex h-9 items-center"
-              style={{ 'padding-left': `${indentPx() + 40}px` }}
+              style={{ 'padding-left': `${indentPx() + 30}px` }}
             >
               <Button
                 variant="ghost"
@@ -260,12 +264,15 @@ function InlineExpandedFolderChildren(props: {
 function DriveListRowItem(props: {
   row: DriveDisplayRow;
   depth: number;
+  showChevronSlot: boolean;
+  hasAnySelection: boolean;
   expandedIds: ReadonlySet<string>;
   onToggleExpand: (folderId: string) => void;
   showLocationColumn: boolean;
   isRecent: boolean;
   sort: DriveSort;
   focused: boolean;
+  keyboardFocused?: boolean;
   selected: boolean;
   selectedEntities: () => EntityData[];
   onClearSelection: () => void;
@@ -276,7 +283,7 @@ function DriveListRowItem(props: {
   splitId: string;
 }) {
   const { actions } = useDriveView();
-  const { inlineEdit, inspector, host, shareProvenance } = useDriveRedesign();
+  const { inlineEdit, host, shareProvenance } = useDriveRedesign();
   const isShared = () => {
     const ownerId =
       'ownerId' in props.row.entity ? props.row.entity.ownerId : undefined;
@@ -348,10 +355,10 @@ function DriveListRowItem(props: {
         data-drive-row-id={props.row.id}
         data-focused={props.focused ? 'true' : undefined}
         class={cn(
-          'group/row relative flex h-11 min-w-0 items-center gap-2 border-b border-edge-muted/60 px-3 text-sm transition-colors select-none',
+          'group/row relative flex h-11 min-w-0 items-center gap-1.5 px-3 text-sm transition-colors select-none',
           props.selected
             ? 'bg-accent/10'
-            : props.focused
+            : props.keyboardFocused
               ? 'bg-hover/80'
               : 'hover:bg-hover/60',
           dropTarget?.isOver() &&
@@ -359,7 +366,7 @@ function DriveListRowItem(props: {
         )}
         style={
           props.depth > 0
-            ? { 'padding-left': `${12 + props.depth * 24}px` }
+            ? { 'padding-left': `${12 + props.depth * 20}px` }
             : undefined
         }
         onClick={(event) => {
@@ -372,58 +379,68 @@ function DriveListRowItem(props: {
           props.onActivate(props.row.entity, event);
         }}
       >
-        {/* Checkbox */}
-        <div
-          class={cn(
-            'flex size-5 shrink-0 items-center justify-center transition-opacity',
-            props.selected
-              ? 'opacity-100'
-              : 'opacity-0 group-hover/row:opacity-100 focus-within:opacity-100'
-          )}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <MultiSelectCheckbox
-            checked={props.selected}
-            onChecked={(_checked, shiftKey) =>
-              props.onToggleSelect(props.row.id, Boolean(shiftKey))
-            }
-          />
-        </div>
+        {/* Inline folder expand chevron — only reserved when expandable folders exist */}
+        <Show when={props.showChevronSlot}>
+          <div class="flex size-4 shrink-0 items-center justify-center">
+            <Show when={canExpand()}>
+              <button
+                type="button"
+                aria-label={
+                  isExpanded()
+                    ? t('drive.collapseFolder', { name: props.row.entity.name })
+                    : t('drive.expandFolder', { name: props.row.entity.name })
+                }
+                aria-expanded={isExpanded()}
+                class="inline-flex size-4 items-center justify-center rounded text-ink-muted transition-colors hover:bg-active hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.onFocus(props.row.entity);
+                  props.onToggleExpand(props.row.id);
+                }}
+              >
+                <CaretRightIcon
+                  class={cn(
+                    'size-3 transition-transform duration-150',
+                    isExpanded() && 'rotate-90'
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+            </Show>
+          </div>
+        </Show>
 
-        {/* Inline folder expand chevron */}
-        <div class="flex size-5 shrink-0 items-center justify-center">
-          <Show when={canExpand()}>
-            <button
-              type="button"
-              aria-label={
-                isExpanded()
-                  ? t('drive.collapseFolder', { name: props.row.entity.name })
-                  : t('drive.expandFolder', { name: props.row.entity.name })
-              }
-              aria-expanded={isExpanded()}
-              class="inline-flex size-5 items-center justify-center rounded text-ink-muted transition-colors hover:bg-active hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-              onClick={(event) => {
-                event.stopPropagation();
-                props.onFocus(props.row.entity);
-                props.onToggleExpand(props.row.id);
-              }}
-            >
-              <CaretRightIcon
-                class={cn(
-                  'size-3 transition-transform duration-150',
-                  isExpanded() && 'rotate-90'
-                )}
-                aria-hidden="true"
-              />
-            </button>
-          </Show>
-        </div>
-
-        {/* Icon + Title / Inline Rename */}
+        {/* Icon (swaps cleanly to multi-select checkbox when hovering the icon or during multi-select) + Title */}
         <div class="flex min-w-0 flex-1 items-center gap-2.5">
-          <span class="flex size-5 shrink-0 items-center justify-center">
-            <EntityRowIcon entity={props.row.entity} />
-          </span>
+          <div class="group/icon relative flex size-5 shrink-0 items-center justify-center">
+            <span
+              class={cn(
+                'flex size-5 items-center justify-center transition-opacity',
+                props.selected || props.hasAnySelection
+                  ? 'opacity-0'
+                  : 'opacity-100 group-hover/icon:opacity-0 group-focus-within/icon:opacity-0'
+              )}
+            >
+              <EntityRowIcon entity={props.row.entity} />
+            </span>
+            <div
+              class={cn(
+                'absolute inset-0 flex items-center justify-center transition-opacity',
+                props.selected || props.hasAnySelection
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover/icon:opacity-100 group-focus-within/icon:opacity-100'
+              )}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <MultiSelectCheckbox
+                showBorder
+                checked={props.selected}
+                onChecked={(_checked, shiftKey) =>
+                  props.onToggleSelect(props.row.id, Boolean(shiftKey))
+                }
+              />
+            </div>
+          </div>
           <Show
             when={isRenamingHere()}
             fallback={
@@ -537,18 +554,6 @@ function DriveListRowItem(props: {
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={t('drive.quickLook')}
-            tooltip={`${t('drive.quickLook')} (Space)`}
-            onClick={() => {
-              props.onFocus(props.row.entity);
-              inspector.open('preview');
-            }}
-          >
-            <EyeIcon class="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
             aria-label={starred() ? t('drive.unstar') : t('drive.star')}
             tooltip={starred() ? t('drive.unstar') : t('drive.star')}
             onClick={() =>
@@ -584,15 +589,6 @@ function DriveListRowItem(props: {
                     ? t('drive.openFolder')
                     : t('drive.openFullView')}
                 </span>
-              </Dropdown.Item>
-              <Dropdown.Item
-                onSelect={() => {
-                  props.onFocus(props.row.entity);
-                  inspector.open('preview');
-                }}
-              >
-                <EyeIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                <span>{t('drive.quickLook')}</span>
               </Dropdown.Item>
               <Show when={canMutate()}>
                 <Dropdown.Item onSelect={startRename}>
@@ -669,9 +665,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   const {
     preferences,
     inlineEdit,
-    inspector,
     host,
-    setInspectedEntity,
     setSelectedEntities,
     registerClearSelection,
   } = useDriveRedesign();
@@ -686,6 +680,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   createScrollTopFade(viewportRef);
 
   const [focusedId, setFocusedId] = createSignal<string | undefined>();
+  const [keyboardNavActive, setKeyboardNavActive] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
   const [selectionAnchorId, setSelectionAnchorId] = createSignal<
     string | undefined
@@ -693,6 +688,19 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   const [expandedFolderIds, setExpandedFolderIds] = createSignal<Set<string>>(
     new Set()
   );
+  const [collapsedGroups, setCollapsedGroups] = createSignal<Set<string>>(
+    new Set()
+  );
+
+  const toggleGroupCollapsed = (key: string) => {
+    setCollapsedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const isGroupExpanded = (key: string) => !collapsedGroups().has(key);
 
   // Reset local selection/expansion when location changes.
   createEffect(() => {
@@ -700,9 +708,12 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     setSelectedIds(new Set<string>());
     setSelectionAnchorId(undefined);
     setExpandedFolderIds(new Set<string>());
+    setCollapsedGroups(new Set<string>());
+    setKeyboardNavActive(false);
   });
 
   const rows = display.items;
+  const listHasFolders = createMemo(() => rows().some((row) => row.isFolder));
 
   // Keep inspected & selected entities synced with the redesign context.
   const selectedRowEntities = createMemo(() => {
@@ -723,15 +734,11 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     const current = focusedId();
     if (list.length === 0) {
       setFocusedId(undefined);
-      setInspectedEntity(undefined);
       return;
     }
     const found = current ? list.find((row) => row.id === current) : undefined;
-    if (found) {
-      setInspectedEntity(found.entity);
-    } else {
+    if (!found) {
       setFocusedId(list[0].id);
-      setInspectedEntity(list[0].entity);
     }
   });
 
@@ -884,9 +891,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
       if (selectedIds().size > 0) {
         event.preventDefault();
         clearSelection();
-      } else if (inspector.isOpen()) {
-        event.preventDefault();
-        inspector.close();
       } else if (state.value().search) {
         event.preventDefault();
         state.setSearch('');
@@ -904,7 +908,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     const target = list[index];
     if (!target) return;
     setFocusedId(target.id);
-    setInspectedEntity(target.entity);
     gridRef()
       ?.querySelector(`[data-drive-row-id="${CSS.escape(target.id)}"]`)
       ?.scrollIntoView({ block: 'nearest' });
@@ -921,13 +924,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     const nestedControl = (event.target as HTMLElement | null)?.closest(
       'button, a, [role="checkbox"], [role="radio"], [role="menuitem"]'
     );
-    if (event.key === ' ') {
-      if (nestedControl) return;
-      event.preventDefault();
-      setInspectedEntity(focusedRow.entity);
-      inspector.toggle();
-      return;
-    }
     if (event.key === 'Enter') {
       if (nestedControl) return;
       event.preventDefault();
@@ -991,6 +987,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     const currentIndex = list.findIndex((row) => row.id === focusedId());
     if (event.key === 'ArrowDown' || event.key === 'j') {
       event.preventDefault();
+      setKeyboardNavActive(true);
       const nextIdx =
         currentIndex < 0 ? 0 : Math.min(list.length - 1, currentIndex + 1);
       focusListIndex(list, nextIdx, true);
@@ -998,6 +995,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     }
     if (event.key === 'ArrowUp' || event.key === 'k') {
       event.preventDefault();
+      setKeyboardNavActive(true);
       const prevIdx =
         currentIndex < 0 ? list.length - 1 : Math.max(0, currentIndex - 1);
       focusListIndex(list, prevIdx, false);
@@ -1044,7 +1042,10 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     return 'my-drive' as const;
   };
 
-  const renderRowWithContext = (row: Accessor<DriveDisplayRow>) => (
+  const renderRowWithContext = (
+    row: Accessor<DriveDisplayRow>,
+    showChevronSlot: Accessor<boolean> = listHasFolders
+  ) => (
     <SoupEntityContextMenu
       as="div"
       class="h-auto"
@@ -1061,24 +1062,25 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
         if (!open) return;
         const current = row();
         setFocusedId(current.id);
-        setInspectedEntity(current.entity);
       }}
     >
       <DriveListRowItem
         row={row()}
         depth={0}
+        showChevronSlot={showChevronSlot()}
+        hasAnySelection={selectedIds().size > 0}
         expandedIds={expandedFolderIds()}
         onToggleExpand={toggleExpandFolder}
         showLocationColumn={showLocationColumn()}
         isRecent={display.isRecentTab()}
         sort={state.value().sort}
         focused={focusedId() === row().id}
+        keyboardFocused={keyboardNavActive() && focusedId() === row().id}
         selected={selectedIds().has(row().id)}
         selectedEntities={selectedRowEntities}
         onClearSelection={clearSelection}
         onFocus={(entity) => {
           setFocusedId(entity.id);
-          setInspectedEntity(entity);
         }}
         onToggleSelect={toggleSelect}
         onActivate={activateEntity}
@@ -1104,14 +1106,18 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
         aria-multiselectable="true"
         tabIndex={0}
         class="@container/drive-list relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
+        onPointerDown={() => setKeyboardNavActive(false)}
         onKeyDown={handleKeyDown}
       >
         {/* Structured Column Header */}
         <Show when={rows().length > 0 || isCreatingInlineHere()}>
           <div
             role="row"
-            class="flex h-9 shrink-0 items-center gap-2 border-b border-edge-muted bg-panel/70 px-3 text-xs font-medium text-ink-muted select-none"
+            class="flex h-9 shrink-0 items-center gap-1.5 border-b border-edge-muted bg-panel/70 px-3 text-xs font-medium text-ink-muted select-none"
           >
+            <Show when={listHasFolders()}>
+              <div class="size-4 shrink-0" aria-hidden="true" />
+            </Show>
             <div class="flex size-5 shrink-0 items-center justify-center">
               <MultiSelectCheckbox
                 checked={allSelected()}
@@ -1124,11 +1130,10 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                 }}
               />
             </div>
-            <div class="size-5 shrink-0" aria-hidden="true" />
             <div
               role="columnheader"
               aria-sort={ariaSortFor('name')}
-              class="flex min-w-0 flex-1 items-center"
+              class="flex min-w-0 flex-1 items-center pl-1"
             >
               <Tooltip
                 label={
@@ -1294,9 +1299,10 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
             >
               {/* Inline new folder creation row */}
               <Show when={isCreatingInlineHere()}>
-                <div class="flex h-11 items-center gap-2 border-b border-accent/30 bg-accent/5 px-3">
-                  <div class="size-5 shrink-0" aria-hidden="true" />
-                  <div class="size-5 shrink-0" aria-hidden="true" />
+                <div class="flex h-11 items-center gap-2 bg-accent/5 px-3">
+                  <Show when={listHasFolders()}>
+                    <div class="size-4 shrink-0" aria-hidden="true" />
+                  </Show>
                   <FolderPlusIcon
                     class="size-5 shrink-0 text-accent"
                     aria-hidden="true"
@@ -1333,16 +1339,26 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
               >
                 <Match when={display.isRecentTab()}>
                   <For each={recentGroups()}>
-                    {(group) => (
-                      <section aria-label={timeBucketLabel(group.bucket)}>
-                        <div class="sticky top-0 z-1 border-b border-edge-muted bg-panel/95 px-4 py-1.5 text-xs font-semibold text-ink-muted backdrop-blur-xs">
-                          {timeBucketLabel(group.bucket)}
-                        </div>
-                        <Key each={group.items} by="id">
-                          {(row) => renderRowWithContext(row)}
-                        </Key>
-                      </section>
-                    )}
+                    {(group) => {
+                      const groupKey = `recent:${group.bucket}`;
+                      const label = () => timeBucketLabel(group.bucket);
+                      return (
+                        <section aria-label={label()} class="pt-1">
+                          <DriveGroupHeader
+                            title={label()}
+                            count={group.items.length}
+                            expanded={isGroupExpanded(groupKey)}
+                            onToggle={() => toggleGroupCollapsed(groupKey)}
+                            sticky
+                          />
+                          <Show when={isGroupExpanded(groupKey)}>
+                            <Key each={group.items} by="id">
+                              {(row) => renderRowWithContext(row)}
+                            </Key>
+                          </Show>
+                        </section>
+                      );
+                    }}
                   </For>
                 </Match>
                 <Match
@@ -1354,6 +1370,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                 >
                   <For each={display.sharedGroups().groups}>
                     {(group) => {
+                      const groupKey = `shared:${group.bucket}`;
                       const title = () =>
                         group.bucket === 'direct'
                           ? t('drive.sharedSectionDirectTitle')
@@ -1366,21 +1383,31 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                         <section
                           aria-label={title()}
                           data-drive-shared-section={group.bucket}
+                          class="pt-1"
                         >
-                          <div class="sticky top-0 z-1 flex items-center gap-2 border-b border-edge-muted bg-panel/95 px-4 py-1.5 text-xs backdrop-blur-xs">
-                            <span class="font-semibold text-ink">
-                              {title()}
-                            </span>
-                            <span class="rounded-full bg-inset px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-muted">
-                              {group.items.length}
-                            </span>
-                            <span class="hidden text-ink-subtle sm:inline">
-                              · {hint()}
-                            </span>
-                          </div>
-                          <Key each={group.items} by="id">
-                            {(row) => renderRowWithContext(row)}
-                          </Key>
+                          <DriveGroupHeader
+                            title={title()}
+                            count={group.items.length}
+                            hint={hint()}
+                            icon={
+                              group.bucket === 'direct' ? (
+                                <UserIcon class="size-3.5" aria-hidden="true" />
+                              ) : (
+                                <UsersThreeIcon
+                                  class="size-3.5"
+                                  aria-hidden="true"
+                                />
+                              )
+                            }
+                            expanded={isGroupExpanded(groupKey)}
+                            onToggle={() => toggleGroupCollapsed(groupKey)}
+                            sticky
+                          />
+                          <Show when={isGroupExpanded(groupKey)}>
+                            <Key each={group.items} by="id">
+                              {(row) => renderRowWithContext(row)}
+                            </Key>
+                          </Show>
                         </section>
                       );
                     }}

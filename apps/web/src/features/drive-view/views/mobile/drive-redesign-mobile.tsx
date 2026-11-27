@@ -122,7 +122,7 @@ function MobileStarredRow(props: {
   return (
     <div
       data-press-surface
-      class="flex min-h-13 min-w-0 items-center gap-3 border-b border-edge-muted/60 px-4 py-2"
+      class="flex min-h-13 min-w-0 items-center gap-3 px-4 py-2"
       onClick={(event) =>
         actions.openFavorite(props.favorite, props.name(), event)
       }
@@ -328,7 +328,7 @@ function MobileTrashView() {
                   ? foldersById().get(item.parentFolderId)
                   : undefined;
               return (
-                <div class="flex min-h-14 min-w-0 items-center gap-3 border-b border-edge-muted/60 px-4 py-2">
+                <div class="flex min-h-14 min-w-0 items-center gap-3 px-4 py-2">
                   <span class="flex size-6 shrink-0 items-center justify-center opacity-75">
                     <EntityIcon
                       targetType={mobileTrashIconTarget(item)}
@@ -472,7 +472,7 @@ function MobileDriveListRow(props: {
     <div
       data-press-surface
       data-drive-mobile-row={props.row.id}
-      class="flex min-h-14 min-w-0 items-center gap-2 border-b border-edge-muted/60 px-4 py-2 select-none"
+      class="flex min-h-14 min-w-0 items-center gap-2 px-4 py-2 select-none"
     >
       <button
         type="button"
@@ -1231,7 +1231,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                       <Match when={true}>
                         <div class="min-h-0 flex-1 overflow-y-auto overscroll-none pt-(--mobile-content-inset-top) pb-[calc(var(--safe-bottom,0px)+5rem)]">
                           <Show when={isCreatingInlineHere()}>
-                            <div class="flex min-h-13 items-center gap-2 border-b border-accent/30 bg-accent/5 px-4">
+                            <div class="flex min-h-13 items-center gap-2 bg-accent/5 px-4">
                               <FolderPlusIcon
                                 class="size-5 shrink-0 text-accent"
                                 aria-hidden="true"

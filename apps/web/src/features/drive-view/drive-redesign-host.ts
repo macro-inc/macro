@@ -1,7 +1,4 @@
-import {
-  openChatWithAgent,
-  openChatWithInput,
-} from '@app/features/chat/ChatWithAgentButton';
+import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import {
   type CreatableName,
   runCreateAction,
@@ -16,7 +13,9 @@ import {
   makeShareAction,
 } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
+import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
+import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createBulkRemoveFromProjectDssEntityMutation,
@@ -719,57 +718,83 @@ export function createDriveRedesignHost(options: {
       canMutateEntity,
       openFolderInNewSplit: options.baseActions.openFolderInNewSplit,
       askAi: async (context) => {
+        const mentionForEntity = (entity: EntityData): string | undefined => {
+          if (entity.type === 'document') {
+            return chatAttachmentMentionToMarkdown({
+              documentId: entity.id,
+              documentName: entity.name,
+              blockName: fileTypeToBlockName(entity.fileType, true),
+            });
+          }
+          if (entity.type === 'project') {
+            return chatAttachmentMentionToMarkdown({
+              documentId: entity.id,
+              documentName: entity.name,
+              blockName: 'project',
+            });
+          }
+          if (entity.type === 'chat' || entity.type === 'email') {
+            return chatAttachmentMentionToMarkdown({
+              documentId: entity.id,
+              documentName: entity.name,
+              blockName: entity.type,
+            });
+          }
+          return undefined;
+        };
+
         const selected = context?.selected ?? [];
-        if (selected.length === 1) {
-          const item = selected[0];
-          if (item.type === 'document') {
-            await openChatWithAgent({
-              type: 'document',
-              id: item.id,
-              name: item.name,
-              fileType: item.fileType,
-            });
-            return;
-          }
-          if (item.type === 'project') {
-            await openChatWithAgent({
-              type: 'project',
-              id: item.id,
-              name: item.name,
-            });
-            return;
-          }
-          if (item.type === 'chat' || item.type === 'email') {
-            await openChatWithAgent({
-              type: item.type,
-              id: item.id,
-              name: item.name,
-            });
-            return;
-          }
-        }
-        if (selected.length > 1) {
-          const names = selected
-            .slice(0, 5)
-            .map((item) => item.name)
-            .join(', ');
-          const suffix =
-            selected.length > 5 ? ` (+${selected.length - 5} more)` : '';
-          await openChatWithInput(
-            `${t('drive.askAiSelectionPrompt')} ${names}${suffix} `
-          );
-          return;
-        }
-        if (context?.folder) {
-          await openChatWithAgent({
-            type: 'project',
-            id: context.folder.id,
-            name: context.folder.name,
-          });
-          return;
-        }
+        const folder = context?.folder;
         const query = context?.searchQuery?.trim();
-        await openChatWithInput(query ?? '');
+
+        // The session's instructions carry only fixed text and opaque ids.
+        // Item names and the search text, which people who share with the
+        // viewer can write, reach the agent in the user's own message below.
+        const location = context?.location;
+        const shareScope =
+          location?.kind === 'tab' &&
+          location.tab === 'shared' &&
+          context?.shareScope &&
+          context.shareScope !== 'all'
+            ? context.shareScope
+            : undefined;
+        const driveContext = {
+          tab: location?.kind === 'tab' ? location.tab : undefined,
+          shareScope,
+          folderId: folder?.id,
+          selected: selected
+            .slice(0, 10)
+            .map((item) => ({ id: item.id, type: item.type })),
+          moreSelected: Math.max(0, selected.length - 10),
+        };
+        const instructionParts = [
+          folder
+            ? 'The user opened this agent session from a folder in Macro Drive. Focus on finding, summarizing, answering questions about, or organizing items inside this folder.'
+            : 'The user opened this agent session from Macro Drive. Help them discuss, search, summarize, or organize the files and folders in the area they were viewing.',
+          `Drive context: ${JSON.stringify(driveContext)}`,
+        ];
+
+        // Seed the composer input with structured @mentions for the active
+        // selection or open folder so the user can immediately type a question.
+        const mentionTokens: string[] = [];
+        if (selected.length > 0) {
+          for (const item of selected.slice(0, 5)) {
+            const mention = mentionForEntity(item);
+            if (mention) mentionTokens.push(mention);
+          }
+        } else if (folder) {
+          const mention = mentionForEntity(folder);
+          if (mention) mentionTokens.push(mention);
+        }
+
+        const initialInputParts = [...mentionTokens];
+        if (query) initialInputParts.push(query);
+        const initialInput =
+          initialInputParts.length > 0 ? `${initialInputParts.join(' ')} ` : '';
+
+        await openChatWithInput(initialInput, {
+          instructions: instructionParts.join('\n\n'),
+        });
       },
     },
   };

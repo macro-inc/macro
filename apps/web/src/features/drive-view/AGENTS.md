@@ -20,10 +20,9 @@ legacy workspace intact when the flag is off.
   entries, Trash hierarchy summaries, filter presets (`drive-filters.ts`),
   optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
   provenance partitioning (`drive-share-provenance.ts`).
-- `primitives/`: reactive view preferences, inline edit coordination, Quick
-  Look inspector state, undo manager, optimistic folder controller
-  (`drive-optimistic-folders.ts`), and agent teammate lookup
-  (`use-drive-agents.ts`).
+- `primitives/`: reactive view preferences, inline edit coordination, undo
+  manager, optimistic folder controller (`drive-optimistic-folders.ts`), and
+  agent teammate lookup (`use-drive-agents.ts`).
 - `components/redesign/drive-filter-bar.tsx`,
   `components/redesign/share-provenance-badge.tsx`, and
   `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +
@@ -40,8 +39,8 @@ legacy workspace intact when the flag is off.
 ## Scope
 
 - Owns: Drive browsing UI, folder hierarchy presentation, view modes
-  (List/Grid/Columns), Quick Look inspector, inline rename/create, undoable
-  moves/trash, Starred & Trash tabs.
+  (List/Grid/Columns), inline rename/create, undoable moves/trash, Starred &
+  Trash tabs.
 - Not here: GraphQL Soup list transport (`apps/web/src/lib/queries/soup/`),
   on-device GraphQL cache (`apps/web/src/lib/graphql-cache/`), Projects
   workspace (`apps/web/src/features/projects/`).

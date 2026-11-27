@@ -94,6 +94,8 @@ export function DriveMobileFilterStrip() {
         try {
           await host.askAi({
             folder: activeFolder(),
+            location: state.value().location,
+            shareScope: filters.shareScope(),
             searchQuery: state.value().search,
           });
         } finally {

@@ -52,7 +52,6 @@ import { createDriveHostActions } from './drive-host-actions';
 import { DriveRedesignEntry } from './drive-redesign-entry';
 import { createDriveRedesignHost } from './drive-redesign-host';
 import { createDriveInlineEdit } from './primitives/drive-inline-edit';
-import { createDriveInspector } from './primitives/drive-inspector';
 import {
   createDriveList,
   parseDriveListSnapshot,
@@ -318,10 +317,6 @@ function DriveComposition(props: { route: DriveRouteState }) {
 
   function DriveRedesignBoundary() {
     const inlineEdit = createDriveInlineEdit();
-    const inspector = createDriveInspector({
-      open: preferences.inspectorOpen,
-      setOpen: preferences.setInspectorOpen,
-    });
     const trash = createDriveTrashSource(() => {
       const loc = selection().location;
       return loc.kind === 'tab' && loc.tab === 'trash';
@@ -334,9 +329,6 @@ function DriveComposition(props: { route: DriveRouteState }) {
       baseActions: actions,
       optimisticFolders,
     });
-    const [inspectedEntity, setInspectedEntity] = createSignal<
-      EntityData | undefined
-    >();
     const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
       []
     );
@@ -359,15 +351,12 @@ function DriveComposition(props: { route: DriveRouteState }) {
         value={{
           preferences,
           inlineEdit,
-          inspector,
           undo,
           trash,
           host,
           agents,
           shareProvenance,
           createFolderContents,
-          inspectedEntity,
-          setInspectedEntity,
           selectedEntities,
           setSelectedEntities,
           clearActiveSelection: () => clearSelectionHandler?.(),

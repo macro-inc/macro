@@ -516,10 +516,10 @@ existing workspace intact when the flag is off.
   trails with an overflow menu and keep **Search** and **Filters** available
   inside folders, with a **Search all of Drive** escape hatch and dismissible
   active filter chips.
-- **Quick Look, inline editing, Trash, & Undo**: Press `Space` on any item to
-  toggle the **Quick Look / Details** inspector pane (`Preview` + `Details`).
-  `Cmd/Ctrl+Shift+N` creates folders inline, `F2` renames inline (selecting
-  only the filename stem before the extension), and **Move**, **Rename**, and
+- **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
+  pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
+  inline, `F2` renames inline (selecting only the filename stem before the
+  extension), and **Move**, **Rename**, and
   **Move to Trash** record entries in an undo stack (`Cmd/Ctrl+Z` or toast
   **Undo**). Dedicated **Starred** (`/app/drive/starred`) and **Trash**
   (`/app/drive/trash`) views support one-click **Restore**, **Delete forever**,
