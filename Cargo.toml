@@ -212,6 +212,9 @@ members = [
   "crates/entities/entity_access_management/outbound",
   "crates/entities/entity_mutation",
   "crates/entities/entity_registry",
+  "crates/entities/entity_registry/core",
+  "crates/entities/entity_registry/inbound",
+  "crates/entities/entity_registry/outbound",
   "crates/entities/entity_registry_db_utils",
   "crates/entities/favorites",
   "crates/entities/foreign_entity",
@@ -494,9 +497,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/entities/entity_registry/core",
-  "crates/entities/entity_registry/inbound",
-  "crates/entities/entity_registry/outbound",
 ]
 
 [workspace.dependencies]
@@ -1071,9 +1071,9 @@ entity_kind = { path = "crates/types/entity_kind" }
 entity_mutation = { path = "crates/entities/entity_mutation" }
 entity_registry = { path = "crates/entities/entity_registry" }
 entity_registry_core = { path = "crates/entities/entity_registry/core", default-features = false }
+entity_registry_db_utils = { path = "crates/entities/entity_registry_db_utils" }
 entity_registry_inbound = { path = "crates/entities/entity_registry/inbound", default-features = false }
 entity_registry_outbound = { path = "crates/entities/entity_registry/outbound", default-features = false }
-entity_registry_db_utils = { path = "crates/entities/entity_registry_db_utils" }
 external_chat = { path = "crates/comms/external_chat" }
 favorites = { path = "crates/entities/favorites" }
 feature_flags = { path = "crates/platform/feature_flags" }

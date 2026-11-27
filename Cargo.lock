@@ -10134,18 +10134,28 @@ dependencies = [
 name = "entity_registry"
 version = "0.1.0"
 dependencies = [
- "axum",
+ "entity_kind",
+ "entity_registry_core",
+ "entity_registry_inbound",
+ "entity_registry_outbound",
+ "model_owner",
+ "shared_entity_registry",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "entity_registry_core"
+version = "0.1.0"
+dependencies = [
  "bot_id",
  "chrono",
  "entity_kind",
  "harness_id",
- "macro_authorization",
- "macro_db_migrator",
+ "macro_authorization_core",
  "macro_user_id",
  "model_owner",
- "rootcause",
  "shared_entity_registry",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -10161,6 +10171,35 @@ dependencies = [
  "chrono",
  "entity_access_db_utils",
  "entity_registry",
+ "macro_db_migrator",
+ "model_owner",
+ "rootcause",
+ "shared_entity_registry",
+ "sqlx",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "entity_registry_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "entity_registry_core",
+ "macro_authorization",
+ "model_owner",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "entity_registry_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "entity_kind",
+ "entity_registry_core",
  "macro_db_migrator",
  "model_owner",
  "rootcause",
