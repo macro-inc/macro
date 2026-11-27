@@ -130,6 +130,9 @@ members = [
   "crates/comms/messages/outbound",
   "crates/comms/slack_integration",
   "crates/databases/crm",
+  "crates/databases/crm/core",
+  "crates/databases/crm/inbound",
+  "crates/databases/crm/outbound",
   "crates/databases/database_sql_engine",
   "crates/databases/database_sql_runner",
   "crates/databases/database_sql_wasm",
@@ -443,9 +446,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/databases/crm/core",
-  "crates/databases/crm/inbound",
-  "crates/databases/crm/outbound",
 ]
 
 [workspace.dependencies]
