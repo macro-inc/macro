@@ -24644,6 +24644,7 @@ dependencies = [
  "serde",
  "serde_json",
  "shared_entity_registry",
+ "stripe_provider",
  "stripe_sdk_types",
  "team_id",
  "teams_core",
