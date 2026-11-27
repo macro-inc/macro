@@ -1,12 +1,12 @@
-use crate::domain::{
-    models::*,
-    ports::{Result, SyncRepository},
-};
 use aes_gcm::{
     Aes256Gcm, KeyInit,
     aead::{Aead, AeadCore, OsRng, Payload},
 };
 use async_trait::async_trait;
+use granola_sync_core::{
+    models::*,
+    ports::{Result, SyncRepository},
+};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use uuid::Uuid;

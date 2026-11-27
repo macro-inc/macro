@@ -1,8 +1,8 @@
-use crate::domain::{
+use base64::{Engine, engine::general_purpose::STANDARD};
+use granola_sync_core::{
     models::{Delivery, SigningSecret},
     ports::DeliveryVerifier,
 };
-use base64::{Engine, engine::general_purpose::STANDARD};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 

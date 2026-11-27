@@ -28,7 +28,7 @@ fn event() -> Event {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn durable_deduplication_leases_and_stop(pool: PgPool) {
     let repo = PgSyncRepository::new(pool.clone(), &[7; 32]);
@@ -107,14 +107,14 @@ async fn encryption_is_bound_to_the_connection() {
     );
 }
 
-use crate::domain::service::{Service, SyncService};
-use crate::outbound::{accounts::ConnectedAccounts, api::GranolaApi};
+use crate::{accounts::ConnectedAccounts, api::GranolaApi};
 use call::domain::{
     imports::{CallImportService, ImportedCall, ImportedCallPreview, ImportedCallRecord},
     records::{CallEntityRecord, CallProvider},
 };
 use connectors::fake::{FakeConnection, FakeConnectors};
 use connectors::{ConnectionManagementService, ConnectorId, ConnectorKey, Connectors};
+use granola_sync_core::service::{Service, SyncService};
 use std::sync::Arc;
 
 /// Granola's answer to every call: a webhook registered for a personal key.
@@ -127,13 +127,13 @@ fn service(
     PgSyncRepository,
     GranolaApi<Connectors>,
     ConnectedAccounts<Connectors>,
-    crate::outbound::signature::StandardWebhooks,
+    crate::signature::StandardWebhooks,
 > {
     Service {
         repo: PgSyncRepository::new(pool, &[7; 32]),
         granola: GranolaApi(connectors.clone()),
         accounts: ConnectedAccounts(connectors),
-        verifier: crate::outbound::signature::StandardWebhooks,
+        verifier: crate::signature::StandardWebhooks,
         calls: Arc::new(Calls),
         public_url: "https://macro.test".into(),
     }
@@ -162,7 +162,7 @@ impl CallImportService for Calls {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn connecting_starts_sync_and_disconnecting_stops_it_without_leaking_deliveries(
     pool: PgPool,
@@ -249,7 +249,7 @@ async fn connecting_starts_sync_and_disconnecting_stops_it_without_leaking_deliv
 /// reconciling registers nothing and calls nothing.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn users_on_macro_connect_get_no_granola_sync(pool: PgPool) {
     let user = connection().user_id;

@@ -1,13 +1,13 @@
 //! The REST adapter translates Granola meeting-note objects into call resources.
-use crate::domain::{
-    models::*,
-    ports::{Granola, Result},
-};
-use crate::outbound::accounts::granola;
+use crate::accounts::granola;
 use async_trait::async_trait;
 use call::domain::{imports::ImportedCall, records::*};
 use chrono::{DateTime, Utc};
 use connectors::{ApiConnectionsService, ApiHandle, ApiRequest};
+use granola_sync_core::{
+    models::*,
+    ports::{Granola, Result},
+};
 use http::{HeaderMap, Method};
 use serde::Deserialize;
 use serde_json::{Value, json};

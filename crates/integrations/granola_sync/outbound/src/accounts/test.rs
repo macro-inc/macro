@@ -40,3 +40,5 @@ async fn granola_sync_is_off_for_users_on_macro_connect() {
     assert!(!accounts.connected(&flagged).await.unwrap());
     assert_eq!(accounts.holders().await.unwrap(), vec![user("a")]);
 }
+
+mod reconcile;

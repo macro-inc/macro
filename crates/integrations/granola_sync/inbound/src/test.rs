@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::ports::Result;
 use async_trait::async_trait;
+use granola_sync_core::ports::Result;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::sync::mpsc;

@@ -255,6 +255,9 @@ members = [
   "crates/integrations/github_pull_requests/inbound",
   "crates/integrations/github_pull_requests/outbound",
   "crates/integrations/granola_sync",
+  "crates/integrations/granola_sync/core",
+  "crates/integrations/granola_sync/inbound",
+  "crates/integrations/granola_sync/outbound",
   "crates/integrations/import",
   "crates/integrations/import_hubspot",
   "crates/integrations/import_jira",
@@ -1097,6 +1100,9 @@ google_oauth_token_url = { path = "crates/platform/service_urls/google_oauth_tok
 google_people_api_url = { path = "crates/platform/service_urls/google_people_api_url" }
 google_token = { path = "crates/email/google_token" }
 granola_sync = { path = "crates/integrations/granola_sync" }
+granola_sync_core = { path = "crates/integrations/granola_sync/core", default-features = false }
+granola_sync_inbound = { path = "crates/integrations/granola_sync/inbound", default-features = false }
+granola_sync_outbound = { path = "crates/integrations/granola_sync/outbound", default-features = false }
 graphql_activity = { path = "crates/graphql/graphql_activity" }
 graphql_calendar = { path = "crates/graphql/graphql_calendar" }
 graphql_channel = { path = "crates/graphql/graphql_channel" }

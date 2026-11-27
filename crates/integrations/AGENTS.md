@@ -25,6 +25,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`github_pull_requests/inbound`](github_pull_requests/inbound/AGENTS.md) (package `github_pull_requests_inbound`) | Part of `github_pull_requests`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`github_pull_requests/outbound`](github_pull_requests/outbound/AGENTS.md) (package `github_pull_requests_outbound`) | Part of `github_pull_requests`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`granola_sync`](granola_sync/AGENTS.md) | Imports Granola meeting notes as private Macro calls. |
+| [`granola_sync/core`](granola_sync/core/AGENTS.md) (package `granola_sync_core`) | Part of `granola_sync`: the domain: models, ports and services. No I/O. |
+| [`granola_sync/inbound`](granola_sync/inbound/AGENTS.md) (package `granola_sync_inbound`) | Part of `granola_sync`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`granola_sync/outbound`](granola_sync/outbound/AGENTS.md) (package `granola_sync_outbound`) | Part of `granola_sync`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`import`](import/AGENTS.md) | Belongs to AI chat and Settings: the import pipeline tracking external items (Linear and Jira issues, Notion pages, Slack channels) as they're discovered, accepted, and … |
 | [`import_hubspot`](import_hubspot/AGENTS.md) | HubSpot import source and connection handling. |
 | [`import_jira`](import_jira/AGENTS.md) | Read-only Jira Cloud workspace inventory. |

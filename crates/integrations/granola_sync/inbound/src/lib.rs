@@ -1,4 +1,5 @@
-use crate::domain::{models::*, service::SyncService};
+//! Part of `granola_sync`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+
 use axum::{
     Router,
     body::Bytes,
@@ -9,6 +10,7 @@ use axum::{
 };
 use connectors::inbound::{ConnectorChange, ConnectorHook};
 use connectors::{ConnectorId, ConnectorKey};
+use granola_sync_core::{models::*, service::SyncService};
 use std::sync::Arc;
 use tracing::Instrument as _;
 
