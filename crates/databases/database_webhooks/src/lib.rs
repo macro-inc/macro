@@ -19,5 +19,5 @@ pub use database_webhooks_inbound as inbound;
 #[cfg(feature = "postgres")]
 pub use database_webhooks_outbound as outbound;
 
-#[cfg(all(feature = "postgres", any(feature = "postgres")))]
+#[cfg(feature = "postgres")]
 pub use database_webhooks_outbound::wiring;

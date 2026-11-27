@@ -17,9 +17,9 @@ pub use databases_inbound as inbound;
 #[cfg(feature = "outbound")]
 pub use databases_outbound as outbound;
 
-#[cfg(all(feature = "postgres", any(feature = "outbound")))]
+#[cfg(all(feature = "postgres", feature = "outbound"))]
 pub use databases_outbound::wiring;
 
 /// The one-off backfill of formula columns' stored cells.
-#[cfg(all(feature = "postgres", any(feature = "outbound")))]
+#[cfg(all(feature = "postgres", feature = "outbound"))]
 pub use databases_outbound::backfill;

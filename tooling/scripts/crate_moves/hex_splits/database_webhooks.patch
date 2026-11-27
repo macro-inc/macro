@@ -245,3 +245,12 @@ index a0b9eb05655..5a16acdb358 100644
  - `cargo check -p database_webhooks_outbound --all-features --tests`
 +- `cargo test -p database_webhooks_outbound --all-features`
 +  with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
+diff --git a/crates/databases/database_webhooks/src/lib.rs b/crates/databases/database_webhooks/src/lib.rs
+index 9a085f664b4..7d10f87c54b 100644
+--- a/crates/databases/database_webhooks/src/lib.rs
++++ b/crates/databases/database_webhooks/src/lib.rs
+@@ -21,3 +21,3 @@ pub use database_webhooks_outbound as outbound;
+ 
+-#[cfg(all(feature = "postgres", any(feature = "postgres")))]
++#[cfg(feature = "postgres")]
+ pub use database_webhooks_outbound::wiring;

@@ -7005,3 +7005,17 @@ index 00000000000..0f449fdb0a2
 +            .map_err(PgDefinitionStoreError::Properties)
 +    }
 +}
+diff --git a/crates/databases/databases/src/lib.rs b/crates/databases/databases/src/lib.rs
+index 63044a24ad6..e264dba8e28 100644
+--- a/crates/databases/databases/src/lib.rs
++++ b/crates/databases/databases/src/lib.rs
+@@ -19,3 +19,3 @@ pub use databases_outbound as outbound;
+ 
+-#[cfg(all(feature = "postgres", any(feature = "outbound")))]
++#[cfg(all(feature = "postgres", feature = "outbound"))]
+ pub use databases_outbound::wiring;
+@@ -23,3 +23,3 @@ pub use databases_outbound::wiring;
+ /// The one-off backfill of formula columns' stored cells.
+-#[cfg(all(feature = "postgres", any(feature = "outbound")))]
++#[cfg(all(feature = "postgres", feature = "outbound"))]
+ pub use databases_outbound::backfill;
