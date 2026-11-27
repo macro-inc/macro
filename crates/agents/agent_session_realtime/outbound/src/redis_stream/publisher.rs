@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use agent_session::domain::events::LogAppendedMetadata;
-use agent_session::domain::model::{
+use agent_session_core::events::LogAppendedMetadata;
+use agent_session_core::model::{
     AgentSessionActivitySummarized, AgentSessionId, AgentSessionRenamed, LogAppended,
 };
-use agent_session::domain::ports::{AgentSessionQueueChanged, AgentSessionRealtime};
+use agent_session_core::ports::{AgentSessionQueueChanged, AgentSessionRealtime};
 use redis::aio::MultiplexedConnection;
 use redis::streams::{StreamAddOptions, StreamTrimStrategy, StreamTrimmingMode};
 use redis::{AsyncCommands as _, AsyncConnectionConfig};

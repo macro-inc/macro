@@ -474,6 +474,8 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/agents/agent_session_realtime/core",
+  "crates/agents/agent_session_realtime/outbound",
 ]
 
 [workspace.dependencies]
@@ -879,6 +881,8 @@ agent_session_id = { path = "crates/types/agent_session_id" }
 agent_session_inbound = { path = "crates/agents/agent_session/inbound", default-features = false }
 agent_session_outbound = { path = "crates/agents/agent_session/outbound", default-features = false }
 agent_session_realtime = { path = "crates/agents/agent_session_realtime", default-features = false }
+agent_session_realtime_core = { path = "crates/agents/agent_session_realtime/core", default-features = false }
+agent_session_realtime_outbound = { path = "crates/agents/agent_session_realtime/outbound", default-features = false }
 agent_tools = { path = "crates/ai/agent_tools" }
 agent_trigger = { path = "crates/agents/agent_trigger" }
 ai_admission = { path = "crates/billing/ai_admission", default-features = false }

@@ -8,9 +8,9 @@ open session view updates live.
 
 ## Start here
 
-- `src/domain/service.rs` + `src/domain/ports.rs`: the fan-out service —
+- `core/src/service.rs` + `core/src/ports.rs`: the fan-out service —
   hands each consumed run of frames to its session's subscribers.
-- `src/outbound/redis_stream.rs`: the `agent_session_log:v1` stream; its
+- `outbound/src/redis_stream.rs`: the `agent_session_log:v1` stream; its
   `publisher` wraps the harness' realtime and its `consumer` feeds the
   fan-out (both behind the `redis` feature).
 
@@ -23,7 +23,7 @@ open session view updates live.
 
 ## Boundaries
 
-- Depends on: `agent_session` (log frame shape).
+- Depends on: `agent_session_core` (the same log frame shapes exposed by the Session facade).
 - Used by: `complete_graph` (the GraphQL `agentSessionLogAppended`
   subscription, its sole consumer).
 
@@ -37,7 +37,9 @@ open session view updates live.
 
 ## Checks
 
-- `cargo test -p agent_session_realtime` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_session_realtime_core --lib` checks fan-out without Redis.
+- `cargo test -p agent_session_realtime_outbound --lib` checks Redis wire encoding and adapter helpers. Redis-backed cases are ignored unless run against an owned test instance.
+- `cargo check -p agent_session_realtime --no-default-features` checks the GraphQL-only facade.
 
 ## Related
 

@@ -2,8 +2,8 @@
 
 use std::future::Future;
 
-use agent_session::domain::events::LogAppendedMetadata;
-use agent_session::domain::model::{AgentSessionId, StoredAgentSessionLog};
+use agent_session_core::events::LogAppendedMetadata;
+use agent_session_core::model::{AgentSessionId, StoredAgentSessionLog};
 use rootcause::Report;
 
 /// The transport's name for one delivery of a run, handed back to

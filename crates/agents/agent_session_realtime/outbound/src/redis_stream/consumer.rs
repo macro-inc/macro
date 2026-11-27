@@ -13,7 +13,7 @@ use rootcause::Report;
 use rootcause::prelude::ResultExt as _;
 
 use super::{GROUP_PREFIX, STREAM_KEY, WIRE_VERSION, decode, entry_id_ms, field, now_ms};
-use crate::domain::ports::{AgentSessionLogConsumer, DeliveryId, ReceivedRun};
+use agent_session_realtime_core::ports::{AgentSessionLogConsumer, DeliveryId, ReceivedRun};
 
 /// How long one `XREADGROUP` blocks waiting for new entries. Bounded so the
 /// read loop comes back up regularly for housekeeping.

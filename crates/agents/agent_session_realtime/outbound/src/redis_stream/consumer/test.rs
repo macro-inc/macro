@@ -6,16 +6,16 @@ use std::time::Duration;
 
 use agent_client_protocol::RawJsonRpcMessage;
 use agent_runtime_protocol::domain::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
-use agent_session::domain::model::{
+use agent_session_core::model::{
     AgentSessionId, AgentSessionLog, LogAppended, Message, StoredAgentSessionLog,
 };
-use agent_session::domain::ports::{AgentSessionRealtime as _, NoOpRealtime};
+use agent_session_core::ports::{AgentSessionRealtime as _, NoOpRealtime};
 use macro_uuid::Uuid;
 use redis::AsyncCommands as _;
 use redis::streams::StreamInfoGroupsReply;
 
 use super::*;
-use crate::outbound::redis_stream::publisher::RedisLogStreamRealtime;
+use crate::redis_stream::publisher::RedisLogStreamRealtime;
 
 const RECV_TIMEOUT: Duration = Duration::from_secs(10);
 

@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use agent_session::domain::model::{AgentSessionId, StoredAgentSessionLog};
+use agent_session_core::model::{AgentSessionId, StoredAgentSessionLog};
 use broadcast::{BroadcastManager, GlobalSpawner};
 use rootcause::prelude::{Report, ResultExt as _};
 use tokio_retry::{Retry, strategy::ExponentialBackoff};

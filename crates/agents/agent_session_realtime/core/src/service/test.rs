@@ -1,13 +1,13 @@
 use std::sync::{Arc, Mutex};
 
 use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToServerMessage};
-use agent_session::domain::events::{LogAppendedEntry, LogAppendedMetadata};
-use agent_session::domain::model::{AgentSessionId, Message};
+use agent_session_core::events::{LogAppendedEntry, LogAppendedMetadata};
+use agent_session_core::model::{AgentSessionId, Message};
 use macro_uuid::Uuid;
 use rootcause::Report;
 
 use super::AgentSessionLogConsumerService;
-use crate::domain::ports::{AgentSessionLogConsumer, DeliveryId, ReceivedRun};
+use crate::ports::{AgentSessionLogConsumer, DeliveryId, ReceivedRun};
 
 /// Hands out queued runs, then blocks forever; records what was acknowledged.
 #[derive(Clone, Default)]

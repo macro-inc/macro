@@ -23,7 +23,7 @@ pub mod publisher;
 
 use std::time::Duration;
 
-use agent_session::domain::events::LogAppendedMetadata;
+use agent_session_core::events::LogAppendedMetadata;
 use rootcause::Report;
 use rootcause::prelude::ResultExt as _;
 
