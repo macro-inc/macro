@@ -1351,8 +1351,6 @@ async fn permanent_delete_requires_owner_access() {
 
 #[tokio::test]
 async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
-    use super::upload_folder::mark_uploaded_handler;
-
     let state = ProjectRouterState {
         service: Arc::new(FakeProjectService::with_project(USER_ID, false)),
         access_service: Arc::new(FakeEntityAccessService { access_level: None }),
@@ -1362,13 +1360,15 @@ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
     let router = Router::new()
         .route(
             "/mark_uploaded",
-            axum::routing::post(
-                mark_uploaded_handler::<
+            axum::routing::post(|state, user, request| async move {
+                super::upload_folder::mark_uploaded_handler::<
                     FakeProjectService,
                     FakeEntityAccessService,
                     FakeAuthorizationService,
-                >,
-            ),
+                >(state, user, request)
+                .await
+                .map_err(super::ProjectApiError)
+            }),
         )
         .with_state(state);
     let response = router

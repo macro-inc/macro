@@ -641,9 +641,38 @@ index b51347d321e..8c440a5f57e 100644
          .with_state(state)
  }
 diff --git a/crates/projects/folder/inbound/src/axum_router/tests.rs b/crates/projects/folder/inbound/src/axum_router/tests.rs
-index c73842cbf7b..c8e583b7daa 100644
+index c73842cbf7b..c00cb5ae85b 100644
 --- a/crates/projects/folder/inbound/src/axum_router/tests.rs
 +++ b/crates/projects/folder/inbound/src/axum_router/tests.rs
+@@ -1351,8 +1351,6 @@ async fn permanent_delete_requires_owner_access() {
+ 
+ #[tokio::test]
+ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
+-    use super::upload_folder::mark_uploaded_handler;
+-
+     let state = ProjectRouterState {
+         service: Arc::new(FakeProjectService::with_project(USER_ID, false)),
+         access_service: Arc::new(FakeEntityAccessService { access_level: None }),
+@@ -1362,13 +1360,15 @@ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
+     let router = Router::new()
+         .route(
+             "/mark_uploaded",
+-            axum::routing::post(
+-                mark_uploaded_handler::<
++            axum::routing::post(|state, user, request| async move {
++                super::upload_folder::mark_uploaded_handler::<
+                     FakeProjectService,
+                     FakeEntityAccessService,
+                     FakeAuthorizationService,
+-                >,
+-            ),
++                >(state, user, request)
++                .await
++                .map_err(super::ProjectApiError)
++            }),
+         )
+         .with_state(state);
+     let response = router
 @@ -1389,6 +1389,6 @@ async fn mark_uploaded_preserves_exact_lambda_request_and_response_json() {
  
  #[test]
