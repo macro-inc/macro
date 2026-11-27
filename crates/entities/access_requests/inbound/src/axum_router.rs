@@ -1,5 +1,5 @@
 //! Authenticated HTTP adapters; policy lives in AccessRequestService.
-use crate::domain::{
+use access_requests_core::{
     models::*,
     ports::{Clock, RequestRepository},
     service::AccessRequestService,
@@ -123,26 +123,32 @@ pub struct Revision {
     /// Last observed request revision.
     pub revision: i32,
 }
-impl IntoResponse for RequestError {
+/// HTTP response mapping for access request workflow errors.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct AccessRequestApiError(#[from] RequestError);
+
+impl IntoResponse for AccessRequestApiError {
     fn into_response(self) -> axum::response::Response {
-        let status = match &self {
-            Self::Forbidden => StatusCode::FORBIDDEN,
-            Self::NotFound => StatusCode::NOT_FOUND,
-            Self::InvalidLevel => StatusCode::BAD_REQUEST,
-            Self::Conflict => StatusCode::CONFLICT,
-            Self::Cooldown(_) => StatusCode::TOO_MANY_REQUESTS,
-            Self::Internal(error) => {
+        let error = self.0;
+        let status = match &error {
+            RequestError::Forbidden => StatusCode::FORBIDDEN,
+            RequestError::NotFound => StatusCode::NOT_FOUND,
+            RequestError::InvalidLevel => StatusCode::BAD_REQUEST,
+            RequestError::Conflict => StatusCode::CONFLICT,
+            RequestError::Cooldown(_) => StatusCode::TOO_MANY_REQUESTS,
+            RequestError::Internal(error) => {
                 tracing::error!(error=?error, "access request failed");
                 StatusCode::INTERNAL_SERVER_ERROR
             }
         };
-        let retry_after = match &self {
-            Self::Cooldown(until) => Some(*until),
+        let retry_after = match &error {
+            RequestError::Cooldown(until) => Some(*until),
             _ => None,
         };
         (
             status,
-            Json(serde_json::json!({"message": self.to_string(), "retryAfter": retry_after})),
+            Json(serde_json::json!({"message": error.to_string(), "retryAfter": retry_after})),
         )
             .into_response()
     }
@@ -158,7 +164,7 @@ pub async fn state_handler<R, A, C, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Path(path): Path<TargetPath>,
     Query(page): Query<Page>,
-) -> Result<Json<AccessRequestState>, RequestError>
+) -> Result<Json<AccessRequestState>, AccessRequestApiError>
 where
     R: RequestRepository,
     A: EntityAccessService,
@@ -184,7 +190,7 @@ pub async fn submit_handler<R, A, C, Auth>(
     Path(path): Path<TargetPath>,
 
     Json(body): Json<RequestAccess>,
-) -> Result<Json<AccessRequest>, RequestError>
+) -> Result<Json<AccessRequest>, AccessRequestApiError>
 where
     R: RequestRepository,
     A: EntityAccessService,
@@ -214,7 +220,7 @@ pub async fn cancel_handler<R, A, C, Auth>(
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Path(path): Path<TargetPath>,
     Query(revision): Query<Revision>,
-) -> Result<Json<()>, RequestError>
+) -> Result<Json<()>, AccessRequestApiError>
 where
     R: RequestRepository,
     A: EntityAccessService,
@@ -244,7 +250,7 @@ pub async fn resolve_handler<R, A, C, Auth>(
     Path(path): Path<TargetPath>,
 
     Json(body): Json<ResolveRequest>,
-) -> Result<Json<AccessRequest>, RequestError>
+) -> Result<Json<AccessRequest>, AccessRequestApiError>
 where
     R: RequestRepository,
     A: EntityAccessService,
@@ -274,7 +280,7 @@ pub async fn direct_handler<R, A, C, Auth>(
     State(state): State<AccessRequestsRouterState<R, A, C, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Path(path): Path<TargetPath>,
-) -> Result<Json<Vec<DirectAccess>>, RequestError>
+) -> Result<Json<Vec<DirectAccess>>, AccessRequestApiError>
 where
     R: RequestRepository,
     A: EntityAccessService,
@@ -300,7 +306,7 @@ pub async fn set_direct_handler<R, A, C, Auth>(
     Path(path): Path<TargetPath>,
 
     Json(body): Json<SetDirectAccess>,
-) -> Result<Json<()>, RequestError>
+) -> Result<Json<()>, AccessRequestApiError>
 where
     R: RequestRepository,
     A: EntityAccessService,
@@ -330,7 +336,7 @@ pub async fn remove_direct_handler<R, A, C, Auth>(
     State(state): State<AccessRequestsRouterState<R, A, C, Auth>>,
     user: MacroAuthorizationExtractor<Auth, UserOnly>,
     Path(path): Path<TargetPath>,
-) -> Result<Json<()>, RequestError>
+) -> Result<Json<()>, AccessRequestApiError>
 where
     R: RequestRepository,
     A: EntityAccessService,

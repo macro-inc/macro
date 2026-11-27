@@ -8,11 +8,15 @@ the durable notification/realtime dispatcher.
 
 ## Start here
 
-- `src/domain/service.rs`: reviewer authority, supported levels, cooldowns, and transitions.
-- `src/domain/ports.rs`: transaction and delivery contracts.
-- `src/outbound/postgres.rs`: serialized writes and durable event leases.
+- `core/src/service.rs`: reviewer authority, supported levels, cooldowns, and transitions.
+- `core/src/ports.rs`: transaction and delivery contracts.
+- `outbound/src/postgres.rs`: serialized writes and durable event leases.
 
 ## Boundaries
+
+- The facade preserves `domain`, `inbound`, and `outbound` without feature
+  gates. Core uses the actual `entity_access_core` ports; persistence and
+  SQLx error conversion live in outbound, and HTTP errors map in inbound.
 
 - Authorization and workflow policy stay in the domain service. The database
   adapter reads ownership facts and applies grants through `entity_access_db_utils`.
@@ -28,7 +32,11 @@ the durable notification/realtime dispatcher.
 
 ## Checks
 
-- `cargo test -p access_requests` with `SQLX_OFFLINE` unset and a live test database.
+- `cargo test -p access_requests_core` for workflow policy.
+- `cargo test -p access_requests_inbound` for transport code.
+- `cargo test -p access_requests_outbound` for the store adapter.
+- `cargo test -p access_requests` runs the facade workflow integration tests
+  with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
 - Regenerate root SQLx metadata after changing queries; see the database guide.
 
 ## Gotchas

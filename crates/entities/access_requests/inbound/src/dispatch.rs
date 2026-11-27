@@ -1,5 +1,5 @@
 //! Durable request event delivery; start one driver per service replica.
-use crate::domain::ports::{RequestEventSink, RequestRepository};
+use access_requests_core::ports::{RequestEventSink, RequestRepository};
 use std::{sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;

@@ -1,7 +1,7 @@
 //! Access request policy. No request may directly manufacture an ownership grant.
 use super::{models::*, ports::*};
 use chrono::Duration;
-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
+use entity_access_core::{models::ViewAccessLevel, ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use permissions_types::{

@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`access_requests`](access_requests/AGENTS.md) | Owns initial access requests and upgrades, owner review, and direct user grants for supported shared entities. |
+| [`access_requests/core`](access_requests/core/AGENTS.md) (package `access_requests_core`) | Part of `access_requests`: the domain: models, ports and services. No I/O. |
+| [`access_requests/inbound`](access_requests/inbound/AGENTS.md) (package `access_requests_inbound`) | Part of `access_requests`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`access_requests/outbound`](access_requests/outbound/AGENTS.md) (package `access_requests_outbound`) | Part of `access_requests`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`entity_access`](entity_access/AGENTS.md) | Shared infrastructure used across nearly every feature: entity access control for cloud storage, checking a user's or bot's access level to any entity (documents, chats … |
 | [`entity_access/outbound`](entity_access/outbound/AGENTS.md) (package `entity_access_outbound`) | Part of `entity_access`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`entity_access/core`](entity_access/core/AGENTS.md) (package `entity_access_core`) | Part of `entity_access`: the domain: models, ports and services. No I/O. |

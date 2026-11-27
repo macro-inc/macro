@@ -1,5 +1,5 @@
 //! Postgres transactions and durable delivery leases.
-use crate::domain::{models::*, ports::*};
+use access_requests_core::{models::*, ports::*};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::{share_permission::access_level::AccessLevel, sharing::SharingFacts};
@@ -8,10 +8,9 @@ use sqlx::{PgPool, Postgres, Transaction, types::Json};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 use uuid::Uuid;
 
-impl From<sqlx::Error> for RequestError {
-    fn from(value: sqlx::Error) -> Self {
-        Self::Internal(value.into())
-    }
+// Keep storage error conversion in this adapter.
+fn map_sqlx_error(value: sqlx::Error) -> RequestError {
+    RequestError::Internal(value.into())
 }
 
 /// Postgres request store. Clone shares the pool, never an open transaction.
@@ -78,11 +77,13 @@ impl TryFrom<StoredRequest> for AccessRequest {
 impl RequestRepository for PgRequestRepository {
     type Transaction = PgRequestTransaction;
     async fn begin(&self, entity: ShareEntity) -> Result<Self::Transaction, RequestError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         // Folder grant propagation and topology changes must read the same
         // serialized snapshot. Acquire the global guard before entity/row locks.
         if entity.entity_type == ShareEntityType::Project {
-            entity_access_db_utils::team_share::acquire_guard(&mut tx).await?;
+            entity_access_db_utils::team_share::acquire_guard(&mut tx)
+                .await
+                .map_err(map_sqlx_error)?;
         }
         // Stable PostgreSQL hash: serialize first creation as well as existing rows.
         let kind = entity_kind::EntityType::from(entity.entity_type);
@@ -92,7 +93,8 @@ impl RequestRepository for PgRequestRepository {
             lock_key
         )
         .execute(tx.as_mut())
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let facts = entity_access_db_utils::direct_share::facts(&mut tx, &entity.entity_id, kind)
             .await
             .map_err(|error| RequestError::Internal(error.into_rootcause()))?
@@ -109,7 +111,8 @@ impl RequestRepository for PgRequestRepository {
         FROM due WHERE e.id = due.id RETURNING e.payload AS "payload!: Json<RequestEvent>""#
         )
         .fetch_all(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(rows.into_iter().map(|r| r.0).collect())
     }
     async fn delivered(&self, id: Uuid) -> Result<(), RequestError> {
@@ -118,7 +121,8 @@ impl RequestRepository for PgRequestRepository {
             id
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(())
     }
 }
@@ -131,7 +135,7 @@ impl PgRequestTransaction {
         let kind = entity_kind::EntityType::from(self.entity.entity_type);
         let row = sqlx::query_as!(StoredRequest, r#"SELECT id, requester_id, requested_level AS "requested_level: AccessLevel", status, revision, created_at, updated_at, resolved_at, granted_level AS "granted_level: AccessLevel", retry_after, requested_by_agent
             FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND ($3::text IS NULL OR requester_id = $3) AND ($4::uuid IS NULL OR id = $4) LIMIT 1"#,
-            kind.as_ref(), self.entity.entity_id, user, id).fetch_optional(self.tx.as_mut()).await?;
+            kind.as_ref(), self.entity.entity_id, user, id).fetch_optional(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
         row.map(TryInto::try_into).transpose()
     }
 }
@@ -154,10 +158,10 @@ impl RequestTransaction for PgRequestTransaction {
         limit: u32,
     ) -> Result<(Vec<AccessRequest>, i64), RequestError> {
         let kind = entity_kind::EntityType::from(self.entity.entity_type);
-        let total = sqlx::query_scalar!("SELECT count(*) AS \"count!\" FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending'", kind.as_ref(), self.entity.entity_id).fetch_one(self.tx.as_mut()).await?;
+        let total = sqlx::query_scalar!("SELECT count(*) AS \"count!\" FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending'", kind.as_ref(), self.entity.entity_id).fetch_one(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
         let rows = sqlx::query_as!(StoredRequest, r#"SELECT id, requester_id, requested_level AS "requested_level: AccessLevel", status, revision, created_at, updated_at, resolved_at, granted_level AS "granted_level: AccessLevel", retry_after, requested_by_agent
             FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending' ORDER BY created_at, id LIMIT $3 OFFSET $4"#,
-            kind.as_ref(), self.entity.entity_id, i64::from(limit), i64::from(offset)).fetch_all(self.tx.as_mut()).await?;
+            kind.as_ref(), self.entity.entity_id, i64::from(limit), i64::from(offset)).fetch_all(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
         Ok((
             rows.into_iter()
                 .map(TryInto::try_into)
@@ -176,7 +180,7 @@ impl RequestTransaction for PgRequestTransaction {
         sqlx::query!(r#"INSERT INTO entity_access_request(id, entity_type, entity_id, requester_id, requested_level, status, revision, created_at, updated_at, resolved_at, granted_level, retry_after, requested_by_agent)
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
             ON CONFLICT(id) DO UPDATE SET requested_level = EXCLUDED.requested_level, status = EXCLUDED.status, revision = EXCLUDED.revision, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, resolved_at = EXCLUDED.resolved_at, granted_level = EXCLUDED.granted_level, retry_after = EXCLUDED.retry_after, requested_by_agent = EXCLUDED.requested_by_agent"#,
-            r.id, kind.as_ref(), self.entity.entity_id, r.requester_id.as_ref(), r.requested_level as _, status, r.revision, r.created_at, r.updated_at, r.resolved_at, r.granted_level as _, r.retry_after, r.requested_by_agent).execute(self.tx.as_mut()).await?;
+            r.id, kind.as_ref(), self.entity.entity_id, r.requester_id.as_ref(), r.requested_level as _, status, r.revision, r.created_at, r.updated_at, r.resolved_at, r.granted_level as _, r.retry_after, r.requested_by_agent).execute(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
         Ok(())
     }
     async fn shares_team(
@@ -194,7 +198,8 @@ impl RequestTransaction for PgRequestTransaction {
             b.as_ref(),
         )
         .fetch_one(self.tx.as_mut())
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(shared)
     }
     async fn direct_access(&mut self) -> Result<Vec<DirectAccess>, RequestError> {
@@ -253,7 +258,8 @@ impl RequestTransaction for PgRequestTransaction {
             owner.as_ref(),
         )
         .fetch_all(self.tx.as_mut())
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(rows
             .into_iter()
             .map(|row| Resident {
@@ -276,7 +282,7 @@ impl RequestTransaction for PgRequestTransaction {
             // copying the entire notification history into every new payload.
             let previous_revision = event.request.as_ref().map(|request| request.revision - 1);
             let previous = sqlx::query_scalar!(r#"SELECT payload AS "payload!: Json<RequestEvent>" FROM entity_access_request_event WHERE request_id = $1 AND (payload->'request'->>'revision')::int = $2 LIMIT 1"#, id, previous_revision)
-                .fetch_optional(self.tx.as_mut()).await?;
+                .fetch_optional(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
             event.superseded = previous
                 .filter(|e| {
                     e.0.request
@@ -293,10 +299,11 @@ impl RequestTransaction for PgRequestTransaction {
             Json(&event) as _
         )
         .execute(self.tx.as_mut())
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(())
     }
     async fn commit(self) -> Result<(), RequestError> {
-        self.tx.commit().await.map_err(Into::into)
+        self.tx.commit().await.map_err(map_sqlx_error)
     }
 }

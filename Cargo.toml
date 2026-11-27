@@ -491,6 +491,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/entities/access_requests/core",
+  "crates/entities/access_requests/inbound",
+  "crates/entities/access_requests/outbound",
 ]
 
 [workspace.dependencies]
@@ -860,6 +863,9 @@ zstd = "0.14.3"
 # Workspace crates other members depend on, kept by `cargo x deps` at their
 # current paths. Depend on them with `name = { workspace = true }`.
 access_requests = { path = "crates/entities/access_requests" }
+access_requests_core = { path = "crates/entities/access_requests/core", default-features = false }
+access_requests_inbound = { path = "crates/entities/access_requests/inbound", default-features = false }
+access_requests_outbound = { path = "crates/entities/access_requests/outbound", default-features = false }
 account_manager = { path = "crates/accounts/account_manager" }
 activity = { path = "crates/search/activity", default-features = false }
 activity_core = { path = "crates/search/activity/core", default-features = false }
