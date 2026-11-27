@@ -3990,7 +3990,7 @@ index 8a16b223d06..18bd0cafa6e 100644
      }
  }
 diff --git a/crates/accounts/teams/outbound/src/team_repo.rs b/crates/accounts/teams/outbound/src/team_repo.rs
-index e139fdef2dc..21d2eb77115 100644
+index e139fdef2dc..f02df781226 100644
 --- a/crates/accounts/teams/outbound/src/team_repo.rs
 +++ b/crates/accounts/teams/outbound/src/team_repo.rs
 @@ -1,4 +1,5 @@
@@ -4431,16 +4431,38 @@ index e139fdef2dc..21d2eb77115 100644
  
          if result.rows_affected() == 0 {
              return Err(TeamError::TeamDoesNotExist);
-@@ -854,7 +863,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -854,22 +863,26 @@ impl TeamRepository for TeamRepositoryImpl {
      #[tracing::instrument(skip(self, cleared), fields(team_id = %cleared.team_id()), err)]
      async fn delete_team(&self, cleared: &ClearedTeam) -> Result<(), TeamError> {
          let team_id = cleared.team_id();
 -        let mut transaction = self.pool.begin().await?;
+-        team_share::acquire_guard(&mut transaction).await?;
 +        let mut transaction = self.pool.begin().await.map_err(team_error)?;
-         team_share::acquire_guard(&mut transaction).await?;
++        team_share::acquire_guard(&mut transaction)
++            .await
++            .map_err(team_error)?;
  
          delete_source_grants(
-@@ -880,7 +889,8 @@ impl TeamRepository for TeamRepositoryImpl {
+             &mut *transaction,
+             EntityAccessSourceType::Team,
+             &Owner::Team(team_id).principal_id(),
+         )
+-        .await?;
++        .await
++        .map_err(team_error)?;
+         for bot_id in cleared.bot_ids() {
+             delete_source_grants(
+                 &mut *transaction,
+                 EntityAccessSourceType::Bot,
+                 &Owner::Bot(*bot_id).principal_id(),
+             )
+-            .await?;
++            .await
++            .map_err(team_error)?;
+         }
+ 
+         sqlx::query!(
+@@ -880,7 +893,8 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
          )
          .execute(&mut *transaction)
@@ -4450,7 +4472,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          sqlx::query!(
              r#"
-@@ -891,9 +901,10 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -891,9 +905,10 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id.to_string(),
          )
          .execute(&mut *transaction)
@@ -4463,7 +4485,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(())
      }
-@@ -914,7 +925,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -914,7 +929,8 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
          )
          .fetch_all(&self.pool)
@@ -4473,7 +4495,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let members: Vec<Result<TeamMember, anyhow::Error>> = members
              .into_iter()
-@@ -925,8 +937,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -925,8 +941,8 @@ impl TeamRepository for TeamRepositoryImpl {
                  if let Ok(user_id) = user_id {
                      Ok(TeamMember {
                          user_id,
@@ -4484,7 +4506,7 @@ index e139fdef2dc..21d2eb77115 100644
                          team_id: *team_id,
                      })
                  } else {
-@@ -950,7 +962,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -950,7 +966,7 @@ impl TeamRepository for TeamRepositoryImpl {
          team_invite_id: &uuid::Uuid,
          user_id: &MacroUserIdStr<'_>,
      ) -> Result<AcceptedTeamInvite<'static>, TeamError> {
@@ -4493,7 +4515,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let user_email = user_id.email_part().lowercase();
  
-@@ -965,29 +977,41 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -965,29 +981,41 @@ impl TeamRepository for TeamRepositoryImpl {
          .bind(team_invite_id)
          .bind(user_email.as_ref())
          .fetch_one(&mut *transaction)
@@ -4546,7 +4568,7 @@ index e139fdef2dc..21d2eb77115 100644
          };
  
          // Assign user to team_user
-@@ -1000,12 +1024,13 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1000,12 +1028,13 @@ impl TeamRepository for TeamRepositoryImpl {
          )
          .bind(invite_snapshot.team_id)
          .bind(user_id.as_ref())
@@ -4563,7 +4585,7 @@ index e139fdef2dc..21d2eb77115 100644
          TeamRepositoryImpl::bump_seat_count(&mut transaction, &team_id, 1).await?;
  
          // Remove team invite
-@@ -1017,18 +1042,28 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1017,18 +1046,28 @@ impl TeamRepository for TeamRepositoryImpl {
          )
          .bind(team_invite_id)
          .execute(&mut *transaction)
@@ -4597,7 +4619,7 @@ index e139fdef2dc..21d2eb77115 100644
              team_id,
          };
  
-@@ -1044,7 +1079,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1044,7 +1083,7 @@ impl TeamRepository for TeamRepositoryImpl {
          &self,
          accepted_invite: &AcceptedTeamInvite<'_>,
      ) -> Result<(), TeamError> {
@@ -4606,7 +4628,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let deleted = sqlx::query(
              r#"
-@@ -1055,7 +1090,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1055,7 +1094,8 @@ impl TeamRepository for TeamRepositoryImpl {
          .bind(accepted_invite.member.team_id)
          .bind(accepted_invite.member.user_id.as_ref())
          .execute(&mut *transaction)
@@ -4616,7 +4638,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          if deleted.rows_affected() > 0 {
              TeamRepositoryImpl::bump_seat_count(
-@@ -1077,15 +1113,16 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1077,15 +1117,16 @@ impl TeamRepository for TeamRepositoryImpl {
          .bind(accepted_invite.invite.id)
          .bind(accepted_invite.invite.team_id)
          .bind(accepted_invite.invite.email.as_ref())
@@ -4636,7 +4658,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(())
      }
-@@ -1096,10 +1133,11 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1096,10 +1137,11 @@ impl TeamRepository for TeamRepositoryImpl {
          removed_member: &RemovedTeamMember<'_>,
          seat_included: bool,
      ) -> Result<(), TeamError> {
@@ -4650,7 +4672,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let inserted = sqlx::query!(
              r#"
-@@ -1109,13 +1147,14 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1109,13 +1151,14 @@ impl TeamRepository for TeamRepositoryImpl {
              "#,
              removed_member.member.team_id,
              removed_member.member.user_id.as_ref(),
@@ -4668,7 +4690,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          if inserted.rows_affected() > 0 {
              TeamRepositoryImpl::bump_seat_count(
-@@ -1126,7 +1165,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1126,7 +1169,7 @@ impl TeamRepository for TeamRepositoryImpl {
              .await?;
          }
  
@@ -4677,7 +4699,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(())
      }
-@@ -1145,7 +1184,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1145,7 +1188,8 @@ impl TeamRepository for TeamRepositoryImpl {
          )
          .map(|_| ())
          .fetch_optional(&self.pool)
@@ -4687,7 +4709,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(team_member.is_some())
      }
-@@ -1166,7 +1206,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1166,7 +1210,8 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
          )
          .fetch_all(&self.pool)
@@ -4697,7 +4719,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let members: Vec<Result<TeamMember, anyhow::Error>> = members
              .into_iter()
-@@ -1177,8 +1218,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1177,8 +1222,8 @@ impl TeamRepository for TeamRepositoryImpl {
                  if let Ok(user_id) = user_id {
                      Ok(TeamMember {
                          user_id,
@@ -4708,7 +4730,7 @@ index e139fdef2dc..21d2eb77115 100644
                          team_id: *team_id,
                      })
                  } else {
-@@ -1219,7 +1260,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1219,7 +1264,8 @@ impl TeamRepository for TeamRepositoryImpl {
              ignore_team_ids.as_ref(),
          )
          .fetch_all(&self.pool)
@@ -4718,7 +4740,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let members: Vec<Result<_, _>> = result
              .into_iter()
-@@ -1261,12 +1303,13 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1261,12 +1307,13 @@ impl TeamRepository for TeamRepositoryImpl {
                  auto_join_domain: row.auto_join_domain,
                  enterprise: row.enterprise,
                  allow_non_admin_invites: row.allow_non_admin_invites,
@@ -4734,7 +4756,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let members = sqlx::query!(
              r#"
-@@ -1279,7 +1322,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1279,7 +1326,8 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
          )
          .fetch_all(&self.pool)
@@ -4744,7 +4766,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let crm_member_access = members
              .iter()
-@@ -1292,8 +1336,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1292,8 +1340,8 @@ impl TeamRepository for TeamRepositoryImpl {
                  MacroUserIdStr::parse_from_str(&row.user_id)
                      .map(|id| TeamMember {
                          user_id: id.into_owned(),
@@ -4755,7 +4777,7 @@ index e139fdef2dc..21d2eb77115 100644
                          team_id: *team_id,
                      })
                      .ok()
-@@ -1336,12 +1380,13 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1336,12 +1384,13 @@ impl TeamRepository for TeamRepositoryImpl {
                  auto_join_domain: row.auto_join_domain,
                  enterprise: row.enterprise,
                  allow_non_admin_invites: row.allow_non_admin_invites,
@@ -4771,7 +4793,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(teams)
      }
-@@ -1373,14 +1418,15 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1373,14 +1422,15 @@ impl TeamRepository for TeamRepositoryImpl {
              id: row.id,
              email: row.email,
              team_id: row.team_id,
@@ -4789,7 +4811,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(invites)
      }
-@@ -1410,14 +1456,15 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1410,14 +1460,15 @@ impl TeamRepository for TeamRepositoryImpl {
              id: row.id,
              email: row.email,
              team_id: row.team_id,
@@ -4807,7 +4829,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(invites)
      }
-@@ -1434,7 +1481,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1434,7 +1485,8 @@ impl TeamRepository for TeamRepositoryImpl {
          )
          .map(|row| row.name)
          .fetch_one(&self.pool)
@@ -4817,7 +4839,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(name)
      }
-@@ -1457,7 +1505,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1457,7 +1509,8 @@ impl TeamRepository for TeamRepositoryImpl {
              user_id.as_ref(),
          )
          .fetch_optional(&self.pool)
@@ -4827,7 +4849,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(row.and_then(|row| match (row.first_name, row.last_name) {
              (None, None) => None,
-@@ -1502,12 +1551,13 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1502,12 +1555,13 @@ impl TeamRepository for TeamRepositoryImpl {
                  req.name.as_deref(),
                  normalized_slug.as_deref(),
                  default_link_share_provided,
@@ -4843,7 +4865,7 @@ index e139fdef2dc..21d2eb77115 100644
  
              if result.rows_affected() == 0 {
                  return Err(TeamError::TeamDoesNotExist);
-@@ -1522,7 +1572,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1522,7 +1576,7 @@ impl TeamRepository for TeamRepositoryImpl {
          &self,
          team_id: &uuid::Uuid,
          user_id: &MacroUserIdStr<'_>,
@@ -4852,7 +4874,7 @@ index e139fdef2dc..21d2eb77115 100644
          let team_role = sqlx::query!(
              r#"
              SELECT team_role as "team_role!: TeamRole"
-@@ -1532,9 +1582,10 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1532,9 +1586,10 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
              user_id.as_ref(),
          )
@@ -4865,7 +4887,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(team_role)
      }
-@@ -1563,12 +1614,13 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1563,12 +1618,13 @@ impl TeamRepository for TeamRepositoryImpl {
                      .map_err(type_err)?
                      .into_owned(),
                  team_id: *team_id,
@@ -4882,7 +4904,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(member)
      }
-@@ -1581,10 +1633,11 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1581,10 +1637,11 @@ impl TeamRepository for TeamRepositoryImpl {
          member: &MacroUserIdStr<'_>,
          enabled: bool,
      ) -> Result<(), TeamError> {
@@ -4896,7 +4918,7 @@ index e139fdef2dc..21d2eb77115 100644
          let members = sqlx::query!(
              r#"SELECT user_id, team_role AS "role!: TeamRole"
                 FROM team_user WHERE team_id = $1 AND user_id = ANY($2)
-@@ -1593,16 +1646,17 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1593,16 +1650,17 @@ impl TeamRepository for TeamRepositoryImpl {
              &[actor.as_ref(), member.as_ref()] as &[&str],
          )
          .fetch_all(&mut *transaction)
@@ -4918,7 +4940,7 @@ index e139fdef2dc..21d2eb77115 100644
              team_id,
              enabled,
          )?;
-@@ -1613,8 +1667,9 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1613,8 +1671,9 @@ impl TeamRepository for TeamRepositoryImpl {
              enabled,
          )
          .execute(&mut *transaction)
@@ -4930,7 +4952,7 @@ index e139fdef2dc..21d2eb77115 100644
          Ok(())
      }
  
-@@ -1623,7 +1678,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1623,7 +1682,7 @@ impl TeamRepository for TeamRepositoryImpl {
          &self,
          team_id: &uuid::Uuid,
          user_id: &MacroUserIdStr<'_>,
@@ -4939,7 +4961,7 @@ index e139fdef2dc..21d2eb77115 100644
      ) -> Result<(), TeamError> {
          let result = sqlx::query!(
              r#"
-@@ -1634,10 +1689,11 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1634,10 +1693,11 @@ impl TeamRepository for TeamRepositoryImpl {
              "#,
              team_id,
              user_id.as_ref(),
@@ -4953,7 +4975,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          if result.rows_affected() == 0 {
              return Err(TeamError::TeamMemberNotFound(*team_id));
-@@ -1651,7 +1707,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1651,7 +1711,7 @@ impl TeamRepository for TeamRepositoryImpl {
          &self,
          team_id: &uuid::Uuid,
          user_id: &MacroUserIdStr<'_>,
@@ -4962,7 +4984,7 @@ index e139fdef2dc..21d2eb77115 100644
      ) -> Result<(), TeamError> {
          let result = sqlx::query!(
              r#"
-@@ -1662,10 +1718,11 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1662,10 +1722,11 @@ impl TeamRepository for TeamRepositoryImpl {
              "#,
              team_id,
              user_id.as_ref(),
@@ -4976,7 +4998,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          if result.rows_affected() == 0 {
              return Err(TeamError::TeamMemberNotFound(*team_id));
-@@ -1686,13 +1743,17 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1686,13 +1747,17 @@ impl TeamRepository for TeamRepositoryImpl {
          )
          .map(|row| row.seat_count)
          .fetch_one(&self.pool)
@@ -4996,7 +5018,7 @@ index e139fdef2dc..21d2eb77115 100644
          let plan = sqlx::query!(
              r#"
              SELECT plan as "plan?: TeamPlan"
-@@ -1701,9 +1762,10 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1701,9 +1766,10 @@ impl TeamRepository for TeamRepositoryImpl {
              "#,
              team_id,
          )
@@ -5009,7 +5031,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(plan)
      }
-@@ -1712,7 +1774,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1712,7 +1778,7 @@ impl TeamRepository for TeamRepositoryImpl {
      async fn patch_team_plan(
          &self,
          team_id: &uuid::Uuid,
@@ -5018,7 +5040,7 @@ index e139fdef2dc..21d2eb77115 100644
      ) -> Result<(), TeamError> {
          let result = sqlx::query!(
              r#"
-@@ -1721,10 +1783,11 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1721,10 +1787,11 @@ impl TeamRepository for TeamRepositoryImpl {
              WHERE id = $1
              "#,
              team_id,
@@ -5032,7 +5054,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          if result.rows_affected() == 0 {
              return Err(TeamError::TeamDoesNotExist);
-@@ -1738,7 +1801,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1738,7 +1805,7 @@ impl TeamRepository for TeamRepositoryImpl {
          &self,
          team_id: &uuid::Uuid,
      ) -> Result<Option<String>, ToggleAutoJoinDomainError> {
@@ -5041,7 +5063,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          // Lock the row so concurrent toggles serialize instead of both
          // reading the same current value.
-@@ -1752,7 +1815,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1752,7 +1819,8 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
          )
          .fetch_one(&mut *transaction)
@@ -5051,7 +5073,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let new_domain = if team.auto_join_domain.is_some() {
              None
-@@ -1781,9 +1845,10 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1781,9 +1849,10 @@ impl TeamRepository for TeamRepositoryImpl {
              new_domain.as_deref(),
          )
          .execute(&mut *transaction)
@@ -5064,7 +5086,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          Ok(new_domain)
      }
-@@ -1841,7 +1906,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1841,7 +1910,8 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
          )
          .fetch_optional(&self.pool)
@@ -5074,7 +5096,7 @@ index e139fdef2dc..21d2eb77115 100644
          .ok_or(TeamError::TeamDoesNotExist)
      }
  
-@@ -1860,7 +1926,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1860,7 +1930,8 @@ impl TeamRepository for TeamRepositoryImpl {
              team_id,
          )
          .fetch_optional(&self.pool)
@@ -5084,7 +5106,7 @@ index e139fdef2dc..21d2eb77115 100644
          .ok_or(TeamError::TeamDoesNotExist)
      }
  
-@@ -1871,7 +1938,7 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1871,7 +1942,7 @@ impl TeamRepository for TeamRepositoryImpl {
          user_id: &MacroUserIdStr<'_>,
          seat_included: bool,
      ) -> Result<Option<TeamMember<'static>>, TeamError> {
@@ -5093,7 +5115,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          let inserted = sqlx::query!(
              r#"
-@@ -1884,7 +1951,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1884,7 +1955,8 @@ impl TeamRepository for TeamRepositoryImpl {
              seat_included,
          )
          .execute(&mut *transaction)
@@ -5103,7 +5125,7 @@ index e139fdef2dc..21d2eb77115 100644
  
          // Already a member — nothing was added, so don't touch the invite or seat count.
          if inserted.rows_affected() == 0 {
-@@ -1901,17 +1969,18 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1901,17 +1973,18 @@ impl TeamRepository for TeamRepositoryImpl {
              user_email.as_ref(),
          )
          .execute(&mut *transaction)
@@ -5126,7 +5148,7 @@ index e139fdef2dc..21d2eb77115 100644
          }))
      }
  
-@@ -1933,7 +2002,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1933,7 +2006,8 @@ impl TeamRepository for TeamRepositoryImpl {
              i64::from(limit),
          )
          .fetch_all(&self.pool)
@@ -5136,7 +5158,7 @@ index e139fdef2dc..21d2eb77115 100644
      }
  
      #[tracing::instrument(skip(self), err)]
-@@ -1957,7 +2027,8 @@ impl TeamRepository for TeamRepositoryImpl {
+@@ -1957,7 +2031,8 @@ impl TeamRepository for TeamRepositoryImpl {
              domain,
          )
          .fetch_optional(&self.pool)

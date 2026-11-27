@@ -864,21 +864,25 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
     async fn delete_team(&self, cleared: &ClearedTeam) -> Result<(), TeamError> {
         let team_id = cleared.team_id();
         let mut transaction = self.pool.begin().await.map_err(team_error)?;
-        team_share::acquire_guard(&mut transaction).await?;
+        team_share::acquire_guard(&mut transaction)
+            .await
+            .map_err(team_error)?;
 
         delete_source_grants(
             &mut *transaction,
             EntityAccessSourceType::Team,
             &Owner::Team(team_id).principal_id(),
         )
-        .await?;
+        .await
+        .map_err(team_error)?;
         for bot_id in cleared.bot_ids() {
             delete_source_grants(
                 &mut *transaction,
                 EntityAccessSourceType::Bot,
                 &Owner::Bot(*bot_id).principal_id(),
             )
-            .await?;
+            .await
+            .map_err(team_error)?;
         }
 
         sqlx::query!(
