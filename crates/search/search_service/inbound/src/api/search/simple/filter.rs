@@ -1,5 +1,5 @@
 //! Access facts behind the content sources of a unified search, read through
-//! the existing per-source filters, and the email filters search rejects.
+//! the existing per-source filters.
 
 use item_filters::{
     CalendarEventFilters, CallFilters, ChannelFilters, ChatFilters, DocumentFilters, ProjectFilters,
@@ -8,7 +8,6 @@ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use search_service_core::access::{
     AccessFacts, CalendarScope, CallScope, ItemAllowlist, SearchInbox,
 };
-use search_service_core::email_search::MAX_EMAIL_PROJECTS;
 use search_types::calendar_event::CalendarEventSearchScope;
 use uuid::Uuid;
 
@@ -123,22 +122,4 @@ impl AccessFacts for RequestAccessFacts<'_> {
             })
             .collect())
     }
-}
-
-/// Email filters search cannot apply, rejected instead of ignored: the CRM
-/// filters widen a list to the team's mailboxes under per-mailbox consent,
-/// which only listing email implements.
-pub(super) fn reject_unsupported_email_filters(
-    filters: &item_filters::EmailFilters,
-) -> Result<(), SearchError> {
-    if !filters.crm_domains.is_empty() {
-        return Err(SearchError::UnsupportedEmailFilter("crm_domains"));
-    }
-    if !filters.crm_addresses.is_empty() {
-        return Err(SearchError::UnsupportedEmailFilter("crm_addresses"));
-    }
-    if filters.project_ids.len() > MAX_EMAIL_PROJECTS {
-        return Err(SearchError::TooManyEmailProjects(MAX_EMAIL_PROJECTS));
-    }
-    Ok(())
 }

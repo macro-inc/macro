@@ -8,6 +8,7 @@ use axum::{
 use name_search::NameSearchError;
 use opensearch_client::error::OpensearchClientError;
 use search_service_core::admission::AdmissionRefusal;
+use search_service_core::email_search::EmailFilterRejection;
 use shared_types::response::ErrorResponse;
 
 pub(in crate::api) mod filter;
@@ -114,6 +115,17 @@ impl From<AdmissionRefusal> for SearchError {
             } => SearchError::RateLimited {
                 retry_after_seconds,
             },
+        }
+    }
+}
+
+impl From<EmailFilterRejection> for SearchError {
+    fn from(rejection: EmailFilterRejection) -> Self {
+        match rejection {
+            EmailFilterRejection::Unsupported(field) => SearchError::UnsupportedEmailFilter(field),
+            EmailFilterRejection::TooManyProjects(limit) => {
+                SearchError::TooManyEmailProjects(limit)
+            }
         }
     }
 }

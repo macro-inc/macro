@@ -1066,3 +1066,65 @@ fn the_calendar_view_is_the_calendar_only_filter() {
 
     assert!(states.calendar_only);
 }
+
+#[test]
+fn search_refuses_the_crm_email_filters_by_their_field() {
+    let crm_domains = EmailFilters {
+        crm_domains: vec!["example.com".into()],
+        ..EmailFilters::default()
+    };
+    assert_eq!(
+        reject_unsupported_email_filters(&crm_domains),
+        Err(EmailFilterRejection::Unsupported("crm_domains"))
+    );
+
+    let crm_addresses = EmailFilters {
+        crm_addresses: vec!["someone@example.com".into()],
+        ..EmailFilters::default()
+    };
+    assert_eq!(
+        reject_unsupported_email_filters(&crm_addresses),
+        Err(EmailFilterRejection::Unsupported("crm_addresses"))
+    );
+}
+
+#[test]
+fn the_crm_domains_filter_is_named_first_when_both_crm_filters_are_set() {
+    let filters = EmailFilters {
+        crm_domains: vec!["example.com".into()],
+        crm_addresses: vec!["someone@example.com".into()],
+        project_ids: (0..=MAX_EMAIL_PROJECTS).map(|n| n.to_string()).collect(),
+        ..EmailFilters::default()
+    };
+    assert_eq!(
+        reject_unsupported_email_filters(&filters),
+        Err(EmailFilterRejection::Unsupported("crm_domains"))
+    );
+}
+
+#[test]
+fn search_takes_up_to_the_folder_limit_and_refuses_more() {
+    let at_limit = EmailFilters {
+        project_ids: (0..MAX_EMAIL_PROJECTS).map(|n| n.to_string()).collect(),
+        ..EmailFilters::default()
+    };
+    assert_eq!(reject_unsupported_email_filters(&at_limit), Ok(()));
+
+    let over_limit = EmailFilters {
+        project_ids: (0..=MAX_EMAIL_PROJECTS).map(|n| n.to_string()).collect(),
+        ..EmailFilters::default()
+    };
+    assert_eq!(
+        reject_unsupported_email_filters(&over_limit),
+        Err(EmailFilterRejection::TooManyProjects(MAX_EMAIL_PROJECTS))
+    );
+}
+
+#[test]
+fn search_accepts_the_email_filters_it_applies() {
+    let filters = EmailFilters {
+        project_ids: vec!["folder".into()],
+        ..EmailFilters::default()
+    };
+    assert_eq!(reject_unsupported_email_filters(&filters), Ok(()));
+}

@@ -1,5 +1,6 @@
-use crate::api::search::simple::filter::{RequestAccessFacts, reject_unsupported_email_filters};
+use crate::api::search::simple::filter::RequestAccessFacts;
 use crate::api::search::simple::sources::{RequestCrm, StoreNameSources};
+use search_service_core::email_search::reject_unsupported_email_filters;
 use search_service_core::search_lanes::SearchCaller;
 use search_service_core::unified_page::{
     MAX_SEARCH_TERMS, TooManyTerms, enforce_term_limits, to_property_filter_args, truncate_term,

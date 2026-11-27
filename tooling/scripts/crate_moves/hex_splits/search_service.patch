@@ -1,5 +1,5 @@
 diff --git a/crates/search/search_service/AGENTS.md b/crates/search/search_service/AGENTS.md
-index 7c366f2e76c..82e0b2f75c3 100644
+index 7c366f2e76c..605d927fdcb 100644
 --- a/crates/search/search_service/AGENTS.md
 +++ b/crates/search/search_service/AGENTS.md
 @@ -16,8 +16,12 @@ per-entity-type search plus a unified search across them — mounted into
@@ -28,6 +28,17 @@ index 7c366f2e76c..82e0b2f75c3 100644
 +  `inbound/src/api/search/unified.rs` and `simple/simple_unified.rs` together.
  
  ## Checks
+ 
+@@ -313,7 +318,9 @@ per-entity-type search plus a unified search across them — mounted into
+   read until then or to its end under the query's 5 s statement timeout.
+   Thread shares are probed only for
+   threads in folders the caller holds no grant on. `crm_domains` and `crm_addresses` are rejected with a 400
+-  (`UnsupportedEmailFilter`): they need the list's CRM team scope and consent.
++  (`UnsupportedEmailFilter`): they need the list's CRM team scope and consent. The core's
++  `reject_unsupported_email_filters` decides both refusals (`EmailFilterRejection`); inbound maps them
++  to `SearchError` with the same messages and status.
+   Enrichment reads a shared hit through its owner's inbox after `shared_among`
+   confirms a grant on the thread or on its folder; a revoked grant drops it.
  
 diff --git a/crates/search/search_service/core/Cargo.toml b/crates/search/search_service/core/Cargo.toml
 index b92751e1cad..cb888ec09c4 100644
@@ -900,15 +911,42 @@ index 00000000000..33b711f9306
 +    Ok(content)
 +}
 diff --git a/crates/search/search_service/core/src/email_search.rs b/crates/search/search_service/core/src/email_search.rs
-index 2b76ca15be7..ea438e15ea9 100644
+index 2b76ca15be7..2c4c4a3e733 100644
 --- a/crates/search/search_service/core/src/email_search.rs
 +++ b/crates/search/search_service/core/src/email_search.rs
-@@ -31,12 +31,12 @@ pub(crate) const MAX_THREAD_SET_ALLOWLIST: usize = 10_000;
+@@ -31,12 +31,39 @@ pub(crate) const MAX_THREAD_SET_ALLOWLIST: usize = 10_000;
  pub(crate) const MAX_PROJECT_THREADS: usize = 10_000;
  
  /// Most Drive folders one search may be scoped to.
 -pub(crate) const MAX_EMAIL_PROJECTS: usize = 50;
 +pub const MAX_EMAIL_PROJECTS: usize = 50;
++
++/// An email filter search refuses rather than ignores.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum EmailFilterRejection {
++    /// A filter search does not apply, named by its field.
++    Unsupported(&'static str),
++    /// More Drive folders than a search may be scoped to, with that limit.
++    TooManyProjects(usize),
++}
++
++/// Email filters search cannot apply, rejected instead of ignored: the CRM
++/// filters widen a list to the team's mailboxes under per-mailbox consent,
++/// which only listing email implements.
++pub fn reject_unsupported_email_filters(
++    filters: &EmailFilters,
++) -> Result<(), EmailFilterRejection> {
++    if !filters.crm_domains.is_empty() {
++        return Err(EmailFilterRejection::Unsupported("crm_domains"));
++    }
++    if !filters.crm_addresses.is_empty() {
++        return Err(EmailFilterRejection::Unsupported("crm_addresses"));
++    }
++    if filters.project_ids.len() > MAX_EMAIL_PROJECTS {
++        return Err(EmailFilterRejection::TooManyProjects(MAX_EMAIL_PROJECTS));
++    }
++    Ok(())
++}
  
  /// A bounded set of a mailbox's threads that an Email view lists, read from
  /// the partial index the view reads.
@@ -918,7 +956,7 @@ index 2b76ca15be7..ea438e15ea9 100644
      /// Threads with an invitation, the Calendar tab.
      Calendar,
      /// Threads with a sent message, the Sent view.
-@@ -51,20 +51,20 @@ impl ThreadSet {
+@@ -51,20 +78,20 @@ impl ThreadSet {
  
  /// A thread shared with the caller, and the inbox holding it.
  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -942,7 +980,7 @@ index 2b76ca15be7..ea438e15ea9 100644
      pub is_read: Option<bool>,
      pub done: Option<bool>,
      pub calendar_only: bool,
-@@ -82,7 +82,7 @@ pub(crate) struct ThreadStates {
+@@ -82,7 +109,7 @@ pub(crate) struct ThreadStates {
  
  /// A tag or label condition resolved to what the index stores.
  #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -951,7 +989,7 @@ index 2b76ca15be7..ea438e15ea9 100644
      /// Label names in the caller's inboxes, as their messages carry them.
      pub labels: Vec<String>,
      /// The caller's tag options with the label.
-@@ -92,7 +92,7 @@ pub(crate) struct LabelCondition {
+@@ -92,7 +119,7 @@ pub(crate) struct LabelCondition {
  
  /// One of the caller's tag options.
  #[derive(Debug, Clone, PartialEq, Eq)]
@@ -960,7 +998,7 @@ index 2b76ca15be7..ea438e15ea9 100644
      pub label: String,
      pub option_id: Uuid,
  }
-@@ -177,14 +177,14 @@ impl ThreadStates {
+@@ -177,14 +204,14 @@ impl ThreadStates {
  
  /// The email threads one search reaches.
  #[derive(Debug, Clone, PartialEq, Eq)]
@@ -977,7 +1015,7 @@ index 2b76ca15be7..ea438e15ea9 100644
      /// Inboxes searched, by link: never by owner, since an owner's inboxes
      /// are delegated one by one. Unused when `ids_only`.
      pub inbox_link_ids: Vec<Uuid>,
-@@ -207,7 +207,7 @@ pub(crate) struct EmailThreads {
+@@ -207,7 +234,7 @@ pub(crate) struct EmailThreads {
  }
  
  /// Reads the threads a filter reaches, for the caller.
@@ -986,7 +1024,7 @@ index 2b76ca15be7..ea438e15ea9 100644
      /// Threads granted to the caller's sources outside `own_link_ids`,
      /// narrowed to `requested` when it is not empty, at most `limit`.
      fn shared_threads(
-@@ -284,7 +284,7 @@ pub(crate) trait EmailSearchSource {
+@@ -284,7 +311,7 @@ pub(crate) trait EmailSearchSource {
      ) -> impl Future<Output = Result<Vec<String>, Report>> + Send;
  }
  
@@ -996,7 +1034,7 @@ index 2b76ca15be7..ea438e15ea9 100644
  impl<S: EmailSearchSource> EmailSearchService<S> {
      /// Resolves the threads `filters` reach. Thread ids that are not UUIDs
 diff --git a/crates/search/search_service/core/src/email_search/test.rs b/crates/search/search_service/core/src/email_search/test.rs
-index 2db9f557f04..2e53566e670 100644
+index 2db9f557f04..5f2eeb163bc 100644
 --- a/crates/search/search_service/core/src/email_search/test.rs
 +++ b/crates/search/search_service/core/src/email_search/test.rs
 @@ -13,6 +13,10 @@ struct Thread {
@@ -1019,6 +1057,72 @@ index 2db9f557f04..2e53566e670 100644
  }
  
  impl EmailSearchSource for Source {
+@@ -1062,3 +1066,65 @@ fn the_calendar_view_is_the_calendar_only_filter() {
+ 
+     assert!(states.calendar_only);
+ }
++
++#[test]
++fn search_refuses_the_crm_email_filters_by_their_field() {
++    let crm_domains = EmailFilters {
++        crm_domains: vec!["example.com".into()],
++        ..EmailFilters::default()
++    };
++    assert_eq!(
++        reject_unsupported_email_filters(&crm_domains),
++        Err(EmailFilterRejection::Unsupported("crm_domains"))
++    );
++
++    let crm_addresses = EmailFilters {
++        crm_addresses: vec!["someone@example.com".into()],
++        ..EmailFilters::default()
++    };
++    assert_eq!(
++        reject_unsupported_email_filters(&crm_addresses),
++        Err(EmailFilterRejection::Unsupported("crm_addresses"))
++    );
++}
++
++#[test]
++fn the_crm_domains_filter_is_named_first_when_both_crm_filters_are_set() {
++    let filters = EmailFilters {
++        crm_domains: vec!["example.com".into()],
++        crm_addresses: vec!["someone@example.com".into()],
++        project_ids: (0..=MAX_EMAIL_PROJECTS).map(|n| n.to_string()).collect(),
++        ..EmailFilters::default()
++    };
++    assert_eq!(
++        reject_unsupported_email_filters(&filters),
++        Err(EmailFilterRejection::Unsupported("crm_domains"))
++    );
++}
++
++#[test]
++fn search_takes_up_to_the_folder_limit_and_refuses_more() {
++    let at_limit = EmailFilters {
++        project_ids: (0..MAX_EMAIL_PROJECTS).map(|n| n.to_string()).collect(),
++        ..EmailFilters::default()
++    };
++    assert_eq!(reject_unsupported_email_filters(&at_limit), Ok(()));
++
++    let over_limit = EmailFilters {
++        project_ids: (0..=MAX_EMAIL_PROJECTS).map(|n| n.to_string()).collect(),
++        ..EmailFilters::default()
++    };
++    assert_eq!(
++        reject_unsupported_email_filters(&over_limit),
++        Err(EmailFilterRejection::TooManyProjects(MAX_EMAIL_PROJECTS))
++    );
++}
++
++#[test]
++fn search_accepts_the_email_filters_it_applies() {
++    let filters = EmailFilters {
++        project_ids: vec!["folder".into()],
++        ..EmailFilters::default()
++    };
++    assert_eq!(reject_unsupported_email_filters(&filters), Ok(()));
++}
 diff --git a/crates/search/search_service/core/src/lib.rs b/crates/search/search_service/core/src/lib.rs
 index f729b513d23..b69d1b080e6 100644
 --- a/crates/search/search_service/core/src/lib.rs
@@ -4053,18 +4157,19 @@ index f9f4eb01ed1..030b7a8f6a0 100644
  
  fn id(n: u128) -> String {
 diff --git a/crates/search/search_service/inbound/src/api/search/simple.rs b/crates/search/search_service/inbound/src/api/search/simple.rs
-index 66dba64c3ee..a05fa6b12c6 100644
+index 66dba64c3ee..a866173e820 100644
 --- a/crates/search/search_service/inbound/src/api/search/simple.rs
 +++ b/crates/search/search_service/inbound/src/api/search/simple.rs
-@@ -7,6 +7,7 @@ use axum::{
+@@ -7,6 +7,8 @@ use axum::{
  };
  use name_search::NameSearchError;
  use opensearch_client::error::OpensearchClientError;
 +use search_service_core::admission::AdmissionRefusal;
++use search_service_core::email_search::EmailFilterRejection;
  use shared_types::response::ErrorResponse;
  
  pub(in crate::api) mod filter;
-@@ -17,6 +18,7 @@ pub(in crate::api) mod simple_chat;
+@@ -17,6 +19,7 @@ pub(in crate::api) mod simple_chat;
  pub(in crate::api) mod simple_document;
  pub(in crate::api) mod simple_project;
  pub mod simple_unified;
@@ -4072,7 +4177,7 @@ index 66dba64c3ee..a05fa6b12c6 100644
  
  pub fn router() -> Router<SearchHandlerState> {
      Router::new().route("/", post(simple_unified::handler))
-@@ -103,6 +105,19 @@ pub enum SearchError {
+@@ -103,6 +106,30 @@ pub enum SearchError {
      InternalError(#[from] anyhow::Error),
  }
  
@@ -4089,18 +4194,29 @@ index 66dba64c3ee..a05fa6b12c6 100644
 +    }
 +}
 +
++impl From<EmailFilterRejection> for SearchError {
++    fn from(rejection: EmailFilterRejection) -> Self {
++        match rejection {
++            EmailFilterRejection::Unsupported(field) => SearchError::UnsupportedEmailFilter(field),
++            EmailFilterRejection::TooManyProjects(limit) => {
++                SearchError::TooManyEmailProjects(limit)
++            }
++        }
++    }
++}
++
  /// How soon a caller refused as busy may search again: by then one of its
  /// running searches has usually finished.
  const BUSY_RETRY_AFTER_SECONDS: &str = "1";
 diff --git a/crates/search/search_service/inbound/src/api/search/simple/filter.rs b/crates/search/search_service/inbound/src/api/search/simple/filter.rs
-index be72f24689b..44a8e8497e5 100644
+index be72f24689b..7274986e7f9 100644
 --- a/crates/search/search_service/inbound/src/api/search/simple/filter.rs
 +++ b/crates/search/search_service/inbound/src/api/search/simple/filter.rs
-@@ -1,20 +1,15 @@
+@@ -1,20 +1,14 @@
 -//! This module is responsible for defining a trait to convert item_filters into a UnifiedSearchArgsVariant
 -//! This is used in simple_unified.rs
 +//! Access facts behind the content sources of a unified search, read through
-+//! the existing per-source filters, and the email filters search rejects.
++//! the existing per-source filters.
  
 -use comms_db_client::model::SimpleMention;
 -use item_filters::{EmailTextMatch, EmailTextPart};
@@ -4120,12 +4236,11 @@ index be72f24689b..44a8e8497e5 100644
 +use search_service_core::access::{
 +    AccessFacts, CalendarScope, CallScope, ItemAllowlist, SearchInbox,
  };
-+use search_service_core::email_search::MAX_EMAIL_PROJECTS;
 +use search_types::calendar_event::CalendarEventSearchScope;
  use uuid::Uuid;
  
  use crate::api::{
-@@ -30,143 +25,106 @@ use crate::api::{
+@@ -30,320 +24,102 @@ use crate::api::{
  #[cfg(test)]
  mod test;
  
@@ -4246,15 +4361,7 @@ index be72f24689b..44a8e8497e5 100644
 -            Ok(UnifiedChatSearchArgs::default())
 -        } else {
 -            let filter_chat_response = filter_chats(ctx, user_id, self).await?;
-+        filters: &ProjectFilters,
-+    ) -> Result<ItemAllowlist, SearchError> {
-+        let response = filter_projects(self.ctx, user_id, filters).await?;
-+        Ok(ItemAllowlist {
-+            ids: response.project_ids,
-+            ids_only: response.ids_only,
-+        })
-+    }
- 
+-
 -            Ok(UnifiedChatSearchArgs {
 -                chat_ids: filter_chat_response.chat_ids,
 -                ids_only: filter_chat_response.ids_only,
@@ -4262,30 +4369,21 @@ index be72f24689b..44a8e8497e5 100644
 -                ..Default::default()
 -            })
 -        }
-+    async fn channels(
-+        &self,
-+        user_id: &str,
-+        organization_id: Option<i32>,
-+        filters: &ChannelFilters,
-+    ) -> Result<Vec<Uuid>, SearchError> {
-+        Ok(filter_channels(self.ctx, user_id, organization_id, filters)
-+            .await?
-+            .channel_ids)
++        filters: &ProjectFilters,
++    ) -> Result<ItemAllowlist, SearchError> {
++        let response = filter_projects(self.ctx, user_id, filters).await?;
++        Ok(ItemAllowlist {
++            ids: response.project_ids,
++            ids_only: response.ids_only,
++        })
      }
 -}
  
 -impl FilterVariantToSearchArgs for item_filters::ProjectFilters {
 -    type Output = UnifiedProjectSearchArgs;
-+    async fn calls(&self, user_id: &str, filters: &CallFilters) -> Result<CallScope, SearchError> {
-+        let response = filter_calls(self.ctx, user_id, filters).await?;
-+        Ok(CallScope {
-+            call_ids: response.call_ids,
-+            channel_ids: response.channel_ids,
-+        })
-+    }
- 
+-
 -    async fn filter_to_search_args(
-+    async fn calendar_events(
++    async fn channels(
          &self,
 -        ctx: &SearchHandlerState,
          user_id: &str,
@@ -4296,42 +4394,21 @@ index be72f24689b..44a8e8497e5 100644
 -            Ok(UnifiedProjectSearchArgs::default())
 -        } else {
 -            let filter_project_response = filter_projects(ctx, user_id, self).await?;
-+        filters: &CalendarEventFilters,
-+    ) -> Result<CalendarScope, SearchError> {
-+        let response =
-+            filter_calendar_events(self.ctx, user_id, filters, self.calendar_event_scope).await?;
-+        Ok(CalendarScope {
-+            calendar_event_ids: response.calendar_event_ids,
-+            link_ids: response.link_ids,
-+            ids_only: response.ids_only,
-+        })
-+    }
- 
+-
 -            Ok(UnifiedProjectSearchArgs {
 -                project_ids: filter_project_response.project_ids,
 -                ids_only: filter_project_response.ids_only,
 -                ..Default::default()
-+    /// Every inbox the caller can reach: their own, connected and delegated.
-+    async fn search_inboxes(
-+        &self,
-+        user: &MacroUserId<Lowercase<'_>>,
-+    ) -> Result<Vec<SearchInbox>, SearchError> {
-+        let links = email_db_client::links::get::fetch_search_inboxes_for_macro_id(
-+            &self.ctx.db,
-+            user.as_ref(),
-+        )
-+        .await
-+        .map_err(SearchError::InternalError)?;
-+        Ok(links
-+            .into_iter()
-+            .map(|link| SearchInbox {
-+                link_id: link.id,
-+                deleting: link.deleting,
-             })
+-            })
 -        }
-+            .collect())
++        organization_id: Option<i32>,
++        filters: &ChannelFilters,
++    ) -> Result<Vec<Uuid>, SearchError> {
++        Ok(filter_channels(self.ctx, user_id, organization_id, filters)
++            .await?
++            .channel_ids)
      }
- }
+-}
  
 -/// What an email search sends to OpenSearch, and the thread states each
 -/// page's email hits are then checked against in Postgres.
@@ -4342,13 +4419,23 @@ index be72f24689b..44a8e8497e5 100644
 -    pub project_capped: bool,
 -}
 -
- /// Email filters search cannot apply, rejected instead of ignored: the CRM
- /// filters widen a list to the team's mailboxes under per-mailbox consent,
- /// which only listing email implements.
-@@ -184,166 +142,3 @@ pub(super) fn reject_unsupported_email_filters(
-     }
-     Ok(())
- }
+-/// Email filters search cannot apply, rejected instead of ignored: the CRM
+-/// filters widen a list to the team's mailboxes under per-mailbox consent,
+-/// which only listing email implements.
+-pub(super) fn reject_unsupported_email_filters(
+-    filters: &item_filters::EmailFilters,
+-) -> Result<(), SearchError> {
+-    if !filters.crm_domains.is_empty() {
+-        return Err(SearchError::UnsupportedEmailFilter("crm_domains"));
+-    }
+-    if !filters.crm_addresses.is_empty() {
+-        return Err(SearchError::UnsupportedEmailFilter("crm_addresses"));
+-    }
+-    if filters.project_ids.len() > MAX_EMAIL_PROJECTS {
+-        return Err(SearchError::TooManyEmailProjects(MAX_EMAIL_PROJECTS));
+-    }
+-    Ok(())
+-}
 -
 -fn text_condition(text_match: &EmailTextMatch) -> EmailTextCondition {
 -    EmailTextCondition {
@@ -4469,13 +4556,16 @@ index be72f24689b..44a8e8497e5 100644
 -        let response = filter_calls(ctx, user_id, self).await?;
 -
 -        Ok(UnifiedCallRecordSearchArgs {
--            call_ids: response.call_ids,
--            channel_ids: response.channel_ids,
++    async fn calls(&self, user_id: &str, filters: &CallFilters) -> Result<CallScope, SearchError> {
++        let response = filter_calls(self.ctx, user_id, filters).await?;
++        Ok(CallScope {
+             call_ids: response.call_ids,
+             channel_ids: response.channel_ids,
 -            speaker_ids: self.speaker_ids.clone(),
 -            ids_only: true,
 -            ..Default::default()
--        })
--    }
+         })
+     }
 -}
 -
 -/// Calendar event filters with the set of events the request searches, which
@@ -4487,11 +4577,12 @@ index be72f24689b..44a8e8497e5 100644
 -
 -impl FilterVariantToSearchArgs for ScopedCalendarEventFilters {
 -    type Output = UnifiedCalendarEventSearchArgs;
--
+ 
 -    async fn filter_to_search_args(
--        &self,
++    async fn calendar_events(
+         &self,
 -        ctx: &SearchHandlerState,
--        user_id: &str,
+         user_id: &str,
 -        _user_organization_id: Option<i32>,
 -        should_include: bool,
 -    ) -> Result<Self::Output, SearchError> {
@@ -4502,26 +4593,96 @@ index be72f24689b..44a8e8497e5 100644
 -        let response = filter_calendar_events(ctx, user_id, &self.filters, self.scope).await?;
 -
 -        Ok(UnifiedCalendarEventSearchArgs {
--            calendar_event_ids: response.calendar_event_ids,
--            link_ids: response.link_ids,
--            ids_only: response.ids_only,
++        filters: &CalendarEventFilters,
++    ) -> Result<CalendarScope, SearchError> {
++        let response =
++            filter_calendar_events(self.ctx, user_id, filters, self.calendar_event_scope).await?;
++        Ok(CalendarScope {
+             calendar_event_ids: response.calendar_event_ids,
+             link_ids: response.link_ids,
+             ids_only: response.ids_only,
 -            statuses: self.filters.statuses.clone(),
 -            organizer_emails: self.filters.organizers.clone(),
 -            attendee_emails: self.filters.attendees.clone(),
 -            ..Default::default()
--        })
--    }
--}
+         })
+     }
++
++    /// Every inbox the caller can reach: their own, connected and delegated.
++    async fn search_inboxes(
++        &self,
++        user: &MacroUserId<Lowercase<'_>>,
++    ) -> Result<Vec<SearchInbox>, SearchError> {
++        let links = email_db_client::links::get::fetch_search_inboxes_for_macro_id(
++            &self.ctx.db,
++            user.as_ref(),
++        )
++        .await
++        .map_err(SearchError::InternalError)?;
++        Ok(links
++            .into_iter()
++            .map(|link| SearchInbox {
++                link_id: link.id,
++                deleting: link.deleting,
++            })
++            .collect())
++    }
+ }
+diff --git a/crates/search/search_service/inbound/src/api/search/simple/filter/test.rs b/crates/search/search_service/inbound/src/api/search/simple/filter/test.rs
+index 6ec30e4686d..7f0481b166b 100644
+--- a/crates/search/search_service/inbound/src/api/search/simple/filter/test.rs
++++ b/crates/search/search_service/inbound/src/api/search/simple/filter/test.rs
+@@ -1,6 +1,12 @@
+ use super::*;
+ use axum::http::StatusCode;
+ use axum::response::IntoResponse;
++use search_service_core::email_search::{MAX_EMAIL_PROJECTS, reject_unsupported_email_filters};
++
++/// The request error the unified search answers with for `filters`, if any.
++fn rejection(filters: &item_filters::EmailFilters) -> Result<(), SearchError> {
++    reject_unsupported_email_filters(filters).map_err(SearchError::from)
++}
+ 
+ #[test]
+ fn search_rejects_the_crm_email_filters_with_a_bad_request() {
+@@ -20,7 +26,7 @@ fn search_rejects_the_crm_email_filters_with_a_bad_request() {
+             "crm_addresses",
+         ),
+     ] {
+-        let error = reject_unsupported_email_filters(&filters).unwrap_err();
++        let error = rejection(&filters).unwrap_err();
+         assert!(error.to_string().contains(field));
+         assert_eq!(error.into_response().status(), StatusCode::BAD_REQUEST);
+     }
+@@ -32,7 +38,7 @@ fn search_accepts_email_filters_it_applies() {
+         project_ids: vec!["folder".into()],
+         ..Default::default()
+     };
+-    assert!(reject_unsupported_email_filters(&filters).is_ok());
++    assert!(rejection(&filters).is_ok());
+ }
+ 
+ #[test]
+@@ -41,7 +47,7 @@ fn search_rejects_more_folders_than_it_scopes_to() {
+         project_ids: (0..=MAX_EMAIL_PROJECTS).map(|n| n.to_string()).collect(),
+         ..Default::default()
+     };
+-    let error = reject_unsupported_email_filters(&filters).unwrap_err();
++    let error = rejection(&filters).unwrap_err();
+     assert!(error.to_string().contains("project_ids"));
+     assert_eq!(error.into_response().status(), StatusCode::BAD_REQUEST);
+ }
 diff --git a/crates/search/search_service/inbound/src/api/search/simple/simple_unified.rs b/crates/search/search_service/inbound/src/api/search/simple/simple_unified.rs
-index 98f634b5895..7952b943976 100644
+index 98f634b5895..1ddc14fe6cc 100644
 --- a/crates/search/search_service/inbound/src/api/search/simple/simple_unified.rs
 +++ b/crates/search/search_service/inbound/src/api/search/simple/simple_unified.rs
-@@ -1,13 +1,16 @@
+@@ -1,13 +1,17 @@
 -use crate::api::search::simple::filter::{
 -    EmailSearch, FilterVariantToSearchArgs, ScopedCalendarEventFilters, email_search,
 -    reject_unsupported_email_filters,
-+use crate::api::search::simple::filter::{RequestAccessFacts, reject_unsupported_email_filters};
++use crate::api::search::simple::filter::RequestAccessFacts;
 +use crate::api::search::simple::sources::{RequestCrm, StoreNameSources};
++use search_service_core::email_search::reject_unsupported_email_filters;
 +use search_service_core::search_lanes::SearchCaller;
 +use search_service_core::unified_page::{
 +    MAX_SEARCH_TERMS, TooManyTerms, enforce_term_limits, to_property_filter_args, truncate_term,
@@ -4540,7 +4701,7 @@ index 98f634b5895..7952b943976 100644
  use crate::api::search::email_operators::{
      EmailQuery, QueryClock, apply_email_operators, reported_filters, time_zone,
  };
-@@ -15,7 +18,6 @@ use crate::api::search::search_operators::{
+@@ -15,7 +19,6 @@ use crate::api::search::search_operators::{
      SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
      reaches_beyond_email,
  };
@@ -4548,7 +4709,7 @@ index 98f634b5895..7952b943976 100644
  use crate::api::{
      context::{SearchAuthorizationService, SearchHandlerState},
      search::{SearchPaginationParams, simple::SearchError},
-@@ -28,185 +30,23 @@ use crm::domain::auth::CrmTeamReceipt;
+@@ -28,185 +31,23 @@ use crm::domain::auth::CrmTeamReceipt;
  use entity_access::domain::models::MemberTeamRole;
  use macro_authorization::{MacroAuthorizationExtractor, MacroUserAuthentication, UserOrInternal};
  use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -4739,7 +4900,7 @@ index 98f634b5895..7952b943976 100644
  #[derive(Debug)]
  struct LimitedTerms {
      terms: Vec<String>,
-@@ -218,7 +58,7 @@ struct LimitedTerms {
+@@ -218,7 +59,7 @@ struct LimitedTerms {
  
  /// Reads a search's email operators, then the words a minus leaves out of
  /// what the operators leave ([`take_left_out_terms`]), and holds them to
@@ -4748,7 +4909,7 @@ index 98f634b5895..7952b943976 100644
  /// anything is cut to length, so a long label name is matched whole; the
  /// words left, those left out and every text condition the search applies
  /// are cut as terms are, and the typed conditions reported back are cut the
-@@ -240,7 +80,7 @@ fn limited_terms(
+@@ -240,7 +81,7 @@ fn limited_terms(
      if terms.len() + excluded_terms.len() + text_matches > MAX_SEARCH_TERMS {
          return Err(SearchError::TooManyTerms);
      }
@@ -4757,7 +4918,7 @@ index 98f634b5895..7952b943976 100644
      let excluded_terms = excluded_terms.into_iter().map(truncate_term).collect();
      truncate_text_matches(&mut filters.email_filters);
      if let Some(query) = &mut email_query {
-@@ -325,178 +165,15 @@ impl ReadQuery {
+@@ -325,178 +166,15 @@ impl ReadQuery {
      }
  }
  
@@ -4937,7 +5098,7 @@ index 98f634b5895..7952b943976 100644
  /// The span of one unified search. It carries what a slow search is filtered
  /// by: who called, the mode, and sizes. The request itself stays off it, since
  /// the query and the filter values are whatever the user typed or picked.
-@@ -536,28 +213,6 @@ fn unified_search_span(
+@@ -536,28 +214,6 @@ fn unified_search_span(
      )
  }
  
@@ -4966,7 +5127,7 @@ index 98f634b5895..7952b943976 100644
  /// One page of unified search hits, with the CRM receipt the search ran
  /// under when it was asked to search CRM.
  pub(in crate::api::search) struct UnifiedSearchPage {
-@@ -608,59 +263,78 @@ pub(in crate::api::search) async fn perform_unified_search(
+@@ -608,59 +264,78 @@ pub(in crate::api::search) async fn perform_unified_search(
      .await
  }
  
@@ -5095,7 +5256,7 @@ index 98f634b5895..7952b943976 100644
      }
  }
  
-@@ -683,7 +357,6 @@ async fn search_unified_sources(
+@@ -683,7 +358,6 @@ async fn search_unified_sources(
          .lowercase();
  
      let search_on = req.search_on;
@@ -5103,7 +5264,7 @@ index 98f634b5895..7952b943976 100644
      let collapse = req.collapse.unwrap_or(false);
  
      // Parse cursor from query params
-@@ -724,9 +397,9 @@ async fn search_unified_sources(
+@@ -724,9 +398,9 @@ async fn search_unified_sources(
  
      // Property filters live at the top level of the request and only apply to
      // the OpenSearch documents index, so capture them before the conversion
@@ -5115,7 +5276,7 @@ index 98f634b5895..7952b943976 100644
      let property_filter_args = to_property_filter_args(&req.filters.property_filters);
      let requested_tags = TagFilter::requested(
          req.filters.tag_option_ids.clone(),
-@@ -785,599 +458,75 @@ async fn search_unified_sources(
+@@ -785,599 +459,75 @@ async fn search_unified_sources(
          .collect::<Result<Vec<_>, _>>()?;
      reject_unsupported_email_filters(&search_filters.email_filters)?;
  

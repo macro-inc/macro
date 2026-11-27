@@ -318,7 +318,9 @@ per-entity-type search plus a unified search across them — mounted into
   read until then or to its end under the query's 5 s statement timeout.
   Thread shares are probed only for
   threads in folders the caller holds no grant on. `crm_domains` and `crm_addresses` are rejected with a 400
-  (`UnsupportedEmailFilter`): they need the list's CRM team scope and consent.
+  (`UnsupportedEmailFilter`): they need the list's CRM team scope and consent. The core's
+  `reject_unsupported_email_filters` decides both refusals (`EmailFilterRejection`); inbound maps them
+  to `SearchError` with the same messages and status.
   Enrichment reads a shared hit through its owner's inbox after `shared_among`
   confirms a grant on the thread or on its folder; a revoked grant drops it.
 

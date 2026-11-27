@@ -33,6 +33,33 @@ pub(crate) const MAX_PROJECT_THREADS: usize = 10_000;
 /// Most Drive folders one search may be scoped to.
 pub const MAX_EMAIL_PROJECTS: usize = 50;
 
+/// An email filter search refuses rather than ignores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmailFilterRejection {
+    /// A filter search does not apply, named by its field.
+    Unsupported(&'static str),
+    /// More Drive folders than a search may be scoped to, with that limit.
+    TooManyProjects(usize),
+}
+
+/// Email filters search cannot apply, rejected instead of ignored: the CRM
+/// filters widen a list to the team's mailboxes under per-mailbox consent,
+/// which only listing email implements.
+pub fn reject_unsupported_email_filters(
+    filters: &EmailFilters,
+) -> Result<(), EmailFilterRejection> {
+    if !filters.crm_domains.is_empty() {
+        return Err(EmailFilterRejection::Unsupported("crm_domains"));
+    }
+    if !filters.crm_addresses.is_empty() {
+        return Err(EmailFilterRejection::Unsupported("crm_addresses"));
+    }
+    if filters.project_ids.len() > MAX_EMAIL_PROJECTS {
+        return Err(EmailFilterRejection::TooManyProjects(MAX_EMAIL_PROJECTS));
+    }
+    Ok(())
+}
+
 /// A bounded set of a mailbox's threads that an Email view lists, read from
 /// the partial index the view reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
