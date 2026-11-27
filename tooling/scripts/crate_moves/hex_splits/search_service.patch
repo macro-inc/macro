@@ -3865,6 +3865,78 @@ index ef20d525346..2e3b67a070e 100644
      }
  
      /// Assemble the agent-session search use case from read-only adapters.
+diff --git a/crates/search/search_service/inbound/src/api/search/channel/test.rs b/crates/search/search_service/inbound/src/api/search/channel/test.rs
+index e8e0c3f1454..1ae07a4f6e0 100644
+--- a/crates/search/search_service/inbound/src/api/search/channel/test.rs
++++ b/crates/search/search_service/inbound/src/api/search/channel/test.rs
+@@ -808,7 +808,7 @@ fn test_sort_stability() {
+     let mut channel_histories = HashMap::new();
+     for channel_id in &channel_ids {
+         channel_histories.insert(
+-            channel_id.clone(),
++            *channel_id,
+             create_channel_history(channel_id.to_string().as_str()),
+         );
+     }
+@@ -840,9 +840,9 @@ fn test_sort_stability() {
+     assert_eq!(result2.len(), 5);
+     assert_eq!(result3.len(), 5);
+ 
+-    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id.clone()).collect();
+-    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id.clone()).collect();
+-    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id.clone()).collect();
++    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id).collect();
++    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id).collect();
++    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id).collect();
+ 
+     assert_eq!(ids1, ids2, "Results should be stable between runs");
+     assert_eq!(ids2, ids3, "Results should be stable between runs");
+diff --git a/crates/search/search_service/inbound/src/api/search/chat/test.rs b/crates/search/search_service/inbound/src/api/search/chat/test.rs
+index 2fad632d99e..7bc0a53406a 100644
+--- a/crates/search/search_service/inbound/src/api/search/chat/test.rs
++++ b/crates/search/search_service/inbound/src/api/search/chat/test.rs
+@@ -517,9 +517,9 @@ fn test_sort_stability() {
+     assert_eq!(result2.len(), 5);
+     assert_eq!(result3.len(), 5);
+ 
+-    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id.clone()).collect();
+-    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id.clone()).collect();
+-    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id.clone()).collect();
++    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id).collect();
++    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id).collect();
++    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id).collect();
+ 
+     assert_eq!(ids1, ids2, "Results should be stable between runs");
+     assert_eq!(ids2, ids3, "Results should be stable between runs");
+diff --git a/crates/search/search_service/inbound/src/api/search/email/test.rs b/crates/search/search_service/inbound/src/api/search/email/test.rs
+index a30622255f8..8ab3e7b25c9 100644
+--- a/crates/search/search_service/inbound/src/api/search/email/test.rs
++++ b/crates/search/search_service/inbound/src/api/search/email/test.rs
+@@ -226,10 +226,7 @@ fn test_sort_stability() {
+ 
+     let mut thread_histories = HashMap::new();
+     for thread_id in &thread_ids {
+-        thread_histories.insert(
+-            thread_id.clone(),
+-            create_email_history(&thread_id.to_string()),
+-        );
++        thread_histories.insert(*thread_id, create_email_history(&thread_id.to_string()));
+     }
+ 
+     let result1 = construct_search_result(
+@@ -261,9 +258,9 @@ fn test_sort_stability() {
+     assert_eq!(result2.len(), 5);
+     assert_eq!(result3.len(), 5);
+ 
+-    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id.clone()).collect();
+-    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id.clone()).collect();
+-    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id.clone()).collect();
++    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id).collect();
++    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id).collect();
++    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id).collect();
+ 
+     assert_eq!(ids1, ids2, "Results should be stable between runs");
+     assert_eq!(ids2, ids3, "Results should be stable between runs");
 diff --git a/crates/search/search_service/inbound/src/api/search/search_operators/test.rs b/crates/search/search_service/inbound/src/api/search/search_operators/test.rs
 index f9f4eb01ed1..030b7a8f6a0 100644
 --- a/crates/search/search_service/inbound/src/api/search/search_operators/test.rs
@@ -6574,7 +6646,7 @@ index a1bd7ab5bc7..87b6b8a5e11 100644
              })
          ),
 diff --git a/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs b/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs
-index 5627d042999..674a57f9834 100644
+index 5627d042999..cdccd5b2775 100644
 --- a/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs
 +++ b/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs
 @@ -133,10 +133,13 @@ fn state(
@@ -6592,6 +6664,17 @@ index 5627d042999..674a57f9834 100644
              ),
          ),
          authorization_state: macro_authorization::MacroAuthorizationState::new(
+@@ -248,6 +251,10 @@ type Searched = Vec<(String, BTreeSet<&'static str>)>;
+ async fn a_delegate_searches_only_the_inboxes_delegated_to_them(
+     pool: PgPool,
+ ) -> anyhow::Result<()> {
++    #[expect(
++        clippy::disallowed_methods,
++        reason = "test support: where the test cluster answers comes from the process environment"
++    )]
+     let url = std::env::var("SEARCH_TEST_OPENSEARCH_URL")?;
+     let index = std::sync::Arc::new(opensearch_client::OpensearchClient::new(
+         url,
 diff --git a/crates/search/search_service/inbound/src/api/search/simple/sources.rs b/crates/search/search_service/inbound/src/api/search/simple/sources.rs
 new file mode 100644
 index 00000000000..c3c15059b28

@@ -517,9 +517,9 @@ fn test_sort_stability() {
     assert_eq!(result2.len(), 5);
     assert_eq!(result3.len(), 5);
 
-    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id.clone()).collect();
-    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id.clone()).collect();
-    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id.clone()).collect();
+    let ids1: Vec<Uuid> = result1.iter().map(|r| r.extra.id).collect();
+    let ids2: Vec<Uuid> = result2.iter().map(|r| r.extra.id).collect();
+    let ids3: Vec<Uuid> = result3.iter().map(|r| r.extra.id).collect();
 
     assert_eq!(ids1, ids2, "Results should be stable between runs");
     assert_eq!(ids2, ids3, "Results should be stable between runs");

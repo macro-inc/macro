@@ -251,6 +251,10 @@ type Searched = Vec<(String, BTreeSet<&'static str>)>;
 async fn a_delegate_searches_only_the_inboxes_delegated_to_them(
     pool: PgPool,
 ) -> anyhow::Result<()> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test support: where the test cluster answers comes from the process environment"
+    )]
     let url = std::env::var("SEARCH_TEST_OPENSEARCH_URL")?;
     let index = std::sync::Arc::new(opensearch_client::OpensearchClient::new(
         url,
