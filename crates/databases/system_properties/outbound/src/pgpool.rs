@@ -312,7 +312,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
             limit.map(i64::from),
         );
         if limit.is_none() {
-            return Ok(query.fetch_all(&self.pool).await.map_err(map_sqlx_error)?);
+            return query.fetch_all(&self.pool).await.map_err(map_sqlx_error);
         }
         // A bounded read serves reports, which answer within their own
         // statement timeout; this read keeps to the same bound.

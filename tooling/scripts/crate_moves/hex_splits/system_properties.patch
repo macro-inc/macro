@@ -181,7 +181,7 @@ index bbeed2259c2..c080a73b6a9 100644
 +    )
 +}
 diff --git a/crates/databases/system_properties/outbound/src/pgpool.rs b/crates/databases/system_properties/outbound/src/pgpool.rs
-index 271fe92bc0e..894c364b003 100644
+index 271fe92bc0e..fda7baf0c83 100644
 --- a/crates/databases/system_properties/outbound/src/pgpool.rs
 +++ b/crates/databases/system_properties/outbound/src/pgpool.rs
 @@ -9,2 +9,3 @@ use uuid::Uuid;
@@ -223,7 +223,7 @@ index 271fe92bc0e..894c364b003 100644
 @@ -311,3 +314,3 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
          if limit.is_none() {
 -            return Ok(query.fetch_all(&self.pool).await?);
-+            return Ok(query.fetch_all(&self.pool).await.map_err(map_sqlx_error)?);
++            return query.fetch_all(&self.pool).await.map_err(map_sqlx_error);
          }
 @@ -315,8 +318,12 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
          // statement timeout; this read keeps to the same bound.
