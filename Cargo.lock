@@ -11819,13 +11819,58 @@ dependencies = [
 name = "granola_sync"
 version = "0.1.0"
 dependencies = [
- "aes-gcm 0.10.3",
+ "granola_sync_core",
+ "granola_sync_inbound",
+ "granola_sync_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "granola_sync_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "call_core",
+ "chrono",
+ "macro_user_id",
+ "macro_uuid",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "granola_sync_inbound"
+version = "0.1.0"
+dependencies = [
  "async-trait",
  "axum",
+ "connectors",
+ "granola_sync_core",
+ "http 1.4.0",
+ "macro_user_id",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "granola_sync_outbound"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
  "base64 0.22.1",
  "call",
  "chrono",
  "connectors",
+ "granola_sync_core",
  "hmac 0.12.1",
  "http 1.4.0",
  "macro_db_migrator",
@@ -11837,9 +11882,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
- "thiserror 2.0.18",
  "tokio",
- "tracing",
  "url",
  "uuid",
  "workspace-hack",
@@ -26441,8 +26484,56 @@ dependencies = [
 name = "webhook"
 version = "0.1.0"
 dependencies = [
+ "call",
+ "documents",
+ "webhook_core",
+ "webhook_inbound",
+ "webhook_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "webhook_core"
+version = "0.1.0"
+dependencies = [
  "agent_fold",
  "agent_runtime_protocol",
+ "agent_session_core",
+ "agent_trigger",
+ "anyhow",
+ "bot_id",
+ "call_core",
+ "channel_sender",
+ "channels_core",
+ "chrono",
+ "documents_core",
+ "entity_access_core",
+ "futures",
+ "macro_event_broker_core",
+ "macro_event_topics",
+ "macro_user_id",
+ "messages_core",
+ "model_owner",
+ "password_events",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "trigger_context",
+ "url",
+ "user_events",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "webhook_inbound"
+version = "0.1.0"
+dependencies = [
  "agent_session",
  "agent_trigger",
  "anyhow",
@@ -26454,39 +26545,48 @@ dependencies = [
  "channels",
  "chrono",
  "documents",
- "entity_access",
  "futures",
  "kafka_util",
  "macro_authorization",
- "macro_db_migrator",
  "macro_event_broker",
- "macro_event_topics",
  "macro_user_id",
- "macro_uuid",
  "messages",
  "model_error_response",
- "model_owner",
  "model_user",
  "password_events",
  "rate_limit",
  "rdkafka",
- "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
- "sqlx",
- "sqs_client",
- "strum 0.27.2",
- "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
  "tower 0.5.3",
  "tracing",
- "trigger_context",
- "url",
  "user_events",
  "utoipa",
  "uuid",
+ "webhook_core",
+ "workspace-hack",
+]
+
+[[package]]
+name = "webhook_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "macro_uuid",
+ "reqwest 0.13.4",
+ "serde_json",
+ "sqlx",
+ "sqs_client",
+ "tokio",
+ "tracing",
+ "url",
+ "webhook_core",
  "webhook_signature",
  "workspace-hack",
 ]
