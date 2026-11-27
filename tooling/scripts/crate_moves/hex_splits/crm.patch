@@ -838,18 +838,15 @@ index 87b214fb771..0176208c097 100644
 +crm_outbound = { workspace = true, default-features = false, features = ["outbound"] }
  databases = { workspace = true, features = ["postgres", "gateway"] }
 diff --git a/crates/databases/crm/inbound/src/axum_extractors.rs b/crates/databases/crm/inbound/src/axum_extractors.rs
-index 36e3cccdccd..ecacf9f38ae 100644
+index 36e3cccdccd..d6433bfcd87 100644
 --- a/crates/databases/crm/inbound/src/axum_extractors.rs
 +++ b/crates/databases/crm/inbound/src/axum_extractors.rs
-@@ -22,6 +22,3 @@ use axum::{
- use entity_access::{
--    domain::{
+@@ -23,3 +23,3 @@ use entity_access::{
+     domain::{
 -        models::{Entity, EntityAccessReceipt, EntityType, RequiredPermission},
--        ports::EntityAccessService,
--    },
-+    domain::{models::RequiredPermission, ports::EntityAccessService},
-     inbound::axum_extractors::ExtractorError,
-@@ -93,26 +90,8 @@ where
++        models::{EntityType, RequiredPermission},
+         ports::EntityAccessService,
+@@ -93,26 +93,8 @@ where
              .map_err(ExtractorError::from)?;
 -        let (permission, team_id, team_role) = service
 -            .get_crm_entity_permission_with_team(
@@ -879,7 +876,7 @@ index 36e3cccdccd..ecacf9f38ae 100644
 -            receipt: CrmCompanyReceipt::new(receipt, team_id, team_role),
 +            receipt,
              _marker: PhantomData,
-@@ -177,26 +156,8 @@ where
+@@ -177,26 +159,8 @@ where
              .map_err(ExtractorError::from)?;
 -        let (permission, team_id, team_role) = service
 -            .get_crm_entity_permission_with_team(

@@ -20,7 +20,10 @@ use axum::{
     http::request::Parts,
 };
 use entity_access::{
-    domain::{models::RequiredPermission, ports::EntityAccessService},
+    domain::{
+        models::{EntityType, RequiredPermission},
+        ports::EntityAccessService,
+    },
     inbound::axum_extractors::ExtractorError,
 };
 use macro_authorization::{
