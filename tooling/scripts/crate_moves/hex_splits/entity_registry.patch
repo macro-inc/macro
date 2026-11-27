@@ -55,7 +55,7 @@ index 0a8e54165be..65594c36f8c 100644
  - `cargo check -p entity_registry_core --all-features --tests`
 +- `cargo test -p entity_registry_core --all-features`
 diff --git a/crates/entities/entity_registry/core/Cargo.toml b/crates/entities/entity_registry/core/Cargo.toml
-index 85f95759e25..2cdf70675b4 100644
+index 85f95759e25..15a655681a2 100644
 --- a/crates/entities/entity_registry/core/Cargo.toml
 +++ b/crates/entities/entity_registry/core/Cargo.toml
 @@ -7,4 +7,4 @@ version = "0.1.0"
@@ -70,6 +70,10 @@ index 85f95759e25..2cdf70675b4 100644
 -macro_authorization = { workspace = true }
 +macro_authorization_core = { workspace = true, default-features = false }
  model_owner = { workspace = true }
+@@ -23,2 +23,3 @@ uuid = { workspace = true }
+ [dev-dependencies]
++bot_id = { workspace = true, features = ["test-utils"] }
+ harness_id = { workspace = true }
 diff --git a/crates/entities/entity_registry/core/src/creation_principal.rs b/crates/entities/entity_registry/core/src/creation_principal.rs
 index 79c173c6d48..bb8a3f468d6 100644
 --- a/crates/entities/entity_registry/core/src/creation_principal.rs
