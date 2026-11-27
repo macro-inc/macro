@@ -6874,9 +6874,18 @@ index 6d9b91293d8..ccbd076fc19 100644
  fn a_request_without_the_field_asks_for_strict_matching() -> Result<(), serde_json::Error> {
      // The SDK and AI tools send no `term_matching`.
 diff --git a/crates/search/search_service/outbound/Cargo.toml b/crates/search/search_service/outbound/Cargo.toml
-index 30b21c3508c..f60f06f0642 100644
+index 30b21c3508c..8cd6b056008 100644
 --- a/crates/search/search_service/outbound/Cargo.toml
 +++ b/crates/search/search_service/outbound/Cargo.toml
+@@ -8,7 +8,7 @@ version = "0.1.0"
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_session = { workspace = true }
+ async-trait = { workspace = true }
+-channels = { workspace = true, default-features = true }
++channels = { workspace = true, default-features = true, features = ["outbound"] }
+ email_db_client = { workspace = true }
+ entity_access_outbound = { workspace = true, default-features = true }
+ entity_kind = { workspace = true }
 @@ -19,8 +19,11 @@ macro_user_id = { workspace = true }
  name_search = { workspace = true }
  properties = { workspace = true, features = ["outbound"] }
