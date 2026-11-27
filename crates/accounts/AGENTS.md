@@ -22,6 +22,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`password_import`](password_import/AGENTS.md) | Passwords import: parses 1Password and Bitwarden exports into items the team vault (`crates/accounts/passwords`) accepts. |
 | [`password_import_wasm`](password_import_wasm/AGENTS.md) | The browser adapter for `password_import`: wasm-bindgen `detect` and `parse`, returning the parsed export in the vault's import batch shapes. |
 | [`passwords`](passwords/AGENTS.md) | Team credential vault hosted by document_storage_service. |
+| [`passwords/core`](passwords/core/AGENTS.md) (package `passwords_core`) | Part of `passwords`: the domain: models, ports and services. No I/O. |
+| [`passwords/inbound`](passwords/inbound/AGENTS.md) (package `passwords_inbound`) | Part of `passwords`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`passwords/outbound`](passwords/outbound/AGENTS.md) (package `passwords_outbound`) | Part of `passwords`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`system_status`](system_status/AGENTS.md) | Platform status banner: Macro staff set the status (operational, degraded, major outage with a message) and every user sees a banner while it is not operational. |
 | [`teams`](teams/AGENTS.md) | Part of account/workspace management — team membership, invites, roles, CRM/analytics settings, and the `macro.teams` lifecycle event producer that other features … |
 | [`teams/core`](teams/core/AGENTS.md) (package `teams_core`) | Part of `teams`: the domain: models, ports and services. No I/O. |

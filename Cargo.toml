@@ -12,6 +12,9 @@ members = [
   "crates/accounts/password_import",
   "crates/accounts/password_import_wasm",
   "crates/accounts/passwords",
+  "crates/accounts/passwords/core",
+  "crates/accounts/passwords/inbound",
+  "crates/accounts/passwords/outbound",
   "crates/accounts/system_status",
   "crates/accounts/teams",
   "crates/accounts/teams/core",
@@ -1257,6 +1260,9 @@ pairing_id = { path = "crates/types/pairing_id" }
 password_events = { path = "crates/accounts/password_events" }
 password_import = { path = "crates/accounts/password_import" }
 passwords = { path = "crates/accounts/passwords" }
+passwords_core = { path = "crates/accounts/passwords/core", default-features = false }
+passwords_inbound = { path = "crates/accounts/passwords/inbound", default-features = false }
+passwords_outbound = { path = "crates/accounts/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/permissions_types" }
 pinned_tls = { path = "crates/platform/pinned_tls" }
 pptx_engine = { path = "crates/engines/pptx_engine", default-features = false }

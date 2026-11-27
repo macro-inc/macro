@@ -8,21 +8,21 @@ means this is a Macro-managed team vault.
 
 ## Start here
 
-- `src/domain/models.rs`: public DTOs, zeroizing sensitive values.
-- `src/domain/service.rs`: human membership, grants, administrator policy and retry recovery.
-- `src/domain/ports.rs`: provider, metadata, lock and per-user rollout ports.
-- `src/outbound/openbao.rs`: team JWT login, KV v2 CAS/history, TOTP.
-- `src/outbound/postgres.rs`: metadata index, durable intents and transaction-scoped locks.
-- `src/outbound/postgres/update_record.sql`: guarded update that locks the row by
+- `core/src/models.rs`: public DTOs, zeroizing sensitive values.
+- `core/src/service.rs`: human membership, grants, administrator policy and retry recovery.
+- `core/src/ports.rs`: provider, metadata, lock and per-user rollout ports.
+- `outbound/src/openbao.rs`: team JWT login, KV v2 CAS/history, TOTP.
+- `outbound/src/postgres.rs`: metadata index, durable intents and transaction-scoped locks.
+- `outbound/src/postgres/update_record.sql`: guarded update that locks the row by
   primary key and updates it by ctid (a Tid Scan; no team-wide index scan under
   stale statistics). `test/update_plan.rs` pins the plan. A concurrent change after
   the statement snapshot is not re-checked, so every writer of a live item must
   bump `revision`.
-- `src/inbound/router.rs`: authenticated human routes, CSRF header, private no-store responses.
-- `src/domain/agent.rs`, `src/domain/agent/service.rs`: bounded agent vault API
+- `inbound/src/router.rs`: authenticated human routes, CSRF header, private no-store responses.
+- `core/src/agent.rs`, `core/src/agent/service.rs`: bounded agent vault API
   (closed Login/API selectors, Agent grants, standing approval, requests, TOTP lifetime).
-- `src/inbound/agent_router.rs`: agent routes at `/passwords/agent/teams/{team}` and
-  the human review routes; `src/outbound/postgres/agent.rs` their storage.
+- `inbound/src/agent_router.rs`: agent routes at `/passwords/agent/teams/{team}` and
+  the human review routes; `outbound/src/postgres/agent.rs` their storage.
 
 ## Scope
 
@@ -32,7 +32,9 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
 
 ## Checks
 
-- `cargo test -p passwords` with a migrated disposable MacroDB, `SQLX_OFFLINE` unset.
+- Run `cargo test -p <package> --all-features` separately for `passwords`,
+  `passwords_core`, `passwords_inbound`, and `passwords_outbound` with a
+  dedicated local MacroDB and `SQLX_OFFLINE` unset.
 - `cargo check -p document_storage_service` verifies composition and OpenAPI registration.
 - `just prepare_db` refreshes root SQLx metadata after query changes.
 - `python3 -m unittest discover -s infra/local/openbao -p 'test_*.py'`
@@ -40,12 +42,13 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
 - Drain pool connections between independent lease assertions in database tests:
   SQLx queues rollback on transaction drop. Use a completion barrier, never sleeps.
 - Run the opt-in `import_performance` test with `PWCONC_MODE=after`, explicit
-  disposable OpenBao settings, and `DATABASE_URL` pointing to the local
-  `macrodb_pwconc` scratch database. It exports to the existing local collector
-  and prints timing, pool pressure, token retry counts and trace IDs. Use a
+  disposable OpenBao settings, and `PWCONC_DATABASE_URL` pointing to the dedicated
+  `macrodb_pwconc` scratch database. Set `PWCONC_OTLP_ENDPOINT` to the dedicated
+  local collector. The test prints timing, pool pressure, token retry counts
+  and trace IDs. Use a
   JSON-file Docker log driver for the fixture: journald can rate-limit its
   redacted audit events during the sweep. Reproduction and audit summarization:
-  `src/outbound/postgres/import/test/benchmark.md`.
+  `outbound/src/postgres/import/test/benchmark.md`.
 
 ## Gotchas
 
@@ -109,7 +112,7 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
 Run the ignored Rust provider and import tests against a disposable local OpenBao with
 `PASSWORDS_TEST_OPENBAO_ADDRESS`, `PASSWORDS_TEST_OPENBAO_SIGNING_KEY` (private
 PEM file path), `PASSWORDS_TEST_OPENBAO_PUBLIC_KEY` (public PEM file path), and
-`BAO_TOKEN` and `DATABASE_URL` set explicitly: `cargo test -p passwords -- --ignored`.
+`BAO_TOKEN` and `DATABASE_URL` set explicitly: `cargo test -p passwords_outbound -- --ignored`.
 The test creates synthetic team namespaces with the local bootstrap script.
 
 Vault writes, protected disclosure and username-copy actions hold a nonblocking
@@ -248,8 +251,8 @@ those tags and a code-mode catalog entry.
 
 ## Imports
 
-`src/domain/service/import.rs` imports at most 25 normalized items and 200 source
-folders per batch; `src/inbound/import.rs` exposes the session-only 4 MiB route.
+`core/src/service/import.rs` imports at most 25 normalized items and 200 source
+folders per batch; `inbound/src/import.rs` exposes the session-only 4 MiB route.
 Include referenced source folders and ancestors in parent-first order in every batch. UUIDv7 import ids
 and opaque source keys derive stable item, folder and target ids. Retries use the
 ordinary create recovery path; existing folders retain their current name and
@@ -277,3 +280,10 @@ parent to the batch, which records effective concurrency. The
 `passwords.lease.hold` span records guard lifetime: normal completion includes
 awaited rollback; drop queues SQLx rollback.
 The 20,000-item import limit belongs to the browser parser/client.
+
+The adapter benchmark enables the default-off `passwords_core/test-utils`
+feature through its dev dependency. Adapter dev dependencies also enable the
+shared-fixture bridge to the existing private request-policy predicate. Both
+helpers are absent
+from normal core builds; production imports retain their fixed bound. Pure
+fixtures are shared once under `tests/support` by private test modules.
