@@ -19,8 +19,8 @@ use crate::{
             DocumentIndex, DocumentQueryBuilder, DocumentSearchArgs, DocumentSearchConfig,
         },
         emails::{
-            EmailIndex, EmailLabelCondition, EmailQueryBuilder, EmailSearchArgs, EmailSearchConfig,
-            EmailTextCondition, EmailTextFields,
+            EmailIndex, EmailQueryBuilder, EmailSearchArgs, EmailSearchConfig, EmailTextCondition,
+            EmailTextFields,
         },
         model::{
             DefaultSearchResponse, Hit, MacroEm, SearchGotoCallRecord, SearchGotoChannel,
