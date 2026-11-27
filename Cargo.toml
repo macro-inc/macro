@@ -369,6 +369,9 @@ members = [
   "crates/platform/worker_rs_otel",
   "crates/predicate_index",
   "crates/projects/folder",
+  "crates/projects/folder/core",
+  "crates/projects/folder/inbound",
+  "crates/projects/folder/outbound",
   "crates/projects/initiative_description",
   "crates/projects/project",
   "crates/projects/project/core",
@@ -500,9 +503,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/projects/folder/core",
-  "crates/projects/folder/inbound",
-  "crates/projects/folder/outbound",
 ]
 
 [workspace.dependencies]
