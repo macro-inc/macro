@@ -8,18 +8,22 @@ per-entity-type search plus a unified search across them — mounted into
 
 ## Start here
 
-- `src/api.rs` + `src/api/search.rs`: the router; one file per entity type
-  under `src/api/search/` (`document.rs`, `email.rs`, `chat.rs`, `channel.rs`,
+- `inbound/src/api.rs` + `inbound/src/api/search.rs`: the router; one file per entity type
+  under `inbound/src/api/search/` (`document.rs`, `email.rs`, `chat.rs`, `channel.rs`,
   `calendar_event.rs`, `call_record.rs`, `crm_company.rs`, `project.rs`,
   `agent_session.rs`), plus `unified.rs` for cross-type search.
-- `src/api/search/simple/`: a second, simpler request/response shape per type
+- `inbound/src/api/search/simple/`: a second, simpler request/response shape per type
   used by AI tools — kept in sync with the full one by hand.
 - Name mode sources: chats (`simple/simple_chat.rs`) and channels
   (`simple/simple_channel.rs`) name-search in Postgres through `name_search`;
-  every other type name-searches in OpenSearch. `simple_unified.rs` merges
-  them and keeps one cursor slot per source.
-- `src/api/context.rs`: `SearchHandlerState`, the shared handler state.
-- `src/outbound.rs` + `src/outbound/agent_session.rs`: the OpenSearch query
+  every other type name-searches in OpenSearch. `core/src/unified_page.rs`
+  merges them and keeps one cursor slot per source.
+- `core/src/unified_search.rs`: the unified search from the caller's turn on
+  (which sources run, each index's arguments, the merge), over ports in
+  `core/src/{access,names,content}.rs`; `simple_unified.rs` checks the
+  request and wires the inbound/outbound adapters to it.
+- `inbound/src/api/context.rs`: `SearchHandlerState`, the shared handler state.
+- `outbound/src/lib.rs` + `outbound/src/agent_session.rs`: the OpenSearch query
   builders.
 
 ## Scope
@@ -40,12 +44,13 @@ per-entity-type search plus a unified search across them — mounted into
 
 ## Recipes
 
-- Add search for a new entity type: `src/api/search/<type>.rs` (handler) →
-  `src/outbound.rs` (OpenSearch query) → `src/api/search.rs` (route) →
-  `src/openapi.rs` → a matching `src/api/search/simple/simple_<type>.rs` if
+- Add search for a new entity type: `inbound/src/api/search/<type>.rs` (handler) →
+  `outbound/src/lib.rs` (OpenSearch query) → `inbound/src/api/search.rs` (route) →
+  `src/openapi.rs` → a matching `inbound/src/api/search/simple/simple_<type>.rs` if
   AI tools need it.
-- Change the unified search ranking/shape: `src/api/search/unified.rs` and
-  its `src/api/search/simple/simple_unified.rs` counterpart together.
+- Change the unified search ranking/shape: `core/src/unified_search.rs` and
+  `core/src/unified_page.rs`, then the response mapping in
+  `inbound/src/api/search/unified.rs` and `simple/simple_unified.rs` together.
 
 ## Checks
 

@@ -1,0 +1,34 @@
+[package]
+edition = "2024"
+name = "search_service_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_session = { workspace = true }
+async-trait = { workspace = true }
+channels = { workspace = true, default-features = true }
+email_db_client = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
+entity_kind = { workspace = true }
+favorites = { workspace = true, features = ["postgres"] }
+feature_flags = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
+name_search = { workspace = true }
+properties = { workspace = true, features = ["outbound"] }
+properties_types = { workspace = true }
+opensearch_client = { workspace = true }
+opensearch_types = { workspace = true }
+readonly_pool = { workspace = true }
+rootcause = { workspace = true }
+search_cursor_types = { workspace = true }
+search_service_core = { workspace = true, default-features = false }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+sqlx = { workspace = true }

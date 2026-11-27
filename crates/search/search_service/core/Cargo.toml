@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "search_service_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_session_core = { workspace = true }
+async-trait = { workspace = true }
+item_filters = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+messages_core = { workspace = true, default-features = false }
+opensearch_types = { workspace = true }
+rate_limit_core = { workspace = true }
+rootcause = { workspace = true }
+search_cursor_types = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }

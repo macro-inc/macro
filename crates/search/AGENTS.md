@@ -19,6 +19,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`item_filters`](item_filters/AGENTS.md) | Belongs to Search (Soup): typed filter DTOs for every entity type searchable in soup/search, plus the AST layer that expands them into a strict, logically-combinable … |
 | [`name_search`](name_search/AGENTS.md) | Part of the Search feature. |
 | [`search_service`](search_service/AGENTS.md) | Part of the Search feature. |
+| [`search_service/core`](search_service/core/AGENTS.md) (package `search_service_core`) | Part of `search_service`: the domain: models, ports and services. No I/O. |
+| [`search_service/inbound`](search_service/inbound/AGENTS.md) (package `search_service_inbound`) | Part of `search_service`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`search_service/outbound`](search_service/outbound/AGENTS.md) (package `search_service_outbound`) | Part of `search_service`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`search_types`](search_types/AGENTS.md) | Part of the Search feature. |
 | [`soup`](soup/AGENTS.md) | Backs the Home, Recent, Signal/work-feed, and GraphQL Soup query surfaces. |
 | [`soup_realtime_core`](soup_realtime_core/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal). |

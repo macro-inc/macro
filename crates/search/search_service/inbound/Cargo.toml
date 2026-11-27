@@ -1,0 +1,61 @@
+[package]
+edition = "2024"
+name = "search_service_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+agent_session = { workspace = true }
+anyhow = { workspace = true }
+axum = { workspace = true }
+calendar_events = { workspace = true }
+channels = { workspace = true, default-features = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+comms_db_client = { workspace = true }
+crm = { workspace = true, features = ["search"] }
+document_sub_type = { workspace = true, default-features = true }
+email_db_client = { workspace = true }
+email_types = { workspace = true }
+entity_access = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
+favorites = { workspace = true, features = ["postgres"] }
+indexmap = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+macro_authorization = { workspace = true, default-features = true }
+macro_db_client = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
+name_search = { workspace = true }
+nom = { workspace = true }
+opensearch_client = { workspace = true }
+opensearch_types = { workspace = true }
+properties = { workspace = true, features = ["outbound"] }
+properties_types = { workspace = true }
+readonly_pool = { workspace = true }
+search_cursor_types = { workspace = true }
+search_service_core = { workspace = true, default-features = false }
+search_service_outbound = { workspace = true, default-features = false }
+search_types = { workspace = true }
+serde = { workspace = true }
+shared_types = { workspace = true }
+soup_types = { workspace = true }
+sqlx = { workspace = true }
+system_properties = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
+macro_auth = { workspace = true, features = ["testing"] }
+macro_db_migrator = { workspace = true }
+rate_limit = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tower = { workspace = true }
+tracing-subscriber = { workspace = true }

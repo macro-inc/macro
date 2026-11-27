@@ -1,0 +1,145 @@
+//! Shared search-term parsing.
+//!
+//! [`split_search_terms`] tokenizes user input by whitespace while preserving
+//! double-quoted phrases, in straight or curly quotes, so callers can build
+//! AND-of-terms queries where each quoted span counts as a single phrase term.
+//! Used by both the unified dispatch and the channel-only endpoint.
+//! [`drop_wordless_terms`] then removes the terms no indexed text can match,
+//! [`take_left_out_terms`] reads the words a minus leaves out, and
+//! `search_service_core::term_matching` decides how the remaining terms
+//! combine on document content.
+
+use opensearch_types::search::documents::DocumentTermMatching;
+use search_types::{MatchType, TermMatching};
+
+use crate::api::search::simple::SearchError;
+
+/// Whether `c` opens or closes a phrase: a straight double quote or a curly
+/// one, which phones and Macs type in its place (`“team lunch”`, `„team
+/// lunch“`).
+fn is_phrase_quote(c: char) -> bool {
+    matches!(c, '"' | '“' | '”' | '„')
+}
+
+/// Trims a query and rejects one that holds no search term: only whitespace
+/// and the double quotes [`split_search_terms`] strips. One character is
+/// enough: the query builders match a term under three characters as a whole
+/// word in document, chat, call and email content, and expand any other
+/// prefix under three characters to a capped number of terms, so a short
+/// query costs no more than a common longer word.
+pub(in crate::api::search) fn trimmed_query(query: &str) -> Result<&str, SearchError> {
+    let query = query.trim();
+    if query
+        .chars()
+        .all(|c| c.is_whitespace() || is_phrase_quote(c))
+    {
+        return Err(SearchError::EmptyQuery);
+    }
+    Ok(query)
+}
+
+/// Splits search terms by whitespace, preserving double-quoted phrases.
+/// e.g. `["hello world"]` → `["hello", "world"]`
+/// e.g. `[r#""hello world" test"#]` → `["hello world", "test"]`
+/// e.g. `["“hello world” test"]` → `["hello world", "test"]`
+pub(in crate::api::search) fn split_search_terms(terms: &[String]) -> Vec<String> {
+    let joined = terms.join(" ");
+    let mut result = Vec::new();
+    // Regex-free parser: iterate chars, track quoted state
+    let mut current = String::new();
+    let mut in_quotes = false;
+    for c in joined.chars() {
+        match c {
+            c if is_phrase_quote(c) => in_quotes = !in_quotes,
+            c if c.is_whitespace() && !in_quotes => {
+                let trimmed = current.trim().to_string();
+                if !trimmed.is_empty() {
+                    result.push(trimmed);
+                }
+                current.clear();
+            }
+            _ => current.push(c),
+        }
+    }
+    let trimmed = current.trim().to_string();
+    if !trimmed.is_empty() {
+        result.push(trimmed);
+    }
+    result
+}
+
+/// Drops the terms the index can never match. The indexed text fields use the
+/// standard tokenizer, which turns a term with no letter or digit (`-`, `@`,
+/// `&`) into no tokens at all, and one such clause among the ANDed terms makes
+/// the whole query match nothing: `OOO - therapy` missed `OOO - therapy`.
+/// Regexp and query-string input keep every term, because punctuation is
+/// syntax there, and a query made only of such terms is left unchanged.
+pub(in crate::api::search) fn drop_wordless_terms(
+    terms: Vec<String>,
+    match_type: MatchType,
+) -> Vec<String> {
+    if matches!(match_type, MatchType::Regexp | MatchType::Query) {
+        return terms;
+    }
+    let has_word = |term: &String| term.chars().any(char::is_alphanumeric);
+    if !terms.iter().any(has_word) {
+        return terms;
+    }
+    terms.into_iter().filter(has_word).collect()
+}
+
+/// The word or phrase `term` leaves out of a search when a minus starts it:
+/// `draft` for `-draft`, `team lunch` for `-"team lunch"`. A minus inside a
+/// word (`e-mail`), a term starting with two (`--force`) and a minus before
+/// no letter or digit leave nothing out; they stay words.
+pub(in crate::api::search) fn left_out(term: &str) -> Option<&str> {
+    let body = term.strip_prefix('-')?;
+    let names_a_word = !body.starts_with('-') && body.chars().any(char::is_alphanumeric);
+    names_a_word.then_some(body)
+}
+
+/// Takes the words and phrases a minus leaves out ([`left_out`]) out of
+/// `terms`, for a match type that reads plain words. Returns the terms left
+/// and the words left out; regexp and query-string input keep every term,
+/// since a minus is syntax there.
+pub(in crate::api::search) fn take_left_out_terms(
+    terms: Vec<String>,
+    match_type: MatchType,
+) -> (Vec<String>, Vec<String>) {
+    if !matches!(match_type, MatchType::Exact | MatchType::Partial) {
+        return (terms, Vec::new());
+    }
+    let mut kept: Vec<String> = Vec::with_capacity(terms.len());
+    let mut left_out_terms: Vec<String> = Vec::new();
+    for term in terms {
+        match left_out(&term) {
+            Some(word) => left_out_terms.push(word.to_string()),
+            None => kept.push(term),
+        }
+    }
+    (kept, left_out_terms)
+}
+
+/// Records on `span` how many terms a search kept and how many
+/// [`drop_wordless_terms`] removed. The span declares both fields.
+pub(in crate::api::search) fn record_term_counts(
+    span: &tracing::Span,
+    kept: usize,
+    dropped: usize,
+) {
+    span.record("search.terms", kept);
+    span.record("search.dropped_terms", dropped);
+}
+
+/// How a request asks its terms to match document content.
+pub(in crate::api::search) fn requested_document_term_matching(
+    requested: TermMatching,
+) -> DocumentTermMatching {
+    match requested {
+        TermMatching::All => DocumentTermMatching::All,
+        TermMatching::Dynamic => DocumentTermMatching::Dynamic,
+    }
+}
+
+#[cfg(test)]
+mod test;
