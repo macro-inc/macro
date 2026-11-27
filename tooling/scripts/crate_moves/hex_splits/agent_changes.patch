@@ -114,10 +114,14 @@ index b59ff768a6e..5a1449333c1 100644
  /// The domain's result type.
  pub type Result<T, E = ChangesError> = std::result::Result<T, E>;
 diff --git a/crates/agents/agent_changes/core/src/model.rs b/crates/agents/agent_changes/core/src/model.rs
-index 1534d830cf5..86b07949ba4 100644
+index 1534d830cf5..2ae9187d4f5 100644
 --- a/crates/agents/agent_changes/core/src/model.rs
 +++ b/crates/agents/agent_changes/core/src/model.rs
-@@ -10,9 +10,9 @@ use chrono::{DateTime, Utc};
+@@ -7,12 +7,13 @@
+ //! linked pull request, not a history of captures.
+ 
+ use chrono::{DateTime, Utc};
++use git_patch::wire::{ChangesetDto, ChangesetSourceDto};
  use macro_uuid::Uuid;
  use serde::{Deserialize, Serialize};
  
@@ -129,6 +133,46 @@ index 1534d830cf5..86b07949ba4 100644
      GithubPullRequestChangeset, PullRequestRef, RepositorySlug,
  };
  
+@@ -83,6 +84,14 @@ pub enum ChangesetSource {
+     GithubPullRequest,
+ }
+ 
++impl From<ChangesetSource> for ChangesetSourceDto {
++    fn from(source: ChangesetSource) -> Self {
++        match source {
++            ChangesetSource::GithubPullRequest => Self::GithubPullRequest,
++        }
++    }
++}
++
+ /// What an extractor hands back.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub enum ExtractedChangeset {
+@@ -138,6 +147,24 @@ impl Changeset {
+     }
+ }
+ 
++impl From<Changeset> for ChangesetDto {
++    fn from(changeset: Changeset) -> Self {
++        Self {
++            id: changeset.id.as_uuid(),
++            source: changeset.source.into(),
++            repository: changeset.range.repository,
++            base: changeset.range.base.into(),
++            head: changeset.range.head.into(),
++            files: changeset.files.into_iter().map(Into::into).collect(),
++            additions: changeset.additions,
++            deletions: changeset.deletions,
++            patch_bytes: changeset.patch_bytes,
++            truncated: changeset.truncated,
++            captured_at: changeset.captured_at,
++        }
++    }
++}
++
+ /// How the latest capture attempt ended.
+ #[derive(
+     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
 diff --git a/crates/agents/agent_changes/core/src/ports.rs b/crates/agents/agent_changes/core/src/ports.rs
 index 14ab5f96b35..7584076b308 100644
 --- a/crates/agents/agent_changes/core/src/ports.rs
@@ -278,10 +322,10 @@ index 26dfd910ed5..3d60f70fb75 100644
  rootcause = { workspace = true }
  serde_json = { workspace = true }
 diff --git a/crates/agents/agent_changes/inbound/src/axum_router.rs b/crates/agents/agent_changes/inbound/src/axum_router.rs
-index 1f6ed0e6460..a4d38067b19 100644
+index 1f6ed0e6460..2e547795f08 100644
 --- a/crates/agents/agent_changes/inbound/src/axum_router.rs
 +++ b/crates/agents/agent_changes/inbound/src/axum_router.rs
-@@ -18,9 +18,9 @@ use axum::{
+@@ -18,17 +18,17 @@ use axum::{
      routing::{get, post},
  };
  use chrono::{DateTime, Utc};
@@ -294,7 +338,58 @@ index 1f6ed0e6460..a4d38067b19 100644
  use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
  use serde::{Deserialize, Serialize};
  use utoipa::ToSchema;
-@@ -257,7 +257,7 @@ impl IntoResponse for AgentChangesApiError {
+ 
+ use agent_changes_core::error::ChangesError;
+-use agent_changes_core::model::{
+-    AttemptOutcome, CaptureAttempt, Changeset, ChangesetSource, SessionChanges,
+-};
++use agent_changes_core::model::{AttemptOutcome, CaptureAttempt, SessionChanges};
++#[cfg(test)]
++use agent_changes_core::model::{Changeset, ChangesetSource};
+ use agent_changes_core::service::AgentChanges;
+ 
+ pub use git_patch::wire::{
+@@ -116,14 +116,6 @@ where
+         .with_state(state)
+ }
+ 
+-impl From<ChangesetSource> for ChangesetSourceDto {
+-    fn from(source: ChangesetSource) -> Self {
+-        match source {
+-            ChangesetSource::GithubPullRequest => Self::GithubPullRequest,
+-        }
+-    }
+-}
+-
+ /// How the latest capture attempt ended, on the wire.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+ #[serde(rename_all = "snake_case")]
+@@ -146,24 +138,6 @@ impl From<AttemptOutcome> for CaptureOutcomeDto {
+     }
+ }
+ 
+-impl From<Changeset> for ChangesetDto {
+-    fn from(changeset: Changeset) -> Self {
+-        Self {
+-            id: changeset.id.as_uuid(),
+-            source: changeset.source.into(),
+-            repository: changeset.range.repository,
+-            base: changeset.range.base.into(),
+-            head: changeset.range.head.into(),
+-            files: changeset.files.into_iter().map(Into::into).collect(),
+-            additions: changeset.additions,
+-            deletions: changeset.deletions,
+-            patch_bytes: changeset.patch_bytes,
+-            truncated: changeset.truncated,
+-            captured_at: changeset.captured_at,
+-        }
+-    }
+-}
+-
+ /// The latest capture attempt.
+ ///
+ /// Clients deserialize this, so both derives are used.
+@@ -257,7 +231,7 @@ impl IntoResponse for AgentChangesApiError {
                  (StatusCode::NOT_FOUND, error.to_string()).into_response()
              }
              Self::Domain(ChangesError::Session(

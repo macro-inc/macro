@@ -7,6 +7,7 @@
 //! linked pull request, not a history of captures.
 
 use chrono::{DateTime, Utc};
+use git_patch::wire::{ChangesetDto, ChangesetSourceDto};
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 
@@ -83,6 +84,14 @@ pub enum ChangesetSource {
     GithubPullRequest,
 }
 
+impl From<ChangesetSource> for ChangesetSourceDto {
+    fn from(source: ChangesetSource) -> Self {
+        match source {
+            ChangesetSource::GithubPullRequest => Self::GithubPullRequest,
+        }
+    }
+}
+
 /// What an extractor hands back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExtractedChangeset {
@@ -135,6 +144,24 @@ impl Changeset {
     #[must_use]
     pub fn has_patch(&self) -> bool {
         self.patch_bytes > 0
+    }
+}
+
+impl From<Changeset> for ChangesetDto {
+    fn from(changeset: Changeset) -> Self {
+        Self {
+            id: changeset.id.as_uuid(),
+            source: changeset.source.into(),
+            repository: changeset.range.repository,
+            base: changeset.range.base.into(),
+            head: changeset.range.head.into(),
+            files: changeset.files.into_iter().map(Into::into).collect(),
+            additions: changeset.additions,
+            deletions: changeset.deletions,
+            patch_bytes: changeset.patch_bytes,
+            truncated: changeset.truncated,
+            captured_at: changeset.captured_at,
+        }
     }
 }
 
