@@ -1,0 +1,1099 @@
+diff --git a/crates/integrations/webhook/AGENTS.md b/crates/integrations/webhook/AGENTS.md
+index c2a8abda695..be108160333 100644
+--- a/crates/integrations/webhook/AGENTS.md
++++ b/crates/integrations/webhook/AGENTS.md
+@@ -37,9 +37,16 @@ before changing ingestion or delivery behavior.
+ 
+ ## Boundaries
+ 
+-- Depends on: `channels`, `documents`, `messages`, `agent_session`,
+-  `agent_trigger`, `user_events`, `entity_access`, `macro_event_broker`, `kafka_util`,
+-  `rdkafka`, `rate_limit`.
++- Core contracts: `agent_session_core`, `messages_core`, `channels_core`,
++  `entity_access_core`, `documents_core`, and `macro_event_broker_core`.
++- Existing logical dependencies pending inward owner adaptation: `agent_trigger`; the split alone does not prove purity. Document event contracts
++  use Core with defaults disabled and schema only when selected; inbound
++  retains its original normal Documents facade requests. The composition
++  facade retains the original Call and Documents requests for ingestion without inbound,
++  so every public feature path keeps its existing activation.
++- The flat `password_events` and `user_events` contracts use the broker core.
++  Keep their existing flat contract identities intact.
++- Adapters use `kafka_util`, `rdkafka`, `rate_limit`, SQLx, HTTP, and SQS.
+ - Used by: `services/document_storage_service`, `crates/agents/macrod`.
+ 
+ ## Recipes
+@@ -62,7 +69,9 @@ before changing ingestion or delivery behavior.
+ 
+ ## Checks
+ 
+-- `cargo test -p webhook` (`SQLX_OFFLINE` unset).
++- `cargo test -p webhook_core --all-features`
++- `cargo test -p webhook_inbound --all-features`
++- `cargo test -p webhook_outbound --all-features` (`SQLX_OFFLINE` unset).
+ - `RUST_LOG=info,webhook=trace cargo run ...` for ingestion/delivery tracing
+   (see README's Tracing section for span fields).
+ 
+diff --git a/crates/integrations/webhook/Cargo.toml b/crates/integrations/webhook/Cargo.toml
+index 002bfc3b9b3..9043b17c427 100644
+--- a/crates/integrations/webhook/Cargo.toml
++++ b/crates/integrations/webhook/Cargo.toml
+@@ -4,13 +4,16 @@ name = "webhook"
+ publish = false
+ version = "0.1.0"
+ 
++# Keep the original ingestion-only Call and Documents facade activation outside core.
++# Inbound may be disabled, so its own request cannot stand in for this one.
++[package.metadata.cargo-shear]
++ignored = ["call", "documents"]
++
+ [features]
+ consumer = [
+   "ingestion",
+-  "webhook_core/consumer",
+   "dep:webhook_inbound",
+   "webhook_inbound/consumer",
+-  "webhook_outbound?/consumer",
+ ]
+ default = [
+   "consumer",
+@@ -18,27 +21,22 @@ default = [
+   "outbound",
+   "ports",
+   "stream",
+-  "webhook_core/default",
+-  "webhook_inbound?/default",
+-  "webhook_outbound?/default",
+ ]
+ inbound = [
+   "ports",
+-  "webhook_core/inbound",
++  "webhook_core/schema",
+   "dep:webhook_inbound",
+   "webhook_inbound/inbound",
+-  "webhook_outbound?/inbound",
+ ]
+ ingestion = [
+   "ports",
++  "dep:call",
++  "dep:documents",
+   "webhook_core/ingestion",
+   "webhook_inbound?/ingestion",
+-  "webhook_outbound?/ingestion",
+ ]
+ outbound = [
+   "ports",
+-  "webhook_core/outbound",
+-  "webhook_inbound?/outbound",
+   "dep:webhook_outbound",
+   "webhook_outbound/outbound",
+ ]
+@@ -49,17 +47,16 @@ stream = [
+   "webhook_core/stream",
+   "webhook_inbound?/stream",
+   "dep:webhook_outbound",
+-  "webhook_outbound/stream",
+ ]
+ worker = [
+   "ports",
+-  "webhook_core/worker",
+   "dep:webhook_inbound",
+   "webhook_inbound/worker",
+-  "webhook_outbound?/worker",
+ ]
+ 
+ [dependencies]
++call = { workspace = true, default-features = false, optional = true }
++documents = { workspace = true, default-features = false, optional = true }
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ webhook_core = { workspace = true, default-features = false }
+ webhook_inbound = { workspace = true, default-features = false, optional = true }
+diff --git a/crates/integrations/webhook/core/AGENTS.md b/crates/integrations/webhook/core/AGENTS.md
+index 520da05cf50..761a88cb653 100644
+--- a/crates/integrations/webhook/core/AGENTS.md
++++ b/crates/integrations/webhook/core/AGENTS.md
+@@ -12,3 +12,24 @@ Part of `webhook` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mode
+ ## Checks
+ 
+ - `cargo check -p webhook_core --all-features --tests`
++
++## Current source boundary
++
++- Uses actual `agent_session_core`, `messages_core`, `channels_core`,
++  `entity_access_core`, and `macro_event_broker_core` contracts with defaults disabled.
++- Document events use the physically present `documents_core` declarations
++  with defaults disabled; only the schema feature forwards `documents_core/schema`.
++  Inbound keeps its original Documents facade requests and activation;
++  the composition facade also retains the original ingestion-only request
++  when inbound is disabled.
++- Call notifications use `call_core` with defaults disabled. The schema
++  feature forwards the producer’s `inbound` derive gate. The facade retains
++  the original Call activation for ingestion without inbound.
++- `agent_trigger` remains a facade dependency until its split arrives.
++- Keep the blocked-address classifier single-source: outbound validation and
++  connect-time resolution use the same core policy.
++- Raw feed broadcasts stay private; inbound heartbeat tests observe the private
++  callback rather than exposing subscriber internals.
++- The flat `password_events` and `user_events` contracts use the broker core;
++  retain their existing event identities. This does not establish a pure
++  resolved transitive dependency graph for the webhook core.
+diff --git a/crates/integrations/webhook/core/Cargo.toml b/crates/integrations/webhook/core/Cargo.toml
+index 89154be353a..07b9958a157 100644
+--- a/crates/integrations/webhook/core/Cargo.toml
++++ b/crates/integrations/webhook/core/Cargo.toml
+@@ -5,75 +5,43 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-consumer = ["dep:tokio", "ingestion", "macro_event_broker/outbound"]
+-default = [
+-  "consumer",
+-  "inbound",
+-  "outbound",
+-  "ports",
+-  "stream",
+-]
+-inbound = [
+-  "dep:channels",
+-  "dep:documents",
+-  "dep:serde_json",
+-  "dep:utoipa",
+-  "agent_session/schema",
+-  "call/inbound",
+-  "channels/schema",
+-  "documents/schema",
+-  "messages/schema",
+-  "ports",
+-  "user_events/schema",
+-  "password_events/schema",
+-]
++default = ["ports"]
++ports = ["dep:serde_json", "dep:url"]
+ ingestion = [
+-  "dep:agent_session",
+-  "dep:agent_trigger",
+-  "dep:channels",
+-  "dep:call",
+-  "dep:documents",
+-  "dep:entity_access",
+-  "dep:futures",
+-  "dep:user_events",
+-  "dep:password_events",
+-  "dep:uuid",
+-  "ports",
++  "dep:agent_session_core", "dep:agent_trigger", "dep:channels_core",
++  "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures",
++  "dep:user_events", "dep:password_events", "dep:uuid", "ports",
+ ]
+-outbound = ["dep:tokio", "dep:url", "ports"]
+-ports = ["dep:serde_json", "dep:url"]
+-stream = [
+-  "dep:futures",
+-  "dep:tokio",
+-  "dep:uuid",
+-  "ingestion",
+-  "inbound",
+-  "macro_event_broker/outbound",
++stream = ["dep:tokio", "ingestion"]
++schema = [
++  "dep:channels_core", "dep:documents_core", "dep:utoipa",
++  "agent_session_core/schema", "call_core/inbound", "channels_core/schema",
++  "documents_core/schema", "messages_core/schema", "user_events/schema",
++  "password_events/schema", "ports",
+ ]
+-worker = ["dep:tokio", "ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_session = { workspace = true, optional = true }
++agent_session_core = { workspace = true, default-features = false, optional = true }
+ agent_trigger = { workspace = true, optional = true }
+ anyhow = { workspace = true }
+-call = { workspace = true, optional = true }
+-channels = { workspace = true, optional = true }
++call_core = { workspace = true, default-features = false, optional = true }
++channels_core = { workspace = true, default-features = false, optional = true }
+ chrono = { workspace = true }
+-documents = { workspace = true, optional = true }
+-entity_access = { workspace = true, features = ["ports"], optional = true }
++documents_core = { workspace = true, default-features = false, optional = true }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ futures = { workspace = true, optional = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+-messages = { workspace = true, features = ["broker"] }
++messages_core = { workspace = true, default-features = false, features = ["broker"] }
+ password_events = { workspace = true, optional = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true, optional = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+-tokio = { workspace = true, features = ["macros", "sync", "time"], optional = true }
++tokio = { workspace = true, features = ["sync"], optional = true }
+ tracing = { workspace = true }
+ url = { workspace = true, optional = true }
+ user_events = { workspace = true, optional = true }
+@@ -83,10 +51,10 @@ uuid = { workspace = true, optional = true }
+ [dev-dependencies]
+ agent_fold = { workspace = true, default-features = true }
+ agent_runtime_protocol = { workspace = true }
+-agent_session = { workspace = true, features = ["test-utils"] }
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ channel_sender = { workspace = true }
+-messages = { workspace = true }
++messages_core = { workspace = true, default-features = false }
+ model_owner = { workspace = true }
+-tokio = { workspace = true, features = ["test-util"] }
++tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+ trigger_context = { workspace = true }
+diff --git a/crates/integrations/webhook/core/src/blocked_address.rs b/crates/integrations/webhook/core/src/blocked_address.rs
+index 88a1f2b3076..dfe2f77c5b7 100644
+--- a/crates/integrations/webhook/core/src/blocked_address.rs
++++ b/crates/integrations/webhook/core/src/blocked_address.rs
+@@ -10,7 +10,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+ 
+ /// Return whether `host` (a URL host string) names localhost or a blocked IP
+ /// literal. Domain names are judged by what they resolve to, elsewhere.
+-pub(crate) fn is_blocked_host(host: &str) -> bool {
++pub fn is_blocked_host(host: &str) -> bool {
+     let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
+     if host == "localhost" || host.ends_with(".localhost") {
+         return true;
+@@ -23,7 +23,7 @@ pub(crate) fn is_blocked_host(host: &str) -> bool {
+ ///
+ /// IPv6 forms that embed an IPv4 address (mapped, compatible, NAT64, 6to4) are
+ /// judged by the embedded address.
+-pub(crate) fn is_blocked_ip(ip: IpAddr) -> bool {
++pub fn is_blocked_ip(ip: IpAddr) -> bool {
+     match ip {
+         IpAddr::V4(ip) => is_blocked_ipv4(ip),
+         IpAddr::V6(ip) => is_blocked_ipv6(ip),
+diff --git a/crates/integrations/webhook/core/src/events.rs b/crates/integrations/webhook/core/src/events.rs
+index 8431a6a54bc..8c8c6373d31 100644
+--- a/crates/integrations/webhook/core/src/events.rs
++++ b/crates/integrations/webhook/core/src/events.rs
+@@ -8,7 +8,7 @@
+ mod test;
+ 
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroWebhooksTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+@@ -189,22 +189,22 @@ impl MacroEvent for WebhookMacroEvent {
+ /// `document.created` or `message.posted`) and a `metadata` object
+ /// with the event payload. Endpoint validation additionally sends a
+ /// `WebhookValidationTestEvent`, which is not part of this union.
+-#[cfg(any(feature = "ingestion", feature = "inbound"))]
++#[cfg(any(feature = "ingestion", feature = "schema"))]
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(untagged)]
+ pub enum WebhookEvent {
+     /// Document lifecycle events from the `macro.documents` topic.
+-    Document(documents::domain::events::DocumentTopicEvent),
++    Document(documents_core::events::DocumentTopicEvent),
+     /// Channel lifecycle events from the `macro.channels` topic.
+-    Channel(channels::domain::broker_events::ChannelTopicEvent),
++    Channel(channels_core::broker_events::ChannelTopicEvent),
+     /// Access-checked call notifications from `macro.call_notifications`.
+-    Call(call::domain::notification_events::CallNotificationEvent),
++    Call(call_core::notification_events::CallNotificationEvent),
+     /// Message facts for channels and documents from the `macro.messages` topic.
+-    Message(messages::outbound::broker::MessageTopicEvent),
++    Message(messages_core::events::MessageTopicEvent),
+     /// Agent session lifecycle events from the `macro.agent_session_lifecycle`
+     /// topic.
+-    AgentSession(agent_session::domain::events::AgentSessionLifecycleEvent),
++    AgentSession(agent_session_core::events::AgentSessionLifecycleEvent),
+     /// User profile events from the `macro.users` topic.
+     User(user_events::UserTopicEvent),
+     /// Vault facts addressed to one account from the `macro.passwords` topic.
+diff --git a/crates/integrations/webhook/core/src/events/test.rs b/crates/integrations/webhook/core/src/events/test.rs
+index ab099e14fc4..6ae84c8d908 100644
+--- a/crates/integrations/webhook/core/src/events/test.rs
++++ b/crates/integrations/webhook/core/src/events/test.rs
+@@ -1,5 +1,5 @@
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent};
++use macro_event_broker_core::{Event, MacroEvent};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde_json::json;
+ use uuid::Uuid;
+diff --git a/crates/integrations/webhook/core/src/ingestion.rs b/crates/integrations/webhook/core/src/ingestion.rs
+index b19e521a827..de4573f647f 100644
+--- a/crates/integrations/webhook/core/src/ingestion.rs
++++ b/crates/integrations/webhook/core/src/ingestion.rs
+@@ -6,7 +6,7 @@
+ //! creation and edits.
+ 
+ #[cfg(feature = "stream")]
+-pub(crate) mod stream;
++pub mod stream;
+ #[cfg(test)]
+ mod test;
+ 
+@@ -15,19 +15,19 @@ use crate::{
+     models::{NormalizedWebhookEvent, WebhookEventQueueMessage},
+     ports::{WebhookEventEnqueuer, WebhookRepo, WebhookWorkspaceResolver},
+ };
+-use agent_session::domain::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleEventName};
++use agent_session_core::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleEventName};
+ use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
+-use call::domain::notification_events::CallNotificationEvent;
+-use channels::domain::broker_events::ChannelTopicEvent;
++use call_core::notification_events::CallNotificationEvent;
++use channels_core::broker_events::ChannelTopicEvent;
+ use chrono::Utc;
+-use documents::domain::events::DocumentTopicEvent;
+-use entity_access::domain::models::{AccessError, EntityType};
+-use entity_access::domain::ports::EntityAccessService;
++use documents_core::events::DocumentTopicEvent;
++use entity_access_core::models::{AccessError, EntityType};
++use entity_access_core::ports::EntityAccessService;
+ use futures::future::join_all;
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::models::MessageParent;
+-use messages::outbound::broker::MessageTopicEvent;
++use messages_core::events::MessageTopicEvent;
++use messages_core::models::MessageParent;
+ use password_events::PasswordTopicEvent;
+ use std::future::Future;
+ use std::sync::Arc;
+@@ -393,7 +393,7 @@ pub(crate) fn normalized_channel_event(
+ }
+ 
+ /// The user a user fact is about.
+-pub(crate) fn user_event_subject(event: &Event<UserTopicEvent>) -> MacroUserIdStr<'static> {
++pub fn user_event_subject(event: &Event<UserTopicEvent>) -> MacroUserIdStr<'static> {
+     match &event.event {
+         UserTopicEvent::PictureChanged(metadata) => metadata.user_id.clone(),
+     }
+diff --git a/crates/integrations/webhook/core/src/ingestion/stream.rs b/crates/integrations/webhook/core/src/ingestion/stream.rs
+index 8bea576c8eb..8ee7f4c3bfd 100644
+--- a/crates/integrations/webhook/core/src/ingestion/stream.rs
++++ b/crates/integrations/webhook/core/src/ingestion/stream.rs
+@@ -11,18 +11,19 @@ use crate::{
+     events::WebhookTopicEvent,
+     stream::{StreamAudience, StreamCandidateEvent},
+ };
+-use agent_session::domain::events::AgentSessionLifecycleEvent;
++use agent_session_core::events::AgentSessionLifecycleEvent;
+ use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
+-use call::domain::notification_events::CallNotificationEvent;
+-use channels::domain::broker_events::ChannelTopicEvent;
+-use documents::domain::events::DocumentTopicEvent;
+-use entity_access::domain::models::EntityType;
+-use macro_event_broker::Event;
+-use messages::outbound::broker::MessageTopicEvent;
++use call_core::notification_events::CallNotificationEvent;
++use channels_core::broker_events::ChannelTopicEvent;
++use documents_core::events::DocumentTopicEvent;
++use entity_access_core::models::EntityType;
++use macro_event_broker_core::Event;
++use messages_core::events::MessageTopicEvent;
+ use password_events::PasswordTopicEvent;
+ use user_events::UserTopicEvent;
+ 
+-pub(crate) fn document_stream_candidate(
++/// Build the document stream candidate using shared normalization and audience policy.
++pub fn document_stream_candidate(
+     event: &Event<DocumentTopicEvent>,
+ ) -> Result<Option<StreamCandidateEvent>, WebhookEventIngestionError> {
+     Ok(
+@@ -36,7 +37,8 @@ pub(crate) fn document_stream_candidate(
+     )
+ }
+ 
+-pub(crate) fn channel_stream_candidate(
++/// Build the channel stream candidate using shared normalization and audience policy.
++pub fn channel_stream_candidate(
+     event: &Event<ChannelTopicEvent>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+     let normalized = normalized_channel_event(event)?;
+@@ -49,7 +51,8 @@ pub(crate) fn channel_stream_candidate(
+     })
+ }
+ 
+-pub(crate) fn call_stream_candidate(
++/// Build the call stream candidate using shared normalization and audience policy.
++pub fn call_stream_candidate(
+     event: &Event<CallNotificationEvent>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+     let (normalized, recipient) = normalized_call_notification_event(event)?;
+@@ -66,7 +69,8 @@ pub(crate) fn call_stream_candidate(
+     })
+ }
+ 
+-pub(crate) fn message_stream_candidate(
++/// Build the message stream candidate using shared normalization and audience policy.
++pub fn message_stream_candidate(
+     event: &Event<MessageTopicEvent>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+     let (normalized, entity_type) = normalized_message_event(event)?;
+@@ -83,7 +87,8 @@ pub(crate) fn message_stream_candidate(
+ /// event by the consumer); the user and their contacts are matched per
+ /// subscriber through [`StreamAudience::ContactsOf`].
+ /// A vault fact streams only to the account it is addressed to.
+-pub(crate) fn password_stream_candidate(
++/// Build the password stream candidate using shared normalization and audience policy.
++pub fn password_stream_candidate(
+     event: &Event<PasswordTopicEvent>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+     let (normalized, recipient) = normalized_password_event(event)?;
+@@ -95,7 +100,8 @@ pub(crate) fn password_stream_candidate(
+     })
+ }
+ 
+-pub(crate) fn user_stream_candidate(
++/// Build the user stream candidate using shared normalization and audience policy.
++pub fn user_stream_candidate(
+     event: &Event<UserTopicEvent>,
+     team_workspace_ids: Vec<String>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+@@ -114,7 +120,8 @@ pub(crate) fn user_stream_candidate(
+     })
+ }
+ 
+-pub(crate) fn webhook_stream_candidate(
++/// Build the webhook stream candidate using shared normalization and audience policy.
++pub fn webhook_stream_candidate(
+     event: &Event<WebhookTopicEvent>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+     let (normalized, workspace_id) = normalized_webhook_event(event)?;
+@@ -124,7 +131,8 @@ pub(crate) fn webhook_stream_candidate(
+     })
+ }
+ 
+-pub(crate) fn agent_trigger_stream_candidate(
++/// Build the agent trigger stream candidate using shared normalization and audience policy.
++pub fn agent_trigger_stream_candidate(
+     event: &Event<AgentTriggerTopicEvent>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+     let (normalized, audience) = normalized_agent_trigger_event(event)?;
+@@ -169,7 +177,8 @@ fn requested_runtime_user(event: &AgentTriggerTopicEvent) -> Option<String> {
+     }
+ }
+ 
+-pub(crate) fn agent_session_lifecycle_stream_candidate(
++/// Build the agent session lifecycle stream candidate using shared normalization and audience policy.
++pub fn agent_session_lifecycle_stream_candidate(
+     event: &Event<AgentSessionLifecycleEvent>,
+ ) -> Result<StreamCandidateEvent, WebhookEventIngestionError> {
+     let normalized = normalized_agent_session_lifecycle_event(event)?;
+diff --git a/crates/integrations/webhook/core/src/ingestion/test.rs b/crates/integrations/webhook/core/src/ingestion/test.rs
+index 2efe2b823c6..cdf27e7852f 100644
+--- a/crates/integrations/webhook/core/src/ingestion/test.rs
++++ b/crates/integrations/webhook/core/src/ingestion/test.rs
+@@ -10,9 +10,9 @@ use crate::{
+     },
+     ports::{WebhookEventEnqueuer, WebhookRepo, WebhookWorkspaceResolver},
+ };
+-use call::domain::notification_events::{CallNotificationEvent, CallNotificationMetadata};
++use call_core::notification_events::{CallNotificationEvent, CallNotificationMetadata};
+ use channel_sender::ChannelSender;
+-use channels::domain::{
++use channels_core::{
+     broker_events::{
+         ChannelCreatedMetadata, ChannelDeletedMetadata, ChannelMessagePostedMetadata,
+         ChannelParticipantAddedMetadata, ChannelParticipantRemovedMetadata, ChannelUpdatedMetadata,
+@@ -20,21 +20,21 @@ use channels::domain::{
+     models::ChannelType,
+ };
+ use chrono::{DateTime, Utc};
+-use documents::domain::events::{
++use documents_core::events::{
+     DocumentContentUploadedMetadata, DocumentCopiedMetadata, DocumentCreatedMetadata,
+     DocumentDeletedMetadata, DocumentPurgedMetadata, DocumentSyncContentUpdatedMetadata,
+     DocumentUpdatedMetadata, EmailAttachmentsReleasedMetadata,
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt, EntityPermission,
+     RequiredPermission, TeamRole, UserTeamInfo,
+ };
+ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+-use messages::domain::events::{
++use messages_core::events::{
+     MessageAttachmentCreatedMetadata, MessageAttachmentRemovedMetadata, MessageDeletedMetadata,
+     MessageMentionedMetadata, MessagePatchedMetadata, MessagePostedMetadata,
+ };
+-use messages::domain::models::{MessageParent, SimpleMention};
++use messages_core::models::{MessageParent, SimpleMention};
+ use model_owner::Owner;
+ use serde_json::Value;
+ use std::{
+@@ -1505,7 +1505,7 @@ fn agent_trigger_requested_event()
+             origin: trigger_context::TriggerOrigin::Unknown,
+             repo_url: None,
+             bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
+-            session_id: agent_session::domain::model::AgentSessionId::new_from_uuid(
++            session_id: agent_session_core::model::AgentSessionId::new_from_uuid(
+                 uuid::Uuid::from_u128(0x5E55),
+             ),
+             owner: "macro|asker@example.com".to_owned(),
+@@ -1524,9 +1524,8 @@ fn agent_trigger_document_event()
+     Event::new(AgentTriggerTopicEvent::New(
+         NewAgentSessionEvent::Mentioned(AgentMentionedEvent {
+             bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
+-            message: messages::domain::events::MessagePostedMetadata {
+-                parent: messages::domain::models::MessageParent::parse("document", "doc-1")
+-                    .unwrap(),
++            message: messages_core::events::MessagePostedMetadata {
++                parent: messages_core::models::MessageParent::parse("document", "doc-1").unwrap(),
+                 message_id: uuid::Uuid::from_u128(2),
+                 thread_id: None,
+                 root_id: uuid::Uuid::from_u128(2),
+@@ -1551,7 +1550,7 @@ fn agent_trigger_existing_event()
+     Event::new(AgentTriggerTopicEvent::Existing(
+         ExistingAgentSessionEvent::Channel(ChannelEventMetadata {
+             bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
+-            session_id: agent_session::domain::model::AgentSessionId::TEST_A,
++            session_id: agent_session_core::model::AgentSessionId::TEST_A,
+             kind: agent_trigger::domain::broker_events::ThreadMessageKind::MentionThread,
+             message: ChannelMessagePostedMetadata {
+                 channel_id: uuid::Uuid::from_u128(1),
+@@ -1598,8 +1597,7 @@ fn agent_trigger_task_assignment_event() -> Event<AgentTriggerTopicEvent> {
+         NewAgentSessionEvent::AssignedToTask(AgentAssignedToTaskEvent {
+             origin: trigger_context::TriggerOrigin::Unknown,
+             bot_id: bot_id::BotId::TEST_A,
+-            parent: messages::domain::models::MessageParent::parse("document", DOCUMENT_ID)
+-                .unwrap(),
++            parent: messages_core::models::MessageParent::parse("document", DOCUMENT_ID).unwrap(),
+             discussion_id: uuid::Uuid::from_u128(2),
+             actor: user_id("macro|asker@example.com"),
+             prompt: "Complete the assigned task".to_owned(),
+@@ -1787,14 +1785,14 @@ async fn agent_trigger_events_are_scoped_by_the_channel_but_named_by_the_bot() {
+ 
+ fn agent_session_lifecycle_event(
+     event: fn(
+-        agent_session::domain::events::SessionIdentity,
+-    ) -> agent_session::domain::events::AgentSessionLifecycleEvent,
+-) -> Event<agent_session::domain::events::AgentSessionLifecycleEvent> {
+-    use agent_session::domain::events::{SessionIdentity, ThreadOrigin};
++        agent_session_core::events::SessionIdentity,
++    ) -> agent_session_core::events::AgentSessionLifecycleEvent,
++) -> Event<agent_session_core::events::AgentSessionLifecycleEvent> {
++    use agent_session_core::events::{SessionIdentity, ThreadOrigin};
+     use macro_user_id::cowlike::CowLike as _;
+ 
+     Event::new(event(SessionIdentity {
+-        session_id: agent_session::domain::model::AgentSessionId::TEST_A,
++        session_id: agent_session_core::model::AgentSessionId::TEST_A,
+         session_name: "Fix the flaky test".to_owned(),
+         bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
+         bot_name: "Macro Coder".to_owned(),
+@@ -1802,12 +1800,12 @@ fn agent_session_lifecycle_event(
+             .expect("valid user id")
+             .into_owned(),
+         origin: Some(ThreadOrigin::new(
+-            messages::domain::models::MessageParent::Channel(uuid::Uuid::from_u128(1)),
++            messages_core::models::MessageParent::Channel(uuid::Uuid::from_u128(1)),
+             uuid::Uuid::from_u128(2),
+             uuid::Uuid::from_u128(3),
+         )),
+         audience: Vec::new(),
+-        source: agent_session::domain::model::SessionSource::User,
++        source: agent_session_core::model::SessionSource::User,
+     }))
+ }
+ 
+@@ -1815,7 +1813,7 @@ fn agent_session_lifecycle_event(
+ /// ordering key, and whose grants gate it - not the bot, unlike a trigger.
+ #[tokio::test]
+ async fn agent_session_lifecycle_events_are_scoped_and_named_by_the_session() {
+-    use agent_session::domain::events::{
++    use agent_session_core::events::{
+         AgentSessionLifecycleEvent, SessionSettledMetadata, TurnSummary,
+     };
+ 
+@@ -1839,7 +1837,7 @@ async fn agent_session_lifecycle_events_are_scoped_and_named_by_the_session() {
+             }),
+         })
+     });
+-    let session_id = agent_session::domain::model::AgentSessionId::TEST_A.to_string();
++    let session_id = agent_session_core::model::AgentSessionId::TEST_A.to_string();
+ 
+     service
+         .ingest_agent_session_lifecycle_event(event.clone())
+@@ -1874,7 +1872,7 @@ async fn agent_session_lifecycle_events_are_scoped_and_named_by_the_session() {
+ 
+ #[tokio::test]
+ async fn every_agent_session_lifecycle_variant_is_named_by_its_wire_tag() {
+-    use agent_session::domain::events::{
++    use agent_session_core::events::{
+         AgentSessionLifecycleEvent, SessionDeletedMetadata, WaitingForInputMetadata,
+     };
+ 
+@@ -1919,7 +1917,7 @@ async fn every_agent_session_lifecycle_variant_is_named_by_its_wire_tag() {
+ /// from the event: the owner, plus the channel it was opened from.
+ #[tokio::test]
+ async fn a_deleted_session_is_delivered_to_its_owner_and_origin_channel() {
+-    use agent_session::domain::events::{AgentSessionLifecycleEvent, SessionDeletedMetadata};
++    use agent_session_core::events::{AgentSessionLifecycleEvent, SessionDeletedMetadata};
+ 
+     let access = MockAccessService::with_users(vec![user_id("macro|teammate@example.com")]);
+     let repository = MockRepository::new(
+@@ -1956,7 +1954,7 @@ async fn a_deleted_session_is_delivered_to_its_owner_and_origin_channel() {
+ 
+ #[tokio::test]
+ async fn a_deleted_session_without_an_origin_is_its_owners_alone() {
+-    use agent_session::domain::events::{AgentSessionLifecycleEvent, SessionDeletedMetadata};
++    use agent_session_core::events::{AgentSessionLifecycleEvent, SessionDeletedMetadata};
+ 
+     let access = MockAccessService::with_users(vec![user_id("macro|teammate@example.com")]);
+     let repository = MockRepository::new(
+@@ -1991,7 +1989,7 @@ async fn a_deleted_session_without_an_origin_is_its_owners_alone() {
+ fn a_deleted_session_streams_to_both_its_owner_and_origin_parent() {
+     use crate::ingestion::stream::agent_session_lifecycle_stream_candidate;
+     use crate::stream::StreamAudience;
+-    use agent_session::domain::events::{AgentSessionLifecycleEvent, SessionDeletedMetadata};
++    use agent_session_core::events::{AgentSessionLifecycleEvent, SessionDeletedMetadata};
+ 
+     let event = agent_session_lifecycle_event(|identity| {
+         AgentSessionLifecycleEvent::Deleted(SessionDeletedMetadata { identity })
+diff --git a/crates/integrations/webhook/core/src/lib.rs b/crates/integrations/webhook/core/src/lib.rs
+index 53617dc4ada..3167c7334d4 100644
+--- a/crates/integrations/webhook/core/src/lib.rs
++++ b/crates/integrations/webhook/core/src/lib.rs
+@@ -1,10 +1,9 @@
+ #![deny(missing_docs)]
+-#![doc = include_str!("../README.md")]
+ //! Domain layer for webhooks.
+ 
+ #[cfg(feature = "ports")]
+ /// Addresses and hosts webhook endpoints must never reach.
+-pub(crate) mod blocked_address;
++pub mod blocked_address;
+ #[cfg(feature = "ports")]
+ /// Webhook event delivery state machine and retry policy.
+ pub mod delivery;
+diff --git a/crates/integrations/webhook/core/src/models.rs b/crates/integrations/webhook/core/src/models.rs
+index 790b80e4df8..14cc6b872be 100644
+--- a/crates/integrations/webhook/core/src/models.rs
++++ b/crates/integrations/webhook/core/src/models.rs
+@@ -280,7 +280,7 @@ pub enum WebhookWorkerDisposition {
+ 
+ /// Event and optional entity-id constraints used to match webhook deliveries.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(deny_unknown_fields)]
+ pub struct WebhookFilter {
+     /// Event names matched by this filter.
+@@ -306,7 +306,7 @@ pub type WebhookFilters = Vec<WebhookFilter>;
+ 
+ /// Webhook lifecycle status.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "snake_case")]
+ pub enum WebhookStatus {
+     /// Webhook is active and eligible for delivery once validated.
+@@ -348,7 +348,7 @@ impl std::str::FromStr for WebhookStatus {
+ #[derive(
+     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+ )]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "snake_case")]
+ #[strum(serialize_all = "snake_case")]
+ pub enum WebhookScope {
+@@ -384,7 +384,7 @@ impl WebhookEndpointSchemePolicy {
+ ///
+ /// Clients serialize this, so both derives are used.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ pub struct CreateWebhookRequest {
+     /// Scope that owns the webhook.
+     pub scope: WebhookScope,
+@@ -404,7 +404,7 @@ pub struct CreateWebhookRequest {
+ /// Request to patch a webhook. The webhook's namespace is fixed at creation
+ /// time and is deliberately not patchable.
+ #[derive(Debug, Clone, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ pub struct PatchWebhookRequest {
+     /// Display name.
+     pub name: Option<String>,
+@@ -432,7 +432,7 @@ pub enum CreateWebhookOutcome {
+ ///
+ /// Clients deserialize this, so both derives are used.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ pub struct Webhook {
+     /// Webhook id.
+     pub id: WebhookId,
+@@ -471,7 +471,7 @@ pub struct Webhook {
+ ///
+ /// Clients deserialize this, so both derives are used.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ pub struct CreateWebhookResponse {
+     /// Webhook id.
+     pub id: WebhookId,
+@@ -529,7 +529,7 @@ impl From<Webhook> for CreateWebhookResponse {
+ ///
+ /// Clients deserialize this, so both derives are used.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ pub struct ListWebhooksResponse {
+     /// The caller's webhooks, newest first. Signing secrets are omitted.
+     pub webhooks: Vec<Webhook>,
+@@ -537,7 +537,7 @@ pub struct ListWebhooksResponse {
+ 
+ /// Sanitized result of validating a webhook endpoint.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ pub struct ValidateWebhookResponse {
+     /// Webhook id that was validated.
+     pub webhook_id: WebhookId,
+@@ -552,7 +552,7 @@ pub struct ValidateWebhookResponse {
+ /// Body of the `webhook.validation.test` delivery sent when validating an
+ /// endpoint. Not part of the `WebhookEvent` entity-event union.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ pub struct WebhookValidationTestEvent {
+     /// Event id, with an `evt_` prefix.
+     pub id: String,
+diff --git a/crates/integrations/webhook/core/src/service.rs b/crates/integrations/webhook/core/src/service.rs
+index 32d4d6e0555..f2fcd93b453 100644
+--- a/crates/integrations/webhook/core/src/service.rs
++++ b/crates/integrations/webhook/core/src/service.rs
+@@ -17,7 +17,7 @@ use super::{
+     ports::{WebhookError, WebhookRepo, WebhookService, WebhookValidationClient},
+ };
+ use chrono::Utc;
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use url::Url;
+ 
+diff --git a/crates/integrations/webhook/core/src/service/test.rs b/crates/integrations/webhook/core/src/service/test.rs
+index eee867eea82..09496f5648d 100644
+--- a/crates/integrations/webhook/core/src/service/test.rs
++++ b/crates/integrations/webhook/core/src/service/test.rs
+@@ -8,7 +8,9 @@ use crate::{
+     ports::{WebhookError, WebhookRepo, WebhookService, WebhookValidationClient},
+ };
+ use chrono::Utc;
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker, NoopMacroEventBroker};
++use macro_event_broker_core::{
++    EventBrokerError, MacroEvent, MacroEventBroker, NoopMacroEventBroker,
++};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde_json::json;
+ use std::{
+diff --git a/crates/integrations/webhook/core/src/stream.rs b/crates/integrations/webhook/core/src/stream.rs
+index b4e6eb26c5a..e6b443f8baf 100644
+--- a/crates/integrations/webhook/core/src/stream.rs
++++ b/crates/integrations/webhook/core/src/stream.rs
+@@ -30,8 +30,8 @@ mod test;
+ use crate::models::{NormalizedWebhookEvent, WebhookFilters, WebhookScope};
+ use crate::ports::{WebhookContactChecker, WebhookWorkspaceResolver};
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{AccessError, EntityType};
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::models::{AccessError, EntityType};
++use entity_access_core::ports::EntityAccessService;
+ use futures::StreamExt as _;
+ use futures::stream::BoxStream;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/integrations/webhook/core/src/stream/test.rs b/crates/integrations/webhook/core/src/stream/test.rs
+index fa3244cc890..ded16874da7 100644
+--- a/crates/integrations/webhook/core/src/stream/test.rs
++++ b/crates/integrations/webhook/core/src/stream/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::models::WebhookFilter;
+ use chrono::Utc;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
+     EntityPermission, RequiredPermission, TeamRole, UserTeamInfo,
+ };
+@@ -981,14 +981,14 @@ fn requested_session_candidate_for(
+     use agent_trigger::domain::broker_events::{
+         AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
+     };
+-    let event = macro_event_broker::Event::new(AgentTriggerTopicEvent::New(
++    let event = macro_event_broker_core::Event::new(AgentTriggerTopicEvent::New(
+         NewAgentSessionEvent::Requested(AgentSessionRequestedEvent {
+             origin: trigger_context::TriggerOrigin::Unknown,
+             repo_url: None,
+             bot_id: bot_id::BotId::new_from_uuid(Uuid::from_u128(0xB07)),
+-            session_id: agent_session::domain::model::AgentSessionId::new_from_uuid(
+-                Uuid::from_u128(0x5E55),
+-            ),
++            session_id: agent_session_core::model::AgentSessionId::new_from_uuid(Uuid::from_u128(
++                0x5E55,
++            )),
+             owner: requester.to_owned(),
+             context: None,
+             runtime_user: runtime_user.map(str::to_owned),
+diff --git a/crates/integrations/webhook/inbound/AGENTS.md b/crates/integrations/webhook/inbound/AGENTS.md
+index dd31ad4c303..079f333406c 100644
+--- a/crates/integrations/webhook/inbound/AGENTS.md
++++ b/crates/integrations/webhook/inbound/AGENTS.md
+@@ -12,3 +12,9 @@ Part of `webhook` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adap
+ ## Checks
+ 
+ - `cargo check -p webhook_inbound --all-features --tests`
++
++## Stream heartbeat tests
++
++- Keep the heartbeat callback test drain-based across unasserted beats; core
++  stream tests separately cover broadcast delivery and replay.
++- `topics` owns the shared subscription declaration for both Kafka consumers.
+diff --git a/crates/integrations/webhook/inbound/Cargo.toml b/crates/integrations/webhook/inbound/Cargo.toml
+index 9083b45aca8..ebdbbecbbf7 100644
+--- a/crates/integrations/webhook/inbound/Cargo.toml
++++ b/crates/integrations/webhook/inbound/Cargo.toml
+@@ -12,15 +12,12 @@ consumer = [
+   "dep:tokio-retry",
+   "ingestion",
+   "macro_event_broker/outbound",
+-  "webhook_core/consumer",
+ ]
+ default = [
+   "consumer",
+   "inbound",
+-  "outbound",
+   "webhook_core/ports",
+   "stream",
+-  "webhook_core/default",
+ ]
+ inbound = [
+   "dep:axum",
+@@ -40,7 +37,7 @@ inbound = [
+   "rate_limit/axum",
+   "user_events/schema",
+   "password_events/schema",
+-  "webhook_core/inbound",
++  "webhook_core/schema",
+ ]
+ ingestion = [
+   "dep:agent_session",
+@@ -54,7 +51,6 @@ ingestion = [
+   "webhook_core/ports",
+   "webhook_core/ingestion",
+ ]
+-outbound = ["dep:tokio", "webhook_core/ports", "webhook_core/outbound"]
+ stream = [
+   "dep:futures",
+   "dep:kafka_util",
+@@ -64,7 +60,7 @@ stream = [
+   "macro_event_broker/outbound",
+   "webhook_core/stream",
+ ]
+-worker = ["dep:tokio", "webhook_core/ports", "webhook_core/worker"]
++worker = ["dep:tokio", "webhook_core/ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+diff --git a/crates/integrations/webhook/inbound/src/kafka_stream_consumer.rs b/crates/integrations/webhook/inbound/src/kafka_stream_consumer.rs
+index 02d90d26b6b..ee8d28388d7 100644
+--- a/crates/integrations/webhook/inbound/src/kafka_stream_consumer.rs
++++ b/crates/integrations/webhook/inbound/src/kafka_stream_consumer.rs
+@@ -139,7 +139,7 @@ async fn send_heartbeats(progress: ProgressCheck, feed: &StreamFeed) -> Infallib
+     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
+     loop {
+         ticks.tick().await;
+-        heartbeat.beat(feed);
++        heartbeat.beat(|| feed.heartbeat());
+     }
+ }
+ 
+@@ -157,11 +157,11 @@ impl Heartbeat {
+         }
+     }
+ 
+-    /// Heartbeat `feed` if the consumer is progressing.
+-    fn beat(&mut self, feed: &StreamFeed) -> Progress {
++    /// Send one heartbeat if the consumer is progressing.
++    fn beat(&mut self, send_heartbeat: impl FnOnce()) -> Progress {
+         let current = self.progress.check();
+         if current == Progress::Progressing {
+-            feed.heartbeat();
++            send_heartbeat();
+         }
+         if self.last != Some(current) {
+             if self.last == Some(Progress::Progressing) {
+diff --git a/crates/integrations/webhook/inbound/src/kafka_stream_consumer/test.rs b/crates/integrations/webhook/inbound/src/kafka_stream_consumer/test.rs
+index 9dba670fc49..15c143f74af 100644
+--- a/crates/integrations/webhook/inbound/src/kafka_stream_consumer/test.rs
++++ b/crates/integrations/webhook/inbound/src/kafka_stream_consumer/test.rs
+@@ -1,7 +1,6 @@
+ use super::*;
+ use kafka_util::progress::{PartitionProgress, STALE_AFTER};
+-use tokio::sync::broadcast::error::TryRecvError;
+-use webhook_core::stream::FeedItem;
++use std::cell::Cell;
+ 
+ fn sample(received_at: Instant, pending: u64) -> Option<Arc<ProgressSample>> {
+     Some(Arc::new(ProgressSample {
+@@ -18,41 +17,29 @@ fn sample(received_at: Instant, pending: u64) -> Option<Arc<ProgressSample>> {
+     }))
+ }
+ 
+-fn heartbeats_sent(receiver: &mut tokio::sync::broadcast::Receiver<FeedItem>) -> usize {
+-    let mut sent = 0;
+-    loop {
+-        match receiver.try_recv() {
+-            Ok(FeedItem::Heartbeat) => sent += 1,
+-            Ok(FeedItem::Event(_)) => panic!("only heartbeats were sent"),
+-            Err(TryRecvError::Empty) => return sent,
+-            Err(error) => panic!("{error:?}"),
+-        }
+-    }
+-}
+-
+ #[test]
+ fn heartbeats_flow_only_while_the_consumer_is_progressing() {
+-    let feed = StreamFeed::new(16, 0);
+-    let (_, mut receiver) = feed.subscribe_after(None);
++    let sent = Cell::new(0);
++    let send_heartbeat = || sent.set(sent.get() + 1);
+     let (samples, observed) = watch::channel(None);
+     let mut heartbeat = Heartbeat::new(ProgressCheck::new(observed));
+ 
+-    assert_eq!(heartbeat.beat(&feed), Progress::NoSample);
+-    assert_eq!(heartbeats_sent(&mut receiver), 0);
++    assert_eq!(heartbeat.beat(send_heartbeat), Progress::NoSample);
++    assert_eq!(sent.take(), 0);
+ 
+     samples.send_replace(sample(Instant::now(), 0));
+-    assert_eq!(heartbeat.beat(&feed), Progress::Progressing);
+-    assert_eq!(heartbeats_sent(&mut receiver), 1);
++    assert_eq!(heartbeat.beat(send_heartbeat), Progress::Progressing);
++    assert_eq!(sent.take(), 1);
+ 
+     let long_ago = Instant::now().checked_sub(STALE_AFTER).expect("uptime");
+     samples.send_replace(sample(long_ago, 0));
+-    assert_eq!(heartbeat.beat(&feed), Progress::Stale);
+-    assert_eq!(heartbeats_sent(&mut receiver), 0);
++    assert_eq!(heartbeat.beat(send_heartbeat), Progress::Stale);
++    assert_eq!(sent.take(), 0);
+ 
+     // The same backlog position in two samples, the check between them.
+     samples.send_replace(sample(Instant::now(), 3));
+-    heartbeat.beat(&feed);
++    heartbeat.beat(send_heartbeat);
+     samples.send_replace(sample(Instant::now(), 5));
+-    assert_eq!(heartbeat.beat(&feed), Progress::Stuck);
+-    assert_eq!(heartbeats_sent(&mut receiver), 0);
++    assert_eq!(heartbeat.beat(send_heartbeat), Progress::Stuck);
++    assert_eq!(sent.take(), 0);
+ }
+diff --git a/crates/integrations/webhook/inbound/src/lib.rs b/crates/integrations/webhook/inbound/src/lib.rs
+index 8e5c261e382..a99467467df 100644
+--- a/crates/integrations/webhook/inbound/src/lib.rs
++++ b/crates/integrations/webhook/inbound/src/lib.rs
+@@ -1,5 +1,4 @@
+ #![deny(missing_docs)]
+-#![doc = include_str!("../README.md")]
+ //! Part of `webhook`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //!
+ //! Inbound adapters: HTTP handlers, the Kafka event consumer, and queue worker.
+diff --git a/crates/integrations/webhook/outbound/Cargo.toml b/crates/integrations/webhook/outbound/Cargo.toml
+index 862767b9b1a..80f3c56faff 100644
+--- a/crates/integrations/webhook/outbound/Cargo.toml
++++ b/crates/integrations/webhook/outbound/Cargo.toml
+@@ -5,28 +5,8 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-consumer = ["ingestion", "webhook_core/consumer"]
+-default = [
+-  "consumer",
+-  "inbound",
+-  "outbound",
+-  "webhook_core/ports",
+-  "stream",
+-  "webhook_core/default",
+-]
+-inbound = ["webhook_core/ports", "webhook_core/inbound"]
+-ingestion = ["webhook_core/ports", "webhook_core/ingestion"]
+-outbound = [
+-  "dep:webhook_signature",
+-  "dep:macro_uuid",
+-  "dep:reqwest",
+-  "dep:sqlx",
+-  "dep:sqs_client",
+-  "webhook_core/ports",
+-  "webhook_core/outbound",
+-]
+-stream = ["ingestion", "inbound", "webhook_core/stream"]
+-worker = ["webhook_core/ports", "webhook_core/worker"]
++default = ["outbound"]
++outbound = ["dep:webhook_signature", "dep:macro_uuid", "dep:reqwest", "dep:sqlx", "dep:sqs_client", "webhook_core/ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+diff --git a/crates/integrations/webhook/outbound/src/lib.rs b/crates/integrations/webhook/outbound/src/lib.rs
+index ec648f6d989..dd47b1fb048 100644
+--- a/crates/integrations/webhook/outbound/src/lib.rs
++++ b/crates/integrations/webhook/outbound/src/lib.rs
+@@ -1,5 +1,4 @@
+ #![deny(missing_docs)]
+-#![doc = include_str!("../README.md")]
+ //! Part of `webhook`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ //!
+ //! Outbound adapters.
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index 5c19338928c..8a664acf315 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -328,7 +328,7 @@ appear in Home or Recent; say so in the PR.
+   The web list in `apps/web/src/features/notifications/notification-event-catalog.ts`
+   must match it by hand.
+ - A new **agent-trigger event** shape also needs an arm in
+-  `crates/integrations/webhook/src/domain/ingestion.rs`, or the SSE fan-out drops it silently.
++  `crates/integrations/webhook/core/src/ingestion.rs`, or the SSE fan-out drops it silently.
+ 
+ ## 11. Mentions and channel references
+ 
+diff --git a/docs/guides/add-kafka-event.md b/docs/guides/add-kafka-event.md
+index 221d5c0570e..89bbf14f31c 100644
+--- a/docs/guides/add-kafka-event.md
++++ b/docs/guides/add-kafka-event.md
+@@ -17,7 +17,7 @@ section below is one place, in order; past misses are called out inline.
+ | A topic | The `macro.messages` registration: `crates/platform/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
+ | Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` (one variant), `crates/comms/messages/core/src/events.rs` (several envelopes), `crates/comms/messages/outbound/src/broker.rs` (publication) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
+ | A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
+-| An at-least-once consumer that must not skip | `crates/integrations/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
++| An at-least-once consumer that must not skip | `crates/integrations/webhook/inbound/src/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
+ | A per-process fan-out (GraphQL subscription, SSE) | `crates/agents/agent_session_realtime/src/outbound/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
+ 
+ Background: `crates/platform/macro_event_broker/AGENTS.md` maps the broker crate;
+@@ -109,7 +109,7 @@ rg -l 'declare_topics!' crates services | xargs rg -l '<XMacroEvent>'
+ 
+ | Consumer | What to add | Silent-drop behavior if you don't |
+ | --- | --- | --- |
+-| Webhook ingestion and SSE, `crates/integrations/webhook/src/domain/ingestion.rs` + `ingestion/stream.rs`, topic list in `crates/integrations/webhook/src/topics.rs` | A normalization arm and audience, a case in `ingestion/test.rs`, a row in the README event table | An agent-trigger shape with no arm is rejected as `InvalidEntityId` ("unrecognized agent-trigger event shape") and committed; the error is logged in DSS, not by the producer, so the producer looks healthy while nothing reaches the daemon |
++| Webhook ingestion and SSE, `crates/integrations/webhook/core/src/ingestion.rs` + `ingestion/stream.rs`, topic list in `crates/integrations/webhook/inbound/src/topics.rs` | A normalization arm and audience, a case in `ingestion/test.rs`, a row in the README event table | An agent-trigger shape with no arm is rejected as `InvalidEntityId` ("unrecognized agent-trigger event shape") and committed; the error is logged in DSS, not by the producer, so the producer looks healthy while nothing reaches the daemon |
+ | Realtime Soup, `crates/search/soup_realtime_inbound/src/kafka_consumer.rs` | Patches for every Soup item the event changes, including items reached through the event (entities shared into a channel) | No patch means no realtime update; the channel-shared case was missed once |
+ | Activity, `services/document_storage_service/src/service/activity.rs` and the owning domain's activity mapping | Map the variant to an activity row | No activity entry |
+ | Search, `services/search_processing_service/src/inbound/kafka_consumer.rs` | Index or delete | Stale search results |
+@@ -188,7 +188,7 @@ payload change must be readable by both the deployed code and the new code.
+ 
+ Variants on `macro.documents`, `macro.channels`, `macro.messages`, and
+ `macro.agent_session_lifecycle` reach customers through `WebhookEvent`
+-(`crates/integrations/webhook/src/domain/events.rs`), which is part of the storage OpenAPI spec.
++(`crates/integrations/webhook/core/src/events.rs`), which is part of the storage OpenAPI spec.
+ 
+ - Derive `utoipa::ToSchema` on the new metadata under the crate's `schema` or
+   `inbound` feature, like `MessageTopicEvent`.

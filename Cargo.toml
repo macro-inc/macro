@@ -269,6 +269,10 @@ members = [
   "crates/integrations/import_tracker/core",
   "crates/integrations/import_tracker/outbound",
   "crates/integrations/unfurl",
+  "crates/integrations/webhook",
+  "crates/integrations/webhook/core",
+  "crates/integrations/webhook/inbound",
+  "crates/integrations/webhook/outbound",
   "crates/integrations/webhook_signature",
   "crates/item_filter_index",
   "crates/notifications/github_pr_notification_types",
@@ -1356,6 +1360,9 @@ user_language = { path = "crates/accounts/user_language" }
 user_quota = { path = "crates/types/user_quota" }
 web_search = { path = "crates/ai/web_search" }
 webhook = { path = "crates/integrations/webhook", default-features = false }
+webhook_core = { path = "crates/integrations/webhook/core", default-features = false }
+webhook_inbound = { path = "crates/integrations/webhook/inbound", default-features = false }
+webhook_outbound = { path = "crates/integrations/webhook/outbound", default-features = false }
 webhook_signature = { path = "crates/integrations/webhook_signature" }
 whatsapp_fake_server = { path = "crates/whatsapp/whatsapp_fake_server" }
 whatsapp_linked = { path = "crates/whatsapp/whatsapp_linked" }

@@ -40,6 +40,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`import_tracker/outbound`](import_tracker/outbound/AGENTS.md) (package `import_tracker_outbound`) | Part of `import_tracker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`unfurl`](unfurl/AGENTS.md) | Shared infrastructure for link previews, used by email and CRM — a hex crate for URL unfurling: fetches a URL's meta tags (title, description, image, favicon) with SSRF … |
 | [`webhook`](webhook/AGENTS.md) | Part of the integrations feature — lets external systems subscribe to Macro events. |
+| [`webhook/core`](webhook/core/AGENTS.md) (package `webhook_core`) | Part of `webhook`: the domain: models, ports and services. No I/O. |
+| [`webhook/inbound`](webhook/inbound/AGENTS.md) (package `webhook_inbound`) | Part of `webhook`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`webhook/outbound`](webhook/outbound/AGENTS.md) (package `webhook_outbound`) | Part of `webhook`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `webhook_signature` |  |
 
 ## Recipes
