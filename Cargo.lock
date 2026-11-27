@@ -16685,21 +16685,44 @@ dependencies = [
 name = "notification_inbox"
 version = "0.1.0"
 dependencies = [
+ "notification_inbox_core",
+ "notification_inbox_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "notification_inbox_core"
+version = "0.1.0"
+dependencies = [
  "attention_feed",
  "chrono",
- "connection_gateway_client",
  "entity_kind",
  "filter_ast",
  "item_filters",
  "macro_user_id",
  "model_notifications",
- "notification",
+ "notification_core",
  "rootcause",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "notification_inbox_outbound"
+version = "0.1.0"
+dependencies = [
+ "attention_feed",
+ "connection_gateway_client",
+ "entity_kind",
+ "macro_user_id",
+ "notification_inbox_core",
+ "serde_json",
  "tracing",
  "uuid",
  "workspace-hack",
