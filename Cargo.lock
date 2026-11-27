@@ -8487,9 +8487,27 @@ dependencies = [
 name = "document_sync"
 version = "0.1.0"
 dependencies = [
- "axum",
- "macro_authorization",
+ "document_sync_core",
+ "document_sync_inbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "document_sync_core"
+version = "0.1.0"
+dependencies = [
  "serde",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "document_sync_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "document_sync_core",
+ "macro_authorization",
  "utoipa",
  "workspace-hack",
 ]
@@ -8498,14 +8516,54 @@ dependencies = [
 name = "document_sync_router"
 version = "0.1.0"
 dependencies = [
+ "document_sync_router_core",
+ "document_sync_router_inbound",
+ "document_sync_router_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "document_sync_router_core"
+version = "0.1.0"
+dependencies = [
  "anyhow",
  "bebop",
- "futures",
  "mockall",
- "opentelemetry",
- "rustls",
  "sync_service_bebop_schema",
  "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "document_sync_router_inbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bebop",
+ "document_sync_router_core",
+ "document_sync_router_outbound",
+ "futures",
+ "sync_service_bebop_schema",
+ "tokio",
+ "tokio-tungstenite 0.28.0",
+ "tokio-util",
+ "tracing",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "document_sync_router_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "document_sync_router_core",
+ "futures",
+ "opentelemetry",
+ "rustls",
  "tokio",
  "tokio-tungstenite 0.28.0",
  "tokio-util",
@@ -23105,6 +23163,25 @@ checksum = "d7beae5182595e9a8b683fa98c4317f956c9a2dec3b9716990d20023cc60c766"
 name = "static_file"
 version = "0.1.0"
 dependencies = [
+ "static_file_core",
+ "static_file_inbound",
+ "static_file_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "static_file_core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mime",
+ "workspace-hack",
+]
+
+[[package]]
+name = "static_file_inbound"
+version = "0.1.0"
+dependencies = [
  "anyhow",
  "attachment",
  "entity_kind",
@@ -23112,8 +23189,19 @@ dependencies = [
  "macro_user_id",
  "mime",
  "non_empty",
- "reqwest 0.13.4",
+ "static_file_core",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "static_file_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mime",
+ "reqwest 0.13.4",
+ "static_file_core",
  "workspace-hack",
 ]
 
@@ -23197,6 +23285,36 @@ name = "stream"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "entity_kind",
+ "redis",
+ "serde_json",
+ "sqlx",
+ "stream_core",
+ "stream_outbound",
+ "tokio",
+ "workspace-hack",
+]
+
+[[package]]
+name = "stream_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "entity_kind",
+ "futures",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "stream_outbound"
+version = "0.1.0"
+dependencies = [
  "async-stream",
  "async-trait",
  "dashmap",
@@ -23207,10 +23325,9 @@ dependencies = [
  "serde_json",
  "serial_test",
  "sqlx",
- "thiserror 2.0.18",
+ "stream_core",
  "tokio",
  "tracing",
- "utoipa",
  "workspace-hack",
 ]
 
