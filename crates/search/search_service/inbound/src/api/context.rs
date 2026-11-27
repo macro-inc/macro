@@ -76,13 +76,9 @@ impl SearchHandlerState {
     pub(crate) fn operator_names(
         &self,
     ) -> search_service_core::operator_names::OperatorNamesService<
-        search_service_outbound::operator_names::OperatorNamesPgSource,
+        impl search_service_core::operator_names::OperatorNameSource,
     > {
-        search_service_core::operator_names::OperatorNamesService(
-            search_service_outbound::operator_names::OperatorNamesPgSource {
-                db: self.db.clone(),
-            },
-        )
+        search_service_outbound::operator_names::operator_names_service(self.db.clone())
     }
 
     /// Assemble the agent-session search use case from read-only adapters.

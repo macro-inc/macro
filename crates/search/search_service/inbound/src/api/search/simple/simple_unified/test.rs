@@ -3,6 +3,7 @@ use chrono::{TimeZone, Utc};
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
 use search_service_core::admission::{AdmissionRefusal, draw_search_allowance, take_search_turn};
 use search_service_core::search_lanes::SearchLanes;
+use search_service_core::unified_page::MAX_TERM_CHARS;
 use search_service_core::unified_search::searched_entity_types;
 use sqlx::types::Uuid;
 
@@ -274,6 +275,9 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
     SearchHandlerState {
         db: readonly_pool::ReadOnlyPool(pool.clone()),
         crm_db: pool.clone(),
+        channel_names: std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
+            pool.clone(),
+        )),
         opensearch_client: std::sync::Arc::new(
             opensearch_client::OpensearchClient::new(
                 "http://127.0.0.1:1".to_string(),

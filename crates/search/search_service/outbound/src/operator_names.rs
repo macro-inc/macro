@@ -13,7 +13,9 @@ use uuid::Uuid;
 
 use crate::email_search::caller_tag_options;
 use search_service_core::email_search::TagOption;
-use search_service_core::operator_names::{InboxAddress, OperatorNameSource, as_typed};
+use search_service_core::operator_names::{
+    InboxAddress, OperatorNameSource, OperatorNamesService, as_typed,
+};
 
 /// The channel types `in:#` names: a DM by the name the caller sees for it,
 /// the other person's, as the channel list shows it.
@@ -50,6 +52,11 @@ const LONGEST_CHANNEL_NAME: usize = 1024;
 
 /// Most pages of candidates one channel name reads.
 const MAX_CANDIDATE_PAGES: usize = 5;
+
+/// The lookup of the names typed into search operators, reading `db`.
+pub fn operator_names_service(db: ReadOnlyPool) -> OperatorNamesService<impl OperatorNameSource> {
+    OperatorNamesService(OperatorNamesPgSource { db })
+}
 
 pub(crate) struct OperatorNamesPgSource {
     pub db: ReadOnlyPool,

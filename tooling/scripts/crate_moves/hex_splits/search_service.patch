@@ -3818,6 +3818,26 @@ index 00000000000..d0b18e4f997
 +    assert_eq!(with.crm_access, Some("team receipt"));
 +    assert!(with.hits.is_empty() && with.next_cursor.is_none());
 +}
+diff --git a/crates/search/search_service/inbound/src/api/context.rs b/crates/search/search_service/inbound/src/api/context.rs
+index ef20d525346..2e3b67a070e 100644
+--- a/crates/search/search_service/inbound/src/api/context.rs
++++ b/crates/search/search_service/inbound/src/api/context.rs
+@@ -76,13 +76,9 @@ impl SearchHandlerState {
+     pub(crate) fn operator_names(
+         &self,
+     ) -> search_service_core::operator_names::OperatorNamesService<
+-        search_service_outbound::operator_names::OperatorNamesPgSource,
++        impl search_service_core::operator_names::OperatorNameSource,
+     > {
+-        search_service_core::operator_names::OperatorNamesService(
+-            search_service_outbound::operator_names::OperatorNamesPgSource {
+-                db: self.db.clone(),
+-            },
+-        )
++        search_service_outbound::operator_names::operator_names_service(self.db.clone())
+     }
+ 
+     /// Assemble the agent-session search use case from read-only adapters.
 diff --git a/crates/search/search_service/inbound/src/api/search/search_operators/test.rs b/crates/search/search_service/inbound/src/api/search/search_operators/test.rs
 index f9f4eb01ed1..030b7a8f6a0 100644
 --- a/crates/search/search_service/inbound/src/api/search/search_operators/test.rs
@@ -5657,10 +5677,10 @@ index 98f634b5895..7952b943976 100644
      })
  }
 diff --git a/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test.rs b/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test.rs
-index a1bd7ab5bc7..89104e6b7a4 100644
+index a1bd7ab5bc7..87b6b8a5e11 100644
 --- a/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test.rs
 +++ b/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test.rs
-@@ -1,566 +1,18 @@
+@@ -1,566 +1,19 @@
  use super::*;
  use chrono::{TimeZone, Utc};
 -use opensearch_client::search::model::Highlight;
@@ -5668,6 +5688,7 @@ index a1bd7ab5bc7..89104e6b7a4 100644
 +use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
 +use search_service_core::admission::{AdmissionRefusal, draw_search_allowance, take_search_turn};
 +use search_service_core::search_lanes::SearchLanes;
++use search_service_core::unified_page::MAX_TERM_CHARS;
 +use search_service_core::unified_search::searched_entity_types;
  use sqlx::types::Uuid;
  
@@ -6231,7 +6252,7 @@ index a1bd7ab5bc7..89104e6b7a4 100644
  #[test]
  fn channel_name_cursor_round_trips_through_the_unified_cursor() {
      let entity_id = Uuid::now_v7();
-@@ -719,240 +171,6 @@ fn the_unified_search_span_defaults_the_page_size() {
+@@ -719,240 +172,6 @@ fn the_unified_search_span_defaults_the_page_size() {
      assert_eq!(span["search.page_size"], "10");
  }
  
@@ -6472,7 +6493,17 @@ index a1bd7ab5bc7..89104e6b7a4 100644
  // ============ Tests for the caller's turn (search lanes) ============
  
  fn agent_of_caller() -> MacroUserAuthentication {
-@@ -1225,7 +443,7 @@ async fn a_search_records_its_wait_for_the_callers_turn_on_its_span() {
+@@ -1056,6 +275,9 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
+     SearchHandlerState {
+         db: readonly_pool::ReadOnlyPool(pool.clone()),
+         crm_db: pool.clone(),
++        channel_names: std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
++            pool.clone(),
++        )),
+         opensearch_client: std::sync::Arc::new(
+             opensearch_client::OpensearchClient::new(
+                 "http://127.0.0.1:1".to_string(),
+@@ -1225,7 +447,7 @@ async fn a_search_records_its_wait_for_the_callers_turn_on_its_span() {
      let refused = take_search_turn(&lanes, search_caller(&agent_of_caller()))
          .instrument(search_span())
          .await;
@@ -6481,7 +6512,7 @@ index a1bd7ab5bc7..89104e6b7a4 100644
      let span = fields.of("perform_unified_search");
      assert_eq!(span["search.lane_outcome"], "refused");
      assert_eq!(span["search.lane_wait_ms"], "20000");
-@@ -1474,7 +692,7 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
+@@ -1474,7 +696,7 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
      let account = MacroUserId::parse_from_str("macro|user@example.com")
          .unwrap()
          .lowercase();
@@ -6490,7 +6521,7 @@ index a1bd7ab5bc7..89104e6b7a4 100644
          .instrument(search_span())
          .await
          .unwrap();
-@@ -1489,7 +707,7 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
+@@ -1489,7 +711,7 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
          ))),
          ..unreachable_state(one_at_a_time())
      };
@@ -6499,7 +6530,7 @@ index a1bd7ab5bc7..89104e6b7a4 100644
          .instrument(search_span())
          .await
          .unwrap();
-@@ -1506,13 +724,13 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
+@@ -1506,13 +728,13 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
          ))),
          ..unreachable_state(one_at_a_time())
      };
@@ -6515,6 +6546,25 @@ index a1bd7ab5bc7..89104e6b7a4 100644
                  retry_after_seconds: 2
              })
          ),
+diff --git a/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs b/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs
+index 5627d042999..674a57f9834 100644
+--- a/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs
++++ b/crates/search/search_service/inbound/src/api/search/simple/simple_unified/test/delegated_inbox.rs
+@@ -133,10 +133,13 @@ fn state(
+     SearchHandlerState {
+         db: readonly_pool::ReadOnlyPool(pool.clone()),
+         crm_db: pool.clone(),
++        channel_names: std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
++            pool.clone(),
++        )),
+         opensearch_client: index,
+         entity_access_service: std::sync::Arc::new(
+             entity_access::domain::service::EntityAccessServiceImpl::new(
+-                entity_access::outbound::PgAccessRepository::new(pool),
++                entity_access_outbound::PgAccessRepository::new(pool),
+             ),
+         ),
+         authorization_state: macro_authorization::MacroAuthorizationState::new(
 diff --git a/crates/search/search_service/inbound/src/api/search/simple/sources.rs b/crates/search/search_service/inbound/src/api/search/simple/sources.rs
 new file mode 100644
 index 00000000000..c3c15059b28
@@ -6968,3 +7018,30 @@ index 7d722c230bb..3b20b24837b 100644
 +pub mod email_search;
 +pub mod operator_names;
 +pub mod term_matching;
+diff --git a/crates/search/search_service/outbound/src/operator_names.rs b/crates/search/search_service/outbound/src/operator_names.rs
+index fcdbbecfa03..bb464bae43e 100644
+--- a/crates/search/search_service/outbound/src/operator_names.rs
++++ b/crates/search/search_service/outbound/src/operator_names.rs
+@@ -13,7 +13,9 @@ use uuid::Uuid;
+ 
+ use crate::email_search::caller_tag_options;
+ use search_service_core::email_search::TagOption;
+-use search_service_core::operator_names::{InboxAddress, OperatorNameSource, as_typed};
++use search_service_core::operator_names::{
++    InboxAddress, OperatorNameSource, OperatorNamesService, as_typed,
++};
+ 
+ /// The channel types `in:#` names: a DM by the name the caller sees for it,
+ /// the other person's, as the channel list shows it.
+@@ -51,6 +53,11 @@ const LONGEST_CHANNEL_NAME: usize = 1024;
+ /// Most pages of candidates one channel name reads.
+ const MAX_CANDIDATE_PAGES: usize = 5;
+ 
++/// The lookup of the names typed into search operators, reading `db`.
++pub fn operator_names_service(db: ReadOnlyPool) -> OperatorNamesService<impl OperatorNameSource> {
++    OperatorNamesService(OperatorNamesPgSource { db })
++}
++
+ pub(crate) struct OperatorNamesPgSource {
+     pub db: ReadOnlyPool,
+ }
