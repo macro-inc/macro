@@ -67,7 +67,7 @@ impl FakeTeams {
     }
 }
 
-impl TeamSubscriptionItems for FakeTeams {
+impl TeamSubscriptionItems<teams::StripeSdk> for FakeTeams {
     async fn replay_subscription_item_change(
         &self,
         key: &str,

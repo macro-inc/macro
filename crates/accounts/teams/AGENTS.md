@@ -9,34 +9,35 @@ event contract (schema, sanitization, delivery semantics).
 
 ## Start here
 
-- `src/domain/team_service.rs`: the main service — creation, invites,
+- `core/src/team_service.rs`: the main service — creation, invites,
   membership, role changes, auto-join-domain toggle. Team-wide settings
   (default link share, interface language) are fields on `PatchTeamRequest`.
-- `src/domain/team_service/invite_link.rs`: the team's shareable invite link
+- `core/src/team_service/invite_link.rs`: the team's shareable invite link
   (`TeamInviteLinkService`) — who may see, create, reset, or turn it off, and
   joining through it via the same direct-join path as domain auto-join.
-- `src/domain/domain_notice.rs` + `join_announcement.rs`: the one-time email a
+- `core/src/domain_notice.rs` + `join_announcement.rs`: the one-time email a
   new work-domain team sends to the creator's same-domain contacts who are not
   on Macro yet (`POST /team/domain-notice`, at most 25 per team). Its
   unsubscribe link is signed by the notification service at send time.
-- `src/domain/team_service/invite_reminders.rs` +
-  `src/inbound/invite_reminder_worker.rs`: reminder emails for unanswered
+- `core/src/team_service/invite_reminders.rs` +
+  `inbound/src/invite_reminder_worker.rs`: reminder emails for unanswered
   invites, swept hourly in `authentication_service`. The repository claims
   due invites and counts the reminder before sending, so replicas never
   double-send and a failed send drops that reminder rather than retrying.
-- `src/domain/invite_rewards.rs`: the `InviteRewarder` port, called when an
+- `core/src/invite_rewards.rs`: the `InviteRewarder` port, called when an
   invite is accepted or someone joins through an invite link (rewarding the
   sender or `team_invite_link.created_by`). Billing implements it in
   `authentication_service`.
-- `src/outbound/billing_seats.rs` (feature `ai_billing`, roots only): serves
+- `outbound/src/billing_seats.rs` (feature `ai_billing`, roots only): serves
   billing's `TeamSeats` port from `TeamRepositoryImpl` and teams'
-  `OpenSeatRelease` from `ai_billing::BillingServiceImpl`. `ai_billing` must
+  `OpenSeatRelease` through the local `BillingOpenSeatRelease` wrapper over
+  `ai_billing::BillingServiceImpl`. `ai_billing` must
   never depend on `teams`; domain code in `teams` must not use `ai_billing`.
-- `src/domain/owned_entity_cleanup.rs` + `open_seat_release.rs`: account/team
+- `core/src/owned_entity_cleanup.rs` + `open_seat_release.rs`: account/team
   deletion side effects (owned-entity transfer, seat release). Team deletion
   calls `OwnedEntityCleanup::release_computers` after the purge and before
   cancelling the subscription, so computers leave through their own lifecycle.
-- `src/domain/subscription_items.rs`: `TeamSubscriptionItems`, non-seat items
+- `core/src/subscription_items.rs`: `TeamSubscriptionItems`, non-seat items
   (Macro computers) on the team subscription. Each computer bills ONE item at
   a price of its own (`create_computer_price` copies the catalog price; Stripe
   refuses two items of one price) carrying `computer_id` in item and price
@@ -76,18 +77,18 @@ event contract (schema, sanitization, delivery semantics).
   Catalog prices are cached per process (`customer_repo/stripe_calls.rs`;
   their amount, currency and interval never change); wrap each Stripe call in
   `traced(stripe_span!("stripe.<object>.<verb>", <object>_id = …), …)`.
-- `src/inbound/axum_router.rs` / `src/inbound/toolset.rs`: HTTP routes and AI
+- `inbound/src/axum_router.rs` / `inbound/src/toolset.rs`: HTTP routes and AI
   tool surface.
-- `src/domain/contacts_enqueuer.rs` (`ContactsEnqueuer`, adapter
-  `outbound/contacts_enqueuer.rs`): the contacts side effects of membership,
+- `core/src/contacts_enqueuer.rs` (`ContactsEnqueuer`, adapter
+  `outbound/src/contacts_enqueuer.rs`): the contacts side effects of membership,
   best-effort after the change commits. A join also enqueues legacy edges
   joiner ↔ teammates. Joins and removals send `directory_changed` both ways
   (the roster re-reads the member; the member re-reads the roster), and team
   deletion sends every member the whole roster. Teammates are computed from the
   roster, so nothing is written; a roster over 500 is sent as unknown.
   `authentication_service` wires it through the `contacts-list-writes` gate.
-- `src/outbound/team_repo.rs`: the Postgres repository; reads use the supplied pool.
-- `src/domain/team_repo.rs`: reuse `get_user_teams` for viewer teams and `get_all_team_members` for team membership, including owners.
+- `outbound/src/team_repo.rs`: the Postgres repository; reads use the supplied pool.
+- `core/src/team_repo.rs`: reuse `get_user_teams` for viewer teams and `get_all_team_members` for team membership, including owners.
 
 ## Scope
 
@@ -98,7 +99,7 @@ event contract (schema, sanitization, delivery semantics).
 
 ## Boundaries
 
-- Depends on: `entity_access`, `contacts` (feature `outbound`), the team channel through its `TeamChannels` port (`src/domain/team_channels.rs`, served by `authentication_service`; never depend on `channels`),
+- Depends on: `entity_access`, `contacts` (feature `outbound`), the team channel through its `TeamChannels` port (`core/src/team_channels.rs`, served by `authentication_service`; never depend on `channels`),
   `analytics_client`, `ai_toolset` (feature `ai_tools`).
 - Used by: `services/authentication_service`, `services/document_storage_service`,
   `services/calendar_service`, `services/agent_harness_service`,
@@ -107,9 +108,9 @@ event contract (schema, sanitization, delivery semantics).
 
 ## Recipes
 
-- Add a team mutation: `src/domain/team_service.rs` → `src/domain/events.rs`
-  (new event variant, if it should publish) → `src/outbound/team_repo.rs` →
-  `src/inbound/axum_router.rs`.
+- Add a team mutation: `core/src/team_service.rs` → `core/src/events.rs`
+  (new event variant, if it should publish) → `outbound/src/team_repo.rs` →
+  `inbound/src/axum_router.rs`.
 - Repair missed teammate DMs: `just crates/accounts/teams/backfill_teammate_dms_local`
   (the binary is `tooling/teammate_dm_backfill`)
   (see README's "Delivery semantics" for when this is needed).
@@ -191,3 +192,32 @@ event contract (schema, sanitization, delivery semantics).
 - CRM preference writes require `CrmAccessRollout`; unwired services refuse them.
   The flag never affects read enforcement or removal compensation. Enable changes
   only after every old membership writer has drained.
+
+## Split boundaries and features
+
+- `teams_core` owns policy, models and port traits. Its Stripe identifiers are
+  associated types of the pure `stripe_provider::StripeTypes` contract.
+- The facade binds its model and service aliases to the existing
+  `stripe_sdk_types::StripeSdk` identifier types. Trait bounds and external
+  implementations select that provider explicitly with `<teams::StripeSdk>`.
+- The facade retains the original dependency feature requests, including the
+  optional notification and Tokio requests under `ports`. Core features never
+  forward SQLx or HTTP adapter features.
+- With defaults disabled, models and repository/service port traits remain
+  available. The port-dependent `domain_notice` and `team_service` modules and
+  the facade's concrete service alias require `ports`. This corrects the prior
+  no-default module references to disabled notification/announcement imports;
+  the prior broken profile has no compilation-equivalence claim.
+- SQLx enum and link-share codecs are private to the outbound adapter; public
+  enum identities, serialization and query text remain unchanged.
+- Domain HTTP errors cross the local `TeamHttpError` boundary in the inbound
+  adapter. Status, JSON and authorization behavior stay with their existing
+  handlers; the handler return error type is intentionally local to HTTP.
+- Repository deletion tests obtain `ClearedTeam` through the real `clear_team`
+  flow and the existing registry reader. No unchecked production or test-utils
+  constructor exposes a cleared-team proof.
+
+Run package checks and tests separately for `teams`, `teams_core`,
+`teams_inbound` and `teams_outbound`. The core's SDK binding is a dev dependency
+for its existing pure tests. Database/provider tests require the selected
+isolated local services; source preservation is not evidence they ran.

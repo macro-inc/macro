@@ -24,6 +24,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`passwords`](passwords/AGENTS.md) | Team credential vault hosted by document_storage_service. |
 | [`system_status`](system_status/AGENTS.md) | Platform status banner: Macro staff set the status (operational, degraded, major outage with a message) and every user sees a banner while it is not operational. |
 | [`teams`](teams/AGENTS.md) | Part of account/workspace management — team membership, invites, roles, CRM/analytics settings, and the `macro.teams` lifecycle event producer that other features … |
+| [`teams/core`](teams/core/AGENTS.md) (package `teams_core`) | Part of `teams`: the domain: models, ports and services. No I/O. |
+| [`teams/inbound`](teams/inbound/AGENTS.md) (package `teams_inbound`) | Part of `teams`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`teams/outbound`](teams/outbound/AGENTS.md) (package `teams_outbound`) | Part of `teams`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`user_api_key`](user_api_key/AGENTS.md) | Part of account security — creates, lists, and deletes a user's API keys. |
 | [`user_language`](user_language/AGENTS.md) | Part of the interface language setting. |
 

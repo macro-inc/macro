@@ -83,8 +83,8 @@ impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers>
     }
 }
 impl<
-    Customers: CustomerRepository,
-    Teams: teams::domain::team_repo::TeamRepository,
+    Customers: CustomerRepository<teams::StripeSdk>,
+    Teams: teams::domain::team_repo::TeamRepository<teams::StripeSdk>,
     Computers: hosted_runtimes::domain::ports::ComputerRepo,
 > PlanGateway for StripePlanGateway<Customers, Teams, Computers>
 {
@@ -164,8 +164,8 @@ impl<
 }
 
 impl<
-    Customers: CustomerRepository,
-    Teams: teams::domain::team_repo::TeamRepository,
+    Customers: CustomerRepository<teams::StripeSdk>,
+    Teams: teams::domain::team_repo::TeamRepository<teams::StripeSdk>,
     Computers: hosted_runtimes::domain::ports::ComputerRepo,
 > SubscriptionStatusGateway for StripePlanGateway<Customers, Teams, Computers>
 {

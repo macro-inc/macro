@@ -19,7 +19,11 @@ use crate::service::user::delete_user::UserDeletionGateway;
 
 /// HTTP, in-process team service, onboarding repository, contacts queue,
 /// Stripe, and database adapter composed at authentication-service startup.
-pub struct UserDeletionAdapter<T: TeamService, O: OnboardingRepo, C: ContactListIngress> {
+pub struct UserDeletionAdapter<
+    T: TeamService<teams::StripeSdk>,
+    O: OnboardingRepo,
+    C: ContactListIngress,
+> {
     db: PgPool,
     documents: Arc<DocumentStorageServiceClient>,
     teams: Arc<T>,
@@ -32,7 +36,9 @@ pub struct UserDeletionAdapter<T: TeamService, O: OnboardingRepo, C: ContactList
     scheduled_action_url: String,
 }
 
-impl<T: TeamService, O: OnboardingRepo, C: ContactListIngress> UserDeletionAdapter<T, O, C> {
+impl<T: TeamService<teams::StripeSdk>, O: OnboardingRepo, C: ContactListIngress>
+    UserDeletionAdapter<T, O, C>
+{
     /// Construct a bounded HTTP client. Redirects must not turn a failed
     /// internal DELETE into an unrelated successful response.
     ///
@@ -100,7 +106,7 @@ impl<T: TeamService, O: OnboardingRepo, C: ContactListIngress> UserDeletionAdapt
     }
 }
 
-impl<T: TeamService, O: OnboardingRepo, C: ContactListIngress> UserDeletionGateway
+impl<T: TeamService<teams::StripeSdk>, O: OnboardingRepo, C: ContactListIngress> UserDeletionGateway
     for UserDeletionAdapter<T, O, C>
 {
     async fn delete_scheduled_actions(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {

@@ -73,7 +73,7 @@ impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers<StripeSdk>
     for StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
 where
     Roles: UserRolesAndPermissionsService,
-    Teams: TeamService,
+    Teams: TeamService<teams::StripeSdk>,
     Billing: BillingService,
     Gtm: GtmInviteService,
     Repo: InboxRepo<StripeSdk>,
@@ -151,7 +151,7 @@ impl<Roles, Teams, Billing, Gtm, Repo, Reader>
     StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
 where
     Roles: UserRolesAndPermissionsService,
-    Teams: TeamService,
+    Teams: TeamService<teams::StripeSdk>,
     Billing: BillingService,
     Gtm: GtmInviteService,
     Repo: InboxRepo<StripeSdk>,

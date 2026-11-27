@@ -22,7 +22,7 @@ pub struct StripeDomainAudit<Teams, Roles> {
 
 impl<Teams, Roles> DomainAudit<StripeSdk> for StripeDomainAudit<Teams, Roles>
 where
-    Teams: TeamRepository,
+    Teams: TeamRepository<teams::StripeSdk>,
     Roles: UserRolesAndPermissionsService,
 {
     async fn check(
@@ -62,7 +62,7 @@ where
 
 impl<Teams, Roles> StripeDomainAudit<Teams, Roles>
 where
-    Teams: TeamRepository,
+    Teams: TeamRepository<teams::StripeSdk>,
     Roles: UserRolesAndPermissionsService,
 {
     /// The team's current subscription must be this one while it is live,

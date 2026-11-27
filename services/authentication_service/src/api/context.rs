@@ -146,7 +146,7 @@ pub(crate) type TeamsServiceType = teams::domain::team_service::TeamServiceImpl<
     teams::outbound::team_analytics::AnalyticsClientTeamAnalytics,
     teams::outbound::contacts_enqueuer::ContactsIngressEnqueuer<GatedContactsIngress>,
     AuthenticationEventBroker,
-    AiBillingServiceType,
+    teams::outbound::billing_seats::BillingOpenSeatRelease<AiBillingServiceType>,
     crate::outbound::team_owned_entity_cleanup::TeamOwnedEntityCleanupAdapter<
         bots::outbound::pg_bots_repo::PgBotsRepo,
         entity_registry::EntityRegistryServiceImpl<entity_registry::PgEntityRegistryRepository>,

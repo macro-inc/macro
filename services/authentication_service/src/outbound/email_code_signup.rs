@@ -44,7 +44,7 @@ pub(crate) async fn claim_first_proof(
 
 impl<T, R> EmailCodeSignupPort for EmailCodeSignupEffects<'_, T, R>
 where
-    T: TeamService + Sync,
+    T: TeamService<teams::StripeSdk> + Sync,
     R: ReferralService + Sync,
 {
     async fn claim_first_proof(

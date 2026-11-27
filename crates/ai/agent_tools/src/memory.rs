@@ -16,7 +16,7 @@ pub type ToolMemoryContext = memory::inbound::toolset::MemoryToolContext<PgMemor
 
 struct MemoryTeamRepository<R>(R);
 #[async_trait::async_trait]
-impl<R: TeamRepository> MemoryTeams for MemoryTeamRepository<R> {
+impl<R: TeamRepository<teams::StripeSdk>> MemoryTeams for MemoryTeamRepository<R> {
     #[tracing::instrument(skip_all, err)]
     async fn members(&self, user: &MacroUserIdStr<'_>) -> Result<Vec<(uuid::Uuid, Vec<String>)>> {
         let teams = self

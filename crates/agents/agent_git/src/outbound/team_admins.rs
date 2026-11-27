@@ -19,7 +19,7 @@ impl<Teams> TeamRepositoryAdmins<Teams> {
     }
 }
 
-impl<Teams: TeamRepository> TeamAdmins for TeamRepositoryAdmins<Teams> {
+impl<Teams: TeamRepository<teams::StripeSdk>> TeamAdmins for TeamRepositoryAdmins<Teams> {
     type Err = TeamError;
 
     async fn is_team_admin(

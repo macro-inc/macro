@@ -35,7 +35,7 @@ pub struct TeamComputerBilling<Teams> {
     prices: ComputerPrices,
 }
 
-impl<Teams: TeamSubscriptionItems> TeamComputerBilling<Teams> {
+impl<Teams: TeamSubscriptionItems<teams::StripeSdk>> TeamComputerBilling<Teams> {
     pub fn new(teams: Teams, prices: ComputerPrices) -> Self {
         Self { teams, prices }
     }
@@ -72,7 +72,7 @@ impl<Teams: TeamSubscriptionItems> TeamComputerBilling<Teams> {
     }
 }
 
-impl<Teams: TeamSubscriptionItems> Billing for TeamComputerBilling<Teams> {
+impl<Teams: TeamSubscriptionItems<teams::StripeSdk>> Billing for TeamComputerBilling<Teams> {
     fn sales_available(&self) -> bool {
         !self.prices.is_empty()
     }

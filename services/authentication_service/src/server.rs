@@ -746,7 +746,9 @@ async fn run_server() -> anyhow::Result<()> {
     )
     .with_contacts_enqueuer(contacts_enqueuer)
     .with_event_broker(macro_event_broker.clone())
-    .with_open_seat_release((*ai_billing_service).clone())
+    .with_open_seat_release(teams::outbound::billing_seats::BillingOpenSeatRelease(
+        (*ai_billing_service).clone(),
+    ))
     .with_owned_entity_cleanup(team_owned_entity_cleanup)
     .with_crm_access_rollout(crm_access_rollout)
     .with_invite_rewarder(Arc::new(invite_rewards));

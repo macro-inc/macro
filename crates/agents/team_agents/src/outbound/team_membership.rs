@@ -22,7 +22,7 @@ impl<Teams> TeamsMembership<Teams> {
     }
 }
 
-impl<Teams: TeamService> TeamMembership for TeamsMembership<Teams> {
+impl<Teams: TeamService<teams::StripeSdk>> TeamMembership for TeamsMembership<Teams> {
     async fn add_agent(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,

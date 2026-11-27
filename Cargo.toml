@@ -13,6 +13,10 @@ members = [
   "crates/accounts/password_import_wasm",
   "crates/accounts/passwords",
   "crates/accounts/system_status",
+  "crates/accounts/teams",
+  "crates/accounts/teams/core",
+  "crates/accounts/teams/inbound",
+  "crates/accounts/teams/outbound",
   "crates/accounts/user_api_key",
   "crates/accounts/user_language",
   "crates/agents/agent_api_keys",
@@ -1272,6 +1276,9 @@ team_agents = { path = "crates/agents/team_agents" }
 team_id = { path = "crates/types/team_id" }
 team_types = { path = "crates/types/team_types" }
 teams = { path = "crates/accounts/teams", default-features = false }
+teams_core = { path = "crates/accounts/teams/core", default-features = false }
+teams_inbound = { path = "crates/accounts/teams/inbound", default-features = false }
+teams_outbound = { path = "crates/accounts/teams/outbound", default-features = false }
 telemetry_intake_url = { path = "crates/platform/service_urls/telemetry_intake_url" }
 thread_id = { path = "crates/types/thread_id" }
 time_tracking = { path = "crates/projects/time_tracking" }

@@ -28,7 +28,9 @@ pub struct StripeBillingReader<Teams, Computers> {
     seat_prices: SeatPrices,
 }
 
-impl<Teams: TeamRepository, Computers: ComputerRepo> StripeBillingReader<Teams, Computers> {
+impl<Teams: TeamRepository<teams::StripeSdk>, Computers: ComputerRepo>
+    StripeBillingReader<Teams, Computers>
+{
     pub fn new(teams: Teams, computers: Computers, seat_prices: SeatPrices) -> Self {
         Self {
             teams,
