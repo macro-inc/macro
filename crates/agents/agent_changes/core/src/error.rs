@@ -1,6 +1,6 @@
 //! Errors of the changes domain.
 
-use agent_session::domain::error::AgentSessionError;
+use agent_session_core::error::AgentSessionError;
 
 /// The domain's result type.
 pub type Result<T, E = ChangesError> = std::result::Result<T, E>;

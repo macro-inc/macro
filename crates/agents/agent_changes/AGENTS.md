@@ -9,12 +9,12 @@ without re-reading the repo.
 
 ## Start here
 
-- `src/domain/service.rs`: capture flow — reads the PR through a port,
+- `core/src/service.rs`: capture flow — reads the PR through a port,
   derives file facts, stores the patch (S3) and summary (Postgres).
-- `src/domain/ports.rs`: `PullRequestReader` and the storage ports the
+- `core/src/ports.rs`: `PullRequestReader` and the storage ports the
   service depends on.
-- `src/inbound/`: HTTP handlers taking session access receipts.
-- `src/outbound/`: S3 patch storage, Postgres summary storage, GitHub token
+- `inbound/src/`: HTTP handlers taking session access receipts.
+- `outbound/src/`: S3 patch storage, Postgres summary storage, GitHub token
   adapter.
 
 ## Scope
@@ -25,20 +25,23 @@ without re-reading the repo.
 
 ## Boundaries
 
-- Depends on: `agent_session`, `agent_fold`, `entity_access`, `git_patch`,
-  `github_pull_requests`, `teams`.
+- Depends on: `agent_session_core`, `agent_fold_core`, `entity_access_core`,
+  `git_patch`, and `github_pull_requests_core`. HTTP access extraction lives
+  in `entity_access_inbound`.
 - Used by: `agent_harness_service` (full), `document_storage_service`
   (`outbound` only, for the capture-after-turn path).
 
 ## Recipes
 
-- Add a derived file fact: `src/domain/service.rs` (derivation) →
-  `src/domain/model.rs` (shape) → Postgres summary schema in
-  `src/outbound/` migrations.
+- Add a derived file fact: `core/src/service.rs` (derivation) →
+  `core/src/model.rs` (shape) → Postgres summary schema in
+  `outbound/src/` migrations.
 
 ## Checks
 
-- `cargo test -p agent_changes` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_changes_core --lib` for capture policy and change derivation.
+- `cargo test -p agent_changes_inbound --lib` for the response DTOs.
+- `cargo test -p agent_changes_outbound --lib` requires an owned test Postgres.
 
 ## Related
 

@@ -13,11 +13,11 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use agent_session::domain::model::AgentSession;
-use agent_session::domain::ports::{AgentSessionRealtime, AgentSessionRepo, SessionTurnObserver};
-use agent_session::domain::session::StopReason;
+use agent_session_core::model::AgentSession;
+use agent_session_core::ports::{AgentSessionRealtime, AgentSessionRepo, SessionTurnObserver};
+use agent_session_core::session::StopReason;
 use chrono::Utc;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission, ViewAccessLevel,
 };
 use macro_uuid::Uuid;
@@ -469,11 +469,8 @@ where
     Blobs: ChangesetBlobStore,
     Realtime: AgentSessionRealtime + Send + Sync + 'static,
 {
-    fn signal(&self, id: AgentSessionId, signal: agent_fold::domain::model::TurnSignal) {
-        if matches!(
-            signal,
-            agent_fold::domain::model::TurnSignal::TurnEnded { .. }
-        ) {
+    fn signal(&self, id: AgentSessionId, signal: agent_fold_core::model::TurnSignal) {
+        if matches!(signal, agent_fold_core::model::TurnSignal::TurnEnded { .. }) {
             self.service.capture_in_background(id);
         }
     }

@@ -1,10 +1,12 @@
 use super::*;
-use crate::domain::model::{
+use crate::model::{
     ChangedFile, ChangesetRange, ChangesetSource, ExtractedChangeset, FileChangeKind, GitRef,
     GithubPullRequestChangeset, PullRequestRef,
 };
 use crate::testing::{MemoryBlobStore, MemoryChangesetRepo, ScriptedExtractor};
-use agent_session::testing::{InMemoryAgentSessionRepo, RecordingRealtime, test_agent_session};
+use agent_session_core::testing::{
+    InMemoryAgentSessionRepo, RecordingRealtime, test_agent_session,
+};
 
 const SESSION: AgentSessionId = AgentSessionId::TEST_A;
 

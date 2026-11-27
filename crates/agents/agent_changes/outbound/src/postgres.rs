@@ -1,15 +1,15 @@
 //! The summary row in Postgres: `agent_session_changes`, one per session.
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_id::AgentSessionId;
 use chrono::{DateTime, Utc};
 use macro_uuid::Uuid;
 use sqlx::PgPool;
 
-use crate::domain::model::{
+use agent_changes_core::model::{
     AttemptOutcome, CaptureAttempt, CapturedBranch, ChangedFile, Changeset, ChangesetId,
     ChangesetRange, ChangesetSource, GitRef, SessionChanges,
 };
-use crate::domain::ports::{
+use agent_changes_core::ports::{
     ChangesetRepo, PatchBlobKey, PatchLocation, SessionBranchReader, SessionBranchesFuture,
 };
 

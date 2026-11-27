@@ -7,7 +7,7 @@
 
 use aws_sdk_s3::primitives::ByteStream;
 
-use crate::domain::ports::{ChangesetBlobStore, PatchBlobKey};
+use agent_changes_core::ports::{ChangesetBlobStore, PatchBlobKey};
 
 /// S3-backed [`ChangesetBlobStore`].
 #[derive(Clone)]

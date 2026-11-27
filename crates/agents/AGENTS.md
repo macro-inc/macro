@@ -15,6 +15,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_api_keys/core`](agent_api_keys/core/AGENTS.md) (package `agent_api_keys_core`) | Part of `agent_api_keys`: the domain: models, ports and services. No I/O. |
 | [`agent_api_keys/outbound`](agent_api_keys/outbound/AGENTS.md) (package `agent_api_keys_outbound`) | Part of `agent_api_keys`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_changes`](agent_changes/AGENTS.md) | Part of agent sessions: after each turn, reviews the GitHub pull request linked to a coding-agent session and captures per-file diff facts, the patch, and a summary, so … |
+| [`agent_changes/core`](agent_changes/core/AGENTS.md) (package `agent_changes_core`) | Part of `agent_changes`: the domain: models, ports and services. No I/O. |
+| [`agent_changes/inbound`](agent_changes/inbound/AGENTS.md) (package `agent_changes_inbound`) | Part of `agent_changes`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`agent_changes/outbound`](agent_changes/outbound/AGENTS.md) (package `agent_changes_outbound`) | Part of `agent_changes`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_code_mode`](agent_code_mode/AGENTS.md) |  |
 | [`agent_credentials`](agent_credentials/AGENTS.md) | Validated bootstrap credentials shared by agent git, team-agent provisioning and the standalone brain gateway, and the agent teammates rollout for agent accounts. |
 | [`agent_egress`](agent_egress/AGENTS.md) | Part of agent sessions: the security boundary for sandboxed coding agents. |

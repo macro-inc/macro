@@ -1,11 +1,11 @@
 //! Reading the linked pull request, independently of the session's harness.
 
-use agent_session::domain::model::AgentSession;
+use agent_session_core::model::AgentSession;
 
-use github_pull_requests::domain::models::{
+use github_pull_requests_core::models::{
     GithubPullRequestChangesError, GithubPullRequestDiffError,
 };
-use github_pull_requests::domain::ports::GithubPullRequestChangesets;
+use github_pull_requests_core::ports::GithubPullRequestChangesets;
 use macro_uuid::Uuid;
 
 use super::error::ExtractError;

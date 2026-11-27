@@ -18,18 +18,18 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::AgentSessionAccessLevelExtractor;
+use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::domain::error::ChangesError;
-use crate::domain::model::{
+use agent_changes_core::error::ChangesError;
+use agent_changes_core::model::{
     AttemptOutcome, CaptureAttempt, Changeset, ChangesetSource, SessionChanges,
 };
-use crate::domain::service::AgentChanges;
+use agent_changes_core::service::AgentChanges;
 
 pub use git_patch::wire::{
     ChangedFileDto, ChangesetDto, ChangesetSourceDto, FileChangeKindDto, GitRefDto,
@@ -257,7 +257,7 @@ impl IntoResponse for AgentChangesApiError {
                 (StatusCode::NOT_FOUND, error.to_string()).into_response()
             }
             Self::Domain(ChangesError::Session(
-                agent_session::domain::error::AgentSessionError::Forbidden,
+                agent_session_core::error::AgentSessionError::Forbidden,
             )) => (StatusCode::FORBIDDEN, "forbidden").into_response(),
             Self::Domain(error) => {
                 tracing::error!(error = ?error, "agent session changes request failed");

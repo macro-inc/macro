@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
-use agent_session::domain::model::AgentSession;
+use agent_session_core::model::AgentSession;
 use macro_uuid::Uuid;
 
 use super::error::ExtractError;

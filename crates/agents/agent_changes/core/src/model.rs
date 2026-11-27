@@ -10,9 +10,9 @@ use chrono::{DateTime, Utc};
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 
-pub use agent_session::domain::model::AgentSessionId;
+pub use agent_session_core::model::AgentSessionId;
 pub use git_patch::{ChangedFile, ChangesetRange, FileChangeKind, GitRef};
-pub use github_pull_requests::domain::models::{
+pub use github_pull_requests_core::models::{
     GithubPullRequestChangeset, PullRequestRef, RepositorySlug,
 };
 

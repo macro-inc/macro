@@ -4,15 +4,15 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use agent_session::domain::model::AgentSession;
+use agent_session_core::model::AgentSession;
 use chrono::{DateTime, Utc};
 use macro_uuid::Uuid;
 
-use crate::domain::error::ExtractError;
-use crate::domain::model::{
+use crate::error::ExtractError;
+use crate::model::{
     AgentSessionId, AttemptOutcome, CaptureAttempt, Changeset, ExtractedChangeset, SessionChanges,
 };
-use crate::domain::ports::{
+use crate::ports::{
     ChangesetBlobStore, ChangesetExtractor, ChangesetRepo, PatchBlobKey, PatchLocation,
 };
 
