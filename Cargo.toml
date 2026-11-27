@@ -341,6 +341,9 @@ members = [
   "crates/search/activity/outbound",
   "crates/search/attention_feed",
   "crates/search/search_service",
+  "crates/search/search_service/core",
+  "crates/search/search_service/inbound",
+  "crates/search/search_service/outbound",
   "crates/search/soup_realtime_core",
   "crates/search/soup_realtime_inbound",
   "crates/search/soup_realtime_outbound",
@@ -455,9 +458,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/search/search_service/core",
-  "crates/search/search_service/inbound",
-  "crates/search/search_service/outbound",
 ]
 
 [workspace.dependencies]
@@ -1230,10 +1230,10 @@ scheduled_action_service_url = { path = "crates/platform/service_urls/scheduled_
 search_cursor_types = { path = "crates/types/search_cursor_types" }
 search_processing_service_url = { path = "crates/platform/service_urls/search_processing_service_url" }
 search_service = { path = "crates/search/search_service" }
+search_service_client = { path = "crates/clients/search_service_client" }
 search_service_core = { path = "crates/search/search_service/core", default-features = false }
 search_service_inbound = { path = "crates/search/search_service/inbound", default-features = false }
 search_service_outbound = { path = "crates/search/search_service/outbound", default-features = false }
-search_service_client = { path = "crates/clients/search_service_client" }
 search_types = { path = "crates/search/search_types" }
 secretsmanager_client = { path = "crates/aws/secretsmanager_client" }
 serde_utils = { path = "crates/platform/serde_utils" }

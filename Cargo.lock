@@ -17503,8 +17503,11 @@ dependencies = [
 name = "opensearch_types"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "search_cursor_types",
  "serde",
  "strum 0.27.2",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -21202,6 +21205,48 @@ dependencies = [
 name = "search_service"
 version = "0.1.0"
 dependencies = [
+ "search_service_core",
+ "search_service_inbound",
+ "search_service_outbound",
+ "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "search_service_client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "macro_tower_layers",
+ "reqwest 0.13.4",
+ "search_types",
+ "workspace-hack",
+]
+
+[[package]]
+name = "search_service_core"
+version = "0.1.0"
+dependencies = [
+ "agent_session_core",
+ "async-trait",
+ "chrono",
+ "item_filters",
+ "macro_user_id",
+ "messages_core",
+ "opensearch_types",
+ "rate_limit_core",
+ "rootcause",
+ "search_cursor_types",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "search_service_inbound"
+version = "0.1.0"
+dependencies = [
  "agent_session",
  "anyhow",
  "async-trait",
@@ -21219,9 +21264,7 @@ dependencies = [
  "email_types",
  "entity_access",
  "entity_access_outbound",
- "entity_kind",
  "favorites",
- "feature_flags",
  "indexmap 2.14.0",
  "item_filters",
  "macro_auth",
@@ -21239,6 +21282,8 @@ dependencies = [
  "readonly_pool",
  "rootcause",
  "search_cursor_types",
+ "search_service_core",
+ "search_service_outbound",
  "search_types",
  "serde",
  "serde_json",
@@ -21257,13 +21302,33 @@ dependencies = [
 ]
 
 [[package]]
-name = "search_service_client"
+name = "search_service_outbound"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "macro_tower_layers",
- "reqwest 0.13.4",
- "search_types",
+ "agent_session",
+ "async-trait",
+ "channels",
+ "email_db_client",
+ "entity_access_outbound",
+ "entity_kind",
+ "favorites",
+ "feature_flags",
+ "item_filters",
+ "macro_db_migrator",
+ "macro_user_id",
+ "name_search",
+ "opensearch_client",
+ "opensearch_types",
+ "properties",
+ "properties_types",
+ "readonly_pool",
+ "rootcause",
+ "search_cursor_types",
+ "search_service_core",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -21275,7 +21340,7 @@ dependencies = [
  "document_sub_type",
  "item_filters",
  "model_file_type",
- "opensearch_client",
+ "opensearch_types",
  "schemars 1.2.1",
  "serde",
  "serde_json",
