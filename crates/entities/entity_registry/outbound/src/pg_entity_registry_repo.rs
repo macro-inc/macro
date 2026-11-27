@@ -12,8 +12,8 @@ use shared_entity_registry::{EntityRegistryError, EntityRegistryResult, Register
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{EntityRecord, EntityTypeCount};
-use crate::domain::ports::EntityRegistryRepository;
+use entity_registry_core::models::{EntityRecord, EntityTypeCount};
+use entity_registry_core::ports::EntityRegistryRepository;
 
 /// Reads `entity` through a pool.
 #[derive(Debug, Clone)]

@@ -4,8 +4,8 @@ use shared_entity_registry::{EntityRegistryResult, RegisteredEntityType};
 use uuid::Uuid;
 
 use super::EntityRegistryServiceImpl;
-use crate::domain::models::{EntityRecord, EntityTypeCount};
-use crate::domain::ports::{EntityRegistryRepository, EntityRegistryService};
+use crate::models::{EntityRecord, EntityTypeCount};
+use crate::ports::{EntityRegistryRepository, EntityRegistryService};
 
 fn user_owner() -> Owner {
     Owner::parse(OwnerType::User, "macro|hutch@macro.com").unwrap()

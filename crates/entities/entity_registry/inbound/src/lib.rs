@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `entity_registry`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//!
 //! Axum adapter that resolves who a public create request creates as.
 
 use std::marker::PhantomData;
@@ -12,7 +15,8 @@ use macro_authorization::{
 };
 use model_owner::CreationPrincipal;
 
-use crate::{NonUserOwners, resolve_creation_principal};
+use entity_registry_core::creation_principal::NonUserOwners;
+use entity_registry_core::creation_principal::resolve_creation_principal;
 
 /// The verified principal a public create request creates as.
 ///

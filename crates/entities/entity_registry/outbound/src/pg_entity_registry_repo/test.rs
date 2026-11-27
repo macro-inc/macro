@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{EntityRow, PgEntityRegistryRepository};
-use crate::domain::ports::EntityRegistryRepository;
+use entity_registry_core::ports::EntityRegistryRepository;
 
 fn user_owner() -> Owner {
     Owner::parse(OwnerType::User, "macro|hutch@macro.com").unwrap()

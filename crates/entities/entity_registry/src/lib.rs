@@ -1,15 +1,10 @@
 #![deny(missing_docs)]
-//! Owning crate for the `entity` table: one recorded owner per in-scope resource.
-//!
-//! Effective access lives in `entity_access`, not here. Reads go through
-//! [`EntityRegistryService`], backed by [`EntityRegistryRepository`].
-//! Transactional writes live in `entity_registry_db_utils` so other crates can
-//! join them to their own resource-row transactions. Shared types live in
-//! `shared_entity_registry`; this crate does not depend on the write helpers.
-//!
-//! [`RegisteredEntityType`] is the table CHECK as a type. Use
-//! [`NewEntityRecord::try_new`] when the caller holds a wide
-//! [`entity_kind::EntityType`].
+//! Facade over the split `entity_registry` crates, kept so imports such as
+//! `entity_registry::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `entity_registry_core`: the domain: models, ports and services. No I/O.
+//! - `entity_registry_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `entity_registry_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 //!
 //! ```
 //! use entity_registry::{NewEntityRecord, Owner, RegisteredEntityType};
@@ -23,21 +18,29 @@
 //! assert!(NewEntityRecord::try_new(Uuid::nil(), EntityType::Initiative, owner).is_err());
 //! ```
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`entity_registry_core`).
+pub use entity_registry_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`entity_registry_inbound`).
 #[cfg(feature = "axum")]
-pub mod inbound;
+pub use entity_registry_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`entity_registry_outbound`).
 #[cfg(feature = "postgres")]
-pub mod outbound;
+pub use entity_registry_outbound as outbound;
 
 pub use domain::creation_principal::{
     CreationPrincipalError, NonUserOwners, resolve_creation_principal,
 };
+
 pub use domain::models::{EntityRecord, EntityTypeCount};
+
 pub use domain::owner_grant_policy::OwnerGrantPolicy;
+
 pub use domain::ports::{BotFacts, EntityRegistryRepository, EntityRegistryService};
+
 pub use domain::service::EntityRegistryServiceImpl;
+
 pub use shared_entity_registry::{
     EntityRegistryError, EntityRegistryResult, InsertOutcome, NewEntityRecord, OwnedPurgeOutcome,
     Owner, PurgeOwnedEntity, RegisteredEntityType, UnregisteredEntityType, WriteOutcome,
@@ -45,5 +48,6 @@ pub use shared_entity_registry::{
 
 #[cfg(feature = "axum")]
 pub use inbound::CreationPrincipalExtractor;
+
 #[cfg(feature = "postgres")]
 pub use outbound::pg_entity_registry_repo::PgEntityRegistryRepository;

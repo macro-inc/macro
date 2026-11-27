@@ -9,7 +9,7 @@ mod test;
 use std::str::ParseBoolError;
 
 use bot_id::NonSystemBotId;
-use macro_authorization::{BotAuthentication, BotScope, MacroAuthorization};
+use macro_authorization_core::models::{BotAuthentication, BotScope, MacroAuthorization};
 use model_owner::CreationPrincipal;
 
 /// Whether a creation may be owned by something other than a user.
