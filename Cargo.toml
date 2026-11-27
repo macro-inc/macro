@@ -44,6 +44,8 @@ members = [
   "crates/agents/agent_session/inbound",
   "crates/agents/agent_session/outbound",
   "crates/agents/agent_session_realtime",
+  "crates/agents/agent_session_realtime/core",
+  "crates/agents/agent_session_realtime/outbound",
   "crates/agents/agent_trigger",
   "crates/agents/bots",
   "crates/agents/claude_fold",
@@ -474,8 +476,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/agents/agent_session_realtime/core",
-  "crates/agents/agent_session_realtime/outbound",
 ]
 
 [workspace.dependencies]

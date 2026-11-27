@@ -1390,10 +1390,37 @@ dependencies = [
 name = "agent_session_realtime"
 version = "0.1.0"
 dependencies = [
+ "agent_session_realtime_core",
+ "agent_session_realtime_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_session_realtime_core"
+version = "0.1.0"
+dependencies = [
+ "agent_runtime_protocol",
+ "agent_session_core",
+ "agent_session_id",
+ "broadcast",
+ "chrono",
+ "macro_uuid",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_session_realtime_outbound"
+version = "0.1.0"
+dependencies = [
  "agent-client-protocol",
  "agent_runtime_protocol",
- "agent_session",
- "broadcast",
+ "agent_session_core",
+ "agent_session_id",
+ "agent_session_realtime_core",
  "chrono",
  "macro_env_var",
  "macro_uuid",
@@ -1401,7 +1428,6 @@ dependencies = [
  "rootcause",
  "serde_json",
  "tokio",
- "tokio-retry",
  "tracing",
  "workspace-hack",
 ]
