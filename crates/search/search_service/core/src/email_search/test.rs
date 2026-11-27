@@ -13,6 +13,10 @@ struct Thread {
     attachment: bool,
 }
 
+/// One `project_threads` call: the project ids, the requested threads and
+/// whether own and thread-shared threads were included.
+type ProjectRequest = (Vec<String>, Vec<Uuid>, bool, bool);
+
 #[derive(Default)]
 struct Source {
     shared: Vec<SharedThread>,
@@ -29,7 +33,7 @@ struct Source {
     tags: Vec<TagOption>,
     labels: Vec<String>,
     shared_requests: Mutex<Vec<Vec<Uuid>>>,
-    project_requests: Mutex<Vec<(Vec<String>, Vec<Uuid>, bool, bool)>>,
+    project_requests: Mutex<Vec<ProjectRequest>>,
 }
 
 impl EmailSearchSource for Source {

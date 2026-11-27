@@ -995,6 +995,30 @@ index 2b76ca15be7..ea438e15ea9 100644
  
  impl<S: EmailSearchSource> EmailSearchService<S> {
      /// Resolves the threads `filters` reach. Thread ids that are not UUIDs
+diff --git a/crates/search/search_service/core/src/email_search/test.rs b/crates/search/search_service/core/src/email_search/test.rs
+index 2db9f557f04..2e53566e670 100644
+--- a/crates/search/search_service/core/src/email_search/test.rs
++++ b/crates/search/search_service/core/src/email_search/test.rs
+@@ -13,6 +13,10 @@ struct Thread {
+     attachment: bool,
+ }
+ 
++/// One `project_threads` call: the project ids, the requested threads and
++/// whether own and thread-shared threads were included.
++type ProjectRequest = (Vec<String>, Vec<Uuid>, bool, bool);
++
+ #[derive(Default)]
+ struct Source {
+     shared: Vec<SharedThread>,
+@@ -29,7 +33,7 @@ struct Source {
+     tags: Vec<TagOption>,
+     labels: Vec<String>,
+     shared_requests: Mutex<Vec<Vec<Uuid>>>,
+-    project_requests: Mutex<Vec<(Vec<String>, Vec<Uuid>, bool, bool)>>,
++    project_requests: Mutex<Vec<ProjectRequest>>,
+ }
+ 
+ impl EmailSearchSource for Source {
 diff --git a/crates/search/search_service/core/src/lib.rs b/crates/search/search_service/core/src/lib.rs
 index f729b513d23..b69d1b080e6 100644
 --- a/crates/search/search_service/core/src/lib.rs
@@ -1513,10 +1537,10 @@ index 36fa104025f..5133d77f94c 100644
 +}
 diff --git a/crates/search/search_service/core/src/unified_page.rs b/crates/search/search_service/core/src/unified_page.rs
 new file mode 100644
-index 00000000000..6f841d0c500
+index 00000000000..957d03476bf
 --- /dev/null
 +++ b/crates/search/search_service/core/src/unified_page.rs
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,469 @@
 +//! The page algorithm of a unified search: merging the sources' hits into one
 +//! page of distinct entities, the cursor each source resumes from, the term
 +//! caps, and reading content pages until the email hits that pass their thread
@@ -1964,8 +1988,8 @@ index 00000000000..6f841d0c500
 +        || new_channel_cursor.has_more()
 +        || new_content_cursor.has_more()
 +        || new_crm_cursor.has_more();
-+    let next_cursor = has_more
-+        .then(|| SearchCursor {
++    let next_cursor = if has_more {
++        SearchCursor {
 +            chat_name_cursor: new_chat_cursor,
 +            content_cursor: new_content_cursor,
 +            // Projects ride the OpenSearch content cursor; the field
@@ -1975,8 +1999,11 @@ index 00000000000..6f841d0c500
 +            channel_name_cursor: new_channel_cursor,
 +            document_term_matching,
 +            query_time_millis,
-+        })
-+        .and_then(|cursor| cursor.encode());
++        }
++        .encode()
++    } else {
++        None
++    };
 +
 +    (
 +        final_tagged.into_iter().map(|tagged| tagged.hit).collect(),

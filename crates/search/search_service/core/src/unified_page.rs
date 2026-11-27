@@ -445,8 +445,8 @@ pub fn merge_unified_page(
         || new_channel_cursor.has_more()
         || new_content_cursor.has_more()
         || new_crm_cursor.has_more();
-    let next_cursor = has_more
-        .then(|| SearchCursor {
+    let next_cursor = if has_more {
+        SearchCursor {
             chat_name_cursor: new_chat_cursor,
             content_cursor: new_content_cursor,
             // Projects ride the OpenSearch content cursor; the field
@@ -456,8 +456,11 @@ pub fn merge_unified_page(
             channel_name_cursor: new_channel_cursor,
             document_term_matching,
             query_time_millis,
-        })
-        .and_then(|cursor| cursor.encode());
+        }
+        .encode()
+    } else {
+        None
+    };
 
     (
         final_tagged.into_iter().map(|tagged| tagged.hit).collect(),
