@@ -60,9 +60,8 @@ impl BasicDocumentSubType {
     }
 }
 
-#[derive(
-    sqlx::FromRow, serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema,
-)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct BasicDocument {
     /// The document id
@@ -74,7 +73,7 @@ pub struct BasicDocument {
     pub document_version_id: i64,
     /// The owner of the document
     #[schema(value_type = String)]
-    #[sqlx(try_from = "String")]
+    #[cfg_attr(feature = "sqlx", sqlx(try_from = "String"))]
     pub owner: Owner,
     /// The name of the document
     #[serde(rename = "name", alias = "documentName")]
@@ -114,7 +113,8 @@ pub struct BasicDocument {
     pub sub_type: Option<BasicDocumentSubType>,
 }
 
-#[derive(sqlx::FromRow, serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct BackfillDocumentInformation {
     /// The document id
     pub document_id: String,
@@ -133,7 +133,8 @@ pub struct BackfillDocumentInformation {
     pub document_bom: Option<serde_json::Value>,
 }
 
-#[derive(sqlx::FromRow, serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct BackfillSearchDocumentInformation {
     pub document_id: String,
     pub document_version_id: i64,
@@ -142,21 +143,14 @@ pub struct BackfillSearchDocumentInformation {
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 #[derive(
-    sqlx::FromRow,
-    serde::Serialize,
-    serde::Deserialize,
-    Eq,
-    PartialEq,
-    Debug,
-    Clone,
-    ToSchema,
-    JsonSchema,
+    serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema, JsonSchema,
 )]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMetadata {
     /// Entity-owned presentation overrides; absent values use type defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[sqlx(json(nullable))]
+    #[cfg_attr(feature = "sqlx", sqlx(json(nullable)))]
     pub appearance: Option<entity_kind::EntityAppearance>,
     /// The document id
     pub document_id: String,
@@ -166,7 +160,7 @@ pub struct DocumentMetadata {
     pub document_version_id: i64,
     /// The owner of the document
     #[schema(value_type = String)]
-    #[sqlx(try_from = "String")]
+    #[cfg_attr(feature = "sqlx", sqlx(try_from = "String"))]
     #[schemars(with = "String")]
     pub owner: Owner,
     /// The name of the document
@@ -365,9 +359,8 @@ pub struct DocumentPreviewData {
     pub sub_type: Option<DocumentPreviewDataSubType>,
 }
 
-#[derive(
-    sqlx::FromRow, serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema,
-)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct WithDocumentId {
     pub document_id: String,
 }

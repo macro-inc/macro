@@ -99,7 +99,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true, optional = true }
 shared_entity_registry = { workspace = true, optional = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, optional = true }
 tokio-retry = { workspace = true, optional = true }

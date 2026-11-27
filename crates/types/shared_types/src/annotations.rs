@@ -9,11 +9,11 @@ use edit::EditAnchorResponse;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_repr::{Deserialize_repr, Serialize_repr};
-use sqlx::FromRow;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-#[derive(FromRow, Serialize, Deserialize, PartialEq, Debug, Clone, ToSchema)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct PdfPlaceableCommentAnchor {
     pub uuid: Uuid,
@@ -34,7 +34,8 @@ pub struct PdfPlaceableCommentAnchor {
     pub should_lock_on_save: bool,
 }
 
-#[derive(sqlx::Type, FromRow, Serialize, Deserialize, PartialEq, Debug, Clone, ToSchema)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::Type, sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct PdfHighlightRect {
     pub id: i64,
@@ -63,7 +64,8 @@ impl From<i32> for HighlightType {
     }
 }
 
-#[derive(FromRow, Serialize, Deserialize, PartialEq, Debug, Clone, ToSchema)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct PdfHighlightAnchor {
     pub uuid: Uuid,

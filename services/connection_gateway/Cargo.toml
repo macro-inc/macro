@@ -65,7 +65,7 @@ macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_tower_layers = { workspace = true }
 postcard = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 bulk_upload_types = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }

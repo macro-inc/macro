@@ -61,7 +61,7 @@ properties_types = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-shared_types = { workspace = true, optional = true }
+shared_types = { workspace = true, default-features = true, optional = true }
 sqlx = { workspace = true, optional = true }
 system_properties = { workspace = true, optional = true }
 tracing = { workspace = true }

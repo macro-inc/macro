@@ -26,7 +26,7 @@ macro_env_var = { workspace = true }
 api_gateway_url = { workspace = true }
 macro_tower_layers = { workspace = true }
 messages = { workspace = true, default-features = false, features = ["ports"] }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 permissions_types = { workspace = true }
 properties_types = { workspace = true }
 search_types = { workspace = true }

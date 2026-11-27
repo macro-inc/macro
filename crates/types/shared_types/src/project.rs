@@ -9,7 +9,8 @@ pub mod response;
 #[cfg(test)]
 mod test;
 
-#[derive(Serialize, Deserialize, Debug, ToSchema, Clone, Eq, PartialEq, sqlx::FromRow)]
+#[derive(Serialize, Deserialize, Debug, ToSchema, Clone, Eq, PartialEq)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     /// The id of the project
@@ -18,7 +19,7 @@ pub struct Project {
     pub name: String,
     /// The user id of who created the project
     #[schema(value_type = String)]
-    #[sqlx(try_from = "String")]
+    #[cfg_attr(feature = "sqlx", sqlx(try_from = "String"))]
     pub user_id: Owner,
     /// The parent project id
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,13 +55,14 @@ pub enum ProjectPreview {
     DoesNotExist(WithProjectId),
 }
 
-#[derive(Serialize, Deserialize, Debug, ToSchema, Clone, Eq, PartialEq, sqlx::FromRow)]
+#[derive(Serialize, Deserialize, Debug, ToSchema, Clone, Eq, PartialEq)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPreviewData {
     pub id: String,
     pub name: String,
     #[schema(value_type = String)]
-    #[sqlx(try_from = "String")]
+    #[cfg_attr(feature = "sqlx", sqlx(try_from = "String"))]
     pub owner: Owner,
     pub path: Vec<String>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -73,7 +75,8 @@ pub enum ProjectPreviewV2 {
     DoesNotExist(WithProjectId),
 }
 
-#[derive(Serialize, Deserialize, Debug, ToSchema, Clone, Eq, PartialEq, sqlx::FromRow)]
+#[derive(Serialize, Deserialize, Debug, ToSchema, Clone, Eq, PartialEq)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct WithProjectId {
     pub id: String,

@@ -29,6 +29,10 @@ authentication — one of the most widely depended-on crates in the backend.
 
 ## Boundaries
 
+- The default `sqlx` feature keeps the existing row and database type
+  implementations, including those forwarded to `entity_basic_types` and
+  `document_sub_type`. DTO-only callers can disable defaults. Both modes
+  retain the same public types, serde attributes, and schema features.
 - Depends on: `entity_kind`, `model_owner`, `model_file_type`, `model_user`,
   `permissions_types`, `pagination_types`, `bulk_upload_types`.
 - Used by: dozens of services and crates — `agent_harness`, `agent_tools`,

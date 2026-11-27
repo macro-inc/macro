@@ -500,6 +500,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/projects/folder/core",
+  "crates/projects/folder/inbound",
+  "crates/projects/folder/outbound",
 ]
 
 [workspace.dependencies]
@@ -1084,6 +1087,9 @@ fig_engine = { path = "crates/engines/fig_engine", default-features = false }
 filter_ast = { path = "crates/types/filter_ast" }
 firecracker_host_api = { path = "crates/clients/firecracker_host_api" }
 folder = { path = "crates/projects/folder", default-features = false }
+folder_core = { path = "crates/projects/folder/core", default-features = false }
+folder_inbound = { path = "crates/projects/folder/inbound", default-features = false }
+folder_outbound = { path = "crates/projects/folder/outbound", default-features = false }
 foreign_entity = { path = "crates/entities/foreign_entity", default-features = false }
 foreign_entity_core = { path = "crates/entities/foreign_entity/core", default-features = false }
 foreign_entity_inbound = { path = "crates/entities/foreign_entity/inbound", default-features = false }
@@ -1313,7 +1319,7 @@ ses_client = { path = "crates/aws/ses_client" }
 sfs_types = { path = "crates/types/sfs_types" }
 share_permission_db_utils = { path = "crates/entities/share_permission_db_utils" }
 shared_entity_registry = { path = "crates/entities/shared_entity_registry" }
-shared_types = { path = "crates/types/shared_types" }
+shared_types = { path = "crates/types/shared_types", default-features = false }
 shown_text = { path = "crates/ai/shown_text" }
 single_flight = { path = "crates/platform/single_flight" }
 skills = { path = "crates/agents/skills", default-features = false }

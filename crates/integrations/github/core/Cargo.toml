@@ -62,5 +62,5 @@ mockall = { workspace = true }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 tokio = { workspace = true }

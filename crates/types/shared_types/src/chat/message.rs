@@ -5,7 +5,8 @@ use entity_kind::Entity;
 use serde::{self, Deserialize, Serialize};
 use utoipa::ToSchema;
 
-#[derive(sqlx::FromRow, Serialize, Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMessage {
     /// The chat message id

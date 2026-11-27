@@ -12,7 +12,8 @@ use utoipa::ToSchema;
 
 use crate::document::FileType;
 
-#[derive(sqlx::FromRow, Serialize, Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct Chat {
     /// The chat uuid
@@ -21,7 +22,7 @@ pub struct Chat {
     pub name: String,
     /// Who the chat belongs to
     #[schema(value_type = String)]
-    #[sqlx(try_from = "String")]
+    #[cfg_attr(feature = "sqlx", sqlx(try_from = "String"))]
     pub user_id: Owner,
     /// The model used to generate the chat
     pub model: Option<String>,
@@ -42,8 +43,12 @@ pub struct Chat {
 
 pub use entity_basic_types::ChatBasic;
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, ToSchema, Debug, Clone, Display, sqlx::Type)]
-#[sqlx(type_name = "CloudStorageType", rename_all = "lowercase")]
+#[derive(Serialize, Deserialize, PartialEq, Eq, ToSchema, Debug, Clone, Display)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::Type))]
+#[cfg_attr(
+    feature = "sqlx",
+    sqlx(type_name = "CloudStorageType", rename_all = "lowercase")
+)]
 #[strum(serialize_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum AttachmentType {
@@ -55,7 +60,8 @@ pub enum AttachmentType {
     Skill,
 }
 
-#[derive(sqlx::FromRow, Serialize, Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct ChatAttachment {
     /// db attachment id - unused
     pub id: String,

@@ -63,7 +63,7 @@ macro_queues = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["outbound"] }
-shared_types = { workspace = true, features = ["axum"] }
+shared_types = { workspace = true, default-features = true, features = ["axum"] }
 entity_kind = { workspace = true }
 model_error_response = { workspace = true }
 model_notifications = { workspace = true }

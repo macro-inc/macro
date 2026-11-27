@@ -38,7 +38,7 @@ search_service_core = { workspace = true, default-features = false }
 search_service_outbound = { workspace = true, default-features = false }
 search_types = { workspace = true }
 serde = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 soup_types = { workspace = true }
 sqlx = { workspace = true }
 system_properties = { workspace = true }

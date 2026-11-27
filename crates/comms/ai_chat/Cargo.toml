@@ -51,7 +51,7 @@ entity_mutation = { workspace = true }
 macro_event_broker = { workspace = true }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 non_empty = { workspace = true }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }

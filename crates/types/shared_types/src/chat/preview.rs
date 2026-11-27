@@ -15,9 +15,8 @@ pub enum ChatPreviewV2 {
     DoesNotExist(WithChatId),
 }
 
-#[derive(
-    sqlx::FromRow, serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema,
-)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatPreviewDataWithSharePermission {
     /// The chat id

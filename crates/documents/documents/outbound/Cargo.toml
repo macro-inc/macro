@@ -124,7 +124,7 @@ s3_key = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 share_permission_db_utils = { workspace = true, optional = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 sqlx = { workspace = true, optional = true }
 sqs_client = { workspace = true, default-features = true, optional = true }
 sync_service_client = { workspace = true }

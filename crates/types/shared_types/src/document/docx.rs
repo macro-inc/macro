@@ -1,9 +1,8 @@
 use tracing::instrument;
 use utoipa::ToSchema;
 
-#[derive(
-    sqlx::FromRow, serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema,
-)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "snake_case")]
 pub struct BomPart {
     /// The uuid of the bom part

@@ -8,24 +8,24 @@ soft delete/restore/purge, and bulk upload into a project tree.
 
 ## Start here
 
-- `src/domain/ports.rs`: `ProjectRepo`, `ProjectService`, and the upload/search
+- `core/src/ports.rs`: `ProjectRepo`, `ProjectService`, and the upload/search
   ports — start here to see the contract before the implementation.
-- `src/domain/service.rs`: the concrete service (access checks, team-share
+- `core/src/service.rs`: the concrete service (access checks, team-share
   authorization, soft-delete/restore/purge, bulk upload orchestration).
   Soft delete trashes a folder's documents and chats; its databases and forms
   return to the root through the `FiledItemsUnfiler` port, which DSS
   implements over the databases and forms repositories.
-- `src/domain/service/lifecycle.rs`: `ProjectLifecycleReads` supplies physical
+- `core/src/service/lifecycle.rs`: `ProjectLifecycleReads` supplies physical
   folder existence/trash facts independently of viewer permissions; read
   failures propagate through the owning repository capability.
-- `src/domain/events.rs`: the `ProjectMacroEvent` variants published to the
+- `core/src/events.rs`: the `ProjectMacroEvent` variants published to the
   event broker.
-- `src/domain/duplicate.rs`: folder duplication (`ProjectDuplicator`, the
+- `core/src/duplicate.rs`: folder duplication (`ProjectDuplicator`, the
   `DuplicateEntity` impl). It recreates subfolders here and copies documents
   and chats through the `ProjectContentCopier` port, which DSS implements
   over the documents and chat capabilities.
-- `src/outbound/pg_project_repo.rs`, `src/outbound/dynamo_bulk_upload.rs`,
-  `src/outbound/s3_upload_urls.rs`, `src/outbound/sqs_search_indexer.rs`:
+- `outbound/src/pg_project_repo.rs`, `outbound/src/dynamo_bulk_upload.rs`,
+  `outbound/src/s3_upload_urls.rs`, `outbound/src/sqs_search_indexer.rs`:
   the adapters behind those ports.
 
 ## Scope
@@ -37,16 +37,16 @@ soft delete/restore/purge, and bulk upload into a project tree.
 
 ## Boundaries
 
-- Depends on: `entity_access`, `entity_access_management`, `entity_mutation`,
+- Depends on: `entity_access_core`, `entity_access_management_core` (ports), `entity_mutation`,
   `macro_event_broker`, `model_owner`, `permissions_types`.
 - Used by: `agent_tools` (project tools), `soup_realtime_inbound`,
   `services/deleted_item_poller`, `services/search_processing_service`.
 
 ## Recipes
 
-- Add a mutation route: `src/domain/ports.rs` (`ProjectService` method) →
-  `src/domain/service.rs` → `src/inbound/axum_router.rs`.
-- Add an AI tool: `src/inbound/toolset.rs` → the `ai_tools` feature gate in
+- Add a mutation route: `core/src/ports.rs` (`ProjectService` method) →
+  `core/src/service.rs` → `inbound/src/axum_router.rs`.
+- Add an AI tool: `inbound/src/toolset.rs` → the `ai_tools` feature gate in
   `Cargo.toml`.
 - Copy a folder tree in from elsewhere (an import): create each folder with
   `ProjectService::create_project_dated_by_contents`. It starts never edited
@@ -88,6 +88,9 @@ soft delete/restore/purge, and bulk upload into a project tree.
 ## Checks
 
 - `cargo test -p folder` (`SQLX_OFFLINE` unset; requires local MacroDB).
+- `cargo test -p folder_core`: domain behavior without database adapters.
+- `cargo test -p folder_outbound --features service`: repository and folder
+  duplication integration tests (`SQLX_OFFLINE` unset; requires local MacroDB).
 
 ## Related
 

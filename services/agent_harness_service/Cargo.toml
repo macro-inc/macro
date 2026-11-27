@@ -161,7 +161,7 @@ mcp_toolset = { workspace = true }
 connectors = { workspace = true }
 memory = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["broker", "delivery", "outbound"] }
-shared_types = { workspace = true, features = ["axum"] }
+shared_types = { workspace = true, default-features = true, features = ["axum"] }
 email_types = { workspace = true }
 entity_kind = { workspace = true }
 model_error_response = { workspace = true }

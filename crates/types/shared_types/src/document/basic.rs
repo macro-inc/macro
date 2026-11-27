@@ -1,4 +1,5 @@
-#[derive(sqlx::FromRow, serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "snake_case")]
 pub struct Document {
     /// The document uuid
@@ -30,9 +31,8 @@ pub struct Document {
 }
 
 /// Simple struct to retrvieve just an ID from db
-#[derive(
-    sqlx::FromRow, serde::Serialize, serde::Deserialize, Debug, Hash, PartialEq, Eq, Clone,
-)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Hash, PartialEq, Eq, Clone)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "snake_case")]
 pub struct ID {
     pub id: String,
@@ -48,13 +48,15 @@ pub struct IDWithTimeStamps {
 }
 
 /// Simple struct to retrvieve just an ID from db
-#[derive(sqlx::FromRow, serde::Serialize, serde::Deserialize, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Debug)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "snake_case")]
 pub struct VersionID {
     pub id: i64,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, sqlx::FromRow)]
+#[derive(serde::Serialize, serde::Deserialize, Debug)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "snake_case")]
 pub struct VersionIDWithTimeStampsOptionalSha {
     pub id: i64,
@@ -64,7 +66,8 @@ pub struct VersionIDWithTimeStampsOptionalSha {
 }
 
 /// Simple struct to retrvieve an ID with created/updated timestamps from db
-#[derive(serde::Serialize, serde::Deserialize, Debug, sqlx::FromRow)]
+#[derive(serde::Serialize, serde::Deserialize, Debug)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 #[serde(rename_all = "snake_case")]
 pub struct VersionIDWithTimeStampsNoSha {
     pub id: i64,

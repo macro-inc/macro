@@ -157,7 +157,7 @@ reqwest = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 sqlx = { workspace = true, optional = true }
 sync_service_client = { workspace = true }
 system_skills = { workspace = true }

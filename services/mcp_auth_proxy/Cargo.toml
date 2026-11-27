@@ -45,7 +45,7 @@ macro_authorization = { workspace = true, optional = true }
 macro_auth = { workspace = true, optional = true }
 macro_tower_layers = { workspace = true, optional = true }
 macro_user_id = { workspace = true, optional = true }
-shared_types = { workspace = true, optional = true }
+shared_types = { workspace = true, default-features = true, optional = true }
 rand = { workspace = true }
 redis = { workspace = true, features = ["aio", "tokio-comp"] }
 reqwest = { workspace = true, optional = true }

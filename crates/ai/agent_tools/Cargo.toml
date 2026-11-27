@@ -88,7 +88,7 @@ messages = { workspace = true, features = ["ai_tools", "broker", "delivery"] }
 macro_queues = { workspace = true }
 macro_user_id = { workspace = true }
 url = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }
 databases_types = { workspace = true }

@@ -9,7 +9,7 @@ redis_test = []
 
 [dependencies]
 anyhow = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 redis = { workspace = true, features = [
   "aio",
   "tokio-rustls-comp",

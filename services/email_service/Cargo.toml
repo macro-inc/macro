@@ -157,7 +157,7 @@ nom = { workspace = true }
 channels = { workspace = true, default-features = true }
 contacts = { workspace = true, default-features = true }
 generic_email_domains = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 model_file_type = { workspace = true }
 model_notifications = { workspace = true }

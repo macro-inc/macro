@@ -70,7 +70,7 @@ opentelemetry = { workspace = true, features = ["trace"] }
 tracing-opentelemetry = { workspace = true }
 axum = { workspace = true }
 connection_gateway_client = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }
 entity_registry = { workspace = true, features = ["axum"] }

@@ -36,7 +36,7 @@ tracing-opentelemetry = { workspace = true, optional = true }
 anyhow = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 chrono = { workspace = true, optional = true }
-shared_types = { workspace = true, optional = true }
+shared_types = { workspace = true, default-features = true, optional = true }
 s3_key = { workspace = true }
 email_types = { workspace = true, optional = true }
 serde = { workspace = true }

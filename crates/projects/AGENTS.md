@@ -13,6 +13,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`task_templates`](task_templates/AGENTS.md) | Personal and team task configurations with current membership authorization and replay-safe writes. |
 | [`folder`](folder/AGENTS.md) | Part of the Projects feature (folder organization for documents and other entities). |
+| [`folder/core`](folder/core/AGENTS.md) (package `folder_core`) | Part of `folder`: the domain: models, ports and services. No I/O. |
+| [`folder/inbound`](folder/inbound/AGENTS.md) (package `folder_inbound`) | Part of `folder`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`folder/outbound`](folder/outbound/AGENTS.md) (package `folder_outbound`) | Part of `folder`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`time_tracking`](time_tracking/AGENTS.md) | Task timers, logged time and reports. |
 | `initiative_description` |  |
 | [`project`](project/AGENTS.md) | Belongs to tasks/project management: initiatives are a named grouping of tasks. |

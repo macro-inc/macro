@@ -48,7 +48,7 @@ rootcause = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-shared_types = { workspace = true, optional = true }
+shared_types = { workspace = true, default-features = true, optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

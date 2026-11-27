@@ -7,7 +7,7 @@ version = "0.1.0"
 [dependencies]
 macro_tower_layers = { workspace = true }
 anyhow = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 model_owner = { workspace = true }
 bulk_upload_types = { workspace = true }
 permissions_types = { workspace = true }

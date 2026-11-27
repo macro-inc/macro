@@ -22,7 +22,7 @@ lambda_runtime = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env_var = { workspace = true }
 mockall = { workspace = true }
-shared_types = { workspace = true }
+shared_types = { workspace = true, default-features = true }
 s3_key = { workspace = true }
 pdfium-render = { workspace = true }
 serde = { workspace = true }
