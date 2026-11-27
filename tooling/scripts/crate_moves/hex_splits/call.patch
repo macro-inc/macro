@@ -1693,7 +1693,7 @@ index fa613a55dd3..2205b3272ad 100644
      }
  }
 diff --git a/crates/comms/call/outbound/src/pg_call_repo/meetings.rs b/crates/comms/call/outbound/src/pg_call_repo/meetings.rs
-index 05406d8a772..61776101041 100644
+index 05406d8a772..d4dd979d1cd 100644
 --- a/crates/comms/call/outbound/src/pg_call_repo/meetings.rs
 +++ b/crates/comms/call/outbound/src/pg_call_repo/meetings.rs
 @@ -15,7 +15,7 @@ impl PgCallRepo {
@@ -1742,7 +1742,7 @@ index 05406d8a772..61776101041 100644
          rows.into_iter()
              .map(|row| {
                  Ok(Meeting {
-@@ -168,7 +169,7 @@ impl PgCallRepo {
+@@ -168,14 +169,14 @@ impl PgCallRepo {
          call_id: &Uuid,
          users: &[MacroUserIdStr<'_>],
      ) -> Result<(), CallError> {
@@ -1751,6 +1751,14 @@ index 05406d8a772..61776101041 100644
          // Match archival's lock order: call first, then meeting. Keep the session
          // alive until its invitees commit without ever creating participation.
          lifecycle::lock_active_call(&mut tx, call_id)
+             .await
+             .map_err(|error| match error {
+                 sqlx::Error::RowNotFound => CallError::NotFound("This call has ended".to_string()),
+-                error => error.into(),
++                error => super::map_database_error(error),
+             })?;
+         sqlx::query_scalar!(
+             r#"SELECT id FROM call_meetings
 @@ -185,7 +186,8 @@ impl PgCallRepo {
              call_id,
          )

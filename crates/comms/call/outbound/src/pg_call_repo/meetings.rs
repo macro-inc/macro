@@ -176,7 +176,7 @@ impl PgCallRepo {
             .await
             .map_err(|error| match error {
                 sqlx::Error::RowNotFound => CallError::NotFound("This call has ended".to_string()),
-                error => error.into(),
+                error => super::map_database_error(error),
             })?;
         sqlx::query_scalar!(
             r#"SELECT id FROM call_meetings
