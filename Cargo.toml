@@ -200,6 +200,9 @@ members = [
   "crates/engines/psd_engine",
   "crates/engines/psd_engine_wasm",
   "crates/entities/access_requests",
+  "crates/entities/access_requests/core",
+  "crates/entities/access_requests/inbound",
+  "crates/entities/access_requests/outbound",
   "crates/entities/entity_access",
   "crates/entities/entity_access/core",
   "crates/entities/entity_access/inbound",
@@ -491,9 +494,6 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
-  "crates/entities/access_requests/core",
-  "crates/entities/access_requests/inbound",
-  "crates/entities/access_requests/outbound",
 ]
 
 [workspace.dependencies]
