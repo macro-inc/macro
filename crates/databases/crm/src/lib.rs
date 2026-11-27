@@ -1,17 +1,13 @@
 #![deny(missing_docs)]
-//! CRM hexagonal architecture crate.
-//!
-//! Encapsulates CRM-style records (external organizations, their domains and
-//! contacts) tracked by a team, using a ports-and-adapters pattern.
-//!
-//! # Architecture
-//!
-//! - **domain**: Contains domain models, ports (traits), and the service implementation
-//! - **inbound**: Contains adapters for incoming requests (Axum handlers, Kafka)
-//! - **outbound**: Contains adapters for external dependencies (PostgreSQL)
+//! Facade over the split `crm` crates, kept so imports such as
+//! `crm::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `crm_core`: the domain: models, ports and services. No I/O.
+//! - `crm_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `crm_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 /// The domain module contains the domain logic for CRM
-pub mod domain;
+pub use crm_core as domain;
 
 /// The inbound module contains the inbound adapters for CRM
 #[cfg(any(
@@ -20,7 +16,7 @@ pub mod domain;
     feature = "call_link",
     all(test, feature = "axum")
 ))]
-pub mod inbound;
+pub use crm_inbound as inbound;
 
 /// The outbound module contains the outbound adapters for CRM
 #[cfg(any(
@@ -30,7 +26,4 @@ pub mod inbound;
     feature = "email_discovery",
     feature = "call_link"
 ))]
-pub mod outbound;
-
-/// Conversions into the Soup wire models.
-pub mod soup;
+pub use crm_outbound as outbound;

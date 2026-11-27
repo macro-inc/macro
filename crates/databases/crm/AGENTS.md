@@ -8,24 +8,24 @@ tools/HTTP/GraphQL surfaces over them.
 
 ## Start here
 
-- `src/domain/service.rs`, `src/domain/pipelines.rs`: core use cases.
-- `src/domain/pipeline_commercial.rs`: protected Outcome and amount/currency
+- `core/src/service.rs`, `core/src/pipelines.rs`: core use cases.
+- `core/src/pipeline_commercial.rs`: protected Outcome and amount/currency
   identities, insert defaults and write validation, for pipelines that track a
   record; `apply_ops` runs it before stage-requirement validation. A generic
   pipeline, or one from a writer older than the migration, has no such fields.
   See the [outcome/currency design](../../../docs/design/crm-outcome-currency.md)
   for migration assumptions.
-- `src/domain/pipelines/requirements.rs`: stage-entry rules keyed by column and
+- `core/src/pipelines/requirements.rs`: stage-entry rules keyed by column and
   option IDs. `apply_ops` validates every pipeline write under the pipeline write
   guard; agent/CSV workflows use the same service. Deletions cascade rules.
-- `src/domain/pipeline_workflows/`: pipeline entry/field/record ops built on
+- `core/src/pipeline_workflows/`: pipeline entry/field/record ops built on
   the shared `databases` engine (Sales pipelines are a `databases` consumer).
-- `src/domain/crm_csv.rs`, `src/domain/crm_transfer.rs`: CSV import/export for
+- `core/src/crm_csv.rs`, `core/src/crm_transfer.rs`: CSV import/export for
   agents and the SDK (companies, pipeline entries, pipeline exports as text or
   a saved file). Writes go through the
   pipeline workflows and `CrmService`; CSV files reach documents through the
   `CsvFiles` port, implemented in `agent_tools::crm_csv_files`.
-- `src/domain/record_import.rs`: `CrmRecordImports`, the companies, contacts
+- `core/src/record_import.rs`: `CrmRecordImports`, the companies, contacts
   and deal pipelines another CRM's import (HubSpot) writes, with the viewer's
   receipts: companies by domain (personal providers never key one), contacts
   with every free address, and company pipelines whose entries carry `Deal`,
@@ -34,54 +34,63 @@ tools/HTTP/GraphQL surfaces over them.
   the pipeline is created, since its stages are set only after it exists. An
   existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
-- `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
-- `src/inbound/pipeline_workflows.rs`: HTTP routes over the pipeline workflows
+- `inbound/src/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
+- `inbound/src/pipeline_workflows.rs`: HTTP routes over the pipeline workflows
   and CSV transfers (entries by record, fields by name, options by label),
-  merged into `/crm` beside `src/inbound/pipelines.rs`; the SDK's pipeline
+  merged into `/crm` beside `inbound/src/pipelines.rs`; the SDK's pipeline
   entry methods call them, and `GET /crm/pipelines/details` (every pipeline
   with its fields and version, as `ListPipelines` sees them) backs
   `crm.pipelines.listWithFields()`.
-- `src/inbound/toolset.rs` (+ `toolset/*.rs`): AI tool definitions.
-- `src/outbound/companies_repo.rs`: the Postgres adapter for companies/contacts.
+- `inbound/src/toolset.rs` (+ `toolset/*.rs`): AI tool definitions.
+- `outbound/src/companies_repo.rs`: the Postgres adapter for companies/contacts.
 - `SALES_BACKFILL.md`: how the legacy-CRM-to-Sales migration behaves.
 
 ## Scope
 
 - Owns: CRM company/contact records, pipelines, and their HTTP/AI-tool/search
   surfaces for a team.
-- Not here: the contact *graph* (who a user knows) → `crates/comms/contacts_core`;
+- Not here: the contact *graph* (who a user knows) → `crates/comms/contacts/core`;
   shared database storage/positions → `crates/databases/databases`.
 
 ## Boundaries
+
+- Core owns authorization factories; raw capability constructors stay private.
+- Inbound owns HTTP status and tool error conversion. Outbound owns SQLx and
+  transactional merge effects across the participating storage adapters.
+- Soup owns its three wire conversions. Integrate the paired Soup source
+  before adopting the split.
 
 - Cargo features gate what's pulled in: `lookup` and `search` are read-only,
   sqlx-only slices for other domains to depend on without pulling in
   `unfurl`/`axum`; pick the narrowest feature for a new caller.
 - Depends on: `entity_access` (ports-and-adapters base), `databases` (ports),
   `filter_ast`, `item_filters`, `macro_authorization`, `properties`.
-- Used by: `email`, `memory`, `agent_tools`, `soup`/`soup_types`, `graphql_crm`,
+- Used by: `email`, `memory`, `agent_tools`, `soup`, `graphql_crm`,
   `search_service`, `complete_graph`; composition roots include
   `document_storage_service`, `agent_harness_service`, `mcp_service`,
   `email_service`, `agent_trigger_service`, `scheduled_action`.
 
 ## Recipes
 
-- Add an HTTP route: `src/domain/service.rs` (or a domain submodule) →
-  `src/inbound/axum_router/<name>.rs` → `src/inbound/axum_router.rs` (mount it).
-- Add an AI tool: `src/inbound/toolset/<name>.rs` → `src/inbound/toolset.rs`
+- Add an HTTP route: `core/src/service.rs` (or a domain submodule) →
+  `inbound/src/axum_router/<name>.rs` → `inbound/src/axum_router.rs` (mount it).
+- Add an AI tool: `inbound/src/toolset/<name>.rs` → `inbound/src/toolset.rs`
   (register it) → its `test.rs`.
-- Change pipeline behavior: `src/domain/pipelines.rs` or
-  `src/domain/pipeline_workflows/*.rs` → `src/outbound/pipelines.rs` →
-  matching test under `src/domain/pipeline_workflows/*/test.rs`.
+- Change pipeline behavior: `core/src/pipelines.rs` or
+  `core/src/pipeline_workflows/*.rs` → `outbound/src/pipelines.rs` →
+  matching test under `core/src/pipeline_workflows/*/test.rs`.
 
 ## Checks
 
-- `cargo test -p crm` (`SQLX_OFFLINE` unset; needs a local MacroDB — see
-  `.agents/rules/rust/guardrails.md`). After query/migration changes, run
-  `just sqlx::prepare_db "$DATABASE_URL"` from the repository root inside Nix,
-  using the same isolated database as the tests.
-- For member-access changes, also run `cargo test -p crm --all-features member_access`;
-  the HTTP, search and tool revocation test requires the `search` feature.
+- Core tests: `cargo test -p crm_core --no-default-features --features ports,call_link`.
+- HTTP and extractor tests: `cargo test -p crm_inbound --no-default-features --features axum`.
+- Storage tests: `cargo test -p crm_outbound --no-default-features --features outbound`.
+  Include `merge` when checking the transactional merge adapter.
+- For member-access changes, run
+  `cargo test -p crm_outbound --no-default-features --features outbound,axum,search,ai_tools member_access`.
+- Run SQLx tests with `SQLX_OFFLINE` unset against an isolated, migrated MacroDB.
+  Follow the [database guide](../../../docs/development/database.md) after production query
+  changes. Test-only queries compile against the database and do not belong in the SQLx cache.
 - After tool input or description changes, regenerate frontend tool types using
   the [entity creation guide](../../../docs/guides/add-entity.md#13-ai-and-mcp-tools);
   CI checks the output.
@@ -208,7 +217,7 @@ tools/HTTP/GraphQL surfaces over them.
 - Pipeline board-position reads require a pipeline View receipt, hold its live
   lifecycle guard, and scope the view to its backing table/database through
   `DatabaseStorage::storage_view_positions`.
-- `src/domain/generic_email_domains.rs` filters both manual company creation
+- `core/src/generic_email_domains.rs` filters both manual company creation
   and email-driven contact population. Cover legitimate company-domain
   exceptions with regression tests when correcting the blocklist.
 - `resolve_association` also accepts `CrmAssociation::Activity`: all records in
@@ -233,7 +242,7 @@ tools/HTTP/GraphQL surfaces over them.
 - An archived call links to the companies whose domain a participant's address
   is at, and separately to every visible contact of the team holding the
   address as any of its addresses, with or without a company, together with
-  that contact's company (`src/outbound/call_link.rs`). A contact under a
+  that contact's company (`outbound/src/call_link.rs`). A contact under a
   hidden company links neither, and a team's own members never match its CRM. Calendar events and
   bookings have no link by attendee address: they reach a record only through
   a Companies or Contacts property someone set, a reference, or the call held
@@ -267,7 +276,7 @@ tools/HTTP/GraphQL surfaces over them.
 - Contact setters add or remove an address, choose the primary, link a first
   company for any contact without one, switch company for a personal-provider
   primary, or unlink a company; the rules live
-  in `src/domain/contact_update.rs`. Validate under the contact lock and reject
+  in `core/src/contact_update.rs`. Validate under the contact lock and reject
   same-team duplicates without disclosing restricted matches. A new address
   must be free across the team; a link, switch or unlink re-checks every
   address the contact holds. Preserve ID, archive and sources.
@@ -379,7 +388,7 @@ tools/HTTP/GraphQL surfaces over them.
   them; continue valid rows, but propagate lookup storage and authorization failures.
 
 - `POST /crm/previews` titles up to 100 companies and 100 contacts in one
-  read for web chips (`src/outbound/companies_repo/previews.rs`). It must
+  read for web chips (`outbound/src/companies_repo/previews.rs`). It must
   answer each record as `GET /crm/companies/{id}` and `GET /crm/contacts/{id}`
   do (current membership and effective CRM access; members see no hidden company, hidden contact, or
   contact under a hidden company; the name and first domain the read returns,

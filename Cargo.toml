@@ -443,6 +443,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/databases/crm/core",
+  "crates/databases/crm/inbound",
+  "crates/databases/crm/outbound",
 ]
 
 [workspace.dependencies]
@@ -940,6 +943,9 @@ contacts_service_url = { path = "crates/platform/service_urls/contacts_service_u
 convert_service_url = { path = "crates/platform/service_urls/convert_service_url" }
 cowlike = { path = "crates/types/cowlike" }
 crm = { path = "crates/databases/crm", default-features = false }
+crm_core = { path = "crates/databases/crm/core", default-features = false }
+crm_inbound = { path = "crates/databases/crm/inbound", default-features = false }
+crm_outbound = { path = "crates/databases/crm/outbound", default-features = false }
 cursor_api_key = { path = "crates/agents/cursor_api_key" }
 cursor_cloud_agents = { path = "crates/agents/cursor_cloud_agents" }
 database_id = { path = "crates/types/database_id" }

@@ -61,8 +61,6 @@ use properties_types::service::property_definition_with_options::PropertyDefinit
 use serde::Serialize;
 use soup_types::{
     comms::{SoupChannel, SoupChannelThread},
-    crm_company::SoupCrmCompany,
-    crm_contact::SoupCrmContact,
     foreign_entity::SoupForeignEntity,
     item::SoupItem,
 };
@@ -74,6 +72,7 @@ use uuid::Uuid;
 
 mod agent_metadata;
 mod crm_association;
+mod crm_mapping;
 mod favorites;
 
 #[cfg(test)]
@@ -1457,7 +1456,7 @@ where
         Ok(contacts
             .into_iter()
             .map(|contact| {
-                SoupCandidate::plain(SoupItem::CrmContact(SoupCrmContact::from(contact)))
+                SoupCandidate::plain(SoupItem::CrmContact(crm_mapping::crm_contact(contact)))
             })
             .collect::<Vec<_>>()
             .into_iter())
@@ -1499,7 +1498,7 @@ where
                 _ => SoupErr::CrmErr,
             })?
             .into_iter()
-            .map(|company| SoupItem::CrmCompany(SoupCrmCompany::from(company)))
+            .map(|company| SoupItem::CrmCompany(crm_mapping::crm_company(company)))
             .collect();
 
         Ok(Either::Right(items.into_iter().map(SoupCandidate::plain)))

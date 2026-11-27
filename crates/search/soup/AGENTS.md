@@ -35,6 +35,11 @@ rows, initiatives, ...) and get back a single unified, paginated result.
 
 ## Boundaries
 
+CRM company, contact, and domain projections are private to the Soup service.
+They preserve the existing Soup wire payloads. When the paired CRM split is
+adopted, the cross-crate `From` implementations and blanket `Into` and `TryFrom`
+conversions for those records go away.
+
 - Depends on: `entity_access`, `properties`, `crm`, `item_filters`,
   `filter_ast`, `favorites`, `frecency`, `channels`, `email`, `call`,
   `github_pull_requests`, `foreign_entity`, `activity`. Agent working

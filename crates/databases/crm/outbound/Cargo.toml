@@ -1,0 +1,123 @@
+[package]
+edition = "2024"
+name = "crm_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["entity_access/ports", "ports", "crm_core/ai_tools", "crm_inbound/ai_tools"]
+axum = [
+  "dep:messages",
+  "entity_access/axum",
+  "entity_access/inbound",
+  "entity_access/ports",
+  "ports",
+  "crm_core/axum",
+  "crm_inbound/axum",
+]
+merge = [
+  "dep:activity",
+  "dep:macro_event_broker",
+  "dep:favorites",
+  "dep:entity_kind",
+  "dep:model_notifications",
+  "dep:notification",
+  "dep:saved_views",
+  "favorites/postgres",
+  "messages/outbound",
+  "outbound",
+  "properties/outbound",
+  "crm_core/merge",
+]
+call_link = [
+  "dep:call",
+  "dep:macro_event_broker",
+  "macro_event_broker/outbound",
+  "ports",
+  "crm_core/call_link",
+]
+default = [
+  "ai_tools",
+  "call_link",
+  "inbound",
+  "lookup",
+  "outbound",
+  "ports",
+  "crm_core/default",
+]
+inbound = ["axum", "ports", "crm_core/inbound"]
+email_discovery = ["ports", "crm_core/email_discovery"]
+lookup = ["dep:messages", "ports", "crm_core/lookup"]
+outbound = [
+  "dep:feature_flags",
+  "dep:opentelemetry",
+  "dep:tracing-opentelemetry",
+  "dep:entity_access_db_utils",
+  "dep:readonly_pool",
+  "dep:unfurl",
+  "ports",
+  "crm_core/outbound",
+]
+ports = ["entity_access/ports", "crm_core/ports"]
+search = ["ports", "crm_core/search"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+activity = { workspace = true, features = ["outbound"], optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+call = { workspace = true, features = ["ports"], optional = true }
+chrono = { workspace = true }
+crm_core = { workspace = true, default-features = false, features = ["ports"] }
+databases = { workspace = true, features = ["ports"] }
+databases_types = { workspace = true }
+entity_access = { workspace = true, features = ["ports"] }
+entity_access_db_utils = { workspace = true, optional = true }
+entity_kind = { workspace = true, optional = true }
+favorites = { workspace = true, optional = true }
+feature_flags = { workspace = true, optional = true }
+filter_ast = { workspace = true }
+futures = { workspace = true }
+item_filters = { workspace = true }
+macro_event_broker = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["ports"], optional = true }
+model_notifications = { workspace = true, optional = true }
+notification = { workspace = true, optional = true }
+opentelemetry = { workspace = true, features = ["trace"], optional = true }
+permissions_types = { workspace = true }
+properties = { workspace = true, features = ["ports"] }
+properties_types = { workspace = true }
+readonly_pool = { workspace = true, optional = true }
+rootcause = { workspace = true }
+saved_views = { workspace = true, optional = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+system_properties = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true, optional = true }
+unfurl = { workspace = true, features = ["ports"], optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+agent_correlation = { workspace = true }
+ai_toolset = { workspace = true }
+axum = { workspace = true }
+bot_id = { workspace = true }
+crm_inbound = { workspace = true, default-features = false }
+databases = { workspace = true, features = ["postgres", "gateway"] }
+entity_access = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
+harness_id = { workspace = true }
+macro_authorization = { workspace = true, features = ["axum"] }
+macro_db_migrator = { workspace = true }
+macro_event_broker = { workspace = true }
+macro_user_id = { workspace = true }
+messages = { workspace = true, default-features = true, features = ["outbound", "test-utils"] }
+model_user = { workspace = true }
+properties = { workspace = true, features = ["outbound", "ports"] }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+tower = { workspace = true }

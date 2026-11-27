@@ -33,6 +33,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`crm`](crm/AGENTS.md) | Part of CRM (Sales): a hexagonal crate for companies, contacts, and pipelines (including the legacy-CRM → Sales migration), plus the AI tools/HTTP/GraphQL surfaces over … |
+| [`crm/core`](crm/core/AGENTS.md) (package `crm_core`) | Part of `crm`: the domain: models, ports and services. No I/O. |
+| [`crm/inbound`](crm/inbound/AGENTS.md) (package `crm_inbound`) | Part of `crm`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`crm/outbound`](crm/outbound/AGENTS.md) (package `crm_outbound`) | Part of `crm`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`database_sql_engine`](database_sql_engine/AGENTS.md) | Part of the Databases feature: the SQL subset agents and the console use to read and write Macro databases. |
 | [`database_sql_runner`](database_sql_runner/AGENTS.md) | Part of the Databases feature: runs the `database_sql_engine` engine over Macro databases for agents and authenticated HTTP clients, alongside the browser's direct … |
 | [`database_sql_wasm`](database_sql_wasm/AGENTS.md) | The browser build of `database_sql_engine` (the database SQL engine the web app runs in the browser). |
