@@ -7517,32 +7517,78 @@ dependencies = [
 name = "database_webhooks"
 version = "0.1.0"
 dependencies = [
+ "database_webhooks_core",
+ "database_webhooks_inbound",
+ "database_webhooks_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "database_webhooks_core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "databases_core",
+ "databases_types",
+ "entity_access_core",
+ "hex",
+ "macro_user_id",
+ "macro_uuid",
+ "rand 0.9.4",
+ "rootcause",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "database_webhooks_inbound"
+version = "0.1.0"
+dependencies = [
  "axum",
  "bot_id",
  "chrono",
+ "database_webhooks_core",
  "databases",
  "databases_types",
  "entity_access",
- "entity_access_outbound",
- "hex",
  "macro_authorization",
- "macro_db_migrator",
- "macro_event_broker",
- "macro_user_id",
- "macro_uuid",
  "model_error_response",
  "model_user",
- "rand 0.9.4",
  "rootcause",
  "serde",
  "serde_json",
- "sha2 0.10.9",
- "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
  "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "database_webhooks_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "database_webhooks_core",
+ "databases",
+ "databases_types",
+ "entity_access",
+ "entity_access_outbound",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "macro_uuid",
+ "rootcause",
+ "serde_json",
+ "sqlx",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
