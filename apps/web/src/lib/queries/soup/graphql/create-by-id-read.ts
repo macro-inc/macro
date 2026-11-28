@@ -436,7 +436,8 @@ export function createByIdRead({
         !result.error &&
         !result.stale &&
         !result.hasNext &&
-        normalizedCacheResultMetadata(result)?.source !== 'affected-cache-reread'
+        normalizedCacheResultMetadata(result)?.source !==
+          'affected-cache-reread'
       )
         countAnswer(pageIndex);
       if (!chain.direct || pageIndex !== 0) return;

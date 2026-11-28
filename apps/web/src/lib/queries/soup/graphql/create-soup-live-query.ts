@@ -569,7 +569,9 @@ export function createSoupLiveQuery(
         const metadata = normalizedCacheResultMetadata(result);
         if (result.data) {
           batch(() => {
-            setBaselineGeneration(chain?.direct ? DIRECT_PAGES : cacheGeneration);
+            setBaselineGeneration(
+              chain?.direct ? DIRECT_PAGES : cacheGeneration
+            );
             setBaselineInputKey(firstInputKey);
           });
         }
