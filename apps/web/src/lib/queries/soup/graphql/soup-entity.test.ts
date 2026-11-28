@@ -1,3 +1,4 @@
+import type { EntityData } from '@entity';
 import {
   clearNotifiedFloors,
   raiseNotifiedFloor,
@@ -13,12 +14,21 @@ import {
 } from '@service-storage/graphql-soup';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { soupItemGroupProperties } from '../grouped/api';
+import { groupCachedMailByDate } from '../grouped/mail-date-groups';
 import {
   isDisplayableSoupItem,
   mapApiSoupItemToEntity,
   mapSoupPageToEntityList,
 } from '../transform-utils';
-import { graphqlSoupEntity, graphqlSoupRecordListed } from './soup-entity';
+import { soupEntityKey } from './entity-input';
+import {
+  graphqlSoupEntity,
+  graphqlSoupRecordDisplayable,
+  graphqlSoupRecordHasRow,
+  graphqlSoupRecordListed,
+  graphqlSoupRecordProperties,
+} from './soup-entity';
 import { fragmentRecordArbitraries } from './soup-record-arbitrary';
 
 // Both mappers call these; stand-ins keep the UI barrels out and still show
@@ -74,6 +84,13 @@ function composed(
     : undefined;
 }
 
+/** The cached-Mail date group a thread lands in. */
+const mailBucket = (entity: EntityData) =>
+  groupCachedMailByDate(
+    { entities: [], groups: undefined, entitiesById: { [entity.id]: entity } },
+    new Date('2026-11-28T12:00:00Z')
+  ).groups?.[0]?.key;
+
 const RUNS = Number(process.env.SOUP_ENTITY_RUNS ?? 300);
 
 // Every fragment a Soup row is selected with.
@@ -101,19 +118,52 @@ describe.each([
           ),
           fc.boolean(),
           (raw, emailView, touched, notifiedFloor, showForeign) => {
-            clearNotifiedFloors();
-            clearOwnTouchFloors();
             const record = raw as GraphqlSoupItem;
-            if (touched) ownTouchStamp(record.id);
-            if (notifiedFloor) raiseNotifiedFloor(record.id, notifiedFloor);
-            const before = outcome(() => composed(record, emailView));
-            const after = outcome(() =>
-              graphqlSoupEntity(record, { emailView })
-            );
-            expect(after).toStrictEqual(before);
+            // Resolving a floor can clear it, so each side starts from the
+            // same floors.
+            const run = (side: () => unknown) => {
+              clearNotifiedFloors();
+              clearOwnTouchFloors();
+              if (touched) ownTouchStamp(record.id);
+              if (notifiedFloor) raiseNotifiedFloor(record.id, notifiedFloor);
+              return outcome(side);
+            };
+            const before = run(() => composed(record, emailView));
+            expect(
+              run(() => graphqlSoupEntity(record, { emailView }))
+            ).toStrictEqual(before);
 
             if ('error' in before) return;
             const item = mapGraphqlSoupItem(record, { emailView });
+            // Page coverage maps hidden rows too, without the displayable gate.
+            expect(
+              run(() =>
+                graphqlSoupEntity(record, { emailView, includeHidden: true })
+              )
+            ).toStrictEqual(
+              run(() => (item ? mapApiSoupItemToEntity(item) : undefined))
+            );
+            expect(graphqlSoupRecordHasRow(record)).toBe(item !== null);
+            expect(graphqlSoupRecordDisplayable(record)).toBe(
+              item !== null && isDisplayableSoupItem(item)
+            );
+            expect(graphqlSoupRecordProperties(record)).toStrictEqual(
+              soupItemGroupProperties(item ?? undefined)
+            );
+            const entity = ('value' in before ? before.value : undefined) as
+              | EntityData
+              | undefined;
+            if (item && entity) {
+              // Pending deletes key the row pool by entity type, not item tag.
+              expect(soupEntityKey({ type: entity.type, id: record.id })).toBe(
+                soupEntityKey({ type: item.tag, id: record.id })
+              );
+              // Cached Mail buckets by the entity's sort stamp, not the raw one.
+              if (item.tag === 'emailThread')
+                expect(mailBucket(entity)).toBe(
+                  mailBucket({ ...entity, sortTs: item.data.sortTs })
+                );
+            }
             const listedBefore =
               item !== null &&
               mapSoupPageToEntityList(

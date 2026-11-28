@@ -24,6 +24,7 @@ import { notificationStateFromGraphql } from '@notifications/notification-state'
 import type {
   GithubPullRequest,
   SoupCalendarEventTime,
+  SoupProperty,
 } from '@service-storage/generated/schemas';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import {
@@ -45,12 +46,12 @@ import {
 
 export type GraphqlSoupEntity = ReturnType<typeof mapApiSoupItemToEntity>;
 
-type Record<T extends GraphqlSoupItem['__typename']> = Extract<
+type SoupRecord<T extends GraphqlSoupItem['__typename']> = Extract<
   GraphqlSoupItem,
   { __typename: T }
 >;
 
-type ChannelMessage = Record<'GraphqlSoupChannel'>['latestMessage'];
+type ChannelMessage = SoupRecord<'GraphqlSoupChannel'>['latestMessage'];
 
 const channelMessage = (message: ChannelMessage) =>
   message
@@ -63,6 +64,51 @@ const channelMessage = (message: ChannelMessage) =>
         createdAt: message.createdAt,
       }
     : undefined;
+
+/**
+ * Whether `record` has a Soup row at all. Database rows are not Soup rows, and
+ * the server no longer returns reminders. A group lists the ids of these.
+ */
+export function graphqlSoupRecordHasRow(record: GraphqlSoupItem): boolean {
+  return (
+    record.__typename !== 'GraphqlSoupDatabaseRow' &&
+    record.__typename !== 'GraphqlSoupReminder'
+  );
+}
+
+/**
+ * Whether a view may render `record`: a Soup row that is not an initiative's
+ * description document. A foreign entity is displayable even where a list
+ * leaves it out (`graphqlSoupRecordListed`).
+ */
+export function graphqlSoupRecordDisplayable(record: GraphqlSoupItem): boolean {
+  return (
+    graphqlSoupRecordHasRow(record) &&
+    (record.__typename !== 'GraphqlSoupDocument' ||
+      record.subType?.__typename !== 'GraphqlInitiativeDescriptionSubType')
+  );
+}
+
+/** The properties a row groups by, for the record types that carry them. */
+export function graphqlSoupRecordProperties(
+  record: GraphqlSoupItem
+): SoupProperty[] | undefined {
+  switch (record.__typename) {
+    case 'GraphqlSoupDatabaseRow':
+    case 'GraphqlSoupReminder':
+    // The REST row for an event has no properties.
+    case 'GraphqlSoupCalendarEvent':
+    case 'GraphqlSoupChannel':
+    case 'GraphqlSoupCall':
+    case 'GraphqlSoupCrmCompany':
+    case 'GraphqlSoupForeignEntity':
+      return undefined;
+    default:
+      return 'properties' in record
+        ? mapGraphqlProperties(record.properties)
+        : undefined;
+  }
+}
 
 /**
  * Whether a list shows `record`. Database rows and reminders are never Soup
@@ -99,7 +145,14 @@ export function graphqlSoupRecordListed(
  */
 export function graphqlSoupEntity(
   record: GraphqlSoupItem,
-  options?: { emailView?: GraphqlEmailView | null }
+  options?: {
+    emailView?: GraphqlEmailView | null;
+    /**
+     * Also map an initiative's description document, which no list shows;
+     * page coverage still counts its timestamp.
+     */
+    includeHidden?: boolean;
+  }
 ): GraphqlSoupEntity | undefined {
   const frecencyScore = record.frecencyScore ?? 0;
   const notifications = mapGraphqlNotifications(record.notifications);
@@ -138,7 +191,11 @@ export function graphqlSoupEntity(
 
     case 'GraphqlSoupDocument': {
       const rawSubType = mapDocumentSubType(record.subType);
-      if (rawSubType?.type === 'initiative_description') return undefined;
+      if (
+        rawSubType?.type === 'initiative_description' &&
+        !options?.includeHidden
+      )
+        return undefined;
       const fileType = record.fileType ?? undefined;
       const subType = toSubType(rawSubType);
       return finish({
@@ -410,7 +467,7 @@ export function graphqlSoupEntity(
 }
 
 function emailEntity(
-  record: Record<'GraphqlSoupEmailThread'>,
+  record: SoupRecord<'GraphqlSoupEmailThread'>,
   frecencyScore: number,
   notifications: ReturnType<typeof mapGraphqlNotifications>,
   options: { emailView?: GraphqlEmailView | null } | undefined
@@ -490,7 +547,7 @@ function emailEntity(
 }
 
 function foreignEntity(
-  record: Record<'GraphqlSoupForeignEntity'>
+  record: SoupRecord<'GraphqlSoupForeignEntity'>
 ): GithubPullRequestEntity {
   // `authorLogin`/`authorId`/`labels` are enrichment-only fields the backend
   // returns but that aren't on the base generated schema yet.

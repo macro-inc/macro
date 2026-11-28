@@ -64,6 +64,9 @@ export type SoupAstItemsQueryArgs = {
 
 export type SoupApiItemFilter = (item: SoupApiItem) => boolean;
 
+/** A Soup view's membership test for a mapped row, on GraphQL views. */
+export type SoupEntityFilter = (entity: EntityData) => boolean;
+
 export interface SoupItemsQueryOptions {
   networkPaused?: boolean;
   keepPreviousData?: boolean;
@@ -128,8 +131,13 @@ export type SoupAstItemsData = {
   /** Descending page coverage, independent of optimistic/local row membership. */
   oldestFetchedTimestamp?: number;
   groups: GroupMeta[] | undefined;
-  /** Raw API item pool. Only present when query is grouped. */
+  /** Raw REST item pool. Only present when a REST query is grouped. */
   itemsById?: SoupAstItemsGroupedPage['items'];
+  /**
+   * Every displayable GraphQL row's entity by row id (listed or not), for
+   * grouped views and cached Mail: the GraphQL counterpart of `itemsById`.
+   */
+  entitiesById?: Record<string, EntityData>;
 };
 
 type RestSoupAstItemsMeta = SoupItemsQueryOptions['meta'];

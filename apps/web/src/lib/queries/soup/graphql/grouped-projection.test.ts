@@ -20,11 +20,11 @@ const mapItem = vi.hoisted(() =>
       .join(','),
   }))
 );
-vi.mock('../../../service-clients/service-storage/graphql-soup', () => ({
-  mapGraphqlSoupItem: mapItem,
-}));
-vi.mock('../transform-utils', () => ({
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
+vi.mock('./soup-entity', () => ({
+  graphqlSoupEntity: mapItem,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
 }));
 vi.mock('../grouped/api', () => ({
   makeGroupComparator: () => (a: { key: string }, b: { key: string }) =>

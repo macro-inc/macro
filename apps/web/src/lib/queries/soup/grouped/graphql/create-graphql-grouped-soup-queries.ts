@@ -1,25 +1,20 @@
 import type { EntityData } from '@entity';
 import { keyArray } from '@solid-primitives/keyed';
 import { type Accessor, createMemo } from 'solid-js';
-import { createKeyedProjection } from '../../create-keyed-projection';
 import type { GroupedSoupPaging } from '../../graphql/create-grouped-soup-live-query';
 import { soupEntityKey } from '../../graphql/entity-input';
 import {
   usePendingGraphqlSoupDeleteKeys,
   withoutPendingSoupEntities,
 } from '../../graphql/optimistic-deletions';
-import type { SoupApiItemFilter, SoupAstItemsGroupedPage } from '../../items';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '../../transform-utils';
+import type { SoupAstItemsData, SoupEntityFilter } from '../../items';
 import type { GroupMeta } from '../types';
 
 export type GroupQueryData = { entities: EntityData[] };
 
 type GraphqlGroupedInitialPage = {
   cachedMail?: boolean;
-  items: SoupAstItemsGroupedPage['items'];
+  entitiesById?: SoupAstItemsData['entitiesById'];
   groups: GroupMeta[];
 };
 
@@ -27,29 +22,28 @@ type CreateGraphqlGroupedSoupQueriesArgs = {
   initialPage: Accessor<GraphqlGroupedInitialPage | undefined>;
   groupedPaging?: Accessor<GroupedSoupPaging | undefined>;
   enabled: Accessor<boolean>;
-  itemFilter: Accessor<SoupApiItemFilter | undefined>;
+  entityFilter: Accessor<SoupEntityFilter | undefined>;
 };
 
-/** Group readers project the parent's combined pages; they never own a second cursor chain. */
+/**
+ * Group readers project the parent's combined pages; they never own a second
+ * cursor chain, and never map a row: the parent projection already mapped each
+ * record to its entity, and the readers only test those against the view.
+ */
 export function createGraphqlGroupedSoupQueries(
   args: CreateGraphqlGroupedSoupQueriesArgs
 ) {
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
-  const rows = createKeyedProjection(
-    () => Object.entries(args.initialPage()?.items ?? {}),
-    ([id]) => id,
-    ([id, item]) => {
-      const filter = args.itemFilter();
-      const entity =
-        isDisplayableSoupItem(item) && (!filter || filter(item))
-          ? mapApiSoupItemToEntity(item)
-          : undefined;
-      return { id, entity };
+  const byId = createMemo(() => {
+    const filter = args.entityFilter();
+    const admitted = new Map<string, EntityData>();
+    for (const [id, entity] of Object.entries(
+      args.initialPage()?.entitiesById ?? {}
+    )) {
+      if (!filter || filter(entity)) admitted.set(id, entity);
     }
-  );
-  const byId = createMemo(
-    () => new Map(rows().map((row) => [row.id, row.entity]))
-  );
+    return admitted;
+  });
   const paging = () =>
     args.initialPage()?.cachedMail ? undefined : args.groupedPaging?.();
   const list = keyArray(

@@ -16,11 +16,11 @@ const mapItem = vi.hoisted(() =>
     name: 'documentName' in item ? item.documentName : undefined,
   }))
 );
-vi.mock('../../../service-clients/service-storage/graphql-soup', () => ({
-  mapGraphqlSoupItem: mapItem,
-}));
-vi.mock('../transform-utils', () => ({
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
+vi.mock('./soup-entity', () => ({
+  graphqlSoupEntity: mapItem,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
 }));
 vi.mock('../grouped/api', () => ({
   makeGroupComparator: () => (a: { key: string }, b: { key: string }) =>
@@ -228,6 +228,18 @@ const FIXTURES = 'src/lib/queries/soup/graphql/row-identity.fixtures.json';
 const digest = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 
+// The fixtures were recorded when grouped views kept the row pool as
+// `itemsById`; it holds the same rows as `entitiesById` now.
+const asRecorded = (shown: unknown) =>
+  shown && typeof shown === 'object' && 'entitiesById' in shown
+    ? Object.fromEntries(
+        Object.entries(shown).map(([key, value]) => [
+          key === 'entitiesById' ? 'itemsById' : key,
+          value,
+        ])
+      )
+    : shown;
+
 function random(seed: number) {
   let state = seed;
   return (bound: number) => {
@@ -266,7 +278,7 @@ function differential(kind: 'keyed' | 'grouped', seed: number): string[] {
       const read = () => {
         const shown = JSON.stringify(projected());
         expect(shown).toBe(fresh());
-        return digest(JSON.parse(shown));
+        return digest(asRecorded(JSON.parse(shown)));
       };
       const shown = [read()];
       const replaceList = (rows: Row[]) =>
