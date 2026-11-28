@@ -1450,11 +1450,15 @@ reset cancels it (also while it waits behind a Load More), or the reader moves
 to another scope, it reads again, at most three reads, then fails; it returns
 once the read ends, and waits again for a reader that stops and resumes, which
 sends its pages at once. A chain's refresh answers only once each page the
-read holds was answered in full during it, in any order (on the cache path a
-reread that a write caused is no answer). A reader that stops and stays
-stopped, or now reads nothing (no input, which leaves it disabled), returns
-`unanswered`, as does a chain's refresh whose request ends without the whole
-answer to every page (it settles on the pages it kept). A strict `refreshActiveGraphqlSoupQueries` does not
+read holds was answered in full, in any order, to a request sent after the
+refresh was asked for: it counts from its own request, behind any read it
+waits for, and again from nothing after a stop, which cancels every request
+in flight (on the cache path a reread that a write caused is no answer). A
+fully cached lookup's refresh reads its records through the cache and ends
+with that request. A reader that stops and stays stopped, or now reads
+nothing (no input, which leaves it disabled), returns `unanswered`, as does a
+refresh whose request ends without the whole answer to every page (it
+settles on the pages it kept). A strict `refreshActiveGraphqlSoupQueries` does not
 count `unanswered` as refreshed: if the reader still reads, or reads again, by
 the end of the pass, the pass fails and a deletion guard reads again rather
 than releasing its keys; one still stopped then is not waited for. A direct

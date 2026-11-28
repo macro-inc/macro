@@ -1462,7 +1462,7 @@ export function createSoupLiveQuery(
     },
     refresh: () =>
       byId.refresh({
-        refetch: async () => {
+        refetch: async (started) => {
           // A pagination reset cancels a refetch, which then settles at once
           // on the pages it kept, before or after its request went out.
           const paging = pagingGeneration;
@@ -1472,6 +1472,7 @@ export function createSoupLiveQuery(
             // A read already in flight may predate the write that asked for
             // this one: it starts once that settles instead of joining it.
             fresh: true,
+            onStart: started,
           });
           if (pagingGeneration !== paging) return 'cancelled';
           return result.data?.pageParams.length ?? 0;
@@ -1479,6 +1480,7 @@ export function createSoupLiveQuery(
         settled: () =>
           !query.isFetching &&
           (query.isSuccess || activeQueryError() !== undefined),
+        fetching: () => query.isFetching,
         error: activeQueryError,
         enabled: observerEnabled,
         pages: () => query.data?.pageParams.length ?? 0,

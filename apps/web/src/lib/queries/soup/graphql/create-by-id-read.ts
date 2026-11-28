@@ -87,21 +87,27 @@ type PendingRefresh = {
 
 /**
  * One read of a chain's refresh, while it reads: the pages, by index, that
- * were answered in full since it started. A resumed reader sends all of its
- * pages at once, so they can answer in any order.
+ * were answered in full to requests sent after it was asked for. It counts
+ * from when its own request goes out, behind any read it waits for, and
+ * again from nothing after each stop, which cancels every request in
+ * flight. A resumed reader sends all of its pages at once, so they can
+ * answer in any order.
  */
-type Reread = { answered: Set<number> };
+type Reread = { counting: boolean; answered: Set<number> };
 
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
   /**
-   * Reads the pages again; resolves with how many pages the read holds, or
-   * `cancelled` if a pagination reset cancelled it, which settles it at once
-   * on the pages the reset kept.
+   * Reads the pages again, calling `started` as its request goes out;
+   * resolves with how many pages the read holds, or `cancelled` if a
+   * pagination reset cancelled it, which settles it at once on the pages the
+   * reset kept.
    */
-  refetch: () => Promise<number | 'cancelled'>;
+  refetch: (started: () => void) => Promise<number | 'cancelled'>;
   /** The read's pages have settled, loaded or failed. */
   settled: () => boolean;
+  /** A request of the read is out. */
+  fetching: () => boolean;
   error: () => Error | undefined;
   /** The query reads its pages: enabled, and a direct read not paused. */
   enabled: () => boolean;
@@ -113,11 +119,13 @@ type RefreshQuery = {
  * Watches whether `query` stops reading, even for a moment: a stop cancels
  * its requests in flight, so what they settle on is not an answer.
  */
-const watchStops = (query: RefreshQuery) =>
+const watchStops = (query: RefreshQuery, onStop: () => void) =>
   createRoot((dispose) => {
     let stopped = false;
     createComputed(() => {
-      if (!query.enabled()) stopped = true;
+      if (query.enabled()) return;
+      stopped = true;
+      onStop();
     });
     return { stopped: () => stopped, dispose };
   });
@@ -218,16 +226,18 @@ export function createByIdRead({
     return current === undefined ? 'unanswered' : 'replaced';
   };
   /**
-   * Waits for the reader's read of `input` along `through` to settle.
-   * `answered` once it has, or the reader ended; `unanswered` if the reader
-   * stopped reading first, which cancelled the request; `replaced` if a reset
-   * replaced the chain or the reader moved to another scope. A reader that
-   * stops and reads again at once is still waited for: its own read answers.
+   * Waits for the reader's read of `input` along `through` to be `done`,
+   * by default settled. `answered` once it is, or the reader ended;
+   * `unanswered` if the reader stopped reading first, which cancelled the
+   * request; `replaced` if a reset replaced the chain or the reader moved to
+   * another scope. A reader that stops and reads again at once is still
+   * waited for: its own read answers.
    */
   const awaitRead = async (
     input: FirstPageInput,
     through: ReadChain | undefined,
-    query: RefreshQuery
+    query: RefreshQuery,
+    done: () => boolean = query.settled
   ): Promise<RefreshStep> => {
     for (;;) {
       try {
@@ -236,7 +246,7 @@ export function createByIdRead({
             () =>
               scope() !== input ||
               readChain() !== through ||
-              query.settled() ||
+              done() ||
               !query.enabled()
           )
         );
@@ -248,7 +258,7 @@ export function createByIdRead({
       const left = leftScope(input);
       if (left) return left;
       if (readChain() !== through) return 'replaced';
-      if (query.settled()) break;
+      if (done()) break;
       if (!query.enabled()) return 'unanswered';
     }
     const error = query.error();
@@ -257,23 +267,39 @@ export function createByIdRead({
   };
   /**
    * A fully cached lookup still participates in explicit refreshes: it reads
-   * its records through the cache.
+   * its records through the cache, in a chain whose first request is the
+   * refresh's own. That request can end with no answer, which leaves a chain
+   * with no pages unsettled, so the wait ends with the request.
    */
   const refreshCached = async (
     input: FirstPageInput,
     query: RefreshQuery
   ): Promise<RefreshStep> => {
-    setEntityHydration({
-      scope: input,
-      generation: generation(),
-      entities: entities() ?? [],
-      chain: { input, direct: false, generation: generation() },
-      via: hydrated()?.via ?? 'no-cache',
-    });
-    // Starting the read can end the reader at once (a consumer that drops it
-    // while it fetches); nothing would then end the wait.
-    if (ended) return 'answered';
-    return awaitRead(input, readChain(), query);
+    const reread: Reread = { counting: true, answered: new Set() };
+    rereading.add(reread);
+    try {
+      setEntityHydration({
+        scope: input,
+        generation: generation(),
+        entities: entities() ?? [],
+        chain: { input, direct: false, generation: generation() },
+        via: hydrated()?.via ?? 'no-cache',
+      });
+      // Starting the read can end the reader at once (a consumer that drops
+      // it while it fetches); nothing would then end the wait.
+      if (ended) return 'answered';
+      // The request goes out as the chain is set, and can end before the
+      // wait first looks.
+      let sent = query.fetching();
+      const step = await awaitRead(input, readChain(), query, () => {
+        if (query.fetching()) sent = true;
+        return (sent && !query.fetching()) || query.settled();
+      });
+      if (step !== 'answered' || ended) return step;
+      return answeredAll(reread, query.pages()) ? 'answered' : 'unanswered';
+    } finally {
+      rereading.delete(reread);
+    }
   };
   /** Each of the `pages` the read holds was answered in full. */
   const answeredAll = (reread: Reread, pages: number) => {
@@ -285,7 +311,9 @@ export function createByIdRead({
   };
   /** Page `pageIndex` of the read was answered in full. */
   const countAnswer = (pageIndex: number) => {
-    for (const reread of rereading) reread.answered.add(pageIndex);
+    for (const reread of rereading) {
+      if (reread.counting) reread.answered.add(pageIndex);
+    }
   };
   /**
    * Reads the chain's pages again. A reset that replaces a by-ID chain or the
@@ -298,23 +326,27 @@ export function createByIdRead({
     chain: ReadChain | undefined,
     query: RefreshQuery
   ): Promise<RefreshStep> => {
-    const reread: Reread = { answered: new Set() };
+    const reread: Reread = { counting: false, answered: new Set() };
     rereading.add(reread);
-    const stops = watchStops(query);
+    // A stop cancels every request in flight, an earlier read's too: what
+    // answers after it was sent after it.
+    const stops = watchStops(query, () => {
+      reread.counting = true;
+      reread.answered.clear();
+    });
     try {
-      let pages: number | 'cancelled';
-      try {
-        pages = await query.refetch();
-      } finally {
-        stops.dispose();
-      }
+      // A read already out when this was asked for answers nothing here.
+      const pages = await query.refetch(() => {
+        reread.counting = true;
+      });
+      const cancelled = stops.stopped();
       const left = leftScope(input);
       if (left) return left;
       if (byId() && readChain() !== chain) return 'replaced';
       // A pagination reset cancelled it, perhaps before it went out: the
       // pages it settled on are the ones the reset kept.
       if (pages === 'cancelled') return 'replaced';
-      if (stops.stopped()) {
+      if (cancelled) {
         // Stopping cancelled the refetch, so what it settled on is no
         // answer: the resumed reader's own read of its pages is, if the
         // server answers each of them in full.
@@ -328,6 +360,7 @@ export function createByIdRead({
       // caller must not take it for one.
       return answeredAll(reread, pages) ? 'answered' : 'unanswered';
     } finally {
+      stops.dispose();
       rereading.delete(reread);
     }
   };
