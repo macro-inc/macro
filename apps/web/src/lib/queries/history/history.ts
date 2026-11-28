@@ -1,6 +1,7 @@
 import { useIsAuthenticated } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult, throwOnErr } from '@core/util/result';
+import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import {
   type HistoryItemType,
@@ -25,6 +26,7 @@ import { queryClient } from '../client';
 import { subscribeToVisibleCacheChanges } from '../subscribe-to-visible-cache-changes';
 import { intervalWhileRead } from '../visible-refresh';
 import {
+  crmViewTypename,
   HISTORY_SEARCH_BUCKETS,
   loadHistoryViewItem,
   readCachedGraphqlHistoryItems,
@@ -226,14 +228,22 @@ async function listViewInCachedHistory(
 ): Promise<void> {
   const cacheHost = getGraphqlSoupCacheHost();
   if (!cacheHost || cacheHost.disabled) return;
-  // CRM records are not in history, but CRM lists order by the view.
-  if (
-    await stampCachedCrmView(cacheHost, {
-      ...params,
-      viewedAt: new Date().toISOString(),
-    })
-  )
+  // CRM records are not in history, but CRM lists order by the view. Stamp
+  // it once the server has recorded it, so a failed write moves no record,
+  // with the time it was sent, so views keep the order the server got them.
+  const crmTypename = crmViewTypename(params.itemType);
+  if (crmTypename) {
+    const viewedAt = new Date().toISOString();
+    const recorded = await upserted.then(
+      () => true,
+      () => false
+    );
+    if (!recorded) return;
+    // A list read sent before the view must not overwrite the stamp.
+    recordExternalWrite(cacheHost, [crmTypename]);
+    await stampCachedCrmView(cacheHost, { ...params, viewedAt });
     return;
+  }
   const viewed = await stampCachedHistoryView(
     cacheHost,
     { ...params, viewedAt: new Date().toISOString() },

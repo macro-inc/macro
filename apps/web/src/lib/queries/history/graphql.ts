@@ -185,6 +185,12 @@ const CRM_TYPENAME_BY_ITEM_TYPE: Partial<
   crm_contact: 'GraphqlSoupCrmContact',
 };
 
+/** The CRM record type a view of `itemType` stamps (`stampCachedCrmView`),
+ * undefined for any other item. */
+export const crmViewTypename = (
+  itemType: HistoryItemType
+): CrmViewTypename | undefined => CRM_TYPENAME_BY_ITEM_TYPE[itemType];
+
 /** The cached CRM record's viewedAt, null when it has none, undefined when the
  * cache holds no complete record. */
 async function cachedCrmViewedAt(
@@ -260,9 +266,10 @@ export function stampCachedHistoryView(
 
 /**
  * Stamps a view on a cached CRM company or contact, so the CRM lists the cache
- * orders by `VIEWED_UPDATED` (Quick Access companies, People) move it without a
- * read. A record the cache does not hold is left alone: no list the cache
- * maintains can show it, and the server's view arrives with the record.
+ * orders by `VIEWED_UPDATED` (Quick Access companies) move it without a read.
+ * Contact lists maintain only interaction order; the stamp keeps the record
+ * current for them. A record the cache does not hold is left alone: no list
+ * the cache maintains can show it, and the server's view arrives with it.
  */
 export function stampCachedCrmView(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys' | 'writeQuery'>,

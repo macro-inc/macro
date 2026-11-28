@@ -1,7 +1,13 @@
 import {
+  externalWriteVersion,
+  predatesExternalWrite,
+} from '@graphql-cache/exchange/external-writes';
+import {
+  type CacheHost,
   INITIAL_CACHE_REVISION,
   type ReadRecordsByKeysArgs,
 } from '@graphql-cache/index';
+import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider, QueryObserver } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
@@ -30,8 +36,8 @@ vi.mock('@service-storage/util/filename', () => ({
 vi.mock('@service-storage/client', () => ({
   storageServiceClient: { upsertItemToUserHistory: mocks.upsert },
 }));
-vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupCacheHost: () => ({
+vi.mock('@service-storage/graphql-soup', () => {
+  const host = {
     readRecordsByKeys: async ({ keys }: ReadRecordsByKeysArgs) => ({
       revision: INITIAL_CACHE_REVISION,
       records: keys
@@ -39,7 +45,7 @@ vi.mock('@service-storage/graphql-soup', () => ({
         .map((recordKey) => ({
           recordKey,
           record: {
-            __typename: 'GraphqlSoupDocument',
+            __typename: recordKey.split(':')[0],
             name: 'Old canvas',
             ownerId: 'owner',
             createdAt: '2025-01-01T00:00:00Z',
@@ -48,13 +54,19 @@ vi.mock('@service-storage/graphql-soup', () => ({
         })),
     }),
     writeQuery: mocks.writeQuery,
-  }),
-  getGraphqlSoupClient: () => ({ query: mocks.query }),
-}));
+  };
+  return {
+    getGraphqlSoupCacheHost: () => host,
+    getGraphqlSoupClient: () => ({ query: mocks.query }),
+  };
+});
 
 const listed = { id: 'listed', name: 'Listed', type: 'document' };
 
-function mutate(itemId: string) {
+function mutate(
+  itemId: string,
+  itemType: 'document' | 'crm_company' = 'document'
+) {
   let mutation: ReturnType<typeof useUpsertToHistoryMutation> | undefined;
   render(() => (
     <QueryClientProvider client={queryClient}>
@@ -64,7 +76,7 @@ function mutate(itemId: string) {
       })()}
     </QueryClientProvider>
   ));
-  return mutation!.mutateAsync({ itemId, itemType: 'document' });
+  return mutation!.mutateAsync({ itemId, itemType });
 }
 
 const stampedIds = () =>
@@ -200,6 +212,42 @@ describe('a recorded view in cached history', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.query).not.toHaveBeenCalled();
+    expect(mocks.writeQuery).not.toHaveBeenCalled();
+  });
+
+  it('stamps a cached CRM company only once the server has the view', async () => {
+    mocks.held.add('GraphqlSoupCrmCompany:company');
+    let finishUpsert: () => void = () => {};
+    mocks.upsert.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUpsert = () => resolve(ok(undefined));
+        })
+    );
+
+    const host = getGraphqlSoupCacheHost() as CacheHost;
+    const sent = externalWriteVersion(host);
+    const recorded = mutate('company', 'crm_company');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.writeQuery).not.toHaveBeenCalled();
+    finishUpsert();
+    await recorded;
+
+    await waitFor(() => expect(stampedIds()).toEqual(['company']));
+    expect(mocks.query).not.toHaveBeenCalled();
+    // A company list read sent before the stamp cannot overwrite it.
+    expect(
+      predatesExternalWrite(host, sent, {}, ['GraphqlSoupCrmCompany'])
+    ).toBe(true);
+  });
+
+  it('stamps no CRM record when the server did not record the view', async () => {
+    mocks.held.add('GraphqlSoupCrmCompany:company');
+    mocks.upsert.mockResolvedValue(err([{ code: 'NETWORK', message: 'x' }]));
+
+    await expect(mutate('company', 'crm_company')).rejects.toBeDefined();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.writeQuery).not.toHaveBeenCalled();
   });
 });
