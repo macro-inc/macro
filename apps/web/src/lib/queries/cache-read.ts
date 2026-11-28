@@ -1,4 +1,4 @@
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { match } from 'ts-pattern';
 
 /**
@@ -147,3 +147,30 @@ export function createCacheReadSummary({
 }
 
 export const cacheReadSummary = createCacheReadSummary();
+
+type ReadSpan = Pick<Span, 'setAttr' | 'event'>;
+
+/**
+ * Counts a read's outcome in the tab's summary and records it on a span: the
+ * source and wait once it is ready, and an event per direct-read outcome.
+ */
+export function recordCacheRead(
+  span: ReadSpan,
+  surface: ReadSurface,
+  outcome: ReadOutcome
+): void {
+  cacheReadSummary.record(surface, outcome);
+  match(outcome)
+    .with({ kind: 'ready' }, ({ source, waitedMs }) => {
+      span.setAttr('cache_read.surface', surface);
+      span.setAttr('cache_read.source', source);
+      span.setAttr('cache_read.waited_ms', Math.round(waitedMs));
+    })
+    .with({ kind: 'direct' }, ({ event }) =>
+      span.event(`cache_read.direct.${event}`, {
+        'cache_read.surface': surface,
+      })
+    )
+    .with({ kind: 'skipped' }, () => undefined)
+    .exhaustive(() => undefined);
+}

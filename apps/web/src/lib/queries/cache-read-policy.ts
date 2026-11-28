@@ -1,4 +1,5 @@
 import { useFlow } from '@app/observability/flow';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   type Accessor,
   createEffect,
@@ -15,11 +16,19 @@ import {
 } from './auth/account-scope';
 import {
   CACHE_READ_DEADLINE_MS,
-  cacheReadSummary,
   type ReadOutcome,
   type ReadSource,
   type ReadSurface,
+  recordCacheRead,
 } from './cache-read';
+
+type DirectOutcome =
+  | 'landed'
+  | 'failed'
+  | 'cache-won'
+  | 'account-changed'
+  /** Its scope or owner went, or a new read for the scope replaced it. */
+  | 'dropped';
 
 /** The server read a cache read starts once the cache misses its deadline. */
 export type DirectRead<Scope> = {
@@ -27,6 +36,12 @@ export type DirectRead<Scope> = {
   /** The login session it started in; a new login ends it. */
   session: number;
   status: 'reading' | 'landed' | 'failed';
+  /**
+   * Open while the read is in flight, and its requests' parent: a handoff
+   * usually comes long after the view's own flow ended, so the fallback's
+   * events go here.
+   */
+  span: Span;
 };
 
 export type CacheReadPolicy<Scope> = {
@@ -80,18 +95,14 @@ export function createCacheReadPolicy<Scope>(options: {
   let waitingSince: { scope: Scope; at: number } | undefined;
   const waitedMs = (scope: Scope) =>
     waitingSince?.scope === scope ? performance.now() - waitingSince.at : 0;
-  const record = (outcome: ReadOutcome) => {
-    const surface = untrack(options.surface);
-    cacheReadSummary.record(surface, outcome);
-    if (outcome.kind === 'ready') {
-      flow.span.setAttr('cache_read.surface', surface);
-      flow.span.setAttr('cache_read.source', outcome.source);
-      flow.span.setAttr('cache_read.waited_ms', Math.round(outcome.waitedMs));
-    } else if (outcome.kind === 'direct') {
-      flow.span.event(`cache_read.direct.${outcome.event}`, {
-        'cache_read.surface': surface,
-      });
-    }
+  const record = (
+    outcome: ReadOutcome,
+    span: Pick<Span, 'setAttr' | 'event'> = flow.span
+  ) => recordCacheRead(span, untrack(options.surface), outcome);
+  // A direct read ends once it lands, fails, or is dropped; its span with it.
+  const finish = (read: DirectRead<Scope>, outcome: DirectOutcome) => {
+    read.span.setAttr('cache_read.direct_outcome', outcome);
+    read.span.end();
   };
   // The scope waiting for the cache, before any direct read for it.
   const waitingScope = createMemo(() => {
@@ -101,13 +112,37 @@ export function createCacheReadPolicy<Scope>(options: {
   });
   const startDirectRead = (scope: Scope) => {
     if (untrack(waitingScope) !== scope) return;
+    const previous = untrack(directRead);
+    if (previous?.status === 'reading') finish(previous, 'dropped');
+    // In the view's trace while it loads, else a trace of its own.
+    const span = flow.run(() => Telemetry.span('cache_read.direct'));
+    span.setAttr('cache_read.surface', untrack(options.surface));
+    span.setAttr('cache_read.waited_ms', Math.round(waitedMs(scope)));
     setDirectRead({
       scope,
       session: untrack(queryAccountSession),
       status: 'reading',
+      span,
     });
-    record({ kind: 'direct', event: 'started' });
+    record({ kind: 'direct', event: 'started' }, span);
   };
+  onCleanup(() => {
+    const read = untrack(directRead);
+    if (read?.status === 'reading') finish(read, 'dropped');
+  });
+  // A read for a scope that is no longer current decides nothing.
+  createEffect(
+    on(
+      options.scope,
+      (scope) => {
+        const read = untrack(directRead);
+        if (!read || read.scope === scope) return;
+        if (read.status === 'reading') finish(read, 'dropped');
+        setDirectRead(undefined);
+      },
+      { defer: true }
+    )
+  );
   createEffect(
     on(waitingScope, (scope) => {
       if (!scope) return;
@@ -125,7 +160,8 @@ export function createCacheReadPolicy<Scope>(options: {
         const read = untrack(directRead);
         if (!read || read.session === session) return;
         if (read.status !== 'failed')
-          record({ kind: 'direct', event: 'account-changed' });
+          record({ kind: 'direct', event: 'account-changed' }, read.span);
+        if (read.status === 'reading') finish(read, 'account-changed');
         setDirectRead(undefined);
       },
       { defer: true }
@@ -138,7 +174,8 @@ export function createCacheReadPolicy<Scope>(options: {
       const read = untrack(direct);
       if (read?.status === 'reading') {
         if (via !== 'cache') return false;
-        record({ kind: 'direct', event: 'cache-won' });
+        record({ kind: 'direct', event: 'cache-won' }, read.span);
+        finish(read, 'cache-won');
         setDirectRead(undefined);
       }
       record({ kind: 'ready', source: via, waitedMs: waitedMs(scope) });
@@ -146,7 +183,8 @@ export function createCacheReadPolicy<Scope>(options: {
     },
     directFailed(read) {
       if (untrack(directRead) !== read) return;
-      record({ kind: 'direct', event: 'failed' });
+      record({ kind: 'direct', event: 'failed' }, read.span);
+      finish(read, 'failed');
       queueMicrotask(() => {
         if (untrack(directRead) === read)
           setDirectRead({ ...read, status: 'failed' });
@@ -155,11 +193,14 @@ export function createCacheReadPolicy<Scope>(options: {
     directLanded(read) {
       if (untrack(directRead) !== read) return;
       setDirectRead({ ...read, status: 'landed' });
-      record({
+      const outcome: ReadOutcome = {
         kind: 'ready',
         source: 'direct',
         waitedMs: waitedMs(read.scope),
-      });
+      };
+      record(outcome);
+      read.span.setAttr('cache_read.waited_ms', Math.round(outcome.waitedMs));
+      finish(read, 'landed');
     },
   };
 }
