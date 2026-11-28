@@ -354,11 +354,14 @@ impl SearchText {
                 }
                 self.tags(tags);
             }
-            // A chart shows its title and legend; its axis is a picture.
+            // A chart shows its title, and a legend only for several series;
+            // its axis is a picture.
             Widget::Chart { title, series, .. } => {
                 self.push(title);
-                for series in series {
-                    self.push(&series.name);
+                if series.len() > 1 {
+                    for series in series {
+                        self.push(&series.name);
+                    }
                 }
             }
             Widget::AgentUpdates { .. } | Widget::ChannelMessage { .. } => {}

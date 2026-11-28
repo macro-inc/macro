@@ -216,9 +216,25 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
                             kind: ChartKind::Line,
                             title: "Shard latency".to_owned(),
                             labels: vec!["2026-11-20".to_owned()],
+                            series: vec![
+                                ChartSeries {
+                                    name: "p50".to_owned(),
+                                    values: vec![ChartValue::try_new(12.5).unwrap()],
+                                },
+                                ChartSeries {
+                                    name: "p95".to_owned(),
+                                    values: vec![ChartValue::try_new(40.0).unwrap()],
+                                },
+                            ],
+                        },
+                        // One series draws no legend, so its name is not shown.
+                        Widget::Chart {
+                            kind: ChartKind::Bar,
+                            title: "Shard errors".to_owned(),
+                            labels: vec!["2026-11-20".to_owned()],
                             series: vec![ChartSeries {
-                                name: "p50".to_owned(),
-                                values: vec![ChartValue::try_new(12.5).unwrap()],
+                                name: "error count".to_owned(),
+                                values: vec![ChartValue::try_new(2.0).unwrap()],
                             }],
                         },
                     ],
@@ -246,6 +262,8 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
             "All shards healthy",
             "Shard latency",
             "p50",
+            "p95",
+            "Shard errors",
             "Repair the session index",
         ]
         .join("\n")
