@@ -384,7 +384,8 @@ async function readViewportItems(
 
 // Share one bounded startup wait until the underlying host read settles: a
 // starting host gets one read, not one per viewport, and once the wait has
-// passed later viewports read the server at once.
+// passed later viewports read the server at once. A first read that fails
+// rejects every viewport waiting on it with its error.
 const firstReads = new WeakMap<
   object,
   Promise<CalendarRangeCacheResult | 'not-ready'>
@@ -426,7 +427,9 @@ async function askCalendarRange(
   const pending = firstReads.get(host);
   if (pending) {
     const first = await pending;
-    if (first === 'not-ready' || first.kind !== 'range') return 'not-ready';
+    if (first === 'not-ready') return 'not-ready';
+    // An engine without calendar ranges is one for every viewport.
+    if (first.kind === 'unsupported') return first;
     return host.calendarRange(args);
   }
   const answer = Promise.resolve().then(
@@ -435,11 +438,9 @@ async function askCalendarRange(
         const result = await host.calendarRange(args);
         if (result.kind === 'range') markCalendarCacheAnswered(host);
         return result;
-      } catch {
-        // A failed first read leaves the host unanswered: this viewport reads
-        // the server and the next read asks again.
-        return 'not-ready';
       } finally {
+        // A failed first read leaves the host unanswered: its viewports read
+        // the server with its error, and the next read asks again.
         firstReads.delete(host);
       }
     }

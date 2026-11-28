@@ -105,6 +105,14 @@ function read(
   return { result, span, direct };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((ok) => {
+    resolve = ok;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
@@ -466,6 +474,37 @@ describe('readCalendarViewport', () => {
       fallback: 'fetch-error',
     });
     expect(span.attributes['calendar.read.cache_error']).toBeUndefined();
+  });
+
+  it('records a refused first read as a cache error with its code', async () => {
+    const host = { ...answeredHost() };
+    host.calendarRange.mockRejectedValueOnce(handoffBlocked());
+    const { result, span } = read(host);
+
+    await expect(result).resolves.toMatchObject({
+      source: 'direct',
+      fallback: 'cache-error',
+    });
+    expect(span.attributes['cache_read.reason']).toBe('cache-error');
+    expect(span.attributes['calendar.read.cache_error']).toBe(
+      OWNER_HANDOFF_BLOCKED_ERROR_CODE
+    );
+  });
+
+  it('tells every viewport waiting on the startup read that the engine is unsupported', async () => {
+    const host = { ...answeredHost() };
+    const support = deferred<CalendarRangeCacheResult>();
+    host.calendarRange.mockImplementationOnce(() => support.promise);
+    const viewports = Array.from({ length: 5 }, () => read(host));
+
+    await vi.advanceTimersByTimeAsync(400);
+    support.resolve({ kind: 'unsupported' });
+    const results = await Promise.all(viewports.map(({ result }) => result));
+
+    expect(host.calendarRange).toHaveBeenCalledOnce();
+    expect(
+      results.map((answer) => answer.source === 'direct' && answer.fallback)
+    ).toEqual(Array(5).fill('unsupported'));
   });
 
   it('does not read the server for a cancelled read', async () => {

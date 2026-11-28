@@ -387,12 +387,16 @@ describe('readCalendarRange', () => {
           throw error;
         });
       else host.calendarRange.mockRejectedValueOnce(error);
-      await expect(
-        Promise.all([
-          readCalendarRange(host, week),
-          readCalendarRange(host, week),
-        ])
-      ).resolves.toEqual([{ kind: 'not-ready' }, { kind: 'not-ready' }]);
+      // Both viewports waiting on the first read get its error, which
+      // tells the read why the cache did not answer.
+      const results = await Promise.allSettled([
+        readCalendarRange(host, week),
+        readCalendarRange(host, week),
+      ]);
+      expect(results).toEqual([
+        { status: 'rejected', reason: error },
+        { status: 'rejected', reason: error },
+      ]);
       const data = await readData(host, week);
       expect(data.items).toHaveLength(1);
       expect(calendarCacheAnswered(host)).toBe(true);
