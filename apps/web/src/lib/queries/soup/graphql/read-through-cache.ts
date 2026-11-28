@@ -7,17 +7,20 @@ import {
   type NormalizedCacheResultMetadata,
   normalizedCacheResultMetadata,
 } from '../../../graphql-cache/exchange/normalized-cache-exchange';
+import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type {
   ChannelListSoupQuery,
   SoupPreviewPageQuery,
   SoupQuery,
   SoupQueryVariables,
 } from '../../../service-clients/service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '../../../service-clients/service-storage/graphql-soup';
+import {
+  type GraphqlSoupItem,
+  getGraphqlSoupClient,
+} from '../../../service-clients/service-storage/graphql-soup';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import { type FirstPageInput, inputForCursor } from './by-id-read';
 import { crmExternalWriteTypes } from './external-write-scope';
-import { soupItemKey } from './reconciliation';
 
 type SoupPageQuery = SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery;
 
@@ -54,34 +57,62 @@ type NetworkAnswerMetadata = Extract<
   { source: 'live-network' }
 >;
 
-/** One page's records, and the cursor to the next page, if any. */
-type CatchUpPage = { keys: readonly string[]; cursor: string | null };
+/**
+ * One page's records, the cursor to the next page, if any, and the revision
+ * the cache kept them at.
+ */
+type CatchUpPage = {
+  records: readonly GraphqlSoupItem[];
+  cursor: string | null;
+  revision: CacheRevision;
+};
+
+/**
+ * The records a catch-up's server returned, and the latest revision the
+ * cache kept them at: the cache's answers at that revision or later have
+ * heard of them.
+ */
+export type CatchUpLanding = {
+  records: readonly GraphqlSoupItem[];
+  revision: CacheRevision;
+};
+
+const laterRevision = (
+  current: CacheRevision | undefined,
+  next: CacheRevision
+): CacheRevision =>
+  current !== undefined && BigInt(current) > BigInt(next) ? current : next;
 
 /**
  * Reads up to `pages` pages of `input` through the cache client, in `trace`,
- * and lands once the cache has written every page it read: with the keys of
- * the records the server returned, or undefined if the server had more pages
- * than that, so its records say nothing of the ones it left out. It fails
- * with why a page did not land, an abort included.
+ * and lands once the cache has written every page it read: with the records
+ * the server returned and the revision the cache kept the last of them at,
+ * or undefined if the server had more pages than that, so its records say
+ * nothing of the ones it left out. It fails with why a page did not land, an
+ * abort included.
  */
 export function readPagesThroughCache(
   read: CatchUpRead
-): ResultAsync<readonly string[] | undefined, CatchUpReadFailure> {
+): ResultAsync<CatchUpLanding | undefined, CatchUpReadFailure> {
   return new ResultAsync(readPages(read));
 }
 
 async function readPages(
   read: CatchUpRead
-): Promise<Result<readonly string[] | undefined, CatchUpReadFailure>> {
-  const client = getGraphqlSoupClient();
-  const returned: string[] = [];
+): Promise<Result<CatchUpLanding | undefined, CatchUpReadFailure>> {
+  // Acquiring the client can throw too (no session to build it for).
+  const client = Result.fromThrowable(getGraphqlSoupClient, toRequestFailure)();
+  if (client.isErr()) return err(client.error);
+  const returned: GraphqlSoupItem[] = [];
   let cursor: string | null = null;
+  let revision: CacheRevision | undefined;
   for (let page = 0; page < read.pages; page += 1) {
-    const landed = await readPage(client, read, cursor);
+    const landed = await readPage(client.value, read, cursor);
     if (landed.isErr()) return err(landed.error);
-    returned.push(...landed.value.keys);
+    returned.push(...landed.value.records);
     cursor = landed.value.cursor;
-    if (cursor === null) return ok(returned);
+    revision = laterRevision(revision, landed.value.revision);
+    if (cursor === null) return ok({ records: returned, revision });
   }
   return ok(undefined);
 }
@@ -139,8 +170,9 @@ async function readPage(
   if (signal.aborted) return err({ kind: 'aborted' });
   if (revision.value === undefined) return err({ kind: 'not-written' });
   return ok({
-    keys: (data?.user?.soup?.items ?? []).map(soupItemKey),
+    records: data?.user?.soup?.items ?? [],
     cursor: data?.user?.soup?.nextCursor ?? null,
+    revision: revision.value,
   });
 }
 

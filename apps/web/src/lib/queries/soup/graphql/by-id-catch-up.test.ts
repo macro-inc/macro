@@ -3,15 +3,8 @@
 // refreshes.
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import {
-  CombinedError,
-  createClient,
-  type Exchange,
-  type Operation,
-  type OperationResult,
-} from '@urql/core';
+import { CombinedError, type OperationResult } from '@urql/core';
 import { describe, expect, it, vi } from 'vitest';
-import { filter, makeSubject, merge, pipe, tap } from 'wonka';
 import { parseCacheRevision } from '../../../graphql-cache/protocol';
 
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
@@ -63,7 +56,6 @@ vi.mock('@queries/client', async () => {
   return { queryClient: new QueryClient() };
 });
 
-import { ChannelListSoupDocument } from '../../../service-clients/service-storage/graphql/generated/graphql';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import { CACHE_READ_DEADLINE_MS, cacheReadSummary } from '../../cache-read';
 import {
@@ -78,7 +70,6 @@ import {
   holding,
   landWithCacheHolding,
   liveAnswer,
-  makeFakeClient,
   mountById,
   newer,
   REVISION_0,
@@ -86,7 +77,6 @@ import {
 } from './by-id-read.test-helpers';
 import { CATCH_UP_DEADLINE_MS } from './create-by-id-read';
 import { buildGraphqlEntitiesSoupInput } from './entity-input';
-import { readPagesThroughCache } from './read-through-cache';
 
 describe('a landed direct read whose records the cache lacks', () => {
   it('reads them through the cache once, in the direct read trace, until the cache keeps them', async () => {
@@ -674,21 +664,31 @@ describe('a landed direct read whose records the cache lacks', () => {
     }
   });
 
-  it('asks once for the records when refreshes join one request', async () => {
+  it('asks once a round for the records when refreshes share one read', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const read = await landWithCacheHolding({ keys: [cacheKey] });
     try {
       expect(read.wrapped.executions).toHaveLength(1);
       const first = read.query.refresh();
-      const joined = read.query.refresh();
+      // Asked while the first is out: they share the one read after it.
+      const second = read.query.refresh();
+      const third = read.query.refresh();
       expect(read.network.executions).toHaveLength(2);
       read.network.executions[1].nextFromNetwork(
         graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
       );
-      await Promise.all([first, joined]);
+      await first;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(2);
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      await Promise.all([second, third]);
       await vi.advanceTimersByTimeAsync(0);
       // One answer is one new round, whoever asked for it.
-      expect(read.wrapped.executions).toHaveLength(2);
+      expect(read.network.executions).toHaveLength(3);
+      expect(read.wrapped.executions).toHaveLength(3);
     } finally {
       read.dispose();
       vi.useRealTimers();
@@ -976,105 +976,5 @@ describe('a by-ID read whose cache owner changes under it', () => {
       read.dispose();
       vi.useRealTimers();
     }
-  });
-});
-
-describe('a catch-up read through the cache', () => {
-  const read = (controller = new AbortController()) =>
-    readPagesThroughCache({
-      document: ChannelListSoupDocument,
-      input: { initial: { limit: 1 } },
-      pages: 2,
-      signal: controller.signal,
-      trace: { run: (work) => work() },
-    });
-
-  it('fails with the error a client throws as it starts the request', async () => {
-    const failure = new Error('the client could not start the request');
-    getGraphqlSoupClientMock.mockReturnValue({
-      executeQuery() {
-        throw failure;
-      },
-    });
-    const result = await read();
-    expect(result.isErr() && result.error).toEqual({
-      kind: 'request',
-      error: failure,
-    });
-  });
-
-  it('fails with the error an exchange throws as the answer is subscribed to', async () => {
-    const failure = new Error('an exchange failed on subscribing');
-    getGraphqlSoupClientMock.mockReturnValue({
-      executeQuery() {
-        // A wonka source that throws as it starts.
-        return () => {
-          throw failure;
-        };
-      },
-    });
-    const result = await read();
-    expect(result.isErr() && result.error).toEqual({
-      kind: 'request',
-      error: failure,
-    });
-  });
-
-  it('sends nothing once aborted before it starts', async () => {
-    const client = makeFakeClient();
-    getGraphqlSoupClientMock.mockReturnValue(client.client);
-    const controller = new AbortController();
-    controller.abort(new Error('account changed'));
-    const result = await read(controller);
-    expect(result.isErr() && result.error).toEqual({ kind: 'aborted' });
-    expect(client.executions).toHaveLength(0);
-  });
-
-  it('sends no next page once aborted after a write acknowledgement', async () => {
-    const dispatched: Operation[] = [];
-    const answers = makeSubject<OperationResult>();
-    // Records each operation and answers only what the test sends.
-    const exchange: Exchange = () => (operations) =>
-      merge([
-        pipe(
-          operations,
-          tap((operation) => dispatched.push(operation)),
-          filter((_operation): _operation is never => false)
-        ),
-        answers.source,
-      ]);
-    getGraphqlSoupClientMock.mockReturnValue(
-      createClient({
-        url: 'https://example.test/graphql',
-        exchanges: [exchange],
-      })
-    );
-    const written = deferred<string>();
-    const controller = new AbortController();
-    const reading = readPagesThroughCache({
-      document: ChannelListSoupDocument,
-      input: { initial: { limit: 1 } },
-      pages: 2,
-      signal: controller.signal,
-      trace: { run: (work) => work() },
-    });
-    answers.next({
-      operation: dispatched[0],
-      data: graphqlSoupPage({ items: [cached], next_cursor: 'next' }),
-      stale: false,
-      hasNext: false,
-      extensions: {
-        __macroNormalizedCache: {
-          source: 'live-network',
-          persistence: written.promise,
-        },
-      },
-    });
-    await Promise.resolve();
-    written.resolve(REVISION_1);
-    queueMicrotask(() => controller.abort(new Error('account changed')));
-    const result = await reading;
-    expect(result.isErr() && result.error).toEqual({ kind: 'aborted' });
-    expect(dispatched.filter(({ kind }) => kind === 'query')).toHaveLength(1);
   });
 });

@@ -96,6 +96,8 @@ export type MutationAttemptDetails = {
   commitMs?: number;
   /** The native engine's wait and hold for the commit. */
   commitEngine?: EngineLockTiming;
+  /** The write committed without the rows it returns; every list read again. */
+  rowsMissing?: boolean;
 };
 
 export interface MutationAttemptTelemetry {
@@ -106,6 +108,11 @@ export interface MutationAttemptTelemetry {
    * has not opened its span yet.
    */
   sent(mode: 'live' | 'replay', parent?: TraceContext): void;
+  /**
+   * The attempt's span, once open, so the reads a replay starts after its
+   * response join it. Undefined while closed or with telemetry off.
+   */
+  traceContext(): TraceContext | undefined;
   /** Ends the attempt; later calls are ignored. */
   finish(
     outcome: MutationAttemptOutcome,
@@ -169,6 +176,7 @@ export type LeaseReleaseOutcome = 'released' | 'moved' | 'failed';
 export const NOOP_MUTATION_ATTEMPT_TELEMETRY: MutationAttemptTelemetry = {
   run: (send) => send(),
   sent: () => undefined,
+  traceContext: () => undefined,
   finish: () => undefined,
 };
 
@@ -316,6 +324,7 @@ function detailAttributes(
     attributes['mutation_queue.retry_delay_ms'] = details.retryDelayMs;
   if (details.commitMs !== undefined)
     attributes['mutation_queue.commit_ms'] = details.commitMs;
+  if (details.rowsMissing) attributes['mutation_queue.rows_missing'] = 1;
   Object.assign(
     attributes,
     engineAttributes('mutation_queue.commit', details.commitEngine)
@@ -639,6 +648,7 @@ export function createMutationQueueTelemetry({
         span().setAttr('mutation_queue.prepare_ms', now() - startedAt);
         span().event('sent');
       },
+      traceContext: () => openedSpan?.run(() => Telemetry.captureContext()),
       finish(outcome, details = {}) {
         if (finished) return;
         finished = true;

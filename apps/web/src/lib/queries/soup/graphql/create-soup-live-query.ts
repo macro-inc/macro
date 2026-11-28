@@ -51,6 +51,7 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
+import { createPagedNetworkRevalidation } from '../../../urql-solid/paged-network-revalidation';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
@@ -110,6 +111,9 @@ export type SoupLiveQueryOptions = {
    * mounted within it reads the cached page and does not fetch it again.
    */
   staleTime?: number;
+  /** Runs as a write without the cache reads this list again, for state
+   * that read replaces. */
+  beforeNetworkRevalidation?: () => void;
 };
 
 /** Whether a list may take its cached first page, for one input and client. */
@@ -228,6 +232,12 @@ export function createSoupLiveQuery(
     displayedKeys: ReadonlySet<string>;
     withoutEmail: boolean;
     records: GraphqlSoupItem[];
+    /**
+     * The keys of the server copies a projection kept while the cache can't
+     * answer appended: the next one takes them out again, so only copies
+     * the read still returns stay.
+     */
+    appended?: ReadonlySet<string>;
     mail?: {
       nextCursor: string | null;
       revision: CacheRevision;
@@ -483,6 +493,16 @@ export function createSoupLiveQuery(
     )
   );
 
+  // Without the cache, a committed write reads this list again through its own
+  // cursor chain: re-sending each loaded page with its old cursor would repeat
+  // or drop the row at a boundary the write moved.
+  const networkRevalidation = createPagedNetworkRevalidation(() => query, {
+    client: getGraphqlSoupClient,
+    chain: inputKey,
+    reads: () => fetches() && !options().networkPaused,
+    before: () => options().beforeNetworkRevalidation?.(),
+  });
+
   const query = createUrqlInfiniteQuery<
     SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery,
     SoupQueryVariables,
@@ -504,6 +524,7 @@ export function createSoupLiveQuery(
       client,
       initialPageParam: null,
       context: {
+        networkRevalidation: networkRevalidation(),
         externalCacheWriteTypes: crmExternalWriteTypes(
           chain?.input.initial.filters
         ),
@@ -759,7 +780,8 @@ export function createSoupLiveQuery(
   const {
     lacking: directLacking,
     withDirectKeys,
-    withoutHidden,
+    shownRecords,
+    returnedRecords,
   } = byId.catchUp({
     status: live.status,
     answer: live.data,
@@ -792,12 +814,14 @@ export function createSoupLiveQuery(
   };
   // While the cache has not answered, after a reset, the server's records
   // are all there is on screen.
-  const fetchedRecords = () => withoutHidden(query.data?.records());
+  const fetchedRecords = () => shownRecords(query.data?.records());
   const liveRecords = createMemo(
     () => {
       const snapshot = live.data();
       if (!snapshot) return [];
-      const server = serverRecords();
+      // The direct copies a record the cache lacks shows, a catch-up's later
+      // copy among them.
+      const server = shownRecords(serverRecords()) ?? [];
       return materializeReconciledSoup(
         withDirectKeys(snapshot.keys, snapshot.records),
         snapshot.records,
@@ -811,6 +835,34 @@ export function createSoupLiveQuery(
   const maintainedDisplayedKeys = createMemo(
     () => new Set(liveRecords().map(soupItemKey))
   );
+  // A projection kept while the cache can't answer still follows what the
+  // by-ID read learns: a direct copy a catch-up found gone leaves it, and a
+  // record the server returned shows as the server's later copy, appended
+  // when the projection left it out, as a server page's additions are, for
+  // as long as the read still returns it.
+  const keptProjection = (previous: LocalProjection): LocalProjection => {
+    const appended = previous.appended;
+    const kept = appended?.size
+      ? previous.records.filter((record) => !appended.has(soupItemKey(record)))
+      : previous.records;
+    // These are the cache's rows: a returned copy replaces one only as a
+    // direct copy would, keeping the cache's own edits and later views.
+    const shown = shownRecords(kept, directChoice()) ?? [];
+    const shownKeys = new Set(shown.map(soupItemKey));
+    const returned = returnedRecords().filter(
+      (record) => !shownKeys.has(soupItemKey(record))
+    );
+    const records = returned.length ? [...shown, ...returned] : shown;
+    if (arrayEquals(records, previous.records)) return previous;
+    return {
+      ...previous,
+      records,
+      displayedKeys: new Set(records.map(soupItemKey)),
+      appended: returned.length
+        ? new Set(returned.map(soupItemKey))
+        : undefined,
+    };
+  };
   maintainedProjection = createMemo<LocalProjection | undefined>((previous) => {
     const snapshot = live.data();
     const input = firstPageInput();
@@ -822,7 +874,7 @@ export function createSoupLiveQuery(
         previous?.input === input &&
         previous?.generation === cacheGeneration
       )
-        return previous;
+        return keptProjection(previous);
       return;
     }
     const withoutEmail = options().localReconciliation === 'without-email';
@@ -1176,7 +1228,7 @@ export function createSoupLiveQuery(
     // it here would bypass membership decisions and the local cursor order.
     if (local.mail) return local.records;
     const additions = unreconciledServerRecords(
-      withoutHidden(serverRecords()) ?? [],
+      shownRecords(serverRecords()) ?? [],
       local.baselineKeys,
       local.displayedKeys
     );
@@ -1469,6 +1521,9 @@ export function createSoupLiveQuery(
           const result = await query.refetch({
             requestPolicy: 'network-only',
             throwOnError: true,
+            // A read already in flight may predate the write that asked for
+            // this one: it starts once that settles instead of joining it.
+            fresh: true,
           });
           if (pagingGeneration !== paging) return 'cancelled';
           return result.data?.pageParams.length ?? 0;
@@ -1477,6 +1532,7 @@ export function createSoupLiveQuery(
         settled: () =>
           !query.isFetching &&
           (query.isSuccess || activeQueryError() !== undefined),
+        pages: () => query.data?.pageParams.length ?? 0,
         error: activeQueryError,
         enabled: observerEnabled,
       }),
