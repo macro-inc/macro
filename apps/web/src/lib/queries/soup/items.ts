@@ -26,7 +26,7 @@ import {
   type StaleTime,
   useInfiniteQuery,
 } from '@tanstack/solid-query';
-import { type Accessor, onCleanup } from 'solid-js';
+import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { QueryRevalidation } from '../../graphql-cache/exchange/optimistic';
 import { queryClient } from '../client';
 import { registerActiveGraphqlSoupQuery } from './graphql/active-queries';
@@ -136,10 +136,9 @@ type RestSoupAstItemsMeta = SoupItemsQueryOptions['meta'];
 
 /** The REST insert predicates, applied to rows inserted into GraphQL feeds. */
 function feedInsertFilter(
-  meta: RestSoupAstItemsMeta
+  itemFilter: SoupApiItemFilter | undefined,
+  insertFilter: SoupApiItemFilter | undefined
 ): SoupApiItemFilter | undefined {
-  const itemFilter = meta?.itemFilter;
-  const insertFilter = meta?.insertFilter;
   if (!itemFilter && !insertFilter) return undefined;
   return (item) =>
     (!itemFilter || itemFilter(item)) && (!insertFilter || insertFilter(item));
@@ -408,6 +407,13 @@ export function useSoupAstItemsQuery(
 ): SoupAstItemsQuery {
   const queryEnabled = () => options?.().enabled !== false;
   const graphqlRequested = () => args().transport !== 'rest';
+  // One combined predicate while the list's own predicates stay the same, so
+  // reading its options again does not filter its inserted rows again.
+  const itemFilter = createMemo(() => options?.().meta?.itemFilter);
+  const metaInsertFilter = createMemo(() => options?.().meta?.insertFilter);
+  const insertFilter = createMemo(() =>
+    feedInsertFilter(itemFilter(), metaInsertFilter())
+  );
 
   const graphqlFlatQuery = createGraphqlSoupAstItemsQuery(
     () => ({ params: args().params, body: args().body }),
@@ -421,7 +427,7 @@ export function useSoupAstItemsQuery(
       localReconciliation: options?.().graphqlLocalReconciliation,
       showSupportedForeignEntities: options?.().showSupportedForeignEntities,
       staleTime: graphqlStaleTime(options?.().staleTime),
-      insertFilter: feedInsertFilter(options?.().meta),
+      insertFilter: insertFilter(),
     })
   );
   const graphqlGroupedQuery = createGraphqlGroupedSoupAstItemsQuery(
@@ -478,9 +484,14 @@ export function useSoupAstItemsQuery(
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => activeGraphqlQuery().cacheMaintained?.() ?? false,
       ignoresNotifications: () => options?.().ignoresNotifications ?? false,
-      // Feed inserts go to flat lists only; a grouped list never takes one.
+      // Feed inserts go to flat lists only; a grouped list never takes one
+      // (`feed-inserts.ts`).
       holds: (key) =>
         args().groupBy !== undefined || graphqlFlatQuery.holds?.(key) === true,
+      insertTarget: () =>
+        args().groupBy === undefined
+          ? graphqlFlatQuery.insertTarget?.()
+          : undefined,
     })
   );
 

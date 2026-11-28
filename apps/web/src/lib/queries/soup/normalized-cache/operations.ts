@@ -17,8 +17,14 @@ import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { queryClient } from '../../client';
 import { soupQueryExcludesDone } from '../excludes-done';
-import { refreshActiveGraphqlSoupQueries } from '../graphql/active-queries';
-import { insertIntoMissingSoupFeeds } from '../graphql/feed-inserts';
+import {
+  refreshActiveGraphqlSoupQueries,
+  soupBodySortsBy,
+} from '../graphql/active-queries';
+import {
+  canInsertIntoSoupFeeds,
+  insertIntoMissingSoupFeeds,
+} from '../graphql/feed-inserts';
 import type { SoupAstItemsPage } from '../items';
 import { soupKeys } from '../keys';
 import {
@@ -749,10 +755,14 @@ export async function refetchSoupEntity(
   // Team notifications hydrate through their inbox feed, never the generic REST cache.
   if (entityType === 'team') return;
 
-  if (options?.ownTouch) {
-    // GraphQL touched feeds take the row from one by-id read, ordered by
-    // this floor until their next page lists it, instead of a refetch.
-    ownTouchStamp(entityId);
+  // GraphQL touched feeds take an own-touch row from one by-id read, ordered
+  // by this floor until their next page lists it, instead of a refetch. An
+  // entity no by-id read covers, or a session without the cache, reads those
+  // feeds again as it did before inserts.
+  const inserts =
+    options?.ownTouch === true && canInsertIntoSoupFeeds(entityType);
+  if (options?.ownTouch) ownTouchStamp(entityId);
+  if (inserts) {
     fireAndForget(
       insertIntoMissingSoupFeeds(entityType, entityId, 'touched_by_me'),
       'soup-normalized-cache'
@@ -760,9 +770,11 @@ export async function refetchSoupEntity(
   }
   if (options?.refreshGraphql) {
     fireAndForget(
-      refreshActiveGraphqlSoupQueries({
-        where: (body) => !sortsBy(body, 'touched_by_me'),
-      }),
+      refreshActiveGraphqlSoupQueries(
+        inserts
+          ? { where: (body) => !soupBodySortsBy(body, 'touched_by_me') }
+          : {}
+      ),
       'soup-normalized-cache'
     );
   }
@@ -823,12 +835,6 @@ export async function refetchSoupEntity(
       }
     }
   }
-}
-
-function sortsBy(body: unknown, sortMethod: string): boolean {
-  const params = (body as { params?: { sort_method?: string } } | undefined)
-    ?.params;
-  return params?.sort_method === sortMethod;
 }
 
 /** Whether any REST Soup list is cached, mounted or not. */

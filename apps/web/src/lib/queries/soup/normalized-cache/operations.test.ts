@@ -10,6 +10,7 @@ import type { SoupPage } from '@service-storage/generated/schemas/soupPage';
 import type { InfiniteData } from '@tanstack/solid-query';
 import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ActiveQueries from '../graphql/active-queries';
 import {
   clearOwnTouchFloors,
   hasOwnTouchFloor,
@@ -24,12 +25,18 @@ vi.mock('@service-storage/client', () => ({
   storageServiceClient: { getSoupItems: getSoupItemsMock },
 }));
 
-vi.mock('../graphql/active-queries', () => ({
+vi.mock('../graphql/active-queries', async (importOriginal) => ({
+  soupBodySortsBy: (await importOriginal<typeof ActiveQueries>())
+    .soupBodySortsBy,
   refreshActiveGraphqlSoupQueries: refreshActiveGraphqlSoupQueriesMock,
 }));
 
 const insertIntoMissingSoupFeedsMock = vi.hoisted(() => vi.fn(async () => {}));
+const canInsertIntoSoupFeedsMock = vi.hoisted(() =>
+  vi.fn((_tag: string) => true)
+);
 vi.mock('../graphql/feed-inserts', () => ({
+  canInsertIntoSoupFeeds: canInsertIntoSoupFeedsMock,
   insertIntoMissingSoupFeeds: insertIntoMissingSoupFeedsMock,
 }));
 
@@ -304,12 +311,33 @@ describe('buildSingleEntityFilter', () => {
 });
 
 describe('refetchSoupEntity', () => {
-  it('refreshes active GraphQL Soup queries when requested', async () => {
+  it('refreshes every active GraphQL Soup query when requested', async () => {
     await refetchSoupEntity('task-1', 'document', { refreshGraphql: true });
 
-    expect(refreshActiveGraphqlSoupQueriesMock).toHaveBeenCalledOnce();
+    expect(refreshActiveGraphqlSoupQueriesMock).toHaveBeenCalledExactlyOnceWith(
+      {}
+    );
+    expect(insertIntoMissingSoupFeedsMock).not.toHaveBeenCalled();
     expect(getSoupItemsMock).not.toHaveBeenCalled();
   });
+
+  it.each(['channelThread', 'agentSession', 'foreignEntity'] as const)(
+    'reads touched feeds again for an own %s write, which cannot be inserted',
+    async (tag) => {
+      canInsertIntoSoupFeedsMock.mockReturnValueOnce(false);
+
+      await refetchSoupEntity('entity-1', tag, {
+        ownTouch: true,
+        refreshGraphql: true,
+      });
+
+      expect(canInsertIntoSoupFeedsMock).toHaveBeenCalledWith(tag);
+      expect(insertIntoMissingSoupFeedsMock).not.toHaveBeenCalled();
+      expect(
+        refreshActiveGraphqlSoupQueriesMock
+      ).toHaveBeenCalledExactlyOnceWith({});
+    }
+  );
 
   it('does not refresh GraphQL Soup queries for legacy-only refetches', async () => {
     await refetchSoupEntity('task-1', 'document');

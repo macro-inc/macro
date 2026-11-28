@@ -8,6 +8,7 @@ import type {
   SoupInput,
 } from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
+import type { SoupEntityTag } from '../normalized-cache/types';
 
 const NIL_ENTITY_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -18,6 +19,40 @@ export type SoupEntityRef = {
   entityType: Exclude<EntityType, 'USER' | 'CONTACT'>;
   entityId: string;
 };
+
+/**
+ * The by-id entity type of a Soup entity tag, for the tags
+ * `buildGraphqlEntitySoupInput` can read one entity of.
+ */
+export function soupTagEntityType(
+  tag: SoupEntityTag
+): SoupEntityRef['entityType'] | undefined {
+  return (
+    match(tag)
+      .with('document', () => 'DOCUMENT' as const)
+      .with('chat', () => 'CHAT' as const)
+      .with('project', () => 'PROJECT' as const)
+      .with('emailThread', () => 'THREAD' as const)
+      .with('channel', () => 'CHANNEL' as const)
+      .with('call', () => 'CALL_RECORD' as const)
+      .with('calendarEvent', () => 'CALENDAR_EVENT' as const)
+      .with('initiative', () => 'INITIATIVE' as const)
+      .with('crmCompany', () => 'COMPANY' as const)
+      .with('databaseRow', () => 'DATABASE_ROW' as const)
+      // No by-id Soup input reads these.
+      .with(
+        'channelThread',
+        'agentSession',
+        'foreignEntity',
+        'crmContact',
+        'harness',
+        'team',
+        () => undefined
+      )
+      // A tag from a newer server than this client: read nothing.
+      .exhaustive(() => undefined)
+  );
+}
 
 /** Match the normalized identity used by Soup records, including task documents. */
 export function soupEntityRefKey(entity: SoupEntityRef): string | undefined {

@@ -1,3 +1,5 @@
+import { Telemetry } from '@macro-inc/observability';
+import { CombinedError } from '@urql/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const { query, cacheHost } = vi.hoisted(() => ({
@@ -12,25 +14,75 @@ vi.mock('@service-storage/graphql-soup', () => ({
 
 import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
-  clearSoupFeedInserts,
-  feedInsertRecords,
+  canInsertIntoSoupFeeds,
+  createFeedInsertTarget,
+  feedInsertKeys,
   insertIntoMissingSoupFeeds,
+  resetSoupFeedInserts,
+  type SoupFeedSort,
 } from './feed-inserts';
+
+type CachedRecord = { __typename: string; id: string; name: string };
+type RecordedSpan = { attrs: Record<string, unknown>; errors: unknown[] };
 
 const DOC_ID = '11111111-1111-4111-8111-111111111111';
 const KEY = `GraphqlSoupDocument:${DOC_ID}`;
-const RECORD = { __typename: 'GraphqlSoupDocument', id: DOC_ID, name: 'Plan' };
+const RECORD: CachedRecord = {
+  __typename: 'GraphqlSoupDocument',
+  id: DOC_ID,
+  name: 'Plan',
+};
+const INITIATIVE_ID = '22222222-2222-4222-8222-222222222222';
+const INITIATIVE: CachedRecord = {
+  __typename: 'GraphqlSoupInitiative',
+  id: INITIATIVE_ID,
+  name: 'Launch',
+};
 
-function answerById() {
+function answerById(items: CachedRecord[] = [RECORD]) {
   query.mockImplementation((_document, variables) => ({
     toPromise: async () => ({
-      data: { user: { soup: { items: [RECORD] } } },
+      data: { user: { soup: { items } } },
       variables,
     }),
   }));
 }
 
+/** The device cache, holding `records`. */
+function deviceCache(records: CachedRecord[] = []) {
+  const readRecordsByKeys = vi.fn(async ({ keys }: { keys: string[] }) => ({
+    revision: '1',
+    records: records.flatMap((record) => {
+      const recordKey = `${record.__typename}:${record.id}`;
+      return keys.includes(recordKey) ? [{ recordKey, record }] : [];
+    }),
+  }));
+  cacheHost.current = { liveQueries: true, readRecordsByKeys };
+  return readRecordsByKeys;
+}
+
+function recordSpans(): RecordedSpan[] {
+  const spans: RecordedSpan[] = [];
+  const span = vi.spyOn(Telemetry, 'span').mockImplementation(((
+    _name: string,
+    operation: (span: unknown) => Promise<unknown>
+  ) => {
+    const recorded: RecordedSpan = { attrs: {}, errors: [] };
+    spans.push(recorded);
+    return operation({
+      setAttr: (key: string, value: unknown) => {
+        recorded.attrs[key] = value;
+      },
+      error: (error: unknown) => recorded.errors.push(error),
+    });
+  }) as never);
+  onTestFinished(() => span.mockRestore());
+  return spans;
+}
+
+/** A mounted flat list, registered as `useSoupAstItemsQuery` registers one. */
 function mountFeed(sortMethod: string, holds: (key: string) => boolean) {
+  const target = createFeedInsertTarget();
   const refresh = vi.fn(async () => {});
   onTestFinished(
     registerActiveGraphqlSoupQuery({
@@ -38,13 +90,17 @@ function mountFeed(sortMethod: string, holds: (key: string) => boolean) {
       refresh,
       body: () => ({ params: { sort_method: sortMethod } }),
       holds,
+      insertTarget: () => target,
     })
   );
-  return refresh;
+  return {
+    refresh,
+    keys: (feed: SoupFeedSort) => feedInsertKeys(feed, target),
+  };
 }
 
 afterEach(() => {
-  clearSoupFeedInserts();
+  resetSoupFeedInserts();
   query.mockReset();
   cacheHost.current = undefined;
 });
@@ -52,9 +108,10 @@ afterEach(() => {
 describe('insertIntoMissingSoupFeeds', () => {
   it.each([1, 2, 4])(
     'reads an uncached entity once by id for %i mounted feeds and refetches none',
-    async (feeds) => {
+    async (count) => {
+      deviceCache();
       answerById();
-      const refreshes = Array.from({ length: feeds }, () =>
+      const feeds = Array.from({ length: count }, () =>
         mountFeed('notified_at', () => false)
       );
 
@@ -67,13 +124,16 @@ describe('insertIntoMissingSoupFeeds', () => {
       const input = query.mock.calls[0][1].input.initial;
       expect(input.limit).toBe(1);
       expect(input.filters.documentFilter).toEqual({ literal: { id: DOC_ID } });
-      expect(feedInsertRecords('notified_at')).toEqual([RECORD]);
-      expect(feedInsertRecords('touched_by_me')).toEqual([]);
-      for (const refresh of refreshes) expect(refresh).not.toHaveBeenCalled();
+      for (const feed of feeds) {
+        expect(feed.keys('notified_at')).toEqual([KEY]);
+        expect(feed.keys('touched_by_me')).toEqual([]);
+        expect(feed.refresh).not.toHaveBeenCalled();
+      }
     }
   );
 
   it('reads nothing when no mounted feed misses the entity', async () => {
+    const readRecordsByKeys = deviceCache();
     answerById();
     mountFeed('notified_at', (key) => key === KEY);
     mountFeed('updated_at', () => false);
@@ -81,18 +141,15 @@ describe('insertIntoMissingSoupFeeds', () => {
     await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
     await insertIntoMissingSoupFeeds('document', DOC_ID, 'touched_by_me');
 
+    expect(readRecordsByKeys).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
-    expect(feedInsertRecords('notified_at')).toEqual([]);
   });
 
   it('takes the row from the device cache when it holds one', async () => {
+    const spans = recordSpans();
+    const readRecordsByKeys = deviceCache([RECORD]);
     answerById();
-    const readRecordsByKeys = vi.fn(async () => ({
-      revision: 1,
-      records: [{ recordKey: KEY, record: RECORD }],
-    }));
-    cacheHost.current = { readRecordsByKeys };
-    mountFeed('touched_by_me', () => false);
+    const feed = mountFeed('touched_by_me', () => false);
 
     await insertIntoMissingSoupFeeds('document', DOC_ID, 'touched_by_me');
 
@@ -100,26 +157,207 @@ describe('insertIntoMissingSoupFeeds', () => {
       expect.objectContaining({ keys: [KEY] })
     );
     expect(query).not.toHaveBeenCalled();
-    expect(feedInsertRecords('touched_by_me')).toEqual([RECORD]);
+    expect(feed.keys('touched_by_me')).toEqual([KEY]);
+    expect(spans).toEqual([
+      {
+        attrs: expect.objectContaining({
+          'soup.read_source': 'cache',
+          'soup.found': true,
+          'soup.targets': 1,
+        }),
+        errors: [],
+      },
+    ]);
   });
 
-  it('takes a repeat notification row from the first insert, not the network', async () => {
+  it('takes a repeat notification row from the first insert, not a read', async () => {
+    const readRecordsByKeys = deviceCache();
     answerById();
-    mountFeed('notified_at', () => false);
+    const feed = mountFeed('notified_at', () => false);
 
     await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
     await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
 
+    expect(readRecordsByKeys).toHaveBeenCalledTimes(1);
     expect(query).toHaveBeenCalledTimes(1);
-    expect(feedInsertRecords('notified_at')).toEqual([RECORD]);
+    expect(feed.keys('notified_at')).toEqual([KEY]);
   });
 
   it('skips entity kinds with no by-id Soup input', async () => {
+    const readRecordsByKeys = deviceCache();
     answerById();
     mountFeed('notified_at', () => false);
 
     await insertIntoMissingSoupFeeds('channelThread', DOC_ID, 'notified_at');
 
+    expect(readRecordsByKeys).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('inserts a project the viewer created into touched feeds', async () => {
+    deviceCache();
+    answerById([INITIATIVE]);
+    const feed = mountFeed('touched_by_me', () => false);
+
+    await insertIntoMissingSoupFeeds(
+      'initiative',
+      INITIATIVE_ID,
+      'touched_by_me'
+    );
+
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(
+      query.mock.calls[0][1].input.initial.filters.initiativeFilter
+    ).toEqual({ literal: { id: INITIATIVE_ID } });
+    expect(feed.keys('touched_by_me')).toEqual([
+      `GraphqlSoupInitiative:${INITIATIVE_ID}`,
+    ]);
+  });
+
+  it('reads nothing more when the device cache fails', async () => {
+    const spans = recordSpans();
+    const failure = new Error('owner gone');
+    cacheHost.current = {
+      liveQueries: true,
+      readRecordsByKeys: vi.fn(async () => {
+        throw failure;
+      }),
+    };
+    answerById();
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+
+    expect(query).not.toHaveBeenCalled();
+    expect(feed.keys('notified_at')).toEqual([]);
+    expect(feed.refresh).not.toHaveBeenCalled();
+    expect(spans).toEqual([
+      {
+        attrs: expect.objectContaining({
+          'soup.read_source': 'cache_error',
+          'soup.found': false,
+        }),
+        errors: [failure],
+      },
+    ]);
+  });
+
+  it.each([
+    ['fails', 'network_error', 1],
+    ['finds no entity', 'network', 0],
+  ] as const)(
+    'inserts nothing and refetches no feed when the by-id read %s',
+    async (outcome, source, errors) => {
+      const spans = recordSpans();
+      deviceCache();
+      if (outcome === 'fails') {
+        query.mockImplementation(() => ({
+          toPromise: async () => ({
+            error: new CombinedError({ networkError: new Error('offline') }),
+          }),
+        }));
+      } else {
+        answerById([]);
+      }
+      const feed = mountFeed('notified_at', () => false);
+
+      await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+
+      expect(feed.keys('notified_at')).toEqual([]);
+      expect(feed.refresh).not.toHaveBeenCalled();
+      expect(spans).toHaveLength(1);
+      expect(spans[0].attrs).toEqual(
+        expect.objectContaining({
+          'soup.read_source': source,
+          'soup.found': false,
+        })
+      );
+      expect(spans[0].errors).toHaveLength(errors);
+    }
+  );
+
+  it.each([
+    ['no cache host', undefined],
+    ['a host without live queries', { liveQueries: false }],
+  ])('inserts nothing with %s', async (_label, host) => {
+    cacheHost.current = host;
+    answerById();
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+
+    expect(query).not.toHaveBeenCalled();
+    expect(feed.keys('notified_at')).toEqual([]);
+  });
+
+  it('adds nothing for a read that a session reset overtook', async () => {
+    const spans = recordSpans();
+    deviceCache();
+    let answer: () => void = () => {};
+    query.mockImplementationOnce(() => ({
+      toPromise: () =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({ data: { user: { soup: { items: [RECORD] } } } });
+        }),
+    }));
+    const feed = mountFeed('notified_at', () => false);
+
+    const overtaken = insertIntoMissingSoupFeeds(
+      'document',
+      DOC_ID,
+      'notified_at'
+    );
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(1));
+    resetSoupFeedInserts();
+    answer();
+    await overtaken;
+
+    expect(feed.keys('notified_at')).toEqual([]);
+    expect(spans[0].attrs['soup.discarded']).toBe(true);
+
+    // The new session reads the entity again rather than joining that read.
+    answerById();
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(feed.keys('notified_at')).toEqual([KEY]);
+  });
+});
+
+describe('canInsertIntoSoupFeeds', () => {
+  it.each([
+    'document',
+    'chat',
+    'project',
+    'emailThread',
+    'channel',
+    'call',
+    'calendarEvent',
+    'initiative',
+    'crmCompany',
+    'databaseRow',
+  ] as const)('inserts an own %s write with a cache host', (tag) => {
+    cacheHost.current = { liveQueries: true };
+    expect(canInsertIntoSoupFeeds(tag)).toBe(true);
+  });
+
+  it.each([
+    'channelThread',
+    'agentSession',
+    'foreignEntity',
+    'crmContact',
+    'harness',
+    'team',
+  ] as const)('reads feeds again for an own %s write', (tag) => {
+    cacheHost.current = { liveQueries: true };
+    expect(canInsertIntoSoupFeeds(tag)).toBe(false);
+  });
+
+  it.each([
+    ['no cache host', undefined],
+    ['a host without live queries', { liveQueries: false }],
+  ])('reads feeds again with %s', (_label, host) => {
+    cacheHost.current = host;
+    expect(canInsertIntoSoupFeeds('document')).toBe(false);
   });
 });

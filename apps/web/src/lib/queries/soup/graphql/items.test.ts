@@ -7,8 +7,8 @@ import type {
 } from '@urql/core';
 import { CombinedError } from '@urql/core';
 import { type DocumentNode, print } from 'graphql';
-import { createComputed, createRoot, createSignal } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createComputed, createRoot, createSignal, onCleanup } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject } from 'wonka';
 import {
   type LiveQueryUpdate,
@@ -52,15 +52,6 @@ vi.mock('@service-storage/graphql-soup', () => ({
   mapGraphqlSoupItem: mapGraphqlSoupItemMock,
 }));
 
-const feedInserts = vi.hoisted(() => ({
-  rows: { notified_at: [] as unknown[], touched_by_me: [] as unknown[] },
-}));
-
-vi.mock('./feed-inserts', () => ({
-  feedInsertRecords: (feed: 'notified_at' | 'touched_by_me') =>
-    feedInserts.rows[feed],
-}));
-
 vi.mock('./ast', () => ({
   makeGraphqlSoupInput: makeGraphqlSoupInputMock,
 }));
@@ -76,6 +67,8 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
+import type { CacheRevision } from '../../../graphql-cache/protocol';
+import { authKeys } from '../../auth/keys';
 import {
   delegateChannelNotificationRefresh,
   disposeChannelNotificationRefresh,
@@ -85,13 +78,20 @@ import {
   getActiveGraphqlSoupRevalidations,
   getUnmaintainedGraphqlSoupRevalidations,
   refreshActiveGraphqlSoupQueries,
+  registerActiveGraphqlSoupQuery,
 } from './active-queries';
 import { createSoupLiveQuery } from './create-soup-live-query';
+import {
+  FEED_INSERT_RETAIN_MS,
+  insertIntoMissingSoupFeeds,
+  resetSoupFeedInserts,
+} from './feed-inserts';
 import { createGraphqlSoupAstItemsQuery } from './items';
 import {
   createGraphqlSoupDeletion,
   GRAPHQL_SOUP_DELETE_MUTATION_KEY,
 } from './optimistic-deletions';
+import { hideGraphqlSoupEntitiesAsDone } from './optimistic-done';
 
 type FakeExecution = {
   document: DocumentNode;
@@ -114,6 +114,21 @@ type SoupPageFixture = {
   next_cursor: string | null;
   stamps?: unknown[];
 };
+
+/** A document in the fake device cache of the feed insert tests. */
+type CachedDocument = {
+  __typename: 'GraphqlSoupDocument';
+  // What the entity mapper gives a document, which the overlays key by.
+  type: 'document';
+  id: string;
+  name?: string;
+  facet?: string;
+  done?: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type FeedSort = 'notified_at' | 'touched_by_me' | 'updated_at';
 
 function graphqlSoupPage(page: SoupPageFixture) {
   return {
@@ -2862,83 +2877,403 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     expect(getActiveGraphqlSoupRevalidations()).toEqual([]);
   });
 
-  it.each(['notified_at', 'touched_by_me'] as const)(
-    'shows a row inserted into the %s feed on top until a page lists it',
-    async (sort) => {
+  describe('feed inserts', () => {
+    const NOT_DONE = { documentFilter: { literal: { comp: false } } };
+    const row = (
+      id: string,
+      fields: Partial<CachedDocument> = {}
+    ): CachedDocument => ({
+      __typename: 'GraphqlSoupDocument',
+      type: 'document',
+      id,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      ...fields,
+    });
+    const keyOf = (id: string) => `GraphqlSoupDocument:${id}`;
+    const settle = async () => {
+      for (let turn = 0; turn < 5; turn += 1)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+
+    // The device cache. A record matches a list when it has the facet the
+    // list's filters name, and is not done when they exclude done rows.
+    function deviceCache() {
+      const records = new Map<string, CachedDocument>();
+      const listeners = new Set<(revision: CacheRevision) => void>();
+      let revision = 0;
+      let readsHeld: Promise<void> | undefined;
+      const current = () => parseCacheRevision(String(revision));
+      const matches = (filters: unknown, record: CachedDocument) => {
+        const literal = (
+          filters as {
+            documentFilter?: { literal?: { facet?: string; comp?: boolean } };
+          }
+        ).documentFilter?.literal;
+        if (literal?.facet !== undefined && literal.facet !== record.facet)
+          return false;
+        return !(literal?.comp === false && record.done);
+      };
+      entityFilterMock.mockImplementation(
+        async (args: { filters: unknown; baseline?: { key: string }[] }) => {
+          const keys = (args.baseline ?? []).flatMap(({ key }) => {
+            const record = records.get(key);
+            return record && matches(args.filters, record) ? [key] : [];
+          });
+          return {
+            kind: 'live-query',
+            revision: current(),
+            reset: true,
+            keys,
+            upserts: keys.map((key) => ({
+              recordKey: key,
+              record: { ...records.get(key) },
+            })),
+            patches: [],
+            removed: [],
+            retainedKeys: [],
+            optimistic: false,
+          };
+        }
+      );
+      readRecordsByKeysMock.mockImplementation(
+        async (_host: unknown, _selection: unknown, keys: string[]) => {
+          await readsHeld;
+          return {
+            revision: current(),
+            records: keys.flatMap((key) => {
+              const record = records.get(key);
+              return record ? [{ recordKey: key, record }] : [];
+            }),
+          };
+        }
+      );
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => current(),
+        entityFilter: entityFilterMock,
+        onCacheChanged: (listener: (revision: CacheRevision) => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const changed = () => {
+        revision += 1;
+        for (const listener of [...listeners]) listener(current());
+      };
+      return {
+        put: (record: CachedDocument) => {
+          records.set(keyOf(record.id), record);
+          changed();
+        },
+        remove: (id: string) => {
+          records.delete(keyOf(id));
+          changed();
+        },
+        holdReads: () => {
+          const held = deferred<void>();
+          readsHeld = held.promise;
+          return () => {
+            readsHeld = undefined;
+            held.resolve();
+          };
+        },
+      };
+    }
+
+    function mountFeed(
+      sort: FeedSort,
+      options: {
+        filters?: unknown;
+        body?: Record<string, unknown>;
+        insertFilter?: (item: unknown) => boolean;
+      } = {}
+    ) {
+      // A server-sorted input keeps the list's own rows off the local
+      // predicate, so only its inserted rows read the device cache.
+      makeGraphqlSoupInputMock.mockReturnValue({
+        initial: {
+          limit: 50,
+          sortMethod: 'NOTIFIED_AT',
+          filters: options.filters,
+        },
+      });
       const fake = makeFakeClient();
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
-      const inserted = {
-        __typename: 'GraphqlSoupDocument',
-        id: 'inserted',
-        createdAt: '2026-01-01T00:00:00Z',
-        updatedAt: '2026-01-01T00:00:00Z',
-      };
-      const refused = { ...inserted, id: 'refused' };
-      feedInserts.rows[sort] = [inserted, refused];
-      const { query, dispose } = createRoot((dispose) => ({
+      const { query, dispose } = createRoot((dispose) => {
+        const query = createGraphqlSoupAstItemsQuery(
+          () => ({ params: { sort_method: sort }, body: options.body ?? {} }),
+          () => ({ enabled: true, insertFilter: options.insertFilter })
+        );
+        // Registered as `useSoupAstItemsQuery` registers a flat list.
+        onCleanup(
+          registerActiveGraphqlSoupQuery({
+            isEnabled: () => true,
+            refresh: query.refresh,
+            body: () => ({ params: { sort_method: sort } }),
+            holds: query.holds,
+            insertTarget: query.insertTarget,
+          })
+        );
+        return { query, dispose };
+      });
+      return {
+        query,
         dispose,
-        query: createGraphqlSoupAstItemsQuery(
-          () => ({ params: { sort_method: sort }, body: {} }),
-          () => ({
-            enabled: true,
-            insertFilter: (item) => (item as { id?: string }).id !== 'refused',
-          })
-        ),
-      }));
-      try {
-        fake.executions[0].next(
-          graphqlSoupPage({ items: [{ id: 'listed' }], next_cursor: null })
-        );
-        expect(
-          (query.data()?.entities ?? []).map((entity) => entity.id)
-        ).toEqual(['inserted', 'listed']);
-        expect(query.holds?.('GraphqlSoupDocument:inserted')).toBe(true);
-        expect(query.holds?.('GraphqlSoupDocument:refused')).toBe(false);
-        expect(fake.executions).toHaveLength(1);
+        fake,
+        ids: () => query.data()?.entities.map((entity) => entity.id),
+        names: () =>
+          query
+            .data()
+            ?.entities.map((entity) => (entity as { name?: string }).name),
+        firstPage: (items: unknown[]) =>
+          fake.executions[0].next(
+            graphqlSoupPage({ items, next_cursor: null })
+          ),
+      };
+    }
 
-        const refresh = query.refresh();
-        await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
-        fake.executions[1].next(
-          graphqlSoupPage({
-            items: [{ id: 'listed' }, { id: 'inserted' }],
-            next_cursor: null,
-          })
-        );
-        await refresh;
-        expect(
-          (query.data()?.entities ?? []).map((entity) => entity.id)
-        ).toEqual(['listed', 'inserted']);
-      } finally {
-        feedInserts.rows[sort] = [];
-        dispose();
+    afterEach(() => {
+      resetSoupFeedInserts();
+      vi.useRealTimers();
+      // `clearAllMocks` keeps implementations; later tests set their own.
+      entityFilterMock.mockReset();
+      readRecordsByKeysMock.mockReset();
+    });
+
+    it.each(['notified_at', 'touched_by_me'] as const)(
+      'shows a row inserted into the %s feed after mount on top until a page lists it',
+      async (sort) => {
+        const cache = deviceCache();
+        cache.put(row('inserted'));
+        cache.put(row('refused'));
+        const feed = mountFeed(sort, {
+          insertFilter: (item) => (item as { id?: string }).id !== 'refused',
+        });
+        try {
+          feed.firstPage([{ id: 'listed' }]);
+          expect(feed.ids()).toEqual(['listed']);
+
+          await insertIntoMissingSoupFeeds('document', 'inserted', sort);
+          await insertIntoMissingSoupFeeds('document', 'refused', sort);
+          await vi.waitFor(() =>
+            expect(feed.ids()).toEqual(['inserted', 'listed'])
+          );
+          expect(feed.query.holds?.(keyOf('inserted'))).toBe(true);
+          expect(feed.query.holds?.(keyOf('refused'))).toBe(false);
+          expect(feed.fake.executions).toHaveLength(1);
+
+          const refresh = feed.query.refresh();
+          await vi.waitFor(() => expect(feed.fake.executions).toHaveLength(2));
+          feed.fake.executions[1].next(
+            graphqlSoupPage({
+              items: [{ id: 'listed' }, { id: 'inserted' }],
+              next_cursor: null,
+            })
+          );
+          await refresh;
+          expect(feed.ids()).toEqual(['listed', 'inserted']);
+        } finally {
+          feed.dispose();
+        }
       }
-    }
-  );
+    );
 
-  it('takes no inserted rows on lists with other sorts', async () => {
-    const fake = makeFakeClient();
-    getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    feedInserts.rows.notified_at = [
-      { __typename: 'GraphqlSoupDocument', id: 'inserted' },
-    ];
-    const { query, dispose } = createRoot((dispose) => ({
-      dispose,
-      query: createGraphqlSoupAstItemsQuery(
-        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
-        () => ({ enabled: true })
-      ),
-    }));
-    try {
-      fake.executions[0].next(
-        graphqlSoupPage({ items: [{ id: 'listed' }], next_cursor: null })
-      );
-      expect((query.data()?.entities ?? []).map((entity) => entity.id)).toEqual(
-        ['listed']
-      );
-    } finally {
-      feedInserts.rows.notified_at = [];
-      dispose();
-    }
+    it('takes no inserted rows on lists with other sorts', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const notified = mountFeed('notified_at');
+      const recent = mountFeed('updated_at');
+      try {
+        notified.firstPage([]);
+        recent.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(notified.ids()).toEqual(['inserted']));
+        expect(recent.ids()).toEqual(['listed']);
+      } finally {
+        notified.dispose();
+        recent.dispose();
+      }
+    });
+
+    it('shows a rename made after the insert', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted', { name: 'Draft' }));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(feed.names()).toEqual(['Draft']));
+
+        cache.put(row('inserted', { name: 'Final' }));
+        await vi.waitFor(() => expect(feed.names()).toEqual(['Final']));
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('keeps a row deleted after the insert gone once its deletion settles', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      const deletion = createGraphqlSoupDeletion([keyOf('inserted')]);
+      const pending = deferred<void>();
+      const mutation = queryClient.getMutationCache().build(queryClient, {
+        mutationKey: GRAPHQL_SOUP_DELETE_MUTATION_KEY,
+        onMutate: () => ({ graphqlDeletion: deletion }),
+        mutationFn: () => pending.promise,
+        onSettled: () => deletion.release(),
+      });
+      let completion: Promise<void> | undefined;
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+
+        completion = mutation.execute(undefined);
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        cache.remove('inserted');
+        await settle();
+        pending.resolve();
+        await completion;
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        pending.resolve();
+        await completion;
+        deletion.release();
+        feed.dispose();
+      }
+    });
+
+    it('keeps a row marked done after the insert gone once Done settles', async () => {
+      queryClient.setQueryData(authKeys.userInfo.queryKey, {
+        userId: 'viewer',
+        authenticated: true,
+      });
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at', {
+        filters: NOT_DONE,
+        body: NOT_DONE,
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+
+        const overlay = hideGraphqlSoupEntitiesAsDone({
+          entityIds: ['inserted'],
+          notificationIds: [],
+        });
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        cache.put(row('inserted', { done: true }));
+        await settle();
+        overlay.release();
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('shows no inserted row outside the list facet', async () => {
+      const cache = deviceCache();
+      cache.put(row('inside', { facet: 'work' }));
+      cache.put(row('outside', { facet: 'personal' }));
+      const feed = mountFeed('notified_at', {
+        filters: { documentFilter: { literal: { facet: 'work' } } },
+      });
+      try {
+        feed.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inside', 'notified_at');
+        await insertIntoMissingSoupFeeds('document', 'outside', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['inside']));
+        await settle();
+        expect(feed.ids()).toEqual(['inside']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('shows an insert only in the lists mounted when it arrived', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const early = mountFeed('notified_at');
+      let late: ReturnType<typeof mountFeed> | undefined;
+      try {
+        early.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(early.ids()).toEqual(['inserted']));
+
+        late = mountFeed('notified_at');
+        late.firstPage([{ id: 'listed' }]);
+        await settle();
+        expect(late.ids()).toEqual(['listed']);
+      } finally {
+        early.dispose();
+        late?.dispose();
+      }
+    });
+
+    it('drops an insert when it expires, keeping its first time on a repeat', async () => {
+      vi.useFakeTimers({
+        shouldAdvanceTime: true,
+        toFake: ['setTimeout', 'clearTimeout', 'Date'],
+      });
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const early = mountFeed('notified_at');
+      let late: ReturnType<typeof mountFeed> | undefined;
+      try {
+        early.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(early.ids()).toEqual(['inserted']));
+
+        // A repeat notification reaches a list that lacks the row by then.
+        vi.advanceTimersByTime(FEED_INSERT_RETAIN_MS - 60_000);
+        late = mountFeed('notified_at');
+        late.firstPage([]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() => expect(late?.ids()).toEqual(['inserted']));
+
+        vi.advanceTimersByTime(60_000);
+        await vi.waitFor(() => {
+          expect(early.ids()).toEqual([]);
+          expect(late?.ids()).toEqual([]);
+        });
+      } finally {
+        early.dispose();
+        late?.dispose();
+      }
+    });
+
+    it('adds nothing for a read that a session reset overtook', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        const release = cache.holdReads();
+        const insert = insertIntoMissingSoupFeeds(
+          'document',
+          'inserted',
+          'notified_at'
+        );
+        resetSoupFeedInserts();
+        release();
+        await insert;
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
   });
 
   it('puts each page stamp on its item, where REST pages carry it', async () => {

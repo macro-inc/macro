@@ -26,7 +26,12 @@ import {
   type SoupLiveQueryOptions,
 } from './create-soup-live-query';
 import { createGraphqlSoupDoneProjection } from './done-projection';
-import { feedInsertRecords } from './feed-inserts';
+import { createFeedInsertRows } from './feed-insert-rows';
+import {
+  createFeedInsertTarget,
+  feedInsertKeys,
+  soupFeedSort,
+} from './feed-inserts';
 import { usePendingGraphqlSoupDeleteKeys } from './optimistic-deletions';
 import { usePendingGraphqlSoupDone } from './optimistic-done';
 import { soupItemKey } from './reconciliation';
@@ -77,6 +82,8 @@ export type GraphqlSoupAstItemsQuery = {
   refresh: () => Promise<void>;
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
+  /** The identity this list takes feed inserts under, while it takes them. */
+  insertTarget?: () => number | undefined;
 };
 
 /**
@@ -126,24 +133,42 @@ export function createGraphqlSoupAstItemsQuery(
     stamp?: SoupItemStampFieldsFragment;
   };
   // Rows a new notification or the viewer's own create put at the top of a
-  // server-sorted feed before its pages list them (`feed-inserts.ts`).
-  const inserted = createMemo((): GraphqlSoupItem[] => {
-    const sort = sortMethod();
-    if (sort !== 'notified_at' && sort !== 'touched_by_me') return [];
-    const rows = feedInsertRecords(sort);
-    if (rows.length === 0) return [];
-    const listed = new Set(
-      [...source.fetchedRecords(), ...(source.data() ?? [])].map(soupItemKey)
-    );
-    const accepts = options().insertFilter;
-    const view = { emailView: input()?.emailView };
-    return rows.filter((record) => {
-      if (listed.has(soupItemKey(record))) return false;
-      if (!accepts) return true;
-      const item = mapGraphqlSoupItem(record, view);
-      return item ? accepts(item) : false;
-    });
-  });
+  // server-sorted feed before its pages list them (`feed-inserts.ts`), read
+  // live from the cache and only while they match this list's filters.
+  const insertTarget = createFeedInsertTarget();
+  const feed = createMemo(() => soupFeedSort(sortMethod()));
+  const insertKeys = createMemo(
+    (): readonly string[] => {
+      const sort = feed();
+      return sort && options().enabled
+        ? feedInsertKeys(sort, insertTarget)
+        : [];
+    },
+    [],
+    { equals: arrayEquals }
+  );
+  const insertRows = createFeedInsertRows({ input, keys: insertKeys });
+  const insertFilter = createMemo(() => options().insertFilter);
+  const inserted = createMemo(
+    (): GraphqlSoupItem[] => {
+      const rows = insertRows();
+      if (rows.length === 0) return [];
+      const listed = new Set(
+        [...source.fetchedRecords(), ...(source.data() ?? [])].map(soupItemKey)
+      );
+      const accepts = insertFilter();
+      const view = { emailView: input()?.emailView };
+      return rows.filter((record) => {
+        const raw = readRowSnapshot(record);
+        if (listed.has(soupItemKey(raw))) return false;
+        if (!accepts) return true;
+        const item = mapGraphqlSoupItem(raw, view);
+        return item ? accepts(item) : false;
+      });
+    },
+    [],
+    { equals: arrayEquals }
+  );
   const records = createMemo((previous: ProjectionRow[]) => {
     const fetched = new Map(
       source.fetchedRecords().map((record) => [soupItemKey(record), record])
@@ -270,6 +295,7 @@ export function createGraphqlSoupAstItemsQuery(
   return {
     ...source,
     holds: (key) => byKey().has(key),
+    insertTarget: () => (feed() ? insertTarget : undefined),
     data: createMemo(() =>
       projectDone(
         source.queryScope(),

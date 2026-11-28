@@ -21,7 +21,22 @@ type ActiveGraphqlSoupQuery = {
   ignoresNotifications?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
+  /** The identity this list takes inserted rows under, while it takes them. */
+  insertTarget?: () => number | undefined;
 };
+
+/** Whether a registered list body is sorted by `sortMethod`. */
+export function soupBodySortsBy(body: unknown, sortMethod: string): boolean {
+  if (typeof body !== 'object' || body === null || !('params' in body))
+    return false;
+  const { params } = body;
+  return (
+    typeof params === 'object' &&
+    params !== null &&
+    'sort_method' in params &&
+    params.sort_method === sortMethod
+  );
+}
 
 const activeQueries = new Set<ActiveGraphqlSoupQuery>();
 type ReaderRefresh = {
@@ -113,23 +128,21 @@ export const getUnmaintainedGraphqlSoupRevalidations = () =>
   getActiveGraphqlSoupRevalidations(undefined, { unmaintainedOnly: true });
 
 /**
- * How many mounted, enabled lists sorted by `sortMethod` do not show the row.
- * Lists that cannot say whether they hold it are not counted.
+ * The insert targets of the mounted, enabled lists sorted by `sortMethod`
+ * that do not show the row. Lists that take no inserts are left out.
  */
-export function graphqlSoupFeedsMissing(
+export function graphqlSoupFeedTargets(
   sortMethod: string,
   key: string
-): number {
-  let missing = 0;
+): number[] {
+  const targets: number[] = [];
   for (const query of activeQueries) {
     if (!query.isEnabled() || !query.holds) continue;
-    const body = query.body?.() as
-      | { params?: { sort_method?: string } }
-      | undefined;
-    if (body?.params?.sort_method !== sortMethod) continue;
-    if (!query.holds(key)) missing += 1;
+    if (!soupBodySortsBy(query.body?.(), sortMethod)) continue;
+    const target = query.insertTarget?.();
+    if (target !== undefined && !query.holds(key)) targets.push(target);
   }
-  return missing;
+  return targets;
 }
 
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */
