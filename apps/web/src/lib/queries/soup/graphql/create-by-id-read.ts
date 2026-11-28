@@ -185,6 +185,15 @@ export function createByIdRead({
   const [entityHydration, setEntityHydration] = createSignal<EntityHydration>();
   // Advanced by each reset: `generation` is a plain read, not a signal.
   const [resets, setResets] = createSignal(0);
+  // The round in which one of the cache's values last changed. A reset can
+  // reach this read before the cache drops its previous answer, which says
+  // nothing of the new generation; generation listeners all run in one
+  // dispatch.
+  const roundOf = (value: Accessor<unknown>) =>
+    createMemo(() => {
+      value();
+      return untrack(resets);
+    });
   const hydrated = () => {
     const hydration = entityHydration();
     return hydration &&
@@ -273,6 +282,7 @@ export function createByIdRead({
     },
     /** Moves the chain to the records the cache says it lacks. */
     followCache(cache: CacheView) {
+      const statusRound = roundOf(cache.status);
       createEffect(() => {
         const wanted = entities();
         const input = scope();
@@ -288,6 +298,9 @@ export function createByIdRead({
         const status = cache.status();
         const readable = cache.readable();
         if (readable && (status === 'idle' || status === 'loading')) return;
+        // An answer from before a reset: the records on screen came from the
+        // chain it replaced, so they say nothing of what the cache holds now.
+        if (readable && statusRound() !== resets()) return;
         const next = nextEntityHydration({
           scope: input,
           generation: generation(),
@@ -346,13 +359,7 @@ export function createByIdRead({
           ],
         }));
       };
-      // The round of the cache's answer. A reset can reach this read before
-      // the cache drops its previous answer, which says nothing of the new
-      // generation; generation listeners all run in one dispatch.
-      const answerRound = createMemo(() => {
-        view.answer();
-        return untrack(resets);
-      });
+      const answerRound = roundOf(view.answer);
       const answer = () =>
         view.status() === 'ready' && answerRound() === resets()
           ? view.answer()

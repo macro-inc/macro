@@ -1061,26 +1061,62 @@ describe('a by-ID read whose cache owner changes under it', () => {
     }
   });
 
-  const fullyCached = () =>
-    mountById(async () => ({
-      kind: 'live-query',
-      revision: parseCacheRevision(REVISION_0),
-      reset: true,
-      keys: [cacheKey, 'GraphqlSoupChannel:direct-only'],
-      upserts: [
-        { recordKey: cacheKey, record: cached },
-        { recordKey: 'GraphqlSoupChannel:direct-only', record: directOnly },
-      ],
-      patches: [],
-      removed: [],
-      retainedKeys: [],
-      optimistic: false,
-    }));
+  const everyRecord = () => ({
+    kind: 'live-query',
+    revision: parseCacheRevision(REVISION_0),
+    reset: true,
+    keys: [cacheKey, 'GraphqlSoupChannel:direct-only'],
+    upserts: [
+      { recordKey: cacheKey, record: cached },
+      { recordKey: 'GraphqlSoupChannel:direct-only', record: directOnly },
+    ],
+    patches: [],
+    removed: [],
+    retainedKeys: [],
+    optimistic: false,
+  });
+  const fullyCached = () => mountById(async () => everyRecord());
   const changeOwner = async (read: ReturnType<typeof mountById>) => {
     for (const changed of [...read.generations])
       if (read.generations.has(changed)) changed();
     await vi.advanceTimersByTimeAsync(0);
   };
+
+  it('asks for nothing again when the replacement cache holds what the old chain read', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let replaced = false;
+    let answered = false;
+    const read = mountById(async () => {
+      if (replaced) return everyRecord();
+      // The old owner answers once, holding none of the records, then
+      // refuses reads while it hands off.
+      if (answered) throw new Error('owner handoff blocked');
+      answered = true;
+      return { ...everyRecord(), keys: [], upserts: [] };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(1);
+      read.wrapped.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [cached, directOnly], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      replaced = true;
+      await changeOwner(read);
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS * 5);
+      // The reset reached this read before the cache dropped its old answer,
+      // which said nothing of the new generation.
+      expect(read.wrapped.executions).toHaveLength(1);
+      expect(read.network.executions).toHaveLength(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
 
   it('reads again in the new generation when an owner change cancels an explicit refresh', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
