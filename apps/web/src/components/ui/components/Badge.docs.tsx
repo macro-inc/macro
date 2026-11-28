@@ -108,13 +108,22 @@ function ContentDemo() {
 // #region demo:counts
 function CountsDemo() {
   return (
-    <div class="flex flex-wrap items-center gap-2">
-      <For each={[1, 12, 140]}>
-        {(count) => (
-          <Button variant="ghost" size="md" aria-label="Filter tasks">
-            <FilterIcon class="size-4 shrink-0" />
-            <CountBadge count={count} />
-          </Button>
+    <div class="flex flex-col gap-3">
+      <For each={['accent', 'neutral'] as const}>
+        {(variant) => (
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="w-16 shrink-0 font-mono text-xs text-ink-subtle">
+              {variant}
+            </span>
+            <For each={[1, 12, 140]}>
+              {(count) => (
+                <Button variant="ghost" size="md" aria-label="Filter tasks">
+                  <FilterIcon class="size-4 shrink-0" />
+                  <CountBadge count={count} variant={variant} />
+                </Button>
+              )}
+            </For>
+          </div>
         )}
       </For>
       <HeaderActionButton
@@ -164,7 +173,7 @@ export default defineDoc({
       id: 'counts',
       title: 'Counts',
       description:
-        '`CountBadge` sits inside a control, after its icon or label, and the control grows to fit it. Name what it counts in the control’s accessible label or tooltip. Counts above 99 show 99+.',
+        '`CountBadge` sits inside a control, after its icon or label, and the control grows to fit it. Accent is the default; use neutral for a quieter count. Name what it counts in the control’s accessible label or tooltip. Counts above 99 show 99+.',
       render: CountsDemo,
     },
     {
