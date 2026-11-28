@@ -36,8 +36,11 @@ export type FakeExecution = {
   /** The observer unsubscribed: the request was dropped or replaced. */
   ended: boolean;
   fail(error: CombinedError): void;
-  /** A page from the fetch-only client, which carries no cache metadata. */
-  nextFromNetwork(data: unknown): void;
+  /**
+   * A page from the fetch-only client, which carries no cache metadata.
+   * `hasNext` says more of this answer is still coming.
+   */
+  nextFromNetwork(data: unknown, part?: { hasNext: boolean }): void;
   next(
     data: unknown,
     metadata?: {
@@ -94,12 +97,12 @@ export function makeFakeClient(
       ended: false,
       fail: (error) =>
         subject.next({ operation, error, stale: false, hasNext: false }),
-      nextFromNetwork: (data) =>
+      nextFromNetwork: (data, part) =>
         subject.next({
           operation,
           data,
           stale: false,
-          hasNext: false,
+          hasNext: part?.hasNext ?? false,
         } as OperationResult<unknown, Record<string, unknown>>),
       next: (
         data,

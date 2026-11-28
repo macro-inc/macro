@@ -58,6 +58,7 @@ vi.mock('@queries/client', async () => {
 import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
+  cached,
   cacheKey,
   changeCache,
   changeOwner,
@@ -218,6 +219,216 @@ describe('records a landed direct read hides', () => {
   });
 });
 
+describe('records a landed direct read hides, as its pages and the cache move', () => {
+  it('hides a record the server left out while the cache still had an older row, once a new owner lacks it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const held = { keys: [cacheKey], revision: REVISION_0 };
+    const first = deferred<void>();
+    let replacement: ReturnType<typeof deferred<void>> | undefined;
+    const read = mountById(async () => {
+      await first.promise;
+      await replacement?.promise;
+      return holding(held.keys, held.revision);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      const catchUp = read.wrapped.executions[0];
+      // An older copy of the record reached the cache before the catch-up
+      // answered.
+      held.keys = [cacheKey, directKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      const written = deferred<string>();
+      catchUp.next(graphqlSoupPage({ items: [], next_cursor: null }), {
+        source: 'live-network',
+        persistence: written.promise,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      written.resolve(REVISION_1);
+      await vi.advanceTimersByTimeAsync(0);
+      // The cache's row still shows.
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      // A new owner that never had the record.
+      held.keys = [cacheKey];
+      replacement = deferred<void>();
+      await changeOwner(read);
+      expect(ids(read)).toEqual(['cached']);
+      replacement.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides a record the cache dropped before the next page brought it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    const held = { keys: [cacheKey, directKey], revision: REVISION_0 };
+    const read = mountById(
+      async () => {
+        await first.promise;
+        return holding(held.keys, held.revision);
+      },
+      { limit: 1 }
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [cached], next_cursor: 'next' })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      const paging = read.query.fetchNextPage();
+      // Deleted in another tab while the next page is out.
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [directOnly], next_cursor: null })
+      );
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a record that left the cache’s window once the next page brings it and the cache matches it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    let outranked = false;
+    const read = mountById(
+      async (args) => {
+        await first.promise;
+        if (!outranked) return holding([directKey]);
+        // The cache matches the read's own records one by one.
+        return args.baseline?.some(({ key }) => key === directKey)
+          ? holding([cacheKey, directKey], REVISION_1)
+          : holding([cacheKey], REVISION_1);
+      },
+      { limit: 1 }
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: 'next' })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toContain('direct-only');
+      // A newer record fills the cache's one-row window.
+      outranked = true;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      const paging = read.query.fetchNextPage();
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [directOnly], next_cursor: null })
+      );
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a refresh queued behind a Load More supersede a removal the cache learned before it went out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    const held = { keys: [cacheKey, directKey], revision: REVISION_0 };
+    const read = mountById(async () => {
+      await first.promise;
+      return holding(held.keys, held.revision);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      const paging = read.query.fetchNextPage();
+      const refreshing = read.query.refresh();
+      expect(read.network.executions).toHaveLength(2);
+      // Removed while the refresh still waits for the Load More.
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      // The refresh's request goes out now, and the server has the record.
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      await refreshing;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not take a first page still streaming as the refresh’s answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const first = deferred<void>();
+    const held = { keys: [cacheKey, directKey], revision: REVISION_0 };
+    const read = mountById(
+      async () => {
+        await first.promise;
+        return holding(held.keys, held.revision);
+      },
+      { enabled }
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      const page = graphqlSoupPage({
+        items: [newer, directOnly],
+        next_cursor: null,
+      });
+      read.network.executions[0].nextFromNetwork(page);
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      const refreshing = read.query.refresh();
+      // Part of the answer; the rest is still coming.
+      read.network.executions[1].nextFromNetwork(page, { hasNext: true });
+      expect(read.query.isFetching()).toBe(true);
+      // Stopped before the rest of the answer.
+      setEnabled(false);
+      const outcome = await refreshing;
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+      expect(outcome).toBe('unanswered');
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('records a landed direct read hides, through a paused refresh', () => {
   it('keeps a removed record out after a refresh paused after its first page', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -336,7 +547,7 @@ describe('records a landed direct read hides, through a refresh queued behind a 
 describe('an explicit refresh whose reader ends or stops while it waits', () => {
   // How the refresh settled: the read's end releases its caller with no
   // error, as a finished refresh does.
-  const outcomeOf = (refreshing: Promise<void>) => {
+  const outcomeOf = (refreshing: Promise<unknown>) => {
     const state: { outcome: 'pending' | 'fulfilled' | 'rejected' } = {
       outcome: 'pending',
     };
@@ -421,6 +632,147 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       untrackReader();
       read.dispose();
       deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard if a fully cached reader resumes a moment later', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const read = mountById(async () => holding([cacheKey, directKey]), {
+      enabled,
+    });
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      deletion.settle([directKey]);
+      expect(read.wrapped.executions).toHaveLength(1);
+      setEnabled(false);
+      expect(read.wrapped.executions[0].ended).toBe(true);
+      queueMicrotask(() => setEnabled(true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.isEnabled()).toBe(true);
+      expect(deletion.keys()).toEqual([directKey]);
+      // The guard reads again; the server's answer releases it.
+      for (const execution of read.wrapped.executions)
+        if (!execution.ended)
+          execution.next(
+            graphqlSoupPage({ items: [newer], next_cursor: null })
+          );
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (const execution of read.wrapped.executions)
+        if (!execution.ended)
+          execution.next(
+            graphqlSoupPage({ items: [newer], next_cursor: null })
+          );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard while a direct reader that stopped and resumed reads again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const first = deferred<void>();
+    const read = mountById(
+      async () => {
+        await first.promise;
+        return holding([cacheKey, directKey]);
+      },
+      { enabled }
+    );
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      deletion.settle([directKey]);
+      expect(read.network.executions).toHaveLength(2);
+      setEnabled(false);
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions[1].ended).toBe(true);
+      expect(read.network.executions[2].ended).toBe(false);
+      expect(deletion.keys()).toEqual([directKey]);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for a direct reader stopped while its refresh waited behind a Load More to read again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const first = deferred<void>();
+    const held = { keys: [directKey], revision: REVISION_0 };
+    const read = mountById(
+      async () => {
+        await first.promise;
+        return holding(held.keys, held.revision);
+      },
+      { enabled, limit: 1 }
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [directOnly], next_cursor: 'next' })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      const paging = read.query.fetchNextPage();
+      const refreshing = read.query.refresh();
+      const state = outcomeOf(refreshing);
+      expect(read.network.executions).toHaveLength(2);
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [cached], next_cursor: null })
+      );
+      setEnabled(false);
+      setEnabled(true);
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.outcome).toBe('pending');
+      // The resumed reader reads both its pages again.
+      expect(read.network.executions).toHaveLength(4);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [directOnly], next_cursor: 'next' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.outcome).toBe('pending');
+      read.network.executions[3].nextFromNetwork(
+        graphqlSoupPage({ items: [cached], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.outcome).toBe('fulfilled');
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
       vi.useRealTimers();
     }
   });

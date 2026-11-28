@@ -6,8 +6,10 @@ import type { ResultAsync } from 'neverthrow';
 import {
   type Accessor,
   batch,
+  createComputed,
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   getOwner,
   on,
@@ -22,6 +24,7 @@ import type { GraphqlSoupItem } from '../../../service-clients/service-storage/g
 import { type ReadSurface, recordCacheRead } from '../../cache-read';
 import { createCacheReadPolicy } from '../../cache-read-policy';
 import { createHiddenDeferral } from '../../visible-refresh';
+import type { GraphqlSoupRefreshOutcome } from './active-queries';
 import {
   type EntityHydration,
   type FirstPageInput,
@@ -120,8 +123,14 @@ type Rereads = { count: number; sentAt: number };
 
 /** One explicit refresh of a direct chain, while it reads. */
 type Reread = {
-  /** The tick at which it was asked for, before its request went out. */
+  /**
+   * The tick at which its request went out, as near as the read can tell:
+   * when it was asked for, or, for one queued behind a Load More, when that
+   * page answered, just before it.
+   */
   sentAt: number;
+  /** It was asked for while a Load More was in flight, and waits for it. */
+  queued: boolean;
   /**
    * The pages its server answered, in order: a refresh rereads the chain
    * from its first page, so an answer to a page the chain asked for before
@@ -141,13 +150,31 @@ type CacheEvidence = DirectPages & {
   /** Keys of the read's records with a row in an answer of this round. */
   shown: ReadonlySet<string>;
   /**
+   * Keys with a row in this round's latest answer that the direct read does
+   * not have yet: the cache's own window, which records outrank each other in.
+   */
+  windowed: ReadonlySet<string>;
+  /**
+   * Keys that left this round's answers before the direct read had them:
+   * out of the window, or removed. Once the read has one, the cache matches
+   * it as the read's own, so a cache that still leaves it out removed it.
+   */
+  left: ReadonlySet<string>;
+  /**
    * Keys whose direct copies must not show, in any round of these pages,
    * until the cache shows the record's row again: a record the cache showed
    * and then left out (deleted, or no longer the viewer's), or one a
    * catch-up asked for and the server left out.
    */
   hidden: ReadonlySet<string>;
-  /** The refresh tick at which each of `hidden` was hidden. */
+  /**
+   * Keys a catch-up found the server no longer returns while the cache still
+   * had a row of them: the row shows, and once the cache drops it they are
+   * hidden, so a new owner that never heard of the record does not bring its
+   * direct copy back.
+   */
+  pending: ReadonlySet<string>;
+  /** The refresh tick at which each of `hidden`, `pending` and `left` was found. */
   hiddenAt: ReadonlyMap<string, number>;
   /** How many of `GoneKeys.keys` for these pages `hidden` has taken in. */
   goneTaken: number;
@@ -164,10 +191,15 @@ type CatchUpFailure =
 /** How many reads an explicit refresh makes, at most, while cache resets keep replacing its chain. */
 const REFRESH_ATTEMPTS = 3;
 
+/** How one read of an explicit refresh ended: `replaced` if a reset replaced its chain, which then reads again. */
+type RefreshStep = GraphqlSoupRefreshOutcome | 'replaced';
+
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
   /** Reads the pages again; resolves with how many pages the read holds. */
   refetch: () => Promise<number>;
+  /** A Load More is in flight: a refetch waits for it. */
+  paging: () => boolean;
   /** The read's pages have settled, loaded or failed. */
   settled: () => boolean;
   error: () => Error | undefined;
@@ -182,20 +214,48 @@ const answeredAll = (answered: ReadonlySet<number>, pages: number) =>
     answered.has(index)
   );
 
+type FoundEvidence = Pick<
+  CacheEvidence,
+  'hidden' | 'pending' | 'left' | 'hiddenAt'
+>;
+
+const NO_EVIDENCE: FoundEvidence = {
+  hidden: NO_KEYS,
+  pending: NO_KEYS,
+  left: NO_KEYS,
+  hiddenAt: NO_TICKS,
+};
+
 /**
- * The keys of `evidence` hidden at or after `since`: what the cache or a
+ * The keys of `evidence` found at or after `since`: what the cache or a
  * catch-up learned while a refresh's request was out, which its answer,
  * computed before, does not supersede.
  */
-const hiddenSince = (
-  evidence: CacheEvidence,
-  since: number
-): Pick<CacheEvidence, 'hidden' | 'hiddenAt'> => {
-  const kept = [...evidence.hiddenAt].filter(([, at]) => at >= since);
-  return kept.length
-    ? { hidden: new Set(kept.map(([key]) => key)), hiddenAt: new Map(kept) }
-    : { hidden: NO_KEYS, hiddenAt: NO_TICKS };
+const hiddenSince = (evidence: CacheEvidence, since: number): FoundEvidence => {
+  const kept = new Map([...evidence.hiddenAt].filter(([, at]) => at >= since));
+  if (!kept.size) return NO_EVIDENCE;
+  const keep = (keys: ReadonlySet<string>) =>
+    new Set([...keys].filter((key) => kept.has(key)));
+  return {
+    hidden: keep(evidence.hidden),
+    pending: keep(evidence.pending),
+    left: keep(evidence.left),
+    hiddenAt: kept,
+  };
 };
+
+/**
+ * Watches whether `query` stops reading, even for a moment: a stop cancels
+ * its requests in flight, so what they settle on is not an answer.
+ */
+const watchStops = (query: RefreshQuery) =>
+  createRoot((dispose) => {
+    let stopped = false;
+    createComputed(() => {
+      if (!query.enabled()) stopped = true;
+    });
+    return { stopped: () => stopped, dispose };
+  });
 
 /**
  * Reads the records a landed direct read showed that the cache lacks, through
@@ -361,25 +421,18 @@ export function createByIdRead({
     },
   };
   /**
-   * A fully cached lookup still participates in explicit refreshes: it reads
-   * its records through the cache. Resolves true once that read answered, or
-   * the reader stopped it or moved on; false if a reset replaced its chain.
+   * Waits for the reader's read of `input` along `through` to settle.
+   * `answered` once it has, or the reader ended or moved to another scope,
+   * which no caller waits for; `unanswered` if the reader stopped reading
+   * first, which cancelled the request; `replaced` if a reset replaced the
+   * chain. A reader that stops and resumes reads again, and its answer is the
+   * one a caller waiting for the server (a deletion guard) needs.
    */
-  const refreshCached = async (
+  const awaitRead = async (
     input: FirstPageInput,
+    through: ReadChain | undefined,
     query: RefreshQuery
-  ): Promise<boolean> => {
-    setEntityHydration({
-      scope: input,
-      generation: generation(),
-      entities: entities() ?? [],
-      chain: { input, direct: false, generation: generation() },
-      via: hydrated()?.via ?? 'no-cache',
-    });
-    // Starting the read can end the reader at once (a consumer that drops it
-    // while it fetches); nothing would then end the wait.
-    if (ended) return true;
-    const through = readChain();
+  ): Promise<RefreshStep> => {
     for (;;) {
       try {
         await runWithOwner(owner, () =>
@@ -393,44 +446,69 @@ export function createByIdRead({
         );
       } catch (error) {
         // The wait ends with the read's owner.
-        if (ended) return true;
+        if (ended) return 'answered';
         throw error;
       }
-      // A new scope is not the one this refresh was asked for.
-      if (ended || scope() !== input) return true;
-      if (readChain() !== through) return false;
+      if (ended || scope() !== input) return 'answered';
+      if (readChain() !== through) return 'replaced';
       if (query.settled()) break;
-      // A reader that stopped reading cancelled the request: no answer came.
-      // One that has resumed reads again, and its answer is the one a
-      // caller waiting for the server (a deletion guard) needs.
-      if (!query.enabled()) return true;
+      if (!query.enabled()) return 'unanswered';
     }
     const error = query.error();
     if (error) throw error;
-    return true;
+    return 'answered';
+  };
+  /**
+   * A fully cached lookup still participates in explicit refreshes: it reads
+   * its records through the cache.
+   */
+  const refreshCached = async (
+    input: FirstPageInput,
+    query: RefreshQuery
+  ): Promise<RefreshStep> => {
+    setEntityHydration({
+      scope: input,
+      generation: generation(),
+      entities: entities() ?? [],
+      chain: { input, direct: false, generation: generation() },
+      via: hydrated()?.via ?? 'no-cache',
+    });
+    // Starting the read can end the reader at once (a consumer that drops it
+    // while it fetches); nothing would then end the wait.
+    if (ended) return 'answered';
+    return awaitRead(input, readChain(), query);
   };
   /**
    * An explicit list refresh rebuilds the cursor chain in order; the
    * notification queue observes isFetching and waits for this to finish.
-   * Resolves true once it has, false if a reset replaced a by-ID chain while
-   * it read, which then reads again in the new generation.
+   * A reset that replaces a by-ID chain while it reads replaces the step,
+   * which then reads again in the new generation.
    */
   const refreshChain = async (
     input: FirstPageInput,
     chain: ReadChain | undefined,
     query: RefreshQuery
-  ): Promise<boolean> => {
+  ): Promise<RefreshStep> => {
     refreshTick += 1;
-    const reread: Reread = { sentAt: refreshTick, pages: new Set() };
+    const reread: Reread = {
+      sentAt: refreshTick,
+      queued: query.paging(),
+      pages: new Set(),
+    };
     rereading.add(reread);
+    const stops = watchStops(query);
     let pages: number;
     try {
       pages = await query.refetch();
     } finally {
       rereading.delete(reread);
+      stops.dispose();
     }
-    if (ended || scope() !== input) return true;
-    if (byId() && readChain() !== chain) return false;
+    if (ended || scope() !== input) return 'answered';
+    if (byId() && readChain() !== chain) return 'replaced';
+    // Stopping cancelled the refetch, so what it settled on is no answer.
+    if (stops.stopped())
+      return query.enabled() ? awaitRead(input, chain, query) : 'unanswered';
     // Only pages the server answered again supersede what the cache and the
     // catch-up showed of the old ones, and only all of them together.
     if (
@@ -442,7 +520,7 @@ export function createByIdRead({
       counted = reread.answer;
       setRereads(({ count }) => ({ count: count + 1, sentAt: reread.sentAt }));
     }
-    return true;
+    return 'answered';
   };
 
   return {
@@ -471,7 +549,17 @@ export function createByIdRead({
       pageIndex: number
     ) {
       if (!chain?.direct) return;
-      if (result.data && !result.error) {
+      for (const reread of rereading) {
+        // The Load More a refresh waits for answered: its own request goes
+        // out next, after what the cache learned until now.
+        if (!reread.queued || reread.pages.size > 0 || pageIndex === 0)
+          continue;
+        refreshTick += 1;
+        reread.sentAt = refreshTick;
+      }
+      // Only a page's whole answer: urql can emit a stale or partial result
+      // first, and a refresh cancelled after one read nothing again.
+      if (result.data && !result.error && !result.stale && !result.hasNext) {
         if (pageIndex === 0) firstPageAnswers += 1;
         for (const reread of rereading) {
           if (pageIndex !== reread.pages.size) continue;
@@ -493,17 +581,17 @@ export function createByIdRead({
      * in the new generation: a caller waiting for the server's answer (a
      * deletion guard) must not be released before it.
      */
-    async refresh(query: RefreshQuery): Promise<void> {
+    async refresh(query: RefreshQuery): Promise<GraphqlSoupRefreshOutcome> {
       const input = scope();
-      if (input === undefined) return;
+      if (input === undefined) return 'answered';
       for (let attempt = 1; attempt <= REFRESH_ATTEMPTS; attempt += 1) {
-        if (ended) return;
+        if (ended) return 'answered';
         const chain = readChain();
-        const finished =
+        const step =
           byId() && !chain
             ? await refreshCached(input, query)
             : await refreshChain(input, chain, query);
-        if (finished) return;
+        if (step !== 'replaced') return step;
       }
       throw new Error('Soup refresh kept being replaced by cache resets');
     },
@@ -619,23 +707,36 @@ export function createByIdRead({
       // removal. The cache matches the read's own records one by one, so one
       // leaves its answer only when it no longer matches; a record outside
       // them can leave a bounded window. A record the server left out stays
-      // hidden the same way, and either returns once the cache shows its row.
+      // hidden the same way, and either returns once the cache shows its row;
+      // one the server left out while the cache still had its row shows
+      // that row, and is hidden once the cache drops it. A record that left
+      // this round's answer before a next page brought it is hidden too:
+      // once the read has it the cache matches it as the read's own, and
+      // shows its row if it only left the window.
       const evidence = createMemo(
         (previous: CacheEvidence): CacheEvidence => {
           const read = pages();
           const round = resets();
           const sameRead = samePages(previous, read);
           const sameRound = sameRead && previous.round === round;
+          const sameLanded =
+            read.landed !== undefined && read.landed === previous.landed;
+          // Only this round's cache tells a record it dropped from one that
+          // left its window.
+          const cacheRound = sameLanded && previous.round === round;
           const direct = view.directKeys();
           let shown = sameRound ? previous.shown : NO_KEYS;
+          let windowed = cacheRound ? previous.windowed : NO_KEYS;
           // A refresh supersedes what was known when its request went out;
           // a removal learned while it was out still holds.
           const carried = sameRead
             ? previous
-            : read.landed !== undefined && read.landed === previous.landed
+            : sameLanded
               ? hiddenSince(previous, untrack(rereads).sentAt)
-              : { hidden: NO_KEYS, hiddenAt: NO_TICKS };
+              : NO_EVIDENCE;
           let hidden = carried.hidden;
+          let pending = carried.pending;
+          let left = cacheRound ? carried.left : NO_KEYS;
           let hiddenAt = carried.hiddenAt;
           let goneTaken = sameRead ? previous.goneTaken : 0;
           const omitted = gone();
@@ -647,6 +748,7 @@ export function createByIdRead({
           const held = rows();
           const current = held ? answer() : undefined;
           let dropped: readonly string[] = [];
+          let leaving = [...left];
           if (held && current) {
             const matched = new Set(current.keys);
             dropped = [...shown].filter((key) => !matched.has(key));
@@ -655,33 +757,65 @@ export function createByIdRead({
               ...[...held].filter((key) => direct.has(key)),
             ]);
             if (!sameKeys(nextShown, shown)) shown = nextShown;
+            leaving = [...left, ...windowed].filter((key) => !matched.has(key));
+            const nextWindowed = new Set(
+              [...held].filter((key) => !direct.has(key))
+            );
+            if (!sameKeys(nextWindowed, windowed)) windowed = nextWindowed;
           }
+          const arrived = leaving.filter((key) => direct.has(key));
           const nextHidden = new Set(
-            [...hidden, ...dropped, ...found].filter((key) => !held?.has(key))
+            [...hidden, ...dropped, ...found, ...pending, ...arrived].filter(
+              (key) => !held?.has(key)
+            )
           );
-          if (!sameKeys(nextHidden, hidden)) {
+          const nextPending = new Set(
+            [...pending, ...found].filter((key) => held?.has(key) === true)
+          );
+          const nextLeft = new Set(leaving.filter((key) => !direct.has(key)));
+          if (
+            !sameKeys(nextHidden, hidden) ||
+            !sameKeys(nextPending, pending) ||
+            !sameKeys(nextLeft, left) ||
+            left !== carried.left
+          ) {
             hiddenAt = new Map(
-              [...nextHidden].map((key) => [
+              [...nextHidden, ...nextPending, ...nextLeft].map((key) => [
                 key,
                 hiddenAt.get(key) ?? refreshTick,
               ])
             );
-            hidden = nextHidden;
+            if (!sameKeys(nextHidden, hidden)) hidden = nextHidden;
+            if (!sameKeys(nextPending, pending)) pending = nextPending;
+            if (!sameKeys(nextLeft, left)) left = nextLeft;
           }
           return sameRound &&
             shown === previous.shown &&
+            windowed === previous.windowed &&
             hidden === previous.hidden &&
+            pending === previous.pending &&
+            left === previous.left &&
             goneTaken === previous.goneTaken
             ? previous
-            : { ...read, round, shown, hidden, hiddenAt, goneTaken };
+            : {
+                ...read,
+                round,
+                shown,
+                windowed,
+                hidden,
+                pending,
+                left,
+                hiddenAt,
+                goneTaken,
+              };
         },
         {
           landed: undefined,
           reread: -1,
           round: -1,
           shown: NO_KEYS,
-          hidden: NO_KEYS,
-          hiddenAt: NO_TICKS,
+          windowed: NO_KEYS,
+          ...NO_EVIDENCE,
           goneTaken: 0,
         }
       );

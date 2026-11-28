@@ -1468,6 +1468,7 @@ export function createSoupLiveQuery(
           });
           return result.data?.pageParams.length ?? 0;
         },
+        paging: () => query.isFetchingNextPage,
         settled: () =>
           !query.isFetching &&
           (query.isSuccess || activeQueryError() !== undefined),

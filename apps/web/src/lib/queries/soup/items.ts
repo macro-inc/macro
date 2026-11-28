@@ -456,7 +456,7 @@ export function useSoupAstItemsQuery(
       refresh: async () => {
         if (args().groupBy === undefined)
           options?.().onBeforeGraphqlRefresh?.();
-        await activeGraphqlQuery().refresh();
+        return activeGraphqlQuery().refresh();
       },
       body: () => ({
         ...args().body,
