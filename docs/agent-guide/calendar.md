@@ -329,7 +329,8 @@ REST read beside it. Whichever answers first decides, and a cache answer
 cancels the REST read. The cache path keeps running, so the week is cached
 once it finishes; every viewport gets the same second, however many others are
 overdue. A REST read that has not answered after 30 seconds of visible time
-fails (`cache_read.direct.timed-out`). If REST fails, the viewport waits up to
+fails (`cache_read.direct.timed-out`), and so does one while calendars do not read
+the cache (flag off, no host). If REST fails, the viewport waits up to
 ten more seconds of visible time for the cache path (the host bounds each cache
 request at ten seconds, but not a coverage commit or a write acknowledgement)
 and then errors. A viewport whose query is cancelled (it closed, or the account

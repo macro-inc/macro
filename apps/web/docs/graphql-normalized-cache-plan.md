@@ -1494,7 +1494,8 @@ first calendar read, concurrent viewports share one startup read bounded by the
 same deadline: a viewport past it reads directly with reason `not-ready`; if
 that read fails, it waits the same ten seconds for the starting host to answer
 its own range. The first read's own failure or `unsupported` answer reaches
-every viewport waiting on it. A cancelled viewport stops waiting at once and records no
+every viewport waiting on it. A viewport read while calendars do not read the
+cache fails after `DIRECT_READ_DEADLINE_MS` too. A cancelled viewport stops waiting at once and records no
 outcome. The account fence
 is the query key, which carries the user. Outcomes go to the same summary
 under surface `calendar`, with the reason a read went direct.
