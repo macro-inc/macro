@@ -1,5 +1,6 @@
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { match } from 'ts-pattern';
+import { visibleTimeout } from '../graphql-cache/host/visible-timeout';
 
 /**
  * Visible time a read waits for the cache to resolve its input before it
@@ -37,8 +38,28 @@ export type ReadSource =
   /** The cache failed to answer; every record is read from the server. */
   | 'cache-error';
 
+/**
+ * Why a read the cache could serve was answered some other way, for surfaces
+ * that know more than its source.
+ */
+export type ReadReason =
+  /** A starting cache had not answered its first read by the deadline. */
+  | 'not-ready'
+  /** The engine cannot serve this read (an older native build). */
+  | 'unsupported'
+  /** The cache path was still running at the deadline. */
+  | 'deadline'
+  /** A cache request failed: refused during an owner handoff, timed out. */
+  | 'cache-error'
+  /** The cache path's own fetch of what it lacked failed. */
+  | 'fetch-error'
+  /** The cache may be older than what the server already showed. */
+  | 'behind'
+  /** The server could not answer either, so an older cached copy did. */
+  | 'older';
+
 /** The surfaces whose reads the summary counts. */
-export type ReadSurface = 'soup-by-id' | 'soup-list';
+export type ReadSurface = 'soup-by-id' | 'soup-list' | 'calendar';
 
 export type ReadOutcome =
   | {
@@ -48,6 +69,7 @@ export type ReadOutcome =
       waitedMs: number;
       /** Time to the answer, hidden time included. */
       elapsedMs: number;
+      reason?: ReadReason;
     }
   | { kind: 'skipped'; reason: NextPageSkip }
   | {
@@ -90,8 +112,8 @@ function counterKey(surface: ReadSurface, outcome: ReadOutcome): string {
   return match(outcome)
     .with(
       { kind: 'ready' },
-      ({ source, waitedMs }) =>
-        `${prefix}.ready.${snake(source)}.${waitBucket(waitedMs)}`
+      ({ source, waitedMs, reason }) =>
+        `${prefix}.ready.${snake(source)}${reason ? `.${snake(reason)}` : ''}.${waitBucket(waitedMs)}`
     )
     .with(
       { kind: 'skipped' },
@@ -177,7 +199,8 @@ type ReadSpan = Pick<Span, 'setAttr' | 'event'>;
 
 /**
  * Counts a read's outcome in the tab's summary and records it on a span: the
- * source and wait once it is ready, and an event per direct-read outcome.
+ * source, reason and wait once it is ready, and an event per direct-read
+ * outcome.
  */
 export function recordCacheRead(
   span: ReadSpan,
@@ -186,11 +209,12 @@ export function recordCacheRead(
 ): void {
   cacheReadSummary.record(surface, outcome);
   match(outcome)
-    .with({ kind: 'ready' }, ({ source, waitedMs, elapsedMs }) => {
+    .with({ kind: 'ready' }, ({ source, waitedMs, elapsedMs, reason }) => {
       span.setAttr('cache_read.surface', surface);
       span.setAttr('cache_read.source', source);
       span.setAttr('cache_read.waited_ms', Math.round(waitedMs));
       span.setAttr('cache_read.elapsed_ms', Math.round(elapsedMs));
+      if (reason) span.setAttr('cache_read.reason', reason);
     })
     .with({ kind: 'direct' }, ({ event }) =>
       span.event(`cache_read.direct.${event}`, {
@@ -204,4 +228,23 @@ export function recordCacheRead(
     )
     .with({ kind: 'skipped' }, () => undefined)
     .exhaustive(() => undefined);
+}
+
+/**
+ * The read's result if it settles within `ms` of visible time, else
+ * `deadline`. For reads that are a promise rather than reactive state.
+ */
+export async function withinReadDeadline<T>(
+  read: PromiseLike<T>,
+  ms = CACHE_READ_DEADLINE_MS
+): Promise<T | 'deadline'> {
+  let cancel = () => {};
+  const deadline = new Promise<'deadline'>((resolve) => {
+    cancel = visibleTimeout(() => resolve('deadline'), ms);
+  });
+  try {
+    return await Promise.race([read, deadline]);
+  } finally {
+    cancel();
+  }
 }
