@@ -2,6 +2,7 @@
 
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { macrodLogs } from './macrod-logs';
 
 // The OTLP traces intake needs a server-side Datadog API key the browser must
 // never hold, so it lives as a Worker secret (set via
@@ -15,6 +16,8 @@ declare global {
   interface Env {
     /** Datadog API key for the OTLP traces intake. Unset in local dev. */
     DD_API_KEY?: string;
+    /** Up to two Ed25519 SPKI public keys indexed by signing key ID. */
+    MACROD_TELEMETRY_PUBLIC_KEYS?: string;
     /** Server-side copy enabled only in the dev proxy. */
     GRAFANA_OTLP_ENDPOINT?: string;
     GRAFANA_OTLP_TOKEN?: string;
@@ -172,6 +175,8 @@ app.use('*', async (c, next) => {
 
   await next();
 });
+
+app.route('/i/macrod/v1/logs', macrodLogs(copyTelemetry));
 
 app.all(`${OTLP_PREFIX}/*`, async (c) => {
   const url = new URL(c.req.url);
