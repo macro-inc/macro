@@ -28,10 +28,6 @@ vi.mock('../data/prDiscussionSource', () => ({
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: vi.fn(),
 }));
-vi.mock('@components/app/side-panel', () => ({
-  SidePanel: {},
-  useSidePanel: () => undefined,
-}));
 vi.mock('@components/app/split-panel', () => ({ SplitPanel: {} }));
 vi.mock(
   '@core/component/LexicalMarkdown/component/core/StaticMarkdown',
@@ -80,6 +76,7 @@ vi.mock('../hooks/usePrShare', () => ({
   }),
 }));
 
+import { SidePanel } from '@components/app/side-panel';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
 import { PrPageProvider } from '../context/pr-page-context';
 import { createSamplePrPage } from '../data/pr-page-samples';
@@ -101,6 +98,7 @@ import { PrSlimBar } from './pr-slim-bar';
 import { PrBranchCopyPill } from './shared/pr-branch';
 import { PrChecksList, PrDetailsSection } from './shared/pr-details';
 import { PrPageContent } from './shared/pr-page-content';
+import { PrTabs } from './shared/pr-tabs';
 import { PrTimeline } from './shared/pr-timeline';
 
 describe('PR refresh wiring', () => {
@@ -257,7 +255,7 @@ describe('PR detail section refs', () => {
     );
     try {
       expect(forwarded).toHaveBeenCalledExactlyOnceWith(
-        container.querySelector('section')
+        container.firstElementChild
       );
     } finally {
       disposeSupplied();
@@ -270,16 +268,20 @@ describe('PR page scroll ownership and top-bar placement', () => {
     const container = document.createElement('div');
     const dispose = render(
       () =>
-        createComponent(PrPageTopBar, {
-          changesVisible: true,
-          floatingDetails: false,
-          detailsOpen: false,
-          checksOpen: true,
-          onDetailsOpenChange: () => {},
-          onChecksOpenChange: () => {},
-          onFile: () => {},
-          share: () => {},
-          onTask: () => {},
+        createComponent(SidePanel.Root, {
+          get children() {
+            return createComponent(PrPageTopBar, {
+              changesVisible: true,
+              floatingDetails: true,
+              detailsOpen: false,
+              checksOpen: true,
+              onDetailsOpenChange: () => {},
+              onChecksOpenChange: () => {},
+              onFile: () => {},
+              share: () => {},
+              onTask: () => {},
+            });
+          },
         }),
       container
     );
@@ -293,7 +295,7 @@ describe('PR page scroll ownership and top-bar placement', () => {
         throw new Error('Top-bar layout groups are missing');
       expect(getComputedStyle(title).flexGrow).toBe('1');
       expect(getComputedStyle(title).flexBasis).toBe('0%');
-      expect(getComputedStyle(actions).marginLeft).toBe('auto');
+      expect(actions.classList.contains('ml-auto')).toBe(true);
       expect(title.nextElementSibling).toBe(actions);
       expect(actions.querySelectorAll('button').length).toBeGreaterThan(0);
     } finally {
@@ -427,7 +429,7 @@ describe('PR band to strip switch', () => {
         });
       }, container);
       try {
-        const row = container.firstElementChild;
+        const row = container.firstElementChild?.firstElementChild;
         const tabs = container.querySelector('input[type="radio"]');
         expect(tabs).not.toBeNull();
         expect(row?.classList.contains('bg-panel')).toBe(false);
@@ -446,35 +448,163 @@ describe('PR band to strip switch', () => {
     }
   );
 
-  it('places the full-width band decoration outside the clamped title and pills', () => {
-    const container = document.createElement('div');
-    const decoration = document.createElement('div');
-    const title = document.createElement('h1');
-    const dispose = render(
-      () =>
-        createComponent(PrPageContent, {
-          tab: 'overview',
-          decoration,
-          header: title,
-          tabs: () => document.createElement('nav'),
-          children: null,
-          scrollerRef: () => {},
-        }),
-      container
-    );
-    try {
-      expect(decoration.parentElement?.contains(title)).toBe(true);
-      expect(decoration.parentElement).not.toBe(title.parentElement);
-      expect(decoration.parentElement?.className).not.toContain('max-w');
-      expect(title.parentElement?.className).toContain('max-w-[1376px]');
-    } finally {
-      dispose();
+  it.each([false, true])(
+    'crossfades fixed layouts without remounting Tabs and skips reduced motion (reduced: %s)',
+    (reduced) => {
+      const container = document.createElement('div');
+      const [scrolled, setScrolled] = createSignal(false);
+      const cancel = vi.fn();
+      const animate = vi.fn(() => ({ cancel, onfinish: null }));
+      const descriptor = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        'animate'
+      );
+      Object.defineProperty(HTMLElement.prototype, 'animate', {
+        configurable: true,
+        value: animate,
+      });
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        matches: reduced,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: () => true,
+      }));
+      const dispose = render(() => {
+        const source = createSamplePrPage();
+        return createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrSlimBar, {
+              page: source.page(),
+              get scrolled() {
+                return scrolled();
+              },
+              compact: false,
+              changesVisible: false,
+              onChecks: () => {},
+            });
+          },
+        });
+      }, container);
+      try {
+        const tab = container.querySelector('input[type="radio"]');
+        setScrolled(true);
+        expect(container.querySelector('input[type="radio"]')).toBe(tab);
+        const snapshot = container.querySelector('[data-pr-strip-snapshot]');
+        if (reduced) {
+          expect(animate).not.toHaveBeenCalled();
+          expect(snapshot).toBeNull();
+        } else {
+          expect(animate).toHaveBeenCalledTimes(2);
+          expect(animate).toHaveBeenNthCalledWith(
+            1,
+            [{ opacity: 0 }, { opacity: 1 }],
+            { duration: 150, easing: 'ease-out', fill: 'both' }
+          );
+          expect(animate).toHaveBeenNthCalledWith(
+            2,
+            [{ opacity: 1 }, { opacity: 0 }],
+            { duration: 150, easing: 'ease-out', fill: 'both' }
+          );
+          expect(snapshot?.getAttribute('aria-hidden')).toBe('true');
+          expect(snapshot?.querySelector('[id], [name]')).toBeNull();
+        }
+        setScrolled(false);
+        expect(container.querySelector('input[type="radio"]')).toBe(tab);
+        if (!reduced) {
+          expect(cancel).toHaveBeenCalledTimes(2);
+          expect(container.contains(snapshot)).toBe(false);
+          expect(
+            container.querySelectorAll('[data-pr-strip-snapshot]')
+          ).toHaveLength(1);
+        }
+        dispose();
+        expect(cancel).toHaveBeenCalledTimes(reduced ? 0 : 4);
+        expect(container.querySelector('[data-pr-strip-snapshot]')).toBeNull();
+      } finally {
+        dispose();
+        if (descriptor)
+          Object.defineProperty(HTMLElement.prototype, 'animate', descriptor);
+        else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+        vi.unstubAllGlobals();
+      }
     }
-  });
+  );
+
+  it.each(['desktop', 'phone'] as const)(
+    'keeps one viewport-pinned page fade through both tabs and strip states (%s)',
+    (view) => {
+      const container = document.createElement('div');
+      const title = document.createElement('h1');
+      const [tab, setTab] = createSignal<'overview' | 'changes'>('overview');
+      let scroller: HTMLDivElement | undefined;
+      const dispose = render(() => {
+        const source = createSamplePrPage();
+        return createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrPageContent, {
+              get tab() {
+                return tab();
+              },
+              page: source.page(),
+              header: title,
+              tabs: (scrolled) =>
+                view === 'phone'
+                  ? createComponent(PrTabs, { size: 'lg', fullWidth: true })
+                  : createComponent(PrSlimBar, {
+                      page: source.page(),
+                      get scrolled() {
+                        return scrolled();
+                      },
+                      compact: false,
+                      changesVisible: false,
+                      onChecks: () => {},
+                    }),
+              children: null,
+              scrollerRef: (element) => {
+                scroller = element;
+              },
+            });
+          },
+        });
+      }, container);
+      try {
+        if (!scroller) throw new Error('Missing page scroller');
+        const fade = container.querySelector('[data-pr-status-fade]');
+        expect(fade?.parentElement?.classList.contains('sticky')).toBe(true);
+        expect(fade?.parentElement?.parentElement).toBe(scroller);
+        expect(fade?.contains(title)).toBe(false);
+        expect(title.parentElement?.className).toContain('max-w-[1376px]');
+        expect(
+          container.querySelectorAll('[data-pr-status-fade]')
+        ).toHaveLength(1);
+        scroller.scrollTop = 240;
+        scroller.dispatchEvent(new Event('scroll'));
+        setTab('changes');
+        scroller.scrollTop = 240;
+        scroller.dispatchEvent(new Event('scroll'));
+        expect(
+          container.querySelectorAll('[data-pr-status-fade]')
+        ).toHaveLength(1);
+        expect(container.querySelector('[data-pr-status-fade]')).toBe(fade);
+        setTab('overview');
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event('scroll'));
+        expect(container.querySelector('[data-pr-status-fade]')).toBe(fade);
+      } finally {
+        dispose();
+      }
+    }
+  );
 });
 
 describe('checks expansion row', () => {
-  it('expands and collapses six checks without submitting its surrounding form', () => {
+  it('opens all checks without expanding Details or submitting its surrounding form', () => {
     const container = document.createElement('form');
     const submit = vi.fn((event: SubmitEvent) => event.preventDefault());
     container.addEventListener('submit', submit);
@@ -492,20 +622,17 @@ describe('checks expansion row', () => {
     }, container);
     try {
       const list = container.firstElementChild;
-      const control = container.querySelector('button[aria-expanded]');
+      const control = list?.querySelector(':scope > button');
       if (!(control instanceof HTMLButtonElement))
         throw new Error('Missing expansion button');
       expect(control.type).toBe('button');
       expect(control.classList.contains('min-h-9')).toBe(true);
       expect(control.classList.contains('touch:min-h-11')).toBe(true);
-      expect(control.getAttribute('aria-expanded')).toBe('false');
+      expect(control.hasAttribute('aria-expanded')).toBe(false);
       expect(list?.children.length).toBe(6);
       control.click();
-      expect(control.getAttribute('aria-expanded')).toBe('true');
-      expect(list?.children.length).toBe(7);
-      control.click();
-      expect(control.getAttribute('aria-expanded')).toBe('false');
       expect(list?.children.length).toBe(6);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
       expect(submit).not.toHaveBeenCalled();
     } finally {
       dispose();
@@ -625,7 +752,10 @@ describe('PR discussion and direct branch copying', () => {
       expect(context.getAttribute('aria-expanded')).toBe('false');
       context.click();
       expect(context.getAttribute('aria-expanded')).toBe('true');
-      expect(container.querySelectorAll('article')).toHaveLength(2);
+      expect(container.querySelectorAll('article')).toHaveLength(1);
+      expect(container.querySelectorAll('blockquote')).toHaveLength(1);
+      context.click();
+      expect(container.querySelector('blockquote')).toBeNull();
       discussion.click();
       expect(discussion.getAttribute('aria-expanded')).toBe('false');
       expect(container.querySelectorAll('article')).toHaveLength(0);

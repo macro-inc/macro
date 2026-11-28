@@ -8,7 +8,7 @@ import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import Chat from '@icon/system/regular/chat.svg';
 import Copy from '@icon/system/regular/copy.svg';
 import Info from '@icon/system/regular/info.svg';
-import { Button, CountBadge } from '@ui';
+import { Button, CountBadge, cn } from '@ui';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
@@ -28,10 +28,10 @@ import {
   PrStackList,
 } from '../shared/pr-details';
 import {
+  PR_STATUS_SLICE_STYLE,
   PrBranchPill,
   PrMetadataPills,
   PrStackPill,
-  PrStatusFade,
   PrTitleRow,
 } from '../shared/pr-header';
 import { PrPageContent } from '../shared/pr-page-content';
@@ -98,7 +98,7 @@ export function PrPageMobile(props: PrPageViewProps) {
       <PrPageContent
         tab={layout.changesVisible() ? 'changes' : 'overview'}
         scrollerRef={setScroller}
-        decoration={<PrStatusFade page={page()} />}
+        page={page()}
         header={
           <div class="flex flex-col gap-4 px-3 pt-6 pb-3">
             <Show
@@ -140,8 +140,11 @@ export function PrPageMobile(props: PrPageViewProps) {
             </Show>
           </div>
         }
-        tabs={() => (
-          <div class="px-3 pt-3 pb-2">
+        tabs={(scrolled) => (
+          <div
+            class={cn('px-3 pt-3 pb-2', scrolled() && 'bg-panel')}
+            style={scrolled() ? PR_STATUS_SLICE_STYLE : undefined}
+          >
             <PrTabs size="lg" fullWidth />
           </div>
         )}

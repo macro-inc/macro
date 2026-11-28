@@ -1,4 +1,5 @@
 import { DiffCounts, StatusLetter } from '@app/components/diff-view';
+import { CollapsibleSection } from '@app/components/view-shell';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
@@ -25,6 +26,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
 import { PrPriorityIcon } from '../../component/PrLinks';
 import { PrStatusIcon } from '../../component/PrStatus';
@@ -39,6 +41,8 @@ import {
   prVisibleChecks,
 } from '../../primitives/pr-page-state';
 import { PrGithubAvatar } from './pr-header';
+
+type PrChecksDialogState = { open: boolean; trigger?: HTMLButtonElement };
 
 export function PrListRow(props: {
   as?: 'div' | 'button';
@@ -75,33 +79,29 @@ export function PrDetailsSection(props: {
 }) {
   const [localOpen, setLocalOpen] = createSignal(true);
   const open = () => props.open ?? localOpen();
-  const toggle = () => {
-    const next = !open();
+  const setOpen = (next: boolean) => {
     if (props.open === undefined) setLocalOpen(next);
     props.onOpenChange?.(next);
   };
   return (
-    <section
-      ref={(element) => props.sectionRef?.(element)}
+    <CollapsibleSection.Root
+      ref={(element: HTMLDivElement) => props.sectionRef?.(element)}
+      open={open()}
+      onOpenChange={setOpen}
       class="group flex min-w-0 flex-col gap-2 py-3"
     >
-      <button
-        type="button"
-        class="flex min-h-[30px] min-w-0 flex-1 items-center gap-2 text-left text-sm text-ink-muted touch:min-h-11"
-        aria-expanded={open()}
-        onClick={toggle}
-      >
-        <span class="flex-1">{props.title}</span>
-        <span class="text-xs">{props.count}</span>
-        <CaretDown
-          class={cn(
-            'size-3.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100',
-            !open() && '-rotate-90'
-          )}
-        />
-      </button>
-      <Show when={open()}>{props.children}</Show>
-    </section>
+      <CollapsibleSection.Header class="min-h-[30px] touch:min-h-11">
+        <CollapsibleSection.Trigger class="min-h-[30px] flex-1 gap-2 px-0 py-0 text-sm font-normal touch:min-h-11">
+          <span class="min-w-0 truncate">{props.title}</span>
+          <CollapsibleSection.Indicator class="opacity-100" />
+          <span class="flex-1" />
+          <span class="text-xs">{props.count}</span>
+        </CollapsibleSection.Trigger>
+      </CollapsibleSection.Header>
+      <CollapsibleSection.Content class="pt-0">
+        {props.children}
+      </CollapsibleSection.Content>
+    </CollapsibleSection.Root>
   );
 }
 
@@ -113,6 +113,7 @@ export function PrChecksList(props: {
 }) {
   const { actions } = usePrPage();
   const [expanded, setExpanded] = createSignal(false);
+  const [dialog, setDialog] = createStore<PrChecksDialogState>({ open: false });
   const checks = () => props.page.pullRequest.checks ?? [];
   const [list, setList] = createSignal<HTMLDivElement>();
   const [fitLimit, setFitLimit] = createSignal(5);
@@ -165,7 +166,7 @@ export function PrChecksList(props: {
             <PrListRow
               density={props.density}
               class={cn(
-                'rounded-md not-touch:hover:bg-hover has-focus-visible:bg-hover focus-visible:bg-hover',
+                'rounded-md px-2 not-touch:hover:bg-hover has-focus-visible:bg-hover focus-visible:bg-hover',
                 props.spacious && 'min-h-9 gap-3 px-3 touch:min-h-11'
               )}
             >
@@ -206,29 +207,44 @@ export function PrChecksList(props: {
           );
         }}
       </For>
-      <Show when={canExpand()}>
+      <Show when={props.fitContainer ? canExpand() : checks().length > 0}>
         <PrListRow
           as="button"
           density={props.density}
           class={cn(
-            'justify-start rounded-md text-ink-muted not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
+            'justify-start rounded-md px-2 text-ink-muted not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
             props.spacious && 'min-h-9 px-3 touch:min-h-11'
           )}
-          aria-expanded={expanded()}
-          onClick={() => setExpanded(!expanded())}
+          aria-expanded={props.fitContainer ? expanded() : undefined}
+          onClick={() => {
+            if (props.fitContainer) setExpanded(!expanded());
+            else {
+              const trigger = list()?.lastElementChild;
+              setDialog({
+                open: true,
+                trigger:
+                  trigger instanceof HTMLButtonElement ? trigger : undefined,
+              });
+            }
+          }}
         >
-          <CaretDown class={cn('size-3.5', expanded() && 'rotate-180')} />
-          <Switch>
-            <Match when={props.fitContainer}>
-              {expanded() ? t('prPage.showLess') : t('prPage.showMore')}
-            </Match>
-            <Match when={!props.fitContainer}>
-              {expanded()
-                ? t('prPage.showFewerChecks')
-                : t('prPage.showAllChecks', { count: checks().length })}
-            </Match>
-          </Switch>
+          <Show when={props.fitContainer}>
+            <CaretDown class={cn('size-3.5', expanded() && 'rotate-180')} />
+          </Show>
+          {props.fitContainer
+            ? expanded()
+              ? t('prPage.showLess')
+              : t('prPage.showMore')
+            : t('prPage.viewAllChecks')}
         </PrListRow>
+      </Show>
+      <Show when={!props.fitContainer && dialog.open}>
+        <PrChecksDialog
+          page={props.page}
+          open={dialog.open}
+          onOpenChange={(open) => setDialog('open', open)}
+          returnFocus={dialog.trigger}
+        />
       </Show>
     </div>
   );
@@ -513,7 +529,7 @@ export function PrDetailsColumn(props: {
 
 export function PrMergeBox(props: { page: PrPageReadModel }) {
   const { actions } = usePrPage();
-  const [expanded, setExpanded] = createSignal(false);
+  const [checks, setChecks] = createStore<PrChecksDialogState>({ open: false });
   const ready = () =>
     prPageReadyToMerge({
       ...props.page.pullRequest,
@@ -554,12 +570,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
           </Card.Header>
         </Show>
         <Card.Body class="flex flex-col gap-3">
-          <button
-            type="button"
-            class="flex w-full items-center gap-2 text-sm"
-            aria-expanded={expanded()}
-            onClick={() => setExpanded(!expanded())}
-          >
+          <div class="flex w-full items-center gap-2 text-sm">
             <CheckStateIcon state={checkState()} circle size="md" />
             <span class={ready() ? 'text-success' : undefined}>
               {summary()}
@@ -574,12 +585,25 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
               </span>
             </Show>
             <span class="flex-1" />
-            <CaretDown
-              class={cn('size-4 text-ink-muted', expanded() && 'rotate-180')}
+            <Show when={props.page.pullRequest.checks?.length}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={(event) => {
+                  setChecks({ open: true, trigger: event.currentTarget });
+                }}
+              >
+                {t('prPage.viewAllChecks')}
+              </Button>
+            </Show>
+          </div>
+          <Show when={checks.open}>
+            <PrChecksDialog
+              page={props.page}
+              open={checks.open}
+              onOpenChange={(open) => setChecks('open', open)}
+              returnFocus={checks.trigger}
             />
-          </button>
-          <Show when={expanded()}>
-            <PrChecksList page={props.page} />
           </Show>
           <Show
             when={

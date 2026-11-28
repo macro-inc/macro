@@ -24,12 +24,7 @@ import {
   PrMergeBox,
   PrStackList,
 } from './shared/pr-details';
-import {
-  PrMetadataPills,
-  PrStackPill,
-  PrStatusFade,
-  PrTitleRow,
-} from './shared/pr-header';
+import { PrMetadataPills, PrStackPill, PrTitleRow } from './shared/pr-header';
 import { PrPageContent } from './shared/pr-page-content';
 import type { PrPageViewProps } from './shared/pr-page-view-props';
 import { PrCommentForm } from './shared/pr-review';
@@ -97,6 +92,7 @@ export function PrPageView(props: PrPageViewProps) {
               >
                 <PrStatusIcon
                   status={prLifecycleStatus(current().pullRequest)}
+                  class="shrink-0"
                 />
                 <span class="min-w-0 truncate">{name()}</span>
               </ViewBreadcrumbs.Button>
@@ -128,7 +124,7 @@ export function PrPageView(props: PrPageViewProps) {
       <PrPageContent
         tab={layout.changesVisible() ? 'changes' : 'overview'}
         scrollerRef={setScroller}
-        decoration={<PrStatusFade page={page()} />}
+        page={page()}
         header={
           <div class="relative flex flex-col gap-4 px-6 pb-3 pt-5 @max-[719px]/pr-page:px-4">
             <Show
@@ -224,7 +220,7 @@ export function PrPageView(props: PrPageViewProps) {
           <Show when={dockedDetails()}>
             <aside
               aria-label={t('prPage.details')}
-              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-y-auto border-l border-edge-muted"
+              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-y-auto border-l border-edge-frame"
               style={{
                 top: 'var(--pr-tabs-height)',
                 'max-height':

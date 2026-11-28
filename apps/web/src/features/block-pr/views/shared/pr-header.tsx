@@ -19,38 +19,26 @@ import {
 import { PrPriorityIcon } from '../../component/PrLinks';
 import { PrStatusIcon } from '../../component/PrStatus';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
-import {
-  prLifecycleStatus,
-  prStatusBand,
-  prStatusTint,
-} from '../../primitives/pr-page-state';
+import { prLifecycleStatus } from '../../primitives/pr-page-state';
 import { githubAvatarUrl } from '../../util/githubMarkdown';
 import { prHtmlUrl } from '../../util/prKey';
 
-export function PrStatusFade(props: {
-  page?: PrPageReadModel;
-  strip?: boolean;
-}) {
-  const band = () =>
-    prStatusBand({
-      ...props.page?.pullRequest,
-      reviewers: props.page?.reviewers,
-    });
-  const tint = () => prStatusTint(props.page ? band() : 'draft');
+/** Opaque sticky surfaces sample the page gradient at their viewport offset. */
+export const PR_STATUS_SLICE_STYLE: JSX.CSSProperties = {
+  'background-image': 'var(--pr-status-gradient)',
+  'background-size': '100% var(--pr-status-gradient-height)',
+  'background-position': '0 var(--pr-status-gradient-offset, 0px)',
+  'background-repeat': 'no-repeat',
+};
+
+/** The page owns the tint variables; sticky surfaces reuse the same gradient image. */
+export function PrStatusFade() {
   return (
     <div
+      data-pr-status-fade
       aria-hidden="true"
-      class={cn(
-        'pointer-events-none absolute inset-x-0 top-0 [--pr-tint:var(--pr-tint-light)] dark:[--pr-tint:var(--pr-tint-dark)]',
-        props.strip
-          ? 'h-full'
-          : 'h-[220px] touch:h-[440px] [--pr-tint-hold:0%] touch:[--pr-tint-hold:80%]'
-      )}
-      style={{
-        '--pr-tint-light': tint().lightOpacity,
-        '--pr-tint-dark': tint().darkOpacity,
-        background: `linear-gradient(to bottom, rgb(from ${tint().color} r g b / var(--pr-tint)) var(--pr-tint-hold, 0%), transparent)`,
-      }}
+      class="pointer-events-none absolute inset-x-0 top-0 h-(--pr-status-gradient-height)"
+      style={{ background: 'var(--pr-status-gradient)' }}
     />
   );
 }

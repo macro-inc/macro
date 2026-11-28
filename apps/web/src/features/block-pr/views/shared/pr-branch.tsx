@@ -33,18 +33,20 @@ export function PrBranchNames(props: { page: PrPageReadModel }) {
     <div class="flex flex-col gap-3 p-3">
       <For each={branches()}>
         {(branch) => (
-          <div class="flex min-w-0 items-center gap-3">
-            <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <span class="text-xs text-ink-muted">{branch.label}</span>
-              <span class="break-all font-mono text-sm">{branch.name}</span>
+          <div class="flex min-w-0 flex-col gap-1">
+            <span class="text-xs text-ink-muted">{branch.label}</span>
+            <div class="flex min-w-0 items-center gap-3">
+              <span class="min-w-0 flex-1 break-all font-mono text-sm">
+                {branch.name}
+              </span>
+              <CopyButton
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('prPage.copyBranch')}
+                icon={<Copy class="size-4" />}
+                onClick={() => copyBranch(branch.name ?? '')}
+              />
             </div>
-            <CopyButton
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('prPage.copyBranch')}
-              icon={<Copy class="size-4" />}
-              onClick={() => copyBranch(branch.name ?? '')}
-            />
           </div>
         )}
       </For>

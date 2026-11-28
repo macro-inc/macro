@@ -57,7 +57,7 @@ export function PrCommentBody(props: {
                       target="internal"
                     />
                   </Show>
-                  <div class="flex flex-col gap-2 overflow-hidden rounded-lg border border-edge-muted bg-hover p-3">
+                  <div class="flex flex-col gap-2 overflow-hidden rounded-lg border border-edge-frame bg-hover p-3">
                     <span class="text-xs text-ink-muted">
                       {t('prPage.suggestion')}
                     </span>
@@ -279,7 +279,7 @@ export function PrTimelineComment(props: {
 export function PrDescription(props: { page: PrPageReadModel }) {
   return (
     <Show when={props.page.pullRequest.description}>
-      <section class="flex min-w-0 flex-col gap-3 border-b border-edge-muted py-6">
+      <section class="flex min-w-0 flex-col gap-3 border-b border-edge-frame py-6">
         <Show when={props.page.pullRequest.authorLogin}>
           {(login) => (
             <div class="flex items-center gap-2 text-xs text-ink-muted">
@@ -368,12 +368,20 @@ function PrTimelineItemView(props: {
                 <div class="flex min-w-0 flex-col gap-2">
                   <button
                     type="button"
-                    class="flex items-center gap-2 text-left text-xs text-ink-muted not-touch:hover:text-ink"
+                    class="flex min-w-0 items-center gap-2 text-left text-xs text-ink-extra-muted not-touch:hover:text-ink"
                     aria-expanded={contextOpen()}
                     onClick={() => setContextOpen(!contextOpen())}
                   >
                     <ArrowBendUpLeft class="size-3.5 shrink-0" />
-                    {t('prPage.reply')}
+                    <Show when={root().authorLogin}>
+                      {(login) => <PrGithubAvatar login={login()} size="sm" />}
+                    </Show>
+                    <span class="shrink-0 font-medium">
+                      {root().authorLogin}
+                    </span>
+                    <span class="min-w-0 truncate text-ink-subtle">
+                      {root().body.replace(/\s+/g, ' ').trim()}
+                    </span>
                     <CaretDown
                       class={cn(
                         'size-3 shrink-0',
@@ -382,11 +390,14 @@ function PrTimelineItemView(props: {
                     />
                   </button>
                   <Show when={contextOpen()}>
-                    <PrTimelineComment
-                      comment={root()}
-                      onFile={props.onFile}
-                      isReply
-                    />
+                    <StaticMarkdownContext>
+                      <blockquote class="ph-no-capture m-0 min-w-0 pl-9 text-sm text-ink-muted wrap-break-word">
+                        <StaticMarkdown
+                          markdown={normalizeGithubMarkdown(root().body)}
+                          target="internal"
+                        />
+                      </blockquote>
+                    </StaticMarkdownContext>
                   </Show>
                 </div>
               )}

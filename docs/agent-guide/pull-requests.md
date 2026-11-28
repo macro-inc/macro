@@ -25,9 +25,10 @@ links use `/app/reviews/pr/<foreignEntityId>`.
 
 ## Header and Details
 
-The lifecycle icon shows open, draft, merged, or closed. The header's top fade
-also reflects requested changes and failing checks, without replacing the
-lifecycle icon. The main title wraps; the top-bar title and breadcrumbs truncate
+The lifecycle icon shows open, draft, merged, or closed and never shrinks beside
+truncated top-bar text. One full-width status gradient stays pinned to the page's
+scroll viewport, reflecting requested changes and failing checks without replacing
+the lifecycle icon. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
 checks-only dialog at its bounded 80dvh height, with a wider surface, 24px outer
 padding, and 36px desktop rows (44px on touch). Its header stays fixed. The list
@@ -51,13 +52,16 @@ Escape or the toggle closes it. Its transient open state is independent of
 the remembered docked-column choice. On phones, the Info island
 opens Details in a drawer. The drawer reuses the same checks, reviewer, stack,
 label, and linked-work lists with touch-size rows. Missing sections stay hidden.
+Details section headers use the shared collapsible section, with the caret beside
+the title. Pending-first checks show at most five rows; **View all checks** opens
+the checks dialog. Rows keep their text inset inside rounded hover shapes.
 
 Above 1440px of PR-pane width, the header and content use a centered 1376px
-container with side hairlines beneath the band. The band's one fade spans the
-full PR pane behind the title, pills, and transparent tabs. The normal top bar
-never carries the tint. Only the scrolled status strip adds its own fill, fade,
-and bottom border. All breakpoints use the PR pane,
-not the browser window, so split panes and the app sidebar remain supported.
+container. Side rails begin below the band, as do the docked column edges.
+Boundaries over the gradient use translucent borders. The normal top bar stays
+untinted. The band, Overview, diff surroundings, and docked columns are transparent
+over the page gradient; opaque sticky chrome paints the matching gradient slice.
+All breakpoints use the PR pane, not the browser window.
 
 ## Overview
 
@@ -65,21 +69,22 @@ Overview shows the GitHub Markdown description, then collapsible **Discussion**
 and the merge box. Long bodies collapse behind **Show more**. GitHub-hosted
 description and comment images use the shared Markdown image handling. **Hide
 bots** removes bot comments while preserving human replies. A human reply from
-a bot-rooted thread has an expandable reply-context line that reveals the root
-bot message. Submitted reviews show their available state, including compact
+a bot-rooted thread shows a reply arrow, 16px avatar, bot name, and truncated
+root excerpt on one line. Clicking reveals an indented root quote above the reply;
+clicking again collapses it, without extra nesting lines. Submitted reviews show their available state, including compact
 body-free events. Stored review comments retain their thread grouping and file
 reference. Suggested-change fences render as display-only suggestion blocks.
 
-The merge box summarizes checks. Lists order pending checks first, show up to
-five rows initially, and offer **Show all checks** for the rest. Each row shows
-status, duration, and an external link. Its merge
+The merge box summarizes checks and opens the checks dialog from **View all checks**.
+Each list row shows status, duration, and an external link. Its merge
 action stays gray and disabled while unavailable; only an active merge is green.
 An author's pending reviewers appear when reviewer data is available. Existing
 merge, draft, close, and reopen actions keep GitHub's permission and branch
 protection checks. Merge asks for confirmation, and refusals use the existing
 toast feedback. **Ask Macro**, sharing, and the title menu retain their existing
-app actions. Ask Macro, the shared Share action, and Details sit at the top bar's
-right end. Phone title menus also include Ask Macro and existing lifecycle actions.
+app actions. The standard header action outlet, shared Share action, and shared
+right-panel toggle sit at the top bar's right end with normal app spacing.
+Phone title menus also include Ask Macro and existing lifecycle actions.
 PRs remain separate from Tasks and cannot be favorited.
 
 ## Changes
@@ -90,9 +95,9 @@ opens in a popover. Search and filters belong to its header. Selecting a file
 reveals that file in the diff. Hiding the tree gives its width back to the diff.
 This PR-specific composition does not change the agent-session Changes pane.
 
-One main-content background and page scroller serve Overview and Changes. The
-whole diff region has its own background. The title band scrolls naturally;
-the top bar stays visible, and the existing tabs pin at the page's top edge.
+One bg-panel page scroller and viewport-pinned status gradient serve Overview and
+Changes. Diff surroundings stay transparent; only file cards and sticky file headers
+are solid. The title band scrolls naturally; the top bar stays visible and tabs pin.
 The diff toolbar, file headers, and docked tree stick to that same page
 scroller, not an inner diff scroller. The toolbar keeps Unified/Split visible,
 with Split disabled below 802px instead of hiding the control. At 400px and
@@ -102,7 +107,8 @@ edges while toolbar gutters remain. Each file header shows its name before
 its directory, status, addition/deletion totals, copy-path action, and stored
 review-comment count. Clicking non-interactive header space expands or collapses
 the file; buttons, checkboxes, and links keep their own actions. Folder rows use
-one leading icon and a whole-row toggle, without a trailing disclosure button.
+one leading icon and a whole-row toggle, with a passive trailing caret showing
+expanded or collapsed state, never a second disclosure button.
 Sticky file headers are opaque; the file-tree header matches the toolbar
 background. Changes does not add a back button.
 New captures expand files with at most 40 changed lines; explicit collapse
@@ -111,13 +117,15 @@ choices for that capture take precedence.
 The top bar does not auto-hide in either tab. After the title and pills scroll
 out, desktop's band tab row becomes option C's full-width status strip: lifecycle
 icon, PR number, checks-dialog trigger, optional stack pill, the same Tabs pill,
-and Merge. The row remains 48px tall with a shared state fade and bottom hairline.
-It switches at the measured title/pill boundary (typically about 86px), not on
+and Merge. The row remains 48px tall with the matching page-gradient slice and
+translucent bottom hairline. It crossfades from the band over 150ms, already in its
+final right-aligned layout; no controls move or resize. Reduced motion disables
+the transition. The row switches at the measured title/pill boundary (typically about 86px), not on
 scroll direction. Details and the file tree always start below the strip.
 Under the persistent top bar, the strip sticks at 0px, the Changes toolbar and
 tree header at 48px, and file headers at 96px. Narrow desktop panes retain the
-strip; below 600px, tabs keep both labels but omit Changes totals, while Merge
-uses its compact icon variant. At 400px the toolbar menu rules also apply. Phones keep
+strip; below 600px, tabs keep both labels but omit Changes totals. Tabs and Merge
+retain their band sizes. At 400px the toolbar menu rules also apply. Phones keep
 their islands and pinned touch tabs without a status strip. Each tab restores
 its own page scroll position, and phone diff content clears the bottom island.
 
