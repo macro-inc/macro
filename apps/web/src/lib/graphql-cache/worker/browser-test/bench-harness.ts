@@ -519,6 +519,12 @@ async function channelPass(viewCount: number, writeCount: number) {
         );
       }
       await settled();
+      // A reader whose reread failed settles too: stop rather than record it.
+      const failed = queries.filter((query) => query.status() === 'error');
+      if (failed.length > 0)
+        throw new Error(
+          `${failed.length} channel readers failed after a ${op.lane} write`
+        );
       steps.push({
         name: `push.total.${op.lane}`,
         ms: performance.now() - started,
