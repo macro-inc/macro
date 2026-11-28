@@ -382,12 +382,18 @@ function Stack(props: DiffListProps) {
                         event.defaultPrevented
                       )
                         return;
+                      // Outer focus and group wrappers are not header actions.
                       const target = event.target;
+                      const interactive =
+                        target instanceof Element
+                          ? target.closest(
+                              'a, button, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"], [role="group"], [contenteditable="true"], [tabindex]'
+                            )
+                          : null;
                       if (
-                        target instanceof Element &&
-                        target.closest(
-                          'a, button, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"], [role="group"], [contenteditable="true"], [tabindex]'
-                        )
+                        interactive &&
+                        interactive !== event.currentTarget &&
+                        event.currentTarget.contains(interactive)
                       )
                         return;
                       view.collapse.toggle(path());

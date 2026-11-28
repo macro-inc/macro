@@ -12,6 +12,7 @@ import { render } from 'solid-js/web';
 import { describe, expect, it, vi } from 'vitest';
 import { DiffView } from '../DiffView';
 import { PierreFileDiff } from '../pierre/PierreFileDiff';
+import { StatusLetter } from '../StatusLetter';
 import type { DiffFile } from './diff-file';
 import { matchFilesToDiffs, parsePatch } from './patch';
 
@@ -311,6 +312,12 @@ describe('diff header collapse', () => {
       }
     );
     const container = document.createElement('div');
+    const focusWrapper = document.createElement('div');
+    focusWrapper.tabIndex = -1;
+    const groupWrapper = document.createElement('div');
+    groupWrapper.setAttribute('role', 'group');
+    container.append(focusWrapper);
+    focusWrapper.append(groupWrapper);
     document.body.append(container);
     const copy = vi.fn();
     const navigate = vi.fn();
@@ -328,6 +335,9 @@ describe('diff header collapse', () => {
                 const title = document.createElement('span');
                 title.textContent = 'a.ts';
                 title.dataset.fileTitle = '';
+                const path = document.createElement('span');
+                path.textContent = 'src/';
+                path.dataset.filePath = '';
                 const action = document.createElement('button');
                 const icon = document.createElement('span');
                 action.append(icon);
@@ -340,7 +350,9 @@ describe('diff header collapse', () => {
                 });
                 return [
                   createComponent(DiffView.CollapseButton, {}),
+                  createComponent(StatusLetter, { kind: 'modified' }),
                   title,
+                  path,
                   action,
                   link,
                   createComponent(Checkbox, {
@@ -355,13 +367,15 @@ describe('diff header collapse', () => {
             });
           },
         }),
-      container
+      groupWrapper
     );
     try {
       await vi.advanceTimersByTimeAsync(20);
       const header = container.querySelector('header');
       const disclosure = header?.querySelector('button[aria-expanded]');
       const title = header?.querySelector('[data-file-title]');
+      const path = header?.querySelector('[data-file-path]');
+      const status = header?.querySelector('[aria-label="Modified"]');
       const copyIcon = header?.querySelector(
         'button:not([aria-expanded]) span'
       );
@@ -371,6 +385,8 @@ describe('diff header collapse', () => {
         !(header instanceof HTMLElement) ||
         !(disclosure instanceof HTMLButtonElement) ||
         !(title instanceof HTMLElement) ||
+        !(path instanceof HTMLElement) ||
+        !(status instanceof HTMLElement) ||
         !(copyIcon instanceof HTMLElement) ||
         !(link instanceof HTMLAnchorElement) ||
         !(checkboxControl instanceof HTMLElement)
@@ -378,6 +394,10 @@ describe('diff header collapse', () => {
         throw new Error('Missing header controls');
       expect(disclosure.getAttribute('aria-expanded')).toBe('true');
       title.click();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+      path.click();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      status.click();
       expect(disclosure.getAttribute('aria-expanded')).toBe('false');
       header.click();
       expect(disclosure.getAttribute('aria-expanded')).toBe('true');
