@@ -233,6 +233,68 @@ describe('a landed direct read whose records the cache lacks', () => {
     }
   });
 
+  it('shows a removed record again while the compatibility path’s cache selects its row', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    let stage: 'both' | 'removed' | 'live-fails' | 'removed-again' = 'both';
+    const rows = [
+      { recordKey: cacheKey, record: cached },
+      { recordKey: directKey, record: directOnly },
+    ];
+    readRecordsByKeysMock.mockImplementation(async () => ({
+      revision: REVISION_0,
+      records: stage === 'removed-again' ? rows.slice(0, 1) : rows,
+    }));
+    const read = mountById(async (args) => {
+      await first.promise;
+      if (stage === 'both') return holding([cacheKey, directKey]);
+      if (stage === 'removed') return holding([cacheKey], REVISION_1);
+      // The new owner's live query fails, so the page evaluates through the
+      // compatibility path, where the cache holds the record's row again.
+      if (args.liveQuery) throw new Error('live query failed');
+      return {
+        kind: 'reconciled',
+        revision: REVISION_0,
+        keys: stage === 'removed-again' ? [cacheKey] : [cacheKey, directKey],
+        retainedKeys: [],
+        optimistic: false,
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+      stage = 'removed';
+      await changeCache(read);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
+      stage = 'live-fails';
+      await changeOwner(read);
+      // The failed live read, then the page's own evaluation.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+      // That path has no answer to compare the next with, so the removal
+      // stays on record: a cache that drops the row again hides the direct
+      // copy again.
+      stage = 'removed-again';
+      await changeCache(read);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('reads a record the cache holds no row for, and shows its direct copy until then', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const first = deferred<void>();

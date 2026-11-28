@@ -1022,7 +1022,10 @@ export function createSoupLiveQuery(
               ...(mailView
                 ? {}
                 : {
-                    keys: untrack(() => withDirectKeys(result.keys)),
+                    // A hidden record whose row the cache selects again
+                    // shows again, as it does from a live answer.
+                    keys: (rows) =>
+                      untrack(() => withDirectKeys(result.keys, rows)),
                   }),
               choose: untrack(directChoice),
             });

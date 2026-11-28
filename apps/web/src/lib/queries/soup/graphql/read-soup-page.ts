@@ -25,7 +25,13 @@ export async function readSoupPage(
     select: RecordSelection<GraphqlSoupItem>;
     baseline: readonly GraphqlSoupItem[];
     mailView?: CachedMailView;
-    keys?: readonly string[];
+    /**
+     * The keys to show, the page's by default; a function decides them from
+     * the rows the cache selected for the page.
+     */
+    keys?:
+      | readonly string[]
+      | ((rows: readonly { recordKey: string }[]) => readonly string[]);
     /** How a direct read's records meet the cache's; see reconciliation. */
     choose?: DirectRecordChoice<GraphqlSoupItem>;
   }
@@ -81,7 +87,7 @@ export async function readSoupPage(
       ? new Map(page.keys.map((key, i) => [key, page.sortTimestamps[i]]))
       : undefined;
   const records = materializeReconciledSoup(
-    keys,
+    typeof keys === 'function' ? keys(selected) : keys,
     selected,
     baseline,
     choose
