@@ -46,6 +46,8 @@ type FakeExecution = {
   context: Partial<OperationContext>;
   next(data: Page): void;
   fail(error: CombinedError): void;
+  /** Ends the request with no result. */
+  complete(): void;
   readonly unsubscribed: boolean;
 };
 
@@ -71,6 +73,7 @@ function makeFakeClient(): {
         subject.next({ operation, data } as OperationResult<Page, Variables>),
       fail: (error) =>
         subject.next({ operation, error } as OperationResult<Page, Variables>),
+      complete: () => subject.complete(),
       get unsubscribed() {
         return unsubscribed;
       },
@@ -639,6 +642,46 @@ describe('createUrqlInfiniteQuery', () => {
     await refetching;
     // Dropping the page that sent last leaves the latest send as it was.
     query.resetToInitialPage();
+    expect(query.lastSendOrder).toBe(orderOf(3));
+  });
+
+  it('counts the send of a replacement page, kept or discarded', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    const orderOf = (index: number) =>
+      sendOrderOf({ context: fake.executions[index]?.context } as Operation);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'old' });
+    const more = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['second'], nextCursor: null });
+    await more;
+    const refetching = query.refetch();
+    // The first page now points elsewhere: the next one is fetched apart
+    // before it replaces the page that is there.
+    fake.executions[2]?.next({ values: ['first'], nextCursor: 'moved' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'moved' });
+    expect(query.lastSendOrder).toBe(orderOf(3));
+    // It ends with nothing, so the list keeps the page it had.
+    fake.executions[3]?.complete();
+    await refetching;
+    expect(query.data).toEqual(['first', 'second']);
     expect(query.lastSendOrder).toBe(orderOf(3));
   });
 

@@ -182,6 +182,10 @@ export class InfiniteQueryObserver<
   private refetchThrows = false;
   /** The latest send of any page, one since removed included. */
   private lastSendOrder = 0;
+  /** Pages fetched apart before they replace one; they send too. */
+  private readonly detachedPages = new Set<
+    Page<PageData, Variables, PageParam>
+  >();
 
   constructor(
     client: Client,
@@ -432,14 +436,17 @@ export class InfiniteQueryObserver<
     return trackedAction;
   };
 
-  /** Keeps the latest send of the pages there are now. */
+  /** Keeps the latest send of the pages there are now, detached ones too. */
   private noteLatestSend(): void {
-    for (const page of this.pages) {
-      this.lastSendOrder = Math.max(
-        this.lastSendOrder,
-        page.observer.lastSendOrder() ?? 0
-      );
-    }
+    for (const page of this.pages) this.noteSendOf(page);
+    for (const page of this.detachedPages) this.noteSendOf(page);
+  }
+
+  private noteSendOf(page: Page<PageData, Variables, PageParam>): void {
+    this.lastSendOrder = Math.max(
+      this.lastSendOrder,
+      page.observer.lastSendOrder() ?? 0
+    );
   }
 
   /** A refetch that starts after `pending`, which may have read too early. */
@@ -589,6 +596,9 @@ export class InfiniteQueryObserver<
   }
 
   private destroyPage(page: Page<PageData, Variables, PageParam>): void {
+    // A page discarded before the next result keeps its send counted.
+    this.noteSendOf(page);
+    this.detachedPages.delete(page);
     page.unsubscribe();
     page.observer.destroy();
   }
@@ -849,6 +859,7 @@ export class InfiniteQueryObserver<
     signal: AbortSignal
   ): Promise<boolean> {
     const replacement = this.createPage(pageParam, pageIndex, undefined, false);
+    this.detachedPages.add(replacement);
     // A cancelled action releases the detached page at once, not when its
     // network result eventually lands.
     const abort = () => this.destroyPage(replacement);
@@ -871,6 +882,7 @@ export class InfiniteQueryObserver<
         return false;
       }
       const stale = this.pages[pageIndex];
+      this.detachedPages.delete(replacement);
       this.pages.splice(pageIndex, 1, replacement);
       if (stale) this.destroyPage(stale);
       replaced = true;
