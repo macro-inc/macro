@@ -81,7 +81,8 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   cache-turso's backfill (`storage/mail_attachments.rs`). While storage still
   writes a fact into documents it stored before it had it
   (`PredicateIndexStorage::backfilling`), a query reading it is answered from the
-  server: `mail::page` answers a query that `awaits_backfill` as unsupported.
+  server: `mail::page` answers a query that `awaits_backfill` as unsupported,
+  and reconciliation takes nothing from its first page.
 
 - Get an operation's parsed form from `parsed_document`, never
   `Document::parse`: one cache write passes the same text through the

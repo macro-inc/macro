@@ -160,6 +160,124 @@ async fn reads_the_server_until_the_facts_are_written() {
     );
 }
 
+/// Nor is a first page of such a list evidence about the threads stored
+/// before: a NOT PDF page leaves out PDF threads that, without the fact yet,
+/// still match it locally, and marking them would keep them out of the
+/// batches and of every list until they are read again.
+#[test]
+fn a_first_page_reading_the_facts_marks_nothing_until_they_are_written() {
+    pollster::block_on(marks_nothing_until_the_facts_are_written());
+}
+
+async fn marks_nothing_until_the_facts_are_written() {
+    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-page.db");
+    let vars = json!({"input":{"initial":{
+        "filters":with_tree(json!({"not":kind("PDF")})), "sortMethod":"UPDATED_AT",
+        "sortDirection":"DESC", "emailView":"ALL", "limit":100
+    }}})
+    .as_object()
+    .unwrap()
+    .clone();
+    // Every thread the view shows, newest first by key as the fixture's
+    // equal timestamps order them.
+    let all = (1..=70).rev().filter(|n| *n != 7).collect::<Vec<_>>();
+    let mut engine = Engine::new(database.open("attachment-backfill-page").unwrap());
+    let (query, data, projections) =
+        first_page(engine.storage(), "SoupMailBackfill", &vars, &all).await;
+    engine
+        .write_query_with_registration_and_projections(
+            None,
+            None,
+            NetworkWrite {
+                query: &query,
+                operation_name: Some("SoupMailBackfill"),
+                variables: &vars,
+                data: &data,
+                identity: Some(VIEWER),
+            },
+            projections,
+        )
+        .await
+        .unwrap();
+    let mut storage = engine.into_storage();
+    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
+    storage.try_close().unwrap();
+
+    let storage = database.open("attachment-backfill-page").unwrap();
+    // What the server lists: those without a PDF.
+    let not_pdf = all
+        .iter()
+        .copied()
+        .filter(|n| !n.is_multiple_of(5))
+        .collect::<Vec<_>>();
+    assert_eq!(first_page_marks(&storage, &vars, &not_pdf).await, 0);
+
+    while !storage.write_attachment_facts().unwrap().done {}
+    assert_eq!(first_page_marks(&storage, &vars, &not_pdf).await, 0);
+    // Once they are, a thread the page leaves out is marked as on any list.
+    assert_eq!(first_page_marks(&storage, &vars, &not_pdf[1..]).await, 1);
+}
+
+/// How many threads a complete `Soup` first page listing `numbers` marks.
+async fn first_page_marks<S: PredicateIndexStorage>(
+    storage: &S,
+    vars: &Map<String, Value>,
+    numbers: &[u128],
+) -> usize {
+    first_page(storage, "Soup", vars, numbers)
+        .await
+        .2
+        .iter()
+        .filter(|mutation| matches!(mutation, ProjectionMutation::MarkIncomplete { .. }))
+        .count()
+}
+
+/// The query, data and projections of a complete `operation` page listing
+/// `numbers` with their attachments, as current hosts project it.
+async fn first_page<S: PredicateIndexStorage>(
+    storage: &S,
+    operation: &str,
+    vars: &Map<String, Value>,
+    numbers: &[u128],
+) -> (String, Value, Vec<ProjectionMutation>) {
+    let query = include_str!("reconciliation.graphql")
+        .replace("query Soup(", &format!("query {operation}("))
+        .replace(
+            "properties { id }",
+            "properties { id }\n          attachments { __typename id mimeType }",
+        );
+    let mut data = seed();
+    data["user"]["soup"] = json!({
+        "items": numbers
+            .iter()
+            .map(|n| {
+                let mut item = attached_row(*n, &mime_types(*n));
+                item["properties"] = json!([]);
+                item["isFavorited"] = json!(false);
+                item
+            })
+            .collect::<Vec<_>>(),
+        "nextCursor": null,
+    });
+    let schema = cache_core::meta::bundled_schema_ref();
+    let projections = projection_updates(schema, storage, &query, Some(operation), vars, &data)
+        .await
+        .unwrap();
+    let projections = crate::properties::augment_authoritative(
+        schema,
+        storage,
+        &query,
+        Some(operation),
+        vars,
+        &data,
+        true,
+        projections,
+    )
+    .await
+    .unwrap();
+    (query, data, projections)
+}
+
 #[test]
 fn a_pushed_thread_moves_between_attachment_lists() {
     pollster::block_on(moves_pushed_threads());

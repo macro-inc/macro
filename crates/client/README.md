@@ -568,9 +568,10 @@ writes, then 64 authoritative and then 64 optimistic Mail documents per batch.
 Until the last batch the storage reports the attribute as backfilling
 (`PredicateIndexStorage::backfilling`), and a Mail list filter that reads it is
 answered from the server, as by a build without the facts
-(`soup_filter_cache_adapter::mail::page`). The derived sort list (meta
-`sort_fact_derivations`) records them as `mail-attachment-facts:1` once
-written, and while the batches run the next one (`mail-attachment-facts:1@a.0.512`),
+(`soup_filter_cache_adapter::mail::page`); its first page marks nothing. The
+derived sort list (meta `sort_fact_derivations`) records them as
+`mail-attachment-facts:1` once written, and while the batches run the next one
+(`mail-attachment-facts:1@a.0.512`),
 so the next open goes on from there. Every storage-13 build rewrites that list with
 its own entries on open, so after an older build had the cache (a rollback) the next
 open starts the batches over. A batch gives each document the kinds its thread

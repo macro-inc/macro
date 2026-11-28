@@ -72,11 +72,9 @@ pub fn compile_filter_request(
 /// it stored before it had the fact
 /// ([`cache_core::predicate::PredicateIndexStorage::backfilling`]). A local
 /// answer would leave those documents out, so such a Mail page is answered
-/// from the server, as before the fact existed. The Soup compile never reads
-/// Mail facts: it leaves the email partition to the server unless it is
-/// empty. Mail reconciliation needs no such check: it marks only rows of the
-/// local window that the server's first page omits, and a document without
-/// the fact is not in that window.
+/// from the server, as before the fact existed, and its first page marks
+/// nothing (`mail::reconciliation`). The Soup compile never reads Mail facts:
+/// it leaves the email partition to the server unless it is empty.
 pub(crate) fn awaits_backfill<S: cache_core::predicate::PredicateIndexStorage>(
     storage: &S,
     query: &ValidatedIndexQuery,

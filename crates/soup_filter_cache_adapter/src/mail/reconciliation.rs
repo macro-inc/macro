@@ -115,6 +115,14 @@ pub(crate) async fn first_page_updates<S: DurableRead>(
     ) else {
         return Ok(vec![]);
     };
+    // While storage still writes a fact the filter reads into the threads it
+    // stored before it had it, the local window is wrong about those threads:
+    // one a negated filter would drop sits in it, one the filter would keep
+    // is missing. The page is then no evidence about them, as on a build
+    // without the fact, where such a filter never compiled.
+    if crate::awaits_backfill(storage.storage(), &query) {
+        return Ok(vec![]);
+    }
     let documents: HashMap<_, _> = incoming
         .iter()
         .filter_map(|mutation| match mutation {
