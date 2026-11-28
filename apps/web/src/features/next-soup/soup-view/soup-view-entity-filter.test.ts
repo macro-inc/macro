@@ -10,6 +10,7 @@ import {
   ownTouchStamp,
 } from '@queries/soup/normalized-cache/own-touch';
 import { isDisplayableSoupItem } from '@queries/soup/transform-utils';
+import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import {
   type GraphqlSoupItem,
   mapGraphqlSoupItem,
@@ -44,6 +45,18 @@ const RUNS = Number(process.env.SOUP_ENTITY_RUNS ?? 300);
 
 // Option and project ids from the generator's id and string pools.
 const ids = fc.constantFrom<string>('a', 'b', 'viewer', '', 'Untitled');
+
+const emailViews = fc.constantFrom<GraphqlEmailView | null | undefined>(
+  undefined,
+  null,
+  'ALL',
+  'DRAFTS',
+  'IMPORTANT',
+  'INBOX',
+  'OTHER',
+  'SENT',
+  'STARRED'
+);
 
 const snapshots = fc.record({
   view: fc.constantFrom(...LIST_VIEWS, undefined),
@@ -97,7 +110,8 @@ describe.each(['SoupItemFields', 'MailItemFields'])(
             records,
             snapshots,
             fc.boolean(),
-            (raw, input, touched) => {
+            emailViews,
+            (raw, input, touched, emailView) => {
               const record = raw as GraphqlSoupItem;
               // The recent view reads own-touch floors at filter time.
               const seed = () => {
@@ -110,11 +124,11 @@ describe.each(['SoupItemFields', 'MailItemFields'])(
               seed();
               let entity: ReturnType<typeof graphqlSoupEntity>;
               try {
-                entity = graphqlSoupEntity(record);
+                entity = graphqlSoupEntity(record, { emailView });
               } catch {
                 return;
               }
-              const item = mapGraphqlSoupItem(record);
+              const item = mapGraphqlSoupItem(record, { emailView });
               if (!item || !isDisplayableSoupItem(item)) {
                 expect(entity).toBeUndefined();
                 return;
@@ -147,3 +161,62 @@ describe.each(['SoupItemFields', 'MailItemFields'])(
     );
   }
 );
+
+describe('the calendar event tag filter', () => {
+  it('admits a tagged event the REST item filter dropped', () => {
+    const records = fragmentRecordArbitraries('SoupItemFields').get(
+      'GraphqlSoupCalendarEvent'
+    );
+    if (!records) throw new Error('the schema has calendar events');
+    const tagged = fc
+      .sample(records, { numRuns: 50, seed: 12_406 })
+      .map((raw) => ({
+        ...(raw as GraphqlSoupItem & {
+          __typename: 'GraphqlSoupCalendarEvent';
+        }),
+        properties: [
+          {
+            __typename: 'GraphqlSoupProperty' as const,
+            id: 'property',
+            propertyDefinitionId: 'tags',
+            displayName: 'Tags',
+            dataType: 'SELECT_STRING',
+            isMultiSelect: true,
+            specificEntityType: null,
+            isSystem: false,
+            isMetadata: false,
+            value: {
+              __typename: 'GraphqlSelectOptionPropertyValue' as const,
+              optionIds: ['tag'],
+            },
+          },
+        ],
+      }))
+      .find((record) => {
+        try {
+          return graphqlSoupEntity(record as GraphqlSoupItem) !== undefined;
+        } catch {
+          return false;
+        }
+      });
+    if (!tagged) throw new Error('a generated event maps');
+    const record = tagged as GraphqlSoupItem;
+    const snapshot: SoupViewItemFilterSnapshot = {
+      view: undefined,
+      tab: undefined,
+      userId: 'viewer',
+      tagOptionIds: ['tag'],
+      tagFilterMode: 'any',
+      membership: undefined,
+      testPredicates: () => true,
+      filterContext: {},
+      readFilter: 'all',
+      admittedIds: { current: new Set() },
+    };
+    const entity = graphqlSoupEntity(record);
+    const item = mapGraphqlSoupItem(record);
+    if (!entity || !item) throw new Error('the event maps');
+    expect(createSoupViewEntityFilter(snapshot)(entity)).toBe(true);
+    expect(createSoupViewItemFilter(snapshot)(item)).toBe(false);
+  });
+});
