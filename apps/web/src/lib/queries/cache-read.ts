@@ -77,7 +77,7 @@ function counterKey(surface: ReadSurface, outcome: ReadOutcome): string {
       ({ reason }) => `${prefix}.next_page_skipped.${snake(reason)}`
     )
     .with({ kind: 'direct' }, ({ event }) => `${prefix}.direct.${snake(event)}`)
-    .exhaustive();
+    .exhaustive(() => `${prefix}.unknown`);
 }
 
 /** Calls back each time the page is hidden; the last chance a closing tab
