@@ -428,3 +428,26 @@ it('keeps root bot context for each human reply while hiding every bot entry', (
   expect(shown).toHaveLength(1);
   expect(shown[0].kind === 'comment' && shown[0].replies).toHaveLength(3);
 });
+
+it('orders visible human replies by their own time instead of their hidden bot root', () => {
+  const feed = prPageTimelineFeed(
+    [
+      reviewComment(1, 0, { authorLogin: 'example[bot]' }),
+      comment(2, {
+        source: 'issue_comment',
+        createdAt: at(1),
+        authorLogin: 'example-user',
+      }),
+      reviewComment(3, 2, { authorLogin: 'example-user', inReplyToId: 1 }),
+    ],
+    [],
+    true
+  );
+  expect(
+    feed.map((entry) => entry.kind === 'comment' && entry.comment.id)
+  ).toEqual([2, 3]);
+  expect(feed.map((entry) => entry.ts)).toEqual([
+    Date.parse(at(1)),
+    Date.parse(at(2)),
+  ]);
+});

@@ -99,14 +99,17 @@ export function prPageTimelineFeed(
       if (hideBots && isGithubBotLogin(entry.item.authorLogin)) {
         return entry.replies
           .filter((reply) => !isGithubBotLogin(reply.authorLogin))
-          .map((reply, index) => ({
-            kind: 'comment',
-            key: `comment:${reply.source}:${reply.id}`,
-            ts: entry.ts + index,
-            comment: reply,
-            replies: [],
-            replyTo: entry.item,
-          }));
+          .map((reply) => {
+            const timestamp = Date.parse(reply.createdAt ?? '');
+            return {
+              kind: 'comment',
+              key: `comment:${reply.source}:${reply.id}`,
+              ts: Number.isFinite(timestamp) ? timestamp : entry.ts,
+              comment: reply,
+              replies: [],
+              replyTo: entry.item,
+            };
+          });
       }
       return [
         {

@@ -320,15 +320,19 @@ export function PrTimeline(props: {
   return (
     <section class="flex min-w-0 flex-col gap-2 py-5">
       <div class="flex items-center justify-between gap-3 py-1">
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-center gap-2 text-left text-sm text-ink-muted"
-          aria-expanded={open()}
-          onClick={() => setOpen(!open())}
-        >
-          <CaretDown class={cn('size-3.5 shrink-0', !open() && '-rotate-90')} />
-          {t('prPage.discussion')}
-        </button>
+        <h2 class="min-w-0 flex-1">
+          <button
+            type="button"
+            class="flex w-full min-w-0 items-center gap-2 text-left text-sm text-ink-muted"
+            aria-expanded={open()}
+            onClick={() => setOpen(!open())}
+          >
+            <CaretDown
+              class={cn('size-3.5 shrink-0', !open() && '-rotate-90')}
+            />
+            {t('prPage.discussion')}
+          </button>
+        </h2>
         <ToggleSwitch
           size="sm"
           label={t('prPage.hideBots')}

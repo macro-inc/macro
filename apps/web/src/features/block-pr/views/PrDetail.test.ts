@@ -402,46 +402,49 @@ describe('PR status strip C', () => {
 });
 
 describe('PR band to strip switch', () => {
-  it('keeps band tabs transparent and retains the same Tabs node when strip chrome takes over', () => {
-    const container = document.createElement('div');
-    const [scrolled, setScrolled] = createSignal(false);
-    const dispose = render(() => {
-      const source = createSamplePrPage();
-      return createComponent(PrPageProvider, {
-        value: source,
-        get children() {
-          return createComponent(PrSlimBar, {
-            get page() {
-              return source.page();
-            },
-            get scrolled() {
-              return scrolled();
-            },
-            compact: false,
-            changesVisible: false,
-            onChecks: () => {},
-          });
-        },
-      });
-    }, container);
-    try {
-      const row = container.firstElementChild;
-      const tabs = container.querySelector('input[type="radio"]');
-      expect(tabs).not.toBeNull();
-      expect(row?.classList.contains('bg-panel')).toBe(false);
-      expect(row?.classList.contains('border-b')).toBe(false);
-      setScrolled(true);
-      expect(row?.classList.contains('bg-panel')).toBe(true);
-      expect(row?.classList.contains('border-b')).toBe(true);
-      expect(container.querySelector('input[type="radio"]')).toBe(tabs);
-      setScrolled(false);
-      expect(row?.classList.contains('bg-panel')).toBe(false);
-      expect(row?.classList.contains('border-b')).toBe(false);
-      expect(container.querySelector('input[type="radio"]')).toBe(tabs);
-    } finally {
-      dispose();
+  it.each([false, true])(
+    'keeps band tabs transparent and retains the same Tabs node when strip chrome takes over (compact: %s)',
+    (compact) => {
+      const container = document.createElement('div');
+      const [scrolled, setScrolled] = createSignal(false);
+      const dispose = render(() => {
+        const source = createSamplePrPage();
+        return createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrSlimBar, {
+              get page() {
+                return source.page();
+              },
+              get scrolled() {
+                return scrolled();
+              },
+              compact,
+              changesVisible: false,
+              onChecks: () => {},
+            });
+          },
+        });
+      }, container);
+      try {
+        const row = container.firstElementChild;
+        const tabs = container.querySelector('input[type="radio"]');
+        expect(tabs).not.toBeNull();
+        expect(row?.classList.contains('bg-panel')).toBe(false);
+        expect(row?.classList.contains('border-b')).toBe(false);
+        setScrolled(true);
+        expect(row?.classList.contains('bg-panel')).toBe(true);
+        expect(row?.classList.contains('border-b')).toBe(true);
+        expect(container.querySelector('input[type="radio"]')).toBe(tabs);
+        setScrolled(false);
+        expect(row?.classList.contains('bg-panel')).toBe(false);
+        expect(row?.classList.contains('border-b')).toBe(false);
+        expect(container.querySelector('input[type="radio"]')).toBe(tabs);
+      } finally {
+        dispose();
+      }
     }
-  });
+  );
 
   it('places the full-width band decoration outside the clamped title and pills', () => {
     const container = document.createElement('div');
