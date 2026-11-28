@@ -1,0 +1,229 @@
+// Fakes for the by-ID read tests: urql clients that answer only what a test
+// sends, and a cache host whose answers it shapes. Each test file mocks
+// `@service-storage/graphql-soup`, whose client and host getters these set.
+import {
+  getGraphqlSoupCacheHost,
+  getGraphqlSoupClient,
+  getGraphqlSoupNetworkClient,
+} from '@service-storage/graphql-soup';
+import type {
+  Client,
+  CombinedError,
+  GraphQLRequest,
+  Operation,
+  OperationContext,
+  OperationResult,
+} from '@urql/core';
+import type { DocumentNode } from 'graphql';
+import { createRoot, createSignal } from 'solid-js';
+import { vi } from 'vitest';
+import { makeSubject, onEnd, pipe } from 'wonka';
+import type { CacheHost } from '../../../graphql-cache/host/types';
+import {
+  type EntityFilterCacheArgs,
+  parseCacheRevision,
+} from '../../../graphql-cache/protocol';
+import { createSoupLiveQuery } from './create-soup-live-query';
+
+export const REVISION_0 = '0';
+export const REVISION_1 = '1';
+
+export type FakeExecution = {
+  document: DocumentNode;
+  context: Partial<OperationContext>;
+  variables: Record<string, unknown>;
+  /** The observer unsubscribed: the request was dropped or replaced. */
+  ended: boolean;
+  fail(error: CombinedError): void;
+  /** A page from the fetch-only client, which carries no cache metadata. */
+  nextFromNetwork(data: unknown): void;
+  next(
+    data: unknown,
+    metadata?: {
+      source: 'live-network' | 'normalized-cache-hit' | 'affected-cache-reread';
+      revision?: string;
+      persistence?: Promise<string | undefined>;
+    },
+    error?: CombinedError
+  ): void;
+};
+
+type SoupPageFixture = {
+  items: unknown[];
+  next_cursor: string | null;
+};
+
+export function graphqlSoupPage(page: SoupPageFixture) {
+  return {
+    user: {
+      soup: {
+        items: page.items.map((item) => ({
+          __typename: 'GraphqlSoupDocument',
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          ...(item as object),
+        })),
+        nextCursor: page.next_cursor,
+      },
+    },
+  };
+}
+
+export function makeFakeClient(
+  onExecute?: (execution: FakeExecution) => void
+): {
+  client: Client;
+  executions: FakeExecution[];
+} {
+  const executions: FakeExecution[] = [];
+  const execute = (
+    _request: GraphQLRequest<unknown, Record<string, unknown>>,
+    context: Partial<OperationContext>
+  ) => {
+    const subject =
+      makeSubject<OperationResult<unknown, Record<string, unknown>>>();
+    const operation = {
+      kind: 'query',
+      context,
+    } as Operation<unknown, Record<string, unknown>>;
+    const execution: FakeExecution = {
+      document: _request.query,
+      context,
+      variables: _request.variables,
+      ended: false,
+      fail: (error) =>
+        subject.next({ operation, error, stale: false, hasNext: false }),
+      nextFromNetwork: (data) =>
+        subject.next({
+          operation,
+          data,
+          stale: false,
+          hasNext: false,
+        } as OperationResult<unknown, Record<string, unknown>>),
+      next: (
+        data,
+        metadata = { source: 'live-network', revision: REVISION_1 },
+        error
+      ) =>
+        subject.next({
+          operation,
+          data,
+          error,
+          extensions: { __macroNormalizedCache: metadata },
+          stale: false,
+          hasNext: false,
+        } as OperationResult<unknown, Record<string, unknown>>),
+    };
+    executions.push(execution);
+    onExecute?.(execution);
+    return pipe(
+      subject.source,
+      onEnd(() => {
+        execution.ended = true;
+      })
+    );
+  };
+
+  return {
+    executions,
+    client: {
+      executeQuery: execute,
+    } as unknown as Client,
+  };
+}
+
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+export const cached = {
+  __typename: 'GraphqlSoupChannel',
+  id: 'cached',
+  channelName: 'old cache',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+};
+export const newer = {
+  ...cached,
+  channelName: 'server name',
+  updatedAt: '2026-01-02T00:00:00Z',
+};
+export const cacheKey = 'GraphqlSoupChannel:cached';
+export const directOnly = { ...newer, id: 'direct-only' };
+export function mountById(
+  filter: (args: EntityFilterCacheArgs) => Promise<unknown>
+) {
+  const network = makeFakeClient();
+  const wrapped = makeFakeClient();
+  const generations = new Set<() => void>();
+  const revisions = new Set<(revision: string) => void>();
+  vi.mocked(getGraphqlSoupNetworkClient).mockReturnValue(network.client);
+  vi.mocked(getGraphqlSoupClient).mockReturnValue(wrapped.client);
+  const host = {
+    liveQueries: true,
+    currentRevision: async () => REVISION_0,
+    entityFilter: (args: EntityFilterCacheArgs) =>
+      args.liveQuery?.release
+        ? Promise.resolve({ kind: 'unsupported' })
+        : filter(args),
+    onCacheChanged: (cb: (rev: string) => void) => {
+      revisions.add(cb);
+      return () => revisions.delete(cb);
+    },
+    onCacheGenerationChanged: (cb: () => void) => {
+      generations.add(cb);
+      return () => generations.delete(cb);
+    },
+  };
+  const [activeHost, setHost] = createSignal<
+    Pick<CacheHost, 'liveQueries'> | undefined
+  >(host);
+  vi.mocked(getGraphqlSoupCacheHost).mockImplementation(
+    activeHost as typeof getGraphqlSoupCacheHost
+  );
+  const mounted = createRoot((dispose) => ({
+    dispose,
+    query: createSoupLiveQuery(
+      () => ({ sortMethod: 'CREATED_AT', limit: 2 }),
+      () => ({
+        projection: 'channel-list',
+        cacheFirstEntities: [
+          { entityType: 'CHANNEL', entityId: 'cached' },
+          { entityType: 'CHANNEL', entityId: 'direct-only' },
+        ],
+      })
+    ),
+  }));
+  return {
+    ...mounted,
+    network,
+    wrapped,
+    generations,
+    revisions,
+    dropHost: () => setHost(undefined),
+  };
+}
+export function liveAnswer(
+  args: EntityFilterCacheArgs,
+  record = cached,
+  revision = REVISION_0
+) {
+  const baseline = (args.baseline ?? []).map(({ key }: { key: string }) => key);
+  return {
+    kind: 'live-query',
+    revision: parseCacheRevision(revision),
+    reset: true,
+    keys: [...new Set([cacheKey, ...baseline])],
+    upserts: [{ recordKey: cacheKey, record }],
+    patches: [],
+    removed: [],
+    retainedKeys: baseline,
+    optimistic: false,
+  };
+}
