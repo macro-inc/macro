@@ -111,59 +111,78 @@ it('queues only the list the cache cannot keep current', async () => {
   expect(mocks.invalidateLegacy).not.toHaveBeenCalled();
 });
 
-it('lets the no-cache exchange read a mounted list once', async () => {
-  let reads = 0;
-  const seen: string[] = [];
-  const exchange: Exchange = () => (ops) =>
-    pipe(
-      ops,
-      filter((operation) => ['query', 'mutation'].includes(operation.kind)),
-      map((operation) => {
-        const data =
-          operation.kind === 'mutation'
-            ? {
-                updateSoupEntityPropertyOptions: {
-                  effect: {
-                    __typename: 'SoupUpdated',
-                    item: { __typename: 'GraphqlSoupProject', id: 'folder' },
+it.each([false, true])(
+  'lets the no-cache exchange read a mounted list once (missing effect: %s)',
+  async (missingEffect) => {
+    let reads = 0;
+    const seen: string[] = [];
+    const exchange: Exchange = () => (ops) =>
+      pipe(
+        ops,
+        filter((operation) => ['query', 'mutation'].includes(operation.kind)),
+        map((operation) => {
+          const data =
+            operation.kind === 'mutation'
+              ? {
+                  updateSoupEntityPropertyOptions: {
+                    effect: missingEffect
+                      ? null
+                      : {
+                          __typename: 'SoupUpdated',
+                          item: {
+                            __typename: 'GraphqlSoupProject',
+                            id: 'folder',
+                          },
+                        },
                   },
-                },
-              }
-            : {
-                user: {
-                  soup: {
-                    items:
-                      ++reads === 1 ? [] : [{ displayName: 'Tagged folder' }],
+                }
+              : {
+                  user: {
+                    soup: {
+                      items:
+                        ++reads === 1 ? [] : [{ displayName: 'Tagged folder' }],
+                    },
                   },
-                },
-              };
-        return { operation, data, stale: false, hasNext: false };
-      })
-    );
-  const client = createClient({
-    url: 'http://localhost/graphql',
-    exchanges: [networkRevalidationExchange(), exchange],
-  });
-  mocks.client.mockReturnValue(client);
-  mocks.host.mockReturnValue(undefined);
-  const refresh = vi.fn(async () => {});
-  onTestFinished(
-    registerActiveGraphqlSoupQuery({ isEnabled: () => true, refresh })
-  );
-  const subscription = client
-    .query(list, { input: { initial: { limit: 8 } } })
-    .subscribe(({ data }) => {
-      const name = data?.user?.soup?.items?.[0]?.displayName;
-      if (name) seen.push(name);
+                };
+          const error =
+            missingEffect && operation.kind === 'mutation'
+              ? new CombinedError({
+                  graphQLErrors: [
+                    {
+                      message: 'Committed entity is unavailable',
+                      path: ['updateSoupEntityPropertyOptions', 'effect'],
+                    },
+                  ],
+                })
+              : undefined;
+          return { operation, data, error, stale: false, hasNext: false };
+        })
+      );
+    const client = createClient({
+      url: 'http://localhost/graphql',
+      exchanges: [networkRevalidationExchange(), exchange],
     });
-  onTestFinished(() => subscription.unsubscribe());
+    mocks.client.mockReturnValue(client);
+    mocks.host.mockReturnValue(undefined);
+    const refresh = vi.fn(async () => {});
+    onTestFinished(
+      registerActiveGraphqlSoupQuery({ isEnabled: () => true, refresh })
+    );
+    const subscription = client
+      .query(list, { input: { initial: { limit: 8 } } })
+      .subscribe(({ data }) => {
+        const name = data?.user?.soup?.items?.[0]?.displayName;
+        if (name) seen.push(name);
+      });
+    onTestFinished(() => subscription.unsubscribe());
 
-  await saveCreatedEntityTags(input);
+    await saveCreatedEntityTags(input);
 
-  expect(seen).toEqual(['Tagged folder']);
-  expect(reads).toBe(2);
-  expect(refresh).not.toHaveBeenCalled();
-});
+    expect(seen).toEqual(['Tagged folder']);
+    expect(reads).toBe(2);
+    expect(refresh).not.toHaveBeenCalled();
+  }
+);
 
 it.each(['replay', 'live'] as const)(
   'recovers mounted lists after the composer write commits without its row (%s)',
@@ -276,22 +295,22 @@ it.each(['replay', 'live'] as const)(
       {
         operation: sent,
         data: { updateSoupEntityPropertyOptions: { effect: null } },
-        error:
-          mode === 'live'
-            ? new CombinedError({
-                graphQLErrors: [
-                  {
-                    message: 'Properties temporarily unavailable',
-                    path: [
+        error: new CombinedError({
+          graphQLErrors: [
+            {
+              message: 'Committed entity is unavailable',
+              path:
+                mode === 'live'
+                  ? [
                       'updateSoupEntityPropertyOptions',
                       'effect',
                       'item',
                       'properties',
-                    ],
-                  },
-                ],
-              })
-            : undefined,
+                    ]
+                  : ['updateSoupEntityPropertyOptions', 'effect'],
+            },
+          ],
+        }),
         stale: false,
         hasNext: false,
       },

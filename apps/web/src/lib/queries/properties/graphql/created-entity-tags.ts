@@ -1,5 +1,5 @@
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
-import { networkRevalidated } from '@graphql-cache/exchange/network-revalidation-exchange';
+import { committedWithMissingRows } from '@graphql-cache/exchange/effect-errors';
 import {
   optimisticMutationContext,
   optimisticMutationDispositionOf,
@@ -8,7 +8,6 @@ import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { invalidateSoupEntity } from '@queries/soup/cache';
 import { getUnmaintainedGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
-import { refreshAfterWrite } from '@queries/soup/graphql/refresh-after-write';
 import {
   type UpdateEntityPropertyOptionsInput,
   UpdateSoupEntityPropertyOptionsDocument,
@@ -52,20 +51,10 @@ export async function saveCreatedEntityTags(input: CreatedEntityTagsInput) {
 
     if (!cacheSessionGeneration.isCurrent(generation)) return;
 
-    const disposition = optimisticMutationDispositionOf(result);
-    if (disposition?.kind === 'queued') return;
-    if (result.error) throw result.error;
-
-    const payload = result.data?.updateSoupEntityPropertyOptions;
-    if (!payload) throw new Error('The tag update returned no result');
-    // Only an immediate queued commit with an empty effect can leave its
-    // mounted readers to this caller. The exchanges own the other cases.
-    if (disposition?.kind === 'committed' && payload.effect === null) {
-      refreshAfterWrite({
-        effectsResolved: false,
-        listsReadAgain: networkRevalidated(result),
-      });
-    }
+    if (optimisticMutationDispositionOf(result)?.kind === 'queued') return;
+    if (result.error && !committedWithMissingRows(result)) throw result.error;
+    if (!result.data?.updateSoupEntityPropertyOptions)
+      throw new Error('The tag update returned no result');
 
     // The legacy REST list cache is independent of the normalized GraphQL row.
     invalidateSoupEntity(input.entityId);

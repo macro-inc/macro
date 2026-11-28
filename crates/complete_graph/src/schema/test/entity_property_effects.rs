@@ -123,6 +123,51 @@ async fn composer_tag_write_hydrates_the_committed_parent_from_the_primary() {
 }
 
 #[tokio::test]
+async fn composer_tag_write_reports_an_unavailable_effect_after_commit() {
+    let schema = Schema::new(
+        TestQuery,
+        EntityPropertyEffectsRoot::<Writer, TestEdges>::default(),
+        EmptySubscription,
+    );
+    let id = Uuid::from_u128(1);
+    let definition = Uuid::from_u128(2);
+    let option = Uuid::from_u128(3);
+    let writer = CountingSoupService::default();
+    let empty_primary = CountingSoupService::default();
+    empty_primary.set_raw_response(vec![]);
+    let request = Request::new(format!(
+        "mutation {{ updateSoupEntityPropertyOptions(input: {{
+            entityType: DOCUMENT, entityId: \"{id}\",
+            properties: [{{ propertyDefinitionId: \"{definition}\",
+                addOptionIds: [\"{option}\"], removeOptionIds: [] }}]
+        }}) {{ effect {{ __typename }} }} }}"
+    ))
+    .data(Writer(writer))
+    .data(MacroUserIdStr::parse_from_str(VALID_USER_ID).expect("test user"))
+    .data(PrimarySoupItemLoader::new(
+        empty_primary.clone(),
+        Arc::new(NoOpEmailService),
+        NoOpEntityAccessService,
+    ));
+    let response = schema.execute(request).await;
+    assert_eq!(empty_primary.raw_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(response.errors.len(), 1);
+    let error = &response.errors[0];
+    assert_eq!(error.message, "Committed entity is unavailable");
+    assert_eq!(
+        error.path,
+        [
+            async_graphql::PathSegment::Field("updateSoupEntityPropertyOptions".into()),
+            async_graphql::PathSegment::Field("effect".into()),
+        ]
+    );
+    assert_eq!(
+        response.data.into_json().expect("JSON response"),
+        serde_json::json!({ "updateSoupEntityPropertyOptions": { "effect": null } })
+    );
+}
+
+#[tokio::test]
 async fn composer_tag_write_rejects_unbounded_or_duplicate_deltas_before_access() {
     let schema = Schema::new(
         TestQuery,

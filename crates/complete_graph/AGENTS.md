@@ -111,8 +111,8 @@ and hydrates the full parent on the primary so Soup can admit a newly tagged
 entity to a maintained list. Composer batches accept up to 100 distinct
 properties and 500 option IDs per property, counting additions and removals
 together. If parent lookup fails after commit, the mutation returns
-`effect: null` and the client recovers the committed assignments by reading
-its mounted lists.
+`effect: null` with an error at the `effect` path. The client recovers the
+committed assignments by reading its mounted lists.
 
 ## Regenerating the SDL
 

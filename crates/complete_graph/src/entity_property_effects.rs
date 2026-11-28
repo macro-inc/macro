@@ -69,15 +69,14 @@ impl<E: SoupEntityEdges> EntityPropertyOptionEffects<E> {
         )
         .await;
 
-        // The property transaction already committed. A hydration failure
-        // leaves recovery to the readers and must not reject the write.
-        match effect {
-            Ok(effect) => Ok(effect),
-            Err(_) => {
-                tracing::warn!(entity_id = %self.entity.entity_id, "tag mutation effect unavailable");
-                Ok(None)
-            }
-        }
+        let error = match effect {
+            Ok(Some(effect)) => return Ok(Some(effect)),
+            Ok(None) => async_graphql::Error::new("Committed entity is unavailable"),
+            Err(error) => error,
+        };
+        // Preserve the committed outcome and report the missing row at its field path.
+        ctx.add_error(ctx.set_error_path(error.into_server_error(ctx.item.pos)));
+        Ok(None)
     }
 }
 
