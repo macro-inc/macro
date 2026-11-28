@@ -237,9 +237,11 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                   ]);
                   if (!cacheWrite.isCurrent()) return;
                   await Promise.all([
+                    // Both ways contact lists read again: a hidden contact
+                    // can hand its email to another the cache cannot vouch
+                    // for, as an email edit can.
                     refreshActiveGraphqlSoupQueries({
                       where: listCanIncludeCrmContacts,
-                      unmaintainedOnly: hidden,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),

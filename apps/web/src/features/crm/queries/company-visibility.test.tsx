@@ -91,14 +91,25 @@ it('includes contacts absent from the cached company when applying a confirmed c
   });
 });
 
-it('re-reads cache-maintained CRM lists on restore and restores every contact, as the server does', async () => {
+it('re-reads cache-maintained company lists on restore, People lists both ways, and restores every contact, as the server does', async () => {
   const maintained = vi.fn(async () => {});
-  const unregister = registerActiveGraphqlSoupQuery({
+  const people = vi.fn(async () => {});
+  const unregisterCompanies = registerActiveGraphqlSoupQuery({
     isEnabled: () => true,
     cacheMaintained: () => true,
     body: () => ({}),
     refresh: maintained,
   });
+  const unregisterPeople = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    cacheMaintained: () => true,
+    body: () => ({ crmf: { l: { hidden: false } } }),
+    refresh: people,
+  });
+  const unregister = () => {
+    unregisterCompanies();
+    unregisterPeople();
+  };
   vi.mocked(storageServiceClient.getCompany).mockResolvedValue(
     ok({
       ...company,
@@ -120,6 +131,8 @@ it('re-reads cache-maintained CRM lists on restore and restores every contact, a
   try {
     await mount().mutateAsync({ companyId: company.id, hidden: true });
     expect(maintained).not.toHaveBeenCalled();
+    // A hidden contact's email may pass to a contact of another company.
+    expect(people).toHaveBeenCalledTimes(1);
     await mount().mutateAsync({ companyId: company.id, hidden: false });
     expect(cache.commit).toHaveBeenLastCalledWith({
       companyId: company.id,
@@ -127,6 +140,7 @@ it('re-reads cache-maintained CRM lists on restore and restores every contact, a
       hidden: false,
     });
     expect(maintained).toHaveBeenCalledTimes(1);
+    expect(people).toHaveBeenCalledTimes(2);
   } finally {
     unregister();
   }

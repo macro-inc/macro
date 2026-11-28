@@ -34,7 +34,11 @@ import type {
   CrmRecordDependencies,
 } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrm, listReadsCrmEmail } from './list-refresh';
+import {
+  listCanIncludeCrm,
+  listCanIncludeCrmContacts,
+  listReadsCrmEmail,
+} from './list-refresh';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -542,11 +546,19 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                   if (!cacheWrite.isCurrent()) return;
                   wipeCompanyEmailCache(deps, companyId);
                   await Promise.all([
+                    // A restore re-reads maintained lists too: restored
+                    // records may be missing from the cache.
                     refreshActiveGraphqlSoupQueries({
-                      where: listCanIncludeCrm,
-                      // A restore re-reads maintained lists too: restored
-                      // records may be missing from the cache.
+                      where: (body) =>
+                        listCanIncludeCrm(body) &&
+                        !listCanIncludeCrmContacts(body),
                       unmaintainedOnly: hidden,
+                    }),
+                    // Both ways contact lists read again: a hidden contact
+                    // can hand its email to another the cache cannot vouch
+                    // for, as an email edit can.
+                    refreshActiveGraphqlSoupQueries({
+                      where: listCanIncludeCrmContacts,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),

@@ -294,7 +294,7 @@ it('restarts an active initial detail read cancelled by a successful row action'
   expect(detail.data?.hidden).toBe(true);
 });
 
-it('re-reads cache-maintained People lists only on restore, whose visibility the cache cannot tell', async () => {
+it('re-reads cache-maintained People lists after a hide or a restore, whose effects the cache cannot tell', async () => {
   const maintained = vi.fn(async () => {});
   const unregister = registerActiveGraphqlSoupQuery({
     isEnabled: () => true,
@@ -309,14 +309,15 @@ it('re-reads cache-maintained People lists only on restore, whose visibility the
       contactIds: [CONTACT.id],
       hidden: true,
     });
-    expect(maintained).not.toHaveBeenCalled();
+    // Another contact with its email may take its place.
+    expect(maintained).toHaveBeenCalledTimes(1);
     // The company may still hide the restored contact.
     await mutation.mutateAsync({ contactId: CONTACT.id, hidden: false });
     expect(cache.commit).toHaveBeenLastCalledWith({
       contactIds: [],
       hidden: false,
     });
-    expect(maintained).toHaveBeenCalledTimes(1);
+    expect(maintained).toHaveBeenCalledTimes(2);
   } finally {
     unregister();
   }
