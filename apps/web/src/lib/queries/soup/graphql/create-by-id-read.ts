@@ -244,6 +244,92 @@ const hiddenSince = (evidence: CacheEvidence, since: number): FoundEvidence => {
   };
 };
 
+/** What the cache's current answer shows of a direct read's records. */
+type CacheSeen = Pick<CacheEvidence, 'shown' | 'windowed'> & {
+  /** Keys it showed before and leaves out now: removed. */
+  dropped: readonly string[];
+  /** Keys out of its answer that left it before the read had them. */
+  leaving: readonly string[];
+};
+
+/**
+ * Compares the cache's answer, when it has one (`held` rows of `matched`
+ * keys), with what it showed before; `direct` is what the read has.
+ */
+const seenInAnswer = (
+  before: Pick<CacheEvidence, 'shown' | 'windowed' | 'left'>,
+  answer: { held: ReadonlySet<string>; matched: readonly string[] } | undefined,
+  direct: ReadonlySet<string>
+): CacheSeen => {
+  const { shown, windowed, left } = before;
+  if (!answer) return { shown, windowed, dropped: [], leaving: [...left] };
+  const matched = new Set(answer.matched);
+  const nextShown = new Set([
+    ...[...shown].filter((key) => matched.has(key)),
+    ...[...answer.held].filter((key) => direct.has(key)),
+  ]);
+  const nextWindowed = new Set(
+    [...answer.held].filter((key) => !direct.has(key))
+  );
+  return {
+    shown: sameKeys(nextShown, shown) ? shown : nextShown,
+    windowed: sameKeys(nextWindowed, windowed) ? windowed : nextWindowed,
+    dropped: [...shown].filter((key) => !matched.has(key)),
+    leaving: [...left, ...windowed].filter((key) => !matched.has(key)),
+  };
+};
+
+/**
+ * Sorts what is known to be gone by whether the cache still holds its row:
+ * `hidden` without one, `pending` with one; `left` keys wait for the read to
+ * have them. Each key keeps the tick it was found at, or takes `tick`.
+ */
+const sortFound = (
+  carried: FoundEvidence,
+  left: ReadonlySet<string>,
+  seen: Pick<CacheSeen, 'dropped' | 'leaving'> & { found: readonly string[] },
+  held: ReadonlySet<string> | undefined,
+  direct: ReadonlySet<string>,
+  tick: number
+): FoundEvidence => {
+  const { hidden, pending } = carried;
+  const arrived = seen.leaving.filter((key) => direct.has(key));
+  const nextHidden = new Set(
+    [...hidden, ...seen.dropped, ...seen.found, ...pending, ...arrived].filter(
+      (key) => !held?.has(key)
+    )
+  );
+  const nextPending = new Set(
+    [...pending, ...seen.found].filter((key) => held?.has(key) === true)
+  );
+  const nextLeft = new Set(seen.leaving.filter((key) => !direct.has(key)));
+  const same = {
+    hidden: sameKeys(nextHidden, hidden),
+    pending: sameKeys(nextPending, pending),
+    left: sameKeys(nextLeft, left),
+  };
+  // A round that starts drops the keys that left the last one, and their ticks.
+  if (same.hidden && same.pending && same.left && left === carried.left)
+    return { hidden, pending, left, hiddenAt: carried.hiddenAt };
+  return {
+    hidden: same.hidden ? hidden : nextHidden,
+    pending: same.pending ? pending : nextPending,
+    left: same.left ? left : nextLeft,
+    hiddenAt: new Map(
+      [...nextHidden, ...nextPending, ...nextLeft].map((key) => [
+        key,
+        carried.hiddenAt.get(key) ?? tick,
+      ])
+    ),
+  };
+};
+
+/** Whether `next` holds exactly what `previous` did, for the same pages and round. */
+const sameEvidence = (previous: CacheEvidence, next: CacheEvidence) =>
+  (['shown', 'windowed', 'hidden', 'pending', 'left'] as const).every(
+    (field) => previous[field] === next[field]
+  ) && previous.goneTaken === next.goneTaken;
+
 /**
  * Watches whether `query` stops reading, even for a moment: a stop cancels
  * its requests in flight, so what they settle on is not an answer.
@@ -479,6 +565,26 @@ export function createByIdRead({
     return awaitRead(input, readChain(), query);
   };
   /**
+   * A Load More that refreshes wait for answered: their own requests go out
+   * next, after what the cache learned until now.
+   */
+  const sendQueuedRereads = () => {
+    for (const reread of rereading) {
+      if (!reread.queued || reread.pages.size > 0) continue;
+      refreshTick += 1;
+      reread.sentAt = refreshTick;
+    }
+  };
+  /** The server answered page `pageIndex` of the read in full. */
+  const countAnswer = (pageIndex: number) => {
+    if (pageIndex === 0) firstPageAnswers += 1;
+    for (const reread of rereading) {
+      if (pageIndex !== reread.pages.size) continue;
+      reread.pages.add(pageIndex);
+      if (pageIndex === 0) reread.answer = firstPageAnswers;
+    }
+  };
+  /**
    * An explicit list refresh rebuilds the cursor chain in order; the
    * notification queue observes isFetching and waits for this to finish.
    * A reset that replaces a by-ID chain while it reads replaces the step,
@@ -549,24 +655,11 @@ export function createByIdRead({
       pageIndex: number
     ) {
       if (!chain?.direct) return;
-      for (const reread of rereading) {
-        // The Load More a refresh waits for answered: its own request goes
-        // out next, after what the cache learned until now.
-        if (!reread.queued || reread.pages.size > 0 || pageIndex === 0)
-          continue;
-        refreshTick += 1;
-        reread.sentAt = refreshTick;
-      }
+      if (pageIndex > 0) sendQueuedRereads();
       // Only a page's whole answer: urql can emit a stale or partial result
       // first, and a refresh cancelled after one read nothing again.
-      if (result.data && !result.error && !result.stale && !result.hasNext) {
-        if (pageIndex === 0) firstPageAnswers += 1;
-        for (const reread of rereading) {
-          if (pageIndex !== reread.pages.size) continue;
-          reread.pages.add(pageIndex);
-          if (pageIndex === 0) reread.answer = firstPageAnswers;
-        }
-      }
+      if (result.data && !result.error && !result.stale && !result.hasNext)
+        countAnswer(pageIndex);
       if (pageIndex !== 0) return;
       const direct = untrack(readPolicy.direct);
       if (direct?.status !== 'reading' || direct.scope !== chain.input) return;
@@ -725,8 +818,6 @@ export function createByIdRead({
           // left its window.
           const cacheRound = sameLanded && previous.round === round;
           const direct = view.directKeys();
-          let shown = sameRound ? previous.shown : NO_KEYS;
-          let windowed = cacheRound ? previous.windowed : NO_KEYS;
           // A refresh supersedes what was known when its request went out;
           // a removal learned while it was out still holds.
           const carried = sameRead
@@ -734,80 +825,40 @@ export function createByIdRead({
             : sameLanded
               ? hiddenSince(previous, untrack(rereads).sentAt)
               : NO_EVIDENCE;
-          let hidden = carried.hidden;
-          let pending = carried.pending;
-          let left = cacheRound ? carried.left : NO_KEYS;
-          let hiddenAt = carried.hiddenAt;
-          let goneTaken = sameRead ? previous.goneTaken : 0;
+          const left = cacheRound ? carried.left : NO_KEYS;
+          const taken = sameRead ? previous.goneTaken : 0;
           const omitted = gone();
           const found =
             omitted && samePages(omitted, read)
-              ? omitted.keys.slice(goneTaken)
+              ? omitted.keys.slice(taken)
               : [];
-          goneTaken += found.length;
           const held = rows();
           const current = held ? answer() : undefined;
-          let dropped: readonly string[] = [];
-          let leaving = [...left];
-          if (held && current) {
-            const matched = new Set(current.keys);
-            dropped = [...shown].filter((key) => !matched.has(key));
-            const nextShown = new Set([
-              ...[...shown].filter((key) => matched.has(key)),
-              ...[...held].filter((key) => direct.has(key)),
-            ]);
-            if (!sameKeys(nextShown, shown)) shown = nextShown;
-            leaving = [...left, ...windowed].filter((key) => !matched.has(key));
-            const nextWindowed = new Set(
-              [...held].filter((key) => !direct.has(key))
-            );
-            if (!sameKeys(nextWindowed, windowed)) windowed = nextWindowed;
-          }
-          const arrived = leaving.filter((key) => direct.has(key));
-          const nextHidden = new Set(
-            [...hidden, ...dropped, ...found, ...pending, ...arrived].filter(
-              (key) => !held?.has(key)
-            )
+          const seen = seenInAnswer(
+            {
+              shown: sameRound ? previous.shown : NO_KEYS,
+              windowed: cacheRound ? previous.windowed : NO_KEYS,
+              left,
+            },
+            held && current ? { held, matched: current.keys } : undefined,
+            direct
           );
-          const nextPending = new Set(
-            [...pending, ...found].filter((key) => held?.has(key) === true)
-          );
-          const nextLeft = new Set(leaving.filter((key) => !direct.has(key)));
-          if (
-            !sameKeys(nextHidden, hidden) ||
-            !sameKeys(nextPending, pending) ||
-            !sameKeys(nextLeft, left) ||
-            left !== carried.left
-          ) {
-            hiddenAt = new Map(
-              [...nextHidden, ...nextPending, ...nextLeft].map((key) => [
-                key,
-                hiddenAt.get(key) ?? refreshTick,
-              ])
-            );
-            if (!sameKeys(nextHidden, hidden)) hidden = nextHidden;
-            if (!sameKeys(nextPending, pending)) pending = nextPending;
-            if (!sameKeys(nextLeft, left)) left = nextLeft;
-          }
-          return sameRound &&
-            shown === previous.shown &&
-            windowed === previous.windowed &&
-            hidden === previous.hidden &&
-            pending === previous.pending &&
-            left === previous.left &&
-            goneTaken === previous.goneTaken
-            ? previous
-            : {
-                ...read,
-                round,
-                shown,
-                windowed,
-                hidden,
-                pending,
-                left,
-                hiddenAt,
-                goneTaken,
-              };
+          const next: CacheEvidence = {
+            ...read,
+            round,
+            shown: seen.shown,
+            windowed: seen.windowed,
+            ...sortFound(
+              carried,
+              left,
+              { ...seen, found },
+              held,
+              direct,
+              refreshTick
+            ),
+            goneTaken: taken + found.length,
+          };
+          return sameRound && sameEvidence(previous, next) ? previous : next;
         },
         {
           landed: undefined,
