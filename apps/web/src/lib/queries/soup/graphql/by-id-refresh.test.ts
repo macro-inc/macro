@@ -1146,6 +1146,44 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       }
     }
   );
+
+  it('answers when a page a changed cursor replaces is handed an earlier read after its replacement answered', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const network = heldNetwork();
+    const { sends, respond } = network;
+    const read = mountById(() => new Promise(() => {}));
+    getGraphqlSoupNetworkClientMock.mockReturnValue(network.client);
+    let other: { unsubscribe(): void } | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      respond(0, graphqlSoupPage({ items: [newer], next_cursor: 'old' }));
+      await vi.advanceTimersByTimeAsync(0);
+      const paging = read.query.fetchNextPage();
+      respond(1, graphqlSoupPage({ items: [directOnly], next_cursor: null }));
+      await paging;
+      // Another reader of the second page's key reads it again.
+      other = network.readAgain(1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(3);
+      const refreshing = read.query.refresh();
+      expect(sends).toHaveLength(4);
+      // The first page's answer moves the second page's cursor: a
+      // replacement reads it while the old page stays on screen.
+      respond(3, graphqlSoupPage({ items: [newer], next_cursor: 'moved' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(5);
+      respond(4, graphqlSoupPage({ items: [directOnly], next_cursor: null }));
+      // Before the replacement takes its place, the old page is handed the
+      // other reader's earlier read.
+      respond(2, graphqlSoupPage({ items: [directOnly], next_cursor: null }));
+      await expect(refreshing).resolves.toBe('answered');
+    } finally {
+      other?.unsubscribe();
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the floor of a refresh that starts while a refetch a reset cancelled unwinds', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const read = await landWithNext();

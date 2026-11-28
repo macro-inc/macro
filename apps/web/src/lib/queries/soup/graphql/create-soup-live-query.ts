@@ -565,7 +565,7 @@ export function createSoupLiveQuery(
       ),
       keepPreviousData: queryOptions.keepPreviousData ?? false,
       onResult: (result, page) => {
-        byId.settlePage(chain, result, page.pageIndex);
+        byId.settlePage(chain, result, page.pageIndex, page.pageParam);
         const metadata = normalizedCacheResultMetadata(result);
         if (result.data) {
           batch(() => {
@@ -1477,7 +1477,7 @@ export function createSoupLiveQuery(
           });
           if (pagingGeneration !== paging) return 'cancelled';
           return {
-            pages: result.data?.pageParams.length ?? 0,
+            pages: result.data?.pageParams ?? [],
             from: result.refetchFrom,
           };
         },
@@ -1488,7 +1488,7 @@ export function createSoupLiveQuery(
         lastSent: () => query.lastSendOrder,
         error: activeQueryError,
         enabled: observerEnabled,
-        pages: () => query.data?.pageParams.length ?? 0,
+        pages: () => query.data?.pageParams ?? [],
       }),
   };
 }

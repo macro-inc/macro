@@ -1467,7 +1467,10 @@ and settles its refetch, which is then `unanswered`. Each page counts the
 answer it shows now: such an earlier answer arriving after the refresh's own
 replaces it on the page, and takes that page's answer away, also when it
 carries errors with its rows, since the page shows those rows and the answer
-is not whole. A
+is not whole. A page counts by its position and its cursor: a page the
+refresh's own first page moved to another cursor is replaced, and what the
+old page is handed before the replacement takes its place is not the
+replacement's answer. A
 fully cached lookup's refresh reads its records through the cache and ends
 with that request. A reader that stops and stays stopped, or now reads
 nothing (no input, which leaves it disabled), returns `unanswered`, as does a
