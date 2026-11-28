@@ -1364,31 +1364,32 @@ cache-maintained, so a mutation still revalidates it (FE-58). A record counts
 as held only while the cache's current answer has a row for it: a key the cache
 keeps without a row it can select is read again. A record of the read the
 cache showed and then removed, or one a catch-up asked for and the server no
-longer returns (once the cache drops the older row it still had, unless it
-showed a newer row first), leaves the list, also through later resets and owner
-changes and while a new owner has not answered yet, until the cache shows its
-row again, the server returns it, or a refresh the server answered reads its
-pages again. A new cache that matches such a record without a row does not
-bring it back: each new round's catch-up asks the server for it once (pausing
-and resuming the reader asks nothing again, but a request a pause cancelled
-before it answered is sent again), and the server's answer decides. A record
-the server returns shows that copy in place of an older one, also in the list
-kept while the cache cannot answer, which gains it if it lacked it; one the
-server leaves out stays out. A batch with removed records costs one such
-catch-up per reset or owner change (a refresh
-starts a new round; one the reader cancels first changes nothing, a page the
-read asked for before the refresh is not the refresh's, refreshes sharing one
-request count once, only a whole answer counts, never one still streaming or
-stale, and it supersedes a removal learned before its request went out, by the
-cache or a catch-up, even one the record only leaves the list for once a later
-owner lacks the row the old cache still had, while one learned while the
-request was out still holds; a refresh that
-waits behind a Load More goes out when that answers). One that left the cache's
-answer before a later page of the read brought it leaves the list while the
-cache, which then matches it as the read's own, leaves it out, and shows while
-the cache matches it, its row or, without one, the direct copy; each new round
-decides it again the same way, since a new cache may hold what the old one
-dropped. A Load More page's records show before the cache
+longer returns (once the cache drops the row it held when that answer landed,
+unless it shows a newer row first), leaves the list, also through later resets
+and owner changes and while a new owner has not answered yet, until the cache
+shows its row again, the server returns it, or a refresh the server answered
+reads its pages again. A new cache that matches such a record without a row
+does not bring it back: each new round's catch-up asks the server for it once
+(pausing and resuming the reader asks nothing again, but a request a pause
+cancelled before it answered is sent again), and the server's answer decides. A
+record the server returns shows that copy in place of an older one, also in the
+list kept while the cache cannot answer, which gains it if it lacked it; one
+the server leaves out stays out. Each record is asked for at most once a round,
+so a batch with removed records costs one more request for them per reset or
+owner change (a refresh starts a new round; one the reader cancels first
+changes nothing, a page the read asked for before the refresh is not the
+refresh's, refreshes sharing one request count once, only a whole answer
+counts, never one still streaming or stale, and it supersedes a removal learned
+before its request went out, by the cache or a catch-up, even one the record
+only leaves the list for once a later owner lacks the row the old cache still
+had, while one learned while the request was out still holds; a refresh that
+waits behind a Load More goes out when that answers), and a Load More page
+whose records the cache lacks asks for those in a request of its own. One that
+left the cache's answer before a later page of the read brought it leaves the
+list while the cache, which then matches it as the read's own, leaves it out,
+and shows while the cache matches it, its row or, without one, the direct copy;
+each new round decides it again the same way, since a new cache may hold what
+the old one dropped. A Load More page's records show before the cache
 has evaluated the page, except those the read keeps out. On a host without live
 queries the page evaluates through the older path, which has no answer to
 compare the next one with: there the record shows while the cache selects its
@@ -1422,10 +1423,12 @@ reading, a pagination reset cancels it (also while it waits behind a Load
 More), or the reader moves to another scope, it reads again, at most three
 reads, then fails; it returns once the read ends, and waits again for a reader
 that stops and resumes. A reader that stops and stays stopped, or now reads
-nothing (no input, which leaves it disabled), returns `unanswered`, which a strict
-`refreshActiveGraphqlSoupQueries` does not count as refreshed: if the reader
-reads again by the end of the pass, the pass fails and a deletion guard reads
-again rather than releasing its keys; one still stopped then is not waited for. A direct read's requests stay out of mutation
+nothing (no input, which leaves it disabled), returns `unanswered`, as does a
+direct read's refresh whose request ends without the server's whole answer to
+every page (it settles on the pages it kept). A strict
+`refreshActiveGraphqlSoupQueries` does not count `unanswered` as refreshed: if
+the reader still reads, or reads again, by the end of the pass, the pass fails
+and a deletion guard reads again rather than releasing its keys; one still stopped then is not waited for. A direct read's requests stay out of mutation
 revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
