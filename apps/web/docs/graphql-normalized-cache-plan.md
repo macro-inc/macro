@@ -1372,19 +1372,25 @@ reads its pages again. A new cache that matches such a record without a row
 does not bring it back: each new round's catch-up asks the server for it once
 (pausing and resuming the reader asks nothing again, but a request a pause
 cancelled before it answered is sent again), and the server's answer decides. A
-record the server returns shows that copy in place of an older one, also in the
-list kept while the cache cannot answer, which gains it if it lacked it; one
-the server leaves out stays out. Each record is asked for at most once a round,
-so a batch with removed records costs one more request for them per reset or
-owner change (a refresh starts a new round; one the reader cancels first
+record the server returns shows that copy in place of an older one, also while
+the cache is ready but has no row for it, and in the list kept while the cache
+cannot answer, which gains it if it lacked it, for as long as the read still
+returns it; there a cache row as new as the copy keeps its own edits and later
+viewed time, as over a direct copy. A cache answer at or after the revision the
+cache kept the catch-up's write at that leaves the record out removes it, even
+when that acknowledgement lands after the answer. One the server leaves out
+stays out. Each record is asked for at most once a round, so a batch with
+removed records costs at least one more request for them per round (each reset,
+owner change or refresh starts one), and more within it: a Load More page, a
+record the cache drops later in the round and a request a pause cancelled each
+send their own (a refresh starts a new round; one the reader cancels first
 changes nothing, a page the read asked for before the refresh is not the
-refresh's, refreshes sharing one request count once, only a whole answer
+refresh's, a refresh asked while another is out joins it and ends as it does, only a whole answer
 counts, never one still streaming or stale, and it supersedes a removal learned
 before its request went out, by the cache or a catch-up, even one the record
 only leaves the list for once a later owner lacks the row the old cache still
 had, while one learned while the request was out still holds; a refresh that
-waits behind a Load More goes out when that answers), and a Load More page
-whose records the cache lacks asks for those in a request of its own. One that
+waits behind a Load More goes out when that answers). One that
 left the cache's answer before a later page of the read brought it leaves the
 list while the cache, which then matches it as the read's own, leaves it out,
 and shows while the cache matches it, its row or, without one, the direct copy;
@@ -1422,7 +1428,8 @@ read waits for the server's answer: when a reset replaces the chain it was
 reading, a pagination reset cancels it (also while it waits behind a Load
 More), or the reader moves to another scope, it reads again, at most three
 reads, then fails; it returns once the read ends, and waits again for a reader
-that stops and resumes. A reader that stops and stays stopped, or now reads
+that stops and resumes, which answers only once the server has answered each
+page the read holds in full. A reader that stops and stays stopped, or now reads
 nothing (no input, which leaves it disabled), returns `unanswered`, as does a
 direct read's refresh whose request ends without the server's whole answer to
 every page (it settles on the pages it kept). A strict

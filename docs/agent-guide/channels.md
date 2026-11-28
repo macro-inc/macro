@@ -1448,7 +1448,8 @@ server returns it, or a refresh sent after the removal reads it from the
 server; after a handoff the batch asks the server once for each such channel
 the new cache holds no row of, since the new cache may not know of the
 removal, and shows the server's copy of one it returns, even while the cache
-cannot answer. On an older native app whose cache has no
+has no row of it or cannot answer, until a later cache answer that has heard
+of that copy leaves it out. On an older native app whose cache has no
 live queries it shows while the cache holds its row. Channel
 batching and unread refreshes stay in the channel query layer; the sidebar does
 not coordinate separate cache and network queries. Reading a channel notification retains already-resolved
