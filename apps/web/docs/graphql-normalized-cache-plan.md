@@ -1450,10 +1450,20 @@ reset cancels it (also while it waits behind a Load More), or the reader moves
 to another scope, it reads again, at most three reads, then fails; it returns
 once the read ends, and waits again for a reader that stops and resumes, which
 sends its pages at once. A chain's refresh answers only once each page the
-read holds was answered in full, in any order, to a request sent after the
-refresh was asked for: it counts from its own request, behind any read it
-waits for, and again from nothing after a stop, which cancels every request
-in flight (on the cache path a reread that a write caused is no answer). A
+read holds shows a whole answer, in any order, to a request sent after the
+refresh was asked for and after its own refetch began (`refetchFrom`), and
+again only after a stop, which cancels every request in flight (on the cache
+path a reread that a write caused is no answer). A refetch it waited for, such
+as another write's reread, goes out after it was asked, but its pages can be
+ones the refresh's own read then moves away from (a first page that now leads
+to another cursor, whose page answers nothing), so only the refresh's own run
+counts. A page fetched apart to replace one counts among the query's sends
+while it is out, kept or not. Every observer send carries a number from one page-wide counter
+(`urql-solid/send-order.ts`), which urql keeps on the operation of each of
+its results, so the refresh tells its own answers from those to a request
+already out: urql hands every result of a query to all of its readers, so a
+request another reader of the same key sent earlier answers this one too,
+and settles its refetch, which is then `unanswered`. A
 fully cached lookup's refresh reads its records through the cache and ends
 with that request. A reader that stops and stays stopped, or now reads
 nothing (no input, which leaves it disabled), returns `unanswered`, as does a
@@ -1465,7 +1475,10 @@ than releasing its keys; one still stopped then is not waited for. A direct
 read's requests stay out of mutation revalidation (`skipNetworkRevalidation`),
 and their answers always reach the read without settling a write's wait for a
 tracked send of the same query: a write made while its pages show appears once
-the cache's answer replaces them. A cache host that is present but
+the cache's answer replaces them. Only the tracked send the write waits for
+settles it, also when it answers after such a send took its key, and when the
+cache came back while it waited: an older answer of the key is no answer to
+it. A cache host that is present but
 disabled never answers, so there the list's revalidation owner, registered with
 the cached client, still reads its pages again after a write. Each tab counts
 these outcomes unsampled and sends them as `graphql_cache.read.summary` (reads
@@ -1491,13 +1504,16 @@ visible seconds for the cache path (the host's request bound, which does not
 cover the path's coverage commits and write acknowledgements), so offline a
 week the cache answers in that time still shows. Until the host answers its
 first calendar read, concurrent viewports share one startup read bounded by the
-same deadline: a viewport past it reads directly with reason `not-ready`, and
-the first read's own failure or `unsupported` answer reaches every viewport
-waiting on it. A cancelled viewport stops waiting at once and records no
-outcome. A direct calendar read, and every viewport read on a host without
-calendar ranges or with the flag off, asks the server's GraphQL
+same deadline: a viewport past it reads directly with reason `not-ready`; if
+that read fails, it waits the same ten seconds for the starting host to answer
+its own range. The first read's own failure or `unsupported` answer reaches
+every viewport waiting on it. A cancelled viewport stops waiting at once and
+records no outcome. A direct calendar read, and every viewport read on a host
+without calendar ranges or with the flag off, asks the server's GraphQL
 `CalendarOccurrences` through the fetch-only client (`fetchUncached`), which
-writes nothing to the cache; spans call that path `direct`. The account fence
+writes nothing to the cache; spans call that path `direct`. A viewport read
+while calendars do not read the cache fails after `DIRECT_READ_DEADLINE_MS`
+too. The account fence
 is the query key, which carries the user. Outcomes go to the same summary
 under surface `calendar`, with the reason a read went direct.
 

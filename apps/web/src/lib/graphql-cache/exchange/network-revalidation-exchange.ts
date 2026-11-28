@@ -158,6 +158,10 @@ export function networkRevalidationExchange(
       number,
       { operation: Operation; requestId: number }
     >();
+    // The latest tracked send of each key, kept through a skipped send of it:
+    // a write waiting for that send settles on its answer, which the skipped
+    // send's reader no longer shows.
+    const latestTracked = new Map<number, number>();
     const waiters = new Map<number, Set<(read: boolean) => void>>();
     // The lists reading each query key. A key with one never gets its old
     // operation re-sent: its lists read it again in cursor order.
@@ -169,6 +173,7 @@ export function networkRevalidationExchange(
     function track(operation: Operation): Operation {
       if (operation.kind === 'teardown') {
         queries.delete(operation.key);
+        latestTracked.delete(operation.key);
         owners.delete(operation.key);
         // No reader is left to show a stale result.
         finish(operation.key, true);
@@ -202,6 +207,7 @@ export function networkRevalidationExchange(
           : {}),
       });
       queries.set(operation.key, { operation: tagged, requestId: id });
+      latestTracked.set(operation.key, id);
       return tagged;
     }
 
@@ -302,15 +308,16 @@ export function networkRevalidationExchange(
             // answer to a tracked send of its key that a write waits for.
             if (operation.context.skipNetworkRevalidation)
               return fromValue(result);
-            if (
-              enabled() &&
-              queries.get(operation.key)?.requestId !==
-                operation.context[REQUEST_CONTEXT_KEY]
-            ) {
-              return empty;
-            }
-            if (!result.stale && !result.hasNext)
+            const answered = !result.stale && !result.hasNext;
+            const id = operation.context[REQUEST_CONTEXT_KEY];
+            // A write waits for the key's latest tracked send, in fallback or
+            // not: the cache can come back while it waits, and a skipped
+            // send can have taken the key's reader since.
+            if (answered && latestTracked.get(operation.key) === id)
               finish(operation.key, !result.error);
+            // In fallback, only the key's latest send reaches its reader.
+            if (enabled() && queries.get(operation.key)?.requestId !== id)
+              return empty;
           }
           if (operation.kind !== 'mutation' || !enabled() || result.hasNext)
             return fromValue(result);

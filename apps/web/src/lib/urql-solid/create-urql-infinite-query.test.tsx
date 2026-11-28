@@ -32,6 +32,7 @@ import {
 import { createUrqlInfiniteQuery } from './create-urql-infinite-query';
 import { InfiniteQueryObserver } from './infinite-query-observer';
 import { createPagedNetworkRevalidation } from './paged-network-revalidation';
+import { lastSendOrder, sendOrderOf } from './send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
 
 type Page = {
@@ -42,8 +43,11 @@ type Variables = { cursor: string | null };
 
 type FakeExecution = {
   variables: Variables;
+  context: Partial<OperationContext>;
   next(data: Page): void;
   fail(error: CombinedError): void;
+  /** Ends the request with no result. */
+  complete(): void;
   readonly unsubscribed: boolean;
 };
 
@@ -64,10 +68,12 @@ function makeFakeClient(): {
     } as Operation<Page, Variables>;
     executions.push({
       variables: request.variables,
+      context,
       next: (data) =>
         subject.next({ operation, data } as OperationResult<Page, Variables>),
       fail: (error) =>
         subject.next({ operation, error } as OperationResult<Page, Variables>),
+      complete: () => subject.complete(),
       get unsubscribed() {
         return unsubscribed;
       },
@@ -593,7 +599,7 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(4);
   });
 
-  it('says when a fresh refetch starts, after the refetch it waits for', async () => {
+  it('numbers each send, and says the latest', async () => {
     const fake = makeFakeClient();
     let query!: ReturnType<
       typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
@@ -612,23 +618,72 @@ describe('createUrqlInfiniteQuery', () => {
       return rootDispose;
     });
     disposals.push(dispose);
+    const orderOf = (index: number) =>
+      sendOrderOf({ context: fake.executions[index]?.context } as Operation);
 
-    fake.executions[0]?.next({ values: ['first'], nextCursor: null });
-    const earlier = query.refetch();
-    expect(fake.executions).toHaveLength(2);
-    // Records how many requests were out as it started.
-    const started = vi.fn(() => fake.executions.length);
-    const fresh = query.refetch({ fresh: true, onStart: started });
-    expect(started).not.toHaveBeenCalled();
+    const first = orderOf(0);
+    expect(first).toBe(lastSendOrder());
+    expect(query.lastSendOrder).toBe(first);
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'next' });
+    const before = lastSendOrder();
+    const more = query.fetchNextPage();
+    expect(orderOf(1)).toBeGreaterThan(before);
+    expect(query.lastSendOrder).toBe(orderOf(1));
+    fake.executions[1]?.next({ values: ['second'], nextCursor: null });
+    await more;
+    // A refetch sends again from the first page; each send gets a number.
+    const refetching = query.refetch();
+    expect(orderOf(2)).toBeGreaterThan(orderOf(1) ?? 0);
+    fake.executions[2]?.next({ values: ['first'], nextCursor: 'next' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(orderOf(3)).toBeGreaterThan(orderOf(2) ?? 0);
+    expect(query.lastSendOrder).toBe(orderOf(3));
+    fake.executions[3]?.next({ values: ['second'], nextCursor: null });
+    // It says the latest send as it began: every send of its own is later.
+    expect((await refetching).refetchFrom).toBe(orderOf(1));
+    // Dropping the page that sent last leaves the latest send as it was.
+    query.resetToInitialPage();
+    expect(query.lastSendOrder).toBe(orderOf(3));
+  });
 
-    fake.executions[1]?.next({ values: ['earlier'], nextCursor: null });
-    await earlier;
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
-    expect(started).toHaveBeenCalledOnce();
-    expect(started).toHaveReturnedWith(2);
-    fake.executions[2]?.next({ values: ['fresh'], nextCursor: null });
-    await fresh;
-    expect(query.data).toEqual(['fresh']);
+  it('counts the send of a replacement page, kept or discarded', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    const orderOf = (index: number) =>
+      sendOrderOf({ context: fake.executions[index]?.context } as Operation);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'old' });
+    const more = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['second'], nextCursor: null });
+    await more;
+    const refetching = query.refetch();
+    // The first page now points elsewhere: the next one is fetched apart
+    // before it replaces the page that is there.
+    fake.executions[2]?.next({ values: ['first'], nextCursor: 'moved' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    expect(fake.executions[3]?.variables).toEqual({ cursor: 'moved' });
+    expect(query.lastSendOrder).toBe(orderOf(3));
+    // It ends with nothing, so the list keeps the page it had.
+    fake.executions[3]?.complete();
+    await refetching;
+    expect(query.data).toEqual(['first', 'second']);
+    expect(query.lastSendOrder).toBe(orderOf(3));
   });
 
   it('disables page subscriptions and re-enables them', () => {

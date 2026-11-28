@@ -382,14 +382,32 @@ async function readViewportItems(
   );
 }
 
-// Share one bounded startup wait until the underlying host read settles: a
-// starting host gets one read, not one per viewport, and once the wait has
-// passed later viewports read the server at once. A first read that fails
-// rejects every viewport waiting on it with its error.
-const firstReads = new WeakMap<
-  object,
-  Promise<CalendarRangeCacheResult | 'not-ready'>
->();
+/**
+ * A starting host's first calendar read, shared until it settles: a starting
+ * host gets one read, not one per viewport. A first read that fails rejects
+ * every viewport waiting on it with its error.
+ */
+type FirstRead = {
+  /** The host's first answer, however late it comes. */
+  answer: Promise<CalendarRangeCacheResult>;
+  /**
+   * That answer within the startup wait, else `not-ready`: once the wait has
+   * passed, later viewports read the server at once.
+   */
+  bounded: Promise<CalendarRangeCacheResult | 'not-ready'>;
+};
+
+const firstReads = new WeakMap<object, FirstRead>();
+
+/**
+ * A starting host that has not answered within the startup wait. `later`
+ * reads the viewport once the host answers, for when the server cannot answer
+ * either; nothing reads it otherwise.
+ */
+interface NotReady<T> {
+  kind: 'not-ready';
+  later: () => Promise<T>;
+}
 
 export type CalendarRangeRead =
   | { kind: 'range'; data: CalendarOccurrencesData }
@@ -400,13 +418,26 @@ export type CalendarRangeRead =
    */
   | { kind: 'behind'; older?: CalendarOccurrencesData }
   | { kind: 'unsupported' }
-  | { kind: 'not-ready' };
+  | NotReady<CalendarRangeRead>;
 
 type TraceSpan = Pick<Span, 'setAttr'>;
 
+type RangeHost = Pick<
+  CacheHost,
+  'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+>;
+
+type RangeReadOptions = {
+  fetchPage?: FetchCalendarOccurrencePage;
+  signal?: AbortSignal;
+  headStartMs?: number;
+  sync?: Pick<CalendarSyncController, 'caughtUp' | 'catchUp'>;
+  span?: TraceSpan;
+};
+
 /** The host's first answer if it comes within the read deadline. */
 async function withinStartup(
-  answer: Promise<CalendarRangeCacheResult | 'not-ready'>,
+  answer: Promise<CalendarRangeCacheResult>,
   ms: number
 ): Promise<CalendarRangeCacheResult | 'not-ready'> {
   const result = await withinReadDeadline(answer, ms);
@@ -422,18 +453,22 @@ async function askCalendarRange(
   host: Pick<CacheHost, 'calendarRange'>,
   args: CalendarRangeCacheArgs,
   headStartMs: number
-): Promise<CalendarRangeCacheResult | 'not-ready'> {
+): Promise<CalendarRangeCacheResult | NotReady<CalendarRangeCacheResult>> {
   if (calendarCacheAnswered(host)) return host.calendarRange(args);
   const pending = firstReads.get(host);
   if (pending) {
-    const first = await pending;
-    if (first === 'not-ready') return 'not-ready';
-    // An engine without calendar ranges is one for every viewport.
-    if (first.kind === 'unsupported') return first;
-    return host.calendarRange(args);
+    const ownRange = async () => {
+      const first = await pending.answer;
+      // An engine without calendar ranges is one for every viewport.
+      if (first.kind === 'unsupported') return first;
+      return host.calendarRange(args);
+    };
+    if ((await pending.bounded) === 'not-ready')
+      return { kind: 'not-ready', later: ownRange };
+    return ownRange();
   }
   const answer = Promise.resolve().then(
-    async (): Promise<CalendarRangeCacheResult | 'not-ready'> => {
+    async (): Promise<CalendarRangeCacheResult> => {
       try {
         const result = await host.calendarRange(args);
         if (result.kind === 'range') markCalendarCacheAnswered(host);
@@ -446,8 +481,10 @@ async function askCalendarRange(
     }
   );
   const bounded = withinStartup(answer, headStartMs);
-  firstReads.set(host, bounded);
-  return bounded;
+  firstReads.set(host, { answer, bounded });
+  const first = await bounded;
+  if (first === 'not-ready') return { kind: 'not-ready', later: () => answer };
+  return first;
 }
 
 /** Brings a cache that may be behind forward, unless a pending write shaped the week. */
@@ -480,18 +517,9 @@ async function catchUpBeforeAnswering(
  * the week.
  */
 export async function readCalendarRange(
-  host: Pick<
-    CacheHost,
-    'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
-  >,
+  host: RangeHost,
   range: CalendarOccurrenceQueryRange,
-  options: {
-    fetchPage?: FetchCalendarOccurrencePage;
-    signal?: AbortSignal;
-    headStartMs?: number;
-    sync?: Pick<CalendarSyncController, 'caughtUp' | 'catchUp'>;
-    span?: TraceSpan;
-  } = {}
+  options: RangeReadOptions = {}
 ): Promise<CalendarRangeRead> {
   const args = toCalendarRangeArgs(range);
   // Asked before the first read: a delta finishing during that read leaves
@@ -502,7 +530,25 @@ export async function readCalendarRange(
     args,
     options.headStartMs ?? CACHE_READ_DEADLINE_MS
   );
-  if (first === 'not-ready') return { kind: 'not-ready' };
+  if (first.kind === 'not-ready') {
+    const { later } = first;
+    return {
+      kind: 'not-ready',
+      later: async () =>
+        answerRange(host, args, await later(), behind, options),
+    };
+  }
+  return answerRange(host, args, first, behind, options);
+}
+
+/** The viewport from the host's first answer to this read. */
+async function answerRange(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  first: CalendarRangeCacheResult,
+  behind: boolean,
+  options: RangeReadOptions
+): Promise<CalendarRangeRead> {
   let result = first;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
   const catchUp = behind

@@ -8,7 +8,7 @@ import type { CalendarOccurrenceResponse } from '@service-storage/generated/sche
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
-import { ResultAsync } from 'neverthrow';
+import { type Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, onCleanup } from 'solid-js';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
@@ -25,7 +25,7 @@ import {
   activeCalendarSyncController,
   type CalendarSyncController,
 } from './graphql/sync-controller';
-import { readCalendarViewport } from './graphql/viewport';
+import { readCalendarViewport, startDirectRead } from './graphql/viewport';
 import { type CalendarOccurrenceQueryRange, calendarKeys } from './keys';
 
 export type { CalendarOccurrenceQueryRange } from './keys';
@@ -133,8 +133,10 @@ export async function fetchCalendarOccurrences(
 }
 
 /**
- * A viewport read from the server while calendars do not read the cache. The
- * read summary counts it with how long it took.
+ * A viewport read from the server while calendars do not read the cache,
+ * failed after `DIRECT_READ_DEADLINE_MS` of visible time as a cache fallback
+ * is. The read summary counts it with how long it took; a read the query
+ * cancelled counts nothing.
  */
 async function fetchDirectViewport(
   range: CalendarOccurrenceQueryRange,
@@ -142,12 +144,17 @@ async function fetchDirectViewport(
 ): Promise<CalendarOccurrencesData> {
   const startedAt = performance.now();
   const visible = visibleStopwatch();
-  let data: CalendarOccurrencesData;
+  const read = startDirectRead(fetchCalendarOccurrences, range, signal);
+  let result: Result<CalendarOccurrencesData, unknown>;
   try {
-    data = await fetchCalendarOccurrences(range, signal);
+    result = await read.result;
   } finally {
+    read.release();
     visible.stop();
   }
+  if (result.isErr()) throw result.error;
+  signal.throwIfAborted();
+  const data = result.value;
   cacheReadSummary.record('calendar', {
     kind: 'ready',
     source: 'no-cache',

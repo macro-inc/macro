@@ -16,6 +16,7 @@ import {
   createReactiveSelection,
   type ReactiveSelection,
 } from './reactive-selection';
+import { stampSend } from './send-order';
 import type {
   UrqlQueryOptions,
   UrqlQueryRefetchOptions,
@@ -69,6 +70,8 @@ export class QueryObserver<
   // Distinguishes a new query/variables pair from a same-request refetch when
   // keepPreviousData is disabled. Client changes create a new observer.
   private lastRequestKey: number | undefined;
+  // The order of the latest send (see send-order.ts).
+  private sendOrder: number | undefined;
   private state: QueryObserverState<QueryData, Variables, Data> = {
     data: undefined,
     error: null,
@@ -136,6 +139,11 @@ export class QueryObserver<
       extensions: this.state.extensions,
       refetch: this.refetch,
     };
+  }
+
+  /** The order of this observer's latest send, if it sent one. */
+  lastSendOrder(): number | undefined {
+    return this.sendOrder;
   }
 
   setReference(result: UrqlQueryResult<Data, Variables, QueryData>): void {
@@ -257,6 +265,8 @@ export class QueryObserver<
       }
 
       context.cacheAuthorizationEpoch = crmSnapshotAuthorization().epoch;
+      // A retry reuses the context it retries: it gets a number of its own.
+      this.sendOrder = stampSend(context);
 
       const currentExecution: QueryExecution<QueryData, Variables, Data> = {
         options,

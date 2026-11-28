@@ -9,7 +9,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
+import {
+  CACHE_READ_DEADLINE_MS,
+  cacheReadSummary,
+  DIRECT_READ_DEADLINE_MS,
+} from '../../cache-read';
 import { mapCalendarOccurrence } from '../graphql/map';
 import { markCalendarCacheAnswered } from '../graphql/readiness';
 import {
@@ -285,6 +289,55 @@ function staleCoveredCache() {
   };
   return { host, state, fetchChanges, controller, cacheChanged };
 }
+
+describe('calendar week without a cache host', () => {
+  it('fails once its server read answers nothing in thirty visible seconds', async () => {
+    vi.useFakeTimers();
+    let serverSignal: AbortSignal | undefined;
+    mocks.directPage.mockImplementation(
+      (_input: CalendarRangeInput, signal: AbortSignal) => {
+        serverSignal = signal;
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+        });
+      }
+    );
+
+    const query = renderWeek();
+    await vi.advanceTimersByTimeAsync(DIRECT_READ_DEADLINE_MS - 1);
+    expect(query.isPending).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await vi.waitFor(() => expect(query.isError).toBe(true));
+    expect(mocks.directPage).toHaveBeenCalledOnce();
+    expect(serverSignal?.aborted).toBe(true);
+  });
+
+  it('counts nothing for a read its query cancelled as the server answered', async () => {
+    const record = vi.spyOn(cacheReadSummary, 'record');
+    try {
+      let respond!: (page: ReturnType<typeof restPage>) => void;
+      mocks.directPage.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            respond = resolve;
+          })
+      );
+      renderWeek();
+      await vi.waitFor(() => expect(mocks.directPage).toHaveBeenCalledOnce());
+
+      respond(restPage());
+      await client.cancelQueries();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(record).not.toHaveBeenCalled();
+    } finally {
+      record.mockRestore();
+    }
+  });
+});
 
 describe('calendar week after the server showed what the cache missed', () => {
   it('keeps a new event the server showed when the cache answers with its older week', async () => {
