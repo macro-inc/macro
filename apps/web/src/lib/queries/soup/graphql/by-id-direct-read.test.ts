@@ -1098,6 +1098,46 @@ describe('a by-ID read whose cache owner changes under it', () => {
     }
   });
 
+  it('reads again in the new generation when an owner change cancels a refresh of a mounted chain', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    // The cache lacks `direct-only`, so a chain reads it.
+    const read = mountById(async (args) => ({
+      ...liveAnswer(args),
+      keys: [cacheKey],
+      retainedKeys: [],
+    }));
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      read.wrapped.executions[0].next(
+        graphqlSoupPage({ items: [directOnly], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      let settled = false;
+      fireAndForget(
+        (async () => {
+          await read.query.refresh();
+          settled = true;
+        })(),
+        'test'
+      );
+      const refresh = read.wrapped.executions.at(-1);
+      expect(refresh?.ended).toBe(false);
+      await changeOwner(read);
+      expect(refresh?.ended).toBe(true);
+      // A caller waiting for the server (a deletion guard) still waits.
+      expect(settled).toBe(false);
+      const retry = read.wrapped.executions.at(-1);
+      expect(retry).not.toBe(refresh);
+      expect(retry?.ended).toBe(false);
+      retry?.next(graphqlSoupPage({ items: [directOnly], next_cursor: null }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(true);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('fails an explicit refresh that owner changes keep cancelling', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const read = fullyCached();

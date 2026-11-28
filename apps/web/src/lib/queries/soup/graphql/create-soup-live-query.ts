@@ -1460,41 +1460,43 @@ export function createSoupLiveQuery(
     refresh: async () => {
       const input = firstPageInput();
       if (input === undefined) return;
-      // A fully cached lookup still participates in explicit refreshes. A
-      // reset or owner handoff that replaces its chain cancels its request,
-      // so it reads again in the new generation; a caller waiting for the
-      // server's answer (a deletion guard) must not be released before it.
-      for (
-        let attempt = 0;
-        cacheFirstEntities() && !readChain();
-        attempt += 1
-      ) {
+      // A reset or owner handoff that replaces a by-ID read's chain cancels
+      // its request, and the cancelled request settles on the old pages, so
+      // the refresh reads again in the new generation: a caller waiting for
+      // the server's answer (a deletion guard) must not be released before it.
+      for (let attempt = 0; ; attempt += 1) {
         if (attempt === REFRESH_RESTARTS)
           throw new Error('Soup refresh kept being replaced by cache resets');
-        byId.refreshThroughCache(input);
-        const chain = readChain();
-        const superseded = () =>
-          firstPageInput() !== input || readChain() !== chain;
-        await runWithOwner(owner, () =>
-          until(
-            () =>
-              superseded() ||
-              (!query.isFetching && (query.isSuccess || activeQueryError()))
-          )
-        );
-        // A new scope is not the one this refresh was asked for.
+        let chain = readChain();
+        if (cacheFirstEntities() && !chain) {
+          // A fully cached lookup still participates in explicit refreshes.
+          byId.refreshThroughCache(input);
+          chain = readChain();
+          const superseded = () =>
+            firstPageInput() !== input || readChain() !== chain;
+          await runWithOwner(owner, () =>
+            until(
+              () =>
+                superseded() ||
+                (!query.isFetching && (query.isSuccess || activeQueryError()))
+            )
+          );
+          // A new scope is not the one this refresh was asked for.
+          if (firstPageInput() !== input) return;
+          if (readChain() !== chain) continue;
+          const refreshError = activeQueryError();
+          if (refreshError) throw refreshError;
+          return;
+        }
+        // An explicit list refresh rebuilds the cursor chain in order. The
+        // notification queue observes isFetching and waits for this to finish.
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+        });
         if (firstPageInput() !== input) return;
-        if (readChain() !== chain) continue;
-        const refreshError = activeQueryError();
-        if (refreshError) throw refreshError;
-        return;
+        if (!cacheFirstEntities() || readChain() === chain) return;
       }
-      // An explicit list refresh rebuilds the cursor chain in order. The
-      // notification queue observes isFetching and waits for this to finish.
-      await query.refetch({
-        requestPolicy: 'network-only',
-        throwOnError: true,
-      });
     },
   };
 }
