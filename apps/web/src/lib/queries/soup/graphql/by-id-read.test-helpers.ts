@@ -36,6 +36,8 @@ export type FakeExecution = {
   /** The observer unsubscribed: the request was dropped or replaced. */
   ended: boolean;
   fail(error: CombinedError): void;
+  /** The request ends without a result. */
+  complete(): void;
   /**
    * A page from the fetch-only client, which carries no cache metadata.
    * `hasNext` says more of this answer is still coming.
@@ -97,6 +99,7 @@ export function makeFakeClient(
       ended: false,
       fail: (error) =>
         subject.next({ operation, error, stale: false, hasNext: false }),
+      complete: () => subject.complete(),
       nextFromNetwork: (data, part) =>
         subject.next({
           operation,

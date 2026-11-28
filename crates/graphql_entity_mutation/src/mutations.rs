@@ -1,7 +1,9 @@
-use std::{collections::HashSet, marker::PhantomData, sync::Arc};
+use std::{borrow::Cow, collections::HashSet, marker::PhantomData, sync::Arc};
 
 use async_graphql::{
-    Context, Enum, ErrorExtensions, ID, InputObject, MaybeUndefined, Object, SimpleObject, Union,
+    Context, ContextSelectionSet, Enum, ErrorExtensions, ID, InputObject, MaybeUndefined, Object,
+    OutputType, PathSegment, Positioned, ServerError, ServerResult, SimpleObject, Union, Value,
+    parser::types::Field, registry::Registry,
 };
 use entity_mutation::{
     DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationErrorCode,
@@ -10,7 +12,7 @@ use entity_mutation::{
 };
 use graphql_common::GraphqlEntityType;
 use graphql_permission::GraphqlEntityAccessLevel;
-use graphql_soup::{SoupEntityEdges, SoupItemDataLoader, SoupPatch};
+use graphql_soup::{PrimarySoupItemLoader, SoupEntityEdges, SoupPatch};
 use model_entity::{Entity, EntityType};
 use models_permissions::share_permission::{
     LinkShare, UpdateSharePermissionRequestV2,
@@ -367,14 +369,95 @@ pub struct GraphqlMutationSuccess<E> {
     edges: PhantomData<E>,
 }
 
+/// A failure selecting fields on a post-commit row must also leave the write
+/// outcome intact, and only that row out. Expose the ordinary GraphQL list
+/// type for these effects.
+struct CommittedEffects<T>(Vec<T>);
+
+impl<T: OutputType> OutputType for CommittedEffects<T> {
+    fn type_name() -> Cow<'static, str> {
+        Vec::<T>::type_name()
+    }
+
+    fn create_type_info(registry: &mut Registry) -> String {
+        Vec::<T>::create_type_info(registry)
+    }
+
+    async fn resolve(
+        &self,
+        ctx: &ContextSelectionSet<'_>,
+        field: &Positioned<Field>,
+    ) -> ServerResult<Value> {
+        // Each row resolves on its own. A field that fails inside a row is
+        // recorded at its path and nulled, which would leave a null where the
+        // schema promises a value, so any row with an error under it is left
+        // out while its siblings, deletions included, stay.
+        let rows = async_graphql::futures_util::future::join_all(self.0.iter().enumerate().map(
+            |(index, row)| async move {
+                let ctx = ctx.with_index(index);
+                OutputType::resolve(row, &ctx, field)
+                    .await
+                    .map_err(|error| ctx.set_error_path(error))
+            },
+        ))
+        .await;
+        let mut resolved = Vec::with_capacity(rows.len());
+        for row in rows {
+            match row {
+                Ok(value) => resolved.push(Some(value)),
+                Err(error) => {
+                    ctx.add_error(error);
+                    resolved.push(None);
+                }
+            }
+        }
+        let failed = failed_rows(ctx);
+        Ok(Value::List(
+            resolved
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| !failed.contains(index))
+                .filter_map(|(_, value)| value)
+                .collect(),
+        ))
+    }
+}
+
+/// The indexes of this list's rows that have an error recorded under them.
+fn failed_rows(ctx: &ContextSelectionSet<'_>) -> HashSet<usize> {
+    let list = ctx
+        .set_error_path(ServerError::new(String::new(), None))
+        .path;
+    let errors = match ctx.query_env.errors.lock() {
+        Ok(errors) => errors,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    errors
+        .iter()
+        .filter_map(
+            |error| match error.path.strip_prefix(list.as_slice())?.first()? {
+                PathSegment::Index(index) => Some(*index),
+                PathSegment::Field(_) => None,
+            },
+        )
+        .collect()
+}
+
 /// Successful result for one requested entity mutation.
 #[Object]
 impl<E: SoupEntityEdges> GraphqlMutationSuccess<E> {
     /// Ordered normalized-cache effects produced by the mutation.
-    async fn effects(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<SoupPatch<E>>> {
+    async fn effects(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<CommittedEffects<SoupPatch<E>>> {
         let user_id = mutation_actor(ctx)?.user_id;
-        let loader = ctx.data_opt::<SoupItemDataLoader>();
-        let patches = async_graphql::futures_util::future::try_join_all(
+        // The rows a write just committed, which a replica may not have
+        // replayed yet: a replica read would return the old row or none.
+        let loader = ctx
+            .data_opt::<PrimarySoupItemLoader>()
+            .map(PrimarySoupItemLoader::loader);
+        let patches = async_graphql::futures_util::future::join_all(
             self.effects
                 .iter()
                 .filter(|effect| has_soup_record(effect.entity().entity_type))
@@ -392,8 +475,19 @@ impl<E: SoupEntityEdges> GraphqlMutationSuccess<E> {
                     }
                 }),
         )
-        .await?;
-        Ok(patches.into_iter().flatten().collect())
+        .await;
+        let mut rendered = Vec::new();
+        for patch in patches {
+            match patch {
+                Ok(patch) => rendered.extend(patch),
+                // These reads happen after the write has committed. Report
+                // the missing effect without nulling the mutation outcomes.
+                Err(error) => {
+                    ctx.add_error(ctx.set_error_path(error.into_server_error(ctx.item.pos)))
+                }
+            }
+        }
+        Ok(CommittedEffects(rendered))
     }
 }
 

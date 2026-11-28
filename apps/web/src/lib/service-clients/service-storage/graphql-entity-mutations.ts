@@ -1,8 +1,15 @@
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { ThrownResultError } from '@core/util/result';
+import { committedWithMissingRows } from '@graphql-cache/exchange/effect-errors';
+import { networkRevalidated } from '@graphql-cache/exchange/network-revalidation-exchange';
+import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
+import {
+  optimisticMutationDispositionOf,
+  type QueryRevalidation,
+} from '@graphql-cache/exchange/optimistic';
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import type { AnyVariables } from '@urql/core';
+import type { AnyVariables, OperationContext } from '@urql/core';
 import type { GraphQLError } from 'graphql';
 import {
   DeleteEntitiesPermanentlyDocument,
@@ -24,14 +31,21 @@ const isEffectsError = (error: GraphQLError) =>
   error.path?.[1] === 'results' && error.path[3] === 'effects';
 
 /** Moves resolve with their cache prediction once durably queued; the other
- * operations have no resolver and wait for the server's result.
+ * operations have no resolver and wait for the server's result. A result whose
+ * effects failed to resolve, or whose rows or deletions the cache failed to
+ * apply, says so (`effectsResolved: false`): the write committed, but its rows
+ * never reached the cache. `queued` says the cache queued the write with its
+ * revalidations, which it reads once the write commits. `listsReadAgain` says the
+ * client's exchange read every mounted list again, each successfully, before
+ * the write settled (no live cache).
  * Never retry a failed/ambiguous GraphQL write through the REST transport. */
 async function mutateEntity<Data, Variables extends AnyVariables>(
   operation: string,
   entity: EntityRefInput,
   document: TypedDocumentNode<Data, Variables>,
   variables: Variables,
-  payload: (data: Data) => EntityMutationPayloadFieldsFragment
+  payload: (data: Data) => EntityMutationPayloadFieldsFragment,
+  context: Partial<OperationContext> = {}
 ) {
   return Telemetry.span(`entity.${operation}`, async (span) => {
     span.setAttr('entity.id', entity.id);
@@ -42,7 +56,8 @@ async function mutateEntity<Data, Variables extends AnyVariables>(
         operation,
         document,
         variables,
-        payload
+        payload,
+        context
       );
     } catch (error) {
       // A fixed message: server errors can echo entity names.
@@ -57,19 +72,25 @@ async function sendEntityMutation<Data, Variables extends AnyVariables>(
   operation: string,
   document: TypedDocumentNode<Data, Variables>,
   variables: Variables,
-  payload: (data: Data) => EntityMutationPayloadFieldsFragment
+  payload: (data: Data) => EntityMutationPayloadFieldsFragment,
+  context: Partial<OperationContext>
 ) {
   // Its request, queue attempt and cache writes join this span's trace.
   const result = await getEntityGraphqlClient()
-    .mutation(document, variables, { [TRACE_PARENT_CONTEXT_KEY]: span })
+    .mutation(document, variables, {
+      ...context,
+      [TRACE_PARENT_CONTEXT_KEY]: span,
+    })
     .toPromise();
   // A result's effects are its cache patches, resolved after the write
   // committed: failing to render them does not undo the mutation.
   const graphQLErrors = result.error?.graphQLErrors ?? [];
   const effectErrors = graphQLErrors.filter(isEffectsError);
+  // An HTTP 5xx is a failed write even when its only errors are effects.
   if (
     result.error &&
-    (result.error.networkError || effectErrors.length < graphQLErrors.length)
+    (effectErrors.length < graphQLErrors.length ||
+      !committedWithMissingRows(result))
   )
     throw result.error;
   const results = result.data ? payload(result.data).results : [];
@@ -83,20 +104,42 @@ async function sendEntityMutation<Data, Variables extends AnyVariables>(
     ]);
   }
   if (effectErrors.length > 0) {
-    // The caller's Soup refresh fetches what the patches would have carried.
+    // The server returns the rows it could render and reports the others; the
+    // caller keeps the returned rows and reads its lists again for the rest.
     span.setAttr('entity.effects_error', effectErrors[0]?.message ?? '');
-    return { ...outcome, effects: [] };
+    return {
+      ...outcome,
+      effectsResolved: false,
+      queued: false,
+      listsReadAgain: networkRevalidated(result),
+    };
   }
-  return outcome;
+  const metadata = normalizedCacheResultMetadata(result);
+  const cacheRejected =
+    metadata?.source === 'live-network' &&
+    metadata.cacheEffectsApplied === false;
+  if (cacheRejected) span.setAttr('entity.cache_effects_applied', false);
+  return {
+    ...outcome,
+    effectsResolved: !cacheRejected,
+    queued: optimisticMutationDispositionOf(result)?.kind === 'queued',
+    listsReadAgain: networkRevalidated(result),
+  };
 }
 
-export const moveGraphqlEntity = (input: MoveEntityInput) =>
+/** A move the cache predicts is queued, so the lists it cannot keep current are
+ * named here and read again once the move commits, including on replay. */
+export const moveGraphqlEntity = (
+  input: MoveEntityInput,
+  revalidations: readonly QueryRevalidation[]
+) =>
   mutateEntity(
     'move',
     input.entity,
     MoveEntitiesDocument,
     { inputs: [input] },
-    (data) => data.moveEntities
+    (data) => data.moveEntities,
+    { optimisticMutation: { revalidations } }
   );
 
 export const trashGraphqlEntity = (entity: EntityRefInput) =>

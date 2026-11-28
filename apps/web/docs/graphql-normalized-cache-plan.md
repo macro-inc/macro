@@ -100,12 +100,19 @@ entire cache in browser memory. With 10s of thousands of cached objects
     write cannot be bypassed by a timeout. Login waits for all logout wipes and teardown, not just
     normalized-cache clearing. A post-write identity check cannot
     undo a native mutation already dispatched.
-    Additive GraphQL schema changes retain existing normalized records;
-    fragment reads can continue projecting fields already present. Manually
-    bump the schema compatibility epoch when identity, field storage shape, or
-    other schema-derived cache semantics become incompatible. Discard records
-    on compatibility-epoch/format mismatch (cache is disposable, rebuild from
-    network).
+    A cache stores the GraphQL schema its records were written under. An
+    open under another schema keeps every record it can still read: additive
+    changes keep all of them, a changed type drops only its own records and
+    rows derived from them, and a renamed operation root drops every record
+    (`crates/client/README.md#schema-changes`). Manually bump the schema
+    compatibility epoch only for cache semantics the schema cannot show.
+    Discard records on compatibility-epoch/format mismatch (cache is
+    disposable, rebuild from network). Every schema change keeps queued
+    mutations, and so does a native epoch change or a native move from a
+    format in `MIGRATABLE_CACHE_FORMAT_VERSIONS`; any other format change
+    resets the file, queue included. A browser
+    database's name holds the epoch, format and storage schema, so a bump of
+    any of them opens a new, empty file without the old one's queued writes.
 
     **Key policy — presence-of-id convention**: no client-side key config.
     An output object type with `id: ID!` is keyed by `__typename:id`; no
@@ -137,6 +144,22 @@ entire cache in browser memory. With 10s of thousands of cached objects
     failure counter survives reloads and tab handoff in pending-mutation metadata;
     `attempt_count` still counts every claim for backoff and coalescing safety.
     Settlement removes the pending mutation and counter; there is no retained DLQ.
+    A response that carries its data and whose only GraphQL errors sit under an
+    `effect` or `effects` field committed: the server could not read some of its
+    rows back, and returns the rest (a row that no longer exists is simply left
+    out, with no error). It settles as committed, not as a failure,
+    and reads every mounted query again (`mutation_queue.rows_missing`), in the
+    write's trace when its caller named one. A write replayed after a reload has
+    no caller left, so those reads join the replayed attempt's span. Each of the
+    write's saved lists is read once, by its own read in the same trace, which
+    still lands when its mounted reader closes first, and the full reread skips
+    it. A coordinator that owns a saved list reads it instead, with its own
+    retries; it coalesces reads from many writes, so its reads start their own
+    trace.
+    An HTTP 5xx response is a server failure even when its only errors are
+    there, and the retry callback decides it like any other GraphQL error: the
+    Soup client's policy (`graphql-mutation-retry.ts`) retries none, so a
+    rename or move rolls back on the first one.
     Each queued network attempt has a one-minute timeout, comfortably inside its
     five-minute lease. A page that reloads or closes mid-attempt never settles
     its claim, so each page holds a Web Lock named after its lease owner
@@ -706,7 +729,8 @@ that fails tries to keep the migrated file as it is.
 A recovery wipe in the browser keeps the mutation queue. Under the owner lock, the
 engine about to wipe opens the old database, copies what it queues (rows with their
 IDs, leases and attempt counts, their optimistic layers and shadows, the aliases
-they use, and the account binding) into a side file, `{database}-salvage`, and
+they use, the account binding, and the stored GraphQL schema their overlays were
+made under) into a side file, `{database}-salvage`, and
 flushes it before it removes the database. The next open queues the copy again
 before it serves its first request, in one transaction that also records that this
 copy was taken, and then removes the side file. An engine may die between any two of
@@ -731,7 +755,15 @@ opened and reset, even when no copy says what it queued. A side file that cannot
 `unreadable` rather than queued behind newer writes later; only one that can be neither
 removed nor emptied then can still come back, behind them and as `partial`. Records, the
 projections and index facts the server's answers gave them, and everything else
-refetchable are not carried; only the pending writes' own projections are. The copy
+refetchable are not carried; only the pending writes' own projections are. The
+next database takes the copy's stored schema with it, so the schema adoption after the
+open retires the overlays the wiped database would have retired. A copy joined from
+databases of two schemas when the older one adds a write, or taken into a database
+that stores another schema or holds records, or rows derived from them, under none,
+leaves that database's schema unreadable instead: adoption then resets it and keeps
+every write, without their overlays. A copy that adds no write leaves the schema as
+it is. An adoption that fails as a corrupt file wipes the same way, keeping the
+queue, and its open tells the page one report for both databases, each loss once. The copy
 is given up after three engines die reading the old database, three die taking the
 copy in, or eight wipes in two minutes, and a database bound to another account
 refuses it. Logout, an account switch, a mismatched identity and stale-database
@@ -1006,7 +1038,36 @@ grouping, email view and targets, never ids or values (an unknown email view
 shows as `other`); the reason holds fixed text only: no filter value and no unrecognized literal key. A request made with
 `transport: 'rest'` is a choice, not a fallback, and is not recorded.
 
-Without the cache, writes read mounted Soup lists again
+Without the cache, a committed GraphQL mutation reads every mounted query
+again before it settles (`networkRevalidationExchange`), including one whose
+only errors sit under its `effect` or `effects` fields (its caller still sees
+the error; an HTTP 5xx does not count). A flat Soup list
+or a project list reads its loaded pages again in cursor order, through the
+`networkRevalidation` its pages carry (`createPagedNetworkRevalidation`), so a
+moved page boundary neither repeats nor drops a row; a refetch already running
+when the write commits is followed by another, and a page whose request is
+still in flight is sent again, since urql joins a new read onto it. The owner
+reads only while its list reads the network (enabled, not paused), and a paused
+list's pages are left alone; once the list leaves a chain, a page key of it is
+sent again for any reader still holding it. Each owner is also registered with
+its client, because a list mounted while another list's request for the same
+page is in flight never sends its own operation. The exchange records a
+`graphql.mutation.network_revalidation` span, in the trace the write's caller
+named, with the queries it sent, the lists it read, failed or cut off at 15 s,
+and `revalidation.complete`; every query it sends, and every page a paged list
+sends before the exchange stops waiting at 15 s, joins that span for that send
+only, and a page sent later joins nothing. Other paged queries, grouped Soup lists included,
+are sent again page by page. A write whose response was lost (a network error)
+may still have committed, so its queries are read again in the background,
+without holding back its error. Mail archive and read-state writes add no
+refresh of their own. Notification status writes and renames add none when
+`networkRevalidated(result)` says every read succeeded; when
+`networkRevalidationIncomplete(result)` says one failed or timed out, they
+read every mounted Soup list again through its own refresh
+(`refreshActiveGraphqlSoupQueries`, which starts after any read of the list
+already in flight), with their other readers, in the background, so the write
+settles at once. Those reads start their own traces, since the refresh
+coalesces callers; the write's span records `revalidation.fallback`. Other writes read mounted Soup lists again
 (`refreshActiveGraphqlSoupQueries`), and so do agent-session metadata events
 (`agent-session/list-sync.ts`), which otherwise only read the session's row
 into the cache. A row read while the engine is still opening is written only
@@ -1018,8 +1079,7 @@ without them is always ready, and a retired host
 reads into it. The reread runs after its pass, so
 later events never wait for the engine, and gives up after 60 s. A list that never shows, filters or sorts
 by unread state (the Quick Access and menu feeds) passes
-`ignoresNotifications: true`, and notification and email read-state writes
-refresh with `notificationsOnly: true`, which skips it. Such a list also reads
+`ignoresNotifications: true`. Such a list reads
 its rows with `SoupPreviewPage` (the `preview` projection), so the server does
 not look up notifications for rows it never shows.
 
@@ -1240,7 +1300,7 @@ queued drafts, so an older OTA bundle cannot recover that data during rollback;
 authored variables and current-bundle draft recovery metadata remain intact.
 
 [Mutation coverage](../src/lib/queries/mutation-coverage.test.ts) enumerates all
-47 mutation documents and fails when a document has no declared strategy.
+64 mutation documents and fails when a document has no declared strategy.
 Because predictions are keyed by mutation field, it also checks that local
 resolver documents select only resolved fields, and that any other document
 reaching a field resolver is a listed exception the resolver declines.
@@ -1251,9 +1311,9 @@ every schema argument of its field with the schema's type:
 
 | Strategy | Operations |
 | --- | --- |
-| Local resolver (9) | MarkEmailThreadSeen, MarkEmailThreadUnread, SetEmailThreadArchived, SetEmailThreadsArchived, UpdateNotifications, RenameEntities, MoveEntities, UpdateInitiative, DeleteEntityProperty |
-| Existing domain optimistic recipe (18) | SaveEmailDraft, DeleteEmailDraft, SendEmailMessage, CancelEmailSend, SetFavorite, ReorderFavorites, SetEntityProperty, UpdateEntityPropertyOptions, CreateCalendarEvent, UpdateCalendarEvent, DeleteCalendarEvent, RespondToCalendarEvent, InviteCalendarEventGuests, MarkWorkFeedItemsDone, MarkNotificationInboxRowsDone, ClearNotificationInbox, MarkNotificationInboxNotificationDone, MarkNotificationInboxRowsSeen |
-| Authoritative outcome (14) | CreateSavedView, UpdateSavedView, DeleteSavedView, CreateInitiative, DeleteInitiative, EnsureInitiativeDescriptionSurface, RenameDatabase, TrashDatabase, RenameForm, TrashForm, RecordChannelActivity, UpdateNotificationsForEntity, UndoWorkFeedItemsDone, UndoNotificationInboxRowsDone |
+| Local resolver (12) | MarkEmailThreadSeen, MarkEmailThreadUnread, SetEmailThreadArchived, SetEmailThreadsArchived, UpdateNotifications, RenameEntities, MoveEntities, UpdateInitiative, DeleteEntityProperty, UpdatePropertyOption, DeletePropertyOption, DeletePropertyDefinition |
+| Existing domain optimistic recipe (21) | SavedViewAppearanceCacheWrite, SaveEmailDraft, DeleteEmailDraft, SendEmailMessage, CancelEmailSend, SetFavorite, ReorderFavorites, SetEntityProperty, UpdateEntityPropertyOptions, CreateCalendarEvent, UpdateCalendarEvent, DeleteCalendarEvent, RespondToCalendarEvent, InviteCalendarEventGuests, MarkWorkFeedItemsDone, MarkNotificationInboxRowsDone, ClearNotificationInbox, MarkNotificationInboxNotificationDone, MarkNotificationInboxRowsSeen, UndoNotificationInboxClear, AddPropertyOption |
+| Authoritative outcome (19) | CreateSavedView, UpdateSavedView, DeleteSavedView, ReorderSavedViews, CreateInitiative, DeleteInitiative, EnsureInitiativeDescriptionSurface, RenameDatabase, TrashDatabase, RenameForm, TrashForm, RecordChannelActivity, UpdateNotificationsForEntity, UndoWorkFeedItemsDone, UndoNotificationInboxRowsDone, CreatePropertyDefinition, EnsureTagSet, PromoteTag, MergeTag |
 | Authoritative entity mutation (5) | UpdateEntitySharePolicies, TrashEntities, RestoreEntities, DeleteEntitiesPermanently, DuplicateEntities |
 | Inactive (1) | SetEntityFavorite |
 
@@ -1264,6 +1324,21 @@ alias. Moves predict the destination folder (`projectId`, or `parentId` for a
 project), which folder lists filter on locally; a batch that moves a database or
 form waits for the server. Property removal unlinks only the assignment from its parent, retaining a
 rollbackable link until the server confirms deletion.
+Property catalog option edits and deletes, and definition deletes, are predicted.
+A new option is created under an id the client mints and sends; the server
+answers a replay of that id with the option it made, so the id is final. It
+shows at once in the cached option and tag-set lists, and through the
+definition's record in every cached list holding that definition. The add
+resolves only once the server has it (a queued add waits for its commit), so a
+caller never applies an option id to an entity that the server could still
+refuse. Once the server has an add, or an option's new value or order, the
+mounted lists holding that definition's options reload: the server orders
+options of equal display order by value under the database's collation, which
+the cache cannot reproduce. Creating a definition, provisioning a tag set, and
+sharing or replacing a tag wait for the server, then reload the mounted catalog lists they can
+change (`lib/queries/properties/catalog`). A write the server answers waits
+while the app is offline, as TanStack paused it, and is dropped if another
+login took over the page meanwhile.
 
 Server-generated identities, per-task permission outcomes, and exact notification
 IDs used by undo are not fabricated. A queued acknowledgement is not a completed
@@ -1364,26 +1439,40 @@ cache-maintained, so a mutation still revalidates it (FE-58). A record counts
 as held only while the cache's current answer has a row for it: a key the cache
 keeps without a row it can select is read again. A record of the read the
 cache showed and then removed, or one a catch-up asked for and the server no
-longer returns (once the cache drops the older row it still had, unless it
-showed a newer row first), leaves the list, also through later resets and owner
-changes and while a new owner has not answered yet, until the cache shows its
-row again, the server returns it, or a refresh the server answered reads its
-pages again. Each new round decides such a record again, since its cache may
-never have heard of the removal or may have heard of more: it shows while the
-new cache matches it (its row or, without one, the direct copy) and stays out
-while the cache leaves it out, and without a row the round's catch-up asks the
-server for it once, whose answer decides; a batch with removed records costs
-one such catch-up per reset or owner change (a refresh
-starts a new round; one the reader cancels first changes nothing, a page the
-read asked for before the refresh is not the refresh's, refreshes sharing one
-request count once, only a whole answer counts, never one still streaming or
-stale, and it supersedes a removal the cache learned before its request went
-out, while one learned while the request was out still holds; a refresh that
-waits behind a Load More goes out when that answers). One that left the cache's
-answer before a later page of the read brought it leaves the list while the
-cache, which then matches it as the read's own, leaves it out, and shows while
-the cache matches it, its row or, without one, the direct copy; a new round
-decides it again as above. A Load More page's records show before the cache
+longer returns (once the cache drops the row it held when that answer landed,
+unless it shows a newer row first), leaves the list, also through later resets
+and owner changes and while a new owner has not answered yet, until the cache
+shows its row again, the server returns it, or a refresh the server answered
+reads its pages again. A new cache that matches such a record without a row
+does not bring it back: each new round's catch-up asks the server for it once
+(pausing and resuming the reader asks nothing again, but a request a pause
+cancelled before it answered is sent again), and the server's answer decides. A
+record the server returns shows that copy in place of an older one, also while
+the cache is ready but has no row for it, and in the list kept while the cache
+cannot answer, which gains it if it lacked it, for as long as the read still
+returns it; there a cache row as new as the copy keeps its own edits and later
+viewed time, as over a direct copy. A cache answer at or after the revision the
+cache kept the catch-up's write at that leaves the record out removes it, even
+when that acknowledgement lands after the answer. One the server leaves out
+stays out. Each record is asked for at most once a round, so a batch with
+removed records costs at least one more request for them per round (each reset,
+owner change or refresh starts one), and more within it: a Load More page, a
+record the cache drops later in the round and a request a pause cancelled each
+send their own (a refresh starts a new round; one the reader cancels first
+changes nothing, a page the read asked for before the refresh is not the
+refresh's, one asked while another is out reads after it, since that read may
+predate the write that asked, and those asked meanwhile share that one read and
+its outcome, only a whole answer
+counts, never one still streaming or stale, and it supersedes a removal learned
+before its request went out, by the cache or a catch-up, even one the record
+only leaves the list for once a later owner lacks the row the old cache still
+had, while one learned while the request was out still holds; a refresh that
+waits behind a Load More goes out when that answers). One that
+left the cache's answer before a later page of the read brought it leaves the
+list while the cache, which then matches it as the read's own, leaves it out,
+and shows while the cache matches it, its row or, without one, the direct copy;
+each new round decides it again the same way, since a new cache may hold what
+the old one dropped. A Load More page's records show before the cache
 has evaluated the page, except those the read keeps out. On a host without live
 queries the page evaluates through the older path, which has no answer to
 compare the next one with: there the record shows while the cache selects its
@@ -1416,12 +1505,18 @@ read waits for the server's answer: when a reset replaces the chain it was
 reading, a pagination reset cancels it (also while it waits behind a Load
 More), or the reader moves to another scope, it reads again, at most three
 reads, then fails; it returns once the read ends, and waits again for a reader
-that stops and resumes. A reader that stops and stays stopped, or now reads
-nothing (no input, which leaves it disabled), returns `unanswered`, which a strict
-`refreshActiveGraphqlSoupQueries` does not count as refreshed: if the reader
-reads again by the end of the pass, the pass fails and a deletion guard reads
-again rather than releasing its keys; one still stopped then is not waited for. A direct read's requests stay out of mutation
-revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
+that stops and resumes, which answers only once the server has answered each
+page the read holds in full. A reader that stops and stays stopped, or now reads
+nothing (no input, which leaves it disabled), returns `unanswered`, as does a
+direct read's refresh whose request ends without the server's whole answer to
+every page (it settles on the pages it kept). A strict
+`refreshActiveGraphqlSoupQueries` does not count `unanswered` as refreshed: if
+the reader still reads, or reads again, by the end of the pass, the pass fails
+and a deletion guard reads again rather than releasing its keys; one still stopped then is not waited for. A direct read's requests stay out of mutation
+revalidation (`skipNetworkRevalidation`), and their answers always reach the
+read: the cache reconciles its records. A cache host that is present but
+disabled reconciles nothing, so there the list's revalidation owner, registered
+with the cached client, still reads its pages again after a write. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
 bucket) on the first outcome five minutes after the last summary and whenever
