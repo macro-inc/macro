@@ -69,9 +69,14 @@ import { CACHE_READ_DEADLINE_MS, cacheReadSummary } from '../../cache-read';
 import {
   cached,
   cacheKey,
+  changeCache,
+  changeOwner,
   deferred,
+  directKey,
   directOnly,
   graphqlSoupPage,
+  holding,
+  landWithCacheHolding,
   liveAnswer,
   mountById,
   newer,
@@ -83,49 +88,6 @@ import { buildGraphqlEntitiesSoupInput } from './entity-input';
 import { readPagesThroughCache } from './read-through-cache';
 
 describe('a landed direct read whose records the cache lacks', () => {
-  const directKey = 'GraphqlSoupChannel:direct-only';
-  // The cache holds exactly `keys`; a baseline record it lacks is no match.
-  const holding = (keys: readonly string[], revision = REVISION_0) => ({
-    kind: 'live-query',
-    revision: parseCacheRevision(revision),
-    reset: true,
-    keys: [...keys],
-    upserts: keys.map((recordKey) => ({
-      recordKey,
-      record: recordKey === cacheKey ? cached : directOnly,
-    })),
-    patches: [],
-    removed: [],
-    retainedKeys: [],
-    optimistic: false,
-  });
-  const changeCache = async (read: ReturnType<typeof mountById>) => {
-    for (const cb of [...read.revisions]) cb(REVISION_1);
-    await vi.advanceTimersByTimeAsync(0);
-  };
-  const changeOwner = async (read: ReturnType<typeof mountById>) => {
-    for (const changed of [...read.generations])
-      if (read.generations.has(changed)) changed();
-    await vi.advanceTimersByTimeAsync(0);
-  };
-  async function landWithCacheHolding(held: {
-    keys: readonly string[];
-    revision?: string;
-  }) {
-    const first = deferred<void>();
-    const read = mountById(async () => {
-      await first.promise;
-      return holding(held.keys, held.revision);
-    });
-    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-    read.network.executions[0].nextFromNetwork(
-      graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
-    );
-    first.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    return read;
-  }
-
   it('reads them through the cache once, in the direct read trace, until the cache keeps them', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const recorded = vi.spyOn(cacheReadSummary, 'record');
@@ -782,11 +744,6 @@ describe('a by-ID read whose cache owner changes under it', () => {
     optimistic: false,
   });
   const fullyCached = () => mountById(async () => everyRecord());
-  const changeOwner = async (read: ReturnType<typeof mountById>) => {
-    for (const changed of [...read.generations])
-      if (read.generations.has(changed)) changed();
-    await vi.advanceTimersByTimeAsync(0);
-  };
 
   it('asks for nothing again when the replacement cache holds what the old chain read', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });

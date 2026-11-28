@@ -23,6 +23,7 @@ import {
   type EntityFilterCacheArgs,
   parseCacheRevision,
 } from '../../../graphql-cache/protocol';
+import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { createSoupLiveQuery } from './create-soup-live-query';
 
 export const REVISION_0 = '0';
@@ -157,7 +158,11 @@ export const newer = {
 export const cacheKey = 'GraphqlSoupChannel:cached';
 export const directOnly = { ...newer, id: 'direct-only' };
 export function mountById(
-  filter: (args: EntityFilterCacheArgs) => Promise<unknown>
+  filter: (args: EntityFilterCacheArgs) => Promise<unknown>,
+  {
+    limit = 2,
+    enabled = () => true,
+  }: { limit?: number; enabled?: () => boolean } = {}
 ) {
   const network = makeFakeClient();
   const wrapped = makeFakeClient();
@@ -190,8 +195,9 @@ export function mountById(
   const mounted = createRoot((dispose) => ({
     dispose,
     query: createSoupLiveQuery(
-      () => ({ sortMethod: 'CREATED_AT', limit: 2 }),
+      () => ({ sortMethod: 'CREATED_AT', limit }),
       () => ({
+        enabled: enabled(),
         projection: 'channel-list',
         cacheFirstEntities: [
           { entityType: 'CHANNEL', entityId: 'cached' },
@@ -226,4 +232,53 @@ export function liveAnswer(
     retainedKeys: baseline,
     optimistic: false,
   };
+}
+export const directKey = 'GraphqlSoupChannel:direct-only';
+/** A cache answer holding exactly `keys`; a baseline record it lacks is no match. */
+export const holding = (keys: readonly string[], revision = REVISION_0) => ({
+  kind: 'live-query',
+  revision: parseCacheRevision(revision),
+  reset: true,
+  keys: [...keys],
+  upserts: keys.map((recordKey) => ({
+    recordKey,
+    record: recordKey === cacheKey ? cached : directOnly,
+  })),
+  patches: [],
+  removed: [],
+  retainedKeys: [],
+  optimistic: false,
+});
+/** The cache's contents changed: every live query reads again. */
+export async function changeCache(read: ReturnType<typeof mountById>) {
+  for (const cb of [...read.revisions]) cb(REVISION_1);
+  await vi.advanceTimersByTimeAsync(0);
+}
+/** The cache owner moved: a new generation. */
+export async function changeOwner(read: ReturnType<typeof mountById>) {
+  for (const changed of [...read.generations])
+    if (read.generations.has(changed)) changed();
+  await vi.advanceTimersByTimeAsync(0);
+}
+/**
+ * A by-ID read that went direct and landed `[newer, directOnly]`, and then
+ * the cache answered holding `held`, which a test can change before its next
+ * answer.
+ */
+export async function landWithCacheHolding(held: {
+  keys: readonly string[];
+  revision?: string;
+}) {
+  const first = deferred<void>();
+  const read = mountById(async () => {
+    await first.promise;
+    return holding(held.keys, held.revision);
+  });
+  await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+  read.network.executions[0].nextFromNetwork(
+    graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+  );
+  first.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  return read;
 }
