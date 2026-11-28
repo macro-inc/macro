@@ -78,11 +78,13 @@ export function readPagesThroughCache(
 async function readPages(
   read: CatchUpRead
 ): Promise<Result<readonly GraphqlSoupItem[] | undefined, CatchUpReadFailure>> {
-  const client = getGraphqlSoupClient();
+  // Acquiring the client can throw too (no session to build it for).
+  const client = Result.fromThrowable(getGraphqlSoupClient, toRequestFailure)();
+  if (client.isErr()) return err(client.error);
   const returned: GraphqlSoupItem[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < read.pages; page += 1) {
-    const landed = await readPage(client, read, cursor);
+    const landed = await readPage(client.value, read, cursor);
     if (landed.isErr()) return err(landed.error);
     returned.push(...landed.value.records);
     cursor = landed.value.cursor;

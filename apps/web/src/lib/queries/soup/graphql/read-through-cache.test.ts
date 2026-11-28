@@ -76,6 +76,22 @@ describe('a catch-up read through the cache', () => {
       trace: { run: (work) => work() },
     });
 
+  it('fails with the error the client throws as it is acquired', async () => {
+    const failure = new Error('no session to build the client for');
+    getGraphqlSoupClientMock.mockImplementation(() => {
+      throw failure;
+    });
+    try {
+      const result = await read();
+      expect(result.isErr() && result.error).toEqual({
+        kind: 'request',
+        error: failure,
+      });
+    } finally {
+      getGraphqlSoupClientMock.mockReset();
+    }
+  });
+
   it('fails with the error a client throws as it starts the request', async () => {
     const failure = new Error('the client could not start the request');
     getGraphqlSoupClientMock.mockReturnValue({
