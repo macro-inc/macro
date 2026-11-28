@@ -85,6 +85,7 @@ import {
 import { authKeys } from '../../auth/keys';
 import { CACHE_READ_DEADLINE_MS, cacheReadSummary } from '../../cache-read';
 import { createSoupLiveQuery } from './create-soup-live-query';
+import { buildGraphqlEntitiesSoupInput } from './entity-input';
 
 type FakeExecution = {
   document: DocumentNode;
@@ -578,6 +579,196 @@ describe('a by-ID read that went direct', () => {
             initial: { sortMethod: 'CREATED_AT', limit: 2, expand: true },
           },
         },
+      ]);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a landed direct read whose records the cache lacks', () => {
+  const directKey = 'GraphqlSoupChannel:direct-only';
+  // The cache holds exactly `keys`; a baseline record it lacks is no match.
+  const holding = (keys: readonly string[], revision = REVISION_0) => ({
+    kind: 'live-query',
+    revision: parseCacheRevision(revision),
+    reset: true,
+    keys: [...keys],
+    upserts: keys.map((recordKey) => ({
+      recordKey,
+      record: recordKey === cacheKey ? cached : directOnly,
+    })),
+    patches: [],
+    removed: [],
+    retainedKeys: [],
+    optimistic: false,
+  });
+  const changeCache = async (read: ReturnType<typeof mountById>) => {
+    for (const cb of [...read.revisions]) cb(REVISION_1);
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  const changeOwner = async (read: ReturnType<typeof mountById>) => {
+    for (const changed of [...read.generations])
+      if (read.generations.has(changed)) changed();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  async function landWithCacheHolding(held: {
+    keys: readonly string[];
+    revision?: string;
+  }) {
+    const first = deferred<void>();
+    const read = mountById(async () => {
+      await first.promise;
+      return holding(held.keys, held.revision);
+    });
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+    read.network.executions[0].nextFromNetwork(
+      graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+    );
+    first.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    return read;
+  }
+
+  it('reads them through the cache once, in the direct read trace, until the cache keeps them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    const held: { keys: readonly string[]; revision?: string } = {
+      keys: [cacheKey],
+    };
+    const read = await landWithCacheHolding(held);
+    try {
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+      // Its writes don't reach a record the cache lacks.
+      expect(read.query.cacheMaintained()).toBe(false);
+      expect(read.wrapped.executions).toHaveLength(1);
+      const [catchUp] = read.wrapped.executions;
+      expect(catchUp.variables).toMatchObject({
+        input: {
+          initial: {
+            limit: 2,
+            filters: buildGraphqlEntitiesSoupInput([
+              { entityType: 'CHANNEL', entityId: 'direct-only' },
+            ])?.initial?.filters,
+          },
+        },
+      });
+      expect(catchUp.context.requestPolicy).toBe('network-only');
+      expect(catchUp.context[TRACE_PARENT_CONTEXT_KEY]).toBeDefined();
+      expect(recorded).toHaveBeenCalledWith('soup-by-id', {
+        kind: 'catch-up',
+        event: 'started',
+      });
+
+      // The cache answering again before the read lands reads nothing more.
+      await changeCache(read);
+      expect(read.wrapped.executions).toHaveLength(1);
+
+      catchUp.next(graphqlSoupPage({ items: [directOnly], next_cursor: null }));
+      held.keys = [cacheKey, directKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(recorded).toHaveBeenCalledWith('soup-by-id', {
+        kind: 'catch-up',
+        event: 'landed',
+      });
+      expect(read.query.cacheMaintained()).toBe(true);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+      expect(read.wrapped.executions).toHaveLength(1);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops its catch-up without a failure when the cache resets or the read ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    const read = await landWithCacheHolding({ keys: [cacheKey] });
+    let disposed = false;
+    try {
+      const [first] = read.wrapped.executions;
+      await changeOwner(read);
+      expect(first.ended).toBe(true);
+      // The new owner still lacks the record: a new round reads it.
+      expect(read.wrapped.executions).toHaveLength(2);
+      const second = read.wrapped.executions[1];
+      expect(second.ended).toBe(false);
+      read.dispose();
+      disposed = true;
+      expect(second.ended).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recorded).not.toHaveBeenCalledWith('soup-by-id', {
+        kind: 'catch-up',
+        event: 'failed',
+      });
+    } finally {
+      if (!disposed) read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks once a round for a record whose catch-up failed, and stays unmaintained', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    const read = await landWithCacheHolding({ keys: [cacheKey] });
+    try {
+      read.wrapped.executions[0].fail(
+        new CombinedError({ networkError: new Error('offline') })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recorded).toHaveBeenCalledWith('soup-by-id', {
+        kind: 'catch-up',
+        event: 'failed',
+      });
+      await changeCache(read);
+      expect(read.wrapped.executions).toHaveLength(1);
+      expect(read.query.cacheMaintained()).toBe(false);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps them on an older host that answers without live queries', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    readRecordsByKeysMock.mockResolvedValue({
+      revision: REVISION_0,
+      records: [{ recordKey: cacheKey, record: cached }],
+    });
+    const read = mountById(async (args) => {
+      await first.promise;
+      if (args.liveQuery) throw new Error('unknown field liveQuery');
+      return {
+        kind: 'reconciled',
+        revision: REVISION_0,
+        keys: [cacheKey],
+        retainedKeys: [],
+        optimistic: false,
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
       ]);
     } finally {
       read.dispose();
