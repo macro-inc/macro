@@ -143,6 +143,8 @@ type DiffListProps = {
   footer?: (entry: DiffEntry) => JSX.Element;
   contentClass?: string;
   headerClass?: string;
+  /** Optional file-card surface; the stack around cards remains host-owned. */
+  fileClass?: string;
   /** Toggle a file from non-interactive header space; defaults keep disclosure-only behavior. */
   collapseOnHeaderClick?: boolean;
   class?: string;
@@ -368,7 +370,8 @@ function Stack(props: DiffListProps) {
                   class={cn(
                     'shrink-0 scroll-mt-3 overflow-clip transition',
                     flashing() === path() &&
-                      'border-accent ring-2 ring-selected'
+                      'border-accent ring-2 ring-selected',
+                    props.fileClass
                   )}
                   data-path={path()}
                 >

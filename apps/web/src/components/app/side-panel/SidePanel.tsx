@@ -28,6 +28,7 @@ import {
   type Setter,
   Show,
   Suspense,
+  splitProps,
   useContext,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -450,28 +451,43 @@ function SidePanelLayoutInner(
   );
 }
 
-/** Sections report `unseenCount` through the context; zero hides the badge. */
-function Toggle(props: { size?: 'sm' | 'md' } = {}) {
+/** Controlled hosts reuse the same toggle when their Details surface is anchored elsewhere. */
+function Toggle(
+  props: Omit<
+    JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    'size' | 'children'
+  > & {
+    size?: 'sm' | 'md';
+    open?: boolean;
+  } = {}
+) {
   const ctx = useContext(SidePanelContext);
   if (!ctx) {
     throw new Error('<SidePanel.Toggle> must be inside <SidePanel.Root>');
   }
-  const large = () => isTouchDevice() || props.size === 'md';
-  const unseen = () => (ctx.isOpen() ? 0 : ctx.unseenCount());
+  const [local, buttonProps] = splitProps(props, [
+    'size',
+    'open',
+    'class',
+    'onClick',
+  ]);
+  const open = () => local.open ?? ctx.isOpen();
+  const large = () => isTouchDevice() || local.size === 'md';
+  const unseen = () => (open() ? 0 : ctx.unseenCount());
   const size = () => {
     if (unseen() > 0) return large() ? 'md' : 'sm';
     return large() ? 'icon-md' : 'icon-sm';
   };
   const label = () => {
-    if (ctx.isOpen()) return 'Hide details';
+    if (open()) return 'Hide details';
     if (unseen() === 0) return 'Show details';
     if (unseen() === 1) return 'Show details, 1 unseen item';
     return `Show details, ${unseen()} unseen items`;
   };
 
   return (
-    <Show when={ctx.hasSections()}>
-      <HeaderActionGroup label="Details" size={props.size}>
+    <Show when={ctx.hasSections() || local.open !== undefined}>
+      <HeaderActionGroup label="Details" size={local.size}>
         <ButtonGroup.Button
           variant="ghost"
           size={size()}
@@ -479,21 +495,23 @@ function Toggle(props: { size?: 'sm' | 'md' } = {}) {
           class={cn(
             isTouchDevice() &&
               'border-0 hover:bg-transparent! active:bg-transparent! focus-visible:bg-transparent! active:text-accent',
-            isTouchDevice() && ctx.isOpen() && 'text-accent'
+            isTouchDevice() && open() && 'text-accent',
+            local.class
           )}
           tooltip={{
             content: isTouchDevice()
-              ? ctx.isOpen()
+              ? open()
                 ? 'Hide details'
                 : 'Show details'
-              : ctx.isOpen()
+              : open()
                 ? 'Hide Side Panel'
                 : 'Show Side Panel',
             hotkey: TOKENS.block.toggleSidePanel,
           }}
           aria-haspopup={isTouchDevice() ? 'dialog' : undefined}
-          aria-expanded={ctx.isOpen()}
-          onClick={() => ctx.toggle()}
+          aria-expanded={open()}
+          onClick={local.onClick ?? (() => ctx.toggle())}
+          {...buttonProps}
         >
           <Show
             when={isTouchDevice()}
@@ -501,14 +519,12 @@ function Toggle(props: { size?: 'sm' | 'md' } = {}) {
               <SidePanelIcon
                 class={cn(
                   'size-4 shrink-0 rotate-180',
-                  ctx.isOpen() && 'text-accent'
+                  open() && 'text-accent'
                 )}
               />
             }
           >
-            <InfoIcon
-              class={cn('size-6 shrink-0', ctx.isOpen() && 'text-accent')}
-            />
+            <InfoIcon class={cn('size-6 shrink-0', open() && 'text-accent')} />
           </Show>
           <CountBadge count={unseen()} />
         </ButtonGroup.Button>

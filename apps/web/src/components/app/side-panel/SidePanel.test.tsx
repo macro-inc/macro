@@ -1,3 +1,4 @@
+import * as Popover from '@kobalte/core/popover';
 import {
   cleanup,
   fireEvent,
@@ -174,4 +175,37 @@ it('opens touch details in the standard drawer and dismisses with Escape', async
       .getByRole('button', { name: 'Show details' })
       .getAttribute('aria-expanded')
   ).toBe('false');
+});
+
+it('forwards anchored trigger behavior without changing the saved docked preference', () => {
+  const [open, setOpen] = createSignal(false);
+  let dockedOpen = () => true;
+  function ReadDockedState() {
+    const context = useSidePanel();
+    if (!context) throw new Error('Missing side-panel context');
+    dockedOpen = context.isOpen;
+    return null;
+  }
+  render(() => (
+    <SidePanel.Root defaultOpen={false} persistKey="controlled-details">
+      <ReadDockedState />
+      <Popover.Root open={open()} onOpenChange={setOpen}>
+        <Popover.Trigger as={SidePanel.Toggle} open={open()} />
+        <Popover.Portal>
+          <Popover.Content>Anchored details</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    </SidePanel.Root>
+  ));
+  const trigger = screen.getByRole('button', { name: 'Show details' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(trigger);
+  expect(open()).toBe(true);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(dockedOpen()).toBe(false);
+  fireEvent.click(trigger);
+  expect(open()).toBe(false);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(dockedOpen()).toBe(false);
 });

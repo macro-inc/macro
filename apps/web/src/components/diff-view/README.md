@@ -51,8 +51,10 @@ The host composes the rest:
   lit line is the one found. Omit these for a read-only diff.
 - Toolbar parts, `DiffView.CollapseAll` and `DiffView.StyleToggle`, anywhere
   inside `Root`.
-- Host-only stack layout through `contentClass` and `headerClass`, and optional
-  Pierre `hunkSeparators`; omitted props retain the shared agent-session defaults.
+- Host-only stack layout through `contentClass`, `headerClass`, and per-card
+  `fileClass`, plus optional Pierre `hunkSeparators`. PR cards use a solid surface
+  and translucent edge over transparent gradient surroundings; omitted props retain
+  the shared agent-session defaults.
 - File-level `footer` content when stored comments do not include a reliable diff
   side. Do not invent line anchors from incomplete comment metadata.
 - Optional `scrollElement` uses a host page as the vertical scroll owner. Viewport

@@ -121,7 +121,11 @@ describe('whole-row directory toggles', () => {
         directory?.firstElementChild?.querySelectorAll('button')
       ).toHaveLength(1);
       expect(row.getAttribute('aria-expanded')).toBe('true');
-      row.click();
+      const indicator = row.lastElementChild;
+      if (!(indicator instanceof HTMLElement))
+        throw new Error('Missing directory indicator');
+      expect(indicator.getAttribute('aria-hidden')).toBe('true');
+      indicator.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(closed()).toEqual(['src']);
       expect(row.getAttribute('aria-expanded')).toBe('false');
       row.dispatchEvent(
