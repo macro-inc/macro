@@ -2,14 +2,16 @@ import { Telemetry } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-const { query, cacheHost } = vi.hoisted(() => ({
+const { query, cacheHost, projection } = vi.hoisted(() => ({
   query: vi.fn(),
   cacheHost: { current: undefined as unknown },
+  projection: { supported: true },
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query }),
   getGraphqlSoupCacheHost: () => cacheHost.current,
+  graphqlSoupProjectionSupported: () => projection.supported,
 }));
 
 import { registerActiveGraphqlSoupQuery } from './active-queries';
@@ -103,6 +105,7 @@ afterEach(() => {
   resetSoupFeedInserts();
   query.mockReset();
   cacheHost.current = undefined;
+  projection.supported = true;
 });
 
 describe('insertIntoMissingSoupFeeds', () => {
@@ -290,6 +293,19 @@ describe('insertIntoMissingSoupFeeds', () => {
     expect(feed.keys('notified_at')).toEqual([]);
   });
 
+  it('reads nothing while the server cannot answer the cache projection', async () => {
+    const readRecordsByKeys = deviceCache();
+    projection.supported = false;
+    answerById();
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+
+    expect(readRecordsByKeys).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(feed.keys('notified_at')).toEqual([]);
+  });
+
   it('adds nothing for a read that a session reset overtook', async () => {
     const spans = recordSpans();
     deviceCache();
@@ -358,6 +374,12 @@ describe('canInsertIntoSoupFeeds', () => {
     ['a host without live queries', { liveQueries: false }],
   ])('reads feeds again with %s', (_label, host) => {
     cacheHost.current = host;
+    expect(canInsertIntoSoupFeeds('document')).toBe(false);
+  });
+
+  it('reads feeds again while the server cannot answer the cache projection', () => {
+    cacheHost.current = { liveQueries: true };
+    projection.supported = false;
     expect(canInsertIntoSoupFeeds('document')).toBe(false);
   });
 });

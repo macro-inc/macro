@@ -1067,8 +1067,8 @@ list that mounts later, a grouped list, or a list whose filters the cache
 cannot evaluate takes no inserts and shows the row from its next page. Inserts
 expire after five minutes and are dropped at sign-in and sign-out. An own
 create that inserts does not read `touched_by_me` feeds again; one that
-cannot (an entity kind with no by-id read, or no cache host) reads every
-mounted list again as before.
+cannot (an entity kind with no by-id read, no cache host, or a server that
+cannot answer the cache's projection) reads every mounted list again as before.
 
 A write whose answer carries no Soup row (CRM contact creates, company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that

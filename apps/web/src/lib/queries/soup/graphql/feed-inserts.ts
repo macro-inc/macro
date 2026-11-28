@@ -31,6 +31,7 @@ import {
 import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
+  graphqlSoupProjectionSupported,
 } from '@service-storage/graphql-soup';
 import { ResultAsync } from 'neverthrow';
 import { createSignal, untrack } from 'solid-js';
@@ -114,7 +115,11 @@ export function feedInsertKeys(
 export function canInsertIntoSoupFeeds(tag: SoupEntityTag): boolean {
   return (
     soupTagEntityType(tag) !== undefined &&
-    Boolean(getGraphqlSoupCacheHost()?.liveQueries)
+    Boolean(getGraphqlSoupCacheHost()?.liveQueries) &&
+    // While the server cannot answer the cache's projection (a mixed
+    // deploy), the cache cannot evaluate a feed's filters, so no inserted
+    // row could show.
+    graphqlSoupProjectionSupported()
   );
 }
 
