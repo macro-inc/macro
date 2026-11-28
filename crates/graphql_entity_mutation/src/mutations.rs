@@ -1,9 +1,20 @@
-use std::{borrow::Cow, collections::HashSet, marker::PhantomData, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::HashSet,
+    marker::PhantomData,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use async_graphql::{
     Context, ContextSelectionSet, Enum, ErrorExtensions, ID, InputObject, MaybeUndefined, Object,
-    OutputType, PathSegment, Positioned, ServerError, ServerResult, SimpleObject, Union, Value,
-    parser::types::Field, registry::Registry,
+    OutputType, PathSegment, Positioned, Request, ServerError, ServerResult, SimpleObject, Union,
+    Value,
+    extensions::{Extension, ExtensionContext, ExtensionFactory, NextPrepareRequest},
+    parser::types::Field,
+    registry::Registry,
 };
 use entity_mutation::{
     DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationErrorCode,
@@ -24,6 +35,32 @@ mod test;
 
 /// Maximum number of independent entities accepted by a standard batch mutation.
 const MAX_ENTITY_MUTATION_BATCH: usize = 100;
+
+/// Caps folder-copy roots across the fields of one GraphQL operation.
+pub struct FolderCopyRequestLimit;
+
+/// Tracks the one heavy folder root allowed in this operation.
+#[derive(Default)]
+struct FolderCopyBudget(AtomicBool);
+
+impl ExtensionFactory for FolderCopyRequestLimit {
+    fn create(&self) -> Arc<dyn Extension> {
+        Arc::new(Self)
+    }
+}
+
+#[async_graphql::async_trait::async_trait]
+impl Extension for FolderCopyRequestLimit {
+    async fn prepare_request(
+        &self,
+        ctx: &ExtensionContext<'_>,
+        request: Request,
+        next: NextPrepareRequest<'_>,
+    ) -> ServerResult<Request> {
+        next.run(ctx, request.data(FolderCopyBudget::default()))
+            .await
+    }
+}
 
 /// Build a GraphQL input error with the stable client-visible error code.
 fn invalid_request(message: impl Into<String>) -> async_graphql::Error {
@@ -823,6 +860,23 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
             "duplicateEntities",
             inputs.iter().map(|input| entity_input_key(&input.entity)),
         )?;
+        // One root can yield 100 descendants. Cap roots independently of
+        // the leaf batch size so one response cannot hydrate many trees.
+        let roots = inputs
+            .iter()
+            .filter(|input| input.entity.entity_type == GraphqlEntityType::Project)
+            .take(2)
+            .count();
+        if roots > 1
+            || (roots == 1
+                && ctx
+                    .data_opt::<FolderCopyBudget>()
+                    .is_some_and(|budget| budget.0.swap(true, Ordering::Relaxed)))
+        {
+            return Err(invalid_request(
+                "duplicateEntities accepts at most one folder per request",
+            ));
+        }
         Ok(EntityMutationPayload::new(
             mutation_service::<S>(ctx)?
                 .duplicate_entities(

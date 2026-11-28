@@ -14,6 +14,9 @@ load-bearing for cache correctness and API consistency. The cache's build
 validates *shapes* but cannot validate *semantics* — that's what schema
 review is for.
 
+The entity mutation extension gives each operation one folder-copy root.
+Keep it in the composed schema so aliased fields share the limit.
+
 ## 1. `id` is a reserved, semantic field name (presence-of-id convention)
 
 Clients key cache records by `__typename:id`. Consequences:

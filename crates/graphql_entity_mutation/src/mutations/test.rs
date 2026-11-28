@@ -334,6 +334,61 @@ async fn an_effect_error_preserves_committed_batch_outcomes() {
 }
 
 #[tokio::test]
+async fn duplicate_rejects_two_folder_roots_before_dispatched_writes() {
+    let response = Schema::build(
+        QueryRoot,
+        super::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .finish()
+    .execute(
+        r#"mutation {
+            duplicateEntities(inputs: [
+                { entity: { type: PROJECT, id: "a" } }
+                { entity: { type: PROJECT, id: "b" } }
+            ]) { results { __typename } }
+        }"#,
+    )
+    .await;
+
+    assert_eq!(response.errors.len(), 1);
+    assert!(response.errors[0].message.contains("at most one folder"));
+}
+
+#[tokio::test]
+async fn duplicate_caps_folder_roots_across_aliases() {
+    let actor = EntityMutationActor {
+        user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+        organization_id: None,
+    };
+    let response = Schema::build(
+        QueryRoot,
+        super::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .extension(super::FolderCopyRequestLimit)
+    .data(Arc::new(UnavailableEntityMutationService))
+    .data(actor)
+    .finish()
+    .execute(
+        r#"mutation {
+            a: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "a" } }])
+                { results { __typename } }
+            b: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "b" } }])
+                { results { __typename } }
+        }"#,
+    )
+    .await;
+
+    assert_eq!(response.errors.len(), 1);
+    assert!(response.errors[0].message.contains("at most one folder"));
+    assert_eq!(
+        response.errors[0].path,
+        [async_graphql::PathSegment::Field("b".into())]
+    );
+}
+
+#[tokio::test]
 async fn database_and_form_effects_have_no_soup_patches() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),

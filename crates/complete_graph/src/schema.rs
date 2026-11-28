@@ -503,6 +503,7 @@ where
             RegisteredWorkSubscriptionRoot::default(),
         ),
     )
+    .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
 }
 
