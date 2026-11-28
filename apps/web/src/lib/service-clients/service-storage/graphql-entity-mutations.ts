@@ -129,7 +129,19 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
       !committedWithMissingRows(result))
   )
     throw result.error;
-  const results = result.data ? payload(result.data).results : [];
+  // An older server can null the entire payload while resolving a committed
+  // copy's effects. A singleton's effects resolver could only have run after
+  // its sole write succeeded.
+  const committedSingletonCopy =
+    operation === 'duplicate' &&
+    count === 1 &&
+    effectErrors.length > 0 &&
+    effectErrors.every((error) => error.path?.[2] === 0);
+  const results: EntityMutationOutcome[] = result.data
+    ? payload(result.data).results
+    : committedSingletonCopy
+      ? [{ __typename: 'GraphqlMutationSuccess', effects: [] }]
+      : [];
   if (results.length !== count || results.some((outcome) => !outcome))
     throw new Error(`${operation} returned no unambiguous entity result`);
   const failures = results.filter(
@@ -183,7 +195,8 @@ export const moveGraphqlEntity = (
 export const moveGraphqlEntities = (
   inputs: MoveEntityInput[],
   revalidations: readonly QueryRevalidation[],
-  admissionTraceparent?: string
+  admissionTraceparent?: string,
+  queueable = true
 ) =>
   mutateEntities(
     'move',
@@ -192,12 +205,14 @@ export const moveGraphqlEntities = (
     { inputs },
     (data) => data.moveEntities,
     {
-      optimisticMutation: {
-        revalidations,
-        clientMetadata: admissionTraceparent
-          ? { admissionTraceparent }
-          : undefined,
-      },
+      optimisticMutation: queueable
+        ? {
+            revalidations,
+            clientMetadata: admissionTraceparent
+              ? { admissionTraceparent }
+              : undefined,
+          }
+        : false,
     }
   );
 

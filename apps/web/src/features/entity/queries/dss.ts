@@ -449,17 +449,34 @@ async function moveDssEntities(
   );
   const folders = entities.filter(({ type }) => type === 'project');
   const listed = entities.filter((entity) => !soupEntityKey(entity));
+  // A selection with listed rows is one online action, even if its first
+  // chunk starts connected. None of its chunks can outlive it in the queue.
+  const queueable = listed.length === 0;
+  const whenOnline = <T>(write: () => Promise<T>) =>
+    onlineManager.isOnline()
+      ? write()
+      : queryClient
+          .getMutationCache()
+          .build(queryClient, { mutationFn: write, networkMode: 'online' })
+          .execute(undefined);
   const move = (chunk: typeof entities, chunkSize?: number) =>
     runEntityBatches(
       chunk,
       async (items) => {
-        const results = await moveEntities(
-          items.map(({ id, type }) => ({
-            entity: { id, type: FOLDER_ENTITY_TYPES[type] },
-            projectId,
-          })),
-          action.span.traceparent()
-        );
+        const send = () => {
+          assertDssAction(action);
+          return action.span.run(() =>
+            moveEntities(
+              items.map(({ id, type }) => ({
+                entity: { id, type: FOLDER_ENTITY_TYPES[type] },
+                projectId,
+              })),
+              action.span.traceparent(),
+              queueable
+            )
+          );
+        };
+        const results = await (queueable ? send() : whenOnline(send));
         assertDssAction(action);
         for (const [index, result] of results.entries()) {
           if (result.__typename === 'GraphqlMutationSuccess') {
@@ -489,14 +506,7 @@ async function moveDssEntities(
       throw new Error('One or more DSS items failed to move');
     return { success: true };
   };
-  // A mixed offline selection has to wait together: listed rows have no
-  // cache prediction and would otherwise disappear on reload.
-  if (listed.length > 0 && !onlineManager.isOnline())
-    return queryClient
-      .getMutationCache()
-      .build(queryClient, { mutationFn: write, networkMode: 'online' })
-      .execute(undefined);
-  return write();
+  return queueable ? write() : whenOnline(write);
 }
 
 /**

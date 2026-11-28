@@ -1,7 +1,8 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { until } from '@solid-primitives/promise';
 import type { CombinedError } from '@urql/core';
 import {
@@ -1429,7 +1430,7 @@ export function createSoupLiveQuery(
         }
       });
     },
-    refresh: async () => {
+    refresh: async (trace?: TraceContext) => {
       const input = firstPageInput();
       if (input === undefined) return;
       // A fully cached lookup still participates in explicit refreshes.
@@ -1461,6 +1462,7 @@ export function createSoupLiveQuery(
         requestPolicy: 'network-only',
         throwOnError: true,
         fresh: true,
+        ...(trace ? { context: { [TRACE_PARENT_CONTEXT_KEY]: trace } } : {}),
       });
     },
   };

@@ -16,9 +16,10 @@ Use `moveEntity` or the bounded `moveEntities` and `duplicateEntities` requests
 for folder actions. Their effects update maintained Soup lists and supply the
 folders for the mounted Drive catalog. A folder copy sends one root per request,
 with at most 100 descendants. Pure Soup moves can enter the durable queue.
-Mixed moves wait together for connectivity when selected offline because
-database and form moves have no Soup prediction. Copy waits in the current tab
-for the server to assign an ID. Database duplication uses the database route.
+Mixed moves stay online-only, including when connectivity drops between
+chunks, because database and form moves have no Soup prediction. Copy waits
+in the current tab for the server to assign an ID. Database duplication uses
+the database route.
 
 ## Checks
 

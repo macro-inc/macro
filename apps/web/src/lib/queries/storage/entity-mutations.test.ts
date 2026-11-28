@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   unmaintained: vi.fn(),
   readAgain: vi.fn(),
   publishFolders: vi.fn(),
+  refreshFolders: vi.fn(),
 }));
 vi.mock('@graphql-cache/exchange/network-revalidation-exchange', () => ({
   networkRevalidated: mocks.readAgain,
@@ -23,6 +24,7 @@ vi.mock('../soup/graphql/active-queries', () => ({
 }));
 vi.mock('./graphql-folders', () => ({
   publishGraphqlFolderEffects: mocks.publishFolders,
+  refreshActiveGraphqlFoldersQueries: mocks.refreshFolders,
 }));
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
@@ -49,6 +51,7 @@ import {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.refresh.mockResolvedValue(undefined);
+  mocks.refreshFolders.mockResolvedValue(undefined);
   mocks.host.mockReturnValue({ disabled: false });
   mocks.unmaintained.mockReturnValue(UNMAINTAINED);
   mocks.readAgain.mockReturnValue(false);
@@ -195,7 +198,7 @@ it.each([
         { entity: { type: 'DOCUMENT', id: 'second' }, projectId: null },
       ])
     ).resolves.toEqual(results);
-    expect(mocks.refresh.mock.calls).toEqual(expected);
+    expect(mocks.refresh.mock.calls).toMatchObject(expected);
   }
 );
 
@@ -229,9 +232,9 @@ it('retains the server copy identity when the cache rejected its row', async () 
   await expect(
     duplicateEntities([{ entity: { type: 'DOCUMENT', id: 'source' } }])
   ).resolves.toMatchObject({ copies: [{ copyId: 'copy' }] });
-  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
-    unmaintainedOnly: false,
-  });
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ unmaintainedOnly: false })
+  );
 });
 
 it('preserves a committed copy and its healthy sibling when an effect failed', async () => {
@@ -275,9 +278,9 @@ it('preserves a committed copy and its healthy sibling when an effect failed', a
     ],
   });
   expect(mocks.mutation).toHaveBeenCalledOnce();
-  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
-    unmaintainedOnly: false,
-  });
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ unmaintainedOnly: false })
+  );
 });
 
 it('publishes committed folder effects without needing a successful exchange read', async () => {
@@ -302,7 +305,77 @@ it('publishes committed folder effects without needing a successful exchange rea
   await moveEntities([
     { entity: { type: 'PROJECT', id: 'folder' }, projectId: 'destination' },
   ]);
-  expect(mocks.publishFolders).toHaveBeenCalledExactlyOnceWith([folder]);
+  expect(mocks.publishFolders).toHaveBeenCalledExactlyOnceWith(
+    [folder],
+    expect.any(String)
+  );
+});
+
+it.each(['root-only', 'missing'] as const)(
+  'repairs Soup and Drive after a committed %s folder copy',
+  async (response) => {
+    const folder = { __typename: 'GraphqlSoupProject', id: 'copy' };
+    mocks.mutation.mockReturnValue({
+      toPromise: async () =>
+        response === 'root-only'
+          ? {
+              data: {
+                duplicateEntities: {
+                  results: [
+                    {
+                      __typename: 'GraphqlMutationSuccess',
+                      effects: [{ __typename: 'SoupUpdated', item: folder }],
+                    },
+                  ],
+                },
+              },
+            }
+          : {
+              data: null,
+              error: new CombinedError({
+                graphQLErrors: [
+                  {
+                    message: 'post-commit hydration',
+                    path: ['duplicateEntities', 'results', 0, 'effects'],
+                  },
+                ],
+              }),
+            },
+    });
+    await expect(
+      duplicateEntities([{ entity: { type: 'PROJECT', id: 'source' } }])
+    ).resolves.toMatchObject({
+      copies: [{ __typename: 'GraphqlMutationSuccess' }],
+    });
+    expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        unmaintainedOnly: false,
+        trace: expect.objectContaining({ run: expect.any(Function) }),
+      })
+    );
+    expect(mocks.refreshFolders).toHaveBeenCalledExactlyOnceWith(
+      mocks.refresh.mock.calls[0][0].trace
+    );
+  }
+);
+
+it('repairs the catalog when a committed folder move has no effect', async () => {
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      data: {
+        moveEntities: {
+          results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
+        },
+      },
+    }),
+  });
+  await moveEntities([
+    { entity: { type: 'PROJECT', id: 'folder' }, projectId: null },
+  ]);
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ unmaintainedOnly: false })
+  );
+  expect(mocks.refreshFolders).toHaveBeenCalledOnce();
 });
 
 it('keeps direct-only moves out of the Soup fallback', async () => {
@@ -350,7 +423,7 @@ it.each([true, false])(
     });
 
     await moveEntities(entities.map((entity) => ({ entity, projectId: null })));
-    expect(mocks.refresh.mock.calls).toEqual(
+    expect(mocks.refresh.mock.calls).toMatchObject(
       listsReadAgain ? [] : [[{ unmaintainedOnly: false }]]
     );
     mocks.refresh.mockClear();
@@ -363,7 +436,7 @@ it.each([true, false])(
       { copyId: 'first-copy' },
       { copyId: 'second-copy' },
     ]);
-    expect(mocks.refresh.mock.calls).toEqual(
+    expect(mocks.refresh.mock.calls).toMatchObject(
       listsReadAgain ? [] : [[{ unmaintainedOnly: false }]]
     );
   }

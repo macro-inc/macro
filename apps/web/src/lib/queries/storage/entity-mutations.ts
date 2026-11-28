@@ -1,5 +1,7 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { queryAccountSession } from '@queries/auth/account-scope';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { UpdateSharePermissionRequestV2 } from '@service-storage/generated/schemas/updateSharePermissionRequestV2';
@@ -31,7 +33,10 @@ import {
 import { soupEntityKey } from '../soup/graphql/entity-input';
 import { prepareGraphqlSoupRestore } from '../soup/graphql/optimistic-deletions';
 import { soupItemKey } from '../soup/graphql/reconciliation';
-import { publishGraphqlFolderEffects } from './graphql-folders';
+import {
+  publishGraphqlFolderEffects,
+  refreshActiveGraphqlFoldersQueries,
+} from './graphql-folders';
 
 /** Reads again the lists a committed write left stale. Without a live cache
  * the client's exchange reads every mounted list before the write settles;
@@ -41,15 +46,18 @@ import { publishGraphqlFolderEffects } from './graphql-folders';
  * the others are read. A write whose rows never came back leaves every list
  * stale. A failed read must not turn a committed write into a retryable
  * failure. */
-function refreshAfterWrite(result: {
-  effectsResolved: boolean;
-  listsReadAgain: boolean;
-}) {
+function refreshAfterWrite(
+  result: { effectsResolved: boolean; listsReadAgain: boolean },
+  trace?: TraceContext
+) {
   if (result.listsReadAgain) return;
   const unmaintainedOnly =
     result.effectsResolved && getGraphqlCacheHost() !== undefined;
   fireAndForget(
-    refreshActiveGraphqlSoupQueries({ unmaintainedOnly }),
+    refreshActiveGraphqlSoupQueries({
+      unmaintainedOnly,
+      ...(trace ? { trace } : {}),
+    }),
     'entity-mutation'
   );
 }
@@ -71,22 +79,52 @@ export async function moveEntity(
 
 export async function moveEntities(
   inputs: MoveEntityInput[],
-  admissionTraceparent?: string
+  admissionTraceparent?: string,
+  queueable = true
 ) {
   // Database and form metadata lives outside Soup. The GraphQL resolver
   // applies their moves directly, so there is no queue to revalidate readers.
   const soupCount = inputs.filter(({ entity }) => soupEntityKey(entity)).length;
   const session = queryAccountSession();
+  const generation = cacheSessionGeneration.capture();
+  const trace = Telemetry.captureContext();
   const result = await moveGraphqlEntities(
     inputs,
-    soupCount === inputs.length
+    queueable && soupCount === inputs.length
       ? getUnmaintainedGraphqlSoupRevalidations()
       : [],
-    admissionTraceparent
+    admissionTraceparent,
+    queueable
   );
-  if (soupCount > 0 && session === queryAccountSession()) {
-    if (!result.queued || !result.effectsResolved) refreshAfterWrite(result);
-    if (!result.queued) publishFolderEffects(result.results);
+  if (
+    soupCount > 0 &&
+    session === queryAccountSession() &&
+    cacheSessionGeneration.isCurrent(generation)
+  ) {
+    const missingFolder = result.results.some(
+      (outcome, index) =>
+        inputs[index].entity.type === 'PROJECT' &&
+        outcome.__typename === 'GraphqlMutationSuccess' &&
+        (!result.effectsResolved ||
+          !outcome.effects.some(
+            (effect) =>
+              effect.__typename === 'SoupUpdated' &&
+              effect.item.id === inputs[index].entity.id
+          ))
+    );
+    if (!result.queued || !result.effectsResolved)
+      refreshAfterWrite(
+        {
+          effectsResolved: result.effectsResolved && !missingFolder,
+          listsReadAgain: result.listsReadAgain,
+        },
+        trace
+      );
+    if (!result.queued) {
+      publishFolderEffects(result.results, generation);
+      if (missingFolder && !result.listsReadAgain)
+        fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-move');
+    }
   }
   return result.results;
 }
@@ -151,9 +189,12 @@ function duplicatedEntityId(
 
 export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
   const session = queryAccountSession();
+  const generation = cacheSessionGeneration.capture();
+  const trace = Telemetry.captureContext();
   const result = await duplicateGraphqlEntities(inputs);
   let effectsResolved = result.effectsResolved;
   let copied = false;
+  let missingFolder = false;
   const copies = result.results.map((outcome, index) => {
     if (outcome.__typename === 'GraphqlMutationError') return outcome;
     copied = true;
@@ -162,20 +203,36 @@ export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
     const copyId = duplicatedEntityId(entity, outcome.effects);
     if (entity.type !== 'DATABASE' && copyId === undefined)
       effectsResolved = false;
+    // Older servers return just the root, the same shape as an empty folder.
+    if (
+      entity.type === 'PROJECT' &&
+      (!result.effectsResolved || outcome.effects.length < 2)
+    )
+      missingFolder = true;
     return { ...outcome, copyId };
   });
-  if (copied && session === queryAccountSession()) {
-    refreshAfterWrite({
-      effectsResolved,
-      listsReadAgain: result.listsReadAgain,
-    });
-    publishFolderEffects(result.results);
+  if (
+    copied &&
+    session === queryAccountSession() &&
+    cacheSessionGeneration.isCurrent(generation)
+  ) {
+    refreshAfterWrite(
+      {
+        effectsResolved: effectsResolved && !missingFolder,
+        listsReadAgain: result.listsReadAgain,
+      },
+      trace
+    );
+    publishFolderEffects(result.results, generation);
+    if (missingFolder && !result.listsReadAgain)
+      fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-copy');
   }
   return { copies, listsReadAgain: result.listsReadAgain };
 }
 
 function publishFolderEffects(
-  results: readonly EntityMutationResultFieldsFragment[]
+  results: readonly EntityMutationResultFieldsFragment[],
+  generation: string
 ) {
   publishGraphqlFolderEffects(
     results.flatMap((result) =>
@@ -187,7 +244,8 @@ function publishFolderEffects(
               : []
           )
         : []
-    )
+    ),
+    generation
   );
 }
 

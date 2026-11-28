@@ -337,6 +337,42 @@ describe('GraphQL Soup membership after list actions', () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
+  it('keeps a mixed selection online-only after losing connectivity between chunks', async () => {
+    mocks.cacheHost.mockReturnValue({ disabled: false });
+    const first = deferred<(typeof success)[]>();
+    mocks.moveEntities.mockReturnValueOnce(first.promise);
+    const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
+    const result = mutation.mutateAsync({
+      entities: [
+        folderTask,
+        { ...entity('database', 'database'), name: 'Plan' },
+      ],
+      project: { id: 'destination', name: 'Destination' },
+    });
+    await vi.waitFor(() => expect(mocks.moveEntities).toHaveBeenCalledOnce());
+    expect(mocks.moveEntities.mock.calls[0]?.[2]).toBe(false);
+    const paused = deferred<void>();
+    const unsubscribe = client.getMutationCache().subscribe((event) => {
+      if (event.type === 'updated' && event.mutation.state.isPaused)
+        paused.resolve();
+    });
+    try {
+      onlineManager.setOnline(false);
+      first.resolve([success]);
+      await paused.promise;
+      expect(mocks.moveEntities).toHaveBeenCalledOnce();
+      onlineManager.setOnline(true);
+      await result;
+      expect(mocks.moveEntities.mock.calls.map((call) => call[2])).toEqual([
+        false,
+        false,
+      ]);
+    } finally {
+      unsubscribe();
+      onlineManager.setOnline(true);
+    }
+  });
+
   it.each([true, false])(
     'copies folders without requesting the catalog (%s)',
     async (listsReadAgain) => {
