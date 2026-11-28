@@ -4024,6 +4024,153 @@ describe('CacheWorkerCore', () => {
     expect(quiet.afterQuiet).not.toHaveBeenCalled();
   });
 
+  it('writes the Mail attachment facts in batches once quiet, then copies the WAL', async () => {
+    const order: string[] = [];
+    const steps = [
+      { documents: 256, done: false },
+      { documents: 256, done: false },
+      { documents: 10, done: true },
+    ];
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      return steps.shift() ?? { documents: 0, done: true };
+    });
+    const checkpointIfDue = vi.fn(async () => {
+      order.push('checkpoint');
+      return { ran: true, walFrames: 600, backfilledFrames: 600 };
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(writeAttachmentFacts).not.toHaveBeenCalled();
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'facts', 'facts']));
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'graphql_cache.attachment_facts',
+        operationCategory: 'storage',
+        outcome: 'success',
+        count: 522,
+      })
+    );
+    // The batches committed: the WAL copy follows the next quiet period.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(quiet.armed()).toBe(1);
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'checkpoint'])
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(quiet.armed()).toBe(0);
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(3);
+  });
+
+  it('runs a request that arrives during a batch before the next batch', async () => {
+    const order: string[] = [];
+    let finishBatch!: () => void;
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishBatch = () => {
+              order.push('facts');
+              resolve({ documents: 256, done: false });
+            };
+          })
+      )
+      .mockImplementation(async () => {
+        order.push('facts');
+        return { documents: 3, done: true };
+      });
+    const readQuery = vi.fn(async (_opId: string | undefined) => {
+      order.push('read');
+      return { kind: 'miss' };
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({ writeAttachmentFacts, readQuery }),
+    });
+    const quiet = quietTimer();
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore({
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(writeAttachmentFacts).toHaveBeenCalledTimes(1)
+    );
+    const read = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'during-batch',
+      query: 'query Read { read }',
+    });
+    finishBatch();
+    await read;
+    expect(order).toEqual(['facts', 'read']);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+    expect(quiet.armed()).toBe(1);
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'read', 'facts']));
+  });
+
+  it('stops the attachment fact batches for this engine when one fails', async () => {
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockRejectedValue(new Error('cache turso database error'));
+    const checkpointIfDue = vi
+      .fn()
+      .mockResolvedValue({ ran: false, walFrames: 4, backfilledFrames: 0 });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'graphql_cache.attachment_facts',
+          outcome: 'error',
+        })
+      )
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() => expect(checkpointIfDue).toHaveBeenCalledTimes(1));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+  });
+
   it('cancels a pending WAL checkpoint on drain and waits for a running one', async () => {
     let finishCheckpoint!: () => void;
     const checkpointIfDue = vi.fn(

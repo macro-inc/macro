@@ -47,6 +47,7 @@ import {
 } from './coordinator-protocol';
 import { OperationIndex, operationsOf } from './operation-order';
 import {
+  type CacheAttachmentFactsStep,
   type CacheEngine,
   type CacheEngineHydrationResult,
   type CacheOpenOutcome,
@@ -306,6 +307,10 @@ export class CacheWorkerCore {
   private yielding = false;
   /** A request that can write ran since the last WAL checkpoint. */
   private checkpointPending = false;
+  /** The engine may hold Mail attachment facts still to write. */
+  private attachmentFactsPending = false;
+  /** What this engine's attachment-fact batches did, recorded when done. */
+  private attachmentFacts = { documents: 0, durationMs: 0 };
   private cancelIdleCheckpoint: (() => void) | undefined;
   private readonly afterArrivedMessages: (resume: () => void) => void;
   private readonly afterQuiet: (run: () => void) => () => void;
@@ -657,25 +662,22 @@ export class CacheWorkerCore {
   }
 
   /**
-   * Turso copies the WAL into the database file inside the COMMIT that takes
-   * it to 1,000 frames, so one write pays for the others. After a request
-   * that can write, once the engine has been quiet for a moment, it copies
-   * the WAL here from 500 frames instead. Each request that runs re-arms the
-   * wait, so the requests a page sends on an answer run before the copy. One
-   * that arrives during the copy waits for it, as it waited for the write
-   * that used to carry it.
+   * Idle work, once the engine has been quiet for a moment: first the Mail
+   * attachment facts a cache stored before it had them, a batch at a time
+   * (until the last, the lists that read them are answered from the server),
+   * then the WAL copy. Turso copies the WAL into the database file inside the
+   * COMMIT that takes it to 1,000 frames, so one write pays for the others.
+   * After a request that can write, it copies the WAL here from 500 frames
+   * instead. Each request that runs re-arms the wait, so the requests a page
+   * sends on an answer run first. One that arrives during the work waits for
+   * it, as it waited for the write that used to carry the copy.
    */
   private scheduleIdleCheckpoint(): void {
     this.cancelIdleCheckpoint?.();
     this.cancelIdleCheckpoint = undefined;
-    if (!this.checkpointPending || !this.acceptingRequests) return;
+    if (!this.acceptingRequests) return;
     const engine = this.engine;
-    const checkpointIfDue = engine?.checkpointIfDue?.bind(engine);
-    if (!checkpointIfDue) {
-      // An engine without it keeps Turso's own checkpoint.
-      this.checkpointPending = false;
-      return;
-    }
+    if (!engine || !this.idleWork(engine)) return;
     this.cancelIdleCheckpoint = this.afterQuiet(() => {
       this.cancelIdleCheckpoint = undefined;
       if (
@@ -688,13 +690,124 @@ export class CacheWorkerCore {
         // A request is under way and re-arms the wait when it finishes.
         return;
       }
-      this.checkpointPending = false;
+      const work = this.idleWork(engine);
+      if (!work) return;
       this.running = true;
-      fireAndForget(
-        this.runIdleCheckpoint(checkpointIfDue),
-        'graphql_cache.wal_checkpoint'
-      );
+      fireAndForget(work.run(), work.name);
     });
+  }
+
+  /** The idle work `engine` has, if any. */
+  private idleWork(engine: CacheEngine):
+    | {
+        name: 'graphql_cache.attachment_facts' | 'graphql_cache.wal_checkpoint';
+        run: () => Promise<void>;
+      }
+    | undefined {
+    const writeAttachmentFacts = engine.writeAttachmentFacts?.bind(engine);
+    if (this.attachmentFactsPending && writeAttachmentFacts) {
+      return {
+        name: 'graphql_cache.attachment_facts',
+        run: () => this.runIdleAttachmentFacts(engine, writeAttachmentFacts),
+      };
+    }
+    if (!this.checkpointPending) return undefined;
+    const checkpointIfDue = engine.checkpointIfDue?.bind(engine);
+    if (!checkpointIfDue) {
+      // An engine without it keeps Turso's own checkpoint.
+      this.checkpointPending = false;
+      return undefined;
+    }
+    return {
+      name: 'graphql_cache.wal_checkpoint',
+      run: () => {
+        this.checkpointPending = false;
+        return this.runIdleCheckpoint(checkpointIfDue);
+      },
+    };
+  }
+
+  /**
+   * Writes one batch of the Mail attachment facts, then, once the messages
+   * already delivered have joined the queue, the next one if nothing waits;
+   * a request that does runs first and re-arms the idle wait. A failed batch
+   * stops them for this engine: the next open resumes where they stood.
+   */
+  private async runIdleAttachmentFacts(
+    engine: CacheEngine,
+    writeAttachmentFacts: () => Promise<CacheAttachmentFactsStep>
+  ): Promise<void> {
+    const startedAt = this.now();
+    let more = false;
+    try {
+      const step = await writeAttachmentFacts();
+      this.attachmentFacts.documents += step.documents;
+      this.attachmentFacts.durationMs += this.now() - startedAt;
+      // A batch commits, so the WAL may be due for a copy afterwards.
+      this.checkpointPending = true;
+      more = !step.done;
+      if (step.done) {
+        this.attachmentFactsPending = false;
+        if (this.attachmentFacts.documents > 0) {
+          this.telemetry.record({
+            name: 'graphql_cache.attachment_facts',
+            operationCategory: 'storage',
+            outcome: 'success',
+            errorCode: 'none',
+            durationMs: this.attachmentFacts.durationMs,
+            count: this.attachmentFacts.documents,
+          });
+        }
+      }
+    } catch (error) {
+      this.attachmentFactsPending = false;
+      this.telemetry.record({
+        name: 'graphql_cache.attachment_facts',
+        operationCategory: 'storage',
+        outcome: 'error',
+        ...describeCacheError(error),
+        durationMs: this.now() - startedAt,
+      });
+      this.reportResetRequired(error);
+      if (isStorageBusy(error)) this.options.onStorageBusy?.();
+    } finally {
+      this.running = false;
+      if (more && this.queue.length === 0) {
+        this.continueIdleWork(engine);
+      } else {
+        this.collectArrivalsThenDrain();
+        this.scheduleIdleCheckpoint();
+      }
+      this.resolveDrainWaitersIfIdle();
+    }
+  }
+
+  /**
+   * Lets the messages already delivered join the queue, then runs the next
+   * idle step at once if none did; otherwise the requests run first.
+   */
+  private continueIdleWork(engine: CacheEngine): void {
+    const resume = () => {
+      this.yielding = false;
+      if (this.queue.length > 0) {
+        this.collectArrivalsThenDrain();
+        return;
+      }
+      if (!this.acceptingRequests || this.running || this.engine !== engine) {
+        return;
+      }
+      const work = this.idleWork(engine);
+      if (!work) return;
+      this.running = true;
+      fireAndForget(work.run(), work.name);
+    };
+    this.yielding = true;
+    try {
+      this.afterArrivedMessages(resume);
+    } catch {
+      this.yielding = false;
+      this.scheduleIdleCheckpoint();
+    }
   }
 
   /** Runs one idle copy, records it, and drains what arrived meanwhile. */
@@ -1779,6 +1892,11 @@ export class CacheWorkerCore {
         });
         this.recordQueueCrossing(openOutcome, queue);
         await this.refreshQueueDiagnostics(true);
+        // An older cache writes its Mail attachment facts when idle; the
+        // first batch of a cache that has them reports that it is done.
+        this.attachmentFactsPending =
+          this.engine?.writeAttachmentFacts !== undefined;
+        this.attachmentFacts = { documents: 0, durationMs: 0 };
       } catch (error) {
         this.telemetry.record({
           name: 'graphql_cache.schema_init',
