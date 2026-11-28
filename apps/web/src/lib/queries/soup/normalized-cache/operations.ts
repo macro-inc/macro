@@ -18,6 +18,7 @@ import { match } from 'ts-pattern';
 import { queryClient } from '../../client';
 import { soupQueryExcludesDone } from '../excludes-done';
 import { refreshActiveGraphqlSoupQueries } from '../graphql/active-queries';
+import { insertIntoMissingSoupFeeds } from '../graphql/feed-inserts';
 import type { SoupAstItemsPage } from '../items';
 import { soupKeys } from '../keys';
 import {
@@ -748,13 +749,28 @@ export async function refetchSoupEntity(
   // Team notifications hydrate through their inbox feed, never the generic REST cache.
   if (entityType === 'team') return;
 
+  if (options?.ownTouch) {
+    // GraphQL touched feeds take the row from one by-id read, ordered by
+    // this floor until their next page lists it, instead of a refetch.
+    ownTouchStamp(entityId);
+    fireAndForget(
+      insertIntoMissingSoupFeeds(entityType, entityId, 'touched_by_me'),
+      'soup-normalized-cache'
+    );
+  }
   if (options?.refreshGraphql) {
-    fireAndForget(refreshActiveGraphqlSoupQueries(), 'soup-normalized-cache');
+    fireAndForget(
+      refreshActiveGraphqlSoupQueries({
+        where: (body) => !sortsBy(body, 'touched_by_me'),
+      }),
+      'soup-normalized-cache'
+    );
   }
 
   // GraphQL lists never read this cache, so a miss means no REST list shows
-  // the entity. Own-touch inserts still land because Home's touched_by_me
-  // feed stays on REST, and notified ones because notified_at lists do.
+  // the entity, and a REST insert lands only where a REST list is cached.
+  if (options?.ownTouch && !cachedRestLists() && !hasSoupEntity(entityId))
+    return;
   if (
     !options?.ownTouch &&
     !options?.created &&
@@ -809,7 +825,21 @@ export async function refetchSoupEntity(
   }
 }
 
-/** Lists on screen ordered by `notified_at`, which only REST serves. */
+function sortsBy(body: unknown, sortMethod: string): boolean {
+  const params = (body as { params?: { sort_method?: string } } | undefined)
+    ?.params;
+  return params?.sort_method === sortMethod;
+}
+
+/** Whether any REST Soup list is cached, mounted or not. */
+function cachedRestLists(): boolean {
+  const cache = queryClient.getQueryCache();
+  return [soupKeys.astItems._def, soupKeys.items._def].some(
+    (queryKey) => cache.findAll({ queryKey }).length > 0
+  );
+}
+
+/** REST lists on screen ordered by `notified_at`. */
 function mountedNotifiedLists() {
   return queryClient
     .getQueryCache()

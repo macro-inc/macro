@@ -52,6 +52,15 @@ vi.mock('@service-storage/graphql-soup', () => ({
   mapGraphqlSoupItem: mapGraphqlSoupItemMock,
 }));
 
+const feedInserts = vi.hoisted(() => ({
+  rows: { notified_at: [] as unknown[], touched_by_me: [] as unknown[] },
+}));
+
+vi.mock('./feed-inserts', () => ({
+  feedInsertRecords: (feed: 'notified_at' | 'touched_by_me') =>
+    feedInserts.rows[feed],
+}));
+
 vi.mock('./ast', () => ({
   makeGraphqlSoupInput: makeGraphqlSoupInputMock,
 }));
@@ -2851,6 +2860,85 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       dispose();
     }
     expect(getActiveGraphqlSoupRevalidations()).toEqual([]);
+  });
+
+  it.each(['notified_at', 'touched_by_me'] as const)(
+    'shows a row inserted into the %s feed on top until a page lists it',
+    async (sort) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const inserted = {
+        __typename: 'GraphqlSoupDocument',
+        id: 'inserted',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      };
+      const refused = { ...inserted, id: 'refused' };
+      feedInserts.rows[sort] = [inserted, refused];
+      const { query, dispose } = createRoot((dispose) => ({
+        dispose,
+        query: createGraphqlSoupAstItemsQuery(
+          () => ({ params: { sort_method: sort }, body: {} }),
+          () => ({
+            enabled: true,
+            insertFilter: (item) => (item as { id?: string }).id !== 'refused',
+          })
+        ),
+      }));
+      try {
+        fake.executions[0].next(
+          graphqlSoupPage({ items: [{ id: 'listed' }], next_cursor: null })
+        );
+        expect(
+          (query.data()?.entities ?? []).map((entity) => entity.id)
+        ).toEqual(['inserted', 'listed']);
+        expect(query.holds?.('GraphqlSoupDocument:inserted')).toBe(true);
+        expect(query.holds?.('GraphqlSoupDocument:refused')).toBe(false);
+        expect(fake.executions).toHaveLength(1);
+
+        const refresh = query.refresh();
+        await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+        fake.executions[1].next(
+          graphqlSoupPage({
+            items: [{ id: 'listed' }, { id: 'inserted' }],
+            next_cursor: null,
+          })
+        );
+        await refresh;
+        expect(
+          (query.data()?.entities ?? []).map((entity) => entity.id)
+        ).toEqual(['listed', 'inserted']);
+      } finally {
+        feedInserts.rows[sort] = [];
+        dispose();
+      }
+    }
+  );
+
+  it('takes no inserted rows on lists with other sorts', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    feedInserts.rows.notified_at = [
+      { __typename: 'GraphqlSoupDocument', id: 'inserted' },
+    ];
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createGraphqlSoupAstItemsQuery(
+        () => ({ params: { sort_method: 'updated_at' }, body: {} }),
+        () => ({ enabled: true })
+      ),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [{ id: 'listed' }], next_cursor: null })
+      );
+      expect((query.data()?.entities ?? []).map((entity) => entity.id)).toEqual(
+        ['listed']
+      );
+    } finally {
+      feedInserts.rows.notified_at = [];
+      dispose();
+    }
   });
 
   it('puts each page stamp on its item, where REST pages carry it', async () => {

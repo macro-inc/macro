@@ -19,6 +19,8 @@ type ActiveGraphqlSoupQuery = {
   cacheMaintained?: () => boolean;
   /** The list never shows, filters or sorts by notification or read state. */
   ignoresNotifications?: () => boolean;
+  /** Whether the list shows the row with this `soupItemKey` key. */
+  holds?: (key: string) => boolean;
 };
 
 const activeQueries = new Set<ActiveGraphqlSoupQuery>();
@@ -109,6 +111,26 @@ export function getActiveGraphqlSoupRevalidations(
 /** The pages a write that updates the normalized cache still reads again. */
 export const getUnmaintainedGraphqlSoupRevalidations = () =>
   getActiveGraphqlSoupRevalidations(undefined, { unmaintainedOnly: true });
+
+/**
+ * How many mounted, enabled lists sorted by `sortMethod` do not show the row.
+ * Lists that cannot say whether they hold it are not counted.
+ */
+export function graphqlSoupFeedsMissing(
+  sortMethod: string,
+  key: string
+): number {
+  let missing = 0;
+  for (const query of activeQueries) {
+    if (!query.isEnabled() || !query.holds) continue;
+    const body = query.body?.() as
+      | { params?: { sort_method?: string } }
+      | undefined;
+    if (body?.params?.sort_method !== sortMethod) continue;
+    if (!query.holds(key)) missing += 1;
+  }
+  return missing;
+}
 
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */
 export function registerActiveGraphqlSoupQuery(

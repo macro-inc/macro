@@ -28,6 +28,11 @@ vi.mock('../graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: refreshActiveGraphqlSoupQueriesMock,
 }));
 
+const insertIntoMissingSoupFeedsMock = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../graphql/feed-inserts', () => ({
+  insertIntoMissingSoupFeeds: insertIntoMissingSoupFeedsMock,
+}));
+
 vi.mock('../../client', () => ({
   get queryClient() {
     return testQueryClient;
@@ -360,6 +365,25 @@ describe('refetchSoupEntity', () => {
       );
     });
 
+    it('inserts own-touch creations into GraphQL touched feeds without a REST read', async () => {
+      await refetchSoupEntity('doc-new', 'document', {
+        ownTouch: true,
+        refreshGraphql: true,
+      });
+
+      expect(getSoupItemsMock).not.toHaveBeenCalled();
+      expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
+        'document',
+        'doc-new',
+        'touched_by_me'
+      );
+      expect(hasOwnTouchFloor('doc-new')).toBe(true);
+      const [{ where }] = refreshActiveGraphqlSoupQueriesMock.mock
+        .calls[0] as unknown as [{ where: (body: unknown) => boolean }];
+      expect(where({ params: { sort_method: 'touched_by_me' } })).toBe(false);
+      expect(where({ params: { sort_method: 'updated_at' } })).toBe(true);
+    });
+
     it('still inserts own-touch creations into REST lists', async () => {
       seedSoupQuery(mockSoupCache([[mockDocumentItem('d-1')]]));
 
@@ -408,6 +432,17 @@ describe('refetchSoupEntity', () => {
           queryFn: () => notifiedPages() ?? null,
           staleTime: Number.POSITIVE_INFINITY,
         }).subscribe(() => {});
+
+      it('hands the row to GraphQL notified feeds and reads no REST list', () => {
+        updateSoupForNotification(notification);
+
+        expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
+          'document',
+          'doc-new',
+          'notified_at'
+        );
+        expect(getSoupItemsMock).not.toHaveBeenCalled();
+      });
 
       it('adds a row a mounted notified_at list does not have yet', async () => {
         const unmount = mountNotifiedList();

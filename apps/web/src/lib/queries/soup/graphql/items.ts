@@ -26,6 +26,7 @@ import {
   type SoupLiveQueryOptions,
 } from './create-soup-live-query';
 import { createGraphqlSoupDoneProjection } from './done-projection';
+import { feedInsertRecords } from './feed-inserts';
 import { usePendingGraphqlSoupDeleteKeys } from './optimistic-deletions';
 import { usePendingGraphqlSoupDone } from './optimistic-done';
 import { soupItemKey } from './reconciliation';
@@ -38,6 +39,9 @@ export type GraphqlSoupAstItemsQueryArgs = {
 export type GraphqlSoupAstItemsQueryOptions = SoupLiveQueryOptions & {
   enabled: boolean;
   showSupportedForeignEntities?: boolean;
+  /** Which rows inserted into a notified or touched feed this list takes, as
+   * REST's insert predicates decide; every row when absent. */
+  insertFilter?: (item: SoupApiItem) => boolean;
 };
 
 export type GraphqlSoupAstItemsQuery = {
@@ -71,6 +75,8 @@ export type GraphqlSoupAstItemsQuery = {
   resetToInitialPage: () => void;
   /** Refetches the currently loaded page chain from the network. */
   refresh: () => Promise<void>;
+  /** Whether the list has the row with this `soupItemKey` key. */
+  holds?: (key: string) => boolean;
 };
 
 /**
@@ -119,6 +125,25 @@ export function createGraphqlSoupAstItemsQuery(
     fetched?: GraphqlSoupItem;
     stamp?: SoupItemStampFieldsFragment;
   };
+  // Rows a new notification or the viewer's own create put at the top of a
+  // server-sorted feed before its pages list them (`feed-inserts.ts`).
+  const inserted = createMemo((): GraphqlSoupItem[] => {
+    const sort = sortMethod();
+    if (sort !== 'notified_at' && sort !== 'touched_by_me') return [];
+    const rows = feedInsertRecords(sort);
+    if (rows.length === 0) return [];
+    const listed = new Set(
+      [...source.fetchedRecords(), ...(source.data() ?? [])].map(soupItemKey)
+    );
+    const accepts = options().insertFilter;
+    const view = { emailView: input()?.emailView };
+    return rows.filter((record) => {
+      if (listed.has(soupItemKey(record))) return false;
+      if (!accepts) return true;
+      const item = mapGraphqlSoupItem(record, view);
+      return item ? accepts(item) : false;
+    });
+  });
   const records = createMemo((previous: ProjectionRow[]) => {
     const fetched = new Map(
       source.fetchedRecords().map((record) => [soupItemKey(record), record])
@@ -126,6 +151,7 @@ export function createGraphqlSoupAstItemsQuery(
     const visible = new Map(fetched);
     for (const record of source.data() ?? [])
       visible.set(soupItemKey(record), record);
+    for (const record of inserted()) visible.set(soupItemKey(record), record);
     const stamps = source.fetchedStamps();
     const old = new Map(previous.map((row) => [row.key, row]));
     return [...visible].map(([key, record]) => {
@@ -201,7 +227,7 @@ export function createGraphqlSoupAstItemsQuery(
   });
   const visible = createMemo(
     () =>
-      (source.data() ?? []).flatMap((record) => {
+      [...inserted(), ...(source.data() ?? [])].flatMap((record) => {
         const item = byKey().get(soupItemKey(record));
         return item ? [item] : [];
       }),
@@ -243,6 +269,7 @@ export function createGraphqlSoupAstItemsQuery(
   );
   return {
     ...source,
+    holds: (key) => byKey().has(key),
     data: createMemo(() =>
       projectDone(
         source.queryScope(),

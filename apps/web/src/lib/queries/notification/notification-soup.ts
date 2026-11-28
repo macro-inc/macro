@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { channelThreadRootId } from '@notifications/channel-thread-root';
 import type { UnifiedNotification } from '@notifications/types';
 import { match, P } from 'ts-pattern';
+import { insertIntoMissingSoupFeeds } from '../soup/graphql/feed-inserts';
 import {
   bumpSoupEntityNotifiedAt,
   hasSoupEntity,
@@ -75,6 +76,18 @@ export function updateSoupForNotification(notification: UnifiedNotification) {
     bumpSoupEntityNotifiedAt(
       threadRootId ?? notification.entity_id,
       notification.created_at
+    );
+  }
+  // GraphQL notified feeds take a row they do not hold from one by-id read,
+  // ordered by the floor above, rather than reading the whole feed again.
+  if (!threadRootId) {
+    fireAndForget(
+      insertIntoMissingSoupFeeds(
+        soupTag,
+        notification.entity_id,
+        'notified_at'
+      ),
+      'notification-soup'
     );
   }
   if (threadRootId && !hasSoupEntity(threadRootId)) {

@@ -134,6 +134,17 @@ export type SoupAstItemsData = {
 
 type RestSoupAstItemsMeta = SoupItemsQueryOptions['meta'];
 
+/** The REST insert predicates, applied to rows inserted into GraphQL feeds. */
+function feedInsertFilter(
+  meta: RestSoupAstItemsMeta
+): SoupApiItemFilter | undefined {
+  const itemFilter = meta?.itemFilter;
+  const insertFilter = meta?.insertFilter;
+  if (!itemFilter && !insertFilter) return undefined;
+  return (item) =>
+    (!itemFilter || itemFilter(item)) && (!insertFilter || insertFilter(item));
+}
+
 async function fetchRestSoupAstItemsPage(
   args: SoupAstItemsQueryArgs,
   cursor: string | null,
@@ -410,6 +421,7 @@ export function useSoupAstItemsQuery(
       localReconciliation: options?.().graphqlLocalReconciliation,
       showSupportedForeignEntities: options?.().showSupportedForeignEntities,
       staleTime: graphqlStaleTime(options?.().staleTime),
+      insertFilter: feedInsertFilter(options?.().meta),
     })
   );
   const graphqlGroupedQuery = createGraphqlGroupedSoupAstItemsQuery(
@@ -466,6 +478,9 @@ export function useSoupAstItemsQuery(
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => activeGraphqlQuery().cacheMaintained?.() ?? false,
       ignoresNotifications: () => options?.().ignoresNotifications ?? false,
+      // Feed inserts go to flat lists only; a grouped list never takes one.
+      holds: (key) =>
+        args().groupBy !== undefined || graphqlFlatQuery.holds?.(key) === true,
     })
   );
 
