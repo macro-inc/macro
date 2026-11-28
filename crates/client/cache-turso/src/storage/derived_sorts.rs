@@ -247,7 +247,8 @@ fn derive_uncertainty(
 /// Each table's distinct attributes, summed, bound the document's from above,
 /// so SQL selects the few documents holding the fact with that many and Rust
 /// counts the attributes the three tables share once. With `among`, only
-/// those documents are checked.
+/// those documents are checked, each by its key: the attribute's rows, which
+/// the other form reads, grow with every batch that writes them.
 pub(super) fn mark_over_limit_incomplete(
     connection: &Db,
     tables: &Tables,
@@ -263,25 +264,36 @@ pub(super) fn mark_over_limit_incomplete(
         optimistic,
     } = tables;
     let limit = predicate_index::MAX_ATTRIBUTES_PER_DOCUMENT;
-    let mut parameters = vec![text(attribute)];
-    let among = match among {
-        Some([]) => return Ok(()),
-        Some(documents) => {
-            parameters.extend(documents.iter().copied().map(Value::from_i64));
-            format!(
-                " AND s.document_id IN ({})",
-                placeholders(2, documents.len())
-            )
-        }
-        None => String::new(),
+    let over_limit = |id: &str| {
+        format!(
+            "(SELECT COUNT(DISTINCT c.attribute) FROM {exact} AS c WHERE c.document_id = {id}) + (SELECT COUNT(DISTINCT c.attribute) FROM {integers} AS c WHERE c.document_id = {id}) + (SELECT COUNT(DISTINCT c.attribute) FROM {sorts} AS c WHERE c.document_id = {id}) > {limit}"
+        )
     };
-    let candidates = driver::query(
-        connection,
-        &format!(
-            "SELECT DISTINCT s.document_id FROM {facts} AS s WHERE s.attribute = ?1{among} AND (SELECT COUNT(DISTINCT c.attribute) FROM {exact} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(DISTINCT c.attribute) FROM {integers} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(DISTINCT c.attribute) FROM {sorts} AS c WHERE c.document_id = s.document_id) > {limit}"
+    let (sql, parameters) = match among {
+        Some([]) => return Ok(()),
+        Some(among) => (
+            format!(
+                "SELECT d.id FROM {documents} AS d WHERE d.id IN ({}) AND EXISTS (SELECT 1 FROM {facts} AS s WHERE s.document_id = d.id AND s.attribute = ?{}) AND {}",
+                placeholders(1, among.len()),
+                among.len() + 1,
+                over_limit("d.id")
+            ),
+            among
+                .iter()
+                .copied()
+                .map(Value::from_i64)
+                .chain([text(attribute)])
+                .collect(),
         ),
-        parameters,
-    )?;
+        None => (
+            format!(
+                "SELECT DISTINCT s.document_id FROM {facts} AS s WHERE s.attribute = ?1 AND {}",
+                over_limit("s.document_id")
+            ),
+            vec![text(attribute)],
+        ),
+    };
+    let candidates = driver::query(connection, &sql, parameters)?;
     for row in candidates {
         let document_id = required_i64(&row, 0)?;
         let mut attributes = BTreeSet::new();
