@@ -8190,6 +8190,45 @@ describe('normalizedCacheExchange', () => {
       expect(host.invalidations).toHaveLength(0);
     });
 
+    it.each([
+      ['effects error', ['renameEntities', 'results', 1, 'effects'], 200, true],
+      ['other error', ['renameEntities', 'results', 1], 200, false],
+      ['HTTP 5xx', ['renameEntities', 'results', 1, 'effects'], 503, false],
+    ] as const)(
+      'keeps only committed direct mutation patches after %s',
+      async (_, path, status, applied) => {
+        const data = {
+          renameEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationSuccess',
+                effects: [
+                  {
+                    __typename: 'SoupUpdated',
+                    item: { __typename: 'GraphqlSoupDocument', id: 'updated' },
+                  },
+                ],
+              },
+              { __typename: 'GraphqlMutationSuccess', effects: [] },
+            ],
+          },
+        };
+        const error = new CombinedError({
+          graphQLErrors: [{ message: 'scripted error', path: [...path] }],
+          response: new Response(null, { status }),
+        });
+        const { ops, results } = harness(host, () => ({ data, error }));
+
+        ops.next(makeRenameMutationOp(9));
+        await tick();
+
+        expect(host.writes.map((write) => write.data)).toEqual(
+          applied ? [data] : []
+        );
+        expect(results[0]?.error).toBe(error);
+      }
+    );
+
     it('applies aliased nested mutation effects in order with ancestor typenames', async () => {
       const deleteDocument = (id: string) => ({
         __typename: 'GraphqlCacheDeletion',

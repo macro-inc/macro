@@ -162,7 +162,11 @@ export async function duplicateEntity(
 ): Promise<string> {
   const result = await duplicateGraphqlEntity({ entity, displayName });
   refreshAfterWrite(result);
-  const copyId = duplicatedEntityId(entity, result.effects);
+  const copyId = duplicatedEntityId(
+    entity,
+    result.effects,
+    result.effectsResolved
+  );
   if (copyId) return copyId;
   throw new Error(
     'Duplication succeeded but returned no copy identity; do not retry automatically'
@@ -176,8 +180,11 @@ type EntityMutationEffects = Extract<
 
 function duplicatedEntityId(
   entity: EntityRefInput,
-  effects: EntityMutationEffects
+  effects: EntityMutationEffects,
+  effectsResolved: boolean
 ) {
+  // When a folder effect failed, the first returned folder can be a descendant.
+  if (entity.type === 'PROJECT' && !effectsResolved) return;
   for (const effect of effects) {
     if (effect.__typename !== 'SoupUpdated' || effect.item.id === entity.id)
       continue;
@@ -206,11 +213,11 @@ export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
     copied = true;
     const { entity } = inputs[index];
     // The batch UI only needs the outcome; a database has no Soup identity.
-    // When a folder effect failed, the first returned folder can be a descendant.
-    const copyId =
-      entity.type === 'PROJECT' && !result.effectsResolved
-        ? undefined
-        : duplicatedEntityId(entity, outcome.effects);
+    const copyId = duplicatedEntityId(
+      entity,
+      outcome.effects,
+      result.effectsResolved
+    );
     if (entity.type !== 'DATABASE' && copyId === undefined)
       effectsResolved = false;
     // Older servers return just the root, the same shape as an empty folder.

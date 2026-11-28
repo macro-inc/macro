@@ -417,6 +417,9 @@ it.each([false, true])(
     expect(mocks.publishFolders.mock.calls).toEqual(
       listsReadAgain ? [] : [[folders, expect.any(String)]]
     );
+    await expect(
+      duplicateEntity({ type: 'PROJECT', id: 'source' })
+    ).rejects.toThrow('no copy identity');
   }
 );
 
