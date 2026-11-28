@@ -1123,22 +1123,27 @@ export function normalizedCacheExchange(
               revalidation.query,
               revalidation.operationName
             );
-            // The full reread above already reads a mounted reader once.
-            if (
-              refetchAll &&
-              !revalidation.onlyOnLinkFailure &&
-              activeOps.has(
-                createRequest(document, variables as Record<string, unknown>)
-                  .key
-              )
-            )
-              return;
+            // A coordinator that owns this read keeps its own retries; it
+            // coalesces reads from many writes, so they start their own trace.
             if (
               options.delegateRevalidation?.(client, {
                 document,
                 variables: variables as Record<string, unknown>,
               })
             )
+              return;
+            // The full reread above already sends a mounted network reader
+            // once; a cache-only one sends nothing, so the saved read stays.
+            const mounted =
+              refetchAll && !revalidation.onlyOnLinkFailure
+                ? activeOps.get(
+                    createRequest(
+                      document,
+                      variables as Record<string, unknown>
+                    ).key
+                  )
+                : undefined;
+            if (mounted && mounted.context.requestPolicy !== 'cache-only')
               return;
             const result = await revalidationQuery(
               client,
