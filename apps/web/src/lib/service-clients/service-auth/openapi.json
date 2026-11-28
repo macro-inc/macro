@@ -10861,7 +10861,8 @@
           },
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "The team identifier."
           },
           "language": {
             "oneOf": [
@@ -10875,13 +10876,16 @@
             ]
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The team display name."
           },
           "owner_id": {
-            "type": "string"
+            "type": "string",
+            "description": "The team owner."
           },
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "The team slug."
           }
         }
       },
