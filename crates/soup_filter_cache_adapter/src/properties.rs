@@ -97,6 +97,11 @@ fn extend_document(
     properties: Option<Vec<ExactFact>>,
 ) -> ProjectionMutation {
     document.profile = current_profile(&document.profile);
+    if crate::crm::is_partition(&document.partition) {
+        // CRM lists compile without property or favorite filters, so their
+        // documents are complete without that evidence.
+        return ProjectionMutation::Replace(document);
+    }
     let Some(properties) = properties.filter(|facts| {
         facts
             .iter()

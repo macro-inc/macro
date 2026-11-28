@@ -188,7 +188,8 @@ fn other_partitions_unsupported(
 fn boolean(attribute: Token, value: bool) -> PredicateExpr {
     PredicateExpr::Exact {
         attribute,
-        value: ExactValue::new([u8::from(value)]).expect("canonical Boolean exact value is bounded"),
+        value: ExactValue::new([u8::from(value)])
+            .expect("canonical Boolean exact value is bounded"),
     }
 }
 
@@ -225,7 +226,10 @@ fn company_predicate(expr: Option<&Expr<CrmCompanyLiteral>>) -> Option<Predicate
     if ids.iter().all(Uuid::is_nil) {
         return None;
     }
-    Some(PredicateExpr::And(Box::new(any_id(&ids)), Box::new(visibility)))
+    Some(PredicateExpr::And(
+        Box::new(any_id(&ids)),
+        Box::new(visibility),
+    ))
 }
 
 fn company_terms(
@@ -339,13 +343,14 @@ fn contact_expr(expr: &Expr<CrmContactLiteral>) -> Option<PredicateExpr> {
             CrmContactLiteral::Hidden(value) => boolean(hidden(), *value),
             CrmContactLiteral::Email(_) | CrmContactLiteral::Search(_) => return None,
         },
-        Expr::And(left, right) => {
-            PredicateExpr::And(Box::new(contact_expr(left)?), Box::new(contact_expr(right)?))
-        }
-        Expr::Or(left, right) => {
-            PredicateExpr::Or(Box::new(contact_expr(left)?), Box::new(contact_expr(right)?))
-        }
+        Expr::And(left, right) => PredicateExpr::And(
+            Box::new(contact_expr(left)?),
+            Box::new(contact_expr(right)?),
+        ),
+        Expr::Or(left, right) => PredicateExpr::Or(
+            Box::new(contact_expr(left)?),
+            Box::new(contact_expr(right)?),
+        ),
         Expr::Not(inner) => PredicateExpr::Not(Box::new(contact_expr(inner)?)),
     })
 }
-

@@ -127,15 +127,24 @@ fn company_tabs_match_the_server_hidden_and_id_rules() {
 fn company_lists_need_a_descending_first_page_the_server_does_not_widen() {
     let ast = crm_only();
     assert_eq!(
-        unsupported(&ast, sorted(SoupIndexSort::UpdatedAt, SortDirection::Asc, 20)),
+        unsupported(
+            &ast,
+            sorted(SoupIndexSort::UpdatedAt, SortDirection::Asc, 20)
+        ),
         UnsupportedReason::Sort
     );
     assert_eq!(
-        unsupported(&ast, sorted(SoupIndexSort::UpdatedAt, SortDirection::Desc, 19)),
+        unsupported(
+            &ast,
+            sorted(SoupIndexSort::UpdatedAt, SortDirection::Desc, 19)
+        ),
         UnsupportedReason::Literal("crm_company_limit")
     );
     assert_eq!(
-        unsupported(&ast, sorted(SoupIndexSort::Unsupported, SortDirection::Desc, 20)),
+        unsupported(
+            &ast,
+            sorted(SoupIndexSort::Unsupported, SortDirection::Desc, 20)
+        ),
         UnsupportedReason::Sort
     );
     let mut cursor = request();
@@ -167,11 +176,11 @@ fn people_tab_compiles_visible_contacts_in_either_direction() {
     for direction in [SortDirection::Asc, SortDirection::Desc] {
         let query = supported(&ast, sorted(SoupIndexSort::CreatedAt, direction, 20));
         assert_eq!(query.partitions.len(), 1);
-        assert_eq!(query.partitions[0].partition, crate::crm::contact_partition());
         assert_eq!(
-            query.partitions[0].predicate,
-            hidden(false)
+            query.partitions[0].partition,
+            crate::crm::contact_partition()
         );
+        assert_eq!(query.partitions[0].predicate, hidden(false));
         assert_eq!(query.sort_attribute, vocabulary::created_at());
         assert_eq!(query.sort_direction, direction);
     }

@@ -25,6 +25,7 @@ use soup_filter_projection::{
 use std::collections::HashSet;
 
 mod channels;
+mod crm;
 mod database_rows;
 mod direct_patch;
 pub mod live_query;
@@ -90,6 +91,7 @@ fn compile_request(
     let sort = match sort_method {
         "CREATED_AT" => SoupIndexSort::CreatedAt,
         "UPDATED_AT" => SoupIndexSort::UpdatedAt,
+        "VIEWED_UPDATED" => SoupIndexSort::ViewedUpdated,
         _ => SoupIndexSort::Unsupported,
     };
     let direction = match sort_direction {
@@ -223,6 +225,7 @@ fn walk_authoritative_object(
         let (mut projection_object, valid_selection) = if partition
             == vocabulary::channel_partition()
             || partition == vocabulary::database_row_partition()
+            || crm::is_partition(&partition)
         {
             match direct_patch::selected_object(object, &fields) {
                 Ok(selected) => (selected, true),
@@ -262,6 +265,17 @@ fn walk_authoritative_object(
                     partition,
                     kind: ProjectionIncompleteKind::Dirty,
                 })
+            } else if crm::is_partition(&partition) {
+                // CRM never sends a projection: its selected fields decide.
+                Some(
+                    crm::authoritative(record_key.clone(), partition.clone(), &projection_object)
+                        .unwrap_or(ProjectionMutation::MarkIncomplete {
+                            record_key,
+                            profile: vocabulary::profile_v4(),
+                            partition,
+                            kind: ProjectionIncompleteKind::Dirty,
+                        }),
+                )
             } else if projection_fields.is_empty() {
                 match authoritative_v4_patch_for_object(
                     record_key.clone(),
@@ -829,6 +843,11 @@ fn optimistic_projection_for_object(
         // base but cannot fabricate a newly visible row.
         return database_rows::patch(record_key, object, Some(created_at_ms)).ok();
     }
+    if crm::is_partition(&partition) {
+        // CRM lists are authoritative like rows: optimism patches a known
+        // base but cannot fabricate a newly listed record.
+        return crm::patch(record_key, partition, object).ok();
+    }
     let kind = projection_kind(&partition)?;
     if kind != SoupFlatEntityKind::Document
         && let Some(input) = direct_projection_input_for_object(
@@ -951,6 +970,8 @@ fn projection_partition(typename: &str) -> Option<Token> {
         "GraphqlSoupChat" => Some(vocabulary::chat_partition()),
         "GraphqlSoupChannel" => Some(vocabulary::channel_partition()),
         "GraphqlSoupDatabaseRow" => Some(vocabulary::database_row_partition()),
+        crm::COMPANY => Some(item_filter_index::crm::company_partition()),
+        crm::CONTACT => Some(item_filter_index::crm::contact_partition()),
         _ => None,
     }
 }
