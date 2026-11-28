@@ -50,7 +50,7 @@ impl Installation {
         Ok(Self::at(std::env::current_exe()?.canonicalize()?))
     }
 
-    fn at(executable: PathBuf) -> Self {
+    pub(super) fn at(executable: PathBuf) -> Self {
         Self { executable }
     }
 
