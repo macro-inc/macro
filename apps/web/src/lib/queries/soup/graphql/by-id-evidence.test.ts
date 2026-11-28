@@ -192,11 +192,16 @@ describe('records a landed direct read hides', () => {
 
 describe('an explicit refresh whose reader ends while it waits', () => {
   const settledFlag = (refreshing: Promise<void>) => {
-    const state = { settled: false };
-    const settle = () => {
+    const state = { settled: false, watched: Promise.resolve() };
+    const watch = async () => {
+      try {
+        await refreshing;
+      } catch {
+        // A rejected refresh has settled too.
+      }
       state.settled = true;
     };
-    refreshing.then(settle, settle);
+    state.watched = watch();
     return state;
   };
 
