@@ -401,19 +401,18 @@ where
         .field("frecencyScore")
         .exists();
 
-    if include_frecency {
-        let page = service
+    let page = if include_frecency {
+        service
             .get_user_soup_with_frecency_and_projection(request, team_receipt)
-            .await?;
-        Ok(SoupPage::new_from_enriched_with_projection(
-            page.type_erase(),
-        ))
+            .await?
     } else {
-        let page = service
-            .get_user_soup_with_projection(request, team_receipt)
-            .await?;
-        Ok(SoupPage::new_with_projection(page.type_erase()))
-    }
+        service
+            .get_user_soup_with_stamps_and_projection(request, team_receipt)
+            .await?
+    };
+    Ok(SoupPage::new_from_enriched_with_projection(
+        page.type_erase(),
+    ))
 }
 
 #[cfg(test)]
