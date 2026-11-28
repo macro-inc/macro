@@ -57,7 +57,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Reassign seven stable slots during scrolling, keep the header on the viewport centre, and prefetch only three ranges ahead of the pool; never gate assignment on data.
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.
 - Keep phone Month pills title-only and its day-sheet date noninteractive; use semantic readable text and full-strength calendar colors for event dots.
-- Share one cache startup head start across concurrent ranges; never restart its deadline per reader.
+- Share one cache startup read across concurrent ranges, bounded by the read deadline (`CACHE_READ_DEADLINE_MS`); never restart it per reader.
 
 ## Checks
 

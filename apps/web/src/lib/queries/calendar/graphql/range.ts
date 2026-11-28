@@ -18,16 +18,12 @@ import {
 } from '@service-storage/graphql/generated/graphql';
 import { ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
+import { CACHE_READ_DEADLINE_MS, withinReadDeadline } from '../../cache-read';
 import type { CalendarOccurrenceQueryRange } from '../keys';
 import type { CalendarOccurrencesData } from '../occurrences';
 import { mapCalendarOccurrence, mapCalendarSyncStatus } from './map';
 import { fetchCached } from './network';
-import {
-  CALENDAR_CACHE_HEAD_START_MS,
-  calendarCacheAnswered,
-  markCalendarCacheAnswered,
-  withinCacheHeadStart,
-} from './readiness';
+import { calendarCacheAnswered, markCalendarCacheAnswered } from './readiness';
 import type {
   CalendarCatchUp,
   CalendarSyncController,
@@ -386,7 +382,9 @@ async function readViewportItems(
   );
 }
 
-// Share one bounded startup wait until the underlying host read settles.
+// Share one bounded startup wait until the underlying host read settles: a
+// starting host gets one read, not one per viewport, and once the wait has
+// passed later viewports read the server at once.
 const firstReads = new WeakMap<
   object,
   Promise<CalendarRangeCacheResult | 'not-ready'>
@@ -405,9 +403,19 @@ export type CalendarRangeRead =
 
 type TraceSpan = Pick<Span, 'setAttr'>;
 
+/** The host's first answer if it comes within the read deadline. */
+async function withinStartup(
+  answer: Promise<CalendarRangeCacheResult | 'not-ready'>,
+  ms: number
+): Promise<CalendarRangeCacheResult | 'not-ready'> {
+  const result = await withinReadDeadline(answer, ms);
+  return result === 'deadline' ? 'not-ready' : result;
+}
+
 /**
- * Share the unanswered host's head start across concurrent viewports. Each
- * caller then reads its own range; an expired startup falls back immediately.
+ * Share the unanswered host's startup wait (the read deadline, in visible
+ * time) across concurrent viewports. Each caller then reads its own range; an
+ * expired startup falls back immediately.
  */
 async function askCalendarRange(
   host: Pick<CacheHost, 'calendarRange'>,
@@ -429,14 +437,14 @@ async function askCalendarRange(
         return result;
       } catch {
         // A failed first read leaves the host unanswered: this viewport reads
-        // REST and the next read asks again.
+        // the server and the next read asks again.
         return 'not-ready';
       } finally {
         firstReads.delete(host);
       }
     }
   );
-  const bounded = withinCacheHeadStart(answer, headStartMs);
+  const bounded = withinStartup(answer, headStartMs);
   firstReads.set(host, bounded);
   return bounded;
 }
@@ -491,7 +499,7 @@ export async function readCalendarRange(
   const first = await askCalendarRange(
     host,
     args,
-    options.headStartMs ?? CALENDAR_CACHE_HEAD_START_MS
+    options.headStartMs ?? CACHE_READ_DEADLINE_MS
   );
   if (first === 'not-ready') return { kind: 'not-ready' };
   let result = first;

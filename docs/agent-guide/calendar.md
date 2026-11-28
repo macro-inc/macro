@@ -310,24 +310,29 @@ server's watermark only. Span `calendar.delta_sync` records
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
 apps whose engine lacks the calendar cache commands keep the REST path. Until the
-cache answers its first calendar read, concurrent viewports share a single one-second
-startup wait. Each then reads its own range from the ready cache; after that shared
-wait expires, unanswered viewports read REST immediately. Writes use REST, so a
+cache answers its first calendar read, concurrent viewports share a single startup
+read, bounded by the one-second read deadline (visible time). Each then reads its own range
+from the ready cache; after that shared read expires, unanswered viewports read REST
+immediately (fallback `not-ready`). Writes use REST, so a
 cache that is slow to start or fails ("Local cache unavailable") never leaves the
 calendar on skeletons. Writes in
 that window behave as on the REST path: offline, they roll back with an error
-instead of replaying. After the cache has answered, a viewport still reads from
-REST whenever the cache cannot answer it: a refused or timed-out cache request
-(another tab handing over the database) reads REST at once, and a cache path
-still running after three seconds (a read, coverage commit or write
-acknowledgement waiting on an owner change) races a REST read that keeps
-whichever answers first. The cache path keeps running, so the week is cached
-once it finishes; while it is overdue, other viewports give the cache only the
-one-second head start before racing REST. If REST fails, the cache gets one
-more deadline to answer before the viewport errors. Retry takes the same path.
-Span `calendar.occurrences.read` records which path answered
-(`calendar.read.source`) and why it fell back (`calendar.read.fallback_reason`,
-`calendar.read.cache_error`); deadline and cache-error fallbacks also log
+instead of replaying. After the cache has answered, a viewport follows the read
+policy every cache read follows (`queries/cache-read-policy.ts`): a refused or
+timed-out cache request (another tab handing over the database) reads REST at
+once, and a cache path still running after one second of visible time (a read,
+coverage commit or write acknowledgement waiting on an owner change) starts a
+REST read beside it. Whichever answers first decides, and a cache answer
+cancels the REST read. The cache path keeps running, so the week is cached
+once it finishes; every viewport gets the same second, however many others are
+overdue. If REST fails, the viewport waits for the cache path to settle (the
+host bounds each cache request at ten seconds) and errors only if it fails
+too. Retry takes the same path. Span `calendar.occurrences.read` records which
+path answered (`calendar.read.source`) and why it fell back
+(`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
+`cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
+in the tab's `graphql_cache.read.summary` under surface `calendar`, including
+REST reads with no cache. Deadline and cache-error fallbacks also log
 `calendar.occurrences.cache_fallback`. A failed GraphQL fetch of an uncovered
 week also reads REST, as `fetch-error`, without that log.
 A week the cache covered is only as current as its last delta, while a REST
@@ -348,7 +353,7 @@ would only read REST again. A cache that neither a REST read nor a notice has
 overtaken reads no REST and runs no extra delta, even after a failed one.
 Without this, an event REST had shown, such as one just created, would drop
 off the grid until a later delta. A notice refetches the viewports once its
-delta finishes, or after three seconds while it is still running, and those
+delta finishes, or after one second of visible time while it is still running, and those
 reads wait for it or read REST; viewports not on screen refetch when they
 mount. Without this, an event deleted elsewhere (a booking its guest
 cancelled) stayed in the grid and in Upcoming events, which reads the same

@@ -9,11 +9,9 @@ import { err, ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { mapCalendarOccurrence } from '../graphql/map';
-import {
-  CALENDAR_CACHE_READ_DEADLINE_MS,
-  markCalendarCacheAnswered,
-} from '../graphql/readiness';
+import { markCalendarCacheAnswered } from '../graphql/readiness';
 import {
   type CalendarChangesPage,
   CalendarSyncController,
@@ -133,7 +131,7 @@ describe('calendar week when the local cache cannot answer', () => {
     mocks.listOccurrences.mockResolvedValue(restPage());
 
     const query = renderWeek();
-    await vi.advanceTimersByTimeAsync(CALENDAR_CACHE_READ_DEADLINE_MS - 1);
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS - 1);
     expect(mocks.listOccurrences).not.toHaveBeenCalled();
     expect(query.isPending).toBe(true);
 
@@ -563,7 +561,7 @@ describe('calendar week after an event is deleted elsewhere', () => {
     // A cache waiting on another tab's handoff can hold the delta for minutes.
     cache.delta.mode = 'hold';
     const poke = cancelBooking();
-    await vi.advanceTimersByTimeAsync(2 * CALENDAR_CACHE_READ_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(2 * CACHE_READ_DEADLINE_MS);
 
     await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
     const restReads = mocks.listOccurrences.mock.calls.length;

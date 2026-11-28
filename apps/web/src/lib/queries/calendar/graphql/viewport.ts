@@ -1,4 +1,3 @@
-import { fireAndForget } from '@core/util/fireAndForget';
 import type { CacheHost } from '@graphql-cache/index';
 import {
   type CacheResponseErrorCode,
@@ -12,6 +11,13 @@ import { type Span, Telemetry } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { type Result, ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
+import {
+  type ReadOutcome,
+  type ReadReason,
+  type ReadSource,
+  recordCacheRead,
+  withinReadDeadline,
+} from '../../cache-read';
 import type { CalendarOccurrenceQueryRange } from '../keys';
 import type { CalendarOccurrencesData } from '../occurrences';
 import {
@@ -19,89 +25,51 @@ import {
   type FetchCalendarOccurrencePage,
   readCalendarRange,
 } from './range';
-import {
-  CALENDAR_CACHE_HEAD_START_MS,
-  CALENDAR_CACHE_READ_DEADLINE_MS,
-  withinDeadline,
-} from './readiness';
+import { calendarCacheAnswered } from './readiness';
 import type { CalendarSyncController } from './sync-controller';
 
-/** Why a viewport the cache should serve was read from REST instead. */
-export type CalendarCacheFallback =
-  /** A starting cache had not answered within its head start. */
-  | 'not-ready'
-  /** The native engine cannot serve calendar ranges. */
-  | 'unsupported'
-  /** The cache path was still running at the deadline and REST answered first. */
-  | 'deadline'
-  /** As `deadline`, with the head start a read gets while another is overdue. */
-  | 'stalled'
-  /** A cache request failed: refused during an owner handoff, timed out. */
-  | 'cache-error'
-  /** The cache path's GraphQL fetch of an uncovered span failed. */
-  | 'fetch-error'
-  /**
-   * The cache could not apply the changes since a REST answer already on
-   * screen or a change it was told of, so its week may be older; it answers
-   * only if REST fails too.
-   */
-  | 'behind';
+/**
+ * Why a viewport the cache should serve was read from the server instead
+ * (`ReadReason` says what each means). After `behind`, the cache's older copy
+ * answers only if the server cannot answer either.
+ */
+export type CalendarCacheFallback = Exclude<ReadReason, 'older'>;
 
 export type CalendarViewportRead =
   | { source: 'cache'; data: CalendarOccurrencesData }
   | {
-      source: 'rest';
+      source: 'direct';
       data: CalendarOccurrencesData;
       fallback: CalendarCacheFallback;
     };
 
-export type FetchCalendarOccurrencesFromRest = (
+/** The server read a viewport makes when the cache cannot answer it. */
+export type CalendarDirectRead = (
   range: CalendarOccurrenceQueryRange,
-  signal?: AbortSignal
+  signal: AbortSignal
 ) => Promise<CalendarOccurrencesData>;
 
 type CacheOutcome = Result<CalendarRangeRead, unknown>;
 
+type CacheFailure = {
+  answered: false;
+  fallback: CalendarCacheFallback;
+  error?: unknown;
+  /** What an older cache holds, for when the server cannot answer either. */
+  older?: CalendarOccurrencesData;
+};
+
 type CacheAnswer =
   | { answered: true; data: CalendarOccurrencesData }
-  | {
-      answered: false;
-      fallback: CalendarCacheFallback;
-      error?: unknown;
-      /** What an older cache holds, for when REST cannot answer either. */
-      older?: CalendarOccurrencesData;
-    };
+  | CacheFailure;
 
 type Contender =
   | { from: 'cache'; outcome: CacheOutcome }
-  | { from: 'rest'; result: Result<CalendarOccurrencesData, unknown> };
+  | { from: 'direct'; result: Result<CalendarOccurrencesData, unknown> };
 
-type TraceSpan = Pick<Span, 'setAttr'>;
+type TraceSpan = Pick<Span, 'setAttr' | 'event'>;
 
 type CatchUpSource = Pick<CalendarSyncController, 'caughtUp' | 'catchUp'>;
-
-// Cache reads of each host still running past their deadline. While one is,
-// later viewports give the cache only the startup head start before REST
-// races it, instead of each waiting out the full deadline.
-const overdueReads = new WeakMap<object, number>();
-
-function cacheStalled(host: object): boolean {
-  return (overdueReads.get(host) ?? 0) > 0;
-}
-
-async function holdWhileOverdue(
-  host: object,
-  outcome: PromiseLike<CacheOutcome>
-): Promise<void> {
-  overdueReads.set(host, (overdueReads.get(host) ?? 0) + 1);
-  try {
-    await outcome;
-  } finally {
-    const remaining = (overdueReads.get(host) ?? 1) - 1;
-    if (remaining > 0) overdueReads.set(host, remaining);
-    else overdueReads.delete(host);
-  }
-}
 
 /** A bounded name for a cache failure; its message never leaves. */
 function cacheFailureKind(
@@ -153,65 +121,165 @@ function cacheAnswer(outcome: CacheOutcome): CacheAnswer {
     );
 }
 
-function recordCacheAnswer(span: TraceSpan): void {
-  span.setAttr('calendar.read.source', 'cache');
+/** The summary's source for a server answer, by why the cache gave none. */
+function directSource(fallback: CalendarCacheFallback): ReadSource {
+  return match(fallback)
+    .with('deadline', 'not-ready', 'behind', (): ReadSource => 'direct')
+    .with('unsupported', (): ReadSource => 'no-cache')
+    .with('cache-error', 'fetch-error', (): ReadSource => 'cache-error')
+    .exhaustive((): ReadSource => 'direct');
 }
 
-/** Offline, an older cache still beats no week at all. */
-function olderCache(
-  span: TraceSpan,
-  data: CalendarOccurrencesData
-): CalendarViewportRead {
-  recordCacheAnswer(span);
-  span.setAttr('calendar.read.older_cache', true);
-  return { source: 'cache', data };
+/** One viewport read: when it began, and where its outcomes go. */
+class ViewportRead {
+  private readonly startedAt = performance.now();
+
+  constructor(private readonly span: TraceSpan) {}
+
+  private record(outcome: ReadOutcome): void {
+    recordCacheRead(this.span, 'calendar', outcome);
+  }
+
+  private ready(source: ReadSource, reason?: ReadReason): void {
+    this.record({
+      kind: 'ready',
+      source,
+      waitedMs: performance.now() - this.startedAt,
+      ...(reason ? { reason } : {}),
+    });
+  }
+
+  fromCache(data: CalendarOccurrencesData): CalendarViewportRead {
+    this.span.setAttr('calendar.read.source', 'cache');
+    this.ready('cache');
+    return { source: 'cache', data };
+  }
+
+  /** Offline, an older cache still beats no week at all. */
+  fromOlderCache(data: CalendarOccurrencesData): CalendarViewportRead {
+    this.span.setAttr('calendar.read.source', 'cache');
+    this.span.setAttr('calendar.read.older_cache', true);
+    this.ready('cache', 'older');
+    return { source: 'cache', data };
+  }
+
+  fromServer(
+    data: CalendarOccurrencesData,
+    fallback: CalendarCacheFallback
+  ): CalendarViewportRead {
+    this.ready(directSource(fallback), fallback);
+    return { source: 'direct', data, fallback };
+  }
+
+  directStarted(): void {
+    this.record({ kind: 'direct', event: 'started' });
+  }
+
+  directFailed(): void {
+    this.record({ kind: 'direct', event: 'failed' });
+  }
+
+  cacheWon(): void {
+    this.record({ kind: 'direct', event: 'cache-won' });
+  }
+
+  /** Why the server is read; a later reason replaces an earlier one. */
+  fellBack(fallback: CalendarCacheFallback, error?: unknown): void {
+    this.span.setAttr('calendar.read.source', 'rest');
+    this.span.setAttr('calendar.read.fallback_reason', fallback);
+    if (
+      fallback !== 'cache-error' &&
+      fallback !== 'deadline' &&
+      fallback !== 'behind'
+    )
+      return;
+    const cacheError =
+      fallback === 'cache-error' ? cacheFailureKind(error) : undefined;
+    if (cacheError) this.span.setAttr('calendar.read.cache_error', cacheError);
+    // Startup, old engines and failed fetches are expected; these mean the
+    // cache stopped answering. The read summary counts every outcome; this
+    // warning keeps the count comparable with builds that predate it.
+    Telemetry.warn('calendar.occurrences.cache_fallback', {
+      'calendar.read.fallback_reason': fallback,
+      ...(cacheError ? { 'calendar.read.cache_error': cacheError } : {}),
+    });
+  }
 }
 
-function recordFallback(
-  span: TraceSpan,
-  fallback: CalendarCacheFallback,
-  error?: unknown
-): void {
-  span.setAttr('calendar.read.source', 'rest');
-  span.setAttr('calendar.read.fallback_reason', fallback);
-  if (
-    fallback !== 'cache-error' &&
-    fallback !== 'deadline' &&
-    fallback !== 'behind'
-  )
-    return;
-  const cacheError =
-    fallback === 'cache-error' ? cacheFailureKind(error) : undefined;
-  if (cacheError) span.setAttr('calendar.read.cache_error', cacheError);
-  // Startup, old engines and failed fetches are expected; these mean the
-  // cache stopped answering, so count them whether or not the trace is kept.
-  Telemetry.warn('calendar.occurrences.cache_fallback', {
-    'calendar.read.fallback_reason': fallback,
-    ...(cacheError ? { 'calendar.read.cache_error': cacheError } : {}),
+/** The read's result, or its signal's reason once that aborts. */
+async function untilAborted<T>(
+  read: PromiseLike<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (!signal) return read;
+  if (signal.aborted) throw signal.reason;
+  let onAbort = () => {};
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
+  try {
+    return await Promise.race([read, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Starts the server read, aborted with the query or once the cache answers. */
+function startDirectRead(
+  read: ViewportRead,
+  direct: CalendarDirectRead,
+  range: CalendarOccurrenceQueryRange,
+  signal?: AbortSignal
+) {
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  signal?.addEventListener('abort', abort, { once: true });
+  read.directStarted();
+  return {
+    result: ResultAsync.fromPromise(
+      direct(range, controller.signal),
+      (error) => error
+    ),
+    cancel: () => controller.abort(),
+    release: () => signal?.removeEventListener('abort', abort),
+  };
+}
+
+/** The server's answer to a read the cache answered that it cannot serve. */
+function serverInstead(
+  read: ViewportRead,
+  failure: CacheFailure,
+  result: Result<CalendarOccurrencesData, unknown>,
+  signal?: AbortSignal
+): CalendarViewportRead {
+  if (result.isOk()) return read.fromServer(result.value, failure.fallback);
+  read.directFailed();
+  if (failure.older && !signal?.aborted)
+    return read.fromOlderCache(failure.older);
+  throw result.error;
 }
 
 /**
- * Past the deadline, REST races the still-running cache path and the first to
- * answer wins. The cache path keeps running either way, so a slow one still
- * records the week and the cache catches up.
+ * Past the deadline, the server read goes out beside the still-running cache
+ * path and the first to answer wins. The cache path keeps running either way,
+ * so a slow one still records the week and the cache catches up. When the
+ * server read fails (offline), the cache path is the only source left, so the
+ * read waits for it to settle, which the host bounds.
  */
-async function raceCacheWithRest(
+async function raceCacheWithServer(
+  read: ViewportRead,
   cache: PromiseLike<CacheOutcome>,
   range: CalendarOccurrenceQueryRange,
-  fetchRest: FetchCalendarOccurrencesFromRest,
-  span: TraceSpan,
-  deadlineFallback: 'deadline' | 'stalled',
-  signal?: AbortSignal
+  options: {
+    direct: CalendarDirectRead;
+    fallback: 'deadline' | 'not-ready';
+    signal?: AbortSignal;
+  }
 ): Promise<CalendarViewportRead> {
+  const { signal } = options;
   if (signal?.aborted) throw signal.reason;
-  const restController = new AbortController();
-  const abortRest = () => restController.abort(signal?.reason);
-  signal?.addEventListener('abort', abortRest, { once: true });
-  const rest = ResultAsync.fromPromise(
-    fetchRest(range, restController.signal),
-    (error) => error
-  );
+  const direct = startDirectRead(read, options.direct, range, signal);
   try {
     const first = await Promise.race<Contender>([
       (async (): Promise<Contender> => ({
@@ -219,65 +287,46 @@ async function raceCacheWithRest(
         outcome: await cache,
       }))(),
       (async (): Promise<Contender> => ({
-        from: 'rest',
-        result: await rest,
+        from: 'direct',
+        result: await direct.result,
       }))(),
     ]);
     if (first.from === 'cache') {
       const answer = cacheAnswer(first.outcome);
       if (answer.answered) {
-        restController.abort();
-        recordCacheAnswer(span);
-        return { source: 'cache', data: answer.data };
+        direct.cancel();
+        read.cacheWon();
+        return read.fromCache(answer.data);
       }
-      // The cache gave up after all: its own reason explains the REST read.
-      recordFallback(span, answer.fallback, answer.error);
-      const result = await rest;
-      if (result.isOk()) {
-        return {
-          source: 'rest',
-          data: result.value,
-          fallback: answer.fallback,
-        };
-      }
-      if (answer.older && !signal?.aborted)
-        return olderCache(span, answer.older);
-      throw result.error;
+      // The cache gave up after all: its own reason explains the server read.
+      read.fellBack(answer.fallback, answer.error);
+      return serverInstead(read, answer, await direct.result, signal);
     }
     if (first.result.isOk()) {
-      recordFallback(span, deadlineFallback);
-      return {
-        source: 'rest',
-        data: first.result.value,
-        fallback: deadlineFallback,
-      };
+      read.fellBack(options.fallback);
+      return read.fromServer(first.result.value, options.fallback);
     }
+    read.directFailed();
     if (signal?.aborted) throw first.result.error;
-    // Offline, the cache may still answer a covered week. An overdue cache
-    // path may also never settle, so it gets one more deadline, not forever.
-    const late = await withinDeadline(cache, CALENDAR_CACHE_READ_DEADLINE_MS);
-    if (late !== 'deadline') {
-      const answer = cacheAnswer(late);
-      if (answer.answered) {
-        recordCacheAnswer(span);
-        return { source: 'cache', data: answer.data };
-      }
-      if (answer.older) return olderCache(span, answer.older);
-    }
-    recordFallback(span, deadlineFallback);
+    const answer = cacheAnswer(await untilAborted(cache, signal));
+    if (answer.answered) return read.fromCache(answer.data);
+    if (answer.older) return read.fromOlderCache(answer.older);
+    read.fellBack(options.fallback);
     throw first.result.error;
   } finally {
-    signal?.removeEventListener('abort', abortRest);
+    direct.release();
   }
 }
 
 /**
- * Reads a viewport through the cache, or from REST whenever the cache cannot
- * answer: a starting or unsupported engine, a failed cache request (an owner
- * handoff refusing reads, a timed-out read), or a cache path still running at
- * the deadline, such as a read, commit or write acknowledgement waiting on an
- * owner change. A healthy cache answers before the deadline and nothing
- * touches REST.
+ * Reads a viewport through the cache, or from the server whenever the cache
+ * cannot answer, under the cache read policy (`queries/cache-read.ts`). A
+ * cache answer that is a failure (a starting or unsupported engine, a refused
+ * or timed-out cache request, a cache that cannot be brought forward) reads
+ * the server at once. A cache path still running after a second of visible
+ * time (a read, coverage commit or write acknowledgement waiting on an owner
+ * change) gets a server read beside it. A healthy cache answers first and
+ * nothing reads the server.
  */
 export async function readCalendarViewport(
   host: Pick<
@@ -286,21 +335,16 @@ export async function readCalendarViewport(
   >,
   range: CalendarOccurrenceQueryRange,
   options: {
-    fetchRest: FetchCalendarOccurrencesFromRest;
+    direct: CalendarDirectRead;
     span: TraceSpan;
     signal?: AbortSignal;
     fetchPage?: FetchCalendarOccurrencePage;
-    /** Brings the cache forward after a REST answer or a change notice. */
+    /** Brings the cache forward after a server answer or a change notice. */
     sync?: CatchUpSource;
   }
 ): Promise<CalendarViewportRead> {
-  const { fetchRest, span, signal } = options;
-  const stalled = cacheStalled(host);
-  const deadlineMs = stalled
-    ? CALENDAR_CACHE_HEAD_START_MS
-    : CALENDAR_CACHE_READ_DEADLINE_MS;
-  span.setAttr('calendar.read.deadline_ms', deadlineMs);
-  span.setAttr('calendar.read.stalled', stalled);
+  const { span, signal } = options;
+  const read = new ViewportRead(span);
   const cache = ResultAsync.fromPromise(
     readCalendarRange(host, range, {
       signal,
@@ -310,33 +354,24 @@ export async function readCalendarViewport(
     }),
     (error) => error
   );
-  const first = await withinDeadline(cache, deadlineMs);
+  const first = await withinReadDeadline(cache);
   span.setAttr('calendar.read.deadline_exceeded', first === 'deadline');
   if (first === 'deadline') {
-    fireAndForget(holdWhileOverdue(host, cache), 'calendar-cache-read');
-    return raceCacheWithRest(
-      cache,
-      range,
-      fetchRest,
-      span,
-      stalled ? 'stalled' : 'deadline',
-      signal
-    );
+    return raceCacheWithServer(read, cache, range, {
+      direct: options.direct,
+      // A host that has never answered a calendar read is still starting.
+      fallback: calendarCacheAnswered(host) ? 'deadline' : 'not-ready',
+      ...(signal ? { signal } : {}),
+    });
   }
   const answer = cacheAnswer(first);
-  if (answer.answered) {
-    recordCacheAnswer(span);
-    return { source: 'cache', data: answer.data };
-  }
+  if (answer.answered) return read.fromCache(answer.data);
   if (signal?.aborted) throw answer.error ?? signal.reason;
-  recordFallback(span, answer.fallback, answer.error);
-  const rest = await ResultAsync.fromPromise(
-    fetchRest(range, signal),
-    (error) => error
-  );
-  if (rest.isOk()) {
-    return { source: 'rest', data: rest.value, fallback: answer.fallback };
+  read.fellBack(answer.fallback, answer.error);
+  const direct = startDirectRead(read, options.direct, range, signal);
+  try {
+    return serverInstead(read, answer, await direct.result, signal);
+  } finally {
+    direct.release();
   }
-  if (answer.older && !signal?.aborted) return olderCache(span, answer.older);
-  throw rest.error;
 }

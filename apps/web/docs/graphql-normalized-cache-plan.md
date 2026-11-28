@@ -1435,6 +1435,17 @@ times out, loses to the cache or is ended by a login change, and it ends with
 `cache_read.direct_outcome`, which alone records that it landed or was dropped. The summary counts catch-ups too
 (`catch_up.started`, `landed`, `failed`).
 
+Calendar viewports follow the same policy (`calendar/graphql/viewport.ts`). A
+cache that refuses the read, fails, or cannot be brought forward reads the
+server at once; a cache path still running after the deadline starts a direct
+read beside it, and a cache answer aborts that read. A direct read that fails
+waits for the cache path to settle, so offline a week the cache answers within
+the host's bound still shows. Until the host answers its first calendar read,
+concurrent viewports share one startup read bounded by the same deadline, and
+a viewport past it reads directly with reason `not-ready`. The account fence
+is the query key, which carries the user. Outcomes go to the same summary
+under surface `calendar`, with the reason a read went direct.
+
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.
 The existing missing-record hydration path can then fetch unresolved identities.

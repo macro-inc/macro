@@ -10,15 +10,14 @@ import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarS
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
 import { ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, onCleanup } from 'solid-js';
+import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
   markCalendarCacheUnsupported,
   useGraphqlCalendarHost,
 } from './graphql/flag';
 import {
-  CALENDAR_CACHE_READ_DEADLINE_MS,
   calendarCacheAnswered,
   recordCalendarRestAnswer,
-  withinDeadline,
 } from './graphql/readiness';
 import {
   activeCalendarSyncController,
@@ -120,12 +119,22 @@ export async function fetchCalendarOccurrences(
   };
 }
 
-/** A viewport read over REST while calendars do not read the cache. */
+/**
+ * A viewport read over REST while calendars do not read the cache. The read
+ * summary counts it with how long it took, the population a change of this
+ * transport moves.
+ */
 async function fetchRestViewport(
   range: CalendarOccurrenceQueryRange,
   signal: AbortSignal
 ): Promise<CalendarOccurrencesData> {
+  const startedAt = performance.now();
   const data = await fetchCalendarOccurrences(range, signal);
+  cacheReadSummary.record('calendar', {
+    kind: 'ready',
+    source: 'no-cache',
+    waitedMs: performance.now() - startedAt,
+  });
   // The cache taking over later seeds from this answer.
   recordCalendarRestAnswer();
   return data;
@@ -146,7 +155,7 @@ async function readCachedCalendarOccurrences(
     async (span) => {
       const read = await ResultAsync.fromPromise(
         readCalendarViewport(host, range, {
-          fetchRest: fetchCalendarOccurrences,
+          direct: fetchCalendarOccurrences,
           span,
           signal,
           sync: activeCalendarSyncController(),
@@ -157,7 +166,7 @@ async function readCachedCalendarOccurrences(
         if (!signal.aborted) span.error(read.error);
         throw read.error;
       }
-      if (read.value.source === 'rest') {
+      if (read.value.source === 'direct') {
         recordCalendarRestAnswer();
         if (read.value.fallback === 'unsupported')
           markCalendarCacheUnsupported(host);
@@ -333,10 +342,7 @@ export async function invalidateCalendarOccurrences(
     if (controller?.answering()) {
       span.setAttr(
         'calendar.delta.outcome',
-        await withinDeadline(
-          runDeltaForRefresh(controller),
-          CALENDAR_CACHE_READ_DEADLINE_MS
-        )
+        await withinReadDeadline(runDeltaForRefresh(controller))
       );
     } else if (controller) {
       span.setAttr('calendar.delta.outcome', 'cache_starting');
