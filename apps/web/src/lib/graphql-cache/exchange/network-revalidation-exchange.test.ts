@@ -396,6 +396,70 @@ describe('networkRevalidationExchange', () => {
     }
   });
 
+  it('settles a write on the tracked send it waits for, though a skipped send of its key followed', async () => {
+    const client = createClient({ url: 'http://test/graphql', exchanges: [] });
+    const operations = makeSubject<Operation>();
+    const sent: Array<{
+      operation: Operation;
+      response: Subject<OperationResult>;
+    }> = [];
+    const delivered: OperationResult[] = [];
+    const exchange = networkRevalidationExchange()({
+      client,
+      dispatchDebug: () => {},
+      forward: (operations$) =>
+        pipe(
+          operations$,
+          mergeMap((operation) => {
+            if (operation.kind === 'teardown') return empty;
+            const response = makeSubject<OperationResult>();
+            sent.push({ operation, response });
+            return response.source;
+          })
+        ),
+    });
+    const results = pipe(
+      exchange(operations.source),
+      subscribe((result) => delivered.push(result))
+    );
+    const respond = (index: number) =>
+      sent[index].response.next({
+        operation: sent[index].operation,
+        data: { tags: ['saved'] },
+        stale: false,
+        hasNext: false,
+      });
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const request = createRequest(LIST, {});
+    const write = () =>
+      delivered.find(({ operation }) => operation.kind === 'mutation');
+    try {
+      operations.next(client.createRequestOperation('query', request));
+      respond(0);
+      operations.next(
+        client.createRequestOperation('mutation', createRequest(SAVE, {}))
+      );
+      respond(1);
+      await flush();
+      // The write sends the tracked query again and waits for it.
+      expect(sent).toHaveLength(3);
+      operations.next(
+        client.createRequestOperation('query', request, {
+          skipNetworkRevalidation: true,
+        })
+      );
+      respond(3);
+      await flush();
+      expect(write()).toBeUndefined();
+      respond(2);
+      await flush();
+      expect(write()).toBeDefined();
+      expect(networkRevalidated(write() as OperationResult)).toBe(true);
+    } finally {
+      results.unsubscribe();
+    }
+  });
+
   it('lets unmounting a query release the confirmed mutation', async () => {
     const { client, respond, flush } = setup();
     const list = client.query(LIST, {}).subscribe(() => {});
