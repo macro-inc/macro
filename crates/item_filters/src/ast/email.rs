@@ -302,10 +302,11 @@ fn any_direction(e: Email) -> Expr<EmailLiteral> {
 ///   * domains — must pass [`looks_like_domain`].
 ///   * addresses — must parse as a fully-qualified [`EmailStr`].
 ///
-/// Used by both [`EmailFilters::expand_ast`] (typed POST path, scope
-/// discarded — see [`crate::ast::EntityFilterAst::new_from_filters`])
-/// and the raw AST endpoint's `into_entity_ast` (typed fields alongside
-/// the freeform AST).
+/// Used by [`EmailFilters::expand_ast`] (typed POST path, scope
+/// discarded — see [`crate::ast::EntityFilterAst::new_from_filters`]), the
+/// raw AST endpoint's `into_entity_ast` (typed fields alongside the freeform
+/// AST), the GraphQL `crmScope` input (tree discarded) and
+/// [`require_crm_scope`], which the email service applies to every scoped read.
 pub fn expand_crm_scope(
     crm_domains: Vec<String>,
     crm_addresses: Vec<String>,
@@ -349,5 +350,58 @@ pub fn expand_crm_scope(
         Ok(Some((tree, crate::ast::CrmScope::Addresses(lowercased))))
     } else {
         Ok(None)
+    }
+}
+
+/// `tree` restricted to the records `scope` names: the scope's any-direction
+/// tree ANDed in, unless `tree` already has it as a conjunct, as the typed
+/// filters build it.
+///
+/// A read with the scope tag must match the scope's records whatever tree
+/// came with the tag: a GraphQL filter and a continuation cursor carry the tag
+/// and the tree separately.
+pub fn require_crm_scope(
+    tree: crate::ast::LiteralTree<EmailLiteral>,
+    scope: &crate::ast::CrmScope,
+) -> Result<crate::ast::LiteralTree<EmailLiteral>, ExpandErr> {
+    let (domains, addresses) = match scope {
+        crate::ast::CrmScope::Domains(domains) => (domains.clone(), Vec::new()),
+        crate::ast::CrmScope::Addresses(addresses) => (Vec::new(), addresses.clone()),
+    };
+    let Some((scope_tree, _)) = expand_crm_scope(domains, addresses)? else {
+        return Ok(tree);
+    };
+    Ok(Some(std::sync::Arc::new(match tree {
+        Some(tree) if has_conjunct(&tree, &scope_tree) => return Ok(Some(tree)),
+        Some(tree) => Expr::and(std::sync::Arc::unwrap_or_clone(tree), scope_tree),
+        None => scope_tree,
+    })))
+}
+
+/// Whether `needle` is `tree` or one of the operands of its top-level ANDs.
+fn has_conjunct(tree: &Expr<EmailLiteral>, needle: &Expr<EmailLiteral>) -> bool {
+    same_scope_tree(tree, needle)
+        || matches!(tree, Expr::And(left, right)
+            if has_conjunct(left, needle) || has_conjunct(right, needle))
+}
+
+/// Structural equality over the shapes [`expand_crm_scope`] builds: ORs of
+/// direction literals on a domain or a complete address.
+fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
+    use EmailLiteral::{Bcc, Cc, Recipient, Sender};
+    match (a, b) {
+        (Expr::Or(a1, a2), Expr::Or(b1, b2)) => same_scope_tree(a1, b1) && same_scope_tree(a2, b2),
+        (Expr::Literal(a), Expr::Literal(b)) => match (a, b) {
+            (Sender(a), Sender(b))
+            | (Cc(a), Cc(b))
+            | (Bcc(a), Bcc(b))
+            | (Recipient(a), Recipient(b)) => match (a, b) {
+                (Email::Domain(a), Email::Domain(b)) => a == b,
+                (Email::Complete(a), Email::Complete(b)) => a.0.as_ref() == b.0.as_ref(),
+                _ => false,
+            },
+            _ => false,
+        },
+        _ => false,
     }
 }
