@@ -222,17 +222,10 @@ await page.route('**/*', async (route) => {
     if (body.title) ownPoint.event.title = body.title;
     return respond(ownPoint.event);
   }
-  // A calendar without the local cache reads its own occurrences over GraphQL;
-  // the first sync still reads the REST listing.
+  // A calendar without the local cache reads its own occurrences, its first
+  // sync included, over GraphQL.
   if (path === '/dss/items/soup/graphql' && isCalendarOccurrencesRead(request))
     return respond(calendarOccurrencesAnswer([ownPoint]));
-  if (path === '/dss/calendar-events')
-    return respond({
-      items: [ownPoint],
-      hasMore: false,
-      nextCursor: null,
-      syncStatus: 'ready',
-    });
   const fixture = bootstrapResponses.get(`${request.method()} ${path}`);
   if (fixture) return respond(fixture.body, fixture.status);
   unknown.push(`${request.method()} ${path}`);
