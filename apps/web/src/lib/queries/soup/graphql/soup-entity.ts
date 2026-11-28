@@ -36,6 +36,7 @@ import {
   mapGraphqlProperties,
   normalizeChannelType,
 } from '@service-storage/graphql-soup';
+import { match, P } from 'ts-pattern';
 import {
   calendarReminderTimestamp,
   finishSoupEntity,
@@ -93,21 +94,43 @@ export function graphqlSoupRecordDisplayable(record: GraphqlSoupItem): boolean {
 export function graphqlSoupRecordProperties(
   record: GraphqlSoupItem
 ): SoupProperty[] | undefined {
-  switch (record.__typename) {
-    case 'GraphqlSoupDatabaseRow':
-    case 'GraphqlSoupReminder':
-    // The REST row for an event has no properties.
-    case 'GraphqlSoupCalendarEvent':
-    case 'GraphqlSoupChannel':
-    case 'GraphqlSoupCall':
-    case 'GraphqlSoupCrmCompany':
-    case 'GraphqlSoupForeignEntity':
-      return undefined;
-    default:
-      return 'properties' in record
-        ? mapGraphqlProperties(record.properties)
-        : undefined;
-  }
+  return match(record)
+    .with(
+      {
+        __typename: P.union(
+          'GraphqlSoupDatabaseRow',
+          'GraphqlSoupReminder',
+          // The REST row for an event has no properties.
+          'GraphqlSoupCalendarEvent',
+          'GraphqlSoupChannel',
+          'GraphqlSoupCall',
+          'GraphqlSoupCrmCompany',
+          'GraphqlSoupForeignEntity'
+        ),
+      },
+      () => undefined
+    )
+    .with(
+      {
+        __typename: P.union(
+          'GraphqlSoupInitiative',
+          'GraphqlSoupDocument',
+          'GraphqlSoupAgentSession',
+          'GraphqlSoupChat',
+          'GraphqlSoupProject',
+          'GraphqlSoupEmailThread',
+          'GraphqlSoupChannelMessage',
+          'GraphqlSoupCrmContact',
+          'GraphqlSoupHarness',
+          'GraphqlSoupTeam'
+        ),
+      },
+      (record) =>
+        'properties' in record
+          ? mapGraphqlProperties(record.properties)
+          : undefined
+    )
+    .exhaustive(() => undefined);
 }
 
 /**
@@ -119,22 +142,43 @@ export function graphqlSoupRecordListed(
   record: GraphqlSoupItem,
   options: { showSupportedForeignEntities?: boolean }
 ): boolean {
-  switch (record.__typename) {
-    case 'GraphqlSoupDatabaseRow':
-    case 'GraphqlSoupReminder':
-      return false;
-    case 'GraphqlSoupDocument':
-      return (
+  return match(record)
+    .with(
+      { __typename: P.union('GraphqlSoupDatabaseRow', 'GraphqlSoupReminder') },
+      () => false
+    )
+    .with(
+      { __typename: 'GraphqlSoupDocument' },
+      (record) =>
         record.subType?.__typename !== 'GraphqlInitiativeDescriptionSubType'
-      );
-    case 'GraphqlSoupForeignEntity':
-      return (
+    )
+    .with(
+      { __typename: 'GraphqlSoupForeignEntity' },
+      (record) =>
         options.showSupportedForeignEntities === true &&
         record.foreignEntitySource === 'github_pull_request'
-      );
-    default:
-      return true;
-  }
+    )
+    .with(
+      {
+        __typename: P.union(
+          'GraphqlSoupInitiative',
+          'GraphqlSoupAgentSession',
+          'GraphqlSoupChat',
+          'GraphqlSoupProject',
+          'GraphqlSoupEmailThread',
+          'GraphqlSoupChannel',
+          'GraphqlSoupChannelMessage',
+          'GraphqlSoupCall',
+          'GraphqlSoupCrmContact',
+          'GraphqlSoupCrmCompany',
+          'GraphqlSoupHarness',
+          'GraphqlSoupTeam',
+          'GraphqlSoupCalendarEvent'
+        ),
+      },
+      () => true
+    )
+    .exhaustive(() => false);
 }
 
 /**
@@ -173,12 +217,14 @@ export function graphqlSoupEntity(
       notifications,
     });
 
-  switch (record.__typename) {
-    case 'GraphqlSoupDatabaseRow':
-    case 'GraphqlSoupReminder':
-      return undefined;
+  return match(record)
+    .with(
+      { __typename: 'GraphqlSoupDatabaseRow' },
+      { __typename: 'GraphqlSoupReminder' },
+      () => undefined
+    )
 
-    case 'GraphqlSoupInitiative': {
+    .with({ __typename: 'GraphqlSoupInitiative' }, (record) => {
       const name = record.displayName ?? 'Untitled project';
       return finish({
         id: record.id,
@@ -193,9 +239,9 @@ export function graphqlSoupEntity(
         name: name || 'Untitled project',
         frecencyScore,
       } as InitiativeEntity);
-    }
+    })
 
-    case 'GraphqlSoupDocument': {
+    .with({ __typename: 'GraphqlSoupDocument' }, (record) => {
       const rawSubType = mapDocumentSubType(record.subType);
       if (
         rawSubType?.type === 'initiative_description' &&
@@ -227,9 +273,9 @@ export function graphqlSoupEntity(
           subType,
         }),
       } as DocumentEntity);
-    }
+    })
 
-    case 'GraphqlSoupAgentSession': {
+    .with({ __typename: 'GraphqlSoupAgentSession' }, (record) => {
       const row = mapGraphqlAgentSessionRow(record);
       return finish({
         ...row,
@@ -238,9 +284,9 @@ export function graphqlSoupEntity(
         name: row.name || 'Agent session',
         frecencyScore,
       } as AgentSessionEntity);
-    }
+    })
 
-    case 'GraphqlSoupChat':
+    .with({ __typename: 'GraphqlSoupChat' }, (record) => {
       return finish({
         id: record.id,
         model: record.model,
@@ -257,8 +303,8 @@ export function graphqlSoupEntity(
         frecencyScore,
         projectId: record.projectId ?? undefined,
       } as ChatEntity);
-
-    case 'GraphqlSoupProject':
+    })
+    .with({ __typename: 'GraphqlSoupProject' }, (record) => {
       return finish({
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -271,11 +317,11 @@ export function graphqlSoupEntity(
         name: record.projectName || 'New Project',
         properties: mapGraphqlProperties(record.properties),
       } as ProjectEntity);
-
-    case 'GraphqlSoupEmailThread':
+    })
+    .with({ __typename: 'GraphqlSoupEmailThread' }, (record) => {
       return finish(emailEntity(record, frecencyScore, notifications, options));
-
-    case 'GraphqlSoupChannel':
+    })
+    .with({ __typename: 'GraphqlSoupChannel' }, (record) => {
       return finish({
         type: 'channel',
         unreadNotifications:
@@ -310,8 +356,8 @@ export function graphqlSoupEntity(
         latestRootMessage: channelMessage(record.latestNonThreadMessage),
         frecencyScore: record.frecencyScore ?? 0,
       } as ChannelEntity);
-
-    case 'GraphqlSoupChannelMessage': {
+    })
+    .with({ __typename: 'GraphqlSoupChannelMessage' }, (record) => {
       const latestReplyAt = record.effectiveUpdatedAt ?? undefined;
       const replyCount = record.replyCount ?? 0;
       const sortTs = latestReplyAt ?? record.updatedAt;
@@ -337,9 +383,9 @@ export function graphqlSoupEntity(
         replyCount,
         latestReplyAt,
       } as ChannelThreadEntity);
-    }
+    })
 
-    case 'GraphqlSoupCall': {
+    .with({ __typename: 'GraphqlSoupCall' }, (record) => {
       const channelName = record.channelName ?? undefined;
       const endedOrStarted = record.endedAt ?? record.startedAt;
       return finish({
@@ -369,9 +415,9 @@ export function graphqlSoupEntity(
         summary: record.summary ?? undefined,
         properties: mapGraphqlProperties(record.properties),
       } as CallEntity);
-    }
+    })
 
-    case 'GraphqlSoupCrmContact':
+    .with({ __typename: 'GraphqlSoupCrmContact' }, (record) => {
       return finish({
         id: record.id,
         teamId: record.contactTeamId,
@@ -392,8 +438,8 @@ export function graphqlSoupEntity(
         sortTs: record.lastInteraction,
         frecencyScore,
       } as CrmContactEntity);
-
-    case 'GraphqlSoupCrmCompany':
+    })
+    .with({ __typename: 'GraphqlSoupCrmCompany' }, (record) => {
       return finish({
         type: 'crm_company',
         id: record.id,
@@ -416,8 +462,8 @@ export function graphqlSoupEntity(
         })),
         properties: mapGraphqlProperties(record.properties),
       } satisfies CrmCompanyEntity);
-
-    case 'GraphqlSoupHarness':
+    })
+    .with({ __typename: 'GraphqlSoupHarness' }, (record) => {
       return finish({
         id: record.id,
         name: record.harnessName,
@@ -426,19 +472,19 @@ export function graphqlSoupEntity(
         updatedAt: record.updatedAt,
         type: 'harness',
       } as HarnessEntity);
-
-    case 'GraphqlSoupTeam':
+    })
+    .with({ __typename: 'GraphqlSoupTeam' }, (record) => {
       return finish({
         id: record.id,
         name: record.teamName,
         ownerId: record.ownerId,
         type: 'team',
       } as TeamEntity);
-
-    case 'GraphqlSoupForeignEntity':
+    })
+    .with({ __typename: 'GraphqlSoupForeignEntity' }, (record) => {
       return finish(foreignEntity(record));
-
-    case 'GraphqlSoupCalendarEvent': {
+    })
+    .with({ __typename: 'GraphqlSoupCalendarEvent' }, (record) => {
       // The GraphQL schema types `time` as a JSON scalar of exactly the REST
       // wire shape.
       const time = record.time as SoupCalendarEventTime;
@@ -468,8 +514,8 @@ export function graphqlSoupEntity(
         // fired: date the row by the attached reminder's delivery instead.
         calendarReminderTimestamp(undefined, notifications)
       );
-    }
-  }
+    })
+    .exhaustive(() => undefined);
 }
 
 function emailEntity(
