@@ -510,10 +510,10 @@ export function createSoupLiveQuery(
         // The cache reconciles a direct read's records with every write, so
         // a mutation has nothing to wait for from it.
         skipNetworkRevalidation: chain?.direct === true,
-        // A direct read's requests join its own trace, which holds why it
-        // went direct; the view's flow has usually ended by a handoff.
+        // A direct read's requests join its own trace while it is in
+        // flight; the view's flow has usually ended by a handoff.
         ...(chain?.direct
-          ? { [TRACE_PARENT_CONTEXT_KEY]: untrack(byId.direct)?.span }
+          ? { [TRACE_PARENT_CONTEXT_KEY]: byId.directTrace }
           : {}),
       },
       // Without a chain there is no input, so there are no variables either.
@@ -770,12 +770,17 @@ export function createSoupLiveQuery(
     () => {
       const snapshot = live.data();
       if (!snapshot) return [];
+      const server = serverRecords();
       // A direct read's pages never reached the cache, so its copy of a
-      // record can be the older one.
+      // record can be the older one, and a record the cache lacks is still
+      // in the list: the caller's IDs decide which records a by-ID read has.
+      const keys = landedDirect()
+        ? [...snapshot.keys, ...server.map(soupItemKey)]
+        : snapshot.keys;
       return materializeReconciledSoup(
-        snapshot.keys,
+        keys,
         snapshot.records,
-        serverRecords(),
+        server,
         directChoice()
       );
     },
@@ -1431,14 +1436,19 @@ export function createSoupLiveQuery(
       // A fully cached lookup still participates in explicit refreshes.
       if (cacheFirstEntities() && !readChain()) {
         byId.refreshThroughCache(input);
+        const chain = readChain();
+        // A reset or owner handoff that replaces the refresh's chain cancels
+        // its request; the cache's new answer is the refreshed read.
+        const superseded = () =>
+          firstPageInput() !== input || readChain() !== chain;
         await runWithOwner(owner, () =>
           until(
             () =>
-              firstPageInput() !== input ||
+              superseded() ||
               (!query.isFetching && (query.isSuccess || activeQueryError()))
           )
         );
-        if (firstPageInput() !== input) return;
+        if (superseded()) return;
         const refreshError = activeQueryError();
         if (refreshError) throw refreshError;
         return;

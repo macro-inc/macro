@@ -9,7 +9,11 @@ import {
   onCleanup,
   untrack,
 } from 'solid-js';
-import { visibleTimeout } from '../graphql-cache/host/visible-timeout';
+import {
+  type VisibleStopwatch,
+  visibleStopwatch,
+  visibleTimeout,
+} from '../graphql-cache/host/visible-timeout';
 import {
   queryAccountSession,
   queryAccountSessionPending,
@@ -90,11 +94,19 @@ export function createCacheReadPolicy<Scope>(options: {
       ? read
       : undefined;
   };
-  // When the current scope began to wait. A cache reset while it waits keeps
-  // the time; a reset after it was ready starts again.
-  let waitingSince: { scope: Scope; at: number } | undefined;
-  const waitedMs = (scope: Scope) =>
-    waitingSince?.scope === scope ? performance.now() - waitingSince.at : 0;
+  // When the current scope began to wait, and its visible time since. A cache
+  // reset while it waits keeps the time; a reset after it was ready starts
+  // again.
+  let waitingSince:
+    | { scope: Scope; at: number; visible: VisibleStopwatch }
+    | undefined;
+  const waited = (scope: Scope) =>
+    waitingSince?.scope === scope
+      ? {
+          waitedMs: waitingSince.visible.elapsedMs(),
+          elapsedMs: performance.now() - waitingSince.at,
+        }
+      : { waitedMs: 0, elapsedMs: 0 };
   const record = (
     outcome: ReadOutcome,
     span: Pick<Span, 'setAttr' | 'event'> = flow.span
@@ -117,7 +129,7 @@ export function createCacheReadPolicy<Scope>(options: {
     // In the view's trace while it loads, else a trace of its own.
     const span = flow.run(() => Telemetry.span('cache_read.direct'));
     span.setAttr('cache_read.surface', untrack(options.surface));
-    span.setAttr('cache_read.waited_ms', Math.round(waitedMs(scope)));
+    span.setAttr('cache_read.waited_ms', Math.round(waited(scope).waitedMs));
     setDirectRead({
       scope,
       session: untrack(queryAccountSession),
@@ -127,6 +139,7 @@ export function createCacheReadPolicy<Scope>(options: {
     record({ kind: 'direct', event: 'started' }, span);
   };
   onCleanup(() => {
+    waitingSince?.visible.stop();
     const read = untrack(directRead);
     if (read?.status === 'reading') finish(read, 'dropped');
   });
@@ -146,7 +159,12 @@ export function createCacheReadPolicy<Scope>(options: {
   createEffect(
     on(waitingScope, (scope) => {
       if (!scope) return;
-      waitingSince = { scope, at: performance.now() };
+      waitingSince?.visible.stop();
+      waitingSince = {
+        scope,
+        at: performance.now(),
+        visible: visibleStopwatch(),
+      };
       onCleanup(
         visibleTimeout(() => startDirectRead(scope), CACHE_READ_DEADLINE_MS)
       );
@@ -178,7 +196,7 @@ export function createCacheReadPolicy<Scope>(options: {
         finish(read, 'cache-won');
         setDirectRead(undefined);
       }
-      record({ kind: 'ready', source: via, waitedMs: waitedMs(scope) });
+      record({ kind: 'ready', source: via, ...waited(scope) });
       return true;
     },
     directFailed(read) {
@@ -196,10 +214,11 @@ export function createCacheReadPolicy<Scope>(options: {
       const outcome: ReadOutcome = {
         kind: 'ready',
         source: 'direct',
-        waitedMs: waitedMs(read.scope),
+        ...waited(read.scope),
       };
       record(outcome);
       read.span.setAttr('cache_read.waited_ms', Math.round(outcome.waitedMs));
+      read.span.setAttr('cache_read.elapsed_ms', Math.round(outcome.elapsedMs));
       finish(read, 'landed');
     },
   };

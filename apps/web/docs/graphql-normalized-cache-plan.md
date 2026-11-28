@@ -1352,20 +1352,28 @@ next time the read resolves through it. If the cache answers first the direct
 read is dropped; a cache that fails or can't be reached decides nothing, so the
 direct read keeps running. If the direct read answers it keeps its chain, and
 its pages stay the read's baseline through cache resets and owner changes, until
-the scope or login changes. A cached copy of one of its records shows only while
-it is at least as new as the server's, to the microsecond; fields the cache
-changes without advancing the record's time (an unread edge) show over the
-server's copy (`createDirectRecordChoice`, used by the live and the older
-host paths). If it fails the read waits for the cache's own ten-second bound. A
-new login ends a direct read. A direct read's requests stay out of mutation
+the scope or login changes. Its records stay in the list even when the cache
+lacks them: the caller's IDs decide a by-ID read's records. A cached copy of
+one of its records shows only while it is at least as new as the server's, to
+the microsecond. Over a newer server copy, the cache still shows the fields it
+keeps apart from the record's time (unread and mention edges, viewed time,
+appearance, visibility) and any field it changed while the record's time stayed
+put; a cached change that moved the time came from an older server copy and does
+not show (`createDirectRecordChoice`, used by the live and the older host
+paths). If it fails the read waits for the cache's answer, which the host bounds
+at ten seconds; a cache failure after it then reads the records through the
+cache path. A new login ends a direct read. A direct read's requests stay out of mutation
 revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
 bucket) on the first outcome five minutes after the last summary and whenever
-the page is hidden. The routed flow's span carries the read's source and wait.
-Each direct read has its own `cache_read.direct` span, a child of the flow
-while it loads and a trace of its own after: its requests run in it, it holds an
-event per outcome, and it ends with `cache_read.direct_outcome`.
+the page is hidden. The routed flow's span carries the read's source, its
+visible wait (`cache_read.waited_ms`, which the buckets count) and its time to
+the answer with hidden time included (`cache_read.elapsed_ms`). Each direct
+read has its own `cache_read.direct` span, a child of the flow while it loads
+and a trace of its own after: its requests run in it while it is in flight (a
+later refresh or page starts its own), it holds an event per outcome, and it
+ends with `cache_read.direct_outcome`.
 
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.

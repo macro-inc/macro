@@ -1,3 +1,4 @@
+import type { TraceContext } from '@macro-inc/observability';
 import type { OperationResult } from '@urql/core';
 import {
   type Accessor,
@@ -94,10 +95,18 @@ export function createByIdRead({
     const direct = readPolicy.direct();
     return direct?.status === 'landed' ? direct : undefined;
   });
-  // One choice per landed read, since it remembers the cache's first answers.
+  // One choice per landed read, since it remembers the cache's copies.
   const directChoice = createMemo(() =>
     landedDirect() ? createDirectRecordChoice<GraphqlSoupItem>() : undefined
   );
+  // A direct read's span while it is in flight; a request sent after it
+  // ended (a refresh, a later page) must not join a finished trace.
+  const directTrace: TraceContext = {
+    run(work) {
+      const direct = untrack(readPolicy.direct);
+      return direct?.status === 'reading' ? direct.span.run(work) : work();
+    },
+  };
 
   return {
     surface,
@@ -107,6 +116,8 @@ export function createByIdRead({
     landedDirect,
     /** How a landed direct read's records meet the cache's copies. */
     directChoice,
+    /** The trace a direct read's requests join, which holds why it went direct. */
+    directTrace,
     /** Forgets the cache's answer: a reset or a new host asks again. */
     reset: () => setEntityHydration(undefined),
     /**
@@ -160,8 +171,10 @@ export function createByIdRead({
           via: hydrationSource(readable, status),
         });
         if (!next) return;
+        // Tracked: a direct read in flight outranks anything but the cache's
+        // own answer, so its failure hands the decision back to this one.
+        readPolicy.direct();
         batch(() => {
-          // A direct read in flight outranks anything but the cache's own answer.
           if (!current && !readPolicy.cacheAnswered(input, next.via)) return;
           setEntityHydration(next);
         });

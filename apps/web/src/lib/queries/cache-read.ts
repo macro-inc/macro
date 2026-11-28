@@ -34,7 +34,14 @@ export type ReadSource =
 export type ReadSurface = 'soup-by-id' | 'soup-list';
 
 export type ReadOutcome =
-  | { kind: 'ready'; source: ReadSource; waitedMs: number }
+  | {
+      kind: 'ready';
+      source: ReadSource;
+      /** Visible time it waited, which the deadline and the summary count. */
+      waitedMs: number;
+      /** Time to the answer, hidden time included. */
+      elapsedMs: number;
+    }
   | { kind: 'skipped'; reason: NextPageSkip }
   | {
       kind: 'direct';
@@ -161,10 +168,11 @@ export function recordCacheRead(
 ): void {
   cacheReadSummary.record(surface, outcome);
   match(outcome)
-    .with({ kind: 'ready' }, ({ source, waitedMs }) => {
+    .with({ kind: 'ready' }, ({ source, waitedMs, elapsedMs }) => {
       span.setAttr('cache_read.surface', surface);
       span.setAttr('cache_read.source', source);
       span.setAttr('cache_read.waited_ms', Math.round(waitedMs));
+      span.setAttr('cache_read.elapsed_ms', Math.round(elapsedMs));
     })
     .with({ kind: 'direct' }, ({ event }) =>
       span.event(`cache_read.direct.${event}`, {

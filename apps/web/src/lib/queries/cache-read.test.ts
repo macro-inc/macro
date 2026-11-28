@@ -14,11 +14,13 @@ it('counts every read by surface, source, reason and wait, and reports them toge
       kind: 'ready',
       source: 'cache',
       waitedMs: 40,
+      elapsedMs: 40,
     });
   summary.record('soup-by-id', {
     kind: 'ready',
     source: 'direct',
     waitedMs: 1_200,
+    elapsedMs: 1_200,
   });
   summary.record('soup-by-id', { kind: 'direct', event: 'cache-won' });
   summary.record('soup-list', { kind: 'skipped', reason: 'no-next-page' });
@@ -26,6 +28,7 @@ it('counts every read by surface, source, reason and wait, and reports them toge
     kind: 'ready',
     source: 'no-cache',
     waitedMs: 12_000,
+    elapsedMs: 12_000,
   });
   expect(report).not.toHaveBeenCalled();
 

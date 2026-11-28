@@ -121,7 +121,7 @@ describe('a direct read meeting the cache', () => {
     expect(choose(newer, channel({}))).toBe(newer);
   });
 
-  it('shows fields the cache changed after its first answer over the server copy', () => {
+  it('shows an unread edge the cache writes after its first answer', () => {
     const choose = createDirectRecordChoice<GraphqlSoupItem>();
     const server = channel({
       channelName: 'server name',
@@ -134,6 +134,54 @@ describe('a direct read meeting the cache', () => {
     ).toMatchObject({
       channelName: 'server name',
       unreadNotifications: unread,
+    });
+  });
+
+  it('shows an unread edge already in the cache first answer', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const unread = [{ id: 'notification' }];
+    const server = channel({
+      channelName: 'server name',
+      updatedAt: '2026-01-02T00:00:00Z',
+    });
+    expect(
+      choose(channel({ unreadNotifications: unread }), server)
+    ).toMatchObject({
+      channelName: 'server name',
+      unreadNotifications: unread,
+    });
+  });
+
+  it('keeps newer server fields when an older server copy reaches the cache', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const server = channel({
+      channelName: 'server name',
+      updatedAt: '2026-01-02T00:00:00Z',
+    });
+    expect(choose(channel({}), server)).toBe(server);
+    const unread = [{ id: 'notification' }];
+    const lagging = channel({
+      channelName: 'intermediate name',
+      updatedAt: '2026-01-01T12:00:00Z',
+      unreadNotifications: unread,
+    });
+    expect(choose(lagging, server)).toEqual({
+      ...server,
+      unreadNotifications: unread,
+    });
+  });
+
+  it('shows any field the cache changed while the record time stayed put', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const server = channel({
+      channelName: 'server name',
+      isParticipant: true,
+      updatedAt: '2026-01-02T00:00:00Z',
+    });
+    expect(choose(channel({ isParticipant: true }), server)).toBe(server);
+    expect(choose(channel({ isParticipant: false }), server)).toEqual({
+      ...server,
+      isParticipant: false,
     });
   });
 

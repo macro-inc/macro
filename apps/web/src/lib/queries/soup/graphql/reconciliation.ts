@@ -64,32 +64,51 @@ const updatedAtMicros = (record: SoupRecord): number =>
 export type DirectRecordChoice<Item> = (cached: Item, server: Item) => Item;
 
 /**
+ * Fields the cache keeps apart from a record's time: the notification edges
+ * it evaluates, and the view, appearance and visibility it writes locally
+ * (the `*-cache-write.graphql` entrypoints). The record's time says nothing
+ * about them, so a newer server copy does not outrank the cache's.
+ */
+const CACHE_KEPT_FIELDS: ReadonlySet<string> = new Set([
+  'unreadNotifications',
+  'unreadMentions',
+  'viewedAt',
+  'appearance',
+  'hidden',
+]);
+
+/**
  * The choice for the records of one direct read, whose pages bypassed the
  * cache and never reached it. The cache's copy wins unless the server's is
  * strictly newer: on a tie, or a record without a time, it carries local
- * edits the server's lacks. The cache also changes fields without advancing
- * the record's time (an unread edge it writes itself), so every field that
- * changed in the cache's copy since it first answered for the record shows
- * over the server's. A copy older than that first answer (a replacement owner
- * with an older cache) starts over from itself. Cache rows update in place,
- * so the first answer is kept as a copy.
+ * edits the server's lacks. A newer server copy shows its record fields and
+ * the cache's copy of the fields it keeps itself (`CACHE_KEPT_FIELDS`). Any
+ * other field the cache changed while the record's time stayed put is its own
+ * write too, and shows; a change that moved the time came from an older
+ * server copy (a lagging replica, an older replacement cache) and does not.
+ * Cache rows update in place, so the copy at each time is kept as a clone.
  */
 export function createDirectRecordChoice<
   Item extends SoupRecord,
 >(): DirectRecordChoice<Item> {
-  const firstAnswers = new Map<string, Item>();
+  const copiesAtTime = new Map<string, Item>();
   return (cached, server) => {
     const current = unwrap(cached);
     if (!(updatedAtMicros(server) > updatedAtMicros(current))) return cached;
     const key = soupItemKey(current);
-    const first = firstAnswers.get(key);
-    if (!first || updatedAtMicros(current) < updatedAtMicros(first)) {
-      firstAnswers.set(key, structuredClone(current));
-      return server;
-    }
+    const previous = copiesAtTime.get(key);
+    const sameTime =
+      previous !== undefined &&
+      updatedAtMicros(previous) === updatedAtMicros(current)
+        ? previous
+        : undefined;
+    if (!sameTime) copiesAtTime.set(key, structuredClone(current));
     let chosen = server;
     for (const field of Object.keys(current) as (keyof Item & string)[]) {
-      if (deepEqual(current[field], first[field])) continue;
+      const cacheWrote =
+        CACHE_KEPT_FIELDS.has(field) ||
+        (sameTime !== undefined && !deepEqual(current[field], sameTime[field]));
+      if (!cacheWrote || deepEqual(current[field], server[field])) continue;
       if (chosen === server) chosen = { ...server };
       chosen[field] = current[field];
     }

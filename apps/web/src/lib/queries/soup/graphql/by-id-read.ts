@@ -1,4 +1,5 @@
 import type { RequestPolicy } from '@urql/core';
+import { match } from 'ts-pattern';
 import { deepEqual } from '../../../core/util/compareUtils';
 import type { SoupInitialInput } from '../../../service-clients/service-storage/graphql/generated/graphql';
 import type { GraphqlSoupInput } from '../../../service-clients/service-storage/graphql-soup';
@@ -90,10 +91,15 @@ export function hydrationSource(
   status: PredicateQueryStatus
 ): ReadSource {
   if (!cacheReadable) return 'no-cache';
-  if (status === 'ready') return 'cache';
-  if (status === 'error') return 'cache-error';
-  // Idle, loading or unsupported: the cache could not decide.
-  return 'no-cache';
+  return (
+    match(status)
+      .returnType<ReadSource>()
+      .with('ready', () => 'cache')
+      .with('error', () => 'cache-error')
+      // The cache could not decide.
+      .with('idle', 'loading', 'unsupported', () => 'no-cache')
+      .exhaustive()
+  );
 }
 
 /**

@@ -1437,8 +1437,10 @@ The sidebar shows available channel rows immediately. One shared by-ID query
 per batch supplies cached channel data and fetches only missing records using
 Soup's generic explicit-entity hydration. When the cache has not answered after
 one second of visible time (an owner handoff, a slow start), the batch reads
-all of its records from the server instead, and the cache's later answers merge
-into those rows without replacing newer server fields. Channel batching and unread refreshes
+all of its records from the server instead. Those rows stay through owner
+handoffs, even ones the new cache lacks, and the cache's later answers merge into
+them without replacing newer server fields; unread state, mentions and viewed
+times come from the cache. Channel batching and unread refreshes
 stay in the channel query layer; the sidebar does not coordinate separate cache
 and network queries. Reading a channel notification retains already-resolved
 section members while their unread state refreshes. Only unresolved members show

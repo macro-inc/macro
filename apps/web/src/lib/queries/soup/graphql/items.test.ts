@@ -1,4 +1,3 @@
-import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import type {
   Client,
@@ -9,15 +8,9 @@ import type {
 } from '@urql/core';
 import { CombinedError } from '@urql/core';
 import { type DocumentNode, print } from 'graphql';
-import {
-  batch,
-  createComputed,
-  createEffect,
-  createRoot,
-  createSignal,
-} from 'solid-js';
+import { batch, createComputed, createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeSubject, onEnd, pipe } from 'wonka';
+import { makeSubject } from 'wonka';
 import {
   type LiveQueryUpdate,
   parseCacheRevision,
@@ -77,12 +70,7 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
-import {
-  queryAccountSessionPending,
-  resetQueryAccountSession,
-} from '../../auth/account-scope';
-import { authKeys } from '../../auth/keys';
-import { CACHE_READ_DEADLINE_MS, cacheReadSummary } from '../../cache-read';
+import { cacheReadSummary } from '../../cache-read';
 import {
   delegateChannelNotificationRefresh,
   disposeChannelNotificationRefresh,
@@ -104,11 +92,7 @@ type FakeExecution = {
   document: DocumentNode;
   context: Partial<OperationContext>;
   variables: Record<string, unknown>;
-  /** The observer unsubscribed: the request was dropped or replaced. */
-  ended: boolean;
   fail(error: CombinedError): void;
-  /** A page from the fetch-only client, which carries no cache metadata. */
-  nextFromNetwork(data: unknown): void;
   next(
     data: unknown,
     metadata?: {
@@ -160,16 +144,8 @@ function makeFakeClient(onExecute?: (execution: FakeExecution) => void): {
       document: _request.query,
       context,
       variables: _request.variables,
-      ended: false,
       fail: (error) =>
         subject.next({ operation, error, stale: false, hasNext: false }),
-      nextFromNetwork: (data) =>
-        subject.next({
-          operation,
-          data,
-          stale: false,
-          hasNext: false,
-        } as OperationResult<unknown, Record<string, unknown>>),
       next: (
         data,
         metadata = { source: 'live-network', revision: REVISION_1 },
@@ -186,12 +162,7 @@ function makeFakeClient(onExecute?: (execution: FakeExecution) => void): {
     };
     executions.push(execution);
     onExecute?.(execution);
-    return pipe(
-      subject.source,
-      onEnd(() => {
-        execution.ended = true;
-      })
-    );
+    return subject.source;
   };
 
   return {
@@ -1032,352 +1003,6 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     } finally {
       dispose();
     }
-  });
-
-  describe('a by-ID read while the cache has not resolved its input', () => {
-    const cached = {
-      __typename: 'GraphqlSoupChannel' as const,
-      id: 'cached',
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
-    };
-    // The cache holds one channel and keeps the server rows it was sent.
-    const cachedAnswer = (baseline: string[]): LiveQueryUpdate => ({
-      kind: 'live-query',
-      revision: parseCacheRevision(REVISION_0),
-      reset: true,
-      keys: [...new Set(['GraphqlSoupChannel:cached', ...baseline])],
-      upserts: [{ recordKey: 'GraphqlSoupChannel:cached', record: cached }],
-      patches: [],
-      removed: [],
-      retainedKeys: baseline,
-      optimistic: false,
-    });
-    const channelIds = ['cached', 'first', 'second'];
-    const serverPage = graphqlSoupPage({
-      items: channelIds.map((id) => ({ ...cached, id })),
-      next_cursor: null,
-    });
-
-    /** Mounts the channels-by-ID read over a cache host whose answer waits. */
-    function mountChannelsById() {
-      const cachedClient = makeFakeClient();
-      const network = makeFakeClient();
-      getGraphqlSoupClientMock.mockReturnValue(cachedClient.client);
-      getGraphqlSoupNetworkClientMock.mockReturnValue(network.client);
-      const answer = deferred<void>();
-      entityFilterMock.mockImplementation(async (args) => {
-        if (args.liveQuery?.release) return { kind: 'unsupported' };
-        await answer.promise;
-        return cachedAnswer(
-          args.baseline.map(({ key }: { key: string }) => key)
-        );
-      });
-      getGraphqlSoupCacheHostMock.mockReturnValue({
-        liveQueries: true,
-        currentRevision: async () => REVISION_0,
-        entityFilter: entityFilterMock,
-        onCacheChanged: () => () => {},
-        onCacheGenerationChanged: () => () => {},
-      });
-      const { query, dispose } = createRoot((dispose) => ({
-        query: createSoupLiveQuery(
-          () => ({ sortMethod: 'CREATED_AT', limit: 3 }),
-          () => ({
-            projection: 'channel-list',
-            cacheFirstEntities: channelIds.map((entityId) => ({
-              entityType: 'CHANNEL' as const,
-              entityId,
-            })),
-          })
-        ),
-        dispose,
-      }));
-      return { query, dispose, answer, cachedClient, network };
-    }
-
-    const directRequest = {
-      input: {
-        initial: { sortMethod: 'CREATED_AT', limit: 3, expand: true },
-      },
-    };
-
-    it('reads the server directly after a second of visible time, beside the cache', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const recorded = vi.spyOn(cacheReadSummary, 'record');
-      const read = mountChannelsById();
-      try {
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS - 1);
-        expect(read.network.executions).toHaveLength(0);
-        expect(read.cachedClient.executions).toHaveLength(0);
-        await vi.advanceTimersByTimeAsync(1);
-        expect(read.network.executions).toHaveLength(1);
-        const [direct] = read.network.executions;
-        // The whole request, which already selects the channels by ID; the
-        // fetch-only client bypasses the cache worker and admits nothing.
-        expect(direct.variables).toEqual(directRequest);
-        expect(direct.context.requestPolicy).toBe('network-only');
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'direct',
-          event: 'started',
-        });
-
-        direct.nextFromNetwork(serverPage);
-        expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'ready',
-          source: 'direct',
-          waitedMs: CACHE_READ_DEADLINE_MS,
-        });
-
-        // The cache answering later neither restarts the read nor drops rows.
-        read.answer.resolve();
-        await vi.advanceTimersByTimeAsync(10_000);
-        expect(read.cachedClient.executions).toHaveLength(0);
-        expect(read.network.executions).toHaveLength(1);
-        expect(direct.ended).toBe(false);
-        expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
-      } finally {
-        read.dispose();
-        recorded.mockRestore();
-        vi.useRealTimers();
-      }
-    });
-
-    it('drops the direct read when the cache answers first', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const recorded = vi.spyOn(cacheReadSummary, 'record');
-      const read = mountChannelsById();
-      try {
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-        const [direct] = read.network.executions;
-        read.answer.resolve();
-        await vi.advanceTimersByTimeAsync(0);
-        expect(read.cachedClient.executions).toHaveLength(1);
-        expect(direct.ended).toBe(true);
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'direct',
-          event: 'cache-won',
-        });
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'ready',
-          source: 'cache',
-          waitedMs: CACHE_READ_DEADLINE_MS,
-        });
-        // Only the records the cache lacks go to the server.
-        const lookup = JSON.stringify(
-          read.cachedClient.executions[0].variables
-        );
-        expect(lookup).toContain('"channelId":"first"');
-        expect(lookup).not.toContain('"channelId":"cached"');
-      } finally {
-        read.dispose();
-        recorded.mockRestore();
-        vi.useRealTimers();
-      }
-    });
-
-    it('waits for the cache when the direct read fails, without showing its error', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const reported = vi.spyOn(Telemetry, 'error');
-      const recorded = vi.spyOn(cacheReadSummary, 'record');
-      const read = mountChannelsById();
-      try {
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-        read.network.executions[0].fail(
-          new CombinedError({ networkError: new Error('offline') })
-        );
-        await vi.advanceTimersByTimeAsync(0);
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'direct',
-          event: 'failed',
-        });
-        expect(read.query.error()).toBeUndefined();
-        // One direct read per scope: the cache's own bound takes over.
-        await vi.advanceTimersByTimeAsync(10_000);
-        expect(read.network.executions).toHaveLength(1);
-        read.answer.resolve();
-        await vi.advanceTimersByTimeAsync(0);
-        expect(read.cachedClient.executions).toHaveLength(1);
-        expect(read.query.error()).toBeUndefined();
-        expect(reported).not.toHaveBeenCalled();
-      } finally {
-        read.dispose();
-        reported.mockRestore();
-        recorded.mockRestore();
-        vi.useRealTimers();
-      }
-    });
-
-    it('does not count time the page spends hidden', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const visibility = vi
-        .spyOn(document, 'visibilityState', 'get')
-        .mockReturnValue('hidden');
-      const read = mountChannelsById();
-      try {
-        await vi.advanceTimersByTimeAsync(60_000);
-        expect(read.network.executions).toHaveLength(0);
-        visibility.mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS - 1);
-        expect(read.network.executions).toHaveLength(0);
-        await vi.advanceTimersByTimeAsync(1);
-        expect(read.network.executions).toHaveLength(1);
-      } finally {
-        read.dispose();
-        visibility.mockRestore();
-        vi.useRealTimers();
-      }
-    });
-
-    it('ends a direct read when the login changes, and waits for the new one', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const recorded = vi.spyOn(cacheReadSummary, 'record');
-      const read = mountChannelsById();
-      try {
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-        const [direct] = read.network.executions;
-        const reset = resetQueryAccountSession();
-        expect(direct.ended).toBe(true);
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'direct',
-          event: 'account-changed',
-        });
-        // Nothing reads directly until the new login is confirmed.
-        await vi.advanceTimersByTimeAsync(10_000);
-        expect(read.network.executions).toHaveLength(1);
-        await reset;
-        await queryClient.fetchQuery({
-          queryKey: authKeys.userInfo.queryKey,
-          queryFn: async () => ({ id: 'user', authenticated: true }),
-        });
-        expect(queryAccountSessionPending()).toBe(false);
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-        expect(read.network.executions).toHaveLength(2);
-      } finally {
-        read.dispose();
-        recorded.mockRestore();
-        vi.useRealTimers();
-      }
-    });
-
-    it('lets a reactive consumer ask for the next page as the direct first page lands', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const read = mountChannelsById();
-      // A list that pages while it has more, as the channel batches do.
-      const stop = createRoot((dispose) => {
-        createEffect(() => {
-          if (
-            read.query.isFetching() ||
-            read.query.data() === undefined ||
-            !read.query.hasNextPage()
-          )
-            return;
-          fireAndForget(read.query.fetchNextPage(), 'test');
-        });
-        return dispose;
-      });
-      try {
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-        read.network.executions[0].nextFromNetwork(
-          graphqlSoupPage({
-            items: [{ ...cached, id: 'first' }],
-            next_cursor: 'more',
-          })
-        );
-        await vi.advanceTimersByTimeAsync(0);
-        expect(read.network.executions).toHaveLength(2);
-        expect(read.network.executions[1].variables).toEqual({
-          input: {
-            continuation: {
-              cursor: 'more',
-              expand: true,
-              emailView: undefined,
-              sortDirection: undefined,
-            },
-          },
-        });
-      } finally {
-        stop();
-        read.dispose();
-        vi.useRealTimers();
-      }
-    });
-
-    it('keeps the newer server record when the cache answers after the direct read', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const read = mountChannelsById();
-      const shownUpdatedAt = () => {
-        const [item] = read.query.data() ?? [];
-        return item && 'updatedAt' in item ? item.updatedAt : undefined;
-      };
-      try {
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-        const newer = '2026-01-02T00:00:00Z';
-        read.network.executions[0].nextFromNetwork(
-          graphqlSoupPage({
-            items: [{ ...cached, updatedAt: newer }],
-            next_cursor: null,
-          })
-        );
-        expect(shownUpdatedAt()).toBe(newer);
-        // The direct page never reached the cache, which still holds the
-        // older copy.
-        read.answer.resolve();
-        await vi.advanceTimersByTimeAsync(0);
-        expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
-        expect(shownUpdatedAt()).toBe(newer);
-      } finally {
-        read.dispose();
-        vi.useRealTimers();
-      }
-    });
-
-    it('keeps the direct read running when the cache fails instead of answering', async () => {
-      vi.useFakeTimers({
-        toFake: ['setTimeout', 'clearTimeout', 'performance'],
-      });
-      const recorded = vi.spyOn(cacheReadSummary, 'record');
-      const read = mountChannelsById();
-      try {
-        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-        read.answer.reject(new Error('cache owner exited'));
-        await vi.advanceTimersByTimeAsync(0);
-        const [direct] = read.network.executions;
-        expect(direct.ended).toBe(false);
-        expect(read.cachedClient.executions).toHaveLength(0);
-        expect(recorded).not.toHaveBeenCalledWith('soup-by-id', {
-          kind: 'direct',
-          event: 'cache-won',
-        });
-        direct.nextFromNetwork(serverPage);
-        expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'ready',
-          source: 'direct',
-          waitedMs: CACHE_READ_DEADLINE_MS,
-        });
-      } finally {
-        read.dispose();
-        recorded.mockRestore();
-        vi.useRealTimers();
-      }
-    });
   });
 
   describe('a next page asked for without an input', () => {
