@@ -2042,14 +2042,20 @@ way, from the view the call returns; nothing draws while the call streams.
 
 A presented view breaks tool groups before and after itself; later calls start
 a separate group. Its dashboard supports markdown, timelines, entity lists,
-channel messages, item cards, calendar agendas, tags and bot token cards
+channel messages, item cards, calendar agendas, tags, charts and bot token cards
 (minted in the viewer's browser, so the secret never reaches the agent), using
 the same full-width view as AI chat. An item card (one to four items: a document or
 spreadsheet, an email thread, an event, a project, a channel, a routine, a form
 or an initiative) loads its item with the viewer's own access and opens it; a
 routine's card can pause it or run it now. An agenda loads its events live
 from the viewer's calendars and groups them by day. A tags widget nests tags
-to any depth as coloured pills. A list holds a fixed height and says how many
+to any depth as coloured pills. A chart draws numbers the agent worked out (one
+to 300 labels, one to five series) as bars or a line, the way a saved query's
+chart draws, with a legend for several series and a tip on hover; labels that
+are all calendar days (`2026-11-20`) read as dates. A chart whose series do not
+each give one value per distinct label is never presented, and the agent is
+told what to change. Data in a Macro database is charted with a saved query
+instead, which stays live. A list holds a fixed height and says how many
 items are below it. The dynamic UI gallery (`/app/component/dynamic-ui`) shows
 each widget. Task list titles wrap above their live properties and timestamps;
 side-by-side project groups stack below 672px of available container width,
