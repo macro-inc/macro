@@ -428,6 +428,6 @@ test('rejects oversized streamed bodies with 413 before forwarding', async () =>
     }),
   });
   expect(request.headers.has('content-length')).toBe(false);
-  expect((await app.request(request, {}, env)).status).toBe(413);
+  expect((await app.fetch(request, env)).status).toBe(413);
   expect(forwarded).toHaveLength(before);
 });
