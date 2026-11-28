@@ -408,3 +408,26 @@ test('acknowledges OTLP partial success and logs only the rejected count', async
     warn.mockRestore();
   }
 });
+
+test('rejects oversized streamed bodies with 413 before forwarding', async () => {
+  const token = await assertion(harnessA);
+  const before = forwarded.length;
+  const request = new Request(target, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'transfer-encoding': 'chunked',
+      authorization: `Bearer ${token}`,
+    },
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(20 * 1024));
+        controller.enqueue(new Uint8Array(5 * 1024));
+        controller.close();
+      },
+    }),
+  });
+  expect(request.headers.has('content-length')).toBe(false);
+  expect((await app.request(request, {}, env)).status).toBe(413);
+  expect(forwarded).toHaveLength(before);
+});
