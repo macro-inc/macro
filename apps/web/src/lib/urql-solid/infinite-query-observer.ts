@@ -180,6 +180,8 @@ export class InfiniteQueryObserver<
     | undefined;
   /** Whether the refetch in `refetchPromise` throws its failures. */
   private refetchThrows = false;
+  /** The latest send of any page, one since removed included. */
+  private lastSendOrder = 0;
 
   constructor(
     client: Client,
@@ -214,6 +216,7 @@ export class InfiniteQueryObserver<
     const pageResults = this.pages.map((page) =>
       page.observer.getCurrentResult()
     );
+    this.noteLatestSend();
     const pageError = pageResults.find((page) => page.error)?.error ?? null;
     const fetching = pageResults.some((page) => page.fetching);
     const stale = pageResults.some((page) => page.stale);
@@ -267,6 +270,7 @@ export class InfiniteQueryObserver<
       isFetchNextPageError:
         this.state.paginationError !== undefined ||
         this.failedNextPage !== undefined,
+      lastSendOrder: this.lastSendOrder,
       resetToInitialPage: this.resetToInitialPage,
       fetchNextPage: this.fetchNextPage,
       refetch: this.refetch,
@@ -393,7 +397,6 @@ export class InfiniteQueryObserver<
 
   readonly refetch = ({
     fresh = false,
-    onStart,
     ...refetchOptions
   }: UrqlInfiniteQueryRefetchOptions = {}): Promise<
     InfiniteResult<PageData, Variables, PageParam, SelectedData>
@@ -403,8 +406,7 @@ export class InfiniteQueryObserver<
     const stricter =
       refetchOptions.throwOnError === true && !this.refetchThrows;
     if (pending && (fresh || stricter))
-      return this.refetchAfter(pending, { ...refetchOptions, onStart });
-    if (pending) onStart?.();
+      return this.refetchAfter(pending, refetchOptions);
     // One that keeps failures never inherits a strict refetch's rejection.
     if (pending)
       return this.refetchThrows && refetchOptions.throwOnError !== true
@@ -415,9 +417,9 @@ export class InfiniteQueryObserver<
     const pendingFetchNext = this.fetchNextPromise;
     const action = pendingFetchNext
       ? afterSettled(pendingFetchNext, () =>
-          this.runRefetch(refetchOptions, signal, onStart)
+          this.runRefetch(refetchOptions, signal)
         )
-      : this.runRefetch(refetchOptions, signal, onStart);
+      : this.runRefetch(refetchOptions, signal);
     const trackedAction = action.finally(() => {
       if (this.refetchPromise === trackedAction) {
         this.refetchPromise = undefined;
@@ -430,10 +432,20 @@ export class InfiniteQueryObserver<
     return trackedAction;
   };
 
+  /** Keeps the latest send of the pages there are now. */
+  private noteLatestSend(): void {
+    for (const page of this.pages) {
+      this.lastSendOrder = Math.max(
+        this.lastSendOrder,
+        page.observer.lastSendOrder() ?? 0
+      );
+    }
+  }
+
   /** A refetch that starts after `pending`, which may have read too early. */
   private async refetchAfter(
     pending: Promise<unknown>,
-    refetchOptions: UrqlInfiniteQueryRefetchOptions
+    refetchOptions: UrqlQueryRefetchOptions
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     // Its outcome belongs to whoever started it.
     await settled(pending);
@@ -737,13 +749,11 @@ export class InfiniteQueryObserver<
 
   private async runRefetch(
     refetchOptions: UrqlQueryRefetchOptions,
-    signal: AbortSignal,
-    onStart: (() => void) | undefined
+    signal: AbortSignal
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     if (signal.aborted || this.destroyed || !this.state.enabled) {
       return this.actionResult();
     }
-    onStart?.();
 
     const targetPageCount = Math.max(1, this.pages.length);
 
