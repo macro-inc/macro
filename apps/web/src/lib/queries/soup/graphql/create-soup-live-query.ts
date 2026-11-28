@@ -136,6 +136,9 @@ const hasSoupPage = (
 
 type SoupPageQuery = SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery;
 
+/** How many times an explicit refresh reads again after a reset replaced it. */
+const REFRESH_RESTARTS = 3;
+
 const NO_KEYS: ReadonlySet<string> = new Set();
 
 const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
@@ -1535,12 +1538,19 @@ export function createSoupLiveQuery(
     refresh: async () => {
       const input = firstPageInput();
       if (input === undefined) return;
-      // A fully cached lookup still participates in explicit refreshes.
-      if (cacheFirstEntities() && !readChain()) {
+      // A fully cached lookup still participates in explicit refreshes. A
+      // reset or owner handoff that replaces its chain cancels its request,
+      // so it reads again in the new generation; a caller waiting for the
+      // server's answer (a deletion guard) must not be released before it.
+      for (
+        let attempt = 0;
+        cacheFirstEntities() && !readChain();
+        attempt += 1
+      ) {
+        if (attempt === REFRESH_RESTARTS)
+          throw new Error('Soup refresh kept being replaced by cache resets');
         byId.refreshThroughCache(input);
         const chain = readChain();
-        // A reset or owner handoff that replaces the refresh's chain cancels
-        // its request; the cache's new answer is the refreshed read.
         const superseded = () =>
           firstPageInput() !== input || readChain() !== chain;
         await runWithOwner(owner, () =>
@@ -1550,7 +1560,9 @@ export function createSoupLiveQuery(
               (!query.isFetching && (query.isSuccess || activeQueryError()))
           )
         );
-        if (superseded()) return;
+        // A new scope is not the one this refresh was asked for.
+        if (firstPageInput() !== input) return;
+        if (readChain() !== chain) continue;
         const refreshError = activeQueryError();
         if (refreshError) throw refreshError;
         return;

@@ -832,9 +832,8 @@ describe('a by-ID read whose cache owner changes under it', () => {
     }
   });
 
-  it('settles an explicit refresh whose request an owner change cancelled', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-    const read = mountById(async () => ({
+  const fullyCached = () =>
+    mountById(async () => ({
       kind: 'live-query',
       revision: parseCacheRevision(REVISION_0),
       reset: true,
@@ -848,6 +847,15 @@ describe('a by-ID read whose cache owner changes under it', () => {
       retainedKeys: [],
       optimistic: false,
     }));
+  const changeOwner = async (read: ReturnType<typeof mountById>) => {
+    for (const changed of [...read.generations])
+      if (read.generations.has(changed)) changed();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  it('reads again in the new generation when an owner change cancels an explicit refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = fullyCached();
     try {
       await vi.advanceTimersByTimeAsync(0);
       let settled = false;
@@ -860,15 +868,38 @@ describe('a by-ID read whose cache owner changes under it', () => {
       );
       const [refresh] = read.wrapped.executions;
       expect(refresh.ended).toBe(false);
-      for (const changed of [...read.generations])
-        if (read.generations.has(changed)) changed();
-      await vi.advanceTimersByTimeAsync(0);
+      await changeOwner(read);
       expect(refresh.ended).toBe(true);
       expect(read.query.data()?.map(({ id }) => id)).toEqual([
         'cached',
         'direct-only',
       ]);
+      // A caller waiting for the server (a deletion guard) still waits.
+      expect(settled).toBe(false);
+      const retry = read.wrapped.executions.at(-1);
+      expect(retry).not.toBe(refresh);
+      expect(retry?.ended).toBe(false);
+      retry?.next(
+        graphqlSoupPage({ items: [cached, directOnly], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
       expect(settled).toBe(true);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails an explicit refresh that owner changes keep cancelling', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = fullyCached();
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const failed = expect(read.query.refresh()).rejects.toThrow(
+        'kept being replaced'
+      );
+      for (let change = 0; change < 3; change += 1) await changeOwner(read);
+      await failed;
     } finally {
       read.dispose();
       vi.useRealTimers();
