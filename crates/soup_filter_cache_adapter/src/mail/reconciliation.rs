@@ -7,10 +7,10 @@ use cache_core::queue::{MutationId, OptimisticSource, decode_optimistic_source};
 use cache_core::store::DurableRead;
 use item_filter_index::properties::{compile_mail, mail_profile};
 use predicate_index::{
-    EffectiveOptimisticProjection, IndexQuery, OptimisticProjectionState, PredicateExpr,
-    evaluate_reference,
+    EffectiveOptimisticProjection, IndexQuery, OptimisticProjectionState, OptimisticUncertainty,
+    PredicateExpr, evaluate_reference,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// Called only for the canonical Soup operation, after composing its current
 /// projections. Backfills and cursor pages are not negative membership evidence.
@@ -94,11 +94,25 @@ pub(crate) async fn first_page_updates<S: DurableRead>(
         .await
         .map_err(ProjectionError::Storage)?;
     let returned: HashSet<_> = keys.into_iter().collect();
-    let missing: Vec<_> = local
+    let mut missing: Vec<_> = local
         .keys
         .into_iter()
         .filter(|key| !returned.contains(key))
         .collect();
+    // The index leaves out the threads whose shadows storage doubts the facts
+    // the filter reads of. The page is evidence about their stored documents
+    // all the same, so the ones it left out join the rest, and the replay
+    // decides them as it decides any thread with queued writes.
+    let doubted =
+        crate::doubted_shadows(storage.storage(), &bounded).map_err(ProjectionError::Storage)?;
+    let candidates: HashSet<_> = missing.iter().cloned().collect();
+    missing.extend(
+        doubted
+            .keys
+            .iter()
+            .filter(|key| !returned.contains(*key) && !candidates.contains(*key))
+            .cloned(),
+    );
     let pending = storage
         .storage()
         .load_optimistic_projections(&missing)
@@ -109,7 +123,7 @@ pub(crate) async fn first_page_updates<S: DurableRead>(
         .zip(&pending)
         .filter_map(|(key, pending)| Some((key, pending.as_ref()?)))
         .collect();
-    let contradicted = contradicted_writes(storage, &bounded, &protected).await?;
+    let contradicted = contradicted_writes(storage, &bounded, &protected, &doubted).await?;
     Ok(missing
         .into_iter()
         .zip(pending)
@@ -264,6 +278,7 @@ async fn contradicted_writes<S: DurableRead>(
     storage: &S,
     bounded: &ValidatedIndexQuery,
     protected: &[(&RecordKey, &EffectiveOptimisticProjection)],
+    doubted: &crate::Doubted,
 ) -> Result<HashSet<RecordKey>, ProjectionError<S::Error>> {
     if protected.is_empty() {
         return Ok(HashSet::new());
@@ -305,7 +320,12 @@ async fn contradicted_writes<S: DurableRead>(
     Ok(stored_in_window
         .into_iter()
         .filter(|(key, shadow, stored)| {
-            every_prefix_in_window(bounded, key, stored, shadow, &sources)
+            let doubted = doubted
+                .keys
+                .binary_search(key)
+                .is_ok()
+                .then_some(&doubted.attributes);
+            every_prefix_in_window(bounded, key, stored, shadow, &sources, doubted)
         })
         .map(|(key, ..)| key.clone())
         .collect())
@@ -314,12 +334,15 @@ async fn contradicted_writes<S: DurableRead>(
 /// Replays the queue over the stored facts, as storage composes the shadow.
 /// Storage builds the shadow from the same writes, so the replay ends at it;
 /// if it does not, the replay proves nothing and the row keeps its protection.
+/// A shadow storage `doubted` the facts of was composed before it had them,
+/// over a document without them, so the replay ends at it but for those.
 fn every_prefix_in_window(
     bounded: &ValidatedIndexQuery,
     key: &RecordKey,
     stored: &ProjectionState,
     shadow: &EffectiveOptimisticProjection,
     sources: &[(MutationId, OptimisticSource)],
+    doubted: Option<&BTreeSet<Token>>,
 ) -> bool {
     let mut current: Option<EffectiveOptimisticProjection> = None;
 
@@ -356,9 +379,39 @@ fn every_prefix_in_window(
             uncertainty: next.uncertainty,
         });
     }
-    current.is_some_and(|replayed| {
-        replayed.state == shadow.state && replayed.uncertainty == shadow.uncertainty
+    current.is_some_and(|replayed| match doubted {
+        None => replayed.state == shadow.state && replayed.uncertainty == shadow.uncertainty,
+        Some(attributes) => agree_but(attributes, &replayed, shadow),
     })
+}
+
+/// Whether `replayed` and `shadow` agree on all but the facts of `attributes`
+/// and the certainty of them.
+fn agree_but(
+    attributes: &BTreeSet<Token>,
+    replayed: &EffectiveOptimisticProjection,
+    shadow: &EffectiveOptimisticProjection,
+) -> bool {
+    let state = |state: &OptimisticProjectionState| match state {
+        OptimisticProjectionState::Complete(document) => {
+            let mut document = document.clone();
+            document
+                .exact_facts
+                .retain(|fact| !attributes.contains(&fact.attribute));
+            OptimisticProjectionState::Complete(document)
+        }
+        state => state.clone(),
+    };
+    let uncertainty = |uncertainty: &OptimisticUncertainty| match uncertainty {
+        OptimisticUncertainty::Attributes(uncertain) => {
+            OptimisticUncertainty::Attributes(uncertain.difference(attributes).cloned().collect())
+        }
+        OptimisticUncertainty::AllExcept(certain) => {
+            OptimisticUncertainty::AllExcept(certain.union(attributes).cloned().collect())
+        }
+    };
+    state(&replayed.state) == state(&shadow.state)
+        && uncertainty(&replayed.uncertainty) == uncertainty(&shadow.uncertainty)
 }
 
 fn in_window(bounded: &ValidatedIndexQuery, document: &IndexDocument) -> bool {

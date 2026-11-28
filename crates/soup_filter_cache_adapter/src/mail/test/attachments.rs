@@ -291,6 +291,151 @@ fn reconciliation_refuses_a_page_reading_missing_facts() {
     });
 }
 
+/// A cache holding every thread and a queued mark read of thread 10, a PDF
+/// thread, as a build without the attachment facts left it, opened by this
+/// build, with every batch written. The last marks thread 10's shadow
+/// uncertain of its kinds: it was composed without them.
+async fn doubted_thread(
+    database: &cache_turso::TursoMemoryDatabase,
+    name: &str,
+) -> Engine<cache_turso::TursoStorage> {
+    let mut engine = Engine::new(stored_without_facts(database, name).await);
+    while !engine.storage().write_attachment_facts().unwrap().done {}
+    let read = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(10),"isRead":true}]}}});
+    super::reconciliation::begin_pending(
+        &mut engine,
+        "00000000-0000-0000-0000-000000009000",
+        &read,
+    )
+    .await;
+    let mut storage = engine.into_storage();
+    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
+    storage.try_close().unwrap();
+    let engine = Engine::new(database.open(name).unwrap());
+    while !engine.storage().write_attachment_facts().unwrap().done {}
+    engine
+}
+
+/// The threads of the view with a PDF.
+fn with_pdf() -> Vec<u128> {
+    every_thread()
+        .into_iter()
+        .filter(|n| n.is_multiple_of(5))
+        .collect()
+}
+
+/// A page of the ALL view filtered by `filter`, as current hosts read it.
+async fn current_page(engine: &mut Engine<cache_turso::TursoStorage>, filter: Value) -> PageResult {
+    page_current(
+        engine,
+        "generation",
+        filter,
+        "UPDATED_AT",
+        "DESC",
+        100,
+        PageRequest {
+            view: "ALL".into(),
+            cursor: None,
+            through: None,
+        },
+        &[],
+    )
+    .await
+    .unwrap()
+}
+
+/// The keys `current_page` lists.
+async fn current_keys(
+    engine: &mut Engine<cache_turso::TursoStorage>,
+    filter: Value,
+) -> Vec<String> {
+    let PageResult::MailPage { keys, .. } = current_page(engine, filter).await else {
+        panic!("a local Mail page")
+    };
+    keys
+}
+
+/// While a shadow composed before the facts is left, the index leaves its
+/// thread out of every kind list, so those lists read the server, as before
+/// the facts existed. Once the thread is composed again they are local.
+#[test]
+fn a_kind_list_reads_the_server_while_a_shadow_lacks_its_kinds() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("attachment-doubted-list.db");
+        let mut engine = doubted_thread(&database, "attachment-doubted-list").await;
+        let pdf = with_tree(kind("PDF"));
+        assert!(matches!(
+            current_page(&mut engine, pdf.clone()).await,
+            PageResult::Unsupported
+        ));
+        assert!(matches!(
+            current_page(&mut engine, filters()).await,
+            PageResult::MailPage { .. }
+        ));
+
+        // A push of thread 10 composes its shadow again, with its kinds.
+        let vars = filtered_vars(json!({"not":kind("PDF")}));
+        let (query, data, projections) =
+            first_page(engine.storage(), "SoupMailBackfill", &vars, &[10]).await;
+        engine
+            .write_query_with_registration_and_projections(
+                None,
+                None,
+                NetworkWrite {
+                    query: &query,
+                    operation_name: Some("SoupMailBackfill"),
+                    variables: &vars,
+                    data: &data,
+                    identity: Some(VIEWER),
+                },
+                projections,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            current_keys(&mut engine, pdf).await,
+            listed(with_pdf().into_iter())
+        );
+    });
+}
+
+/// A first page that leaves such a thread out is evidence about its stored
+/// document all the same. Thread 10 left the view elsewhere while its mark
+/// read is queued: the PDF page marks it, and once a later write composes
+/// its shadow again it lists in no view, as it would with the facts written
+/// before the write was queued.
+#[test]
+fn a_first_page_decides_a_thread_whose_shadow_lacks_its_kinds() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("attachment-doubted-page.db");
+        let mut engine = doubted_thread(&database, "attachment-doubted-page").await;
+        let others = with_pdf()
+            .into_iter()
+            .filter(|n| *n != 10)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            write_first_page(&mut engine, &filtered_vars(kind("PDF")), &others).await,
+            1
+        );
+        let unrelated = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(20),"isRead":true}]}}});
+        super::reconciliation::begin_pending(
+            &mut engine,
+            "00000000-0000-0000-0000-000000009001",
+            &unrelated,
+        )
+        .await;
+        assert_eq!(
+            current_keys(&mut engine, with_tree(kind("PDF"))).await,
+            listed(others.into_iter())
+        );
+        assert!(
+            !current_keys(&mut engine, filters())
+                .await
+                .contains(&key(10))
+        );
+    });
+}
+
 /// Writes a complete `Soup` first page listing `numbers` as a host does,
 /// through the write passes, and returns how many threads it marks.
 async fn write_first_page(

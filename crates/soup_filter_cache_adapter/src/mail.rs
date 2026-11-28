@@ -1105,7 +1105,14 @@ async fn page_impl<S: PredicateIndexStorage>(
     let LocalCompileOutcome::Supported(query) = outcome else {
         return Ok(PageResult::Unsupported);
     };
-    if crate::awaits_backfill(engine.storage(), &query) {
+    // A local answer would leave out the threads without facts the query
+    // reads, or whose shadows storage doubts them of: the server answers it.
+    if crate::awaits_backfill(engine.storage(), &query)
+        || !crate::doubted_shadows(engine.storage(), &query)
+            .map_err(EngineError::Storage)?
+            .keys
+            .is_empty()
+    {
         return Ok(PageResult::Unsupported);
     }
     // Positions name rows of this query whatever page size reads them.

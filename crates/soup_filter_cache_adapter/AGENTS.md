@@ -85,7 +85,13 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   and the write passes of its first page write the facts first
   (`write_passes::write_awaited_facts`), since reconciliation reads the page as
   evidence of what every document in its window holds. Reconciliation refuses
-  a page that reaches it while they are missing.
+  a page that reaches it while they are missing. After the batches, storage
+  may still doubt shadows composed before them
+  (`PredicateIndexStorage::doubted_shadows`), which the index leaves out of
+  every query reading the fact: `mail::page` answers such a query as
+  unsupported while any is left, and reconciliation adds the ones a page left
+  out to the threads it checks, comparing the queue replay with the shadow but
+  for the doubted facts.
 
 - Get an operation's parsed form from `parsed_document`, never
   `Document::parse`: one cache write passes the same text through the

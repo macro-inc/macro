@@ -88,6 +88,45 @@ pub(crate) fn awaits_backfill<S: cache_core::predicate::PredicateIndexStorage>(
     })
 }
 
+/// The shadows storage doubts the facts a query reads of
+/// ([`cache_core::predicate::PredicateIndexStorage::doubted_shadows`]).
+pub(crate) struct Doubted {
+    /// Their record keys, sorted.
+    pub(crate) keys: Vec<RecordKey>,
+    /// The attributes the query reads that storage doubts them of.
+    pub(crate) attributes: std::collections::BTreeSet<Token>,
+}
+
+/// The shadows `storage` doubts the facts `query` reads of. While any is
+/// left, a Mail page of the query is answered from the server, as before the
+/// facts existed, and reconciliation decides their threads from their stored
+/// documents (`mail::reconciliation`).
+pub(crate) fn doubted_shadows<S: cache_core::predicate::PredicateIndexStorage>(
+    storage: &S,
+    query: &ValidatedIndexQuery,
+) -> Result<Doubted, S::Error> {
+    let mut doubted = Doubted {
+        keys: Vec::new(),
+        attributes: std::collections::BTreeSet::new(),
+    };
+    let attributes = query
+        .as_query()
+        .partitions
+        .iter()
+        .flat_map(|partition| query.dependent_attributes(&partition.partition))
+        .collect::<std::collections::BTreeSet<_>>();
+    for attribute in attributes {
+        let keys = storage.doubted_shadows(&attribute)?;
+        if !keys.is_empty() {
+            doubted.keys.extend(keys);
+            doubted.attributes.insert(attribute);
+        }
+    }
+    doubted.keys.sort_unstable();
+    doubted.keys.dedup();
+    Ok(doubted)
+}
+
 /// Compile the property-aware profile used by current browser and native hosts.
 pub fn compile_current_filter_request(
     filters: serde_json::Value,
