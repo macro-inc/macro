@@ -1367,7 +1367,10 @@ cache showed and then removed, or one a catch-up asked for and the server no
 longer returns, leaves the list, also through later resets and owner changes
 and while a new owner has not answered yet, until the cache shows its row again
 or a refresh the server answered reads its pages again (a refresh starts a new
-round; one the reader cancels first changes nothing). On a host without live
+round; one the reader cancels first changes nothing, a page the read asked for
+before the refresh is not the refresh's, refreshes sharing one request count
+once, and a removal the cache learned while the refresh's request was out
+still holds). On a host without live
 queries the page evaluates through the older path, which has no answer to
 compare the next one with: there the record shows while the cache selects its
 row and leaves again when the cache drops it, until the read's pages are read
@@ -1397,7 +1400,7 @@ cache path. A new login ends a direct read; only one still in flight counts as
 `account-changed`. An explicit `refresh()` on a by-ID
 read waits for the server's answer: when a reset replaces the chain it was
 reading, it reads again, at most three reads, then fails; it returns once the
-read ends. A direct read's requests stay out of mutation
+read ends or stops reading, and waits again for a reader that resumes. A direct read's requests stay out of mutation
 revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
