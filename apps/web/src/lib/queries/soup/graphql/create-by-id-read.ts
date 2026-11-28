@@ -14,6 +14,7 @@ import {
   runWithOwner,
   untrack,
 } from 'solid-js';
+import { normalizedCacheResultMetadata } from '../../../graphql-cache/exchange/normalized-cache-exchange';
 import type { ReadSurface } from '../../cache-read';
 import { createCacheReadPolicy } from '../../cache-read-policy';
 import type { GraphqlSoupRefreshOutcome } from './active-queries';
@@ -85,12 +86,11 @@ type PendingRefresh = {
 };
 
 /**
- * One read of a direct chain's refresh, while it reads: how many of its
- * pages the server has answered in full, in order. A refresh reads the chain
- * from its first page after any read already out, so its own answers are the
- * last run from page 0.
+ * One read of a chain's refresh, while it reads: the pages, by index, that
+ * were answered in full since it started. A resumed reader sends all of its
+ * pages at once, so they can answer in any order.
  */
-type Reread = { answered: number };
+type Reread = { answered: Set<number> };
 
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
@@ -275,15 +275,17 @@ export function createByIdRead({
     if (ended) return 'answered';
     return awaitRead(input, readChain(), query);
   };
-  /** The server answered each of the `pages` the read holds, in order. */
-  const answeredAll = (reread: Reread, pages: number) =>
-    pages > 0 && reread.answered >= pages;
-  /** The server answered page `pageIndex` of the read in full. */
-  const countAnswer = (pageIndex: number) => {
-    for (const reread of rereading) {
-      if (pageIndex === 0) reread.answered = 1;
-      else if (pageIndex === reread.answered) reread.answered += 1;
+  /** Each of the `pages` the read holds was answered in full. */
+  const answeredAll = (reread: Reread, pages: number) => {
+    if (pages === 0) return false;
+    for (let pageIndex = 0; pageIndex < pages; pageIndex += 1) {
+      if (!reread.answered.has(pageIndex)) return false;
     }
+    return true;
+  };
+  /** Page `pageIndex` of the read was answered in full. */
+  const countAnswer = (pageIndex: number) => {
+    for (const reread of rereading) reread.answered.add(pageIndex);
   };
   /**
    * Reads the chain's pages again. A reset that replaces a by-ID chain or the
@@ -296,7 +298,7 @@ export function createByIdRead({
     chain: ReadChain | undefined,
     query: RefreshQuery
   ): Promise<RefreshStep> => {
-    const reread: Reread = { answered: 0 };
+    const reread: Reread = { answered: new Set() };
     rereading.add(reread);
     const stops = watchStops(query);
     try {
@@ -318,14 +320,13 @@ export function createByIdRead({
         // server answers each of them in full.
         if (!query.enabled()) return 'unanswered';
         const step = await awaitRead(input, chain, query);
-        if (step !== 'answered' || !chain?.direct || ended) return step;
+        if (step !== 'answered' || ended) return step;
         return answeredAll(reread, query.pages()) ? 'answered' : 'unanswered';
       }
-      // A direct refetch whose request ended without the server's whole
-      // answer to every page settles on the pages it kept: that is no
-      // answer, and a strict caller must not take it for one.
-      if (chain?.direct && !answeredAll(reread, pages)) return 'unanswered';
-      return 'answered';
+      // A refetch whose request ended without the whole answer to every
+      // page settles on the pages it kept: that is no answer, and a strict
+      // caller must not take it for one.
+      return answeredAll(reread, pages) ? 'answered' : 'unanswered';
     } finally {
       rereading.delete(reread);
     }
@@ -384,20 +385,28 @@ export function createByIdRead({
         setResets((count) => count + 1);
       }),
     /**
-     * A direct read's first page settles it: an answer keeps its chain, and a
-     * failure waits for the cache instead.
+     * A page's result: a whole answer counts for a refresh reading it, and a
+     * direct read's first page settles that read: an answer keeps its chain,
+     * and a failure waits for the cache instead.
      */
-    settleFirstPage(
+    settlePage(
       chain: ReadChain | undefined,
       result: OperationResult,
       pageIndex: number
     ) {
-      if (!chain?.direct) return;
-      // Only a page's whole answer: urql can emit a stale or partial result
-      // first, and a refresh cancelled after one read nothing again.
-      if (result.data && !result.error && !result.stale && !result.hasNext)
+      if (!chain) return;
+      // Only a page's whole answer to its request: urql can emit a stale or
+      // partial result first, a refresh cancelled after one read nothing
+      // again, and the cache rereads a page a write changed.
+      if (
+        result.data &&
+        !result.error &&
+        !result.stale &&
+        !result.hasNext &&
+        normalizedCacheResultMetadata(result)?.source !== 'affected-cache-reread'
+      )
         countAnswer(pageIndex);
-      if (pageIndex !== 0) return;
+      if (!chain.direct || pageIndex !== 0) return;
       const direct = untrack(readPolicy.direct);
       if (direct?.status !== 'reading' || direct.scope !== chain.input) return;
       if (result.error) readPolicy.directFailed(direct);

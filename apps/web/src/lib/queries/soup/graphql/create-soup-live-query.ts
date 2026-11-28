@@ -565,7 +565,7 @@ export function createSoupLiveQuery(
       ),
       keepPreviousData: queryOptions.keepPreviousData ?? false,
       onResult: (result, page) => {
-        byId.settleFirstPage(chain, result, page.pageIndex);
+        byId.settlePage(chain, result, page.pageIndex);
         const metadata = normalizedCacheResultMetadata(result);
         if (result.data) {
           batch(() => {
