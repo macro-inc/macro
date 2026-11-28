@@ -1,4 +1,7 @@
-import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import {
+  firstRequestIn,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   isGraphqlServerFault,
@@ -392,7 +395,9 @@ export class ChannelNotificationRefresh {
       const result = await this.client
         .query(job.query.document, job.query.variables, {
           requestPolicy: 'network-only',
-          ...(trace ? { [TRACE_PARENT_CONTEXT_KEY]: trace } : {}),
+          ...(trace
+            ? { [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(trace) }
+            : {}),
         })
         .toPromise();
       if (this.disposed || epoch !== this.epoch || !job.readers.size) return;

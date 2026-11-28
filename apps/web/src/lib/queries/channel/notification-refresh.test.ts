@@ -89,18 +89,25 @@ describe('shared channel notification refresh', () => {
       const pending = Promise.withResolvers<{ error: CombinedError }>();
       f.request.mockReturnValueOnce(pending.promise);
       f.queue.onPatch(patch(), false);
-      const trace = { run: <T>(work: () => T) => work() };
+      const parents: string[] = [];
+      const parent = (name: string) => ({
+        run<T>(work: () => T): T {
+          parents.push(name);
+          return work();
+        },
+      });
+      const trace = parent('admission');
       expect(
         delegateChannelNotificationRefresh(f.client, descriptor(), trace)
       ).toBe(true);
       await tick();
-      expect(f.query.mock.calls[0]?.[2]?.[TRACE_PARENT_CONTEXT_KEY]).toBe(
-        trace
-      );
+      const originalRead =
+        f.query.mock.calls[0]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      originalRead?.run(() => {});
+      originalRead?.run(() => {});
+      expect(parents).toEqual(['admission']);
 
-      const retryTrace = newerTrace
-        ? { run: <T>(work: () => T) => work() }
-        : trace;
+      const retryTrace = newerTrace ? parent('newer') : trace;
       if (newerTrace)
         expect(
           delegateChannelNotificationRefresh(f.client, descriptor(), retryTrace)
@@ -111,9 +118,13 @@ describe('shared channel notification refresh', () => {
       await vi.advanceTimersByTimeAsync(0);
       await vi.advanceTimersByTimeAsync(1000);
       expect(f.query).toHaveBeenCalledTimes(2);
-      expect(f.query.mock.calls[1]?.[2]?.[TRACE_PARENT_CONTEXT_KEY]).toBe(
-        retryTrace
-      );
+      const retryRead = f.query.mock.calls[1]?.[2]?.[TRACE_PARENT_CONTEXT_KEY];
+      retryRead?.run(() => {});
+      retryRead?.run(() => {});
+      expect(parents).toEqual([
+        'admission',
+        newerTrace ? 'newer' : 'admission',
+      ]);
     }
   );
 
