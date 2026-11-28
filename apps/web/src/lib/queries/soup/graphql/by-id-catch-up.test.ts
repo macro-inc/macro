@@ -983,6 +983,23 @@ describe('a catch-up read through the cache', () => {
     });
   });
 
+  it('fails with the error an exchange throws as the answer is subscribed to', async () => {
+    const failure = new Error('an exchange failed on subscribing');
+    getGraphqlSoupClientMock.mockReturnValue({
+      executeQuery() {
+        // A wonka source that throws as it starts.
+        return () => {
+          throw failure;
+        };
+      },
+    });
+    const result = await read();
+    expect(result.isErr() && result.error).toEqual({
+      kind: 'request',
+      error: failure,
+    });
+  });
+
   it('sends nothing once aborted before it starts', async () => {
     const client = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(client.client);

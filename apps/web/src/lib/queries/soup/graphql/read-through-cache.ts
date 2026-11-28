@@ -34,6 +34,12 @@ export type CatchUpReadFailure =
   /** The page failed. */
   | { kind: 'request'; error: Error };
 
+/** A throw from the client, on asking or on subscribing to the answer. */
+const toRequestFailure = (error: unknown): CatchUpReadFailure => ({
+  kind: 'request',
+  error: error instanceof Error ? error : new Error(String(error)),
+});
+
 type CatchUpRead = {
   document: DocumentInput<SoupPageQuery, SoupQueryVariables>;
   input: FirstPageInput;
@@ -100,20 +106,24 @@ async function readPage(
           [TRACE_PARENT_CONTEXT_KEY]: trace,
         }
       ),
-    (error): CatchUpReadFailure => ({
-      kind: 'request',
-      error: error instanceof Error ? error : new Error(String(error)),
-    })
+    toRequestFailure
   )();
   if (query.isErr()) return err(query.error);
-  const settled = await firstOrAborted(
-    pipe(
-      query.value,
-      // The answer, as urql's own toPromise takes it.
-      filter((result) => !result.stale && !result.hasNext)
-    ),
-    signal
-  );
+  // Subscribing runs the exchanges, which can throw too.
+  const answer = await ResultAsync.fromThrowable(
+    () =>
+      firstOrAborted(
+        pipe(
+          query.value,
+          // The answer, as urql's own toPromise takes it.
+          filter((result) => !result.stale && !result.hasNext)
+        ),
+        signal
+      ),
+    toRequestFailure
+  )();
+  if (answer.isErr()) return err(answer.error);
+  const settled = answer.value;
   if (settled.kind === 'aborted') return err({ kind: 'aborted' });
   if (settled.kind === 'ended') return err({ kind: 'ended' });
   const { error, data } = settled.value;
