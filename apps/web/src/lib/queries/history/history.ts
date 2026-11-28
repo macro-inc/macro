@@ -2,6 +2,7 @@ import { useIsAuthenticated } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult, throwOnErr } from '@core/util/result';
 import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import {
   type HistoryItemType,
@@ -224,7 +225,8 @@ type UpsertToHistoryContext = {
  */
 async function listViewInCachedHistory(
   params: UpsertToHistoryParams,
-  upserted: Promise<unknown>
+  upserted: Promise<unknown>,
+  generation: string
 ): Promise<void> {
   const cacheHost = getGraphqlSoupCacheHost();
   if (!cacheHost || cacheHost.disabled) return;
@@ -238,10 +240,11 @@ async function listViewInCachedHistory(
       () => true,
       () => false
     );
-    if (!recorded) return;
+    // A view answered after the session changed belongs to the old one.
+    if (!recorded || !cacheSessionGeneration.isCurrent(generation)) return;
     // A list read sent before the view must not overwrite the stamp.
     recordExternalWrite(cacheHost, [crmTypename]);
-    await stampCachedCrmView(cacheHost, { ...params, viewedAt });
+    await stampCachedCrmView(cacheHost, { ...params, viewedAt }, generation);
     return;
   }
   const viewed = await stampCachedHistoryView(
@@ -283,6 +286,7 @@ type UpsertToHistoryCallbacks = MutationCallbacks<
 >;
 
 async function upsertToHistory(params: UpsertToHistoryParams): Promise<void> {
+  const generation = cacheSessionGeneration.capture();
   const upserted = throwOnErr(
     async () =>
       await storageServiceClient.upsertItemToUserHistory({
@@ -291,7 +295,7 @@ async function upsertToHistory(params: UpsertToHistoryParams): Promise<void> {
       })
   );
   fireAndForget(
-    listViewInCachedHistory(params, upserted),
+    listViewInCachedHistory(params, upserted, generation),
     'history-cached-view'
   );
   await upserted;

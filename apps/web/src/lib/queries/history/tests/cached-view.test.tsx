@@ -7,6 +7,7 @@ import {
   INITIAL_CACHE_REVISION,
   type ReadRecordsByKeysArgs,
 } from '@graphql-cache/index';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider, QueryObserver } from '@tanstack/solid-query';
@@ -239,6 +240,29 @@ describe('a recorded view in cached history', () => {
     expect(
       predatesExternalWrite(host, sent, {}, ['GraphqlSoupCrmCompany'])
     ).toBe(true);
+  });
+
+  it('stamps no CRM record when the session changes while the view is sent', async () => {
+    mocks.held.add('GraphqlSoupCrmCompany:company');
+    let finishUpsert: () => void = () => {};
+    mocks.upsert.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUpsert = () => resolve(ok(undefined));
+        })
+    );
+
+    const host = getGraphqlSoupCacheHost() as CacheHost;
+    const sent = externalWriteVersion(host);
+    const recorded = mutate('company', 'crm_company');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await cacheSessionGeneration.transition(async () => {});
+    finishUpsert();
+    await recorded;
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.writeQuery).not.toHaveBeenCalled();
+    expect(externalWriteVersion(host)).toBe(sent);
   });
 
   it('stamps no CRM record when the server did not record the view', async () => {

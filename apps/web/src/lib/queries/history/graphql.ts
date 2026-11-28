@@ -273,11 +273,11 @@ export function stampCachedHistoryView(
  */
 export function stampCachedCrmView(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys' | 'writeQuery'>,
-  view: { itemId: string; itemType: HistoryItemType; viewedAt: string }
+  view: { itemId: string; itemType: HistoryItemType; viewedAt: string },
+  generation: string = cacheSessionGeneration.capture()
 ): Promise<boolean> {
   const typename = CRM_TYPENAME_BY_ITEM_TYPE[view.itemType];
   if (!typename) return Promise.resolve(false);
-  const generation = cacheSessionGeneration.capture();
   const read = () => cachedCrmViewedAt(cacheHost, typename, view.itemId);
   return queueStamp(`${typename}:${view.itemId}`, () =>
     stampRecord(cacheHost, typename, view, read, async () => {}, generation)
