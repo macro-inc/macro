@@ -356,8 +356,8 @@ async fn disabled_exporter_makes_no_http_requests() {
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 
-#[tokio::test(start_paused = true)]
-async fn operational_warnings_are_scrubbed_and_drop_reports_are_throttled() {
+#[tokio::test]
+async fn retries_and_invalid_endpoint_never_trace_credentials_or_bodies() {
     use tracing::instrument::WithSubscriber as _;
     use wiremock::matchers::path;
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -386,64 +386,52 @@ async fn operational_warnings_are_scrubbed_and_drop_reports_are_throttled() {
             &credentials,
         );
         assert!(!disabled.enabled());
-        let assertion_calls = Arc::new(AtomicU64::new(0));
-        let calls = assertion_calls.clone();
+        let assertion_calls = AtomicU64::new(0);
         Mock::given(path("/assertion"))
             .respond_with(move |_: &wiremock::Request| {
-                if calls.fetch_add(1, Ordering::Relaxed) == 0 {
+                if assertion_calls.fetch_add(1, Ordering::Relaxed) == 0 {
                     ResponseTemplate::new(500).set_body_string("fixture-response-body")
                 } else {
                     mock_assertion()
                 }
             })
+            .expect(3)
             .mount(&server)
             .await;
-        let logs_calls = Arc::new(AtomicU64::new(0));
-        let calls = logs_calls.clone();
+        let logs_calls = AtomicU64::new(0);
         Mock::given(path("/logs"))
             .respond_with(move |_: &wiremock::Request| {
-                ResponseTemplate::new(match calls.fetch_add(1, Ordering::Relaxed) {
+                ResponseTemplate::new(match logs_calls.fetch_add(1, Ordering::Relaxed) {
                     0 => 401,
                     1 => 500,
                     _ => 204,
                 })
                 .set_body_string("fixture-response-body")
             })
+            .expect(3)
             .mount(&server)
             .await;
-        let (senders, receiver) = OperationalLogs::channel();
-        let drops = senders.drops.clone();
-        let logs = OperationalLogs(Some(senders));
-        logs.record(trigger(EventOutcome::ApiConflict));
-        drops.store(1, Ordering::Relaxed);
-        let worker = tokio::spawn(
-            receiver
-                .run(mock_delivery(&server), Platform::current().unwrap())
-                .with_current_subscriber(),
-        );
-        for _ in 0..40 {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            if logs_calls.load(Ordering::Relaxed) >= 3 {
-                break;
-            }
+        let platform = Platform::current().unwrap();
+        let batch = Batch {
+            version: BuildVersion::running(),
+            os: platform.os,
+            arch: platform.arch,
+            records: &[],
+        };
+        let mut delivery = mock_delivery(&server);
+        for expected in [
+            DeliveryOutcome::Retry,
+            DeliveryOutcome::Retry,
+            DeliveryOutcome::Retry,
+            DeliveryOutcome::Accepted,
+        ] {
+            assert_eq!(delivery.send(&batch).await, expected);
         }
-        assert!(assertion_calls.load(Ordering::Relaxed) >= 3);
-        assert!(logs_calls.load(Ordering::Relaxed) >= 3);
-        drops.store(2, Ordering::Relaxed);
-        tokio::task::yield_now().await;
-        assert_eq!(
-            captured.text().matches("operational logs dropped").count(),
-            1
-        );
-        tokio::time::sleep(DROP_REPORT_INTERVAL).await;
-        tokio::task::yield_now().await;
-        worker.abort();
     }
     .with_subscriber(subscriber)
     .await;
 
     let output = captured.text();
-    assert_eq!(output.matches("operational logs dropped").count(), 2);
     assert!(output.contains("invalid macrod operational logs intake"));
     for sentinel in [
         "mhns_fixture",
@@ -452,6 +440,51 @@ async fn operational_warnings_are_scrubbed_and_drop_reports_are_throttled() {
         "fixture-password",
         "fixture-response-body",
     ] {
-        assert!(!output.contains(sentinel), "{output}");
+        assert!(!output.contains(sentinel));
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn drop_warnings_report_only_counts_and_wait_sixty_seconds() {
+    use tracing::instrument::WithSubscriber as _;
+
+    let captured = crate::telemetry::CapturedLogs::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let (senders, receiver) = OperationalLogs::channel();
+    let drops = senders.drops.clone();
+    drops.store(1, Ordering::Relaxed);
+    let delivery = Delivery {
+        client: reqwest::Client::new(),
+        endpoint: "http://127.0.0.1:0/fixture-private-endpoint"
+            .parse()
+            .unwrap(),
+        assertion_url: "http://127.0.0.1:0/fixture-private-assertion".to_owned(),
+        harness_token: zeroize::Zeroizing::new("mhns_fixture".to_owned()),
+        assertion: None,
+        auth_rejections: 0,
+    };
+    let worker = tokio::spawn(
+        receiver
+            .run(delivery, Platform::current().unwrap())
+            .with_subscriber(subscriber),
+    );
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    let warnings = || captured.text().matches("operational logs dropped").count();
+    assert_eq!(warnings(), 1);
+    drops.store(2, Ordering::Relaxed);
+    tokio::time::sleep(Duration::from_secs(59)).await;
+    assert_eq!(warnings(), 1);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(warnings(), 2);
+    worker.abort();
+    let output = captured.text();
+    assert!(output.contains("dropped_total=2"));
+    assert!(!output.contains("fixture-private"));
+    assert!(!output.contains("mhns_fixture"));
+    drop(senders);
 }
