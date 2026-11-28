@@ -1432,8 +1432,10 @@ cache's answer then replaces them whole (`createByIdRead`, `followCache`): the
 read moves to the cache's own chain, and the records that answer has no row for
 (rows the cache keeps only from older membership evidence do not count) are
 read through the cache client by the missing-entity path above, which shows
-them once the cache has written them. Until then those records are missing from
-the list, and a record whose direct copy is newer than the cache's shows the
+them when the server answers, while the cache writes them. Until then those
+records are missing from the list. The direct pages and the cache's rows never
+show together, also within the update that moves the read from one chain to
+the other. A record whose direct copy is newer than the cache's shows the
 cache's copy until the cache hears of the change. A cache that fails or can't
 be reached never replaces a landed read. After the switch, a cache reset or
 owner change waits for the new cache again, and its deadline starts a new
@@ -1447,17 +1449,19 @@ server's answer: when a reset replaces the chain it was reading, a pagination
 reset cancels it (also while it waits behind a Load More), or the reader moves
 to another scope, it reads again, at most three reads, then fails; it returns
 once the read ends, and waits again for a reader that stops and resumes, which
-answers only once the server has answered each page the read holds in full. A
-reader that stops and stays stopped, or now reads nothing (no input, which
-leaves it disabled), returns `unanswered`, as does a direct read's refresh
-whose request ends without the server's whole answer to every page (it settles
-on the pages it kept). A strict `refreshActiveGraphqlSoupQueries` does not
+sends its pages at once. A chain's refresh answers only once each page the
+read holds was answered in full during it, in any order (on the cache path a
+reread that a write caused is no answer). A reader that stops and stays
+stopped, or now reads nothing (no input, which leaves it disabled), returns
+`unanswered`, as does a chain's refresh whose request ends without the whole
+answer to every page (it settles on the pages it kept). A strict `refreshActiveGraphqlSoupQueries` does not
 count `unanswered` as refreshed: if the reader still reads, or reads again, by
 the end of the pass, the pass fails and a deletion guard reads again rather
 than releasing its keys; one still stopped then is not waited for. A direct
 read's requests stay out of mutation revalidation (`skipNetworkRevalidation`),
-and their answers always reach the read: a write made while its pages show
-appears once the cache's answer replaces them. A cache host that is present but
+and their answers always reach the read without settling a write's wait for a
+tracked send of the same query: a write made while its pages show appears once
+the cache's answer replaces them. A cache host that is present but
 disabled never answers, so there the list's revalidation owner, registered with
 the cached client, still reads its pages again after a write. Each tab counts
 these outcomes unsampled and sends them as `graphql_cache.read.summary` (reads
