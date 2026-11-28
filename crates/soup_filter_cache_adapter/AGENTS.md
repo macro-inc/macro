@@ -90,10 +90,11 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   (`PredicateIndexStorage::doubted_shadows`), which the index leaves out of
   every query reading the fact: `mail::page` answers such a query as
   unsupported while any is left, and reconciliation adds the ones a page left
-  out to the threads it checks. It replays their queued writes as the server
-  applies them, a write under a local key reaching the thread its settled
-  create named (the alias records, as the engine loads its queue), and
-  compares the replay with the shadow but for the doubted facts.
+  out to the threads it checks. Every prefix of their replay applies the
+  queued writes as the server does, a write under a local key reaching the
+  thread its settled create named (the alias records, as the engine loads its
+  queue); its end, or that of the queue's replay as stored (a push composes
+  without the aliases), must match the shadow but for the doubted facts.
 
 - Get an operation's parsed form from `parsed_document`, never
   `Document::parse`: one cache write passes the same text through the

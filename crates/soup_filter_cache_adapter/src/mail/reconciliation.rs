@@ -319,57 +319,84 @@ async fn contradicted_writes<S: DurableRead>(
         return Ok(HashSet::new());
     };
     let is_doubted = |key: &RecordKey| doubted.keys.binary_search(key).is_ok();
-    // A doubted shadow is decided against the writes as the server applies
-    // them: a write under a local key its settled create replaced reaches the
-    // thread the server named, and storage may have composed the shadow from
-    // it, which the facts left out of the comparison would hide.
-    let settled = if stored_in_window.iter().any(|(key, ..)| is_doubted(key)) {
-        settled_writes(storage, &sources).await?
-    } else {
-        None
-    };
+    let checked: HashSet<&RecordKey> = stored_in_window.iter().map(|(key, ..)| *key).collect();
     let literal = by_key(
         sources
             .iter()
             .map(|(owner, source)| (*owner, source.projection_mutations.as_slice())),
+        &checked,
     );
-    let settled = settled.as_ref().map(|writes| {
-        by_key(
-            writes
-                .iter()
-                .map(|(owner, mutations)| (*owner, mutations.as_slice())),
-        )
-    });
+    // A doubted thread is decided against its writes as the server applies
+    // them: one queued under a local key its settled create replaced reaches
+    // the thread the server named, and the facts the comparison leaves out
+    // would hide what it did. Its shadow was composed from those writes (by
+    // a settlement) or from the queue as stored (by a push), so either replay
+    // ending at it shows what the writes were composed over.
+    let settled = if checked.iter().any(|key| is_doubted(key)) {
+        settled_writes(storage, &sources).await?.map(|writes| {
+            by_key(
+                writes
+                    .iter()
+                    .map(|(owner, mutations)| (*owner, mutations.as_slice())),
+                &checked,
+            )
+        })
+    } else {
+        None
+    };
     Ok(stored_in_window
         .into_iter()
         .filter(|(key, shadow, stored)| {
-            let (writes, doubted) = if is_doubted(key) {
-                let Some(settled) = &settled else {
-                    return false;
-                };
-                (settled, Some(&doubted.attributes))
-            } else {
-                (&literal, None)
+            let literal = touching(&literal, key);
+            if !is_doubted(key) {
+                return replay(Some(bounded), key, stored, literal).is_some_and(|replayed| {
+                    replayed.state == shadow.state && replayed.uncertainty == shadow.uncertainty
+                });
+            }
+            let Some(settled) = &settled else {
+                return false;
             };
-            let touching = writes.get(*key).map_or(&[][..], Vec::as_slice);
-            every_prefix_in_window(bounded, key, stored, shadow, touching, doubted)
+            let attributes = &doubted.attributes;
+            replay(Some(bounded), key, stored, touching(settled, key)).is_some_and(|replayed| {
+                agree_but(attributes, &replayed, shadow)
+                    || replay(None, key, stored, literal)
+                        .is_some_and(|replayed| agree_but(attributes, &replayed, shadow))
+            })
         })
         .map(|(key, ..)| key.clone())
         .collect())
 }
 
-/// The queued writes' projections by the rows they touch, in queue order.
+/// The queued projection writes of some rows: each row's, by write, in queue
+/// order.
+type Writes = HashMap<RecordKey, Vec<(MutationId, Vec<OptimisticProjectionMutation>)>>;
+
+/// The writes of `writes` that touch the row.
+fn touching<'w>(
+    writes: &'w Writes,
+    key: &RecordKey,
+) -> &'w [(MutationId, Vec<OptimisticProjectionMutation>)] {
+    writes.get(key).map_or(&[][..], Vec::as_slice)
+}
+
+/// The queued projection writes of `keys`. Each write holds only the row's
+/// own projections, so a row's replay reads no other row's.
 fn by_key<'a>(
     writes: impl Iterator<Item = (MutationId, &'a [OptimisticProjectionMutation])>,
-) -> HashMap<&'a RecordKey, Vec<(MutationId, &'a [OptimisticProjectionMutation])>> {
-    let mut by_key: HashMap<_, Vec<_>> = HashMap::new();
+    keys: &HashSet<&RecordKey>,
+) -> Writes {
+    let mut by_key: Writes = HashMap::new();
     for (owner, mutations) in writes {
-        let keys: BTreeSet<_> = mutations
-            .iter()
-            .map(|mutation| mutation.record_key())
-            .collect();
-        for key in keys {
-            by_key.entry(key).or_default().push((owner, mutations));
+        for mutation in mutations {
+            let key = mutation.record_key();
+            if !keys.contains(key) {
+                continue;
+            }
+            let writes = by_key.entry(key.clone()).or_default();
+            match writes.last_mut() {
+                Some((last, touching)) if *last == owner => touching.push(mutation.clone()),
+                _ => writes.push((owner, vec![mutation.clone()])),
+            }
         }
     }
     by_key
@@ -456,35 +483,35 @@ async fn settled_writes<S: DurableRead>(
 }
 
 /// Replays the queued writes that touch the row over its stored facts, as
-/// storage composes the shadow. Storage builds the shadow from the same
-/// writes, so the replay ends at it; if it does not, the replay proves
-/// nothing and the row keeps its protection. A shadow storage `doubted` the
-/// facts of was composed before it had them, over a document without them,
-/// so the replay ends at it but for those.
-fn every_prefix_in_window(
-    bounded: &ValidatedIndexQuery,
+/// storage composes the shadow, and returns where it ends. Storage builds the
+/// shadow from the same writes, so the replay ends at it; if it does not, the
+/// replay proves nothing and the row keeps its protection. A shadow storage
+/// doubts facts of was composed before it had them, over a document without
+/// them, so the replay ends at it but for those. `None` when a write does not
+/// compose, none touches the row, or, with `bounded`, a prefix leaves it out
+/// of the window.
+fn replay(
+    bounded: Option<&ValidatedIndexQuery>,
     key: &RecordKey,
     stored: &ProjectionState,
-    shadow: &EffectiveOptimisticProjection,
-    touching: &[(MutationId, &[OptimisticProjectionMutation])],
-    doubted: Option<&BTreeSet<Token>>,
-) -> bool {
+    touching: &[(MutationId, Vec<OptimisticProjectionMutation>)],
+) -> Option<EffectiveOptimisticProjection> {
     let mut current: Option<EffectiveOptimisticProjection> = None;
     for (owner, mutations) in touching {
-        let Ok(next) =
+        let next =
             compose_pending_optimistic_projection(key, Some(stored), current.as_ref(), mutations)
-        else {
-            return false;
-        };
+                .ok()?;
         let Some(next) = next else { continue };
-        let listed = match &next.state {
-            OptimisticProjectionState::Complete(document) => {
-                next.uncertainty.is_empty() && in_window(bounded, document)
+        if let Some(bounded) = bounded {
+            let listed = match &next.state {
+                OptimisticProjectionState::Complete(document) => {
+                    next.uncertainty.is_empty() && in_window(bounded, document)
+                }
+                _ => false,
+            };
+            if !listed {
+                return None;
             }
-            _ => false,
-        };
-        if !listed {
-            return false;
         }
         current = Some(EffectiveOptimisticProjection {
             owner: *owner,
@@ -492,10 +519,7 @@ fn every_prefix_in_window(
             uncertainty: next.uncertainty,
         });
     }
-    current.is_some_and(|replayed| match doubted {
-        None => replayed.state == shadow.state && replayed.uncertainty == shadow.uncertainty,
-        Some(attributes) => agree_but(attributes, &replayed, shadow),
-    })
+    current
 }
 
 /// Whether `replayed` and `shadow` agree on all but the facts of `attributes`

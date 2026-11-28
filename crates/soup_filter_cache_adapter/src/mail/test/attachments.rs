@@ -436,119 +436,130 @@ fn a_first_page_decides_a_thread_whose_shadow_lacks_its_kinds() {
     });
 }
 
+/// A cache holding every thread with its facts, an alias of a local thread
+/// key to thread 10 (its create settled), and two queued writes: an edit of
+/// thread 10 under the local key, which `edit` makes from its stored document
+/// with that key, then a mark read under the server's key. The engine composed the shadow from
+/// both, the edit reaching thread 10 through the alias.
+async fn aliased_edit(
+    database: &cache_turso::TursoMemoryDatabase,
+    name: &str,
+    edit: impl FnOnce(predicate_index::IndexDocument) -> predicate_index::OptimisticProjectionMutation,
+) -> Engine<cache_turso::TursoStorage> {
+    let mut storage = stored_without_facts(database, name).await;
+    while !storage.write_attachment_facts().unwrap().done {}
+    let local = EntityKey::entity(TYPE, &["00000000-0000-0000-0000-00000000a010"]);
+    storage
+        .put_batch(vec![(
+            local.clone(),
+            cache_core::identity::alias_record(&EntityKey::entity(TYPE, &[&id(10)])),
+        )])
+        .await
+        .unwrap();
+    let Some(ProjectionState::Complete(mut edited)) = storage
+        .load_projection_states(&[thread_key()])
+        .await
+        .unwrap()
+        .remove(0)
+    else {
+        panic!("thread 10's stored document")
+    };
+    edited.record_key = RecordKey::new(local.to_string()).unwrap();
+    let mut engine = Engine::new(storage);
+    engine
+        .begin_optimistic_write_with_projections(
+            None,
+            BeginOptimisticWrite {
+                client_metadata: None,
+                uuid: "00000000-0000-0000-0000-000000009010",
+                query: PARTIAL,
+                operation_name: None,
+                variables: &Map::new(),
+                data: &json!({"user":{"id":VIEWER,"soup":{"items":[]}}}),
+                link_patches: &[],
+                revalidations: &[],
+                created_at_ms: 1,
+                identity_bindings: &[cache_core::identity::IdentityBinding {
+                    local_key: local,
+                    delete_record: false,
+                    response_path: Vec::new(),
+                    reference_fields: Vec::new(),
+                    revalidation_variables: Vec::new(),
+                }],
+            },
+            vec![edit(edited)],
+        )
+        .await
+        .unwrap();
+    let read = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(10),"isRead":true}]}}});
+    super::reconciliation::begin_pending(
+        &mut engine,
+        "00000000-0000-0000-0000-000000009011",
+        &read,
+    )
+    .await;
+    engine
+}
+
+fn thread_key() -> RecordKey {
+    RecordKey::new(key(10)).unwrap()
+}
+
+/// What a build without the facts leaves of `engine`'s cache, opened by this
+/// build with every batch written: thread 10's shadow, composed before them,
+/// is doubted.
+async fn forget_and_reopen(
+    engine: Engine<cache_turso::TursoStorage>,
+    database: &cache_turso::TursoMemoryDatabase,
+    name: &str,
+) -> Engine<cache_turso::TursoStorage> {
+    let mut storage = engine.into_storage();
+    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
+    storage.try_close().unwrap();
+    let engine = Engine::new(database.open(name).unwrap());
+    while !engine.storage().write_attachment_facts().unwrap().done {}
+    assert_eq!(
+        engine
+            .storage()
+            .doubted_shadows(&Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).unwrap())
+            .unwrap(),
+        vec![thread_key()]
+    );
+    engine
+}
+
+/// The PDF threads but 10.
+fn others() -> Vec<u128> {
+    with_pdf().into_iter().filter(|n| *n != 10).collect()
+}
+
 /// The server applies a write queued under a local key to the thread the
 /// key's settled create named, and the engine composed the shadow from it.
 /// Thread 10's edit under its local key replaced its PDF with an image (kinds
-/// of its own, which the open keeps), and its mark read is queued under the
-/// server's key: a PDF page that leaves it out is explained by the edit, so
-/// it marks nothing, and the thread still lists.
+/// of its own, which the open keeps): a PDF page that leaves it out is
+/// explained by the edit, so it marks nothing, and the thread still lists.
 #[test]
 fn a_first_page_replays_a_doubted_thread_through_its_local_key() {
     pollster::block_on(async {
         let database = cache_turso::TursoMemoryDatabase::new("attachment-doubted-alias.db");
         let name = "attachment-doubted-alias";
-        let mut storage = stored_without_facts(&database, name).await;
-        while !storage.write_attachment_facts().unwrap().done {}
-        let local = EntityKey::entity(TYPE, &["00000000-0000-0000-0000-00000000a010"]);
-        storage
-            .put_batch(vec![(
-                local.clone(),
-                cache_core::identity::alias_record(&EntityKey::entity(TYPE, &[&id(10)])),
-            )])
-            .await
-            .unwrap();
-        let thread = RecordKey::new(key(10)).unwrap();
-        let Some(ProjectionState::Complete(mut edited)) = storage
-            .load_projection_states(std::slice::from_ref(&thread))
-            .await
-            .unwrap()
-            .remove(0)
-        else {
-            panic!("thread 10's stored document")
-        };
-        edited.record_key = RecordKey::new(local.to_string()).unwrap();
-        edited.exact_facts.retain(|fact| {
-            fact.attribute.as_str() != item_filter_index::mail::ATTACHMENT_ATTRIBUTE
-        });
-        edited.exact_facts.push(predicate_index::ExactFact {
-            attribute: Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).unwrap(),
-            value: item_filter_index::mail::attachment_value(
-                item_filter_index::mail::AttachmentKind::Image,
-            ),
-        });
-        edited.canonicalize();
-        let mut engine = Engine::new(storage);
-        engine
-            .begin_optimistic_write_with_projections(
-                None,
-                BeginOptimisticWrite {
-                    client_metadata: None,
-                    uuid: "00000000-0000-0000-0000-000000009010",
-                    query: PARTIAL,
-                    operation_name: None,
-                    variables: &Map::new(),
-                    data: &json!({"user":{"id":VIEWER,"soup":{"items":[]}}}),
-                    link_patches: &[],
-                    revalidations: &[],
-                    created_at_ms: 1,
-                    identity_bindings: &[cache_core::identity::IdentityBinding {
-                        local_key: local,
-                        delete_record: false,
-                        response_path: Vec::new(),
-                        reference_fields: Vec::new(),
-                        revalidation_variables: Vec::new(),
-                    }],
-                },
-                vec![predicate_index::OptimisticProjectionMutation::Replace(
-                    edited,
-                )],
-            )
-            .await
-            .unwrap();
-        let read = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(10),"isRead":true}]}}});
-        super::reconciliation::begin_pending(
-            &mut engine,
-            "00000000-0000-0000-0000-000000009011",
-            &read,
-        )
+        let engine = aliased_edit(&database, name, |mut edited| {
+            edited.exact_facts.retain(|fact| {
+                fact.attribute.as_str() != item_filter_index::mail::ATTACHMENT_ATTRIBUTE
+            });
+            edited.exact_facts.push(predicate_index::ExactFact {
+                attribute: Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).unwrap(),
+                value: item_filter_index::mail::attachment_value(
+                    item_filter_index::mail::AttachmentKind::Image,
+                ),
+            });
+            edited.canonicalize();
+            predicate_index::OptimisticProjectionMutation::Replace(edited)
+        })
         .await;
-        let mut storage = engine.into_storage();
-        cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
-        storage.try_close().unwrap();
-        let mut engine = Engine::new(database.open(name).unwrap());
-        while !engine.storage().write_attachment_facts().unwrap().done {}
-        let Some(predicate_index::OptimisticProjectionState::Complete(shadow)) = engine
-            .storage()
-            .load_optimistic_projections(std::slice::from_ref(&thread))
-            .await
-            .unwrap()
-            .remove(0)
-            .map(|shadow| shadow.state)
-        else {
-            panic!("thread 10's shadow")
-        };
-        assert!(
-            shadow.exact_facts.iter().all(
-                |fact| fact.attribute.as_str() != item_filter_index::mail::ATTACHMENT_ATTRIBUTE
-            ),
-            "the shadow holds no kinds"
-        );
+        let mut engine = forget_and_reopen(engine, &database, name).await;
         assert_eq!(
-            engine
-                .storage()
-                .doubted_shadows(
-                    &Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).unwrap()
-                )
-                .unwrap(),
-            vec![thread]
-        );
-
-        let others = with_pdf()
-            .into_iter()
-            .filter(|n| *n != 10)
-            .collect::<Vec<_>>();
-        assert_eq!(
-            write_first_page(&mut engine, &filtered_vars(kind("PDF")), &others).await,
+            write_first_page(&mut engine, &filtered_vars(kind("PDF")), &others()).await,
             0
         );
         assert!(
@@ -559,12 +570,83 @@ fn a_first_page_replays_a_doubted_thread_through_its_local_key() {
     });
 }
 
+/// A push composes a shadow from the queue as stored, without the aliases.
+/// Thread 10's edit under its local key moved only its sort times, and a push
+/// of thread 10 composed its shadow from the mark read alone; then the thread
+/// left the view elsewhere. Every prefix of the writes as the server applies
+/// them keeps it in the PDF list, so a PDF page that leaves it out marks it,
+/// and once a later write composes its shadow again it lists in no view.
+#[test]
+fn a_first_page_decides_a_doubted_thread_a_push_composed() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("attachment-doubted-push.db");
+        let name = "attachment-doubted-push";
+        let mut engine = aliased_edit(&database, name, |edited| {
+            predicate_index::OptimisticProjectionMutation::Patch {
+                sorts: edited
+                    .sort_facts
+                    .iter()
+                    .map(|fact| predicate_index::IntegerFact {
+                        attribute: fact.attribute.clone(),
+                        value: fact.value + 1,
+                    })
+                    .collect(),
+                record_key: edited.record_key,
+                profile: edited.profile,
+                partition: edited.partition,
+                exact: Vec::new(),
+                integers: Vec::new(),
+            }
+        })
+        .await;
+        let vars = filtered_vars(json!({"not":kind("PDF")}));
+        let (query, data, projections) =
+            first_page(engine.storage(), "SoupMailBackfill", &vars, &[10]).await;
+        engine
+            .write_query_with_registration_and_projections(
+                None,
+                None,
+                NetworkWrite {
+                    query: &query,
+                    operation_name: Some("SoupMailBackfill"),
+                    variables: &vars,
+                    data: &data,
+                    identity: Some(VIEWER),
+                },
+                projections,
+            )
+            .await
+            .unwrap();
+        let mut engine = forget_and_reopen(engine, &database, name).await;
+        assert_eq!(
+            write_first_page(&mut engine, &filtered_vars(kind("PDF")), &others()).await,
+            1
+        );
+        let unrelated = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(20),"isRead":true}]}}});
+        super::reconciliation::begin_pending(
+            &mut engine,
+            "00000000-0000-0000-0000-000000009012",
+            &unrelated,
+        )
+        .await;
+        assert_eq!(
+            current_keys(&mut engine, with_tree(kind("PDF"))).await,
+            listed(others().into_iter())
+        );
+        assert!(
+            !current_keys(&mut engine, filters())
+                .await
+                .contains(&key(10))
+        );
+    });
+}
+
 /// The write passes of an empty PDF first page, the most reconciliation
 /// checks, with N and 2N PDF threads (`MAIL_DOUBTED_THREADS`, default 250
-/// and 500) that each have a queued mark read: their shadows certain of their
-/// kinds (the steady state), then doubted (after the batches of a cache whose
-/// writes were queued without the facts). Not a regular test: run in release
-/// with `--ignored --nocapture`.
+/// and 500) with queued mark reads, one write per thread or one for all:
+/// their shadows certain of their kinds (the steady state), then doubted
+/// (after the batches of a cache whose writes were queued without the
+/// facts). Not a regular test: run in release with `--ignored --nocapture`.
 #[test]
 #[ignore = "a measurement: run in release with --ignored --nocapture"]
 fn doubted_first_page_cost_at_n_and_2n() {
@@ -579,10 +661,13 @@ fn doubted_first_page_cost_at_n_and_2n() {
                 .collect()
         },
     );
-    for threads in sizes {
-        for doubted in [false, true] {
+    for (threads, bulk, doubted) in sizes.into_iter().flat_map(|threads| {
+        [(false, false), (false, true), (true, false), (true, true)]
+            .map(|(bulk, doubted)| (threads, bulk, doubted))
+    }) {
+        {
             pollster::block_on(async {
-                let name = format!("attachment-doubted-cost-{threads}-{doubted}");
+                let name = format!("attachment-doubted-cost-{threads}-{bulk}-{doubted}");
                 let database = cache_turso::TursoMemoryDatabase::new(format!("{name}.db"));
                 let numbers = (1..=threads).map(|n: u128| n * 5).collect::<Vec<_>>();
                 let vars = filtered_vars(json!({"not":kind("PDF")}));
@@ -621,11 +706,20 @@ fn doubted_first_page_cost_at_n_and_2n() {
                 }
                 while !storage.write_attachment_facts().unwrap().done {}
                 let mut engine = Engine::new(storage);
-                for n in &numbers {
-                    let read = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(*n),"isRead":true}]}}});
+                let writes = if bulk {
+                    vec![numbers.clone()]
+                } else {
+                    numbers.iter().map(|n| vec![*n]).collect()
+                };
+                for (index, write) in writes.iter().enumerate() {
+                    let items = write
+                        .iter()
+                        .map(|n| json!({"__typename":TYPE,"id":id(*n),"isRead":true}))
+                        .collect::<Vec<_>>();
+                    let read = json!({"user":{"id":VIEWER,"soup":{"items":items}}});
                     super::reconciliation::begin_pending(
                         &mut engine,
-                        &uuid::Uuid::from_u128(0x9000_0000 + n).to_string(),
+                        &uuid::Uuid::from_u128(0x9000_0000 + index as u128).to_string(),
                         &read,
                     )
                     .await;
@@ -666,7 +760,8 @@ fn doubted_first_page_cost_at_n_and_2n() {
                     })
                     .count();
                 println!(
-                    "threads={threads} doubted={marked_doubted} write_passes_ms={ms:.2} marks={marks}"
+                    "threads={threads} writes={} doubted={marked_doubted} write_passes_ms={ms:.2} marks={marks}",
+                    writes.len()
                 );
             });
         }
