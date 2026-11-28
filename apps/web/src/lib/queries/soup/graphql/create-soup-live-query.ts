@@ -3,7 +3,7 @@ import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { until } from '@solid-primitives/promise';
-import type { CombinedError, OperationResult } from '@urql/core';
+import type { CombinedError } from '@urql/core';
 import {
   type Accessor,
   batch,
@@ -54,26 +54,18 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
+import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
-import {
-  cacheReadSummary,
-  type NextPageSkip,
-  type ReadSurface,
-} from '../../cache-read';
-import { createCacheReadPolicy } from '../../cache-read-policy';
+import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
 import { createHiddenDeferral } from '../../visible-refresh';
 import { registerGraphqlSoupRevalidations } from './active-queries';
 import {
-  type EntityHydration,
   type FirstPageInput,
-  hydrationSource,
   inputForCursor,
-  nextEntityHydration,
-  type ReadChain,
   requestPolicyFor,
-  sameChain,
 } from './by-id-read';
 import { soupCacheTelemetry } from './cache-activity-telemetry';
+import { createByIdRead } from './create-by-id-read';
 import { createPredicateQuery } from './create-predicate-query';
 import type { SoupEntityRef } from './entity-input';
 import { crmExternalWriteTypes } from './external-write-scope';
@@ -90,7 +82,6 @@ import { readSoupPage } from './read-soup-page';
 import {
   isLocallySortable,
   materializeReconciledSoup,
-  newerSoupRecord,
   soupItemKey,
   soupReconciliationBaseline,
   unreconciledServerRecords,
@@ -175,58 +166,26 @@ export function createSoupLiveQuery(
     const input = request();
     return input ? { initial: { ...input, expand: true } } : undefined;
   });
-  const [entityHydration, setEntityHydration] = createSignal<EntityHydration>();
   const cacheFirstEntities = () => options().cacheFirstEntities !== undefined;
-  // A cache reset or a new host clears the hydration, so this goes reactively
-  // with the generation it checks.
-  const hydrated = () => {
-    const hydration = entityHydration();
-    return hydration &&
-      hydration.scope === firstPageInput() &&
-      hydration.generation === cacheGeneration
-      ? hydration
-      : undefined;
-  };
-  // A by-ID read waits for the cache to say which records it lacks, and reads
-  // the server directly if the cache misses its deadline.
-  const surface = (): ReadSurface =>
-    cacheFirstEntities() ? 'soup-by-id' : 'soup-list';
-  const readPolicy = createCacheReadPolicy({
-    surface,
+  const byId = createByIdRead({
     scope: firstPageInput,
-    waiting: () => {
+    entities: () => options().cacheFirstEntities,
+    canFetch: () => {
       const queryOptions = options();
       return (
-        cacheFirstEntities() &&
         queryOptions.enabled !== false &&
         !queryOptions.localOnly &&
-        !queryOptions.networkPaused &&
-        !hydrated()
+        !queryOptions.networkPaused
       );
     },
+    generation: () => cacheGeneration,
   });
-  /**
-   * The chain the server pages come from. A by-ID read has none while it waits
-   * for the cache to say which records it lacks. A direct read that answered
-   * keeps its chain until the scope or the login changes; the cache answering
-   * first ends one still in flight.
-   */
-  const readChain = createMemo(
-    (): ReadChain | undefined => {
-      const scope = firstPageInput();
-      if (!scope) return;
-      if (!cacheFirstEntities()) return { input: scope, direct: false };
-      const direct = readPolicy.direct();
-      if (direct?.status === 'landed') return { input: scope, direct: true };
-      const hydration = hydrated();
-      if (hydration) return hydration.chain;
-      return direct?.status === 'reading'
-        ? { input: scope, direct: true }
-        : undefined;
-    },
-    undefined,
-    { equals: sameChain }
-  );
+  const { readChain, landedDirect, directChoice } = byId;
+  // Whether the server pages belong to the current cache generation. A landed
+  // direct read's pages never came from the cache, so a cache reset or owner
+  // change leaves them current.
+  const baselineCurrent = () =>
+    baselineGeneration() === cacheGeneration || landedDirect() !== undefined;
   const isSupported = () => firstPageInput() !== undefined;
   const inputKey = createMemo(() =>
     JSON.stringify([options().projection, firstPageInput()])
@@ -240,19 +199,6 @@ export function createSoupLiveQuery(
       readChain() !== undefined
     );
   });
-  // A direct read's first page settles it: an answer keeps its chain, and a
-  // failure waits for the cache instead.
-  const settleFirstPage = (
-    chain: ReadChain | undefined,
-    result: OperationResult,
-    pageIndex: number
-  ) => {
-    if (pageIndex !== 0 || !chain?.direct) return;
-    const direct = untrack(readPolicy.direct);
-    if (direct?.status !== 'reading' || direct.scope !== chain.input) return;
-    if (result.error) readPolicy.directFailed(direct);
-    else if (result.data) readPolicy.directLanded(direct);
-  };
   // Decided once per list and client, when it first starts to fetch: a write
   // while it waited disabled may have made the answer stale, and a policy
   // change afterwards would discard the pages it loaded.
@@ -409,12 +355,12 @@ export function createSoupLiveQuery(
       cacheGeneration += 1;
       // The cache's answers belonged to the previous generation; a by-ID
       // read waits for the new one (or its direct read) again.
-      setEntityHydration(undefined);
+      byId.reset();
       let revisionRequest = 0;
       const invalidateGeneration = () => {
         revisionRequest += 1;
         localRequest += 1;
-        setEntityHydration(undefined);
+        byId.reset();
         setCurrentCacheRevision(undefined);
         setNetworkAuthorityRevision(undefined);
         setLocalProjection(undefined);
@@ -494,7 +440,7 @@ export function createSoupLiveQuery(
         revisionRequest += 1;
         finishStaleFallback(true);
         cacheGeneration += 1;
-        setEntityHydration(undefined);
+        byId.reset();
         unsubscribeGeneration();
       });
     })
@@ -561,6 +507,14 @@ export function createSoupLiveQuery(
           chain?.input.initial.filters
         ),
         soupChainGeneration: chain?.generation,
+        // The cache reconciles a direct read's records with every write, so
+        // a mutation has nothing to wait for from it.
+        skipNetworkRevalidation: chain?.direct === true,
+        // A direct read's requests join its own trace, which holds why it
+        // went direct; the view's flow has usually ended by a handoff.
+        ...(chain?.direct
+          ? { [TRACE_PARENT_CONTEXT_KEY]: untrack(byId.direct)?.span }
+          : {}),
       },
       // Without a chain there is no input, so there are no variables either.
       ...(chain
@@ -582,7 +536,7 @@ export function createSoupLiveQuery(
       ),
       keepPreviousData: queryOptions.keepPreviousData ?? false,
       onResult: (result, page) => {
-        settleFirstPage(chain, result, page.pageIndex);
+        byId.settleFirstPage(chain, result, page.pageIndex);
         const metadata = normalizedCacheResultMetadata(result);
         if (result.data) {
           batch(() => {
@@ -680,7 +634,7 @@ export function createSoupLiveQuery(
     const chain = readChain();
     if (!query.error || !chain || errorInputKey() !== inputKey()) return;
     // A direct read that fails waits for the cache: its error isn't the list's.
-    if (chain.direct && readPolicy.direct()?.status !== 'landed') return;
+    if (chain.direct && !landedDirect()) return;
     return query.error;
   };
 
@@ -714,9 +668,7 @@ export function createSoupLiveQuery(
   // Capture membership/sort evidence for each published projection, so a later
   // cache revision cannot change the baseline of an in-flight reconciliation.
   const serverRecords = createMemo(() =>
-    baselineGeneration() === cacheGeneration
-      ? (query.data?.baseline() ?? [])
-      : []
+    baselineCurrent() ? (query.data?.baseline() ?? []) : []
   );
 
   const serverRecordKeys = createMemo(
@@ -820,12 +772,11 @@ export function createSoupLiveQuery(
       if (!snapshot) return [];
       // A direct read's pages never reached the cache, so its copy of a
       // record can be the older one.
-      const bypassed = readPolicy.direct()?.status === 'landed';
       return materializeReconciledSoup(
         snapshot.keys,
         snapshot.records,
         serverRecords(),
-        bypassed ? newerSoupRecord : undefined
+        directChoice()
       );
     },
     undefined,
@@ -872,47 +823,20 @@ export function createSoupLiveQuery(
     };
   });
 
-  createEffect(() => {
-    const entities = options().cacheFirstEntities;
-    const scope = firstPageInput();
-    if (!entities || !scope || options().enabled === false) return;
-    // A direct read that answered keeps its chain; local records still merge
-    // into what it shows.
-    if (readPolicy.direct()?.status === 'landed') return;
-    const current = hydrated();
-    // Keep variables and continuation cursors fixed through success or retry.
-    if (
-      current &&
-      (query.isFetching || query.hasNextPage || activeQueryError())
-    )
-      return;
-    // Wait for the cache's answer. Its deadline starts a direct read, and
-    // the host bounds an owner read, after which the status is an error.
-    const cacheStatus = live.status();
-    const cacheReadable = Boolean(
-      getGraphqlSoupCacheHost()?.liveQueries && localSource()
-    );
-    if (cacheReadable && (cacheStatus === 'idle' || cacheStatus === 'loading'))
-      return;
-    // Resubscribing after a network page can clear the predicate snapshot.
-    // Use the scoped display projection so a failed read does not refetch rows
-    // that are already resolved and still visible.
-    const next = nextEntityHydration({
-      scope,
-      generation: cacheGeneration,
-      entities,
-      current,
-      known: new Set(
+  // Resubscribing after a network page can clear the predicate snapshot, so
+  // the records on screen come from the scoped display projection: a failed
+  // read does not refetch rows that are already resolved and still visible.
+  byId.followCache({
+    enabled: () => options().enabled !== false,
+    holding: () =>
+      query.isFetching || query.hasNextPage || activeQueryError() !== undefined,
+    readable: () =>
+      Boolean(getGraphqlSoupCacheHost()?.liveQueries && localSource()),
+    status: live.status,
+    known: () =>
+      new Set(
         (displayLocalProjection()?.records ?? liveRecords()).map(soupItemKey)
       ),
-      via: hydrationSource(cacheReadable, cacheStatus),
-    });
-    if (!next) return;
-    batch(() => {
-      // A direct read in flight outranks anything but the cache's own answer.
-      if (!current && !readPolicy.cacheAnswered(scope, next.via)) return;
-      setEntityHydration(next);
-    });
   });
 
   createEffect(() => {
@@ -1069,6 +993,7 @@ export function createSoupLiveQuery(
                   : definition.select,
               baseline: records,
               mailView,
+              choose: untrack(directChoice),
             });
             if (requestId !== localRequest) {
               discarded = true;
@@ -1241,7 +1166,7 @@ export function createSoupLiveQuery(
   const fetchServerNextPage = async (): Promise<boolean> => {
     const skip = untrack(nextPageSkip);
     if (skip) {
-      cacheReadSummary.record(untrack(surface), {
+      cacheReadSummary.record(untrack(byId.surface), {
         kind: 'skipped',
         reason: skip,
       });
@@ -1300,7 +1225,7 @@ export function createSoupLiveQuery(
       !query.isFetchNextPageError &&
       (displayLocalProjection() ||
         (query.data !== undefined &&
-          baselineGeneration() === cacheGeneration &&
+          baselineCurrent() &&
           baselineInputKey() === inputKey()))
     ) {
       return undefined;
@@ -1366,7 +1291,7 @@ export function createSoupLiveQuery(
     hasPageData: () =>
       readChain() !== undefined &&
       baselineInputKey() === inputKey() &&
-      baselineGeneration() === cacheGeneration &&
+      baselineCurrent() &&
       query.data !== undefined,
     isLoading,
     isFetching: () => query.isFetching,
@@ -1505,13 +1430,7 @@ export function createSoupLiveQuery(
       if (input === undefined) return;
       // A fully cached lookup still participates in explicit refreshes.
       if (cacheFirstEntities() && !readChain()) {
-        setEntityHydration({
-          scope: input,
-          generation: cacheGeneration,
-          entities: options().cacheFirstEntities ?? [],
-          chain: { input, direct: false },
-          via: hydrated()?.via ?? 'no-cache',
-        });
+        byId.refreshThroughCache(input);
         await runWithOwner(owner, () =>
           until(
             () =>

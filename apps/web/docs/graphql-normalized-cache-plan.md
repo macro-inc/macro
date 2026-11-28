@@ -1350,15 +1350,22 @@ client beside the cache path. That request admits nothing to the cache: it
 would queue behind the owner it bypassed, and the cache takes the records the
 next time the read resolves through it. If the cache answers first the direct
 read is dropped; a cache that fails or can't be reached decides nothing, so the
-direct read keeps running. If the direct read answers it keeps its chain until
-the scope or login changes, and a cached copy of one of its records shows only
-while it is at least as new as the server's (`newerSoupRecord`); if it fails
-the read waits for the cache's own ten-second bound. A new login ends a direct
-read. Each tab counts these outcomes unsampled and sends them as
+direct read keeps running. If the direct read answers it keeps its chain, and
+its pages stay the read's baseline through cache resets and owner changes, until
+the scope or login changes. A cached copy of one of its records shows only while
+it is at least as new as the server's, to the microsecond; fields the cache
+changes without advancing the record's time (an unread edge) show over the
+server's copy (`createDirectRecordChoice`, used by the live and the older
+host paths). If it fails the read waits for the cache's own ten-second bound. A
+new login ends a direct read. A direct read's requests stay out of mutation
+revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
+tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
 bucket) on the first outcome five minutes after the last summary and whenever
-the page is hidden; the routed flow's span carries the read's source and wait
-and an event per direct-read outcome.
+the page is hidden. The routed flow's span carries the read's source and wait.
+Each direct read has its own `cache_read.direct` span, a child of the flow
+while it loads and a trace of its own after: its requests run in it, it holds an
+event per outcome, and it ends with `cache_read.direct_outcome`.
 
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.

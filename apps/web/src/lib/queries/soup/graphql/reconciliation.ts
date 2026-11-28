@@ -1,4 +1,7 @@
 import { MAX_RECONCILIATION_BASELINE } from '@app/lib/graphql-cache/protocol';
+import { deepEqual } from '@core/util/compareUtils';
+import { unwrap } from 'solid-js/store';
+import { instantMicros } from '../../channel/directory-core';
 
 /** What reconciliation reads of a Soup record, whichever selection it came from. */
 type SoupRecord = { __typename: string; id: string };
@@ -51,22 +54,47 @@ export function unreconciledServerRecords<Item extends SoupRecord>(
   });
 }
 
-const updatedAtMs = (record: SoupRecord): number =>
+// The server sends microseconds; two writes in one millisecond still order.
+const updatedAtMicros = (record: SoupRecord): number =>
   'updatedAt' in record && typeof record.updatedAt === 'string'
-    ? Date.parse(record.updatedAt)
+    ? instantMicros(record.updatedAt)
     : Number.NaN;
 
+/** Picks between the cache's copy of a record and a direct read's. */
+export type DirectRecordChoice<Item> = (cached: Item, server: Item) => Item;
+
 /**
- * The cached record, unless the server's copy is strictly newer. For pages
- * that bypassed the cache, whose records never reached it: the cache's copy
- * can be older, and on a tie or a record without a time it carries local
- * edits the server's lacks.
+ * The choice for the records of one direct read, whose pages bypassed the
+ * cache and never reached it. The cache's copy wins unless the server's is
+ * strictly newer: on a tie, or a record without a time, it carries local
+ * edits the server's lacks. The cache also changes fields without advancing
+ * the record's time (an unread edge it writes itself), so every field that
+ * changed in the cache's copy since it first answered for the record shows
+ * over the server's. A copy older than that first answer (a replacement owner
+ * with an older cache) starts over from itself. Cache rows update in place,
+ * so the first answer is kept as a copy.
  */
-export function newerSoupRecord<Item extends SoupRecord>(
-  cached: Item,
-  server: Item
-): Item {
-  return updatedAtMs(server) > updatedAtMs(cached) ? server : cached;
+export function createDirectRecordChoice<
+  Item extends SoupRecord,
+>(): DirectRecordChoice<Item> {
+  const firstAnswers = new Map<string, Item>();
+  return (cached, server) => {
+    const current = unwrap(cached);
+    if (!(updatedAtMicros(server) > updatedAtMicros(current))) return cached;
+    const key = soupItemKey(current);
+    const first = firstAnswers.get(key);
+    if (!first || updatedAtMicros(current) < updatedAtMicros(first)) {
+      firstAnswers.set(key, structuredClone(current));
+      return server;
+    }
+    let chosen = server;
+    for (const field of Object.keys(current) as (keyof Item & string)[]) {
+      if (deepEqual(current[field], first[field])) continue;
+      if (chosen === server) chosen = { ...server };
+      chosen[field] = current[field];
+    }
+    return chosen;
+  };
 }
 
 /** Materialize only reconciled survivors, preserving baseline display data if

@@ -1,6 +1,7 @@
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { describe, expect, it } from 'vitest';
 import {
+  createDirectRecordChoice,
   materializeReconciledSoup,
   soupItemKey,
   soupReconciliationBaseline,
@@ -88,5 +89,62 @@ describe('flat Soup baseline reconciliation', () => {
         [kept, removed]
       )
     ).toEqual([newItem, kept]);
+  });
+});
+
+describe('a direct read meeting the cache', () => {
+  const channel = (fields: Record<string, unknown>) =>
+    ({
+      __typename: 'GraphqlSoupChannel',
+      id: 'channel',
+      channelName: 'old name',
+      unreadNotifications: [],
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00.000001Z',
+      ...fields,
+    }) as unknown as GraphqlSoupItem;
+
+  it('orders timestamps one microsecond apart', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const server = channel({
+      channelName: 'server name',
+      updatedAt: '2026-01-01T00:00:00.000002Z',
+    });
+    expect(choose(channel({}), server)).toBe(server);
+  });
+
+  it('keeps the cache copy on a tie or when it is newer', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const cached = channel({ channelName: 'local edit' });
+    expect(choose(cached, channel({}))).toBe(cached);
+    const newer = channel({ updatedAt: '2026-01-02T00:00:00Z' });
+    expect(choose(newer, channel({}))).toBe(newer);
+  });
+
+  it('shows fields the cache changed after its first answer over the server copy', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const server = channel({
+      channelName: 'server name',
+      updatedAt: '2026-01-02T00:00:00Z',
+    });
+    expect(choose(channel({}), server)).toBe(server);
+    const unread = [{ id: 'notification' }];
+    expect(
+      choose(channel({ unreadNotifications: unread }), server)
+    ).toMatchObject({
+      channelName: 'server name',
+      unreadNotifications: unread,
+    });
+  });
+
+  it('starts over from a cache copy older than its first answer', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const server = channel({
+      channelName: 'server name',
+      updatedAt: '2026-01-03T00:00:00Z',
+    });
+    choose(channel({ updatedAt: '2026-01-02T00:00:00Z' }), server);
+    const older = channel({ channelName: 'older name' });
+    expect(choose(older, server)).toBe(server);
   });
 });

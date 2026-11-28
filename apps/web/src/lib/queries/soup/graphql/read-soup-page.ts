@@ -6,7 +6,11 @@ import type { MailItemFieldsFragment } from '../../../service-clients/service-st
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { readMailState } from './mail-state';
 import { type CachedMailView, materializeMailView } from './mail-view';
-import { materializeReconciledSoup, soupItemKey } from './reconciliation';
+import {
+  type DirectRecordChoice,
+  materializeReconciledSoup,
+  soupItemKey,
+} from './reconciliation';
 
 /** Compatibility materialization for Mail pages and hosts without live views.
  * Both initial reads and pagination publish only a single coherent revision.
@@ -22,9 +26,18 @@ export async function readSoupPage(
     baseline: readonly GraphqlSoupItem[];
     mailView?: CachedMailView;
     keys?: readonly string[];
+    /** How a direct read's records meet the cache's; see reconciliation. */
+    choose?: DirectRecordChoice<GraphqlSoupItem>;
   }
 ) {
-  const { page, select, baseline, mailView, keys = page.keys } = options;
+  const {
+    page,
+    select,
+    baseline,
+    mailView,
+    keys = page.keys,
+    choose,
+  } = options;
   const chunks = [];
   for (let offset = 0; offset < Math.max(1, page.keys.length); offset += 500) {
     chunks.push(
@@ -67,41 +80,44 @@ export async function readSoupPage(
     page.kind === 'mail-page'
       ? new Map(page.keys.map((key, i) => [key, page.sortTimestamps[i]]))
       : undefined;
-  const records = materializeReconciledSoup(keys, selected, baseline).flatMap(
-    (record) => {
-      const key = soupItemKey(record);
-      const timestamp = timestamps?.get(key);
-      if (!timestamp || !mailView) return [record];
-      // Older hosts can confirm membership before the canonical preview is
-      // readable. Prefer canonical fields as soon as they become available.
-      const current = selectedByKey.get(key);
-      const canonical =
-        current &&
-        materializeMailView(
-          current as MailItemFieldsFragment,
-          mailView,
-          timestamp
-        );
-      if (canonical) return [canonical];
-      const snapshot = snapshots.get(key);
-      if (snapshot?.__typename !== 'GraphqlSoupEmailThread') return [];
-      // Only preview fields are query-dependent. Shared fields remain live,
-      // including flags readable without the canonical-preview fragment.
-      return [
-        {
-          ...snapshot,
-          ...(current?.__typename === 'GraphqlSoupEmailThread' ? current : {}),
-          ...state.records.get(key),
-          createdAt: timestamp,
-          emailName: snapshot.emailName,
-          snippet: snapshot.snippet,
-          isDraft: snapshot.isDraft,
-          senderEmail: snapshot.senderEmail,
-          senderName: snapshot.senderName,
-          senderPhotoUrl: snapshot.senderPhotoUrl,
-        },
-      ];
-    }
-  );
+  const records = materializeReconciledSoup(
+    keys,
+    selected,
+    baseline,
+    choose
+  ).flatMap((record) => {
+    const key = soupItemKey(record);
+    const timestamp = timestamps?.get(key);
+    if (!timestamp || !mailView) return [record];
+    // Older hosts can confirm membership before the canonical preview is
+    // readable. Prefer canonical fields as soon as they become available.
+    const current = selectedByKey.get(key);
+    const canonical =
+      current &&
+      materializeMailView(
+        current as MailItemFieldsFragment,
+        mailView,
+        timestamp
+      );
+    if (canonical) return [canonical];
+    const snapshot = snapshots.get(key);
+    if (snapshot?.__typename !== 'GraphqlSoupEmailThread') return [];
+    // Only preview fields are query-dependent. Shared fields remain live,
+    // including flags readable without the canonical-preview fragment.
+    return [
+      {
+        ...snapshot,
+        ...(current?.__typename === 'GraphqlSoupEmailThread' ? current : {}),
+        ...state.records.get(key),
+        createdAt: timestamp,
+        emailName: snapshot.emailName,
+        snippet: snapshot.snippet,
+        isDraft: snapshot.isDraft,
+        senderEmail: snapshot.senderEmail,
+        senderName: snapshot.senderName,
+        senderPhotoUrl: snapshot.senderPhotoUrl,
+      },
+    ];
+  });
   return { kind: 'ready' as const, revision, records };
 }
