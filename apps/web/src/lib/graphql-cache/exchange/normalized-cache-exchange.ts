@@ -1094,11 +1094,12 @@ export function normalizedCacheExchange(
         revalidations: QueryRevalidationWire[],
         mutation?: Operation,
         affectedOps?: readonly string[],
-        refetchAll = false
+        refetchAll = false,
+        trace?: TraceContext
       ): Promise<void> {
         // The reads join the write's trace when its caller named one, or the
         // replayed attempt's after a reload.
-        const parent = mutation && mutationTraceParentOf(mutation);
+        const parent = trace ?? (mutation && mutationTraceParentOf(mutation));
         const reportError = (error: unknown, operation = mutation) => {
           // Diagnostics cannot turn a durably settled attempt back into a retry.
           if (!operation) return;

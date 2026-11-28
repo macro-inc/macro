@@ -43,7 +43,7 @@
 
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   type Client,
   CombinedError,
@@ -385,7 +385,8 @@ export type MutationQueueRunnerDeps = {
     revalidations: QueryRevalidationWire[],
     mutation?: Operation,
     affectedOps?: readonly string[],
-    refetchAll?: boolean
+    refetchAll?: boolean,
+    trace?: TraceContext
   ) => Promise<void>;
 };
 
@@ -1384,7 +1385,10 @@ export function createMutationQueueRunner(
                 committed.revalidations ?? [],
                 op,
                 deleted.attempted || replay ? undefined : committed.affectedOps,
-                rowsMissing
+                rowsMissing,
+                ...(rowsMissing
+                  ? [attemptTelemetry.run(Telemetry.captureContext)]
+                  : [])
               );
           }
         }

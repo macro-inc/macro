@@ -957,7 +957,13 @@ it('settles a write whose only errors are in its returned rows, reading every li
   });
   expect(commit).toHaveBeenCalledOnce();
   expect(host.rollbackOptimisticWrite).not.toHaveBeenCalled();
-  expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], true);
+  expect(revalidate).toHaveBeenCalledWith(
+    [],
+    expect.anything(),
+    [],
+    true,
+    expect.objectContaining({ run: expect.any(Function) })
+  );
 });
 
 it('fails a write with an error outside its returned rows', async () => {
@@ -1043,6 +1049,11 @@ it.each([
     );
     expect(revalidate).toHaveBeenCalledOnce();
     expect(revalidate.mock.lastCall?.[3]).toBe(refetchAll);
+    expect(revalidate.mock.lastCall?.[4]).toEqual(
+      refetchAll
+        ? expect.objectContaining({ run: expect.any(Function) })
+        : undefined
+    );
   }
 );
 
@@ -1114,5 +1125,11 @@ it('reads every list again when a kept response without its rows commits later',
   await vi.advanceTimersByTimeAsync(60_000);
   expect(commit).toHaveBeenCalledTimes(2);
   expect(forwarded).toHaveLength(1);
-  expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], true);
+  expect(revalidate).toHaveBeenCalledWith(
+    [],
+    expect.anything(),
+    [],
+    true,
+    expect.objectContaining({ run: expect.any(Function) })
+  );
 });
