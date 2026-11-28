@@ -226,7 +226,11 @@ async fn run_loop(
     if app.paired() {
         app.restart_daemon().await;
     }
-    record_startup(app, &mut startup);
+    record_startup(
+        &app.operational_logs.borrow(),
+        app.config.update.auto,
+        &mut startup,
+    );
     let mut poller = update::start_poller(app.config.update.auto, app.operational_logs.subscribe());
     app.refresh().await;
     if pair_on_start {
@@ -249,6 +253,9 @@ async fn run_loop(
                     Some(_) => {}
                     None => {
                         tracing::info!("terminal input closed; exiting");
+                        let logs = app.operational_logs.borrow().clone();
+                        app.stop_daemon().await;
+                        logs.flush().await;
                         return Ok(None);
                     }
                 }
@@ -257,7 +264,7 @@ async fn run_loop(
             _ = tick.tick() => {
                 app.spinner = app.spinner.wrapping_add(1);
                 app.poll_pairing().await;
-                record_startup(app, &mut startup);
+                record_startup(&app.operational_logs.borrow(), app.config.update.auto, &mut startup);
                 app.poll_install().await;
                 if matches!(app.mode, Mode::Normal) {
                     app.maybe_refresh().await;
@@ -294,16 +301,19 @@ async fn run_loop(
     }
 }
 
-fn record_startup(app: &App, startup: &mut Option<(bool, Option<update::RestartReceipt>)>) {
-    let logs = app.operational_logs.borrow();
+fn record_startup(
+    logs: &crate::telemetry::operational::OperationalLogs,
+    auto_update: bool,
+    startup: &mut Option<(bool, Option<update::RestartReceipt>)>,
+) {
     if logs.enabled()
         && let Some((from_handoff, receipt)) = startup.take()
     {
         update::log::startup(
-            &logs,
+            logs,
             crate::telemetry::operational::Mode::Panel,
             from_handoff,
-            update::configured_for_updates(app.config.update.auto),
+            update::configured_for_updates(auto_update),
             receipt,
         );
     }
@@ -327,19 +337,14 @@ fn install_when_idle(
     }
     let update = staged.take()?;
     let tag = update.tag().to_owned();
-    match update.swap() {
+    let active_prompts = app
+        .daemon
+        .as_ref()
+        .map_or(0, |daemon| daemon.active_prompt_count());
+    let logs = app.operational_logs.borrow().clone();
+    match update.swap(&logs, active_prompts) {
         Ok(installed) => Some(installed),
         Err(error) => {
-            use crate::telemetry::operational::{OperationalApplyMethod, Record, UpdateResult};
-            if let Some(to) = update::ReleaseTag::parse(&tag) {
-                app.operational_logs.borrow().record(Record::UpdateApply {
-                    from: update::ReleaseTag::parse(update::VERSION),
-                    to,
-                    method: OperationalApplyMethod::ExecveHandoff,
-                    active_prompts: 0,
-                    result: UpdateResult::SwapFailed,
-                });
-            }
             app.fail(format!("Could not install macrod {tag}: {error}"));
             None
         }

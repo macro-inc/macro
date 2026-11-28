@@ -32,6 +32,8 @@ mod release;
 pub mod versions;
 
 use crate::telemetry::operational::{OperationalLogs, Record, UpdateResult};
+#[cfg(unix)]
+pub(crate) use install::APPLY_RECEIPT_FD;
 pub(crate) use install::RestartReceipt;
 #[cfg(unix)]
 pub(crate) use install::take_restart_receipt;
@@ -104,12 +106,29 @@ impl StagedUpdate {
     /// Move the staged binary over the running one. The running process is
     /// unaffected until [`Installed::relaunch`].
     #[cfg(unix)]
-    pub fn swap(self) -> std::io::Result<Installed> {
+    pub(crate) fn swap(
+        self,
+        logs: &OperationalLogs,
+        active_prompts: usize,
+    ) -> std::io::Result<Installed> {
+        use crate::telemetry::operational::OperationalApplyMethod;
+
         let span = tracing::info_span!("macrod.update.apply", tag = %self.tag);
         let _entered = span.enter();
-        self.installation.swap(&self.staged).inspect_err(
-            |error| tracing::warn!(error = ?error, "could not install the new macrod binary"),
-        )?;
+        self.installation.swap(&self.staged).inspect_err(|error| {
+            // At swap time the intended relaunch is execve; a fallback can
+            // only be selected later if preparing the agent handoff fails.
+            if let Some(receipt) = RestartReceipt::new(
+                logs,
+                &self.tag,
+                OperationalApplyMethod::ExecveHandoff,
+                active_prompts,
+                false,
+            ) {
+                receipt.record(logs, UpdateResult::SwapFailed);
+            }
+            tracing::warn!(error = ?error, "could not install the new macrod binary");
+        })?;
         tracing::info!("installed the new macrod binary; restarting");
         Ok(Installed {
             executable: self.installation.executable().to_owned(),
@@ -146,7 +165,7 @@ fn updates_enabled(release_tag: Option<&str>, auto: bool, no_update: Option<&str
     let turned_off = no_update.map(str::trim).is_some_and(|value| {
         !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
     });
-    release_tag.and_then(ReleaseVersion::parse).is_some() && auto && !turned_off
+    release_tag.and_then(ReleaseTag::parse).is_some() && auto && !turned_off
 }
 
 /// The background update check, alive until dropped.
@@ -240,13 +259,7 @@ async fn check_and_stage(
         outcome = tracing::field::Empty,
     );
     let checked = |latest: Option<&str>, outcome: CheckOutcome| {
-        if let Some(current) = ReleaseTag::from_version(current) {
-            logs.borrow().record(Record::UpdateCheck {
-                current,
-                latest: latest.and_then(ReleaseTag::parse),
-                outcome,
-            });
-        }
+        record_check(&logs.borrow(), current, latest, outcome);
         log::record(UpdateEvent::Check {
             current: current.to_string(),
             latest: latest.map(str::to_owned),
@@ -259,7 +272,9 @@ async fn check_and_stage(
         .await
         .inspect_err(|_| checked(None, CheckOutcome::Failed))?;
     check.record("latest", latest.tag.as_str());
-    let Some(version) = ReleaseVersion::parse(&latest.tag) else {
+    let Some(version) = ReleaseVersion::parse(&latest.tag)
+        .filter(|version| ReleaseTag::from_version(*version).is_some())
+    else {
         check.record("outcome", "unrecognized_tag");
         checked(Some(&latest.tag), CheckOutcome::UnrecognizedTag);
         return Ok(None);
@@ -317,15 +332,7 @@ async fn check_and_stage(
             version,
             bytes: u32::try_from(bytes.min(512 * 1024 * 1024)).unwrap_or_default(),
             checksum_ok,
-            result: match &staged {
-                Ok(_) => UpdateResult::Staged,
-                Err(UpdateError::Fetch(_)) => UpdateResult::FetchFailed,
-                Err(UpdateError::Stage(
-                    StageError::ChecksumMismatch { .. } | StageError::MalformedChecksum,
-                )) => UpdateResult::ChecksumFailed,
-                Err(UpdateError::Stage(_)) => UpdateResult::StageFailed,
-                Err(UpdateError::SmokeTest(_)) => UpdateResult::SmokeTestFailed,
-            },
+            result: download_result(&staged),
         });
     }
     log::record(UpdateEvent::Download {
@@ -361,6 +368,7 @@ async fn check_and_stage(
                 &latest.tag,
                 crate::telemetry::operational::OperationalApplyMethod::NextLaunch,
                 0,
+                false,
             )
         {
             let _ = install::write_restart_marker(core, &receipt);
@@ -384,6 +392,33 @@ async fn check_and_stage(
         staged,
         installation: installation.clone(),
     }))
+}
+
+fn record_check(
+    logs: &OperationalLogs,
+    current: ReleaseVersion,
+    latest: Option<&str>,
+    outcome: CheckOutcome,
+) {
+    if let Some(current) = ReleaseTag::from_version(current) {
+        logs.record(Record::UpdateCheck {
+            current,
+            latest: latest.and_then(ReleaseTag::parse),
+            outcome,
+        });
+    }
+}
+
+fn download_result(staged: &Result<std::path::PathBuf, UpdateError>) -> UpdateResult {
+    match staged {
+        Ok(_) => UpdateResult::Staged,
+        Err(UpdateError::Fetch(_)) => UpdateResult::FetchFailed,
+        Err(UpdateError::Stage(
+            StageError::ChecksumMismatch { .. } | StageError::MalformedChecksum,
+        )) => UpdateResult::ChecksumFailed,
+        Err(UpdateError::Stage(_)) => UpdateResult::StageFailed,
+        Err(UpdateError::SmokeTest(_)) => UpdateResult::SmokeTestFailed,
+    }
 }
 
 /// The staged binary must run on this machine before it replaces the one

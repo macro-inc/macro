@@ -346,14 +346,18 @@ pub async fn handle_event<Executor: WorkExecutor>(
     let (outcome, api_status) = match &result {
         Ok(()) if work.is_none() => (EventOutcome::Skipped, None),
         Ok(()) => (EventOutcome::Ok, None),
-        Err(error) => (error.outcome(), error.api_status()),
+        Err(error) => (
+            error.outcome(),
+            error.api_status().map(|status| status.clamp(100, 599)),
+        ),
     };
     record_outcome(&span, outcome);
     if let Some(status) = api_status {
         span.record("api_status", i64::from(status));
     }
-    if outcome.failed() {
+    if let Err(error) = &result {
         tracing::error!(
+            error = %error,
             error_class = <&'static str>::from(outcome),
             api_status,
             "agent-trigger dispatch failed"

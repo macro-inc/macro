@@ -193,29 +193,7 @@ impl Daemon {
                     ServeOutcome::Ended { error, lasted } => {
                         tracing::warn!(error = ?error, "event stream ended; reconnecting");
                         let delay = reconnect_delay(lasted, &mut delays, &mut attempt);
-                        let reason = if error
-                            .downcast_current_context::<StreamStartTimeout>()
-                            .is_some()
-                        {
-                            StreamReason::StartTimeout
-                        } else if error.downcast_current_context::<StreamStalled>().is_some() {
-                            StreamReason::Stalled
-                        } else if error
-                            .downcast_current_context::<CredentialsRefused>()
-                            .is_some()
-                        {
-                            StreamReason::CredentialsRefused
-                        } else {
-                            StreamReason::Disconnected
-                        };
-                        stream_logs.record(Record::StreamReconnect {
-                            reason,
-                            attempt: attempt.min(1_000_000),
-                            backoff_ms: crate::telemetry::operational::bounded_millis(
-                                crate::trigger::millis(delay),
-                            )
-                            .min(3_600_000),
-                        });
+                        stream_logs.record(stream_reconnect(&error, attempt, delay));
                         health.send_replace(TriggerStreamHealth::Reconnecting {
                             attempt,
                             last_error: error.to_string(),
@@ -267,6 +245,11 @@ impl Daemon {
     /// Whether no agent turn is running.
     pub fn is_idle(&self) -> bool {
         self.turns.is_idle()
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn active_prompt_count(&self) -> usize {
+        self.turns.active_count()
     }
 
     /// Stop serving but keep the agent process running, handing it back so
@@ -404,6 +387,30 @@ fn start_herdr(config: &mut Config, credentials: &HarnessCredentials) -> Option<
 }
 
 /// The event stream's reconnect delays: 250 ms, doubling to 30 s.
+fn stream_reconnect(error: &rootcause::Report, attempt: u32, delay: Duration) -> Record {
+    let reason = if error
+        .downcast_current_context::<StreamStartTimeout>()
+        .is_some()
+    {
+        StreamReason::StartTimeout
+    } else if error.downcast_current_context::<StreamStalled>().is_some() {
+        StreamReason::Stalled
+    } else if error
+        .downcast_current_context::<CredentialsRefused>()
+        .is_some()
+    {
+        StreamReason::CredentialsRefused
+    } else {
+        StreamReason::Disconnected
+    };
+    Record::StreamReconnect {
+        reason,
+        attempt: attempt.min(1_000_000),
+        backoff_ms: crate::telemetry::operational::bounded_millis(crate::trigger::millis(delay))
+            .min(3_600_000),
+    }
+}
+
 fn reconnect_delays() -> RetryDelays {
     RetryDelays::new(Duration::from_millis(250), Duration::from_secs(30))
 }
