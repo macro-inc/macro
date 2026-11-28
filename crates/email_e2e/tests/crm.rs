@@ -95,6 +95,66 @@ async fn company_threads(
     Ok((answer.status, threads))
 }
 
+/// The page's email rows as the web app reads them over GraphQL.
+const CRM_EMAIL_PAGE: &str = "query($input: SoupInput!) {
+  user { soup(input: $input) { items {
+    __typename
+    ... on GraphqlSoupEmailThread { name ownerId }
+  } } }
+}";
+
+/// Mail in any direction with `value` (`{\"domain\": ..}` or
+/// `{\"complete\": ..}`), as the web app's translator writes it.
+fn any_direction(value: &Value) -> Value {
+    let leaf = |direction: &str| json!({ "literal": { direction: value } });
+    json!({ "or": {
+        "left": { "or": { "left": leaf("sender"), "right": leaf("cc") } },
+        "right": { "or": { "left": leaf("bcc"), "right": leaf("recipient") } },
+    } })
+}
+
+/// The email rows a CRM page lists over GraphQL for `scope`
+/// (`{"domains": [..]}` or `{"addresses": [..]}`), with the scope's tree sent
+/// beside it as the web app sends it: the threads' names and owners.
+async fn graphql_crm_threads(user: &User, scope: Value) -> Result<Vec<(String, String)>, Report> {
+    let tree = scope["domains"]
+        .as_array()
+        .map(|domains| (domains, "domain"))
+        .or_else(|| {
+            scope["addresses"]
+                .as_array()
+                .map(|addresses| (addresses, "complete"))
+        })
+        .and_then(|(values, kind)| {
+            values
+                .iter()
+                .map(|value| any_direction(&json!({ kind: value })))
+                .reduce(|left, right| json!({ "or": { "left": left, "right": right } }))
+        });
+    let read = user
+        .graphql(
+            CRM_EMAIL_PAGE,
+            &json!({ "input": { "initial": {
+                "limit": 100,
+                "expand": true,
+                "emailView": "ALL",
+                "filters": { "emailFilter": { "crmScope": scope, "tree": tree } },
+            } } }),
+        )
+        .await?;
+    let mut threads: Vec<(String, String)> = read["user"]["soup"]["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["__typename"] == "GraphqlSoupEmailThread")
+        .map(|item| {
+            let text = |field: &str| item[field].as_str().unwrap_or_default().to_owned();
+            (text("name"), text("ownerId"))
+        })
+        .collect();
+    threads.sort_unstable();
+    Ok(threads)
+}
 /// A company's page lists each conversation the team has with it once, from
 /// the members' primary inboxes only; a domain the team's CRM does not know
 /// lists nothing, and a scope that is not a domain is refused. When this
@@ -155,9 +215,18 @@ async fn company_page_lists_each_team_conversation_once(provider: Provider) -> R
         ],
         "one row per conversation, the viewer's own copy first, primaries only"
     );
+    assert_eq!(
+        graphql_crm_threads(&ada, json!({ "domains": [COMPANY] })).await?,
+        threads,
+        "the web app's GraphQL read lists what REST lists"
+    );
 
     let (status, threads) = company_threads(&ada, "other.test").await?;
     assert_eq!((status, threads), (200, Vec::new()));
+    assert_eq!(
+        graphql_crm_threads(&ada, json!({ "domains": ["other.test"] })).await?,
+        Vec::new()
+    );
     let (status, threads) = company_threads(&ada, "not a domain").await?;
     assert_eq!((status, threads), (400, Vec::new()));
 
@@ -283,6 +352,15 @@ async fn a_contacts_page_lists_the_mail_exchanged_with_them(
     let (status, threads) = contact_threads(&ada, &carol).await?;
     assert_eq!(status, 200);
     assert_eq!(threads, ["Proposal", "Renewal"]);
+    let graphql = graphql_crm_threads(&ada, json!({ "addresses": [carol] })).await?;
+    assert_eq!(
+        graphql
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>(),
+        threads,
+        "the web app's GraphQL read lists what REST lists"
+    );
     let (status, threads) = contact_threads(&ada, &dave).await?;
     assert_eq!((status, threads), (200, vec!["Invoice".to_owned()]));
 
