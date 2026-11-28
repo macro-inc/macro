@@ -105,9 +105,13 @@ async fn work(access: &EngineAccess<EngineState>, seen: u64, failed: &AtomicBool
             }
         }
         drop(entered);
-        // Held, the engine saw no release since `try_idle`: the task is the
-        // only one, and armed again it may let the engine go.
-        access.keep_armed();
+        // Armed again, it may let the engine go: a command meanwhile starts
+        // no other task. A release already counted when this task took the
+        // engine, whose notice came only after `try_idle` disarmed it, has
+        // started the next task, which this one leaves the work to.
+        if !access.keep_armed() {
+            return None;
+        }
         drop(state);
         // A command that waited for this batch runs now.
         tokio::task::yield_now().await;
