@@ -67,15 +67,16 @@ type CatchUpView = {
   directKeys: Accessor<ReadonlySet<string>>;
   /**
    * Reads `input`'s pages through the cache, which keeps their records, in
-   * `trace`; resolves with the keys of the records the server returned once
-   * they have landed, and rejects if one fails.
+   * `trace`; resolves once they have landed, with the keys of the records the
+   * server returned, or undefined if it had more pages than were read; rejects
+   * if one fails.
    */
   read: (
     input: FirstPageInput,
     pages: number,
     signal: AbortSignal,
     trace: TraceContext
-  ) => Promise<readonly string[]>;
+  ) => Promise<readonly string[] | undefined>;
 };
 
 /**
@@ -109,9 +110,9 @@ type GoneKeys = { landed: object; keys: readonly string[] };
 /**
  * Reads the records a landed direct read showed that the cache lacks, through
  * the cache, in a span of the direct read's trace, and resolves with the keys
- * of those the server still returns, or undefined if it did not land. An
- * abort, from a newer round or the read's end, is not a failure; the deadline
- * is.
+ * of those the server still returns, or undefined if it did not land or did
+ * not read them all. An abort, from a newer round or the read's end, is not a
+ * failure; the deadline is.
  */
 async function readLacking({
   parent,
@@ -149,7 +150,7 @@ async function readLacking({
       span
     );
     outcome = 'landed';
-    span.setAttr('cache_read.returned', returned.length);
+    if (returned) span.setAttr('cache_read.returned', returned.length);
     return returned;
   } catch (error) {
     if (signal.aborted) return;

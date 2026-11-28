@@ -865,6 +865,27 @@ describe('a landed direct read whose records the cache lacks', () => {
     }
   });
 
+  it('keeps a record a catch-up stopped before, at its page limit', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithCacheHolding({ keys: [cacheKey] });
+    try {
+      // A server whose pages hold fewer records than asked for.
+      read.wrapped.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: 'more' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(1);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+      expect(read.query.cacheMaintained()).toBe(false);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('reads them only once the tab shows again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const visibility = vi

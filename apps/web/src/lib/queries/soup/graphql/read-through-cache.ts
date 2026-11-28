@@ -19,10 +19,11 @@ type SoupPageQuery = SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery;
 
 /**
  * Reads up to `pages` pages of `input` through the cache client, in `trace`,
- * and resolves with the keys of the records the server returned once the
- * cache has written every page it read. An abort rejects with the signal's
- * reason; a page that fails, or that the cache did not write, rejects with
- * why.
+ * and resolves once the cache has written every page it read: with the keys
+ * of the records the server returned, or undefined if the server had more
+ * pages than that, so its records say nothing of the ones it left out. An
+ * abort rejects with the signal's reason; a page that fails, or that the
+ * cache did not write, rejects with why.
  */
 export async function readPagesThroughCache({
   document,
@@ -36,7 +37,7 @@ export async function readPagesThroughCache({
   pages: number;
   signal: AbortSignal;
   trace: TraceContext;
-}): Promise<readonly string[]> {
+}): Promise<readonly string[] | undefined> {
   const client = getGraphqlSoupClient();
   const returned: string[] = [];
   let cursor: string | null = null;
@@ -83,7 +84,7 @@ export async function readPagesThroughCache({
     for (const item of data?.user?.soup?.items ?? [])
       returned.push(soupItemKey(item));
     cursor = data?.user?.soup?.nextCursor ?? null;
-    if (cursor === null) break;
+    if (cursor === null) return returned;
   }
-  return returned;
+  return undefined;
 }
