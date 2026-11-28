@@ -20,6 +20,7 @@ import {
 } from './auth/account-scope';
 import {
   CACHE_READ_DEADLINE_MS,
+  DIRECT_READ_DEADLINE_MS,
   type ReadOutcome,
   type ReadSource,
   type ReadSurface,
@@ -29,6 +30,7 @@ import {
 type DirectOutcome =
   | 'landed'
   | 'failed'
+  | 'timed-out'
   | 'cache-won'
   | 'account-changed'
   /** Its scope or owner went, or a new read for the scope replaced it. */
@@ -75,8 +77,9 @@ export type CacheReadPolicy<Scope> = {
  * cache. After one second of visible time without an answer it starts a direct
  * read beside the cache path; hidden time doesn't count, since a background
  * tab's cache can be parked on purpose. Whichever answers first decides, and a
- * new login ends a direct read. Each outcome goes to the tab's read summary and
- * to the enclosing flow's span.
+ * new login ends a direct read. A direct read whose first page has not
+ * answered after `DIRECT_READ_DEADLINE_MS` of visible time fails. Each outcome
+ * goes to the tab's read summary and to the enclosing flow's span.
  */
 export function createCacheReadPolicy<Scope>(options: {
   surface: Accessor<ReadSurface>;
@@ -167,6 +170,21 @@ export function createCacheReadPolicy<Scope>(options: {
       };
       onCleanup(
         visibleTimeout(() => startDirectRead(scope), CACHE_READ_DEADLINE_MS)
+      );
+    })
+  );
+  // A request that never answers fails the read, which then waits for the
+  // cache, and its first page is cancelled with its chain.
+  createEffect(
+    on(directRead, (read) => {
+      if (read?.status !== 'reading') return;
+      onCleanup(
+        visibleTimeout(() => {
+          if (untrack(directRead) !== read) return;
+          record({ kind: 'direct', event: 'timed-out' }, read.span);
+          finish(read, 'timed-out');
+          setDirectRead({ ...read, status: 'failed' });
+        }, DIRECT_READ_DEADLINE_MS)
       );
     })
   );

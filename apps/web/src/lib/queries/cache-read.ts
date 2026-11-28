@@ -9,6 +9,13 @@ import { match } from 'ts-pattern';
  */
 export const CACHE_READ_DEADLINE_MS = 1000;
 
+/**
+ * Visible time a direct read's first page may take before it counts as
+ * failed: a request that never answers must not hold the read, or its span,
+ * open.
+ */
+export const DIRECT_READ_DEADLINE_MS = 30_000;
+
 /** Why a next page was not requested. None of these is an error. */
 export type NextPageSkip =
   /** The read has no input yet: it waits for the cache or its direct read. */
@@ -48,6 +55,8 @@ export type ReadOutcome =
       event:
         | 'started'
         | 'failed'
+        /** Its first page did not answer within `DIRECT_READ_DEADLINE_MS`. */
+        | 'timed-out'
         /** The cache resolved first, so the direct read was dropped. */
         | 'cache-won'
         /** The account changed while it was in flight; its page is dropped. */
