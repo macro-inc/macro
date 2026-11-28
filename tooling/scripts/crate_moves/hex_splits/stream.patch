@@ -54,6 +54,40 @@ index feba17bff64..5318a142413 100644
  
  ## Related
  
+diff --git a/crates/platform/stream/Cargo.toml b/crates/platform/stream/Cargo.toml
+index 3031b3b4962..af7b60f1891 100644
+--- a/crates/platform/stream/Cargo.toml
++++ b/crates/platform/stream/Cargo.toml
+@@ -16,7 +16,7 @@ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+ stream_core = { workspace = true, default-features = false }
+ stream_outbound = { workspace = true, default-features = false }
+-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
++tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+ 
+ [dev-dependencies]
+-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
++tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+diff --git a/crates/platform/stream/core/Cargo.toml b/crates/platform/stream/core/Cargo.toml
+index f0373c892fd..05ba7b6c453 100644
+--- a/crates/platform/stream/core/Cargo.toml
++++ b/crates/platform/stream/core/Cargo.toml
+@@ -9,12 +9,12 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+-serde = { version = "1.0", features = ["derive"] }
++serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+ thiserror = { workspace = true }
+-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
++tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+ tracing = { workspace = true }
+ utoipa = { workspace = true }
+ 
+ [dev-dependencies]
+-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
++tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 diff --git a/crates/platform/stream/core/src/ext.rs b/crates/platform/stream/core/src/ext.rs
 index a1948f322f5..00aa07372f8 100644
 --- a/crates/platform/stream/core/src/ext.rs
@@ -238,6 +272,27 @@ index e8cf3cfa827..e7ef95e65f2 100644
  test_integration *args: start_redis
 -    cargo test -p stream --features redis-test -- --ignored {{args}}
 +    cargo test -p stream_outbound --features redis-test -- --ignored {{args}}
+diff --git a/crates/platform/stream/outbound/Cargo.toml b/crates/platform/stream/outbound/Cargo.toml
+index c9d01541993..87dc523d6fb 100644
+--- a/crates/platform/stream/outbound/Cargo.toml
++++ b/crates/platform/stream/outbound/Cargo.toml
+@@ -15,13 +15,13 @@ dashmap = { workspace = true }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+ redis = { workspace = true, features = ["streams", "aio", "tokio-comp", "tokio-rustls-comp"] }
+-serde = { version = "1.0", features = ["derive"] }
++serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+ stream_core = { workspace = true, default-features = false }
+-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
++tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+ tracing = { workspace = true }
+ 
+ [dev-dependencies]
+ serial_test = "3.3.1"
+-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
++tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 diff --git a/crates/platform/stream/outbound/src/lib.rs b/crates/platform/stream/outbound/src/lib.rs
 index 2e490528ed8..96dca50dced 100644
 --- a/crates/platform/stream/outbound/src/lib.rs

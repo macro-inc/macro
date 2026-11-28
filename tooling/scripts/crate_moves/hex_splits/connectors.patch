@@ -1135,7 +1135,7 @@ index 0a703da46eb..c3c40e96c45 100644
          .mcp
          .resolved()
 diff --git a/crates/integrations/connectors/core/src/service.rs b/crates/integrations/connectors/core/src/service.rs
-index 54b91a45591..9344455729c 100644
+index 54b91a45591..1dfe9ef493d 100644
 --- a/crates/integrations/connectors/core/src/service.rs
 +++ b/crates/integrations/connectors/core/src/service.rs
 @@ -7,16 +7,16 @@ use crate::catalog::{ConnectSupport, Overlays};
@@ -1210,9 +1210,8 @@ index 54b91a45591..9344455729c 100644
 +pub struct Connectors<Runtime: McpRuntime> {
 +    inner: Arc<Inner<Runtime::Server>>,
 +    runtime: PhantomData<fn() -> Runtime>,
- }
- 
--struct Inner {
++}
++
 +// Written out: a derive would require `Runtime: Clone`; only the `Arc` is cloned.
 +impl<Runtime: McpRuntime> Clone for Connectors<Runtime> {
 +    fn clone(&self) -> Self {
@@ -1221,8 +1220,9 @@ index 54b91a45591..9344455729c 100644
 +            runtime: PhantomData,
 +        }
 +    }
-+}
-+
+ }
+ 
+-struct Inner {
 +struct Inner<Server: Send + Sync + 'static> {
      /// One source of each kind, at most.
 -    sources: Vec<Arc<dyn Source>>,
@@ -1253,11 +1253,17 @@ index 54b91a45591..9344455729c 100644
          resolve::resolve(
              user,
              self.macro_connect_enabled,
-@@ -228,11 +252,11 @@ impl Snapshot {
+@@ -228,11 +252,17 @@ impl Snapshot {
      }
  }
  
 -impl Connectors {
++// The source and its key for a connection the user holds.
++type HeldConnection<'a, Runtime> = (
++    &'a Arc<dyn Source<<Runtime as McpRuntime>::Server>>,
++    ConnectorKey,
++);
++
 +impl<Runtime: McpRuntime> Connectors<Runtime> {
      /// The services over `sources` (at most one of each kind).
 -    pub(crate) fn new(
@@ -1269,7 +1275,7 @@ index 54b91a45591..9344455729c 100644
          macro_connect_enabled: impl MacroConnectEnabledFlagReader,
          overlays: impl OverlayCatalog,
      ) -> Self {
-@@ -243,10 +267,11 @@ impl Connectors {
+@@ -243,10 +273,11 @@ impl Connectors {
                  macro_connect_enabled: Box::new(macro_connect_enabled),
                  overlays: Box::new(overlays),
              }),
@@ -1282,7 +1288,7 @@ index 54b91a45591..9344455729c 100644
          self.inner
              .sources
              .iter()
-@@ -259,7 +284,7 @@ impl Connectors {
+@@ -259,7 +290,7 @@ impl Connectors {
          &self,
          user: &MacroUserIdStr<'static>,
          outage: SourceOutage<'_>,
@@ -1291,7 +1297,7 @@ index 54b91a45591..9344455729c 100644
          let (macro_connect_enabled, overlays, connections) = futures::join!(
              self.inner.macro_connect_enabled.read(user),
              self.inner.overlays.read(),
-@@ -298,7 +323,7 @@ impl Connectors {
+@@ -298,7 +329,7 @@ impl Connectors {
          &self,
          user: &MacroUserIdStr<'static>,
          outage: SourceOutage<'_>,
@@ -1300,7 +1306,7 @@ index 54b91a45591..9344455729c 100644
          let listings = futures::future::join_all(
              self.inner
                  .sources
-@@ -327,7 +352,7 @@ impl Connectors {
+@@ -327,7 +358,7 @@ impl Connectors {
          &self,
          macro_connect_enabled: MacroConnectEnabledFlag,
          overlays: &Overlays,
@@ -1309,7 +1315,7 @@ index 54b91a45591..9344455729c 100644
      ) -> Result<ConnectSupport> {
          let (MacroConnectEnabledFlag::On, Some(connect)) =
              (macro_connect_enabled, self.source(SourceKind::Connect))
-@@ -364,7 +389,7 @@ impl Connectors {
+@@ -364,7 +395,7 @@ impl Connectors {
          &self,
          user: &MacroUserIdStr<'static>,
          app: &ConnectorId,
@@ -1318,7 +1324,7 @@ index 54b91a45591..9344455729c 100644
          let (macro_connect_enabled, overlays) = futures::join!(
              self.inner.macro_connect_enabled.read(user),
              self.inner.overlays.read()
-@@ -395,7 +420,10 @@ impl Connectors {
+@@ -395,7 +426,10 @@ impl Connectors {
      /// The upstream an app's counted source addresses a user at who holds
      /// no usable connection to it, or [`ConnectorsError::NotFound`] when that
      /// source cannot.
@@ -1330,12 +1336,12 @@ index 54b91a45591..9344455729c 100644
          let key = permitted.key();
          let ConnectorKey::App(app) = key else {
              return Err(ConnectorsError::NotFound(key.clone()));
-@@ -416,14 +444,14 @@ impl Connectors {
+@@ -416,14 +450,14 @@ impl Connectors {
          &self,
          user: &MacroUserIdStr<'static>,
          key: &ConnectorKey,
 -    ) -> Result<Vec<(&Arc<dyn Source>, ConnectorKey)>> {
-+    ) -> Result<Vec<(&Arc<dyn Source<Runtime::Server>>, ConnectorKey)>> {
++    ) -> Result<Vec<HeldConnection<'_, Runtime>>> {
          let (overlays, connections) = futures::join!(
              self.inner.overlays.read(),
              self.held(user, SourceOutage::Fail)
@@ -1343,11 +1349,11 @@ index 54b91a45591..9344455729c 100644
          let overlays = overlays?;
  
 -        let mut holding: Vec<(&Arc<dyn Source>, ConnectorKey)> = Vec::new();
-+        let mut holding: Vec<(&Arc<dyn Source<Runtime::Server>>, ConnectorKey)> = Vec::new();
++        let mut holding: Vec<HeldConnection<'_, Runtime>> = Vec::new();
          for connection in connections? {
              if !resolve::identify(&connection, &overlays).contains(key) {
                  continue;
-@@ -464,7 +492,10 @@ impl Connectors {
+@@ -464,7 +498,10 @@ impl Connectors {
      }
  
      /// The user's listing, as [`ConnectionManagementService::list`] answers.
@@ -1359,7 +1365,7 @@ index 54b91a45591..9344455729c 100644
          let resolution = snapshot.resolve(user);
          let mut listed: BTreeMap<ConnectorKey, Connector> = BTreeMap::new();
          for resolved in resolution.mcp.resolved() {
-@@ -539,9 +570,15 @@ fn refusal_error(report: rootcause::Report) -> ConnectorsError {
+@@ -539,9 +576,15 @@ fn refusal_error(report: rootcause::Report) -> ConnectorsError {
      }
  }
  
@@ -1377,7 +1383,7 @@ index 54b91a45591..9344455729c 100644
          let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
          let connections = snapshot.resolve(user).mcp;
          tracing::Span::current().record("connections", connections.handles().count());
-@@ -550,7 +587,7 @@ impl McpConnectionsService for Connectors {
+@@ -550,7 +593,7 @@ impl McpConnectionsService for Connectors {
      }
  
      #[tracing::instrument(name = "connectors.toolset", skip_all, fields(servers = connections.len(), dialed = tracing::field::Empty))]
@@ -1386,7 +1392,7 @@ index 54b91a45591..9344455729c 100644
          let dials = connections.iter().map(|handle| async move {
              handle
                  .connection()
-@@ -560,23 +597,23 @@ impl McpConnectionsService for Connectors {
+@@ -560,23 +603,23 @@ impl McpConnectionsService for Connectors {
                      tracing::warn!(connector = %handle.key(), error = ?error, "could not dial a connection; leaving its tools out");
                  })
                  .ok()
@@ -1414,7 +1420,7 @@ index 54b91a45591..9344455729c 100644
          match permitted.handle() {
              Some(handle) => handle.connection().upstream().await.map_err(refusal_error),
              None => self.address_unconnected(&permitted).await,
-@@ -584,7 +621,7 @@ impl McpConnectionsService for Connectors {
+@@ -584,7 +627,7 @@ impl McpConnectionsService for Connectors {
      }
  }
  
@@ -1423,7 +1429,7 @@ index 54b91a45591..9344455729c 100644
      #[tracing::instrument(name = "connectors.api_connection", skip(self, user), err)]
      async fn connection(
          &self,
-@@ -649,7 +686,7 @@ impl ApiConnectionsService for Connectors {
+@@ -649,7 +692,7 @@ impl ApiConnectionsService for Connectors {
      }
  }
  

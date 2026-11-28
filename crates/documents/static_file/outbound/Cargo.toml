@@ -7,6 +7,6 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
-mime = "0.3"
+mime = { workspace = true }
 reqwest = { workspace = true }
 static_file_core = { workspace = true, default-features = false }

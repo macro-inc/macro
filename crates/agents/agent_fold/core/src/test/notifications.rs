@@ -337,7 +337,7 @@ fn notification_turn_holds_a_trailing_noop_split_across_chunks() {
 {"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"event","result":{"stopReason":"end_turn"}}}
 "#));
 
-    use crate::domain::{fold::FoldMachineImpl, ports::FoldMachine};
+    use crate::{fold::FoldMachineImpl, ports::FoldMachine};
     let mut machine = FoldMachineImpl::new();
     for frame in frames.clone() {
         machine.push(frame);
@@ -441,7 +441,7 @@ fn prompted_and_post_tool_turns_keep_a_trailing_noop_after_prose() {
 /// a trailing `<noop/>`, and the prose keeps its place before the reasoning.
 #[test]
 fn notification_turn_drops_a_trailing_noop_after_prose_and_reasoning() {
-    use crate::domain::model::MessagePart;
+    use crate::model::MessagePart;
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
         subject_id: "app".into(),
@@ -501,7 +501,7 @@ fn notification_turn_drops_a_trailing_noop_after_prose_and_reasoning() {
 /// turn held back while it might have been silent is kept, not lost.
 #[test]
 fn notification_turn_keeps_held_reasoning_when_its_response_has_no_stop_reason() {
-    use crate::domain::model::MessagePart;
+    use crate::model::MessagePart;
     let request = AgentAction::notification(vec![Notification {
         id: macro_uuid::generate_uuid_v7(),
         subject_id: "app".into(),

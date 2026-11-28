@@ -45,7 +45,7 @@ the Soup-backed thread list, and saved email views.
   search service reads (`email-search-operators.ts`: which typed terms are
   operators, which are still being typed and left out of the search, and what
   finishes one; its tests and the service's read
-  `crates/search_service/src/api/search/email_operators/typed_operators.json`),
+  `crates/search/search_service/inbound/src/api/search/email_operators/typed_operators.json`),
   recent searches (`recent-searches.ts`, per person in browser storage; a
   search is remembered on Enter, a picked recent search, a thread opened
   from it, or leaving the field with its own results on screen, `hasResults`)

@@ -57,3 +57,38 @@ index 6769e264f30..e66e1a0fde4 100644
  
  ## Related
  
+diff --git a/crates/documents/static_file/core/Cargo.toml b/crates/documents/static_file/core/Cargo.toml
+index 2995d53cbee..01dc7c1f173 100644
+--- a/crates/documents/static_file/core/Cargo.toml
++++ b/crates/documents/static_file/core/Cargo.toml
+@@ -7,4 +7,4 @@ version = "0.1.0"
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+-mime = "0.3"
++mime = { workspace = true }
+diff --git a/crates/documents/static_file/inbound/Cargo.toml b/crates/documents/static_file/inbound/Cargo.toml
+index 14c72be5678..a073759f7c0 100644
+--- a/crates/documents/static_file/inbound/Cargo.toml
++++ b/crates/documents/static_file/inbound/Cargo.toml
+@@ -11,7 +11,7 @@ attachment = { workspace = true }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+ macro_user_id = { workspace = true }
+-mime = "0.3"
++mime = { workspace = true }
+ non_empty = { workspace = true }
+ static_file_core = { workspace = true, default-features = false }
+ tracing = { workspace = true }
+diff --git a/crates/documents/static_file/outbound/Cargo.toml b/crates/documents/static_file/outbound/Cargo.toml
+index be94b7e84d9..630f4ba746b 100644
+--- a/crates/documents/static_file/outbound/Cargo.toml
++++ b/crates/documents/static_file/outbound/Cargo.toml
+@@ -7,6 +7,6 @@ version = "0.1.0"
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+-mime = "0.3"
++mime = { workspace = true }
+ reqwest = { workspace = true }
+ static_file_core = { workspace = true, default-features = false }

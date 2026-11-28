@@ -802,7 +802,7 @@ fn trusted_system_and_quiet_inputs_survive_repeated_chunked_history_replay() {
 
 #[test]
 fn history_replay_drops_a_trailing_noop_after_prose_like_the_live_fold() {
-    use crate::domain::log::Message;
+    use crate::log::Message;
     use agent_client_protocol::schema::v1::{RequestId, SessionId};
     use agent_runtime_protocol::domain::{
         action::AgentAction,

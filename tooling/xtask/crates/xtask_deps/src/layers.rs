@@ -209,12 +209,11 @@ fn matches(paths: &[CompiledPath<'_>], crate_path: &str) -> bool {
         .any(|path| path.pattern.matches_with(crate_path, MATCH_OPTIONS))
 }
 
+type LayerAssignments<'c> = (BTreeMap<String, &'c Layer>, BTreeSet<String>, Vec<String>);
+
 /// Each crate's layer, after `ignore`. Errors when a crate matches two
 /// layers and neither overrides the other.
-pub fn assign<'c>(
-    config: &'c LayerConfig,
-    crates: &[Crate],
-) -> Result<(BTreeMap<String, &'c Layer>, BTreeSet<String>, Vec<String>)> {
+pub fn assign<'c>(config: &'c LayerConfig, crates: &[Crate]) -> Result<LayerAssignments<'c>> {
     let ignore_paths = compile(&config.ignore)?;
     let layer_paths = config
         .layers

@@ -860,7 +860,7 @@ index b34099e867c..ff6d26f8822 100644
 +use agent_fold_core::testing::{TURN, parse_log_as, test_session};
  
 diff --git a/crates/agents/agent_session/core/src/updates.rs b/crates/agents/agent_session/core/src/updates.rs
-index 6c8a0466713..2b28e67813c 100644
+index 6c8a0466713..bd75adaf0e0 100644
 --- a/crates/agents/agent_session/core/src/updates.rs
 +++ b/crates/agents/agent_session/core/src/updates.rs
 @@ -2,4 +2,4 @@
@@ -870,6 +870,83 @@ index 6c8a0466713..2b28e67813c 100644
 +use agent_fold_core::model::FoldedMessage;
 +use agent_fold_core::{
      lifecycle::LifecycleFold,
+@@ -25,8 +25,15 @@ const MAX_SESSIONS: usize = 25;
+ pub struct UpdateCandidate {
++    /// The session that may need the owner’s attention.
+     pub id: AgentSessionId,
++    /// The session’s display name.
+     pub name: String,
++    /// The runtime harness recorded for the session.
+     pub harness: String,
++    /// The linked pull request URL, if present.
+     pub pull_request_url: Option<String>,
++    /// The persisted turn state used to decide how to check for updates.
+     pub turn_state: UpdateTurnState,
++    /// Whether this session has been archived.
+     pub archived: bool,
++    /// The later of the session modification time and its newest log entry.
+     pub last_activity: DateTime<Utc>,
+@@ -45,2 +52,3 @@ pub enum UpdateTurnState {
+ pub trait CodingAgentUpdatesRepo: Send + Sync + 'static {
++    /// List update candidates for this owner in descending activity order.
+     fn candidates(
+@@ -49,2 +57,3 @@ pub trait CodingAgentUpdatesRepo: Send + Sync + 'static {
+     ) -> impl Future<Output = Result<Vec<UpdateCandidate>, CodingAgentError>> + Send;
++    /// Read the session’s effective log in replay order for lifecycle folding.
+     fn log(
+@@ -72,2 +81,3 @@ impl CodingAgentUpdatesRepo for () {
+ #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
++#[cfg_attr(feature = "ai_tools", schemars(transform = compact_update_kind_schema))]
+ #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+@@ -75,5 +85,9 @@ impl CodingAgentUpdatesRepo for () {
+ pub enum AgentUpdateKind {
++    /// A tool permission request needs an answer.
+     Permission,
++    /// The agent has asked the owner a question or requested form input.
+     Elicitation,
++    /// A proposed tool action is awaiting the owner’s approval.
+     ToolApproval,
++    /// A running session has gone at least 20 minutes without activity.
+     Stalled,
+@@ -81,2 +95,38 @@ pub enum AgentUpdateKind {
+ 
++// Keep the generated validator a string enum even when variants have Rust docs.
++#[cfg(feature = "ai_tools")]
++fn compact_update_kind_schema(schema: &mut schemars::Schema) {
++    use serde_json::Value;
++
++    let Some(variants) = schema.get("oneOf").and_then(Value::as_array) else {
++        return;
++    };
++    if variants.is_empty() {
++        return;
++    }
++
++    let mut values = Vec::with_capacity(variants.len());
++    for variant in variants {
++        let Some(variant) = variant.as_object() else {
++            return;
++        };
++        let Some(value @ Value::String(_)) = variant.get("const") else {
++            return;
++        };
++        if variant.get("type").and_then(Value::as_str) != Some("string")
++            || variant
++                .keys()
++                .any(|key| !matches!(key.as_str(), "type" | "const" | "description" | "title"))
++            || values.contains(value)
++        {
++            return;
++        }
++        values.push(value.clone());
++    }
++
++    schema.remove("oneOf");
++    schema.insert("type".into(), Value::String("string".into()));
++    schema.insert("enum".into(), Value::Array(values));
++}
++
+ /// One pending interaction, or one stalled session.
 diff --git a/crates/agents/agent_session/core/src/updates/test.rs b/crates/agents/agent_session/core/src/updates/test.rs
 index 490bec81be5..c87921b3e24 100644
 --- a/crates/agents/agent_session/core/src/updates/test.rs

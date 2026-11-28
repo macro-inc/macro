@@ -262,6 +262,12 @@ impl<Server> Snapshot<Server> {
     }
 }
 
+// The source and its key for a connection the user holds.
+type HeldConnection<'a, Runtime> = (
+    &'a Arc<dyn Source<<Runtime as McpRuntime>::Server>>,
+    ConnectorKey,
+);
+
 impl<Runtime: McpRuntime> Connectors<Runtime> {
     /// The services over `sources` (at most one of each kind).
     pub fn new(
@@ -470,14 +476,14 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<Vec<(&Arc<dyn Source<Runtime::Server>>, ConnectorKey)>> {
+    ) -> Result<Vec<HeldConnection<'_, Runtime>>> {
         let (overlays, connections) = futures::join!(
             self.inner.overlays.read(),
             self.held(user, None, SourceOutage::Fail)
         );
         let overlays = overlays?;
 
-        let mut holding: Vec<(&Arc<dyn Source<Runtime::Server>>, ConnectorKey)> = Vec::new();
+        let mut holding: Vec<HeldConnection<'_, Runtime>> = Vec::new();
         for connection in connections? {
             if !resolve::identify(&connection, &overlays).contains(key) {
                 continue;

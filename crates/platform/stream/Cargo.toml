@@ -16,7 +16,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 stream_core = { workspace = true, default-features = false }
 stream_outbound = { workspace = true, default-features = false }
-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

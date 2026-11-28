@@ -64,7 +64,7 @@ macro_db_migrator = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["test-utils"] }
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-mime = "0.3"
+mime = { workspace = true }
 mockall = { workspace = true }
 model_owner = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -1,5 +1,5 @@
 diff --git a/crates/search/search_service/AGENTS.md b/crates/search/search_service/AGENTS.md
-index 7c366f2e76c..605d927fdcb 100644
+index 5a366701d3a..45fe52d0d89 100644
 --- a/crates/search/search_service/AGENTS.md
 +++ b/crates/search/search_service/AGENTS.md
 @@ -16,8 +16,12 @@ per-entity-type search plus a unified search across them — mounted into
@@ -29,7 +29,7 @@ index 7c366f2e76c..605d927fdcb 100644
  
  ## Checks
  
-@@ -313,7 +318,9 @@ per-entity-type search plus a unified search across them — mounted into
+@@ -319,7 +324,9 @@ per-entity-type search plus a unified search across them — mounted into
    read until then or to its end under the query's 5 s statement timeout.
    Thread shares are probed only for
    threads in folders the caller holds no grant on. `crm_domains` and `crm_addresses` are rejected with a 400
@@ -911,10 +911,10 @@ index 00000000000..33b711f9306
 +    Ok(content)
 +}
 diff --git a/crates/search/search_service/core/src/email_search.rs b/crates/search/search_service/core/src/email_search.rs
-index 2b76ca15be7..2c4c4a3e733 100644
+index 13b4c2b0b44..64ae7fb95c1 100644
 --- a/crates/search/search_service/core/src/email_search.rs
 +++ b/crates/search/search_service/core/src/email_search.rs
-@@ -31,12 +31,39 @@ pub(crate) const MAX_THREAD_SET_ALLOWLIST: usize = 10_000;
+@@ -33,12 +33,39 @@ pub(crate) const MAX_THREAD_SET_ALLOWLIST: usize = 10_000;
  pub(crate) const MAX_PROJECT_THREADS: usize = 10_000;
  
  /// Most Drive folders one search may be scoped to.
@@ -956,7 +956,7 @@ index 2b76ca15be7..2c4c4a3e733 100644
      /// Threads with an invitation, the Calendar tab.
      Calendar,
      /// Threads with a sent message, the Sent view.
-@@ -51,20 +78,20 @@ impl ThreadSet {
+@@ -53,20 +80,20 @@ impl ThreadSet {
  
  /// A thread shared with the caller, and the inbox holding it.
  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -980,7 +980,7 @@ index 2b76ca15be7..2c4c4a3e733 100644
      pub is_read: Option<bool>,
      pub done: Option<bool>,
      pub calendar_only: bool,
-@@ -82,7 +109,7 @@ pub(crate) struct ThreadStates {
+@@ -84,7 +111,7 @@ pub(crate) struct ThreadStates {
  
  /// A tag or label condition resolved to what the index stores.
  #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -989,7 +989,7 @@ index 2b76ca15be7..2c4c4a3e733 100644
      /// Label names in the caller's inboxes, as their messages carry them.
      pub labels: Vec<String>,
      /// The caller's tag options with the label.
-@@ -92,7 +119,7 @@ pub(crate) struct LabelCondition {
+@@ -94,7 +121,7 @@ pub(crate) struct LabelCondition {
  
  /// One of the caller's tag options.
  #[derive(Debug, Clone, PartialEq, Eq)]
@@ -998,7 +998,7 @@ index 2b76ca15be7..2c4c4a3e733 100644
      pub label: String,
      pub option_id: Uuid,
  }
-@@ -177,14 +204,14 @@ impl ThreadStates {
+@@ -179,14 +206,14 @@ impl ThreadStates {
  
  /// The email threads one search reaches.
  #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1015,7 +1015,7 @@ index 2b76ca15be7..2c4c4a3e733 100644
      /// Inboxes searched, by link: never by owner, since an owner's inboxes
      /// are delegated one by one. Unused when `ids_only`.
      pub inbox_link_ids: Vec<Uuid>,
-@@ -207,7 +234,7 @@ pub(crate) struct EmailThreads {
+@@ -209,7 +236,7 @@ pub(crate) struct EmailThreads {
  }
  
  /// Reads the threads a filter reaches, for the caller.
@@ -1024,7 +1024,7 @@ index 2b76ca15be7..2c4c4a3e733 100644
      /// Threads granted to the caller's sources outside `own_link_ids`,
      /// narrowed to `requested` when it is not empty, at most `limit`.
      fn shared_threads(
-@@ -284,7 +311,7 @@ pub(crate) trait EmailSearchSource {
+@@ -286,7 +313,7 @@ pub(crate) trait EmailSearchSource {
      ) -> impl Future<Output = Result<Vec<String>, Report>> + Send;
  }
  
@@ -1034,7 +1034,7 @@ index 2b76ca15be7..2c4c4a3e733 100644
  impl<S: EmailSearchSource> EmailSearchService<S> {
      /// Resolves the threads `filters` reach. Thread ids that are not UUIDs
 diff --git a/crates/search/search_service/core/src/email_search/test.rs b/crates/search/search_service/core/src/email_search/test.rs
-index 2db9f557f04..5f2eeb163bc 100644
+index 6c0bca01eaf..be9b966d28a 100644
 --- a/crates/search/search_service/core/src/email_search/test.rs
 +++ b/crates/search/search_service/core/src/email_search/test.rs
 @@ -13,6 +13,10 @@ struct Thread {
@@ -1057,7 +1057,7 @@ index 2db9f557f04..5f2eeb163bc 100644
  }
  
  impl EmailSearchSource for Source {
-@@ -1062,3 +1066,65 @@ fn the_calendar_view_is_the_calendar_only_filter() {
+@@ -1170,3 +1174,65 @@ fn the_calendar_view_is_the_calendar_only_filter() {
  
      assert!(states.calendar_only);
  }
@@ -7036,7 +7036,7 @@ index 00000000000..c28001aa95b
 +    );
 +}
 diff --git a/crates/search/search_service/inbound/src/api/search/terms.rs b/crates/search/search_service/inbound/src/api/search/terms.rs
-index 7179f5dce7c..f9601856765 100644
+index ff821dfeaf5..ab2b02d1c59 100644
 --- a/crates/search/search_service/inbound/src/api/search/terms.rs
 +++ b/crates/search/search_service/inbound/src/api/search/terms.rs
 @@ -6,16 +6,13 @@
@@ -7059,7 +7059,7 @@ index 7179f5dce7c..f9601856765 100644
  
  /// Whether `c` opens or closes a phrase: a straight double quote or a curly
  /// one, which phones and Macs type in its place (`“team lunch”`, `„team
-@@ -134,61 +131,14 @@ pub(in crate::api::search) fn record_term_counts(
+@@ -143,61 +140,14 @@ pub(in crate::api::search) fn record_term_counts(
      span.record("search.dropped_terms", dropped);
  }
  
@@ -7270,6 +7270,19 @@ index 6d9b91293d8..ccbd076fc19 100644
  #[test]
  fn a_request_without_the_field_asks_for_strict_matching() -> Result<(), serde_json::Error> {
      // The SDK and AI tools send no `term_matching`.
+diff --git a/crates/search/search_service/inbound/src/api/swagger.rs b/crates/search/search_service/inbound/src/api/swagger.rs
+index f86133a0253..747e496c542 100644
+--- a/crates/search/search_service/inbound/src/api/swagger.rs
++++ b/crates/search/search_service/inbound/src/api/swagger.rs
+@@ -39,6 +39,8 @@ use search_types::{MatchType, SearchHighlight, TermMatching};
+ #[derive(OpenApi)]
+ #[openapi(
+         info(
++                // The service's name, not this adapter package's default.
++                title = "search_service",
+                 terms_of_service = "https://macro.com/terms",
+         ),
+         paths(
 diff --git a/crates/search/search_service/outbound/Cargo.toml b/crates/search/search_service/outbound/Cargo.toml
 index 30b21c3508c..8cd6b056008 100644
 --- a/crates/search/search_service/outbound/Cargo.toml

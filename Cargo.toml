@@ -652,6 +652,7 @@ loro = "=1.17.1"
 lru = "0.16"
 md-5 = "0.10.6"
 merge = "0.2.0"
+mime = "0.3"
 mimalloc = { version = "0.1", default-features = false }
 miniz_oxide = { version = "0.8", features = ["with-alloc"] }
 zlib-rs = { version = "0.6.3", default-features = false, features = ["rust-allocator"] }

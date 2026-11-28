@@ -11,7 +11,7 @@ attachment = { workspace = true }
 entity_kind = { workspace = true }
 futures = { workspace = true }
 macro_user_id = { workspace = true }
-mime = "0.3"
+mime = { workspace = true }
 non_empty = { workspace = true }
 static_file_core = { workspace = true, default-features = false }
 tracing = { workspace = true }

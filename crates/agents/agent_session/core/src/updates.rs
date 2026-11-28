@@ -79,6 +79,7 @@ impl CodingAgentUpdatesRepo for () {
 /// activity for over 20 minutes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "ai_tools", schemars(transform = compact_update_kind_schema))]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum AgentUpdateKind {
@@ -90,6 +91,42 @@ pub enum AgentUpdateKind {
     ToolApproval,
     /// A running session has gone at least 20 minutes without activity.
     Stalled,
+}
+
+// Keep the generated validator a string enum even when variants have Rust docs.
+#[cfg(feature = "ai_tools")]
+fn compact_update_kind_schema(schema: &mut schemars::Schema) {
+    use serde_json::Value;
+
+    let Some(variants) = schema.get("oneOf").and_then(Value::as_array) else {
+        return;
+    };
+    if variants.is_empty() {
+        return;
+    }
+
+    let mut values = Vec::with_capacity(variants.len());
+    for variant in variants {
+        let Some(variant) = variant.as_object() else {
+            return;
+        };
+        let Some(value @ Value::String(_)) = variant.get("const") else {
+            return;
+        };
+        if variant.get("type").and_then(Value::as_str) != Some("string")
+            || variant
+                .keys()
+                .any(|key| !matches!(key.as_str(), "type" | "const" | "description" | "title"))
+            || values.contains(value)
+        {
+            return;
+        }
+        values.push(value.clone());
+    }
+
+    schema.remove("oneOf");
+    schema.insert("type".into(), Value::String("string".into()));
+    schema.insert("enum".into(), Value::Array(values));
 }
 
 /// One pending interaction, or one stalled session.

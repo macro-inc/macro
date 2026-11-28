@@ -39,6 +39,8 @@ use search_types::{MatchType, SearchHighlight, TermMatching};
 #[derive(OpenApi)]
 #[openapi(
         info(
+                // The service's name, not this adapter package's default.
+                title = "search_service",
                 terms_of_service = "https://macro.com/terms",
         ),
         paths(
