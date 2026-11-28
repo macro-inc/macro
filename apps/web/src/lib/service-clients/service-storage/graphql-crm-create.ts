@@ -74,7 +74,9 @@ async function createCrmRecord<
   input: Omit<Input, 'requestId'>,
   select: (data: Data) => CreatedRecord,
   mode: CrmCreateMode,
-  contactsOnly: boolean
+  /** The Soup type the create adds, or either: a team contact at a company's
+   * domain is filed under a company the server may create. */
+  adds: 'GraphqlSoupCrmCompany' | 'GraphqlSoupCrmContact' | 'either'
 ): Promise<CrmCreateOutcome> {
   return Telemetry.span(`crm.${kind}.create`, async (span) => {
     if ('domain' in input)
@@ -94,9 +96,9 @@ async function createCrmRecord<
                 unmaintainedOnly: true,
                 where: (filters) => {
                   const types = crmExternalWriteTypes(filters);
-                  return contactsOnly
-                    ? types.includes('GraphqlSoupCrmContact')
-                    : types.length > 0;
+                  return adds === 'either'
+                    ? types.length > 0
+                    : types.includes(adds);
                 },
               }),
             }
@@ -157,7 +159,7 @@ export function createGraphqlCrmCompany(
     input,
     (data) => data.createCrmCompany,
     mode,
-    false
+    'GraphqlSoupCrmCompany'
   );
 }
 
@@ -171,6 +173,6 @@ export function createGraphqlCrmContact(
     input,
     (data) => data.createCrmContact,
     mode,
-    !!input.companyId
+    input.companyId ? 'GraphqlSoupCrmContact' : 'either'
   );
 }

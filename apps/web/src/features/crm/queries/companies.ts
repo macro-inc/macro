@@ -28,7 +28,10 @@ import { type Accessor, createMemo } from 'solid-js';
 import type { CompanyImporter } from '../context/crm-sources';
 import type { CompanyDomainChange } from '../core/company';
 import { contactCompanySummary } from '../core/contact';
-import { refreshCrmCreateLists } from './create-refresh';
+import {
+  invalidateCrmCreateQueries,
+  refreshCrmCreateLists,
+} from './create-refresh';
 import type {
   CrmCreateDependencies,
   CrmRecordDependencies,
@@ -208,8 +211,8 @@ export function useCreateCompanyMutation(
         analytics.track('crm_company_created', { companyId: record.id });
         if (!canCache?.()) return;
         return Promise.all([
-          deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-          refreshCrmCreateLists(deps.hasLiveCache(), record),
+          invalidateCrmCreateQueries(deps.client, 'company'),
+          refreshCrmCreateLists(deps.hasLiveCache(), 'company', record),
         ]);
       },
     }),
@@ -233,8 +236,8 @@ export function createCompanyImporter(
     },
     async refresh() {
       await Promise.all([
-        deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-        refreshCrmCreateLists(deps.hasLiveCache()),
+        invalidateCrmCreateQueries(deps.client, 'company'),
+        refreshCrmCreateLists(deps.hasLiveCache(), 'company'),
       ]);
     },
   };
@@ -261,13 +264,16 @@ export function useCreateContactMutation(
           contactId: contact.id,
         });
         if (!canCache?.()) return;
+        const created = companyId ? 'contact' : 'any';
         return Promise.all([
-          companyId &&
-            deps.client.invalidateQueries({
-              queryKey: crmKeys.companyContacts(companyId).queryKey,
-            }),
-          deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-          refreshCrmCreateLists(deps.hasLiveCache(), contact, !!companyId),
+          // A team contact at a company's domain joins that company's Team.
+          deps.client.invalidateQueries({
+            queryKey: companyId
+              ? crmKeys.companyContacts(companyId).queryKey
+              : crmKeys.companyContacts._def,
+          }),
+          invalidateCrmCreateQueries(deps.client, created),
+          refreshCrmCreateLists(deps.hasLiveCache(), created, contact),
         ]);
       },
     }),

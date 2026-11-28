@@ -48,11 +48,16 @@ function excludesCrmCompanies(filter: unknown): boolean {
 }
 
 export function listCanIncludeCrm(body: unknown): boolean {
-  if (typeof body !== 'object' || body === null) return false;
-  const excludesCompanies = 'ccf' in body && excludesCrmCompanies(body.ccf);
-  // Contacts are opt-in, unlike companies in a general Soup list.
-  const excludesContacts = !listCanIncludeCrmContacts(body);
-  return !(excludesCompanies && excludesContacts);
+  return listCanIncludeCrmCompanies(body) || listCanIncludeCrmContacts(body);
+}
+
+/** Companies are in a general Soup list unless its company filter leaves them out. */
+export function listCanIncludeCrmCompanies(body: unknown): boolean {
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    !('ccf' in body && excludesCrmCompanies(body.ccf))
+  );
 }
 
 /** A CRM email list (a company's or contact's mail) or CRM activity, which

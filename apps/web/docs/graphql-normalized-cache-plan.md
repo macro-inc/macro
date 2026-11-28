@@ -1098,9 +1098,12 @@ meanwhile. A
 can order (`created_at` or `updated_at`, and `viewed_updated` for CRM-only
 lists, `isLocallySortable`); any other sort goes to the network.
 
-CRM-only flat lists (Quick Access companies, the People tab) compile locally
-(`item_filter_index` `crm.rs`), so a CRM create whose answer carries the new
-record enters them from the cache with no Soup read. Contact lists compile only
+CRM-only flat lists (Quick Access companies and contacts, the People tab)
+compile locally (`item_filter_index` `crm.rs`), so a CRM create whose answer
+carries the new record enters them from the cache with no Soup read. A create
+reads again only the lists outside the cache that can show the record
+(`crmCreateQueryFilter`: REST and grouped pages, contact search for a contact,
+company search for a company), never Recently viewed. Contact lists compile only
 by latest interaction, first: the server lists one contact per email, and only
 in that order does the kept contact precede the ones it hides, which
 `materializeReconciledSoup` then drops. The server drops them before its limit
