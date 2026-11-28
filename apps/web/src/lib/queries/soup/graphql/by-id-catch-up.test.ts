@@ -78,6 +78,7 @@ import {
   holding,
   landWithCacheHolding,
   liveAnswer,
+  makeFakeClient,
   mountById,
   newer,
   REVISION_0,
@@ -938,6 +939,39 @@ describe('a by-ID read whose cache owner changes under it', () => {
 });
 
 describe('a catch-up read through the cache', () => {
+  const read = (controller = new AbortController()) =>
+    readPagesThroughCache({
+      document: ChannelListSoupDocument,
+      input: { initial: { limit: 1 } },
+      pages: 2,
+      signal: controller.signal,
+      trace: { run: (work) => work() },
+    });
+
+  it('fails with the error a client throws as it starts the request', async () => {
+    const failure = new Error('the client could not start the request');
+    getGraphqlSoupClientMock.mockReturnValue({
+      executeQuery() {
+        throw failure;
+      },
+    });
+    const result = await read();
+    expect(result.isErr() && result.error).toEqual({
+      kind: 'request',
+      error: failure,
+    });
+  });
+
+  it('sends nothing once aborted before it starts', async () => {
+    const client = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(client.client);
+    const controller = new AbortController();
+    controller.abort(new Error('account changed'));
+    const result = await read(controller);
+    expect(result.isErr() && result.error).toEqual({ kind: 'aborted' });
+    expect(client.executions).toHaveLength(0);
+  });
+
   it('sends no next page once aborted after a write acknowledgement', async () => {
     const dispatched: Operation[] = [];
     const answers = makeSubject<OperationResult>();

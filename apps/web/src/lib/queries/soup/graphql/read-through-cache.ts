@@ -1,6 +1,6 @@
 import type { TraceContext } from '@macro-inc/observability';
 import { type Client, createRequest, type DocumentInput } from '@urql/core';
-import { err, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
+import { err, ok, okAsync, Result, ResultAsync } from 'neverthrow';
 import { filter, pipe } from 'wonka';
 import { firstOrAborted, untilAborted } from '../../../core/util/abort-signal';
 import {
@@ -85,11 +85,13 @@ async function readPage(
   { document, input, signal, trace }: CatchUpRead,
   cursor: string | null
 ): Promise<Result<CatchUpPage, CatchUpReadFailure>> {
+  // A read retired before it asks sends nothing.
+  if (signal.aborted) return err({ kind: 'aborted' });
   const variables: SoupQueryVariables = {
     input: inputForCursor(input, cursor),
   };
-  const settled = await firstOrAborted(
-    pipe(
+  const query = Result.fromThrowable(
+    () =>
       client.executeQuery(
         createRequest<SoupPageQuery, SoupQueryVariables>(document, variables),
         {
@@ -98,6 +100,15 @@ async function readPage(
           [TRACE_PARENT_CONTEXT_KEY]: trace,
         }
       ),
+    (error): CatchUpReadFailure => ({
+      kind: 'request',
+      error: error instanceof Error ? error : new Error(String(error)),
+    })
+  )();
+  if (query.isErr()) return err(query.error);
+  const settled = await firstOrAborted(
+    pipe(
+      query.value,
       // The answer, as urql's own toPromise takes it.
       filter((result) => !result.stale && !result.hasNext)
     ),
