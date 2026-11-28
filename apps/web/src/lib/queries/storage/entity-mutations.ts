@@ -206,7 +206,9 @@ export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
     // Older servers return just the root, the same shape as an empty folder.
     if (
       entity.type === 'PROJECT' &&
-      (!result.effectsResolved || outcome.effects.length < 2)
+      (!result.effectsResolved ||
+        copyId === undefined ||
+        outcome.effects.length < 2)
     )
       missingFolder = true;
     return { ...outcome, copyId };

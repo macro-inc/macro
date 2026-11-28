@@ -113,6 +113,7 @@ describe('active GraphQL Soup queries', () => {
     };
     register({ isEnabled: () => true, refresh });
     const first = refreshActiveGraphqlSoupQueries();
+    const untracedFollowUp = refreshActiveGraphqlSoupQueries();
     const recovery = refreshActiveGraphqlSoupQueries({ trace });
     expect(run).not.toHaveBeenCalled();
     settle[0]!();
@@ -120,7 +121,7 @@ describe('active GraphQL Soup queries', () => {
     await vi.waitFor(() => expect(refresh).toHaveBeenLastCalledWith(trace));
     expect(run).toHaveBeenCalledOnce();
     settle[1]!();
-    await recovery;
+    await Promise.all([untracedFollowUp, recovery]);
   });
 
   it('strict revalidation fails until every enabled reader succeeds', async () => {

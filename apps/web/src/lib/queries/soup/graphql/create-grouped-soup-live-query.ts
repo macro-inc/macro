@@ -1,6 +1,7 @@
 import { createUrqlInfiniteQuery, createUrqlQuery } from '@app/lib/urql-solid';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import type { OperationResult } from '@urql/core';
 import {
   type Accessor,
@@ -79,7 +80,10 @@ export function createGroupedSoupLiveQuery(
   const scope = () => JSON.stringify([input(), generation()]);
   const initialEvidence = createGroupedPageEvidence(scope);
   let initialResultScope: string | undefined;
-  let refreshContinuations = (_data: GroupSoupQuery) => {};
+  let refreshContinuations = (
+    _data: GroupSoupQuery,
+    _trace?: TraceContext
+  ) => {};
   const query = createUrqlQuery<
     GroupSoupQuery,
     GroupSoupQueryVariables,
@@ -115,7 +119,10 @@ export function createGroupedSoupLiveQuery(
             initialResultScope === resultScope &&
             normalizedCacheResultMetadata(result)?.source === 'live-network'
           )
-            refreshContinuations(result.data);
+            refreshContinuations(
+              result.data,
+              result.operation.context[TRACE_PARENT_CONTEXT_KEY]
+            );
           initialResultScope = resultScope;
         }
         initialEvidence.accept(result, 0, requestScope);
@@ -262,12 +269,15 @@ export function createGroupedSoupLiveQuery(
   async function replaceContinuation(
     key: string,
     previous: ReturnType<typeof createContinuation>,
-    refresh: Refresh
+    refresh: Refresh,
+    trace?: TraceContext
   ) {
     const replacement = refresh.continuation;
     const current = () =>
       refreshes().get(key) === refresh && continuations().get(key) === previous;
-    const span = Telemetry.span('graphql_cache.soup_grouped_refresh');
+    const startSpan = () =>
+      Telemetry.span('graphql_cache.soup_grouped_refresh');
+    const span = trace ? trace.run(startSpan) : startSpan();
     span.setAttr('grouping.refresh_outcome', 'cancelled');
     return span.run(async () => {
       try {
@@ -279,12 +289,14 @@ export function createGroupedSoupLiveQuery(
         if (!current()) return;
         const pageCount = Math.max(1, previous.query.data?.pages().length ?? 0);
         span.setAttr('grouping.page_count', pageCount);
-        await replacement.activate();
+        await span.run(() => replacement.activate());
         if (!current()) return;
         if (replacement.query.error) throw replacement.query.error;
         for (let page = 1; page < pageCount; page += 1) {
           if (!replacement.query.hasNextPage) break;
-          await replacement.query.fetchNextPage({ throwOnError: true });
+          await span.run(() =>
+            replacement.query.fetchNextPage({ throwOnError: true })
+          );
           if (!current()) return;
         }
         if (!replacement.query.data || !replacement.query.isEnabled) return;
@@ -313,7 +325,7 @@ export function createGroupedSoupLiveQuery(
       }
     });
   }
-  refreshContinuations = (data) => {
+  refreshContinuations = (data, trace) => {
     const initial = input();
     if (!initial || !options().enabled || options().networkPaused) return;
     setRefreshErrors(new Map());
@@ -336,7 +348,7 @@ export function createGroupedSoupLiveQuery(
         done: Promise.resolve(),
       };
       setRefreshes((previous) => new Map(previous).set(key, refresh));
-      refresh.done = replaceContinuation(key, previous, refresh);
+      refresh.done = replaceContinuation(key, previous, refresh, trace);
       fireAndForget(refresh.done, 'soup-grouped-refresh');
     }
   };
@@ -498,11 +510,12 @@ export function createGroupedSoupLiveQuery(
   return {
     query,
     paging,
-    refresh: async () => {
+    refresh: async (trace?: TraceContext) => {
       const requestScope = continuationScope();
       await query.refetch({
         requestPolicy: 'network-only',
         throwOnError: true,
+        ...(trace ? { context: { [TRACE_PARENT_CONTEXT_KEY]: trace } } : {}),
       });
       while (continuationScope() === requestScope && refreshes().size) {
         await Promise.all(

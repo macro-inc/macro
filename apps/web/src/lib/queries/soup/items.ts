@@ -456,10 +456,10 @@ export function useSoupAstItemsQuery(
       // The refresh refetches every loaded page in cursor order and keeps the
       // old pages on screen until their replacements arrive, so a mutation
       // never collapses a scrolled list to its first page.
-      refresh: async () => {
+      refresh: async (trace) => {
         if (args().groupBy === undefined)
           options?.().onBeforeGraphqlRefresh?.();
-        await activeGraphqlQuery().refresh();
+        await activeGraphqlQuery().refresh(trace);
       },
       body: () => ({
         ...args().body,

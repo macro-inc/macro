@@ -37,6 +37,7 @@ vi.mock('../grouped/mail-date-groups', () => ({
 }));
 vi.mock('../transform-utils', () => ({ mapSoupPageToEntityList: vi.fn() }));
 
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { createGraphqlGroupedSoupAstItemsQuery } from './grouped-items';
@@ -55,6 +56,7 @@ function fixture(emailView: 'inbox' | 'drafts' | 'all' = 'drafts') {
   const network = { entities: [{ id: 'server-draft' }] };
   const [optimistic, setOptimistic] = createSignal(true);
   const [revision, setRevision] = createSignal('1');
+  const refetch = vi.fn(async () => {});
   let onResult!: (result: OperationResult) => void;
   mocks.local.mockReturnValue({
     data: () => local,
@@ -75,6 +77,7 @@ function fixture(emailView: 'inbox' | 'drafts' | 'all' = 'drafts') {
           data: network,
         }),
         error: undefined,
+        refetch,
       };
     }
   );
@@ -93,16 +96,33 @@ function fixture(emailView: 'inbox' | 'drafts' | 'all' = 'drafts') {
     ...root,
     local,
     network,
+    refetch,
     setOptimistic,
     setRevision,
     publish(persistence: Promise<string | undefined>) {
       onResult({
+        operation: { context: {} },
         data: { user: { id: 'viewer', groupSoup: { bins: [] } } },
         metadata: { source: 'live-network', persistence },
       } as unknown as OperationResult);
     },
   };
 }
+
+it('carries the recovery trace to the grouped network query', async () => {
+  const f = fixture();
+  const trace = { run: <T>(work: () => T) => work() };
+  try {
+    await f.query.refresh(trace);
+    expect(f.refetch).toHaveBeenCalledExactlyOnceWith({
+      requestPolicy: 'network-only',
+      throwOnError: true,
+      context: { [TRACE_PARENT_CONTEXT_KEY]: trace },
+    });
+  } finally {
+    f.dispose();
+  }
+});
 
 describe('grouped Mail cache acknowledgement', () => {
   it('retains pending drafts through network persistence, then accepts the settled server page', async () => {

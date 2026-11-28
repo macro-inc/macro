@@ -17,6 +17,7 @@ type ReaderRefresh = {
   generation: number;
   inFlight: Promise<void>;
   followUp?: Promise<void>;
+  followUpTrace?: TraceContext;
 };
 const readerRefreshes = new Map<ActiveGraphqlSoupQuery, ReaderRefresh>();
 let refreshGeneration = 0;
@@ -43,7 +44,8 @@ async function refreshReader(
 ): Promise<void> {
   const current = readerRefreshes.get(query);
   if (current) {
-    current.followUp ??= refreshAfter(current.inFlight, query, trace);
+    current.followUpTrace ??= trace;
+    current.followUp ??= refreshAfter(current, query);
     return current.followUp;
   }
   const generation = ++refreshGeneration;
@@ -53,16 +55,15 @@ async function refreshReader(
 }
 
 async function refreshAfter(
-  inFlight: Promise<void>,
-  query: ActiveGraphqlSoupQuery,
-  trace?: TraceContext
+  previous: ReaderRefresh,
+  query: ActiveGraphqlSoupQuery
 ): Promise<void> {
   try {
-    await inFlight;
+    await previous.inFlight;
   } catch {
     // The follow-up runs whether or not the refresh it waited on succeeded.
   }
-  return refreshReader(query, trace);
+  return refreshReader(query, previous.followUpTrace);
 }
 const revalidationSources = new Set<{
   queries: () => readonly QueryRevalidation[];

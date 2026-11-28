@@ -311,20 +311,26 @@ it('publishes committed folder effects without needing a successful exchange rea
   );
 });
 
-it.each(['root-only', 'missing'] as const)(
+it.each(['root-only', 'missing', 'descendants-only'] as const)(
   'repairs Soup and Drive after a committed %s folder copy',
   async (response) => {
     const folder = { __typename: 'GraphqlSoupProject', id: 'copy' };
     mocks.mutation.mockReturnValue({
       toPromise: async () =>
-        response === 'root-only'
+        response !== 'missing'
           ? {
               data: {
                 duplicateEntities: {
                   results: [
                     {
                       __typename: 'GraphqlMutationSuccess',
-                      effects: [{ __typename: 'SoupUpdated', item: folder }],
+                      effects:
+                        response === 'root-only'
+                          ? [{ __typename: 'SoupUpdated', item: folder }]
+                          : ['child-a', 'child-b'].map((id) => ({
+                              __typename: 'SoupUpdated',
+                              item: { __typename: 'GraphqlSoupDocument', id },
+                            })),
                     },
                   ],
                 },
