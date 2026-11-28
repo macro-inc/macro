@@ -97,6 +97,7 @@ type CatchUpView = {
 export const CATCH_UP_DEADLINE_MS = 30_000;
 
 const NO_KEYS: ReadonlySet<string> = new Set();
+const NO_TICKS: ReadonlyMap<string, number> = new Map();
 
 const sameKeys = (
   a: ReadonlySet<string> | undefined,
@@ -110,6 +111,26 @@ const sameKeys = (
 
 /** A landed direct read's pages, until a refresh reads them again. */
 type DirectPages = { landed: object | undefined; reread: number };
+
+/**
+ * The refreshes that read a landed direct read's pages again: how many, and
+ * the tick at which the last one's request went out.
+ */
+type Rereads = { count: number; sentAt: number };
+
+/** One explicit refresh of a direct chain, while it reads. */
+type Reread = {
+  /** The tick at which it was asked for, before its request went out. */
+  sentAt: number;
+  /**
+   * The pages its server answered, in order: a refresh rereads the chain
+   * from its first page, so an answer to a page the chain asked for before
+   * (a Load More the refresh queued behind) is not the refresh's.
+   */
+  pages: Set<number>;
+  /** Which first-page answer it read, shared by the refreshes that joined it. */
+  answer?: number;
+};
 
 const samePages = (a: DirectPages, b: DirectPages) =>
   a.landed === b.landed && a.reread === b.reread;
@@ -126,6 +147,8 @@ type CacheEvidence = DirectPages & {
    * catch-up asked for and the server left out.
    */
   hidden: ReadonlySet<string>;
+  /** The refresh tick at which each of `hidden` was hidden. */
+  hiddenAt: ReadonlyMap<string, number>;
   /** How many of `GoneKeys.keys` for these pages `hidden` has taken in. */
   goneTaken: number;
 };
@@ -158,6 +181,21 @@ const answeredAll = (answered: ReadonlySet<number>, pages: number) =>
   Array.from({ length: pages }, (_, index) => index).every((index) =>
     answered.has(index)
   );
+
+/**
+ * The keys of `evidence` hidden at or after `since`: what the cache or a
+ * catch-up learned while a refresh's request was out, which its answer,
+ * computed before, does not supersede.
+ */
+const hiddenSince = (
+  evidence: CacheEvidence,
+  since: number
+): Pick<CacheEvidence, 'hidden' | 'hiddenAt'> => {
+  const kept = [...evidence.hiddenAt].filter(([, at]) => at >= since);
+  return kept.length
+    ? { hidden: new Set(kept.map(([key]) => key)), hiddenAt: new Map(kept) }
+    : { hidden: NO_KEYS, hiddenAt: NO_TICKS };
+};
 
 /**
  * Reads the records a landed direct read showed that the cache lacks, through
@@ -251,12 +289,19 @@ export function createByIdRead({
   // Advanced by each reset: `generation` is a plain read, not a signal.
   const [resets, setResets] = createSignal(0);
   // Advanced by each refresh that read a landed direct read's pages again:
-  // what the cache and the catch-up showed of the old pages is superseded.
-  const [rereads, setRereads] = createSignal(0);
-  // The page indexes a direct chain's server answered, one set per explicit
-  // refresh still reading: a refresh the reader cancelled or paused part way
-  // read only some pages again.
-  const rereading = new Set<Set<number>>();
+  // what the cache and the catch-up showed of the old pages before its
+  // request went out is superseded.
+  const [rereads, setRereads] = createSignal<Rereads>({ count: 0, sentAt: 0 });
+  // Each explicit refresh of a direct chain still reading: one the reader
+  // cancelled or paused part way read only some pages again.
+  const rereading = new Set<Reread>();
+  // Ticks once per refresh, as it is asked for, so evidence can tell what it
+  // learned while a refresh's request was out.
+  let refreshTick = 0;
+  // Counts a direct chain's first-page answers; `counted` is the last one a
+  // refresh counted, so the refreshes that joined one request count it once.
+  let firstPageAnswers = 0;
+  let counted = 0;
   // A refresh waiting when the read ends returns: nothing shows its answer.
   let ended = false;
   onCleanup(() => {
@@ -375,20 +420,28 @@ export function createByIdRead({
     chain: ReadChain | undefined,
     query: RefreshQuery
   ): Promise<boolean> => {
-    const answered = new Set<number>();
-    rereading.add(answered);
+    refreshTick += 1;
+    const reread: Reread = { sentAt: refreshTick, pages: new Set() };
+    rereading.add(reread);
     let pages: number;
     try {
       pages = await query.refetch();
     } finally {
-      rereading.delete(answered);
+      rereading.delete(reread);
     }
     if (ended || scope() !== input) return true;
     if (byId() && readChain() !== chain) return false;
     // Only pages the server answered again supersede what the cache and the
     // catch-up showed of the old ones, and only all of them together.
-    if (chain?.direct && answeredAll(answered, pages))
-      setRereads((count) => count + 1);
+    if (
+      chain?.direct &&
+      answeredAll(reread.pages, pages) &&
+      reread.answer !== undefined &&
+      reread.answer > counted
+    ) {
+      counted = reread.answer;
+      setRereads(({ count }) => ({ count: count + 1, sentAt: reread.sentAt }));
+    }
     return true;
   };
 
@@ -418,8 +471,14 @@ export function createByIdRead({
       pageIndex: number
     ) {
       if (!chain?.direct) return;
-      if (result.data && !result.error)
-        for (const answered of rereading) answered.add(pageIndex);
+      if (result.data && !result.error) {
+        if (pageIndex === 0) firstPageAnswers += 1;
+        for (const reread of rereading) {
+          if (pageIndex !== reread.pages.size) continue;
+          reread.pages.add(pageIndex);
+          if (pageIndex === 0) reread.answer = firstPageAnswers;
+        }
+      }
       if (pageIndex !== 0) return;
       const direct = untrack(readPolicy.direct);
       if (direct?.status !== 'reading' || direct.scope !== chain.input) return;
@@ -515,7 +574,7 @@ export function createByIdRead({
     } {
       const pages = (): DirectPages => ({
         landed: landedDirect(),
-        reread: rereads(),
+        reread: rereads().count,
       });
       // A record a catch-up asked for and the server left out was deleted, or
       // is no longer the viewer's: it is neither lacking nor shown, in any
@@ -569,7 +628,15 @@ export function createByIdRead({
           const sameRound = sameRead && previous.round === round;
           const direct = view.directKeys();
           let shown = sameRound ? previous.shown : NO_KEYS;
-          let hidden = sameRead ? previous.hidden : NO_KEYS;
+          // A refresh supersedes what was known when its request went out;
+          // a removal learned while it was out still holds.
+          const carried = sameRead
+            ? previous
+            : read.landed !== undefined && read.landed === previous.landed
+              ? hiddenSince(previous, untrack(rereads).sentAt)
+              : { hidden: NO_KEYS, hiddenAt: NO_TICKS };
+          let hidden = carried.hidden;
+          let hiddenAt = carried.hiddenAt;
           let goneTaken = sameRead ? previous.goneTaken : 0;
           const omitted = gone();
           const found =
@@ -592,13 +659,21 @@ export function createByIdRead({
           const nextHidden = new Set(
             [...hidden, ...dropped, ...found].filter((key) => !held?.has(key))
           );
-          if (!sameKeys(nextHidden, hidden)) hidden = nextHidden;
+          if (!sameKeys(nextHidden, hidden)) {
+            hiddenAt = new Map(
+              [...nextHidden].map((key) => [
+                key,
+                hiddenAt.get(key) ?? refreshTick,
+              ])
+            );
+            hidden = nextHidden;
+          }
           return sameRound &&
             shown === previous.shown &&
             hidden === previous.hidden &&
             goneTaken === previous.goneTaken
             ? previous
-            : { ...read, round, shown, hidden, goneTaken };
+            : { ...read, round, shown, hidden, hiddenAt, goneTaken };
         },
         {
           landed: undefined,
@@ -606,6 +681,7 @@ export function createByIdRead({
           round: -1,
           shown: NO_KEYS,
           hidden: NO_KEYS,
+          hiddenAt: NO_TICKS,
           goneTaken: 0,
         }
       );
@@ -648,7 +724,7 @@ export function createByIdRead({
           // Each reset (a new generation or host) is a new round, and so is
           // each refresh that read the pages again.
           const round = resets();
-          const reread = rereads();
+          const reread = rereads().count;
           if (!landed || !input || !byId() || !canFetch()) return;
           return { landed, reread, input, round };
         },

@@ -118,6 +118,31 @@ describe('records a landed direct read hides', () => {
     }
   });
 
+  it('keeps out a record the cache removed after the refresh request went out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const held = { keys: [cacheKey, directKey], revision: REVISION_0 };
+    const read = await landWithCacheHolding(held);
+    try {
+      const refreshing = read.query.refresh();
+      const request = read.network.executions.at(-1);
+      expect(request?.ended).toBe(false);
+      // Deleted in another tab while the server computes its answer.
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      request?.nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      await refreshing;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('shows a record the server left out once the cache shows it, and asks for it after an owner change', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const held = { keys: [cacheKey], revision: REVISION_0 };
@@ -242,6 +267,63 @@ describe('records a landed direct read hides, through a paused refresh', () => {
       await refreshing;
       expect(second?.ended).toBe(true);
       setPaused(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('records a landed direct read hides, through a refresh queued behind a next page', () => {
+  it('keeps a removed record out when the refresh is cancelled after its first page', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const first = deferred<void>();
+    const held = { keys: [cacheKey, directKey], revision: REVISION_0 };
+    const read = mountById(
+      async () => {
+        await first.promise;
+        return holding(held.keys, held.revision);
+      },
+      { enabled }
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // Deleted in another tab.
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      // Load More is in flight, so the refresh waits behind it.
+      const paging = read.query.fetchNextPage();
+      const refreshing = read.query.refresh();
+      expect(read.network.executions).toHaveLength(2);
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      // The refresh reads the first page again, then the second.
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      const second = read.network.executions[3];
+      expect(second?.variables).toMatchObject({
+        input: { continuation: { cursor: 'next' } },
+      });
+      // Disabling the reader cancels the refresh before its second page.
+      setEnabled(false);
+      await refreshing;
+      expect(second?.ended).toBe(true);
+      setEnabled(true);
       await vi.advanceTimersByTimeAsync(0);
       expect(ids(read)).toEqual(['cached']);
     } finally {
