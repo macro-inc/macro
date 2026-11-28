@@ -672,3 +672,80 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
     }
   });
 });
+
+describe('a direct refresh that shares its request or outlives a stop', () => {
+  /** A direct read that landed its first page, with a next page to read. */
+  const landWithNext = async (options: Parameters<typeof mountById>[1] = {}) => {
+    const gate = deferred<void>();
+    const read = mountById(async () => {
+      await gate.promise;
+      return holding([cacheKey, directKey]);
+    }, options);
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+    read.network.executions[0].nextFromNetwork(
+      graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+    );
+    gate.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    return read;
+  };
+
+  it('answers a refresh that joins another after its first page', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithNext();
+    try {
+      const paging = read.query.fetchNextPage();
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await paging;
+      const first = read.query.refresh();
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(4);
+      // Asked while the refresh reads its second page: the query joins it.
+      const second = read.query.refresh();
+      expect(read.network.executions).toHaveLength(4);
+      read.network.executions[3].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await expect(first).resolves.toBe('answered');
+      await expect(second).resolves.toBe('answered');
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard when the read a resumed reader sends ends without the server’s answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const read = await landWithNext({ enabled });
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      deletion.settle([directKey]);
+      expect(read.network.executions).toHaveLength(2);
+      setEnabled(false);
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(3);
+      expect(read.network.executions[1].ended).toBe(true);
+      // The resumed reader's request ends with no result.
+      read.network.executions[2].complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.isEnabled()).toBe(true);
+      expect(deletion.keys()).toEqual([directKey]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+});

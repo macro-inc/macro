@@ -1514,6 +1514,7 @@ export function createSoupLiveQuery(
         settled: () =>
           !query.isFetching &&
           (query.isSuccess || activeQueryError() !== undefined),
+        pages: () => query.data?.pageParams.length ?? 0,
         error: activeQueryError,
         enabled: observerEnabled,
       }),

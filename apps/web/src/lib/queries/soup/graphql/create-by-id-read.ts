@@ -193,6 +193,13 @@ const REFRESH_ATTEMPTS = 3;
  */
 type RefreshStep = GraphqlSoupRefreshOutcome | 'replaced';
 
+/** A refresh of a chain whose request is still out, and how it ends. */
+type PendingRefresh = {
+  input: FirstPageInput;
+  chain: ReadChain | undefined;
+  step?: Promise<RefreshStep>;
+};
+
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
   /**
@@ -205,6 +212,8 @@ type RefreshQuery = {
   paging: () => boolean;
   /** The read's pages have settled, loaded or failed. */
   settled: () => boolean;
+  /** How many pages the read holds now. */
+  pages: () => number;
   error: () => Error | undefined;
   /** The query reads its pages: enabled, and a direct read not paused. */
   enabled: () => boolean;
@@ -339,6 +348,10 @@ export function createByIdRead({
   // refresh counted, so the refreshes that joined one request count it once.
   let firstPageAnswers = 0;
   let counted = 0;
+  // The refresh whose request is out: the query joins a refetch asked
+  // meanwhile to it, so the refresh that asked it does too, and takes its
+  // outcome.
+  let pendingRefresh: PendingRefresh | undefined;
   // A refresh waiting when the read ends returns: nothing shows its answer.
   let ended = false;
   onCleanup(() => {
@@ -494,13 +507,34 @@ export function createByIdRead({
   /**
    * An explicit list refresh rebuilds the cursor chain in order; the
    * notification queue observes isFetching and waits for this to finish.
-   * A reset that replaces a by-ID chain or the read's pages while it reads,
-   * or a move to another scope, replaces the step, which then reads again.
+   * A refresh asked while another of the same chain is out joins it, as the
+   * query joins their refetches, and ends as it does.
    */
-  const refreshChain = async (
+  const refreshChain = (
     input: FirstPageInput,
     chain: ReadChain | undefined,
     query: RefreshQuery
+  ): Promise<RefreshStep> => {
+    const joined = pendingRefresh;
+    if (joined?.step && joined.input === input && joined.chain === chain)
+      return joined.step;
+    const pending: PendingRefresh = { input, chain };
+    pendingRefresh = pending;
+    pending.step = rereadChain(input, chain, query, () => {
+      if (pendingRefresh === pending) pendingRefresh = undefined;
+    });
+    return pending.step;
+  };
+  /**
+   * Reads the chain's pages again; `sent` runs once the request has settled.
+   * A reset that replaces a by-ID chain or the read's pages while it reads,
+   * or a move to another scope, replaces the step, which then reads again.
+   */
+  const rereadChain = async (
+    input: FirstPageInput,
+    chain: ReadChain | undefined,
+    query: RefreshQuery,
+    sent: () => void
   ): Promise<RefreshStep> => {
     refreshTick += 1;
     const reread: Reread = {
@@ -510,34 +544,49 @@ export function createByIdRead({
     };
     rereading.add(reread);
     const stops = watchStops(query);
-    let pages: number | 'cancelled';
     try {
-      pages = await query.refetch();
+      let pages: number | 'cancelled';
+      try {
+        pages = await query.refetch();
+      } finally {
+        sent();
+        stops.dispose();
+      }
+      const left = leftScope(input);
+      if (left) return left;
+      if (byId() && readChain() !== chain) return 'replaced';
+      // A pagination reset cancelled it, perhaps before it went out: the
+      // pages it settled on are the ones the reset kept.
+      if (pages === 'cancelled') return 'replaced';
+      if (stops.stopped()) {
+        // Stopping cancelled the refetch, so what it settled on is no
+        // answer: the resumed reader's own read of its pages is, if the
+        // server answers each of them in full.
+        if (!query.enabled()) return 'unanswered';
+        const step = await awaitRead(input, chain, query);
+        if (step !== 'answered' || !chain?.direct || ended) return step;
+        return answeredAll(reread.pages, query.pages())
+          ? 'answered'
+          : 'unanswered';
+      }
+      if (!chain?.direct) return 'answered';
+      // A refetch whose request ended without the server's whole answer to
+      // every page settles on the pages it kept: that is no answer, and a
+      // strict caller must not take it for one.
+      if (!answeredAll(reread.pages, pages)) return 'unanswered';
+      // Only pages the server answered again supersede what the cache and
+      // the catch-up showed of the old ones, and only all of them together.
+      if (reread.answer !== undefined && reread.answer > counted) {
+        counted = reread.answer;
+        setRereads(({ count }) => ({
+          count: count + 1,
+          sentAt: reread.sentAt,
+        }));
+      }
+      return 'answered';
     } finally {
       rereading.delete(reread);
-      stops.dispose();
     }
-    const left = leftScope(input);
-    if (left) return left;
-    if (byId() && readChain() !== chain) return 'replaced';
-    // A pagination reset cancelled it, perhaps before it went out: the pages
-    // it settled on are the ones the reset kept.
-    if (pages === 'cancelled') return 'replaced';
-    // Stopping cancelled the refetch, so what it settled on is no answer.
-    if (stops.stopped())
-      return query.enabled() ? awaitRead(input, chain, query) : 'unanswered';
-    if (!chain?.direct) return 'answered';
-    // A refetch whose request ended without the server's whole answer to
-    // every page settles on the pages it kept: that is no answer, and a
-    // strict caller must not take it for one.
-    if (!answeredAll(reread.pages, pages)) return 'unanswered';
-    // Only pages the server answered again supersede what the cache and the
-    // catch-up showed of the old ones, and only all of them together.
-    if (reread.answer !== undefined && reread.answer > counted) {
-      counted = reread.answer;
-      setRereads(({ count }) => ({ count: count + 1, sentAt: reread.sentAt }));
-    }
-    return 'answered';
   };
 
   return {
