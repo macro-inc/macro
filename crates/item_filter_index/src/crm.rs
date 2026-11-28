@@ -97,6 +97,13 @@ pub fn compile(
             None => return unsupported(UnsupportedReason::Literal("crmCompany")),
         }
     } else {
+        // The server keeps one contact per email, the one with the latest
+        // interaction. Only in that order does each kept contact precede the
+        // contacts it hides, so the web can drop those from the window alone
+        // (`materializeReconciledSoup`).
+        if request.sort != SoupIndexSort::UpdatedAt || request.direction != SortDirection::Desc {
+            return unsupported(UnsupportedReason::Sort);
+        }
         let expr = ast
             .crm_contact_filter
             .as_deref()

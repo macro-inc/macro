@@ -90,6 +90,30 @@ describe('flat Soup baseline reconciliation', () => {
       )
     ).toEqual([newItem, kept]);
   });
+
+  it('keeps the first contact of each email, as the server lists one per email', () => {
+    const contact = (id: string, contactEmail: string | null) =>
+      ({
+        __typename: 'GraphqlSoupCrmContact',
+        id,
+        contactEmail,
+      }) as unknown as GraphqlSoupItem;
+    const latest = contact('latest', 'Ada@Example.com ');
+    const shadowed = contact('shadowed', ' ada@example.com');
+    const unnamed = contact('unnamed', null);
+    const alsoUnnamed = contact('also-unnamed', null);
+    const other = contact('other', 'grace@example.com');
+    expect(
+      materializeReconciledSoup(
+        [latest, shadowed, unnamed, alsoUnnamed, other].map(soupItemKey),
+        [latest, shadowed, unnamed, alsoUnnamed, other].map((record) => ({
+          recordKey: soupItemKey(record),
+          record,
+        })),
+        []
+      )
+    ).toEqual([latest, unnamed, alsoUnnamed, other]);
+  });
 });
 
 describe('CRM sort evidence', () => {

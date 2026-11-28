@@ -268,12 +268,8 @@ fn creates_enter_mounted_company_and_people_lists() {
         )
         .await;
         assert_eq!(
-            local(&mut engine, people(), "CREATED_AT", "DESC").await,
+            local(&mut engine, people(), "UPDATED_AT", "DESC").await,
             contacts(&[12, 11, 10])
-        );
-        assert_eq!(
-            local(&mut engine, people(), "CREATED_AT", "ASC").await,
-            contacts(&[10, 11, 12])
         );
         assert_eq!(
             local(&mut engine, quick_access(), "VIEWED_UPDATED", "DESC").await,
@@ -322,7 +318,7 @@ fn a_confirmed_hide_leaves_the_visible_lists() {
             companies(&[2])
         );
         assert_eq!(
-            local(&mut engine, people(), "CREATED_AT", "DESC").await,
+            local(&mut engine, people(), "UPDATED_AT", "DESC").await,
             contacts(&[11])
         );
     });

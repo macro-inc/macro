@@ -210,25 +210,36 @@ fn long_company_id_lists_stay_balanced_or_fall_back() {
 }
 
 #[test]
-fn people_tab_compiles_visible_contacts_in_either_direction() {
+fn people_tab_compiles_visible_contacts_by_latest_interaction() {
     let ast = people(Expr::val(CrmContactLiteral::Hidden(false)));
-    for direction in [SortDirection::Asc, SortDirection::Desc] {
-        let query = supported(&ast, sorted(SoupIndexSort::CreatedAt, direction, 20));
-        assert_eq!(query.partitions.len(), 1);
-        assert_eq!(
-            query.partitions[0].partition,
-            crate::crm::contact_partition()
-        );
-        assert_eq!(query.partitions[0].predicate, hidden(false));
-        assert_eq!(query.sort_attribute, vocabulary::created_at());
-        assert_eq!(query.sort_direction, direction);
+    let query = supported(
+        &ast,
+        sorted(SoupIndexSort::UpdatedAt, SortDirection::Desc, 100),
+    );
+    assert_eq!(query.partitions.len(), 1);
+    assert_eq!(
+        query.partitions[0].partition,
+        crate::crm::contact_partition()
+    );
+    assert_eq!(query.partitions[0].predicate, hidden(false));
+    assert_eq!(query.sort_attribute, vocabulary::updated_at());
+    assert_eq!(query.sort_direction, SortDirection::Desc);
+
+    // In any other order a contact the server hides behind a later one with
+    // the same email can sort ahead of it, so the window cannot drop it.
+    for request in [
+        sorted(SoupIndexSort::UpdatedAt, SortDirection::Asc, 100),
+        sorted(SoupIndexSort::CreatedAt, SortDirection::Desc, 100),
+        sorted(SoupIndexSort::ViewedUpdated, SortDirection::Desc, 100),
+    ] {
+        assert_eq!(unsupported(&ast, request), UnsupportedReason::Sort);
     }
     // The server clamps contact pages to 1..=500, the index's own bounds.
     for limit in [0, 501] {
         assert!(matches!(
             properties::compile_soup(
                 &ast,
-                sorted(SoupIndexSort::CreatedAt, SortDirection::Desc, limit)
+                sorted(SoupIndexSort::UpdatedAt, SortDirection::Desc, limit)
             ),
             Err(CompileError::Validation(ValidationError::Limit(found))) if found == limit
         ));
@@ -241,7 +252,7 @@ fn people_tab_compiles_visible_contacts_in_either_direction() {
             Expr::val(CrmContactLiteral::TeamId(team)),
             Expr::is_not(Expr::val(CrmContactLiteral::CompanyId(company))),
         )),
-        sorted(SoupIndexSort::ViewedUpdated, SortDirection::Desc, 100),
+        sorted(SoupIndexSort::UpdatedAt, SortDirection::Desc, 100),
     );
     assert_eq!(
         query.partitions[0].predicate,

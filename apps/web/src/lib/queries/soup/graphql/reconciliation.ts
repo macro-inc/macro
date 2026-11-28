@@ -81,8 +81,21 @@ export function unreconciledServerRecords<Item extends SoupRecord>(
   });
 }
 
+/** The server lists one CRM contact per email address, trimmed of spaces and
+ * lower-cased; contacts without one never collapse. */
+function contactEmailKey(record: SoupRecord): string | undefined {
+  if (record.__typename !== 'GraphqlSoupCrmContact') return;
+  const email = (record as { contactEmail?: unknown }).contactEmail;
+  return typeof email === 'string'
+    ? email.replace(/^ +| +$/g, '').toLowerCase()
+    : undefined;
+}
+
 /** Materialize only reconciled survivors, preserving baseline display data if
- * a selected record is incomplete. Unrenderable new candidates are omitted. */
+ * a selected record is incomplete. Unrenderable new candidates are omitted.
+ * Of contacts sharing an email only the first is kept: contact lists compile
+ * only by latest interaction, first (`item_filter_index` `crm.rs`), so it is
+ * the one the server keeps. */
 export function materializeReconciledSoup<Item extends SoupRecord>(
   keys: readonly string[],
   selected: readonly { recordKey: string; record: Item }[],
@@ -92,8 +105,15 @@ export function materializeReconciledSoup<Item extends SoupRecord>(
     baseline.map((record) => [soupItemKey(record), record])
   );
   for (const { recordKey, record } of selected) records.set(recordKey, record);
+  const emails = new Set<string>();
   return [...new Set(keys)].flatMap((key) => {
     const record = records.get(key);
-    return record ? [record] : [];
+    if (!record) return [];
+    const email = contactEmailKey(record);
+    if (email !== undefined) {
+      if (emails.has(email)) return [];
+      emails.add(email);
+    }
+    return [record];
   });
 }
