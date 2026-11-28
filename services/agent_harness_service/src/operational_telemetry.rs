@@ -66,8 +66,13 @@ impl Signer {
         let mut header = Header::new(Algorithm::EdDSA);
         header.kid = Some(key_id.to_owned());
         Ok(Self {
-            key: EncodingKey::from_ed_pem(pem.as_bytes())
-                .map_err(|_| anyhow::anyhow!("invalid Ed25519 PKCS#8 signing key"))?,
+            key: EncodingKey::from_ed_pem(pem.as_bytes()).map_err(|_| {
+                tracing::error!(
+                    error_class = "invalid_signing_key",
+                    "macrod telemetry issuer configuration failed"
+                );
+                anyhow::anyhow!("invalid Ed25519 PKCS#8 signing key")
+            })?,
             header,
             environment,
         })
@@ -117,11 +122,21 @@ impl<R: HarnessRepo> Issuer<R> {
             .harnesses
             .get_harness(id)
             .await
-            .map_err(|_| IssueError::Unavailable)?
+            .map_err(|_| {
+                tracing::error!(
+                    error_class = "harness_lookup",
+                    "macrod telemetry assertion unavailable"
+                );
+                IssueError::Unavailable
+            })?
             .ok_or(IssueError::HarnessMissing)?;
-        self.signer
-            .sign(id, harness.computer_id)
-            .map_err(|_| IssueError::Unavailable)
+        self.signer.sign(id, harness.computer_id).map_err(|_| {
+            tracing::error!(
+                error_class = "signing",
+                "macrod telemetry assertion unavailable"
+            );
+            IssueError::Unavailable
+        })
     }
 }
 

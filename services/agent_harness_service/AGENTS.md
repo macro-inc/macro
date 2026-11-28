@@ -617,8 +617,9 @@ access. Lifecycle, runtime provider connections, billing, and memory stay owner-
 existing harness-only authorization policy. It signs 15-minute Ed25519
 assertions for the macrod log intake, using the active harness's computer
 binding when present. Without `MACROD_TELEMETRY_SIGNING_KEY`, the route is
-unmounted. Configure the PKCS#8 key with `MACROD_TELEMETRY_SIGNING_KEY_ID` when
-activating, and provision the matching public key on the Worker first.
+unmounted. Provision the matching Worker public key before activation.
+Set `MACROD_TELEMETRY_SIGNING_KEY` and `MACROD_TELEMETRY_SIGNING_KEY_ID` in one
+change. The service will not start with a key and a missing or invalid key ID.
 
 Computer fleets require `COMPUTERS_CONTROL_PLANE_ID` whenever `COMPUTERS_FLEET`
 is `firecracker` or `docker`. Omit the selector and fleet settings when no fleet is attached;

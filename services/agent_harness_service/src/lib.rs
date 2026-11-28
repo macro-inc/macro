@@ -2356,7 +2356,7 @@ pub async fn run() -> anyhow::Result<()> {
         })
     });
     let operational_telemetry = operational_telemetry::router(
-        config.macrod_telemetry_signing_key.as_deref(),
+        config.macrod_telemetry_signing_key.value(),
         config.macrod_telemetry_signing_key_id.as_deref(),
         config.environment,
         PgHarnessRepo::new(pool.clone()),
