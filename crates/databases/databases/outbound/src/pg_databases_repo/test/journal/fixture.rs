@@ -11,7 +11,6 @@ use entity_access::domain::models::{
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties::outbound::properties_pg_repo::PropertiesPgRepo;
-use serde_json::json;
 use sqlx::PgPool;
 
 use super::{insert_named_user, service};

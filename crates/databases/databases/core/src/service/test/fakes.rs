@@ -826,7 +826,7 @@ impl FakeRepo {
             id: first_table
                 .ids
                 .map(|ids| ids.table)
-                .unwrap_or_else(TableId::new),
+                .unwrap_or_else(TableId::generate),
             database_id: database.id,
             name: first_table.name.to_string(),
             position: key_between(None, None).unwrap(),
@@ -840,7 +840,7 @@ impl FakeRepo {
             id: first_table
                 .ids
                 .map(|ids| ids.title_column)
-                .unwrap_or_else(ColumnId::new),
+                .unwrap_or_else(ColumnId::generate),
             table_id: table.id,
             property_definition_id: title.definition.id,
             display_name: None,

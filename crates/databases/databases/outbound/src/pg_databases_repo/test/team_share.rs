@@ -351,7 +351,7 @@ async fn create_database_in_project_keeps_shared_folder_access_independent(pool:
         .unwrap();
     let database = service
         .create_database_in_project(
-            DatabaseId::new(),
+            DatabaseId::generate(),
             CreateDatabase {
                 name: "Tasks".into(),
                 owner_id: owner.user_id.clone(),
@@ -495,7 +495,7 @@ async fn project_team_link_access_to_filed_databases_and_documents(pool: PgPool)
         .unwrap();
     let database = service
         .create_database_in_project(
-            DatabaseId::new(),
+            DatabaseId::generate(),
             CreateDatabase {
                 name: "Personal database".into(),
                 owner_id: owner.user_id.clone(),

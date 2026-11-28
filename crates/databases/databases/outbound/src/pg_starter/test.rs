@@ -255,7 +255,7 @@ async fn existing_database_skips_seed_even_after_it_is_deleted(pool: PgPool) {
     let data = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
     let database = data
         .create_database(
-            databases_types::DatabaseId::new(),
+            databases_types::DatabaseId::generate(),
             &CreateDatabase {
                 name: "Already mine".into(),
                 owner_id: viewer().user_id,

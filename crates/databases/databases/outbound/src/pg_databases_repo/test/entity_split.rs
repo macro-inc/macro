@@ -257,7 +257,7 @@ async fn schema_cutover_discards_database_content_and_allows_a_fresh_start(pool:
     // The owner remains and can immediately create and write a fresh app database.
     let database = repo
         .create_database(
-            databases_types::DatabaseId::new(),
+            databases_types::DatabaseId::generate(),
             &CreateDatabase {
                 name: "Fresh start".into(),
                 owner_id: user(),
@@ -292,7 +292,7 @@ async fn a_storage_batch_in_the_callers_transaction_commits_or_rolls_back_with_i
     let repo = PgDatabasesRepo::new(pool.clone(), properties);
     insert_user(&pool).await;
     let database = store.create_storage().await.unwrap();
-    let table = TableId::new();
+    let table = TableId::generate();
     let writes = batch(
         database,
         vec![Write::CreateTable {

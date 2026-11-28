@@ -165,7 +165,7 @@ async fn create_database_in_project_rolls_back_when_the_folder_is_missing(pool: 
     ).fetch_one(&pool).await.unwrap();
     assert!(
         repo.create_database_in_project(
-            DatabaseId::new(),
+            DatabaseId::generate(),
             &CreateDatabase {
                 name: "Tasks".into(),
                 owner_id: user(),

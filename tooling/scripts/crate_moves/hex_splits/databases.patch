@@ -398,6 +398,25 @@ index c0e07413c28..e0d235bb467 100644
 -use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
 +use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
  use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/databases/core/src/service/test/databases.rs b/crates/databases/databases/core/src/service/test/databases.rs
+index e3b8e1cb5b3..a6e2f18d062 100644
+--- a/crates/databases/databases/core/src/service/test/databases.rs
++++ b/crates/databases/databases/core/src/service/test/databases.rs
+@@ -23,3 +23,3 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+@@ -51,3 +51,3 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+@@ -65,3 +65,3 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
 diff --git a/crates/databases/databases/core/src/service/test/domain_events.rs b/crates/databases/databases/core/src/service/test/domain_events.rs
 index 85ed5af2f4c..5ff0e165686 100644
 --- a/crates/databases/databases/core/src/service/test/domain_events.rs
@@ -413,7 +432,7 @@ index 85ed5af2f4c..5ff0e165686 100644
 +            (&entity_access_core::models::BotAccessScope::user(user(OWNER))).into(),
              Entity {
 diff --git a/crates/databases/databases/core/src/service/test/fakes.rs b/crates/databases/databases/core/src/service/test/fakes.rs
-index 3b0e15eaad5..4c1336ddbf3 100644
+index 3b0e15eaad5..d995321e5b2 100644
 --- a/crates/databases/databases/core/src/service/test/fakes.rs
 +++ b/crates/databases/databases/core/src/service/test/fakes.rs
 @@ -102,3 +102,3 @@ impl DatabasesRepo for FakeRepo {
@@ -421,6 +440,25 @@ index 3b0e15eaad5..4c1336ddbf3 100644
 -        update: activity::AppearanceUpdate,
 +        update: activity_core::AppearanceUpdate,
      ) -> Result<Option<entity_kind::EntityAppearance>, FakeError> {
+@@ -828,3 +828,3 @@ impl FakeRepo {
+                 .map(|ids| ids.table)
+-                .unwrap_or_else(TableId::new),
++                .unwrap_or_else(TableId::generate),
+             database_id: database.id,
+@@ -842,3 +842,3 @@ impl FakeRepo {
+                 .map(|ids| ids.title_column)
+-                .unwrap_or_else(ColumnId::new),
++                .unwrap_or_else(ColumnId::generate),
+             table_id: table.id,
+diff --git a/crates/databases/databases/core/src/service/test/metadata.rs b/crates/databases/databases/core/src/service/test/metadata.rs
+index 0e345d08b9e..7690dc26438 100644
+--- a/crates/databases/databases/core/src/service/test/metadata.rs
++++ b/crates/databases/databases/core/src/service/test/metadata.rs
+@@ -87,3 +87,3 @@ async fn lifecycle_facts_follow_trash_restore_and_purge_without_a_viewer() {
+     assert!(!svc.database_is_live(db).await.unwrap());
+-    assert!(!svc.database_is_live(DatabaseId::new()).await.unwrap());
++    assert!(!svc.database_is_live(DatabaseId::generate()).await.unwrap());
+ }
 diff --git a/crates/databases/databases/core/src/sharing.rs b/crates/databases/databases/core/src/sharing.rs
 index 77c5f938489..a63b54d8d16 100644
 --- a/crates/databases/databases/core/src/sharing.rs
@@ -723,6 +761,15 @@ index 277db346ca8..db98e08ba1a 100644
  - `cargo check -p databases_outbound --all-features --tests`
 +- `cargo test -p databases_outbound --all-features` with `SQLX_OFFLINE` unset
 +  against a verified, dedicated MacroDB instance.
+diff --git a/crates/databases/databases/outbound/src/entity_access_creators/test.rs b/crates/databases/databases/outbound/src/entity_access_creators/test.rs
+index 85707a14126..ba7e995ab4e 100644
+--- a/crates/databases/databases/outbound/src/entity_access_creators/test.rs
++++ b/crates/databases/databases/outbound/src/entity_access_creators/test.rs
+@@ -50,3 +50,3 @@ async fn the_owner_gets_an_edit_receipt_and_a_stranger_none(pool: PgPool) {
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
 diff --git a/crates/databases/databases/outbound/src/entity_access_directory.rs b/crates/databases/databases/outbound/src/entity_access_directory.rs
 index 435db383efa..1935b540718 100644
 --- a/crates/databases/databases/outbound/src/entity_access_directory.rs
@@ -796,6 +843,15 @@ index 435db383efa..1935b540718 100644
 -            .await?)
 -    }
 -}
+diff --git a/crates/databases/databases/outbound/src/entity_access_directory/test.rs b/crates/databases/databases/outbound/src/entity_access_directory/test.rs
+index d01c4295319..a0eb7a87217 100644
+--- a/crates/databases/databases/outbound/src/entity_access_directory/test.rs
++++ b/crates/databases/databases/outbound/src/entity_access_directory/test.rs
+@@ -52,3 +52,3 @@ async fn create_database(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> Data
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
 diff --git a/crates/databases/databases/outbound/src/entity_access_directory_body.rs b/crates/databases/databases/outbound/src/entity_access_directory_body.rs
 new file mode 100644
 index 00000000000..85f39998cc7
@@ -4587,6 +4643,20 @@ index 00000000000..8e5713ffc0a
 +    }
 +    Ok(())
 +}
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
+index 4bce7803a83..adf798ef591 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
+@@ -208,3 +208,3 @@ async fn fixture(pool: &PgPool) -> (PgDatabasesRepo<PropertiesPgRepo>, Table, Uu
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+@@ -257,3 +257,3 @@ async fn a_new_database_starts_with_a_title_column_that_infers_its_type(pool: Pg
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
 index 83dd145470d..445be10a009 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
@@ -4699,6 +4769,29 @@ index 00000000000..070795ee7ee
 +        NoopMacroEventBroker,
 +    )
 +}
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
+index 4b70e71ac74..ccf6b97d1ed 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
+@@ -259,3 +259,3 @@ async fn schema_cutover_discards_database_content_and_allows_a_fresh_start(pool:
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+@@ -294,3 +294,3 @@ async fn a_storage_batch_in_the_callers_transaction_commits_or_rolls_back_with_i
+     let database = store.create_storage().await.unwrap();
+-    let table = TableId::new();
++    let table = TableId::generate();
+     let writes = batch(
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
+index dace2ef1706..28653634f9e 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
+@@ -167,3 +167,3 @@ async fn create_database_in_project_rolls_back_when_the_folder_is_missing(pool:
+         repo.create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             &CreateDatabase {
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
 index e1091790903..1e9a36a49a0 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
@@ -5096,10 +5189,10 @@ index e1091790903..1e9a36a49a0 100644
  #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs
 new file mode 100644
-index 00000000000..d8781814590
+index 00000000000..9d0626b141e
 --- /dev/null
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,315 @@
 +//! The existing SQL-backed journal fixture, shared with inverse replay.
 +
 +use std::collections::{BTreeMap, HashMap};
@@ -5113,7 +5206,6 @@ index 00000000000..d8781814590
 +};
 +use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 +use properties::outbound::properties_pg_repo::PropertiesPgRepo;
-+use serde_json::json;
 +use sqlx::PgPool;
 +
 +use super::{insert_named_user, service};
@@ -5428,6 +5520,20 @@ index 50d3bccb893..8ed66fa3692 100644
 +            sqlx::query_scalar!(r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND source_type = 'user' AND source_id = $2"#, table.database_id.into_uuid(), USER).fetch_one(&pool).await.unwrap()
 +        }.into();
          assert_eq!(owner, AccessLevel::Owner);
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
+index 2a854ad003b..1bb864c787d 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
+@@ -353,3 +353,3 @@ async fn create_database_in_project_keeps_shared_folder_access_independent(pool:
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+@@ -497,3 +497,3 @@ async fn project_team_link_access_to_filed_databases_and_documents(pool: PgPool)
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/views.rs b/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
 index 93739abaadf..b18e5e4e581 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
@@ -7005,6 +7111,15 @@ index 00000000000..0f449fdb0a2
 +            .map_err(PgDefinitionStoreError::Properties)
 +    }
 +}
+diff --git a/crates/databases/databases/outbound/src/pg_starter/test.rs b/crates/databases/databases/outbound/src/pg_starter/test.rs
+index 651c1ec7d1a..466d8381e69 100644
+--- a/crates/databases/databases/outbound/src/pg_starter/test.rs
++++ b/crates/databases/databases/outbound/src/pg_starter/test.rs
+@@ -257,3 +257,3 @@ async fn existing_database_skips_seed_even_after_it_is_deleted(pool: PgPool) {
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
 diff --git a/crates/databases/databases/src/lib.rs b/crates/databases/databases/src/lib.rs
 index 63044a24ad6..e264dba8e28 100644
 --- a/crates/databases/databases/src/lib.rs

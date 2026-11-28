@@ -85,5 +85,5 @@ async fn lifecycle_facts_follow_trash_restore_and_purge_without_a_viewer() {
         .await
         .unwrap();
     assert!(!svc.database_is_live(db).await.unwrap());
-    assert!(!svc.database_is_live(DatabaseId::new()).await.unwrap());
+    assert!(!svc.database_is_live(DatabaseId::generate()).await.unwrap());
 }

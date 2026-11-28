@@ -21,7 +21,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt() 
     .unwrap();
     let db = svc
         .create_database_in_project(
-            DatabaseId::new(),
+            DatabaseId::generate(),
             CreateDatabase {
                 name: "Imported tasks".into(),
                 owner_id: user(OWNER),
@@ -49,7 +49,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt() 
 
     let error = svc
         .create_database_in_project(
-            DatabaseId::new(),
+            DatabaseId::generate(),
             CreateDatabase {
                 name: "Wrong owner".into(),
                 owner_id: user(STRANGER),
@@ -63,7 +63,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt() 
     assert!(matches!(error, DatabaseError::Unauthorized));
     let error = svc
         .create_database_in_project(
-            DatabaseId::new(),
+            DatabaseId::generate(),
             CreateDatabase {
                 name: "Wrong entity".into(),
                 owner_id: user(OWNER),

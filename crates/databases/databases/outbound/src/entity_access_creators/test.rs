@@ -48,7 +48,7 @@ async fn the_owner_gets_an_edit_receipt_and_a_stranger_none(pool: PgPool) {
         .into_owned();
     let database = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
         .create_database(
-            databases_types::DatabaseId::new(),
+            databases_types::DatabaseId::generate(),
             &CreateDatabase {
                 name: "Offsite".to_string(),
                 owner_id: owner.clone(),
