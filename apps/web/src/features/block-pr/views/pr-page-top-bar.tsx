@@ -3,7 +3,7 @@ import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSidePanel } from '@components/app/side-panel';
-import Share from '@icon/share.svg';
+import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import Sidebar from '@icon/system/regular/sidebar-simple.svg';
 import * as Popover from '@kobalte/core/popover';
 import { Button } from '@ui';
@@ -68,17 +68,17 @@ export function PrPageTopBar(
             )}
           </Show>
         </HeaderActionGroup>
-        <HeaderActionGroup label={t('prPage.share')}>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={props.shareEnabled === false}
-            onClick={props.share}
-          >
-            <Share class="size-4" />
-            <span>{t('prPage.share')}</span>
-          </Button>
-        </HeaderActionGroup>
+        <Show when={props.page}>
+          {(current) => (
+            <ShareTrigger
+              id={current().id}
+              blockType="pr"
+              size="sm"
+              disabled={props.shareEnabled === false}
+              onClick={props.share}
+            />
+          )}
+        </Show>
         <HeaderActionGroup label={t('prPage.details')}>
           <Show
             when={props.floatingDetails}

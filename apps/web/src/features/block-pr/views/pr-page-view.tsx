@@ -98,7 +98,7 @@ export function PrPageView(props: PrPageViewProps) {
                 <PrStatusIcon
                   status={prLifecycleStatus(current().pullRequest)}
                 />
-                {name()}
+                <span class="min-w-0 truncate">{name()}</span>
               </ViewBreadcrumbs.Button>
             )}
           </ViewBreadcrumbs.Item>

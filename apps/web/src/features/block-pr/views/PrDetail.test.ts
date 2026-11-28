@@ -1,3 +1,4 @@
+import type { JSX } from 'solid-js';
 import { createComponent, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { describe, expect, it, vi } from 'vitest';
@@ -5,10 +6,15 @@ import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   refreshedKeys: undefined as (() => readonly unknown[]) | undefined,
   width: (): number | undefined => undefined,
+  copyText: vi.fn(async (_text: string) => true),
+  notify: vi.fn(),
+  resizes: [] as (() => void)[],
 }));
 
 vi.mock('@solid-primitives/resize-observer', () => ({
-  createResizeObserver: () => {},
+  createResizeObserver: (_target: unknown, callback: () => void) => {
+    mocks.resizes.push(callback);
+  },
   createElementSize: () => ({
     get width() {
       return mocks.width();
@@ -31,7 +37,7 @@ vi.mock(
   '@core/component/LexicalMarkdown/component/core/StaticMarkdown',
   () => ({
     StaticMarkdown: () => null,
-    StaticMarkdownContext: {},
+    StaticMarkdownContext: (props: { children: JSX.Element }) => props.children,
   })
 );
 vi.mock('@entity/components/GithubLabelPill', () => ({
@@ -57,6 +63,7 @@ vi.mock('@app/features/changes/changes', () => ({
   ChangesToggle: () => null,
   useChanges: () => ({
     layout: { changesVisible: () => false, open: () => {}, close: () => {} },
+    context: { host: { copyText: mocks.copyText, notify: mocks.notify } },
   }),
 }));
 vi.mock('../component/PrChanges', () => ({ PrChangesProvider: () => null }));
@@ -91,8 +98,10 @@ import {
 import { usePrDetail } from './PrDetail';
 import { PrPageTopBar } from './pr-page-top-bar';
 import { PrSlimBar } from './pr-slim-bar';
+import { PrBranchCopyPill } from './shared/pr-branch';
 import { PrChecksList, PrDetailsSection } from './shared/pr-details';
 import { PrPageContent } from './shared/pr-page-content';
+import { PrTimeline } from './shared/pr-timeline';
 
 describe('PR refresh wiring', () => {
   it('passes the PR details and changes summary keys to the refresh', () => {
@@ -495,6 +504,156 @@ describe('checks expansion row', () => {
       expect(control.getAttribute('aria-expanded')).toBe('false');
       expect(list?.children.length).toBe(6);
       expect(submit).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
+});
+
+describe('height-fitted checks', () => {
+  it('fits six checks without an expander and reserves its row when the viewport shrinks', () => {
+    const viewport = document.createElement('div');
+    document.body.append(viewport);
+    let height = 256;
+    Object.defineProperty(viewport, 'clientHeight', { get: () => height });
+    const geometry = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 200, 36));
+    mocks.resizes.length = 0;
+    const source = createSamplePrPage();
+    const page = source.page();
+    if (!page) throw new Error('Missing sample');
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrChecksList, {
+              page,
+              spacious: true,
+              fitContainer: viewport,
+            });
+          },
+        }),
+      viewport
+    );
+    try {
+      const list = viewport.firstElementChild;
+      if (!(list instanceof HTMLElement))
+        throw new Error('Missing checks list');
+      list.style.rowGap = '8px';
+      mocks.resizes.forEach((resize) => resize());
+      expect(list.children).toHaveLength(6);
+      expect(list.querySelector('button[aria-expanded]')).toBeNull();
+      height = 212;
+      mocks.resizes.forEach((resize) => resize());
+      expect(list.children).toHaveLength(5);
+      const expand = list.querySelector('button[aria-expanded]');
+      if (!(expand instanceof HTMLButtonElement))
+        throw new Error('Missing overflow control');
+      expand.click();
+      expect(list.children).toHaveLength(7);
+      expand.click();
+      expect(list.children).toHaveLength(5);
+    } finally {
+      dispose();
+      viewport.remove();
+      geometry.mockRestore();
+      mocks.resizes.length = 0;
+    }
+  });
+});
+
+describe('PR discussion and direct branch copying', () => {
+  it('collapses Discussion and expands hidden bot context without dropping human replies', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const source = createSamplePrPage();
+    const sample = source.page();
+    if (!sample) throw new Error('Missing sample');
+    const page = {
+      ...sample,
+      pushes: [],
+      comments: [
+        {
+          id: 21,
+          source: 'review_comment' as const,
+          body: 'Bot message',
+          authorLogin: 'example[bot]',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 22,
+          source: 'review_comment' as const,
+          body: 'Human reply',
+          authorLogin: 'example-user',
+          inReplyToId: 21,
+          createdAt: '2026-01-01T00:01:00Z',
+        },
+      ],
+    };
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrTimeline, { page, onFile: () => {} });
+          },
+        }),
+      container
+    );
+    try {
+      const discussion = container.querySelector('button[aria-expanded]');
+      const hideBots = container.querySelector('[role="switch"]');
+      if (
+        !(discussion instanceof HTMLButtonElement) ||
+        !(hideBots instanceof HTMLElement)
+      )
+        throw new Error('Missing discussion controls');
+      expect(container.querySelectorAll('article')).toHaveLength(2);
+      hideBots.click();
+      expect(container.querySelectorAll('article')).toHaveLength(1);
+      const context = [
+        ...container.querySelectorAll('button[aria-expanded]'),
+      ].find((button) => button !== discussion);
+      if (!(context instanceof HTMLButtonElement))
+        throw new Error('Missing reply context');
+      expect(context.getAttribute('aria-expanded')).toBe('false');
+      context.click();
+      expect(context.getAttribute('aria-expanded')).toBe('true');
+      expect(container.querySelectorAll('article')).toHaveLength(2);
+      discussion.click();
+      expect(discussion.getAttribute('aria-expanded')).toBe('false');
+      expect(container.querySelectorAll('article')).toHaveLength(0);
+      discussion.click();
+      expect(container.querySelectorAll('article')).toHaveLength(1);
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
+
+  it('copies a head-only branch and confirms success without opening branch details', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const source = createSamplePrPage();
+    const page = source.page();
+    if (!page) throw new Error('Missing sample');
+    mocks.copyText.mockClear();
+    const dispose = render(
+      () => createComponent(PrBranchCopyPill, { page }),
+      container
+    );
+    try {
+      const button = container.querySelector('button');
+      if (!button) throw new Error('Missing branch pill');
+      button.click();
+      await vi.waitFor(() =>
+        expect(container.querySelector('[data-copy-feedback]')).not.toBeNull()
+      );
+      expect(mocks.copyText).toHaveBeenCalledExactlyOnceWith(page.headBranch);
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
     } finally {
       dispose();
       container.remove();

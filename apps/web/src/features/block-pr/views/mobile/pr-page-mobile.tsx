@@ -14,7 +14,7 @@ import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
 import { prLifecycleStatus } from '../../primitives/pr-page-state';
-import { PrBranchNames } from '../shared/pr-branch';
+import { PrBranchCopyPill, PrBranchNames } from '../shared/pr-branch';
 import { PrChangesView } from '../shared/pr-changes';
 import {
   PrChecksDialog,
@@ -117,11 +117,18 @@ export function PrPageMobile(props: PrPageViewProps) {
                       page={current()}
                       onTask={props.onTask}
                       branch={
-                        <PrBranchPill
-                          page={current()}
-                          onClick={() => setState('sheet', 'branch')}
-                          trailing={<Copy class="size-4 shrink-0" />}
-                        />
+                        <Switch>
+                          <Match when={current().baseIsDefault}>
+                            <PrBranchCopyPill page={current()} />
+                          </Match>
+                          <Match when={!current().baseIsDefault}>
+                            <PrBranchPill
+                              page={current()}
+                              onClick={() => setState('sheet', 'branch')}
+                              trailing={<Copy class="size-3.5 shrink-0" />}
+                            />
+                          </Match>
+                        </Switch>
                       }
                       stack={
                         <PrStackPill page={current()} onClick={openDetails} />

@@ -4,6 +4,7 @@ import { createPrPageActions } from '../primitives/create-pr-page-actions';
 import {
   parsePrSuggestion,
   prAdjacentUnviewedFile,
+  prChecksFitCount,
   prCommentHasInlineAnchor,
   prFileCommentCounts,
   prPageReadyToMerge,
@@ -382,5 +383,18 @@ describe('PR page state', () => {
     expect(
       prSamplesEnabled({ devMode: true, localVite: false, search: '', storage })
     ).toBe(false);
+  });
+});
+
+describe('bounded checks list capacity', () => {
+  it('uses all available rows and reserves expansion only for overflow', () => {
+    expect(prChecksFitCount(6, 256, 36, 8)).toBe(6);
+    expect(prChecksFitCount(7, 256, 36, 8)).toBe(5);
+    expect(prChecksFitCount(20, 256, 44, 8)).toBe(4);
+    expect(prChecksFitCount(20, 520, 36, 8)).toBe(11);
+    expect(prChecksFitCount(20, 36, 36, 8)).toBe(0);
+    expect(prChecksFitCount(20, 0, 36, 8)).toBe(0);
+    expect(prVisibleChecks(CHECKS, false, 3)).toHaveLength(3);
+    expect(prVisibleChecks(CHECKS, true, 3)).toHaveLength(7);
   });
 });

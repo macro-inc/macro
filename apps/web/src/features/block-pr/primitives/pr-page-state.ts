@@ -113,7 +113,8 @@ export function parsePrSuggestion(
 /** Lead with pending checks and keep the initial list short without hiding completed checks entirely. */
 export function prVisibleChecks(
   checks: GithubPullRequestCheckRun[],
-  expanded: boolean
+  expanded: boolean,
+  collapsedCount = 5
 ): GithubPullRequestCheckRun[] {
   const ordered = orderChecks(checks);
   const pending = ordered.filter((check) => checkOutcome(check) === 'pending');
@@ -121,7 +122,20 @@ export function prVisibleChecks(
     ...pending,
     ...ordered.filter((check) => checkOutcome(check) !== 'pending'),
   ];
-  return expanded ? all : all.slice(0, 5);
+  return expanded ? all : all.slice(0, collapsedCount);
+}
+
+/** Reserve an expansion row only when all checks do not fit the bounded list. */
+export function prChecksFitCount(
+  count: number,
+  height: number,
+  rowHeight: number,
+  gap: number
+): number {
+  if (rowHeight <= 0 || height <= 0) return 0;
+  const capacity = Math.max(0, Math.floor((height + gap) / (rowHeight + gap)));
+  if (count <= capacity) return count;
+  return Math.max(0, Math.floor((height - rowHeight) / (rowHeight + gap)));
 }
 
 export type PrListDensity = 'compact' | 'touch';

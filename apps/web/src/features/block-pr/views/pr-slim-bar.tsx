@@ -17,6 +17,10 @@ export function PrSlimBar(props: {
   onChecks: (trigger: HTMLButtonElement) => void;
   stack?: JSX.Element;
 }) {
+  const tabSize = () => {
+    if (!props.scrolled) return 'md';
+    return props.compact ? 'xs' : 'sm';
+  };
   return (
     <div
       class={cn(
@@ -27,7 +31,7 @@ export function PrSlimBar(props: {
       <Show when={props.scrolled}>
         <PrStatusFade page={props.page} strip />
       </Show>
-      <div class="relative mx-auto flex h-full w-full items-center gap-2 px-6 @max-[719px]/pr-page:px-4 @min-[1441px]/pr-page:max-w-[1376px]">
+      <div class="relative mx-auto flex h-full w-full items-center gap-2 px-6 @max-[599px]/pr-page:gap-1 @max-[719px]/pr-page:px-4 @min-[1441px]/pr-page:max-w-[1376px]">
         <Show when={props.scrolled && props.page}>
           {(page) => (
             <div class="flex shrink-0 items-center gap-2.5">
@@ -37,7 +41,7 @@ export function PrSlimBar(props: {
                   class="size-5"
                 />
               </span>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 @max-[599px]/pr-page:gap-1">
                 <span class="font-mono text-xs text-ink-subtle">
                   #{page().prRef.number}
                 </span>
@@ -53,14 +57,11 @@ export function PrSlimBar(props: {
         </Show>
         <div
           class={cn(
-            'flex min-w-0 flex-1 items-center gap-2',
+            'flex min-w-0 flex-1 items-center gap-2 @max-[599px]/pr-page:gap-1',
             props.scrolled ? 'justify-end' : '@min-[720px]/pr-page:pl-[34px]'
           )}
         >
-          <PrTabs
-            size={props.scrolled ? 'sm' : 'md'}
-            compact={props.scrolled && props.compact}
-          />
+          <PrTabs size={tabSize()} compact={props.scrolled && props.compact} />
           <Show when={!props.scrolled}>
             <span class="flex-1" />
           </Show>

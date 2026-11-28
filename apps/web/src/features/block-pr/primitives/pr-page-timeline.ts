@@ -15,6 +15,7 @@ export type PrPageTimelineItem =
       ts: number;
       comment: PrPageComment;
       replies: PrPageComment[];
+      replyTo?: PrPageComment;
     }
   | { kind: 'push'; key: string; ts: number; label: string; createdAt: string };
 
@@ -92,21 +93,33 @@ export function prPageTimelineFeed(
   pushes: PrPageReadModel['pushes'],
   hideBots = false
 ): PrPageTimelineItem[] {
-  const entries = prPageTimeline(
-    comments,
-    hideBots
-  ).flatMap<PrPageTimelineItem>((entry) =>
-    entry.kind === 'github-comment'
-      ? [
-          {
+  const entries = prPageTimeline(comments).flatMap<PrPageTimelineItem>(
+    (entry) => {
+      if (entry.kind !== 'github-comment') return [];
+      if (hideBots && isGithubBotLogin(entry.item.authorLogin)) {
+        return entry.replies
+          .filter((reply) => !isGithubBotLogin(reply.authorLogin))
+          .map((reply, index) => ({
             kind: 'comment',
-            key: `comment:${entry.item.source}:${entry.item.id}`,
-            ts: entry.ts,
-            comment: entry.item,
-            replies: entry.replies,
-          },
-        ]
-      : []
+            key: `comment:${reply.source}:${reply.id}`,
+            ts: entry.ts + index,
+            comment: reply,
+            replies: [],
+            replyTo: entry.item,
+          }));
+      }
+      return [
+        {
+          kind: 'comment',
+          key: `comment:${entry.item.source}:${entry.item.id}`,
+          ts: entry.ts,
+          comment: entry.item,
+          replies: entry.replies.filter(
+            (reply) => !hideBots || !isGithubBotLogin(reply.authorLogin)
+          ),
+        },
+      ];
+    }
   );
   for (const push of pushes) {
     const timestamp = Date.parse(push.createdAt);

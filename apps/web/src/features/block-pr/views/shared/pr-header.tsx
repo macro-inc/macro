@@ -133,7 +133,7 @@ export function PrStackPill(
           {...rest}
           type="button"
           class={cn(
-            'inline-flex shrink-0 items-center gap-1.5 rounded-full bg-hover px-3 py-1 text-xs text-ink-muted not-touch:hover:bg-active touch:min-h-9',
+            'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-hover pl-1.25 pr-3 text-xs text-ink-muted not-touch:hover:bg-active touch:h-9 touch:pl-2.75',
             local.class
           )}
           aria-label={t('prPage.stack')}
@@ -198,7 +198,7 @@ export function PrBranchPill(
           {...rest}
           type="button"
           class={cn(
-            'inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-hover px-3 py-1 text-xs text-ink-muted not-touch:hover:bg-active touch:min-h-9',
+            'inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-hover px-1.25 text-xs text-ink-muted not-touch:hover:bg-active touch:h-9 touch:px-2.75',
             local.class
           )}
           aria-label={t('prPage.branch')}
@@ -236,7 +236,7 @@ export function PrMetadataPills(props: {
             href={`https://github.com/${login()}`}
             target="_blank"
             rel="noreferrer"
-            class="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-hover px-3 py-1 not-touch:hover:bg-active touch:min-h-9"
+            class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-hover pl-1 pr-3 not-touch:hover:bg-active touch:h-9 touch:pl-2.5"
           >
             <PrGithubAvatar login={login()} size="sm" />
             <span class="truncate">{login()}</span>
@@ -252,7 +252,7 @@ export function PrMetadataPills(props: {
         {(task) => (
           <button
             type="button"
-            class="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-hover px-3 py-1 not-touch:hover:bg-active touch:min-h-9"
+            class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-hover pl-1.25 pr-3 not-touch:hover:bg-active touch:h-9 touch:pl-2.75"
             onClick={(event) => props.onTask(task.id, event)}
           >
             <PrPriorityIcon
@@ -266,7 +266,7 @@ export function PrMetadataPills(props: {
       <GithubLabelPills
         labels={props.page.pullRequest.labels ?? []}
         class="contents"
-        pillClass="touch:min-h-9"
+        pillClass="h-6 pl-[7px] touch:h-9 touch:pl-[13px]"
       />
       {props.stack}
     </div>
@@ -303,7 +303,7 @@ export function PrGithubLinkPill(props: { page: PrPageReadModel }) {
       target="_blank"
       rel="noreferrer"
       aria-label={`${props.page.prRef.owner}/${props.page.prRef.repo}#${props.page.prRef.number}`}
-      class="relative inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-hover px-3 py-1 not-touch:hover:bg-active touch:min-h-9"
+      class="relative inline-flex h-6 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-hover px-1.25 not-touch:hover:bg-active touch:h-9 touch:px-2.75"
     >
       <GithubLogo class="size-3.5 shrink-0" />
       <span class="inline-flex min-w-0">
@@ -323,7 +323,7 @@ export function PrGithubLinkPill(props: { page: PrPageReadModel }) {
       <span
         ref={setFull}
         aria-hidden="true"
-        class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-3 py-1"
+        class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-1.25 touch:px-2.75"
       >
         <GithubLogo class="size-3.5 shrink-0" />
         <span>
@@ -335,7 +335,7 @@ export function PrGithubLinkPill(props: { page: PrPageReadModel }) {
       <span
         ref={setRepo}
         aria-hidden="true"
-        class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-3 py-1"
+        class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-1.25 touch:px-2.75"
       >
         <GithubLogo class="size-3.5 shrink-0" />
         <span>

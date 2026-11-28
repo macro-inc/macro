@@ -8,8 +8,6 @@ import {
   useSplitPanel,
 } from '@components/app/split-layout/layoutUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
-import Chat from '@icon/system/regular/chat.svg';
-import Code from '@icon/system/regular/code.svg';
 import { Tabs } from '@ui';
 import { Show } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
@@ -17,7 +15,7 @@ import { usePrPage } from '../../context/pr-page-context';
 export function PrTabs(props: {
   compact?: boolean;
   fullWidth?: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
 }) {
   const { page } = usePrPage();
   const { layout } = useChanges();
@@ -52,21 +50,18 @@ export function PrTabs(props: {
       size={props.size ?? 'md'}
       touch="pill"
       fullWidth={props.fullWidth}
-      iconOnly={props.compact}
       options={[
         {
           value: 'overview',
           label: t('prPage.overview'),
-          icon: Chat,
-          count: page()?.comments.length || undefined,
         },
         {
           value: 'changes',
           label: t('prPage.changes'),
-          icon: Code,
           accessory: (
             <Show
               when={
+                !props.compact &&
                 page()?.pullRequest.additions != null &&
                 page()?.pullRequest.deletions != null
               }

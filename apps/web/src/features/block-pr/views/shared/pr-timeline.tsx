@@ -5,12 +5,15 @@ import {
   StaticMarkdownContext,
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
+import ArrowBendUpLeft from '@icon/system/regular/arrow-bend-up-left.svg';
+import CaretDown from '@icon/system/regular/caret-down.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
 import File from '@icon/system/regular/file.svg';
 import GitCommit from '@icon/system/regular/git-commit.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import { Key } from '@solid-primitives/keyed';
-import { Button, ToggleSwitch } from '@ui';
+import { Button, cn, ToggleSwitch } from '@ui';
+import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { usePrPage } from '../../context/pr-page-context';
@@ -308,6 +311,7 @@ export function PrTimeline(props: {
   onFile: (path: string) => void;
 }) {
   const [hideBots, setHideBots] = createSignal(false);
+  const [open, setOpen] = createSignal(true);
   const comments = createMemo(() => props.page.comments);
   const pushes = createMemo(() => props.page.pushes);
   const entries = createMemo(() =>
@@ -316,7 +320,15 @@ export function PrTimeline(props: {
   return (
     <section class="flex min-w-0 flex-col gap-2 py-5">
       <div class="flex items-center justify-between gap-3 py-1">
-        <h2 class="text-sm text-ink-muted">{t('prPage.discussion')}</h2>
+        <button
+          type="button"
+          class="flex min-w-0 flex-1 items-center gap-2 text-left text-sm text-ink-muted"
+          aria-expanded={open()}
+          onClick={() => setOpen(!open())}
+        >
+          <CaretDown class={cn('size-3.5 shrink-0', !open() && '-rotate-90')} />
+          {t('prPage.discussion')}
+        </button>
         <ToggleSwitch
           size="sm"
           label={t('prPage.hideBots')}
@@ -324,9 +336,15 @@ export function PrTimeline(props: {
           onChange={setHideBots}
         />
       </div>
-      <Key each={entries()} by="key">
-        {(entry) => <PrTimelineItemView item={entry()} onFile={props.onFile} />}
-      </Key>
+      <CollapseTransition open={open()}>
+        <div class="flex min-w-0 flex-col gap-2">
+          <Key each={entries()} by="key">
+            {(entry) => (
+              <PrTimelineItemView item={entry()} onFile={props.onFile} />
+            )}
+          </Key>
+        </div>
+      </CollapseTransition>
     </section>
   );
 }
@@ -335,15 +353,46 @@ function PrTimelineItemView(props: {
   item: PrPageTimelineItem;
   onFile: (path: string) => void;
 }) {
+  const [contextOpen, setContextOpen] = createSignal(false);
   return (
     <Switch>
       <Match when={props.item.kind === 'comment' ? props.item : undefined}>
         {(entry) => (
-          <PrTimelineComment
-            comment={entry().comment}
-            replies={entry().replies}
-            onFile={props.onFile}
-          />
+          <div class="flex min-w-0 flex-col gap-2">
+            <Show when={entry().replyTo}>
+              {(root) => (
+                <div class="flex min-w-0 flex-col gap-2">
+                  <button
+                    type="button"
+                    class="flex items-center gap-2 text-left text-xs text-ink-muted not-touch:hover:text-ink"
+                    aria-expanded={contextOpen()}
+                    onClick={() => setContextOpen(!contextOpen())}
+                  >
+                    <ArrowBendUpLeft class="size-3.5 shrink-0" />
+                    {t('prPage.reply')}
+                    <CaretDown
+                      class={cn(
+                        'size-3 shrink-0',
+                        !contextOpen() && '-rotate-90'
+                      )}
+                    />
+                  </button>
+                  <Show when={contextOpen()}>
+                    <PrTimelineComment
+                      comment={root()}
+                      onFile={props.onFile}
+                      isReply
+                    />
+                  </Show>
+                </div>
+              )}
+            </Show>
+            <PrTimelineComment
+              comment={entry().comment}
+              replies={entry().replies}
+              onFile={props.onFile}
+            />
+          </div>
         )}
       </Match>
       <Match when={props.item.kind === 'push' ? props.item : undefined}>

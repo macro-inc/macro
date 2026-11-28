@@ -393,3 +393,38 @@ describe('PR page timeline', () => {
     ).toEqual([]);
   });
 });
+
+it('keeps root bot context for each human reply while hiding every bot entry', () => {
+  const comments = [
+    reviewComment(1, 0, { authorLogin: 'example[bot]', body: 'Bot root' }),
+    reviewComment(2, 1, {
+      authorLogin: 'example-user',
+      inReplyToId: 1,
+      body: 'Human reply',
+    }),
+    reviewComment(3, 2, {
+      authorLogin: 'example[bot]',
+      inReplyToId: 1,
+      body: 'Bot reply',
+    }),
+    reviewComment(4, 3, {
+      authorLogin: 'another-user',
+      inReplyToId: 1,
+      body: 'Second human reply',
+    }),
+  ];
+  const hidden = prPageTimelineFeed(comments, [], true);
+  expect(hidden).toHaveLength(2);
+  expect(
+    hidden.map((entry) => entry.kind === 'comment' && entry.comment.id)
+  ).toEqual([2, 4]);
+  for (const entry of hidden) {
+    if (entry.kind !== 'comment') throw new Error('Expected comment');
+    expect(entry.replyTo?.id).toBe(1);
+    expect(entry.replyTo?.body).toBe('Bot root');
+    expect(entry.replies).toEqual([]);
+  }
+  const shown = prPageTimelineFeed(comments, [], false);
+  expect(shown).toHaveLength(1);
+  expect(shown[0].kind === 'comment' && shown[0].replies).toHaveLength(3);
+});

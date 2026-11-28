@@ -14,6 +14,7 @@ import CaretDown from '@icon/system/regular/caret-down.svg';
 import Chat from '@icon/system/regular/chat.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import X from '@icon/system/regular/x.svg';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, Card, cn, Dialog, ToggleSwitch } from '@ui';
 import {
   createMemo,
@@ -32,6 +33,7 @@ import type { PrPageReadModel } from '../../context/pr-page-read-model';
 import { checkOutcome } from '../../data/checks';
 import {
   type PrListDensity,
+  prChecksFitCount,
   prFileCommentCounts,
   prPageReadyToMerge,
   prVisibleChecks,
@@ -107,14 +109,40 @@ export function PrChecksList(props: {
   page: PrPageReadModel;
   density?: PrListDensity;
   spacious?: boolean;
+  fitContainer?: HTMLDivElement;
 }) {
   const { actions } = usePrPage();
   const [expanded, setExpanded] = createSignal(false);
   const checks = () => props.page.pullRequest.checks ?? [];
-  const visible = createMemo(() => prVisibleChecks(checks(), expanded()));
-  const canExpand = () => checks().length > 5;
+  const [list, setList] = createSignal<HTMLDivElement>();
+  const [fitLimit, setFitLimit] = createSignal(5);
+  const limit = () => (props.fitContainer ? fitLimit() : 5);
+  const visible = createMemo(() =>
+    prVisibleChecks(checks(), expanded(), limit())
+  );
+  const canExpand = () => checks().length > limit();
+  createResizeObserver(
+    () =>
+      props.fitContainer
+        ? [props.fitContainer, list()].filter(
+            (element): element is HTMLDivElement => element != null
+          )
+        : [],
+    () => {
+      const viewport = props.fitContainer;
+      const root = list();
+      const row = root?.firstElementChild;
+      if (!viewport || !root || !row) return;
+      const rowHeight = row.getBoundingClientRect().height;
+      if (rowHeight <= 0) return;
+      const gap = Number.parseFloat(getComputedStyle(root).rowGap) || 0;
+      setFitLimit(
+        prChecksFitCount(checks().length, viewport.clientHeight, rowHeight, gap)
+      );
+    }
+  );
   return (
-    <div class={cn('flex flex-col', props.spacious && 'gap-2')}>
+    <div ref={setList} class={cn('flex flex-col', props.spacious && 'gap-2')}>
       <For
         each={visible()}
         fallback={
@@ -190,9 +218,16 @@ export function PrChecksList(props: {
           onClick={() => setExpanded(!expanded())}
         >
           <CaretDown class={cn('size-3.5', expanded() && 'rotate-180')} />
-          {expanded()
-            ? t('prPage.showFewerChecks')
-            : t('prPage.showAllChecks', { count: checks().length })}
+          <Switch>
+            <Match when={props.fitContainer}>
+              {expanded() ? t('prPage.showLess') : t('prPage.showMore')}
+            </Match>
+            <Match when={!props.fitContainer}>
+              {expanded()
+                ? t('prPage.showFewerChecks')
+                : t('prPage.showAllChecks', { count: checks().length })}
+            </Match>
+          </Switch>
         </PrListRow>
       </Show>
     </div>
@@ -205,6 +240,7 @@ export function PrChecksDialog(props: {
   onOpenChange: (open: boolean) => void;
   returnFocus?: HTMLButtonElement;
 }) {
+  const [viewport, setViewport] = createSignal<HTMLDivElement>();
   return (
     <Dialog
       open={props.open}
@@ -212,7 +248,7 @@ export function PrChecksDialog(props: {
       position="center"
       layout="flex"
       animate
-      class="flex w-160 max-h-[80dvh] min-h-0 flex-col overflow-hidden rounded-xl"
+      class="flex h-[80dvh] w-160 max-h-[80dvh] min-h-0 flex-col overflow-hidden rounded-xl"
       onCloseAutoFocus={(event) => {
         if (!props.returnFocus?.isConnected) return;
         event.preventDefault();
@@ -233,8 +269,8 @@ export function PrChecksDialog(props: {
             <X class="size-4" />
           </Dialog.CloseButton>
         </div>
-        <div class="min-h-0 flex-1 overflow-y-auto">
-          <PrChecksList page={props.page} spacious />
+        <div ref={setViewport} class="min-h-0 flex-1 overflow-y-auto">
+          <PrChecksList page={props.page} spacious fitContainer={viewport()} />
         </div>
       </div>
     </Dialog>
