@@ -2,9 +2,15 @@
 // stops or leaves its scope while it waits, and how a direct read's refresh
 // reads after one already out.
 import { fireAndForget } from '@core/util/fireAndForget';
-import type { OperationResult } from '@urql/core';
+import {
+  createClient,
+  createRequest,
+  type Operation,
+  type OperationResult,
+} from '@urql/core';
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import { empty, makeSubject, mergeMap, pipe, type Subject } from 'wonka';
 
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupNetworkClientMock = vi.hoisted(() => vi.fn());
@@ -55,6 +61,7 @@ vi.mock('@queries/client', async () => {
   return { queryClient: new QueryClient() };
 });
 
+import { networkRevalidationExchange } from '../../../graphql-cache/exchange/network-revalidation-exchange';
 import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
@@ -72,6 +79,15 @@ import { createGraphqlSoupDeletion } from './optimistic-deletions';
 
 const ids = (read: ReturnType<typeof mountById>) =>
   read.query.data()?.map(({ id }) => id);
+/** What a refresh has resolved with so far. */
+const settledWith = <T>(refreshing: Promise<T>) => {
+  const state: { value?: T } = {};
+  const watch = async () => {
+    state.value = await refreshing;
+  };
+  fireAndForget(watch(), 'by-id-refresh-test');
+  return state;
+};
 
 describe('an explicit refresh whose reader ends or stops while it waits', () => {
   // How the refresh settled: the read's end releases its caller with no
@@ -581,6 +597,52 @@ describe('a refresh read through the cache', () => {
     }
   });
 
+  it('settles a refresh of a reader with no page whose resumed request ends with no answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const read = mountById(async () => holding([cacheKey]), { enabled });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(1);
+      const settled = settledWith(read.query.refresh());
+      expect(read.wrapped.executions).toHaveLength(2);
+      setEnabled(false);
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(3);
+      expect(read.wrapped.executions[1].ended).toBe(true);
+      read.wrapped.executions[2].complete();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(read.query.isFetching()).toBe(false);
+      expect(settled.value).toBe('unanswered');
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('settles a fully cached refresh whose request ends before the wait first looks', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = mountById(async () => holding([cacheKey, directKey]));
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(0);
+      const sent = vi
+        .spyOn(read.wrapped.client, 'executeQuery')
+        // A source that ends at once, with no result.
+        .mockImplementationOnce(() => empty as never);
+      const settled = settledWith(read.query.refresh());
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(read.query.isFetching()).toBe(false);
+      expect(settled.value).toBe('unanswered');
+    } finally {
+      read.dispose();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
   it('settles a fully cached refresh whose request ends with no answer', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const read = mountById(async () => holding([cacheKey, directKey]));
@@ -747,6 +809,102 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
     }
   });
 
+  it('keeps the deletion guard when a page shows only an earlier reread’s answer, and the refresh’s own read of it ends with nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithNext();
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      const paging = read.query.fetchNextPage();
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await paging;
+      // A write's reread of the list goes out before the delete commits.
+      const owner = read.network.executions[0].context.networkRevalidation;
+      const rereading = owner?.revalidate({ run: (work) => work() });
+      expect(read.network.executions).toHaveLength(3);
+      deletion.settle([directKey]);
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      // The reread's second page goes out after the delete committed.
+      expect(read.network.executions).toHaveLength(4);
+      read.network.executions[3].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await rereading;
+      await vi.advanceTimersByTimeAsync(0);
+      // The refresh reads after it. Its first page now leads elsewhere, and
+      // the read of where it leads ends with nothing, so the second page
+      // still shows the reread's answer, not one the refresh read.
+      expect(read.network.executions).toHaveLength(5);
+      read.network.executions[4].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: 'moved' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(6);
+      expect(read.network.executions[5].variables).toMatchObject({
+        input: { continuation: { cursor: 'moved' } },
+      });
+      read.network.executions[5].complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard when an earlier reread behind Load More answers, and the refresh’s own request ends with nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithNext();
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      const paging = read.query.fetchNextPage();
+      // A write's reread of the list, asked before the delete commits,
+      // waits for Load More, and so goes out after it.
+      const owner = read.network.executions[0].context.networkRevalidation;
+      const rereading = owner?.revalidate({ run: (work) => work() });
+      expect(read.network.executions).toHaveLength(2);
+      deletion.settle([directKey]);
+      expect(read.network.executions).toHaveLength(2);
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      await rereading;
+      await vi.advanceTimersByTimeAsync(0);
+      // The refresh reads after the reread, and its request ends with no
+      // answer: the reread's is not the refresh's.
+      expect(read.network.executions).toHaveLength(4);
+      read.network.executions[3].complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the deletion guard when a page answered only before a stop', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const [enabled, setEnabled] = createSignal(true);
@@ -784,6 +942,196 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       untrackReader();
       read.dispose();
       deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard while only a read another reader of its key sent earlier answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const sends: Array<{
+      operation: Operation;
+      answer: Subject<OperationResult>;
+    }> = [];
+    const client = createClient({
+      url: 'http://test/graphql',
+      exchanges: [
+        networkRevalidationExchange(),
+        () => (operations$) =>
+          pipe(
+            operations$,
+            mergeMap((operation) => {
+              if (operation.kind === 'teardown') return empty;
+              const answer = makeSubject<OperationResult>();
+              sends.push({ operation, answer });
+              return answer.source;
+            })
+          ),
+      ],
+    });
+    const respond = (index: number, data: unknown) =>
+      sends[index].answer.next({
+        operation: sends[index].operation,
+        data,
+        stale: false,
+        hasNext: false,
+      });
+    const lastPage = (...items: unknown[]) =>
+      graphqlSoupPage({ items, next_cursor: null });
+    const read = mountById(() => new Promise(() => {}));
+    getGraphqlSoupNetworkClientMock.mockReturnValue(client);
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    let other: { unsubscribe(): void } | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      expect(sends).toHaveLength(1);
+      respond(0, lastPage(newer, directOnly));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      // Another reader of the same key reads it before the refresh is asked.
+      const { operation } = sends[0];
+      other = client
+        .executeQuery(createRequest(operation.query, operation.variables), {
+          ...operation.context,
+          requestPolicy: 'network-only',
+        })
+        .subscribe(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(2);
+      deletion.settle([directKey]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(3);
+      // urql hands that earlier answer to this reader too, which settles
+      // its refresh with no answer of its own.
+      respond(1, lastPage(newer, directOnly));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+      respond(2, lastPage(newer));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+      // The deletion reads again, and that read's own answer releases it.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sends).toHaveLength(4);
+      respond(3, lastPage(newer));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([]);
+    } finally {
+      other?.unsubscribe();
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard when an earlier read another reader of its key sent replaces a page the refresh had answered', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const sends: Array<{
+      operation: Operation;
+      answer: Subject<OperationResult>;
+    }> = [];
+    const client = createClient({
+      url: 'http://test/graphql',
+      exchanges: [
+        networkRevalidationExchange(),
+        () => (operations$) =>
+          pipe(
+            operations$,
+            mergeMap((operation) => {
+              if (operation.kind === 'teardown') return empty;
+              const answer = makeSubject<OperationResult>();
+              sends.push({ operation, answer });
+              return answer.source;
+            })
+          ),
+      ],
+    });
+    const respond = (index: number, data: unknown) =>
+      sends[index].answer.next({
+        operation: sends[index].operation,
+        data,
+        stale: false,
+        hasNext: false,
+      });
+    const firstPage = (...items: unknown[]) =>
+      graphqlSoupPage({ items, next_cursor: 'next' });
+    const lastPage = (...items: unknown[]) =>
+      graphqlSoupPage({ items, next_cursor: null });
+    const read = mountById(() => new Promise(() => {}));
+    getGraphqlSoupNetworkClientMock.mockReturnValue(client);
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    let other: { unsubscribe(): void } | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      respond(0, firstPage(newer, directOnly));
+      await vi.advanceTimersByTimeAsync(0);
+      const paging = read.query.fetchNextPage();
+      respond(1, lastPage());
+      await paging;
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      // Another reader of the first page's key reads it again.
+      const { operation } = sends[0];
+      other = client
+        .executeQuery(createRequest(operation.query, operation.variables), {
+          ...operation.context,
+          requestPolicy: 'network-only',
+        })
+        .subscribe(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(3);
+      deletion.settle([directKey]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(4);
+      respond(3, firstPage(newer));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(5);
+      // The other reader's earlier read answers after the refresh's own, and
+      // urql hands it to this reader too: the first page shows the deleted
+      // channel again, so the refresh's answer to it no longer stands.
+      respond(2, firstPage(newer, directOnly));
+      await vi.advanceTimersByTimeAsync(0);
+      respond(4, lastPage());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      other?.unsubscribe();
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the floor of a refresh that starts while a refetch a reset cancelled unwinds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithNext();
+    try {
+      const paging = read.query.fetchNextPage();
+      // A write's reread waits for Load More; the reset cancels both.
+      const owner = read.network.executions[0].context.networkRevalidation;
+      const rereading = owner?.revalidate({ run: (work) => work() });
+      expect(read.network.executions).toHaveLength(2);
+      read.query.resetToInitialPage();
+      const refreshing = read.query.refresh();
+      expect(read.network.executions).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.all([paging, rereading]);
+      // The cancelled reread wakes after the refresh's read went out; the
+      // refresh's own whole answer still answers it.
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: null })
+      );
+      await expect(refreshing).resolves.toBe('answered');
+    } finally {
+      read.dispose();
       vi.useRealTimers();
     }
   });

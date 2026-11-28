@@ -68,11 +68,6 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
    * A read that must see a write committed after that refetch began sets it.
    */
   fresh?: boolean;
-  /**
-   * Runs as the refetch this call settles with starts reading, after any read
-   * it waits for; at once when the call joins a refetch already reading.
-   */
-  onStart?: () => void;
 };
 
 /** TanStack-style high-level status for an urql query. */
@@ -221,6 +216,20 @@ export type UrqlInfiniteQueryResult<
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly isFetchNextPageError: boolean;
+  /**
+   * The order of the latest request a page of this query sent, 0 before any
+   * (`lastSendOrder` in `send-order.ts`): a request sent after a moment has
+   * a greater one than `lastSendOrder()` then.
+   */
+  readonly lastSendOrder: number;
+  /**
+   * The latest send of the page (`lastSendOrder()`) when the query's latest
+   * refetch started, 0 before any (one cancelled before it started leaves
+   * it): each page it read again answers a send after it, and a page whose
+   * latest whole answer is to an earlier send still shows a read from
+   * before that refetch.
+   */
+  readonly refetchFrom: number;
   /** Discards every continuation page while retaining the live initial page. */
   resetToInitialPage(): void;
   fetchNextPage(

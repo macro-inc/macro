@@ -388,6 +388,131 @@ describe('readCalendarViewport', () => {
     ]);
   });
 
+  it('lets a starting cache that answers after the startup wait answer a viewport whose server read failed', async () => {
+    // Copying the fixture gives this cache a new, unanswered host identity.
+    const host = { ...answeredHost() };
+    const first = deferred<CalendarRangeCacheResult>();
+    host.calendarRange.mockReturnValueOnce(first.promise);
+    const direct = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const { result, span } = read(host, { direct });
+    const watch = settlement(result);
+
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS + 9_000);
+    expect(direct).toHaveBeenCalledOnce();
+    expect(watch.state.outcome).toBeUndefined();
+    first.resolve(covered());
+    await watch.settled;
+
+    await expect(result).resolves.toMatchObject({ source: 'cache' });
+    expect(span.events).toEqual([
+      'cache_read.direct.started',
+      'cache_read.direct.failed',
+    ]);
+  });
+
+  it('reads its own range from a starting cache for a viewport that came after the startup wait and whose server read failed', async () => {
+    const host = { ...answeredHost() };
+    const first = deferred<CalendarRangeCacheResult>();
+    host.calendarRange.mockReturnValueOnce(first.promise);
+    const direct = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const early = read(host, { direct });
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+
+    const nextWeek = createCalendarOccurrenceQueryRange(
+      new Date(2026, 9, 12),
+      new Date(2026, 9, 19)
+    );
+    const late = readCalendarViewport(host, nextWeek, {
+      direct,
+      span: fakeSpan(),
+    });
+    const watch = settlement(late);
+    await vi.advanceTimersByTimeAsync(0);
+    // Past the startup wait, it reads the server at once.
+    expect(direct).toHaveBeenCalledTimes(2);
+    expect(host.calendarRange).toHaveBeenCalledOnce();
+    expect(watch.state.outcome).toBeUndefined();
+    first.resolve(covered());
+
+    await expect(late).resolves.toMatchObject({ source: 'cache' });
+    await expect(early.result).resolves.toMatchObject({ source: 'cache' });
+    expect(host.calendarRange).toHaveBeenCalledTimes(2);
+    expect(host.calendarRange.mock.calls[1]).not.toEqual(
+      host.calendarRange.mock.calls[0]
+    );
+  });
+
+  it('fails with the server error when a starting cache fails after the startup wait', async () => {
+    const host = { ...answeredHost() };
+    let fail!: (error: unknown) => void;
+    host.calendarRange.mockReturnValueOnce(
+      new Promise<CalendarRangeCacheResult>((_resolve, reject) => {
+        fail = reject;
+      })
+    );
+    const offline = new Error('offline');
+    const direct = vi.fn(async () => {
+      throw offline;
+    });
+    const { result } = read(host, { direct });
+    const watch = settlement(result);
+
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+    expect(watch.state.outcome).toBeUndefined();
+    fail(handoffBlocked());
+    await watch.settled;
+
+    await expect(result).rejects.toBe(offline);
+  });
+
+  it('fails with the server error when a starting cache does not answer within the host bound after the server read failed', async () => {
+    const host = { ...answeredHost() };
+    host.calendarRange.mockImplementationOnce(never);
+    const offline = new Error('offline');
+    const direct = vi.fn(async () => {
+      throw offline;
+    });
+    const { result } = read(host, { direct });
+    const watch = settlement(result);
+
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS + 9_999);
+    expect(watch.state.outcome).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await watch.settled;
+
+    await expect(result).rejects.toBe(offline);
+  });
+
+  it('reads nothing more from a starting cache that answers after the server answered its viewports', async () => {
+    const host = { ...answeredHost() };
+    const first = deferred<CalendarRangeCacheResult>();
+    host.calendarRange.mockReturnValueOnce(first.promise);
+    const direct = vi.fn(async () => serverData);
+    const results = [0, 1, 2].map((index) =>
+      readCalendarViewport(
+        host,
+        createCalendarOccurrenceQueryRange(
+          new Date(2026, 9, 5 + index * 7),
+          new Date(2026, 9, 12 + index * 7)
+        ),
+        { direct, span: fakeSpan() }
+      )
+    );
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+    expect((await Promise.all(results)).map(({ source }) => source)).toEqual(
+      Array(3).fill('direct')
+    );
+
+    first.resolve(covered());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.calendarRange).toHaveBeenCalledOnce();
+    expect(host.readRecordsByKeys).not.toHaveBeenCalled();
+  });
+
   it('fails with the server error when a coverage commit never acknowledges', async () => {
     const host = answeredHost();
     host.calendarRange.mockResolvedValueOnce(

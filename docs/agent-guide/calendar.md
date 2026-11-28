@@ -319,7 +319,8 @@ apps whose engine lacks the calendar cache commands read without the cache. Unti
 cache answers its first calendar read, concurrent viewports share a single startup
 read, bounded by the one-second read deadline (visible time). Each then reads its own range
 from the ready cache; after that shared read expires, unanswered viewports read the server
-immediately (fallback `not-ready`). A first read the cache refuses fails every
+immediately (fallback `not-ready`), and one whose server read fails still takes its own
+range from the cache if the cache answers within the ten seconds below. A first read the cache refuses fails every
 viewport waiting on it with its error (`cache-error`), and an engine without
 calendar ranges answers all of them `unsupported`. Writes use REST, so a
 cache that is slow to start or fails ("Local cache unavailable") never leaves the
@@ -334,7 +335,8 @@ direct read beside it. Whichever answers first decides, and a cache answer
 cancels the direct read. The cache path keeps running, so the week is cached
 once it finishes; every viewport gets the same second, however many others are
 overdue. A direct read that has not answered after 30 seconds of visible time
-fails (`cache_read.direct.timed-out`). If the direct read fails, the viewport
+fails (`cache_read.direct.timed-out`), and so does one while calendars do not read
+the cache (flag off, no host). If the direct read fails, the viewport
 waits up to ten more seconds of visible time for the cache path (the host bounds
 each cache request at ten seconds, but not a coverage commit or a write
 acknowledgement) and then errors. A viewport whose query is cancelled (it
@@ -342,7 +344,9 @@ closed, or the account changed) stops waiting at once, even on the shared
 startup read, and records no outcome. Retry takes the same path. Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
-`cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
+`cache_read.*` attributes and `cache_read.direct.*` events; a failed read sets
+`error.type` (a refusal code, `http-<status>`, `graphql`, `network`,
+`timed-out` or the cache failure kind), never the error message. Every outcome counts
 in the tab's `graphql_cache.read.summary` under surface `calendar`, including
 reads with no cache. Deadline and cache-error fallbacks also log
 `calendar.occurrences.cache_fallback`. A failed GraphQL fetch of an uncovered
