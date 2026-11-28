@@ -1371,6 +1371,12 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     }
   );
 
+  // Group readers test every row against this filter: rebuild it only when
+  // the view's filter state changes, not on every query option read.
+  const groupEntityFilter = createMemo(() =>
+    createSoupViewEntityFilter(itemFilterSnapshot(activeListView()))
+  );
+
   const groupQueries = createGroupedSoupQueries({
     groupedPaging: () => itemsQuery.groupedPaging,
     initialPage: createMemo(() => {
@@ -1396,7 +1402,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           itemFilter: createSoupViewItemFilter(itemFilterSnapshot(view)),
           insertFilter: emailImportanceInsertFilter(emailImportance),
         },
-        entityFilter: createSoupViewEntityFilter(itemFilterSnapshot(view)),
+        entityFilter: groupEntityFilter(),
       };
     },
   });

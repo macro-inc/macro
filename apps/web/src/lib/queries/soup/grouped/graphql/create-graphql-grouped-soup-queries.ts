@@ -1,6 +1,7 @@
 import type { EntityData } from '@entity';
 import { keyArray } from '@solid-primitives/keyed';
 import { type Accessor, createMemo } from 'solid-js';
+import { arrayEquals } from '../../../../core/util/compareUtils';
 import type { GroupedSoupPaging } from '../../graphql/create-grouped-soup-live-query';
 import { soupEntityKey } from '../../graphql/entity-input';
 import {
@@ -25,6 +26,8 @@ type CreateGraphqlGroupedSoupQueriesArgs = {
   entityFilter: Accessor<SoupEntityFilter | undefined>;
 };
 
+const NO_ENTITIES: Record<string, EntityData> = {};
+
 /**
  * Group readers project the parent's combined pages; they never own a second
  * cursor chain, and never map a row: the parent projection already mapped each
@@ -34,15 +37,31 @@ export function createGraphqlGroupedSoupQueries(
   args: CreateGraphqlGroupedSoupQueriesArgs
 ) {
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
-  const byId = createMemo(() => {
-    const filter = args.entityFilter();
-    const admitted = new Map<string, EntityData>();
-    for (const [id, entity] of Object.entries(
-      args.initialPage()?.entitiesById ?? {}
-    )) {
-      if (!filter || filter(entity)) admitted.set(id, entity);
+  const entitiesById = createMemo(
+    () => args.initialPage()?.entitiesById ?? NO_ENTITIES
+  );
+  const ids = createMemo(() => Object.keys(entitiesById()), undefined, {
+    equals: arrayEquals,
+  });
+  const filter = createMemo(() => args.entityFilter());
+  // One admission per row. Entities are keyed stores, so a patched row
+  // re-tests only that row, and a new result re-tests only the rows it
+  // replaced; a filter change re-tests every row.
+  const admissions = keyArray(
+    ids,
+    (id) => id,
+    (id) => {
+      const entity = createMemo(() => entitiesById()[id()]);
+      return createMemo(() => {
+        const row = entity();
+        const test = filter();
+        return row && (!test || test(row)) ? row : undefined;
+      });
     }
-    return admitted;
+  );
+  const admitted = createMemo(() => {
+    const rows = admissions();
+    return new Map(ids().map((id, index) => [id, rows[index]]));
   });
   const paging = () =>
     args.initialPage()?.cachedMail ? undefined : args.groupedPaging?.();
@@ -55,13 +74,18 @@ export function createGraphqlGroupedSoupQueries(
         (): GroupQueryData => ({
           entities: withoutPendingSoupEntities(
             group().itemIds.flatMap((id) => {
-              const entity = byId().get(id);
+              const entity = admitted().get(id)?.();
               return entity ? [entity] : [];
             }),
             pendingDeleteKeys(),
             soupEntityKey
           ),
-        })
+        }),
+        undefined,
+        {
+          equals: (previous, next) =>
+            arrayEquals(previous.entities, next.entities),
+        }
       ),
       hasNextPage: () => paging()?.hasNextPage(group().key) ?? false,
       isFetchingNextPage: () =>
