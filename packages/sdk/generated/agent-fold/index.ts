@@ -3020,7 +3020,10 @@ expiresAt?: string }) & { align?: never; channelId?: never; children?: never; di
  *  instead, which stays live.
  */
 ({ type: "chart";
-/**  "bar" compares amounts; "line" shows a trend over time. */
+/**
+ *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+ *  over time and suits a longer series.
+ */
 kind: ChartKind; title: string;
 /**
  *  The points along the axis in order, one per value: calendar days as
@@ -3109,7 +3112,10 @@ expiresAt?: string }) & { align?: never; channelId?: never; children?: never; di
  *  instead, which stays live.
  */
 ({ type: "chart";
-/**  "bar" compares amounts; "line" shows a trend over time. */
+/**
+ *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+ *  over time and suits a longer series.
+ */
 kind: ChartKind; title: string;
 /**
  *  The points along the axis in order, one per value: calendar days as

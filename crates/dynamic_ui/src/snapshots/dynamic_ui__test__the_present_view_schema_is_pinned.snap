@@ -1558,7 +1558,7 @@ expression: schema
           "properties": {
             "kind": {
               "$ref": "#/$defs/ChartKind",
-              "description": "\"bar\" compares amounts; \"line\" shows a trend over time."
+              "description": "\"bar\" compares amounts, a few dozen at most; \"line\" shows a trend\nover time and suits a longer series."
             },
             "labels": {
               "description": "The points along the axis in order, one per value: calendar days as\nISO dates (\"2026-11-20\") draw a time axis, any other text one\ncategory each.",

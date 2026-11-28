@@ -113,7 +113,8 @@ pub enum Widget {
     /// one value per label. Chart a Macro database's rows with a saved query
     /// instead, which stays live.
     Chart {
-        /// "bar" compares amounts; "line" shows a trend over time.
+        /// "bar" compares amounts, a few dozen at most; "line" shows a trend
+        /// over time and suits a longer series.
         kind: ChartKind,
         title: String,
         /// The points along the axis in order, one per value: calendar days as

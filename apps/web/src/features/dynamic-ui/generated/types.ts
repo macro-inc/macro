@@ -877,7 +877,10 @@ export type Widget_Deserialize =
    */
   | ({
       type: 'chart';
-      /**  "bar" compares amounts; "line" shows a trend over time. */
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
       kind: ChartKind;
       title: string;
       /**
@@ -1208,7 +1211,10 @@ export type Widget_Serialize =
    */
   | ({
       type: 'chart';
-      /**  "bar" compares amounts; "line" shows a trend over time. */
+      /**
+       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
+       *  over time and suits a longer series.
+       */
       kind: ChartKind;
       title: string;
       /**
