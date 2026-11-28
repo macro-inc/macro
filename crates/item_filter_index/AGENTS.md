@@ -15,9 +15,10 @@ engine) — keep it free of native-only dependencies.
   one compiler module per entity kind, each turning that kind's
   `*Literal` AST nodes into `PredicateExpr`/`IndexQuery`.
 - `src/crm.rs`: CRM-only lists (every other partition pinned empty): visible
-  companies by ID and hidden, descending first pages of at least 20; visible
-  contacts by team and company, either direction. `VIEWED_UPDATED` compiles
-  only here.
+  companies by ID, descending first pages of at least 20; visible contacts by
+  team and company, by latest interaction first only (the server keeps one
+  contact per email, and the web drops the rest from that window).
+  `VIEWED_UPDATED` compiles only here.
 - `src/test/`: compilation tests, including `confinement.rs` (that filters
   can't reach data outside their declared scope).
 

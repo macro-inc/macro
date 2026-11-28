@@ -1098,12 +1098,19 @@ meanwhile. A
 can order (`created_at` or `updated_at`, and `viewed_updated` for CRM-only
 lists, `isLocallySortable`); any other sort goes to the network.
 
-CRM-only flat lists (Quick Access companies, the People tab) compile locally (`item_filter_index` `crm.rs`), so a CRM
-create whose answer carries the new record enters them from the cache with no
-Soup read. Grouped CRM lists (the Companies stage board) still read again:
-grouped reconciliation admits no new members.
+CRM-only flat lists (Quick Access companies, the People tab) compile locally
+(`item_filter_index` `crm.rs`), so a CRM create whose answer carries the new
+record enters them from the cache with no Soup read. Contact lists compile only
+by latest interaction, first: the server lists one contact per email, and only
+in that order does the kept contact precede the ones it hides, which
+`materializeReconciledSoup` then drops. Opening a company or contact stamps its
+cached `viewedAt` (`stampCachedCrmView`). Grouped CRM lists (the Companies stage
+board) still read again: grouped reconciliation admits no new members. Hiding a
+company or contact is written to the cache; restoring one reads every matching
+list again, since the cache cannot tell whether a restored contact's company
+still hides it.
 
-A write whose answer carries no Soup row (CRM contact creates, company renames,
+A write whose answer carries no Soup row (company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that
 can show it, narrowed by `where` (`features/crm/queries/list-refresh.ts`). A
 chat rename from another client reaches maintained lists through Soup updates,
