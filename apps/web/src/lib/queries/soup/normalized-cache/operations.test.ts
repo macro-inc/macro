@@ -10,6 +10,11 @@ import type { SoupPage } from '@service-storage/generated/schemas/soupPage';
 import type { InfiniteData } from '@tanstack/solid-query';
 import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearOwnTouchFloors,
+  hasOwnTouchFloor,
+  resolveOwnTouch,
+} from './own-touch';
 
 let testQueryClient: QueryClient;
 
@@ -742,6 +747,19 @@ describe('optimisticUpdateSoupEntity', () => {
 });
 
 describe('bumpSoupEntityTouchedAt', () => {
+  it('stamps the floor for an entity only GraphQL lists hold', () => {
+    mockNormalizer.getObjectById.mockReturnValueOnce(null);
+
+    expect(bumpSoupEntityTouchedAt('doc-graphql')).toBeUndefined();
+
+    expect(mockNormalizer.setNormalizedData).not.toHaveBeenCalled();
+    expect(hasOwnTouchFloor('doc-graphql')).toBe(true);
+    expect(resolveOwnTouch('doc-graphql', '2020-01-01T00:00:00Z')).not.toBe(
+      '2020-01-01T00:00:00Z'
+    );
+    clearOwnTouchFloors();
+  });
+
   it('stamps a fresh touch on standard entities', () => {
     mockNormalizer.getObjectById.mockReturnValueOnce(mockDocumentItem('doc-1'));
 

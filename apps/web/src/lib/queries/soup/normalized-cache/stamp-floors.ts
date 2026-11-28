@@ -1,3 +1,5 @@
+import { createSignal } from 'solid-js';
+
 /**
  * Optimistic timestamp floors keyed by entity id.
  *
@@ -10,14 +12,27 @@
  * Consumers that also map optimistic snapshots can retain floors briefly:
  * seeing the local stamp is not proof that an older refetch cannot arrive.
  *
- * Import-free on purpose: floors sit below the normalized cache, the entity
- * mappers, and the list-view gates, which would otherwise form an import
- * cycle.
+ * Reads are reactive: a GraphQL list maps its rows inside a computation and
+ * keeps the same record when only the floor moves, so raising a floor has to
+ * map them again. Clearing a floor the server caught up with changes no
+ * read, so it does not.
+ *
+ * Free of app imports on purpose: floors sit below the normalized cache, the
+ * entity mappers, and the list-view gates, which would otherwise form an
+ * import cycle.
  */
 export function createStampFloors(options: { retainForMs?: number } = {}) {
   const maxRetainedFloors = 200;
   const floors = new Map<string, { stamp: string; expiresAt?: number }>();
   const { retainForMs } = options;
+  const [version, setVersion] = createSignal(0);
+
+  // Reads track the version; a raise must not, or raising a floor inside a
+  // computation would make it depend on its own write.
+  function readFloor(entityId: string) {
+    version();
+    return getFloor(entityId);
+  }
 
   function getFloor(entityId: string) {
     const floor = floors.get(entityId);
@@ -47,6 +62,7 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
           const oldest = floors.keys().next().value;
           if (oldest !== undefined) floors.delete(oldest);
         }
+        setVersion((current) => current + 1);
       }
     },
 
@@ -58,7 +74,7 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
       entityId: string,
       serverValue: string | null | undefined
     ): string | null | undefined {
-      const floor = getFloor(entityId);
+      const floor = readFloor(entityId);
       if (floor === undefined) return serverValue;
       if (
         serverValue &&
@@ -71,12 +87,13 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
     },
 
     has(entityId: string): boolean {
-      return getFloor(entityId) !== undefined;
+      return readFloor(entityId) !== undefined;
     },
 
     /** Test-only: reset all floors between cases. */
     clear(): void {
       floors.clear();
+      setVersion((current) => current + 1);
     },
   };
 }

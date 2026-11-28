@@ -175,9 +175,10 @@ export function getSoupEntityById(entityId: string): SoupApiItem | undefined {
 export function bumpSoupEntityTouchedAt(
   entityId: string
 ): SoupTransaction | undefined {
+  // Stamp first: GraphQL lists never read this cache and take the floor alone.
+  const touched_at = ownTouchStamp(entityId);
   const current = getSoupEntityById(entityId);
   if (!current) return undefined;
-  const touched_at = ownTouchStamp(entityId);
   const frecency_score = current.frecency_score;
 
   if (current.tag === 'channel') {
