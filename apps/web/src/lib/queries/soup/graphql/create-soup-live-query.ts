@@ -39,6 +39,7 @@ import {
   type SoupInitialInput,
   SoupItemFieldsFragmentDoc,
   SoupItemPreviewFieldsFragmentDoc,
+  type SoupItemStampFieldsFragment,
   SoupPreviewPageDocument,
   type SoupPreviewPageQuery,
   type SoupQuery,
@@ -126,6 +127,24 @@ const soupDocumentFor = (projection: SoupProjection | undefined) =>
 const hasSoupPage = (
   page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
 ): boolean => page.user?.soup != null;
+
+const NO_STAMPS: ReadonlyMap<string, SoupItemStampFieldsFragment> = new Map();
+
+/** The loaded pages' stamps by item key. A later page's stamp for the same
+ * item wins, as its row does. The channel-list document asks for none. */
+const soupPageStamps = (
+  pages: readonly (SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery)[]
+): ReadonlyMap<string, SoupItemStampFieldsFragment> => {
+  const stamps = new Map<string, SoupItemStampFieldsFragment>();
+  for (const page of pages) {
+    const soup = page.user.soup;
+    if (!('stamps' in soup)) continue;
+    for (const stamp of soup.stamps) {
+      stamps.set(`${stamp.entityTypename}:${stamp.entityId}`, stamp);
+    }
+  }
+  return stamps.size > 0 ? stamps : NO_STAMPS;
+};
 
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
@@ -223,6 +242,8 @@ export function createSoupLiveQuery(
     pageParams: readonly (string | null)[];
     records: Accessor<GraphqlSoupItem[]>;
     baseline: Accessor<GraphqlSoupItem[]>;
+    /** Touched and notified pages' order times, keyed as `soupItemKey`. */
+    stamps: Accessor<ReadonlyMap<string, SoupItemStampFieldsFragment>>;
   };
   type LocalProjection = {
     input: GraphqlSoupInput;
@@ -465,6 +486,7 @@ export function createSoupLiveQuery(
         soupPages.flatMap<GraphqlSoupItem>(
           (page) => querySnapshot(page).user.soup.items
         ),
+      stamps: () => soupPageStamps(soupPages),
     };
   };
 
@@ -1272,6 +1294,8 @@ export function createSoupLiveQuery(
       );
     }),
     fetchedRecords: () => query.data?.records() ?? [],
+    fetchedStamps: (): ReadonlyMap<string, SoupItemStampFieldsFragment> =>
+      query.data?.stamps() ?? NO_STAMPS,
     cachedMail,
     error,
     fetchError: () => activeQueryError(),

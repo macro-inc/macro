@@ -6,6 +6,7 @@ query Soup($input: SoupInput!) {
 			items {
 				...SoupItemFields
 			}
+			stamps { ...SoupItemStampFields }
 			nextCursor
 		}
 	}
@@ -22,6 +23,7 @@ query SoupPreviewPage($input: SoupInput!) {
 			items {
 				...SoupItemPreviewFields
 			}
+			stamps { ...SoupItemStampFields }
 			nextCursor
 		}
 	}
@@ -927,4 +929,13 @@ fragment MailAccountFields on GraphqlEmailLink {
   needsReauth
   draftIsSignal
   settings { signature signatureOnRepliesForwards }
+}
+
+# A touched or notified page's order for one item, keyed as `soupItemKey`
+# keys the item (`__typename:id`). Other sorts answer none.
+fragment SoupItemStampFields on SoupItemStamp {
+	entityTypename
+	entityId
+	touchedAt
+	notifiedAt
 }

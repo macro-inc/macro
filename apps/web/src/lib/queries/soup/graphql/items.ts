@@ -5,6 +5,7 @@ import { readRowSnapshot } from '../../../graphql-cache/exchange/live-query';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
 import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type { SoupApiItem } from '../../../service-clients/service-storage/generated/schemas';
+import type { SoupItemStampFieldsFragment } from '../../../service-clients/service-storage/graphql/generated/graphql';
 import {
   type GraphqlSoupItem,
   mapGraphqlSoupItem,
@@ -72,6 +73,23 @@ export type GraphqlSoupAstItemsQuery = {
   refresh: () => Promise<void>;
 };
 
+/**
+ * Carry a touched or notified page's order time on the item, where REST pages
+ * put it, so the entity mapper applies the optimistic floors to it and the
+ * list sorts and buckets on it. Unstamped items keep the fields absent.
+ */
+function withStamp<T extends SoupApiItem>(
+  item: T | null,
+  stamp: SoupItemStampFieldsFragment | undefined
+): T | null {
+  if (!item || !stamp) return item;
+  return {
+    ...item,
+    ...(stamp.touchedAt ? { touched_at: stamp.touchedAt } : {}),
+    ...(stamp.notifiedAt ? { notified_at: stamp.notifiedAt } : {}),
+  };
+}
+
 /** Translate the legacy REST-shaped request and project reactive Soup records. */
 export function createGraphqlSoupAstItemsQuery(
   args: Accessor<GraphqlSoupAstItemsQueryArgs>,
@@ -99,6 +117,7 @@ export function createGraphqlSoupAstItemsQuery(
     key: string;
     record: GraphqlSoupItem;
     fetched?: GraphqlSoupItem;
+    stamp?: SoupItemStampFieldsFragment;
   };
   const records = createMemo((previous: ProjectionRow[]) => {
     const fetched = new Map(
@@ -107,13 +126,17 @@ export function createGraphqlSoupAstItemsQuery(
     const visible = new Map(fetched);
     for (const record of source.data() ?? [])
       visible.set(soupItemKey(record), record);
+    const stamps = source.fetchedStamps();
     const old = new Map(previous.map((row) => [row.key, row]));
     return [...visible].map(([key, record]) => {
       const row = old.get(key);
       const baseline = fetched.get(key);
-      return row?.record === record && row.fetched === baseline
+      const stamp = stamps.get(key);
+      return row?.record === record &&
+        row.fetched === baseline &&
+        row.stamp === stamp
         ? row
-        : { key, record, fetched: baseline };
+        : { key, record, fetched: baseline, stamp };
     });
   }, []);
   // Retain raw SoupApiItems only for Mail views (consumed by `itemsById` when
@@ -124,7 +147,7 @@ export function createGraphqlSoupAstItemsQuery(
   const projected = createKeyedProjection(
     records,
     (row) => row.key,
-    ({ record, fetched }) => {
+    ({ record, fetched, stamp }) => {
       const sort = sortMethod();
       const showSupportedForeignEntities = showForeign();
       const view = { emailView: input()?.emailView };
@@ -135,12 +158,12 @@ export function createGraphqlSoupAstItemsQuery(
           : fetched
             ? readRowSnapshot(fetched)
             : undefined;
-      const item = mapGraphqlSoupItem(rawRecord, view);
+      const item = withStamp(mapGraphqlSoupItem(rawRecord, view), stamp);
       const fetchedItem =
         rawFetched === rawRecord
           ? item
           : rawFetched
-            ? mapGraphqlSoupItem(rawFetched, view)
+            ? withStamp(mapGraphqlSoupItem(rawFetched, view), stamp)
             : undefined;
       const key = soupItemKey(rawRecord);
       if (view.emailView !== undefined) {

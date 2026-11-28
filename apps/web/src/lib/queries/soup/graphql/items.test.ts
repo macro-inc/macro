@@ -103,6 +103,7 @@ type FakeExecution = {
 type SoupPageFixture = {
   items: unknown[];
   next_cursor: string | null;
+  stamps?: unknown[];
 };
 
 function graphqlSoupPage(page: SoupPageFixture) {
@@ -116,6 +117,7 @@ function graphqlSoupPage(page: SoupPageFixture) {
           ...(item as object),
         })),
         nextCursor: page.next_cursor,
+        ...(page.stamps ? { stamps: page.stamps } : {}),
       },
     },
   };
@@ -2849,6 +2851,52 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       dispose();
     }
     expect(getActiveGraphqlSoupRevalidations()).toEqual([]);
+  });
+
+  it('puts each page stamp on its item, where REST pages carry it', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    const { query, dispose } = createRoot((dispose) => ({
+      dispose,
+      query: createGraphqlSoupAstItemsQuery(
+        () => ({ params: { sort_method: 'notified_at' }, body: {} }),
+        () => ({ enabled: true })
+      ),
+    }));
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [{ id: 'stamped' }, { id: 'unstamped' }],
+          stamps: [
+            {
+              entityTypename: 'GraphqlSoupDocument',
+              entityId: 'stamped',
+              touchedAt: null,
+              notifiedAt: '2026-09-10T00:00:00Z',
+            },
+            // Same id, another type: a different item, never this one.
+            {
+              entityTypename: 'GraphqlSoupChat',
+              entityId: 'unstamped',
+              touchedAt: '2026-09-09T00:00:00Z',
+              notifiedAt: '2026-09-09T00:00:00Z',
+            },
+          ],
+          next_cursor: null,
+        })
+      );
+      const [stamped, unstamped] = query.data()?.entities ?? [];
+      expect(stamped).toMatchObject({
+        id: 'stamped',
+        notified_at: '2026-09-10T00:00:00Z',
+      });
+      expect(stamped).not.toHaveProperty('touched_at');
+      expect(unstamped).toMatchObject({ id: 'unstamped' });
+      expect(unstamped).not.toHaveProperty('touched_at');
+      expect(unstamped).not.toHaveProperty('notified_at');
+    } finally {
+      dispose();
+    }
   });
 
   it.each([
