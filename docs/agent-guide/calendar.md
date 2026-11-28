@@ -243,7 +243,7 @@ There is no minimum hold: incoming events replace the skeletons as soon as they 
 with the existing short fade. Changing period carries feedback into the new cells.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
-appear in their configured colors. A REST/GraphQL handoff for the same user and
+appear in their configured colors. A handoff between the cache and a read without it for the same user and
 date range keeps the visible events and calendar list while the new reader loads;
 changing the user or date range must not retain the old events. Verify both handoff
 directions with delayed responses and delay calendar metadata past occurrences.
@@ -290,8 +290,12 @@ An existing Macro call can keep its schedule during point metadata edits; adding
 a new Macro call requires giving the event a duration first.
 
 Calendar reads come from the local GraphQL cache when `enable-graphql-calendar`
-is on (PostHog in production, on by default in dev; set `VITE_ENABLE_GRAPHQL_CALENDAR=false` to test the REST
-path). A range the cache has covered renders with no occurrence request, and a far
+is on (PostHog in production, on by default in dev; set `VITE_ENABLE_GRAPHQL_CALENDAR=false` to test reads
+without the cache). A viewport read without the cache (the flag off, no cache host,
+an older native engine, or a direct read past the deadline) asks the server's
+GraphQL `CalendarOccurrences` through the fetch-only client, which writes nothing
+to the cache (`fetchUncached` in `calendar/graphql/network.ts`); the REST
+occurrences route is no longer read for viewports. A range the cache has covered renders with no occurrence request, and a far
 jump fetches only the uncovered weeks. Cached records survive deploys, so an
 occurrence cached by an older build can lack a field the current one selects;
 a covered range with such occurrences refetches once instead of rendering
@@ -309,66 +313,66 @@ server's watermark only. Span `calendar.delta_sync` records
 `calendar.delta.pages`. RSVPs, edits, deletions, and creates show at once
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
-apps whose engine lacks the calendar cache commands keep the REST path. Until the
+apps whose engine lacks the calendar cache commands read without the cache. Until the
 cache answers its first calendar read, concurrent viewports share a single startup
 read, bounded by the one-second read deadline (visible time). Each then reads its own range
-from the ready cache; after that shared read expires, unanswered viewports read REST
+from the ready cache; after that shared read expires, unanswered viewports read the server
 immediately (fallback `not-ready`). A first read the cache refuses fails every
 viewport waiting on it with its error (`cache-error`), and an engine without
 calendar ranges answers all of them `unsupported`. Writes use REST, so a
 cache that is slow to start or fails ("Local cache unavailable") never leaves the
 calendar on skeletons. Writes in
-that window behave as on the REST path: offline, they roll back with an error
+that window behave as without the cache: offline, they roll back with an error
 instead of replaying. After the cache has answered, a viewport follows the read
 policy every cache read follows (`queries/cache-read-policy.ts`): a refused or
-timed-out cache request (another tab handing over the database) reads REST at
-once, and a cache path still running after one second of visible time (a read,
+timed-out cache request (another tab handing over the database) reads the
+server at once, and a cache path still running after one second of visible time (a read,
 coverage commit or write acknowledgement waiting on an owner change) starts a
-REST read beside it. Whichever answers first decides, and a cache answer
-cancels the REST read. The cache path keeps running, so the week is cached
+direct read beside it. Whichever answers first decides, and a cache answer
+cancels the direct read. The cache path keeps running, so the week is cached
 once it finishes; every viewport gets the same second, however many others are
-overdue. A REST read that has not answered after 30 seconds of visible time
-fails (`cache_read.direct.timed-out`). If REST fails, the viewport waits up to
-ten more seconds of visible time for the cache path (the host bounds each cache
-request at ten seconds, but not a coverage commit or a write acknowledgement)
-and then errors. A viewport whose query is cancelled (it closed, or the account
-changed) stops waiting at once, even on the shared startup read, and records no
-outcome. Retry takes the same path. Span `calendar.occurrences.read` records which
+overdue. A direct read that has not answered after 30 seconds of visible time
+fails (`cache_read.direct.timed-out`). If the direct read fails, the viewport
+waits up to ten more seconds of visible time for the cache path (the host bounds
+each cache request at ten seconds, but not a coverage commit or a write
+acknowledgement) and then errors. A viewport whose query is cancelled (it
+closed, or the account changed) stops waiting at once, even on the shared
+startup read, and records no outcome. Retry takes the same path. Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
 `cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
 in the tab's `graphql_cache.read.summary` under surface `calendar`, including
-REST reads with no cache. Deadline and cache-error fallbacks also log
+reads with no cache. Deadline and cache-error fallbacks also log
 `calendar.occurrences.cache_fallback`. A failed GraphQL fetch of an uncovered
-week also reads REST, as `fetch-error`, without that log.
-A week the cache covered is only as current as its last delta, while a REST
+week also reads the server directly, as `fetch-error`, without that log.
+A week the cache covered is only as current as its last delta, while a direct
 answer shows the server as it is, and a change notice (a `refresh_calendar`
 poke, a write settling) says the server holds something the cache may not. So
-once REST has answered a viewport, or a notice has arrived, the cache answers
+once the server has answered a viewport directly, or a notice has arrived, the cache answers
 only after a delta that read the server since: the read waits
 for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
-one whose backoff has passed; `waiting` when REST answered at the deadline
+one whose backoff has passed; `waiting` when the direct read answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
 waits for the next poke; one can fail while another tab hands over the
-database. A cache that cannot be brought forward (`behind`) reads REST
+database. A cache that cannot be brought forward (`behind`) reads the server
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
-from its older copy of a covered week only if REST fails too
+from its older copy of a covered week only if the server read fails too
 (`calendar.read.older_cache`). While a failed delta backs off or has used its
 retries, a change in the cache does not refetch the viewports, since they
-would only read REST again. A cache that neither a REST read nor a notice has
-overtaken reads no REST and runs no extra delta, even after a failed one.
-Without this, an event REST had shown, such as one just created, would drop
+would only read the server again. A cache that neither a direct read nor a notice has
+overtaken reads nothing directly and runs no extra delta, even after a failed one.
+Without this, an event a direct read had shown, such as one just created, would drop
 off the grid until a later delta. A notice refetches the viewports once its
 delta finishes, or after one second of visible time while it is still running
 (so in a hidden tab a write's awaited refresh settles once the tab is visible
 again), and those
-reads wait for it or read REST; viewports not on screen refetch when they
+reads wait for it or read the server; viewports not on screen refetch when they
 mount. Without this, an event deleted elsewhere (a booking its guest
 cancelled) stayed in the grid and in Upcoming events, which reads the same
 occurrence viewports, until a reload whenever the poke's delta failed or was
 held behind another tab's database handoff. A week a pending write shaped
 (an edit, RSVP or create still in flight or queued) answers from the cache
-without catching up (`calendar.read.pending_write`), since REST cannot show the
+without catching up (`calendar.read.pending_write`), since the server cannot show the
 write; the write's settle refreshes it. Span `calendar.occurrences_refresh`
 records how the refresh's delta went (`calendar.delta.outcome`: `synced`,
 `failed`, `deadline`, `cache_starting`).

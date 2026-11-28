@@ -1447,7 +1447,10 @@ first calendar read, concurrent viewports share one startup read bounded by the
 same deadline: a viewport past it reads directly with reason `not-ready`, and
 the first read's own failure or `unsupported` answer reaches every viewport
 waiting on it. A cancelled viewport stops waiting at once and records no
-outcome. The account fence
+outcome. A direct calendar read, and every viewport read on a host without
+calendar ranges or with the flag off, asks the server's GraphQL
+`CalendarOccurrences` through the fetch-only client (`fetchUncached`), which
+writes nothing to the cache; spans call that path `direct`. The account fence
 is the query key, which carries the user. Outcomes go to the same summary
 under surface `calendar`, with the reason a read went direct.
 
