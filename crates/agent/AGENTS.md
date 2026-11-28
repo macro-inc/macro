@@ -19,6 +19,8 @@ and usage metering.
   hook into `ai_usage`).
 - `AgentLoop::with_streamed_tool_calls` opts hosts into early tool-call
   announcements and argument deltas; the accumulator persists only final calls.
+  When an invalid-call retry throws a reply away, its announced calls never
+  finish and the stream sends `ToolCallDropped` for each.
 - `src/system_prompt.rs`: `SystemPrompt`, built from named `PromptSection`s
   in a shared and a per-session part; every model call records each
   section's bytes and hash (and those of text the turn sends elsewhere, such as
@@ -83,7 +85,7 @@ and usage metering.
   from `ai_usage` if spans and billing disagree.
 - Gemini 4 Neon and Carbon require their dedicated Gemini Developer API
   client. Only those IDs may use its sensitive header credential. The shared
-  Gemini client continues to serve Gemini 3.8 Flash. The dedicated transport
+  Gemini client serves Gemini 4 Hydrogen. The dedicated transport
   captures original part boundaries and signatures before the shared client
   parses responses, and validates native replay before inference or tool dispatch.
 - `MeteredHttpClient` logs every provider response that means Macro's

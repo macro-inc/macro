@@ -57,7 +57,7 @@ fn gemini_4_auth_rejects_every_other_authority_before_attaching_the_key() {
 }
 
 #[tokio::test]
-async fn gemini_4_json_uses_a_sensitive_header_and_scope_excludes_flash() {
+async fn gemini_4_json_uses_a_sensitive_header_and_excludes_shared_models() {
     use crate::model::gemini::{gemini_4_client, gemini_4_key};
     use rig_core::{client::CompletionClient, completion::CompletionModel, providers::gemini};
 
@@ -79,7 +79,7 @@ async fn gemini_4_json_uses_a_sensitive_header_and_scope_excludes_flash() {
         .send()
         .await
         .unwrap();
-    for disabled in ["gemini-3.8-flash", "gemini-4-carbon"] {
+    for disabled in ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-carbon"] {
         assert!(
             frontier
                 .completion_model(disabled)
@@ -90,8 +90,8 @@ async fn gemini_4_json_uses_a_sensitive_header_and_scope_excludes_flash() {
         );
     }
 
-    let flash = gemini::Client::builder()
-        .api_key("fixture-flash")
+    let shared = gemini::Client::builder()
+        .api_key("fixture-shared")
         .http_client(MeteredHttpClient::new(
             transport.clone(),
             "google",
@@ -99,8 +99,8 @@ async fn gemini_4_json_uses_a_sensitive_header_and_scope_excludes_flash() {
         ))
         .build()
         .unwrap();
-    flash
-        .completion_model("gemini-3.8-flash")
+    shared
+        .completion_model("gemini-4-hydrogen")
         .completion_request("hello")
         .send()
         .await
@@ -116,7 +116,7 @@ async fn gemini_4_json_uses_a_sensitive_header_and_scope_excludes_flash() {
     assert!(headers[0]["x-goog-api-key"].is_sensitive());
     assert!(!headers[0].contains_key("authorization"));
     assert!(!format!("{:?}", headers[0]).contains("fixture-frontier"));
-    assert_eq!(uris[1].query(), Some("key=fixture-flash"));
+    assert_eq!(uris[1].query(), Some("key=fixture-shared"));
     assert!(!headers[1].contains_key("x-goog-api-key"));
 }
 

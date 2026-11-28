@@ -87,7 +87,7 @@ pub(super) fn gemini_4_client<H: HttpClientExt + Clone + 'static>(
     use super::metering::WireProtocol;
     use super::metering_http::MeteredHttpClient;
 
-    // The shared Gemini override may point at the Flash emulator.
+    // The shared Gemini override may point at a local emulator.
     let base_url = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
     let transport = MeteredHttpClient::new(http, "google", WireProtocol::Gemini)
         .with_gemini_4_key(key, models, replay);
@@ -169,7 +169,7 @@ impl<'a, H: HttpClientExt + Clone + 'static> GeminiModel<'a, H> {
     }
 
     /// Ask Gemini to include thought summaries so reasoning deltas reach the
-    /// stream for Flash. The dedicated Gemini 4 route skips thought summaries
+    /// stream for models on the shared client. The dedicated Gemini 4 route skips thought summaries
     /// because those can carry private signed content. Thinking itself still
     /// uses the provider default.
     ///

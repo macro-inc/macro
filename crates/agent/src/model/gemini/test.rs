@@ -5,7 +5,7 @@ use rig_core::providers::gemini::completion::gemini_api_types::AdditionalParamet
 #[test]
 fn thinking_params_ask_for_thought_summaries() {
     for (model, include_thoughts) in [
-        ("google/gemini-3.8-flash", true),
+        ("google/gemini-4-hydrogen", true),
         (GEMINI_4_NEON, false),
         (GEMINI_4_CARBON, false),
     ] {

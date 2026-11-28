@@ -114,12 +114,12 @@ fn google_provider_without_a_client_is_unroutable() {
 }
 
 #[test]
-fn gemini_4_never_falls_back_to_flash_or_anthropic() {
-    let flash = gemini::Client::builder()
-        .api_key("fixture-flash")
+fn gemini_4_frontier_never_falls_back_to_the_shared_clients() {
+    let shared = gemini::Client::builder()
+        .api_key("fixture-shared")
         .build()
         .unwrap();
-    let router = test_router().with_gemini_client(flash);
+    let router = test_router().with_gemini_client(shared);
     for id in [crate::GEMINI_4_NEON, crate::GEMINI_4_CARBON] {
         assert!(matches!(
             router.route_or_default(id),
@@ -142,6 +142,7 @@ fn gemini_4_never_falls_back_to_flash_or_anthropic() {
     for (id, slug) in [
         (crate::GEMINI_4_NEON, "gemini-4-neon"),
         (crate::GEMINI_4_CARBON, "gemini-4-carbon"),
+        ("google/gemini-4-hydrogen", "gemini-4-hydrogen"),
         ("google/gemini-3.8-flash", "gemini-3.8-flash"),
     ] {
         let routed = router.route_or_default(id).unwrap();
