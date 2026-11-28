@@ -68,6 +68,11 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
    * A read that must see a write committed after that refetch began sets it.
    */
   fresh?: boolean;
+  /**
+   * Runs as the refetch this call settles with starts reading, after any read
+   * it waits for; at once when the call joins a refetch already reading.
+   */
+  onStart?: () => void;
 };
 
 /** TanStack-style high-level status for an urql query. */

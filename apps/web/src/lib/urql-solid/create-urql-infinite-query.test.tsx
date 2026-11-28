@@ -593,6 +593,44 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(4);
   });
 
+  it('says when a fresh refetch starts, after the refetch it waits for', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: null });
+    const earlier = query.refetch();
+    expect(fake.executions).toHaveLength(2);
+    // Records how many requests were out as it started.
+    const started = vi.fn(() => fake.executions.length);
+    const fresh = query.refetch({ fresh: true, onStart: started });
+    expect(started).not.toHaveBeenCalled();
+
+    fake.executions[1]?.next({ values: ['earlier'], nextCursor: null });
+    await earlier;
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    expect(started).toHaveBeenCalledOnce();
+    expect(started).toHaveReturnedWith(2);
+    fake.executions[2]?.next({ values: ['fresh'], nextCursor: null });
+    await fresh;
+    expect(query.data).toEqual(['fresh']);
+  });
+
   it('disables page subscriptions and re-enables them', () => {
     const fake = makeFakeClient();
     const [enabled, setEnabled] = createSignal(true);

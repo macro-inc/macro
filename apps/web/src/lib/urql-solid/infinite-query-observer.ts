@@ -393,6 +393,7 @@ export class InfiniteQueryObserver<
 
   readonly refetch = ({
     fresh = false,
+    onStart,
     ...refetchOptions
   }: UrqlInfiniteQueryRefetchOptions = {}): Promise<
     InfiniteResult<PageData, Variables, PageParam, SelectedData>
@@ -402,7 +403,8 @@ export class InfiniteQueryObserver<
     const stricter =
       refetchOptions.throwOnError === true && !this.refetchThrows;
     if (pending && (fresh || stricter))
-      return this.refetchAfter(pending, refetchOptions);
+      return this.refetchAfter(pending, { ...refetchOptions, onStart });
+    if (pending) onStart?.();
     // One that keeps failures never inherits a strict refetch's rejection.
     if (pending)
       return this.refetchThrows && refetchOptions.throwOnError !== true
@@ -413,9 +415,9 @@ export class InfiniteQueryObserver<
     const pendingFetchNext = this.fetchNextPromise;
     const action = pendingFetchNext
       ? afterSettled(pendingFetchNext, () =>
-          this.runRefetch(refetchOptions, signal)
+          this.runRefetch(refetchOptions, signal, onStart)
         )
-      : this.runRefetch(refetchOptions, signal);
+      : this.runRefetch(refetchOptions, signal, onStart);
     const trackedAction = action.finally(() => {
       if (this.refetchPromise === trackedAction) {
         this.refetchPromise = undefined;
@@ -431,7 +433,7 @@ export class InfiniteQueryObserver<
   /** A refetch that starts after `pending`, which may have read too early. */
   private async refetchAfter(
     pending: Promise<unknown>,
-    refetchOptions: UrqlQueryRefetchOptions
+    refetchOptions: UrqlInfiniteQueryRefetchOptions
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     // Its outcome belongs to whoever started it.
     await settled(pending);
@@ -735,11 +737,13 @@ export class InfiniteQueryObserver<
 
   private async runRefetch(
     refetchOptions: UrqlQueryRefetchOptions,
-    signal: AbortSignal
+    signal: AbortSignal,
+    onStart: (() => void) | undefined
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     if (signal.aborted || this.destroyed || !this.state.enabled) {
       return this.actionResult();
     }
+    onStart?.();
 
     const targetPageCount = Math.max(1, this.pages.length);
 
