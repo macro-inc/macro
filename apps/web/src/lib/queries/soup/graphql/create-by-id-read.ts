@@ -113,19 +113,23 @@ type DirectPages = { landed: object | undefined; reread: number };
 const samePages = (a: DirectPages, b: DirectPages) =>
   a.landed === b.landed && a.reread === b.reread;
 
-/** What the cache's answers have shown a landed direct read. */
+/** What the cache's answers and catch-ups have shown of a landed direct read's records. */
 type CacheEvidence = DirectPages & {
   round: number;
-  /** Keys with a row in an answer of this round. */
+  /** Keys of the read's records with a row in an answer of this round. */
   shown: ReadonlySet<string>;
   /**
-   * Keys the cache showed and then left out, in any round of these pages:
-   * the cache saw the record deleted, or no longer the viewer's.
+   * Keys whose direct copies must not show, in any round of these pages,
+   * until the cache shows the record's row again: a record the cache showed
+   * and then left out (deleted, or no longer the viewer's), or one a
+   * catch-up asked for and the server left out.
    */
-  removed: ReadonlySet<string>;
+  hidden: ReadonlySet<string>;
+  /** How many of `GoneKeys.keys` for these pages `hidden` has taken in. */
+  goneTaken: number;
 };
 
-/** Records of a landed direct read that a catch-up found the server no longer returns. */
+/** Records of a landed direct read that a catch-up found the server no longer returns, in the order found. */
 type GoneKeys = DirectPages & { keys: readonly string[] };
 
 /** Why a catch-up read failed, without the server's own words. */
@@ -497,57 +501,66 @@ export function createByIdRead({
           ? new Set(current.records.map((row) => unwrap(row).recordKey))
           : undefined;
       });
-      // A record the cache showed and then left out of its keys was removed,
-      // not lacking: its direct copy must not return, in this round or after
-      // a reset, whose new cache may not have heard of the removal.
+      // A record of the read the cache showed and then left out of its keys
+      // was removed, not lacking: its direct copy must not return, in this
+      // round or after a reset, whose new cache may not have heard of the
+      // removal. The cache matches the read's own records one by one, so one
+      // leaves its answer only when it no longer matches; a record outside
+      // them can leave a bounded window. A record the server left out stays
+      // hidden the same way, and either returns once the cache shows its row.
       const evidence = createMemo(
         (previous: CacheEvidence): CacheEvidence => {
           const read = pages();
           const round = resets();
           const sameRead = samePages(previous, read);
           const sameRound = sameRead && previous.round === round;
+          const direct = view.directKeys();
           let shown = sameRound ? previous.shown : NO_KEYS;
-          let removed = sameRead ? previous.removed : NO_KEYS;
+          let hidden = sameRead ? previous.hidden : NO_KEYS;
+          let goneTaken = sameRead ? previous.goneTaken : 0;
+          const omitted = gone();
+          const found =
+            omitted && samePages(omitted, read)
+              ? omitted.keys.slice(goneTaken)
+              : [];
+          goneTaken += found.length;
           const held = rows();
           const current = held ? answer() : undefined;
+          let dropped: readonly string[] = [];
           if (held && current) {
             const matched = new Set(current.keys);
-            const dropped = [...shown].filter((key) => !matched.has(key));
+            dropped = [...shown].filter((key) => !matched.has(key));
             const nextShown = new Set([
               ...[...shown].filter((key) => matched.has(key)),
-              ...held,
+              ...[...held].filter((key) => direct.has(key)),
             ]);
-            const nextRemoved = new Set(
-              [...removed, ...dropped].filter((key) => !held.has(key))
-            );
             if (!sameKeys(nextShown, shown)) shown = nextShown;
-            if (!sameKeys(nextRemoved, removed)) removed = nextRemoved;
           }
+          const nextHidden = new Set(
+            [...hidden, ...dropped, ...found].filter((key) => !held?.has(key))
+          );
+          if (!sameKeys(nextHidden, hidden)) hidden = nextHidden;
           return sameRound &&
             shown === previous.shown &&
-            removed === previous.removed
+            hidden === previous.hidden &&
+            goneTaken === previous.goneTaken
             ? previous
-            : { ...read, round, shown, removed };
+            : { ...read, round, shown, hidden, goneTaken };
         },
         {
           landed: undefined,
           reread: -1,
           round: -1,
           shown: NO_KEYS,
-          removed: NO_KEYS,
+          hidden: NO_KEYS,
+          goneTaken: 0,
         }
       );
       // The direct copies that must not show: removed by the cache, or left
       // out by the server.
       const hidden = createMemo(
-        (): ReadonlySet<string> => {
-          if (!landedDirect()) return NO_KEYS;
-          const { removed } = evidence();
-          const confirmed = gone();
-          const omitted =
-            confirmed && samePages(confirmed, pages()) ? confirmed.keys : [];
-          return omitted.length ? new Set([...removed, ...omitted]) : removed;
-        },
+        (): ReadonlySet<string> =>
+          landedDirect() ? evidence().hidden : NO_KEYS,
         NO_KEYS,
         { equals: sameKeys }
       );

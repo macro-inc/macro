@@ -58,11 +58,13 @@ import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import {
   cacheKey,
   changeCache,
+  changeOwner,
   deferred,
   directKey,
   directOnly,
   graphqlSoupPage,
   holding,
+  landWithCacheHolding,
   mountById,
   newer,
   REVISION_0,
@@ -107,6 +109,80 @@ describe('records a landed direct read hides', () => {
       setEnabled(true);
       await vi.advanceTimersByTimeAsync(0);
       expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a record the server left out once the cache shows it, and asks for it after an owner change', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const held = { keys: [cacheKey], revision: REVISION_0 };
+    const read = await landWithCacheHolding(held);
+    try {
+      read.wrapped.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+      // The viewer rejoined it: the cache shows its row again.
+      held.keys = [cacheKey, directKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      // The new owner has not heard of it: its direct copy shows, and the
+      // cache reads it.
+      held.keys = [cacheKey];
+      await changeOwner(read);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      expect(read.wrapped.executions).toHaveLength(2);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a record that only left the cache’s bounded window', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    let stage: 'only-b' | 'a-outranks-b' | 'replacement-lacks-b' = 'only-b';
+    const read = mountById(
+      async (args) => {
+        await first.promise;
+        if (stage === 'only-b') return holding([directKey]);
+        const baselineHasB = args.baseline?.some(
+          ({ key }) => key === directKey
+        );
+        return stage === 'a-outranks-b' && baselineHasB
+          ? holding([cacheKey, directKey], REVISION_1)
+          : holding([cacheKey], REVISION_1);
+      },
+      { limit: 1 }
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: 'next' })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toContain('direct-only');
+      // One record fills the cache's one-row window; B is still the viewer's.
+      stage = 'a-outranks-b';
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      // A new owner lacks B, and the server's next page has it.
+      stage = 'replacement-lacks-b';
+      await changeOwner(read);
+      const paging = read.query.fetchNextPage();
+      read.network.executions
+        .at(-1)
+        ?.nextFromNetwork(
+          graphqlSoupPage({ items: [directOnly], next_cursor: null })
+        );
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
     } finally {
       read.dispose();
       vi.useRealTimers();
