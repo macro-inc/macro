@@ -563,3 +563,56 @@ async fn failures_lead_the_first_batch_when_the_issuer_recovers() {
     assert_eq!(second["records"][0]["outcome"], "ok");
     worker.abort();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_second_flush_interrupts_backoff_after_the_first_flush_times_out() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    let (requests, mut received) = mpsc::unbounded_channel();
+    let attempts = AtomicU64::new(0);
+    Mock::given(path("/logs"))
+        .respond_with(move |request: &Request| {
+            requests.send(request.body.clone()).unwrap();
+            ResponseTemplate::new(if attempts.fetch_add(1, Ordering::Relaxed) < 2 {
+                502
+            } else {
+                204
+            })
+        })
+        .expect(4)
+        .mount(&server)
+        .await;
+    Mock::given(path("/assertion"))
+        .respond_with(mock_assertion())
+        .mount(&server)
+        .await;
+    let (senders, receiver) = OperationalLogs::channel();
+    let logs = OperationalLogs(Some(senders));
+    logs.record(trigger(EventOutcome::ApiConflict));
+
+    let worker = tokio::spawn(receiver.run(mock_delivery(&server), Platform::current().unwrap()));
+    let start = tokio::time::Instant::now();
+    logs.flush().await;
+    assert!(start.elapsed() >= Duration::from_secs(2));
+    let pending = received.try_recv().unwrap();
+    assert_eq!(pending, received.try_recv().unwrap());
+    assert!(received.try_recv().is_err());
+
+    logs.record(Record::UpdateApply {
+        from: None,
+        to: ReleaseTag::parse("v2026.1.1.1").unwrap(),
+        method: OperationalApplyMethod::ExecveHandoff,
+        active_prompts: 0,
+        result: UpdateResult::RestartFailed,
+    });
+    tokio::time::timeout(Duration::from_millis(400), logs.flush())
+        .await
+        .expect("the second flush should interrupt the remaining backoff");
+    assert_eq!(pending, received.try_recv().unwrap());
+    let tail: serde_json::Value = serde_json::from_slice(&received.try_recv().unwrap()).unwrap();
+    assert_eq!(tail["records"][0]["result"], "restart_failed");
+    worker.abort();
+}

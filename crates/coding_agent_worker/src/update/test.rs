@@ -100,7 +100,7 @@ fn failed_swap_emits_an_apply_record_with_the_planned_method_and_prompt_count() 
     let update = StagedUpdate {
         tag: "v2026.1.1.2".to_owned(),
         staged: fixture.path().join("synthetic-private-path"),
-        installation: Installation::current().unwrap(),
+        installation: Installation::at(fixture.path().join("macrod")),
     };
     assert!(update.swap(&logs, 3).is_err());
     let record = next().unwrap();
