@@ -1,3 +1,4 @@
+import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
 import { storageServiceClient } from '@service-storage/client';
 import { cleanup, render } from '@solidjs/testing-library';
 import { QueryClient } from '@tanstack/solid-query';
@@ -88,4 +89,45 @@ it('includes contacts absent from the cached company when applying a confirmed c
     contactIds: [contact.id],
     hidden: true,
   });
+});
+
+it('re-reads cache-maintained CRM lists on restore without restoring contacts hidden on their own', async () => {
+  const maintained = vi.fn(async () => {});
+  const unregister = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    cacheMaintained: () => true,
+    body: () => ({}),
+    refresh: maintained,
+  });
+  vi.mocked(storageServiceClient.getCompany).mockResolvedValue(
+    ok({
+      ...company,
+      contacts: [
+        {
+          id: 'contact-1',
+          companyId: company.id,
+          name: 'Example person',
+          email: 'person@example.com',
+          hidden: true,
+          createdAt: '2026-10-15',
+          updatedAt: '2026-10-15',
+          firstInteraction: '2026-10-15',
+          lastInteraction: '2026-10-15',
+        },
+      ],
+    })
+  );
+  try {
+    await mount().mutateAsync({ companyId: company.id, hidden: true });
+    expect(maintained).not.toHaveBeenCalled();
+    await mount().mutateAsync({ companyId: company.id, hidden: false });
+    expect(cache.commit).toHaveBeenLastCalledWith({
+      companyId: company.id,
+      contactIds: [],
+      hidden: false,
+    });
+    expect(maintained).toHaveBeenCalledTimes(1);
+  } finally {
+    unregister();
+  }
 });

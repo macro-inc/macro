@@ -223,7 +223,12 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                     hidden,
                   };
                   await Promise.all([
-                    cacheWrite.commit({ contactIds: [contactId], hidden }),
+                    // A restored contact stays hidden while its company is,
+                    // which only the re-read knows.
+                    cacheWrite.commit({
+                      contactIds: hidden ? [contactId] : [],
+                      hidden,
+                    }),
                     updateVisibilityDetails(
                       deps.client,
                       change,
@@ -234,7 +239,7 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                   await Promise.all([
                     refreshActiveGraphqlSoupQueries({
                       where: listCanIncludeCrmContacts,
-                      unmaintainedOnly: true,
+                      unmaintainedOnly: hidden,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),
