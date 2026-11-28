@@ -17,6 +17,21 @@ import { soupItemKey } from './reconciliation';
 
 type SoupPageQuery = SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery;
 
+/** A catch-up page that answered but left the cache without its records. */
+export class CatchUpReadError extends Error {
+  constructor(
+    readonly reason: /** The query ended without an answer. */
+      | 'ended'
+      /** The answer bypassed the cache. */
+      | 'not-cached'
+      /** The cache refused the write: an owner change, an older generation. */
+      | 'not-written'
+  ) {
+    super(`Soup catch-up page ${reason}`);
+    this.name = 'CatchUpReadError';
+  }
+}
+
 /**
  * Reads up to `pages` pages of `input` through the cache client, in `trace`,
  * and resolves once the cache has written every page it read: with the keys
@@ -66,8 +81,7 @@ export async function readPagesThroughCache({
       signal.throwIfAborted();
       return returned;
     }
-    if (settled.kind === 'ended')
-      throw new Error('Soup catch-up read ended without an answer');
+    if (settled.kind === 'ended') throw new CatchUpReadError('ended');
     const { error, data } = settled.value;
     if (error) throw error;
     // A network answer publishes before the cache writes it, and the cache
@@ -75,12 +89,13 @@ export async function readPagesThroughCache({
     // change, an older generation) acknowledges no revision.
     const metadata = normalizedCacheResultMetadata(settled.value);
     if (metadata?.source !== 'live-network')
-      throw new Error('Soup catch-up page did not reach the cache');
+      throw new CatchUpReadError('not-cached');
     const revision = metadata.persistence
       ? await untilAborted(metadata.persistence, signal)
       : metadata.revision;
-    if (revision === undefined)
-      throw new Error('Soup catch-up page was not written to the cache');
+    // An abort can land after the write acknowledged but before this resumes.
+    signal.throwIfAborted();
+    if (revision === undefined) throw new CatchUpReadError('not-written');
     for (const item of data?.user?.soup?.items ?? [])
       returned.push(soupItemKey(item));
     cursor = data?.user?.soup?.nextCursor ?? null;
