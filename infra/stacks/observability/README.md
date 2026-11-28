@@ -1059,6 +1059,15 @@ aggregate buffering. Datadog's response remains
 the client response. `deploy-analytics-proxy-dev.yml` installs the token from
 Secrets Manager and deploys only the dev Worker.
 
+The dedicated macrod route at `/i/macrod/v1/logs` requires a verified
+harness assertion and rebuilds OTLP logs from a typed allowlist. It mirrors
+the rebuilt payload in dev using the same Grafana endpoint, token, and
+per-isolate concurrency cap as public OTLP. It acknowledges partial success
+and logs only the rejected count. The sender retries timeouts since the intake
+may have accepted the batch before the response was lost. Use the trigger
+`event_id` as the deduplication key for those retries. The route stays disabled
+without a configured public key map.
+
 The manually dispatched `export-datadog-observability.yml` reads live dashboard/monitor definitions into a
 seven-day GitHub artifact for the migration inventory. It never modifies Datadog. The current repository credentials return HTTP 403
 for both reads; `monitors_read` and `dashboards_read` access must be restored
