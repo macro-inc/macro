@@ -32,7 +32,9 @@ import { createGraphqlSoupDeletion } from '../soup/graphql/optimistic-deletions'
 const UNMAINTAINED = [{ document: 'unmaintained-list', variables: {} }];
 
 import {
+  duplicateEntities,
   duplicateEntity,
+  moveEntities,
   moveEntity,
   restoreEntity,
   trashEntity,
@@ -148,6 +150,132 @@ it('queues a move with the lists to read once it commits, and reads none itself'
   });
   expect(mocks.refresh).not.toHaveBeenCalled();
 });
+
+it.each([
+  { queued: true, cacheRejected: false, expected: [] },
+  {
+    queued: false,
+    cacheRejected: false,
+    expected: [[{ unmaintainedOnly: true }]],
+  },
+  {
+    queued: false,
+    cacheRejected: true,
+    expected: [[{ unmaintainedOnly: false }]],
+  },
+])(
+  'revalidates a cached move batch based on queue admission and effects ($queued, $cacheRejected)',
+  async ({ queued, cacheRejected, expected }) => {
+    const results = [
+      { __typename: 'GraphqlMutationSuccess', effects: [] },
+      { __typename: 'GraphqlMutationSuccess', effects: [] },
+    ];
+    const prediction = queued ? queuedMove() : undefined;
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        ...prediction,
+        data: { moveEntities: { results } },
+        extensions: {
+          ...prediction?.extensions,
+          __macroNormalizedCache: {
+            source: 'live-network',
+            cacheEffectsApplied: !cacheRejected,
+          },
+        },
+      }),
+    });
+
+    await expect(
+      moveEntities([
+        { entity: { type: 'DOCUMENT', id: 'first' }, projectId: null },
+        { entity: { type: 'DOCUMENT', id: 'second' }, projectId: null },
+      ])
+    ).resolves.toEqual(results);
+    expect(mocks.refresh.mock.calls).toEqual(expected);
+  }
+);
+
+it('retains the server copy identity when the cache rejected its row', async () => {
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      data: {
+        duplicateEntities: {
+          results: [
+            {
+              __typename: 'GraphqlMutationSuccess',
+              effects: [
+                {
+                  __typename: 'SoupUpdated',
+                  item: { __typename: 'GraphqlSoupDocument', id: 'copy' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      extensions: {
+        __macroNormalizedCache: {
+          source: 'live-network',
+          cacheEffectsApplied: false,
+        },
+      },
+    }),
+  });
+
+  await expect(
+    duplicateEntities([{ entity: { type: 'DOCUMENT', id: 'source' } }])
+  ).resolves.toMatchObject({ copies: [{ copyId: 'copy' }] });
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
+    unmaintainedOnly: false,
+  });
+});
+
+it.each([true, false])(
+  'uses the uncached exchange receipt for batched moves and copies (%s)',
+  async (listsReadAgain) => {
+    mocks.host.mockReturnValue(undefined);
+    mocks.readAgain.mockReturnValue(listsReadAgain);
+    const entities = [
+      { type: 'DOCUMENT', id: 'first' },
+      { type: 'DOCUMENT', id: 'second' },
+    ] as const;
+    const results = entities.map(({ id }) => ({
+      __typename: 'GraphqlMutationSuccess',
+      effects: [
+        {
+          __typename: 'SoupUpdated',
+          item: { __typename: 'GraphqlSoupDocument', id: `${id}-copy` },
+        },
+      ],
+    }));
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          moveEntities: { results },
+          duplicateEntities: { results },
+        },
+      }),
+    });
+
+    await moveEntities(entities.map((entity) => ({ entity, projectId: null })));
+    expect(mocks.refresh.mock.calls).toEqual(
+      listsReadAgain ? [] : [[{ unmaintainedOnly: false }]]
+    );
+    mocks.refresh.mockClear();
+
+    const copies = await duplicateEntities(
+      entities.map((entity) => ({ entity }))
+    );
+    expect(copies.listsReadAgain).toBe(listsReadAgain);
+    expect(copies.copies).toMatchObject([
+      { copyId: 'first-copy' },
+      { copyId: 'second-copy' },
+    ]);
+    expect(mocks.refresh.mock.calls).toEqual(
+      listsReadAgain ? [] : [[{ unmaintainedOnly: false }]]
+    );
+  }
+);
 
 it('shows a confirmed restore immediately while retaining unrelated and newer deletes', async () => {
   mocks.refresh.mockReturnValue(new Promise<void>(() => {}));
