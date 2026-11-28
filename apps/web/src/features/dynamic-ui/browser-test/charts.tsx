@@ -17,7 +17,7 @@ export const CHART_VIEWS: View[] = [
     widgets: [
       {
         type: 'md',
-        markdown: '**76 trials** started in the last two weeks.',
+        markdown: '**74 trials** started in the last two weeks.',
       },
       {
         type: 'chart',

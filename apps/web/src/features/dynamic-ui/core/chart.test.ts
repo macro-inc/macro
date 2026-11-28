@@ -1,3 +1,4 @@
+import { plotChart } from '@app/features/database-query/core/query-chart-plot';
 import { describe, expect, it } from 'vitest';
 import type { WidgetOf } from '../view';
 import { chartData } from './chart';
@@ -59,6 +60,55 @@ describe('a chart widget', () => {
       new Date(2026, 10, 21),
     ]);
     expect(data.points[0].tip).toBe('Nov 20\nTrials: 3');
+  });
+
+  it('puts days in calendar order, each value with its day', () => {
+    const labels = ['2026-11-23', '2026-11-20', '2026-11-22', '2026-11-21'];
+    const series = [{ name: 'Trials', values: [4, 1, 3, 2] }];
+    const line = chartData(chart('line', labels, series));
+    expect(line.categories).toEqual(['Nov 20', 'Nov 21', 'Nov 22', 'Nov 23']);
+    expect(line.points.map(({ x, value }) => ({ x, value }))).toEqual([
+      { x: new Date(2026, 10, 20), value: 1 },
+      { x: new Date(2026, 10, 21), value: 2 },
+      { x: new Date(2026, 10, 22), value: 3 },
+      { x: new Date(2026, 10, 23), value: 4 },
+    ]);
+    const bar = chartData(chart('bar', labels, series));
+    expect(bar.points.map(({ x, value }) => [x, value])).toEqual([
+      ['Nov 20', 1],
+      ['Nov 21', 2],
+      ['Nov 22', 3],
+      ['Nov 23', 4],
+    ]);
+  });
+
+  it('reads years before 100 as written', () => {
+    const data = chartData(
+      chart(
+        'line',
+        ['1901-03-01', '0001-03-01'],
+        [{ name: 'Trials', values: [2, 1] }]
+      )
+    );
+    expect(data.points.map((point) => (point.x as Date).getFullYear())).toEqual(
+      [1, 1901]
+    );
+    expect(new Set(data.categories).size).toBe(2);
+  });
+
+  it('ticks each day once on a line over fewer days than ticks', () => {
+    const data = chartData(
+      chart(
+        'line',
+        ['2026-11-20', '2026-11-21'],
+        [{ name: 'Trials', values: [3, 5] }]
+      )
+    );
+    const plot = plotChart(data, { width: 400, palette: ['one'] });
+    expect(plot.x?.ticks).toEqual([
+      new Date(2026, 10, 20),
+      new Date(2026, 10, 21),
+    ]);
   });
 
   it('keeps bars of days in bands labelled by day', () => {

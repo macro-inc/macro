@@ -2052,7 +2052,8 @@ from the viewer's calendars and groups them by day. A tags widget nests tags
 to any depth as coloured pills. A chart draws numbers the agent worked out (one
 to 300 labels, one to five series) as bars or a line, the way a saved query's
 chart draws, with a legend for several series and a tip on hover; labels that
-are all calendar days (`2026-11-20`) read as dates. A chart whose series do not
+are all calendar days (`2026-11-20`) read as dates, in calendar order whatever
+order they came in. A chart whose series do not
 each give one value per distinct label is never presented, and the agent is
 told what to change. Data in a Macro database is charted with a saved query
 instead, which stays live. A list holds a fixed height and says how many
