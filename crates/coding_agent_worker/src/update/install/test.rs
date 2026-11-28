@@ -171,6 +171,7 @@ fn next_launch_confirms_only_the_running_version_and_consumes_the_marker_once() 
         to: ReleaseTag::parse("v2026.1.2.2").unwrap(),
         method: OperationalApplyMethod::NextLaunch,
         active_prompts: 0,
+        expected_handoff: false,
     };
 
     write_restart_marker(&core, &receipt).unwrap();
@@ -194,11 +195,30 @@ fn the_new_image_reports_a_failed_agent_adoption_as_a_fallback() {
         to: ReleaseTag::parse("v2026.1.2.2").unwrap(),
         method: OperationalApplyMethod::ExecveHandoff,
         active_prompts: 2,
+        expected_handoff: true,
     };
 
     receipt.confirm(&logs, false, "v2026.1.2.2");
     let record = next().unwrap();
     assert_eq!(record["method"], "fresh_agent_fallback");
     assert_eq!(record["active_prompts"], 2);
+    assert_eq!(record["result"], "restarted");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_exec_without_an_agent_is_not_a_failed_handoff() {
+    let (logs, mut next) = OperationalLogs::capture();
+    let receipt = RestartReceipt::new(
+        &logs,
+        "v2026.1.2.2",
+        OperationalApplyMethod::ExecveHandoff,
+        0,
+        false,
+    )
+    .unwrap();
+    receipt.confirm(&logs, false, "v2026.1.2.2");
+    let record = next().unwrap();
+    assert_eq!(record["method"], "execve_handoff");
     assert_eq!(record["result"], "restarted");
 }
