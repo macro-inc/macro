@@ -587,6 +587,50 @@ fn native_mail_confinement_never_admits_nonempty_deferred_partitions() {
     }
 }
 
+/// An older cache opens without its Mail attachment facts: its attachment
+/// lists read the server, other lists stay local, and the idle task writes
+/// the facts after the first command, after which the lists answer locally.
+#[test]
+fn native_attachment_lists_read_the_server_until_the_idle_task_writes_the_facts() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = TursoFileDatabase::new(dir.path().join("cache.turso")).unwrap();
+    let handle = EngineHandle::new(database.open_or_reset("native-mail").unwrap(), None);
+    hydrate(&handle);
+    handle.shutdown().unwrap();
+    let mut storage = database.open_or_reset("native-mail").unwrap();
+    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
+    storage.try_close().unwrap();
+
+    let reopened = EngineHandle::new(database.open_or_reset("native-mail").unwrap(), None);
+    let attachments = || {
+        let mut request = request("ALL", None, 100, None);
+        request.filters["emailFilter"] = json!({"tree": {"literal": {"attachment": "PDF"}}});
+        request
+    };
+    // Idle work starts only after a command, so this one finds them pending.
+    assert_eq!(evaluate(&reopened, attachments())["kind"], "unsupported");
+    assert_eq!(
+        evaluate(&reopened, request("ALL", None, 100, None))["kind"],
+        "mail-page"
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !reopened.inner.idle_settled() {
+        assert!(std::time::Instant::now() < deadline, "idle task never ran");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(
+        !block_on(reopened.inner.lock())
+            .engine
+            .storage()
+            .attachment_facts_pending()
+    );
+    assert_eq!(
+        keys(&evaluate(&reopened, attachments())),
+        Vec::<String>::new()
+    );
+    reopened.shutdown().unwrap();
+}
+
 #[test]
 fn native_filter_rejects_malformed_requests_and_preserves_unsupported() {
     let handle = spawn_handle();
