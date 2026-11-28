@@ -55,9 +55,9 @@ export type CacheReadPolicy<Scope> = {
   direct: Accessor<DirectRead<Scope> | undefined>;
   /**
    * The cache answered the current scope. Only its own answer ends a direct
-   * read in flight: a cache that failed, or that the read could not reach,
-   * decides nothing that read doesn't, so the read keeps running and this
-   * returns false.
+   * read in flight, or replaces one that landed: a cache that failed, or that
+   * the read could not reach, decides nothing that read doesn't, so the read
+   * keeps running, or keeps showing, and this returns false.
    */
   cacheAnswered(scope: Scope, via: ReadSource): boolean;
   /**
@@ -76,8 +76,8 @@ export type CacheReadPolicy<Scope> = {
  * While `waiting` holds, the read has no input of its own and waits for the
  * cache. After one second of visible time without an answer it starts a direct
  * read beside the cache path; hidden time doesn't count, since a background
- * tab's cache can be parked on purpose. Whichever answers first decides, and a
- * new login ends a direct read. A direct read whose first page has not
+ * tab's cache can be parked on purpose. The direct read shows until the cache
+ * answers, and a new login ends it. A direct read whose first page has not
  * answered after `DIRECT_READ_DEADLINE_MS` of visible time fails. Each outcome
  * goes to the tab's read summary and to the enclosing flow's span.
  */
@@ -219,6 +219,15 @@ export function createCacheReadPolicy<Scope>(options: {
     direct,
     cacheAnswered(scope, via) {
       const read = untrack(direct);
+      // The cache's answer replaces the landed read's pages: one source shows
+      // at a time. The read was ready from its own answer, so this counts as
+      // the replacement only.
+      if (read?.status === 'landed') {
+        if (via !== 'cache') return false;
+        record({ kind: 'direct', event: 'replaced' });
+        setDirectRead(undefined);
+        return true;
+      }
       if (inFlight(read)) {
         if (via !== 'cache') return false;
         record({ kind: 'direct', event: 'cache-won' }, read.span);

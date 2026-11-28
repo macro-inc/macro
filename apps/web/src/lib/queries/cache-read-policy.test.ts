@@ -75,3 +75,51 @@ describe('a direct read that fails before its status does', () => {
     }
   });
 });
+
+describe('a direct read that landed', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('gives way to the cache’s own answer, counted once as replaced', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    const read = mountPolicy(() => 'scope');
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      const direct = read.policy.direct();
+      if (!direct) throw new Error('no direct read started');
+      read.policy.directLanded(direct);
+      await vi.advanceTimersByTimeAsync(0);
+      recorded.mockClear();
+      expect(read.policy.cacheAnswered('scope', 'cache')).toBe(true);
+      expect(read.policy.direct()).toBeUndefined();
+      expect(recorded.mock.calls).toEqual([
+        ['soup-by-id', { kind: 'direct', event: 'replaced' }],
+      ]);
+    } finally {
+      read.dispose();
+    }
+  });
+
+  it('keeps showing when the cache fails or cannot be read', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    const read = mountPolicy(() => 'scope');
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      const direct = read.policy.direct();
+      if (!direct) throw new Error('no direct read started');
+      read.policy.directLanded(direct);
+      await vi.advanceTimersByTimeAsync(0);
+      recorded.mockClear();
+      expect(read.policy.cacheAnswered('scope', 'cache-error')).toBe(false);
+      expect(read.policy.cacheAnswered('scope', 'no-cache')).toBe(false);
+      expect(read.policy.direct()?.status).toBe('landed');
+      expect(recorded).not.toHaveBeenCalled();
+    } finally {
+      read.dispose();
+    }
+  });
+});

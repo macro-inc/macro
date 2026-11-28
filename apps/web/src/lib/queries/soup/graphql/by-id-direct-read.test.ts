@@ -184,42 +184,7 @@ describe('a by-ID read that went direct', () => {
     }
   });
 
-  it('keeps its records through an owner replacement whose cache is older', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-    const first = deferred<void>();
-    const read = mountById(async (args) => {
-      await first.promise;
-      return liveAnswer(args);
-    });
-    try {
-      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
-      read.network.executions[0].nextFromNetwork(
-        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
-      );
-      first.resolve();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(read.query.data()?.map(({ id }) => id)).toEqual([
-        'cached',
-        'direct-only',
-      ]);
-      for (const cb of [...read.generations])
-        if (read.generations.has(cb)) cb();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(
-        read.query.data()?.find(({ id }) => id === 'cached')
-      ).toMatchObject({ channelName: 'server name' });
-      expect(read.query.hasPageData()).toBe(true);
-      expect(read.query.data()?.map(({ id }) => id)).toEqual([
-        'cached',
-        'direct-only',
-      ]);
-    } finally {
-      read.dispose();
-      vi.useRealTimers();
-    }
-  });
-
-  it('shows an unread edge the cache writes after the direct read landed', async () => {
+  it('shows an unread edge the cache writes after its answer replaced the direct read', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const first = deferred<void>();
     let notify = false;
@@ -258,10 +223,11 @@ describe('a by-ID read that went direct', () => {
       notify = true;
       for (const cb of [...read.revisions]) cb(REVISION_1);
       await vi.advanceTimersByTimeAsync(0);
+      // The cache's answer replaced the direct page: its copy shows.
       expect(
         read.query.data()?.find((row) => row.id === 'cached')
       ).toMatchObject({
-        channelName: 'server name',
+        channelName: 'old cache',
         unreadNotifications: [{ id: 'new-notification' }],
       });
     } finally {
@@ -471,7 +437,7 @@ describe('a by-ID read while the cache has not resolved its input', () => {
     },
   };
 
-  it('reads the server directly after a second of visible time, beside the cache', async () => {
+  it('reads the server directly after a second of visible time, until the cache answers', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'performance'],
     });
@@ -502,18 +468,33 @@ describe('a by-ID read while the cache has not resolved its input', () => {
         elapsedMs: CACHE_READ_DEADLINE_MS,
       });
 
-      // The cache answering later neither restarts the read nor drops rows.
-      // It holds no row for `first` and `second`, so it reads them itself.
+      // The cache's answer replaces the direct page without reading the
+      // server directly again. It holds no row for `first` and `second`, so
+      // it reads them itself, and they show again once that read answers.
       read.answer.resolve();
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recorded).toHaveBeenCalledWith('soup-by-id', {
+        kind: 'direct',
+        event: 'replaced',
+      });
       expect(read.network.executions).toHaveLength(1);
-      expect(direct.ended).toBe(false);
-      expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
+      expect(direct.ended).toBe(true);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
       expect(read.cachedClient.executions).toHaveLength(1);
-      const catchUp = JSON.stringify(read.cachedClient.executions[0].variables);
-      expect(catchUp).toContain('"channelId":"first"');
-      expect(catchUp).toContain('"channelId":"second"');
-      expect(catchUp).not.toContain('"channelId":"cached"');
+      const [missing] = read.cachedClient.executions;
+      const lookup = JSON.stringify(missing.variables);
+      expect(lookup).toContain('"channelId":"first"');
+      expect(lookup).toContain('"channelId":"second"');
+      expect(lookup).not.toContain('"channelId":"cached"');
+      missing.next(
+        graphqlSoupPage({
+          items: ['first', 'second'].map((id) => ({ ...cached, id })),
+          next_cursor: null,
+        })
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
+      expect(read.network.executions).toHaveLength(1);
     } finally {
       read.dispose();
       recorded.mockRestore();
@@ -692,6 +673,53 @@ describe('a by-ID read while the cache has not resolved its input', () => {
     }
   });
 
+  it('shows none of the old login’s direct pages while the new login reads them again', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'performance'],
+    });
+    const read = mountChannelsById();
+    let reset: Promise<unknown> | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(serverPage);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
+      reset = resetQueryAccountSession();
+      await vi.advanceTimersByTimeAsync(0);
+      // The pages belong to the old login, from the moment it ends.
+      expect(read.query.data() ?? []).toEqual([]);
+      await reset;
+      reset = undefined;
+      await queryClient.fetchQuery({
+        queryKey: authKeys.userInfo.queryKey,
+        queryFn: async () => ({ id: 'user', authenticated: true }),
+      });
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      // The new login reads the same input directly: the old login's pages
+      // must not come back while it reads.
+      expect(read.network.executions).toHaveLength(2);
+      expect(read.query.data() ?? []).toEqual([]);
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({
+          items: [{ ...cached, id: 'first' }],
+          next_cursor: null,
+        })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['first']);
+    } finally {
+      if (reset) {
+        await reset;
+        await queryClient.fetchQuery({
+          queryKey: authKeys.userInfo.queryKey,
+          queryFn: async () => ({ id: 'user', authenticated: true }),
+        });
+      }
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('lets a reactive consumer ask for the next page as the direct first page lands', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'performance'],
@@ -737,7 +765,7 @@ describe('a by-ID read while the cache has not resolved its input', () => {
     }
   });
 
-  it('keeps the newer server record when the cache answers after the direct read', async () => {
+  it('shows the cache’s copy once the cache answers after the direct read', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'performance'],
     });
@@ -756,12 +784,13 @@ describe('a by-ID read while the cache has not resolved its input', () => {
         })
       );
       expect(shownUpdatedAt()).toBe(newer);
-      // The direct page never reached the cache, which still holds the
-      // older copy.
+      // The direct page never reached the cache, which still holds the older
+      // copy. Its answer replaces the page whole: the two never mix, and the
+      // cache shows the newer copy once it hears of it.
       read.answer.resolve();
       await vi.advanceTimersByTimeAsync(0);
       expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
-      expect(shownUpdatedAt()).toBe(newer);
+      expect(shownUpdatedAt()).toBe(cached.updatedAt);
     } finally {
       read.dispose();
       vi.useRealTimers();
