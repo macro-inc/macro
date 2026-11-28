@@ -1,9 +1,9 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { Telemetry } from '@macro-inc/observability';
 import { until } from '@solid-primitives/promise';
-import { type CombinedError, createRequest } from '@urql/core';
+import type { CombinedError } from '@urql/core';
 import {
   type Accessor,
   batch,
@@ -18,8 +18,6 @@ import {
   untrack,
 } from 'solid-js';
 import { NIL as NIL_UUID } from 'uuid';
-import { filter, pipe } from 'wonka';
-import { firstOrAborted } from '../../../core/util/abort-signal';
 import { arrayEquals } from '../../../core/util/compareUtils';
 import { createBrowserOfflineSignal } from '../../../core/util/connectivity';
 import { isResponseFreeNetworkError } from '../../../core/util/request-error';
@@ -81,6 +79,7 @@ import {
   withoutPendingSoupEntities,
 } from './optimistic-deletions';
 import { readSoupPage } from './read-soup-page';
+import { readPagesThroughCache } from './read-through-cache';
 import {
   isLocallySortable,
   materializeReconciledSoup,
@@ -134,69 +133,8 @@ const hasSoupPage = (
   page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
 ): boolean => page.user?.soup != null;
 
-type SoupPageQuery = SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery;
-
 /** How many times an explicit refresh reads again after a reset replaced it. */
 const REFRESH_RESTARTS = 3;
-
-const NO_KEYS: ReadonlySet<string> = new Set();
-
-const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  a.size === b.size && [...a].every((key) => b.has(key));
-
-/**
- * Reads up to `pages` pages of `input` through the cache client, which writes
- * their records to the cache, in `trace`. An abort rejects with the signal's
- * reason; a page that fails rejects with its error.
- */
-async function readPagesThroughCache({
-  document,
-  input,
-  pages,
-  signal,
-  trace,
-}: {
-  document: ReturnType<typeof soupDocumentFor>;
-  input: FirstPageInput;
-  pages: number;
-  signal: AbortSignal;
-  trace: TraceContext;
-}): Promise<void> {
-  const client = getGraphqlSoupClient();
-  let cursor: string | null = null;
-  for (let page = 0; page < pages; page += 1) {
-    const variables: SoupQueryVariables = {
-      input: inputForCursor(input, cursor),
-    };
-    const settled = await firstOrAborted(
-      pipe(
-        client.executeQuery(
-          createRequest<SoupPageQuery, SoupQueryVariables>(document, variables),
-          {
-            requestPolicy: 'network-only',
-            externalCacheWriteTypes: crmExternalWriteTypes(
-              input.initial.filters
-            ),
-            [TRACE_PARENT_CONTEXT_KEY]: trace,
-          }
-        ),
-        // The answer, as urql's own toPromise takes it.
-        filter((result) => !result.stale && !result.hasNext)
-      ),
-      signal
-    );
-    if (settled.kind === 'aborted') {
-      signal.throwIfAborted();
-      return;
-    }
-    if (settled.kind === 'ended')
-      throw new Error('Soup catch-up read ended without an answer');
-    const { error, data } = settled.value;
-    if (error) throw error;
-    cursor = data?.user?.soup?.nextCursor ?? null;
-    if (cursor === null) return;
-  }
-}
 
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
@@ -818,23 +756,22 @@ export function createSoupLiveQuery(
     live.status() !== 'idle' &&
     live.status() !== 'unsupported' &&
     live.status() !== 'error';
-  // The records a landed direct read shows that the cache does not hold: a
-  // baseline record the cache lacks is never a match.
-  const directLacking = createMemo(
-    (): ReadonlySet<string> => {
-      const snapshot = live.data();
-      if (!landedDirect() || live.status() !== 'ready' || !snapshot)
-        return NO_KEYS;
-      const held = new Set(snapshot.keys);
-      const lacking = serverRecordKeys()
-        .values()
-        .filter((key) => !held.has(key))
-        .toArray();
-      return lacking.length ? new Set(lacking) : NO_KEYS;
-    },
-    NO_KEYS,
-    { equals: sameKeys }
-  );
+  // The records a landed direct read shows that the cache does not hold (a
+  // baseline record the cache lacks is never a match), which the cache then
+  // reads itself.
+  const { lacking: directLacking, directOnly } = byId.catchUp({
+    status: live.status,
+    answer: live.data,
+    directKeys: serverRecordKeys,
+    read: (input, pages, signal, trace) =>
+      readPagesThroughCache({
+        document: untrack(queryDocument),
+        input,
+        pages,
+        signal,
+        trace,
+      }),
+  });
   // Whether a write that updates the cache also updates this list: a local
   // Mail page that evaluates, or a maintained predicate query. Other lists
   // (unsupported filters, a cold cache) still read the server after writes.
@@ -849,24 +786,21 @@ export function createSoupLiveQuery(
     return (
       options().localReconciliation !== 'without-email' &&
       live.status() === 'ready' &&
-      directLacking().size === 0
+      directLacking()?.size === 0
     );
   };
   // A direct read's pages never reached the cache, so its copy of a record
   // can be the older one, and a record the cache lacks is still in the list:
   // the caller's IDs decide which records a by-ID read has.
-  const withDirectKeys = (
-    keys: readonly string[],
-    server: readonly GraphqlSoupItem[]
-  ): readonly string[] =>
-    landedDirect() ? [...keys, ...server.map(soupItemKey)] : keys;
+  const withDirectKeys = (keys: readonly string[]): readonly string[] =>
+    landedDirect() ? [...keys, ...directOnly()] : keys;
   const liveRecords = createMemo(
     () => {
       const snapshot = live.data();
       if (!snapshot) return [];
       const server = serverRecords();
       return materializeReconciledSoup(
-        withDirectKeys(snapshot.keys, server),
+        withDirectKeys(snapshot.keys),
         snapshot.records,
         server,
         directChoice()
@@ -930,18 +864,6 @@ export function createSoupLiveQuery(
       new Set(
         (displayLocalProjection()?.records ?? liveRecords()).map(soupItemKey)
       ),
-  });
-  byId.catchUp({
-    ready: () => live.status() === 'ready',
-    lacking: directLacking,
-    read: (input, pages, signal, trace) =>
-      readPagesThroughCache({
-        document: untrack(queryDocument),
-        input,
-        pages,
-        signal,
-        trace,
-      }),
   });
 
   createEffect(() => {
@@ -1101,7 +1023,7 @@ export function createSoupLiveQuery(
               ...(mailView
                 ? {}
                 : {
-                    keys: untrack(() => withDirectKeys(result.keys, records)),
+                    keys: untrack(() => withDirectKeys(result.keys)),
                   }),
               choose: untrack(directChoice),
             });

@@ -84,6 +84,7 @@ import {
 } from '../../auth/account-scope';
 import { authKeys } from '../../auth/keys';
 import { CACHE_READ_DEADLINE_MS, cacheReadSummary } from '../../cache-read';
+import { CATCH_UP_DEADLINE_MS } from './create-by-id-read';
 import { createSoupLiveQuery } from './create-soup-live-query';
 import { buildGraphqlEntitiesSoupInput } from './entity-input';
 
@@ -775,6 +776,213 @@ describe('a landed direct read whose records the cache lacks', () => {
       vi.useRealTimers();
     }
   });
+
+  it('reads a record the cache holds no row for, and shows its direct copy until then', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    // `direct-only` is in the cache's keys as a baseline record it can't
+    // select, so the cache has no row for it.
+    const read = mountById(async (args) => {
+      await first.promise;
+      return liveAnswer(args);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+      expect(read.query.cacheMaintained()).toBe(false);
+      expect(read.wrapped.executions).toHaveLength(1);
+      expect(read.wrapped.executions[0].variables).toMatchObject({
+        input: {
+          initial: {
+            filters: buildGraphqlEntitiesSoupInput([
+              { entityType: 'CHANNEL', entityId: 'direct-only' },
+            ])?.initial?.filters,
+          },
+        },
+      });
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a record the cache showed and then removed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const held: { keys: readonly string[]; revision?: string } = {
+      keys: [cacheKey, directKey],
+    };
+    const first = deferred<void>();
+    const read = mountById(async () => {
+      await first.promise;
+      return holding(held.keys, held.revision);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.cacheMaintained()).toBe(true);
+      // Deleted, or no longer a match: the direct copy is not lacking.
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
+      expect(read.query.cacheMaintained()).toBe(true);
+      expect(read.wrapped.executions).toHaveLength(0);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a record its catch-up finds the server no longer has, in every later round', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithCacheHolding({ keys: [cacheKey] });
+    try {
+      // Deleted after the direct read, or no longer the viewer's.
+      read.wrapped.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
+      expect(read.query.cacheMaintained()).toBe(true);
+      await changeOwner(read);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
+      expect(read.wrapped.executions).toHaveLength(1);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads them only once the tab shows again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const visibility = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('visible');
+    const show = (state: DocumentVisibilityState) => {
+      visibility.mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const first = deferred<void>();
+    const read = mountById(async () => {
+      await first.promise;
+      return holding([cacheKey]);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      show('hidden');
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // Every open tab shares one cache engine.
+      expect(read.wrapped.executions).toHaveLength(0);
+      show('visible');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(1);
+    } finally {
+      read.dispose();
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for the new owner to answer before reading them again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    let answer = deferred<void>();
+    const first = answer;
+    const read = mountById(async () => {
+      await answer.promise;
+      return holding([cacheKey]);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(1);
+      answer = deferred<void>();
+      await changeOwner(read);
+      expect(read.query.cacheStatus()).toBe('loading');
+      // The retiring owner's answer says nothing of the new one.
+      expect(read.wrapped.executions).toHaveLength(1);
+      expect(read.query.cacheMaintained()).toBe(false);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual([
+        'cached',
+        'direct-only',
+      ]);
+      answer.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(2);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails a catch-up the cache did not write', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    recorded.mockClear();
+    const read = await landWithCacheHolding({ keys: [cacheKey] });
+    try {
+      read.wrapped.executions[0].next(
+        graphqlSoupPage({ items: [directOnly], next_cursor: null }),
+        { source: 'live-network', persistence: Promise.resolve(undefined) }
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recorded).toHaveBeenCalledWith('soup-by-id', {
+        kind: 'catch-up',
+        event: 'failed',
+      });
+      expect(recorded).not.toHaveBeenCalledWith('soup-by-id', {
+        kind: 'catch-up',
+        event: 'landed',
+      });
+      expect(read.query.cacheMaintained()).toBe(false);
+    } finally {
+      read.dispose();
+      recorded.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails a catch-up that outlasts its deadline', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    recorded.mockClear();
+    const read = await landWithCacheHolding({ keys: [cacheKey] });
+    try {
+      const [catchUp] = read.wrapped.executions;
+      await vi.advanceTimersByTimeAsync(CATCH_UP_DEADLINE_MS - 1);
+      expect(catchUp.ended).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(catchUp.ended).toBe(true);
+      expect(recorded).toHaveBeenCalledWith('soup-by-id', {
+        kind: 'catch-up',
+        event: 'failed',
+      });
+      expect(read.query.cacheMaintained()).toBe(false);
+    } finally {
+      read.dispose();
+      recorded.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('a by-ID read whose cache owner changes under it', () => {
@@ -1013,12 +1221,17 @@ describe('a by-ID read while the cache has not resolved its input', () => {
       });
 
       // The cache answering later neither restarts the read nor drops rows.
+      // It holds no row for `first` and `second`, so it reads them itself.
       read.answer.resolve();
       await vi.advanceTimersByTimeAsync(10_000);
-      expect(read.cachedClient.executions).toHaveLength(0);
       expect(read.network.executions).toHaveLength(1);
       expect(direct.ended).toBe(false);
       expect(read.query.data()?.map(({ id }) => id)).toEqual(channelIds);
+      expect(read.cachedClient.executions).toHaveLength(1);
+      const catchUp = JSON.stringify(read.cachedClient.executions[0].variables);
+      expect(catchUp).toContain('"channelId":"first"');
+      expect(catchUp).toContain('"channelId":"second"');
+      expect(catchUp).not.toContain('"channelId":"cached"');
     } finally {
       read.dispose();
       recorded.mockRestore();
