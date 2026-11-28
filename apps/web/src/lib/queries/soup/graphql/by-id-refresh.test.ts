@@ -370,6 +370,42 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
     }
   });
 
+  it('keeps the deletion guard when a direct refresh’s request ends without the server’s answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    const read = mountById(async () => {
+      await first.promise;
+      return holding([cacheKey, directKey]);
+    });
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      deletion.settle([directKey]);
+      expect(read.network.executions).toHaveLength(2);
+      const refresh = read.query.refresh();
+      // The request ends with no result: the read keeps its old pages.
+      read.network.executions[1].complete();
+      await expect(refresh).resolves.toBe('unanswered');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.isEnabled()).toBe(true);
+      expect(deletion.keys()).toEqual([directKey]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
   it('waits for a direct reader stopped while its refresh waited behind a Load More to read again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const [enabled, setEnabled] = createSignal(true);

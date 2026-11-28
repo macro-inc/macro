@@ -517,14 +517,14 @@ export function createByIdRead({
     // Stopping cancelled the refetch, so what it settled on is no answer.
     if (stops.stopped())
       return query.enabled() ? awaitRead(input, chain, query) : 'unanswered';
+    if (!chain?.direct) return 'answered';
+    // A refetch whose request ended without the server's whole answer to
+    // every page settles on the pages it kept: that is no answer, and a
+    // strict caller must not take it for one.
+    if (!answeredAll(reread.pages, pages)) return 'unanswered';
     // Only pages the server answered again supersede what the cache and the
     // catch-up showed of the old ones, and only all of them together.
-    if (
-      chain?.direct &&
-      answeredAll(reread.pages, pages) &&
-      reread.answer !== undefined &&
-      reread.answer > counted
-    ) {
+    if (reread.answer !== undefined && reread.answer > counted) {
       counted = reread.answer;
       setRereads(({ count }) => ({ count: count + 1, sentAt: reread.sentAt }));
     }
