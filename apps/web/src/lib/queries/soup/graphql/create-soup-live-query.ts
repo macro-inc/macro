@@ -2,7 +2,6 @@ import { usePendingEntityAppearance } from '@app/features/entity-appearance/quer
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
-import { until } from '@solid-primitives/promise';
 import type { CombinedError } from '@urql/core';
 import {
   type Accessor,
@@ -11,10 +10,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  getOwner,
   on,
   onCleanup,
-  runWithOwner,
   untrack,
 } from 'solid-js';
 import { NIL as NIL_UUID } from 'uuid';
@@ -133,9 +130,6 @@ const hasSoupPage = (
   page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
 ): boolean => page.user?.soup != null;
 
-/** How many times an explicit refresh reads again after a reset replaced it. */
-const REFRESH_RESTARTS = 3;
-
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
  * This is the one GraphQL Soup list source; feature code reads it through
@@ -145,7 +139,6 @@ export function createSoupLiveQuery(
   request: Accessor<SoupLiveQueryInput | undefined>,
   options: Accessor<SoupLiveQueryOptions> = () => ({})
 ) {
-  const owner = getOwner();
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
   const pendingAppearance = usePendingEntityAppearance();
   const offline = createBrowserOfflineSignal();
@@ -759,7 +752,11 @@ export function createSoupLiveQuery(
   // The records a landed direct read shows that the cache does not hold (a
   // baseline record the cache lacks is never a match), which the cache then
   // reads itself.
-  const { lacking: directLacking, directOnly } = byId.catchUp({
+  const {
+    lacking: directLacking,
+    withDirectKeys,
+    withoutHidden,
+  } = byId.catchUp({
     status: live.status,
     answer: live.data,
     directKeys: serverRecordKeys,
@@ -789,18 +786,16 @@ export function createSoupLiveQuery(
       directLacking()?.size === 0
     );
   };
-  // A direct read's pages never reached the cache, so its copy of a record
-  // can be the older one, and a record the cache lacks is still in the list:
-  // the caller's IDs decide which records a by-ID read has.
-  const withDirectKeys = (keys: readonly string[]): readonly string[] =>
-    landedDirect() ? [...keys, ...directOnly()] : keys;
+  // While the cache has not answered, after a reset, the server's records
+  // are all there is on screen.
+  const fetchedRecords = () => withoutHidden(query.data?.records());
   const liveRecords = createMemo(
     () => {
       const snapshot = live.data();
       if (!snapshot) return [];
       const server = serverRecords();
       return materializeReconciledSoup(
-        withDirectKeys(snapshot.keys),
+        withDirectKeys(snapshot.keys, snapshot.records),
         snapshot.records,
         server,
         directChoice()
@@ -1157,7 +1152,7 @@ export function createSoupLiveQuery(
   const displayData = createMemo((): GraphqlSoupItem[] | undefined => {
     const local = displayLocalProjection();
     if (networkIsAuthoritative()) {
-      const fetched = query.data?.records();
+      const fetched = fetchedRecords();
       if (!cacheFirstEntities() || !local) return fetched;
       return [
         ...new Map(
@@ -1168,7 +1163,7 @@ export function createSoupLiveQuery(
         ).values(),
       ];
     }
-    if (!local) return query.data?.records();
+    if (!local) return fetchedRecords();
     // Mail merges new server evidence in its ordered through-read. Appending
     // it here would bypass membership decisions and the local cursor order.
     if (local.mail) return local.records;
@@ -1457,46 +1452,14 @@ export function createSoupLiveQuery(
         }
       });
     },
-    refresh: async () => {
-      const input = firstPageInput();
-      if (input === undefined) return;
-      // A reset or owner handoff that replaces a by-ID read's chain cancels
-      // its request, and the cancelled request settles on the old pages, so
-      // the refresh reads again in the new generation: a caller waiting for
-      // the server's answer (a deletion guard) must not be released before it.
-      for (let attempt = 0; ; attempt += 1) {
-        if (attempt === REFRESH_RESTARTS)
-          throw new Error('Soup refresh kept being replaced by cache resets');
-        let chain = readChain();
-        if (cacheFirstEntities() && !chain) {
-          // A fully cached lookup still participates in explicit refreshes.
-          byId.refreshThroughCache(input);
-          chain = readChain();
-          const superseded = () =>
-            firstPageInput() !== input || readChain() !== chain;
-          await runWithOwner(owner, () =>
-            until(
-              () =>
-                superseded() ||
-                (!query.isFetching && (query.isSuccess || activeQueryError()))
-            )
-          );
-          // A new scope is not the one this refresh was asked for.
-          if (firstPageInput() !== input) return;
-          if (readChain() !== chain) continue;
-          const refreshError = activeQueryError();
-          if (refreshError) throw refreshError;
-          return;
-        }
-        // An explicit list refresh rebuilds the cursor chain in order. The
-        // notification queue observes isFetching and waits for this to finish.
-        await query.refetch({
-          requestPolicy: 'network-only',
-          throwOnError: true,
-        });
-        if (firstPageInput() !== input) return;
-        if (!cacheFirstEntities() || readChain() === chain) return;
-      }
-    },
+    refresh: () =>
+      byId.refresh({
+        refetch: () =>
+          query.refetch({ requestPolicy: 'network-only', throwOnError: true }),
+        settled: () =>
+          !query.isFetching &&
+          (query.isSuccess || activeQueryError() !== undefined),
+        error: activeQueryError,
+      }),
   };
 }

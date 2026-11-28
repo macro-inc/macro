@@ -1,5 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { Span, TraceContext } from '@macro-inc/observability';
+import { until } from '@solid-primitives/promise';
 import type { OperationResult } from '@urql/core';
 import {
   type Accessor,
@@ -7,8 +8,10 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  getOwner,
   on,
   onCleanup,
+  runWithOwner,
   untrack,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
@@ -32,7 +35,8 @@ import {
   type SoupEntityRef,
   soupEntityRefKey,
 } from './entity-input';
-import { createDirectRecordChoice } from './reconciliation';
+import { CatchUpReadError } from './read-through-cache';
+import { createDirectRecordChoice, soupItemKey } from './reconciliation';
 
 type ByIdReadOptions = {
   scope: Accessor<FirstPageInput | undefined>;
@@ -61,8 +65,14 @@ type CacheView = {
 /** How the cache catches up with a landed direct read. */
 type CatchUpView = {
   status: Accessor<PredicateQueryStatus>;
-  /** The cache's answer: the records it shows. */
-  answer: Accessor<{ records: readonly { recordKey: string }[] } | undefined>;
+  /**
+   * The cache's answer: the keys it matches, and the rows it can show, which
+   * leave out a key whose record it lacks or cannot select.
+   */
+  answer: Accessor<
+    | { keys: readonly string[]; records: readonly { recordKey: string }[] }
+    | undefined
+  >;
   /** Keys of the records the direct read shows. */
   directKeys: Accessor<ReadonlySet<string>>;
   /**
@@ -97,15 +107,32 @@ const sameKeys = (
     a.size === b.size &&
     [...a].every((key) => b.has(key)));
 
-/** The keys a direct read's cache answers have shown in one round. */
-type ShownKeys = {
-  landed: object | undefined;
+/** A landed direct read's pages, until a refresh reads them again. */
+type DirectPages = { landed: object | undefined; reread: number };
+
+const samePages = (a: DirectPages, b: DirectPages) =>
+  a.landed === b.landed && a.reread === b.reread;
+
+/** What the cache's answers have shown a landed direct read. */
+type CacheEvidence = DirectPages & {
   round: number;
-  keys: ReadonlySet<string>;
+  /** Keys with a row in an answer of this round. */
+  shown: ReadonlySet<string>;
+  /**
+   * Keys the cache showed and then left out, in any round of these pages:
+   * the cache saw the record deleted, or no longer the viewer's.
+   */
+  removed: ReadonlySet<string>;
 };
 
 /** Records of a landed direct read that a catch-up found the server no longer returns. */
-type GoneKeys = { landed: object; keys: readonly string[] };
+type GoneKeys = DirectPages & { keys: readonly string[] };
+
+/** Why a catch-up read failed, without the server's own words. */
+type CatchUpFailure = 'timed-out' | 'request' | CatchUpReadError['reason'];
+
+/** How many reads an explicit refresh makes, at most, while cache resets keep replacing its chain. */
+const REFRESH_ATTEMPTS = 3;
 
 /**
  * Reads the records a landed direct read showed that the cache lacks, through
@@ -132,30 +159,40 @@ async function readLacking({
   read: CatchUpView['read'];
 }): Promise<readonly string[] | undefined> {
   const span = parent.span('cache_read.catch_up');
-  span.setAttr('cache_read.surface', surface);
-  span.setAttr('cache_read.records', records);
-  span.setAttr('cache_read.pages', pages);
-  recordCacheRead(span, surface, { kind: 'catch-up', event: 'started' });
   const deadline = new AbortController();
-  const cancelDeadline = visibleTimeout(
-    () => deadline.abort(new Error('Soup catch-up read timed out')),
-    CATCH_UP_DEADLINE_MS
-  );
+  let cancelDeadline = () => {};
   let outcome: 'landed' | 'failed' | 'dropped' = 'dropped';
   try {
+    span.setAttr('cache_read.surface', surface);
+    span.setAttr('cache_read.records', records);
+    span.setAttr('cache_read.pages', pages);
+    recordCacheRead(span, surface, { kind: 'catch-up', event: 'started' });
+    cancelDeadline = visibleTimeout(
+      () => deadline.abort(new Error('Soup catch-up read timed out')),
+      CATCH_UP_DEADLINE_MS
+    );
     const returned = await read(
       input,
       pages,
       anyAbortSignal([signal, deadline.signal]),
       span
     );
+    // A newer round, or the read's end, retired it after its last write.
+    if (signal.aborted) return;
     outcome = 'landed';
     if (returned) span.setAttr('cache_read.returned', returned.length);
     return returned;
   } catch (error) {
     if (signal.aborted) return;
     outcome = 'failed';
-    span.error(error);
+    // The server's message can name the records it refused.
+    const failure: CatchUpFailure = deadline.signal.aborted
+      ? 'timed-out'
+      : error instanceof CatchUpReadError
+        ? error.reason
+        : 'request';
+    span.setAttr('cache_read.catch_up_failure', failure);
+    span.error(new Error(`Soup catch-up read failed: ${failure}`));
   } finally {
     cancelDeadline();
     // Releases the combined signal's listener on the round's signal.
@@ -181,10 +218,14 @@ export function createByIdRead({
   canFetch,
   generation,
 }: ByIdReadOptions) {
+  const owner = getOwner();
   const byId = () => entities() !== undefined;
   const [entityHydration, setEntityHydration] = createSignal<EntityHydration>();
   // Advanced by each reset: `generation` is a plain read, not a signal.
   const [resets, setResets] = createSignal(0);
+  // Advanced by each refresh that read a landed direct read's pages again:
+  // what the cache and the catch-up showed of the old pages is superseded.
+  const [rereads, setRereads] = createSignal(0);
   // The round in which one of the cache's values last changed. A reset can
   // reach this read before the cache drops its previous answer, which says
   // nothing of the new generation; generation listeners all run in one
@@ -270,15 +311,60 @@ export function createByIdRead({
       if (result.error) readPolicy.directFailed(direct);
       else if (result.data) readPolicy.directLanded(direct);
     },
-    /** Reads a fully cached lookup's records through the cache again. */
-    refreshThroughCache(input: FirstPageInput) {
-      setEntityHydration({
-        scope: input,
-        generation: generation(),
-        entities: entities() ?? [],
-        chain: { input, direct: false, generation: generation() },
-        via: hydrated()?.via ?? 'no-cache',
-      });
+    /**
+     * An explicit refresh: reads the chain's pages from the server again, or
+     * a fully cached lookup's records through the cache. A reset or owner
+     * handoff that replaces a by-ID read's chain cancels its request, and the
+     * cancelled request settles on the old pages, so the refresh reads again
+     * in the new generation: a caller waiting for the server's answer (a
+     * deletion guard) must not be released before it.
+     */
+    async refresh(query: {
+      refetch: () => Promise<unknown>;
+      /** The read's pages have settled, loaded or failed. */
+      settled: () => boolean;
+      error: () => Error | undefined;
+    }): Promise<void> {
+      const input = scope();
+      if (input === undefined) return;
+      for (let attempt = 1; ; attempt += 1) {
+        const chain = readChain();
+        if (byId() && !chain) {
+          // A fully cached lookup still participates in explicit refreshes.
+          setEntityHydration({
+            scope: input,
+            generation: generation(),
+            entities: entities() ?? [],
+            chain: { input, direct: false, generation: generation() },
+            via: hydrated()?.via ?? 'no-cache',
+          });
+          const through = readChain();
+          await runWithOwner(owner, () =>
+            until(
+              () =>
+                scope() !== input || readChain() !== through || query.settled()
+            )
+          );
+          // A new scope is not the one this refresh was asked for.
+          if (scope() !== input) return;
+          if (readChain() === through) {
+            const error = query.error();
+            if (error) throw error;
+            return;
+          }
+        } else {
+          // An explicit list refresh rebuilds the cursor chain in order. The
+          // notification queue observes isFetching and waits for this to finish.
+          await query.refetch();
+          if (scope() !== input) return;
+          if (!byId() || readChain() === chain) {
+            if (chain?.direct) setRereads((count) => count + 1);
+            return;
+          }
+        }
+        if (attempt === REFRESH_ATTEMPTS)
+          throw new Error('Soup refresh kept being replaced by cache resets');
+      }
     },
     /** Moves the chain to the records the cache says it lacks. */
     followCache(cache: CacheView) {
@@ -325,36 +411,50 @@ export function createByIdRead({
      * once, so it keeps them current and mutation revalidation reaches them;
      * the direct copies show until then. The direct read keeps its chain, so
      * nothing on screen moves. Returns the keys it lacks: none without a
-     * landed read, and undefined until the cache answers in this round.
+     * landed read, and undefined until the cache answers in this round; and
+     * how the read's records meet the cache's keys.
      */
     catchUp(view: CatchUpView): {
       lacking: Accessor<ReadonlySet<string> | undefined>;
-      directOnly: Accessor<readonly string[]>;
+      /**
+       * The keys to show for the cache's: a direct read's pages never reached
+       * the cache, so a record it lacks is still in the list, and the
+       * caller's IDs decide which records a by-ID read has. A key the cache
+       * keeps without a row shows the direct copy, unless it is hidden.
+       */
+      withDirectKeys: (
+        keys: readonly string[],
+        rows?: readonly { recordKey: string }[]
+      ) => readonly string[];
+      /** The direct read's records, without those that must not show. */
+      withoutHidden: <Item extends { __typename: string; id: string }>(
+        records: Item[] | undefined
+      ) => Item[] | undefined;
     } {
+      const pages = (): DirectPages => ({
+        landed: landedDirect(),
+        reread: rereads(),
+      });
       // A record a catch-up asked for and the server left out was deleted, or
       // is no longer the viewer's: it is neither lacking nor shown, in any
-      // later round of the read.
+      // later round of these pages.
       const [gone, setGone] = createSignal<GoneKeys>();
-      const goneKeys = createMemo((): ReadonlySet<string> => {
-        const current = gone();
-        return current && current.landed === landedDirect()
-          ? new Set(current.keys)
-          : NO_KEYS;
-      });
       const recordGone = async (
         reading: Promise<readonly string[] | undefined>,
-        landed: object,
-        asked: readonly string[]
+        read: DirectPages,
+        asked: readonly string[],
+        signal: AbortSignal
       ) => {
         const returned = await reading;
-        if (!returned) return;
+        // A newer round, or the read's end, retired this one after it landed.
+        if (!returned || signal.aborted) return;
         const kept = new Set(returned);
         const missing = asked.filter((key) => !kept.has(key));
         if (!missing.length) return;
         setGone((previous) => ({
-          landed,
+          ...read,
           keys: [
-            ...(previous?.landed === landed ? previous.keys : []),
+            ...(previous && samePages(previous, read) ? previous.keys : []),
             ...missing,
           ],
         }));
@@ -364,33 +464,76 @@ export function createByIdRead({
         view.status() === 'ready' && answerRound() === resets()
           ? view.answer()
           : undefined;
-      // A record the cache showed and then left out was removed (deleted, or
-      // no longer a match), not lacking, so its direct copy must not return.
-      const shown = createMemo(
-        (previous: ShownKeys): ShownKeys => {
-          const landed = landedDirect();
+      // A key the cache matches without its record (a stub it can't select)
+      // shows the direct copy, so only a row counts as held.
+      const rows = createMemo((): ReadonlySet<string> | undefined => {
+        const current = landedDirect() ? answer() : undefined;
+        return current
+          ? new Set(current.records.map((row) => unwrap(row).recordKey))
+          : undefined;
+      });
+      // A record the cache showed and then left out of its keys was removed,
+      // not lacking: its direct copy must not return, in this round or after
+      // a reset, whose new cache may not have heard of the removal.
+      const evidence = createMemo(
+        (previous: CacheEvidence): CacheEvidence => {
+          const read = pages();
           const round = resets();
-          const current = landed ? answer() : undefined;
-          const same = previous.landed === landed && previous.round === round;
-          const keys = same ? previous.keys : NO_KEYS;
-          // A key the cache returns without its record (a stub it can't
-          // select) shows the direct copy, so it doesn't count.
-          const added = (current?.records ?? [])
-            .map((row) => unwrap(row).recordKey)
-            .filter((key) => !keys.has(key));
-          if (!added.length) return same ? previous : { landed, round, keys };
-          return { landed, round, keys: new Set([...keys, ...added]) };
+          const sameRead = samePages(previous, read);
+          const sameRound = sameRead && previous.round === round;
+          let shown = sameRound ? previous.shown : NO_KEYS;
+          let removed = sameRead ? previous.removed : NO_KEYS;
+          const held = rows();
+          const current = held ? answer() : undefined;
+          if (held && current) {
+            const matched = new Set(current.keys);
+            const dropped = [...shown].filter((key) => !matched.has(key));
+            const nextShown = new Set([
+              ...[...shown].filter((key) => matched.has(key)),
+              ...held,
+            ]);
+            const nextRemoved = new Set(
+              [...removed, ...dropped].filter((key) => !held.has(key))
+            );
+            if (!sameKeys(nextShown, shown)) shown = nextShown;
+            if (!sameKeys(nextRemoved, removed)) removed = nextRemoved;
+          }
+          return sameRound &&
+            shown === previous.shown &&
+            removed === previous.removed
+            ? previous
+            : { ...read, round, shown, removed };
         },
-        { landed: undefined, round: -1, keys: NO_KEYS }
+        {
+          landed: undefined,
+          reread: -1,
+          round: -1,
+          shown: NO_KEYS,
+          removed: NO_KEYS,
+        }
+      );
+      // The direct copies that must not show: removed by the cache, or left
+      // out by the server.
+      const hidden = createMemo(
+        (): ReadonlySet<string> => {
+          if (!landedDirect()) return NO_KEYS;
+          const { removed } = evidence();
+          const confirmed = gone();
+          const omitted =
+            confirmed && samePages(confirmed, pages()) ? confirmed.keys : [];
+          return omitted.length ? new Set([...removed, ...omitted]) : removed;
+        },
+        NO_KEYS,
+        { equals: sameKeys }
       );
       const lacking = createMemo(
         (): ReadonlySet<string> | undefined => {
           if (!landedDirect()) return NO_KEYS;
-          if (!answer()) return;
-          const held = shown().keys;
-          const removed = goneKeys();
+          const held = rows();
+          if (!held) return;
+          const excluded = hidden();
           const keys = [...view.directKeys()].filter(
-            (key) => !held.has(key) && !removed.has(key)
+            (key) => !held.has(key) && !excluded.has(key)
           );
           return keys.length ? new Set(keys) : NO_KEYS;
         },
@@ -398,28 +541,31 @@ export function createByIdRead({
         { equals: sameKeys }
       );
       // The direct copies to show beside the cache's records: those it lacks,
-      // or until it answers in this round, every one the server still has.
+      // or until it answers in this round, every one not hidden.
       const directOnly = (): readonly string[] => {
         const missing = lacking();
         if (missing) return [...missing];
-        const removed = goneKeys();
-        return [...view.directKeys()].filter((key) => !removed.has(key));
+        const excluded = hidden();
+        return [...view.directKeys()].filter((key) => !excluded.has(key));
       };
-      // One round per landed read, scope and generation: the cache's answer
-      // going stale and coming back within it reads nothing again.
+      // One round per landed read's pages, scope and generation: the cache's
+      // answer going stale and coming back within it reads nothing again.
       const target = createMemo(
         () => {
           const landed = landedDirect();
           const input = scope();
-          // Each reset (a new generation or host) is a new round.
+          // Each reset (a new generation or host) is a new round, and so is
+          // each refresh that read the pages again.
           const round = resets();
+          const reread = rereads();
           if (!landed || !input || !byId() || !canFetch()) return;
-          return { landed, input, round };
+          return { landed, reread, input, round };
         },
         undefined,
         {
           equals: (a, b) =>
             a?.landed === b?.landed &&
+            a?.reread === b?.reread &&
             a?.input === b?.input &&
             a?.round === b?.round,
         }
@@ -467,8 +613,9 @@ export function createByIdRead({
                   signal: controller.signal,
                   read: view.read,
                 }),
-                current.landed,
-                asked
+                { landed: current.landed, reread: current.reread },
+                asked,
+                controller.signal
               ),
               'soup-by-id-catch-up'
             );
@@ -480,7 +627,25 @@ export function createByIdRead({
           createEffect(on(lacking, () => deferral.request()));
         })
       );
-      return { lacking, directOnly };
+      return {
+        lacking,
+        withDirectKeys(keys, rows = []) {
+          if (!landedDirect()) return keys;
+          const excluded = hidden();
+          if (!excluded.size) return [...keys, ...directOnly()];
+          const held = new Set(rows.map((row) => unwrap(row).recordKey));
+          return [
+            ...keys.filter((key) => held.has(key) || !excluded.has(key)),
+            ...directOnly(),
+          ];
+        },
+        withoutHidden(records) {
+          const excluded = landedDirect() ? hidden() : NO_KEYS;
+          return records && excluded.size
+            ? records.filter((record) => !excluded.has(soupItemKey(record)))
+            : records;
+        },
+      };
     },
   };
 }
