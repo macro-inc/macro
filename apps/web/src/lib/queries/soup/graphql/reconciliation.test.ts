@@ -185,6 +185,47 @@ describe('a direct read meeting the cache', () => {
     });
   });
 
+  it('shows a copy a pending write shaped and never compares later copies to it', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const server = channel({
+      channelName: 'server name',
+      updatedAt: '2026-01-02T00:00:00Z',
+    });
+    const pending = channel({ channelName: 'renaming' });
+    expect(choose(pending, server, true)).toBe(pending);
+    // The write was refused, and the cache copy is what it was before.
+    expect(choose(channel({}), server)).toBe(server);
+  });
+
+  it('shows the later of the two views', () => {
+    const server = channel({
+      channelName: 'server name',
+      updatedAt: '2026-01-02T00:00:00Z',
+      viewedAt: '2026-01-02T00:00:00Z',
+    });
+    // Viewed here after the direct read.
+    expect(
+      createDirectRecordChoice<GraphqlSoupItem>()(
+        channel({ viewedAt: '2026-01-03T00:00:00Z' }),
+        server
+      )
+    ).toEqual({ ...server, viewedAt: '2026-01-03T00:00:00Z' });
+    // Viewed on another device, which the server copy carries.
+    expect(
+      createDirectRecordChoice<GraphqlSoupItem>()(
+        channel({ viewedAt: '2026-01-01T00:00:00Z' }),
+        server
+      )
+    ).toBe(server);
+    // Never viewed by the server copy's account.
+    expect(
+      createDirectRecordChoice<GraphqlSoupItem>()(
+        channel({ viewedAt: '2026-01-01T00:00:00Z' }),
+        channel({ ...server, viewedAt: null })
+      )
+    ).toMatchObject({ viewedAt: '2026-01-01T00:00:00Z' });
+  });
+
   it('starts over from a cache copy older than its first answer', () => {
     const choose = createDirectRecordChoice<GraphqlSoupItem>();
     const server = channel({

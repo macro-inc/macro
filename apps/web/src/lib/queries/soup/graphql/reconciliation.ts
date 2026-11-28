@@ -60,41 +60,68 @@ const updatedAtMicros = (record: SoupRecord): number =>
     ? instantMicros(record.updatedAt)
     : Number.NaN;
 
-/** Picks between the cache's copy of a record and a direct read's. */
-export type DirectRecordChoice<Item> = (cached: Item, server: Item) => Item;
+/**
+ * Picks between the cache's copy of a record and a direct read's. `pending`
+ * says a write still in flight shaped the cache's copy.
+ */
+export type DirectRecordChoice<Item> = (
+  cached: Item,
+  server: Item,
+  pending?: boolean
+) => Item;
 
 /**
  * Fields the cache keeps apart from a record's time: the notification edges
- * it evaluates, and the view, appearance and visibility it writes locally
- * (the `*-cache-write.graphql` entrypoints). The record's time says nothing
- * about them, so a newer server copy does not outrank the cache's.
+ * it evaluates, and the appearance and visibility it writes locally (the
+ * `*-cache-write.graphql` entrypoints). The record's time says nothing about
+ * them, so a newer server copy does not outrank the cache's.
  */
 const CACHE_KEPT_FIELDS: ReadonlySet<string> = new Set([
   'unreadNotifications',
   'unreadMentions',
-  'viewedAt',
   'appearance',
   'hidden',
 ]);
 
 /**
+ * Times that only move forward, whichever copy saw the later one: a view
+ * written here, or one on another device that the server's copy carries.
+ */
+const LATEST_TIME_FIELDS: ReadonlySet<string> = new Set(['viewedAt']);
+
+const timeMicros = (value: unknown): number =>
+  typeof value === 'string' ? instantMicros(value) : Number.NaN;
+
+/** The later of two times; a missing or unreadable one never wins. */
+function laterTime(cached: unknown, server: unknown): unknown {
+  const cachedAt = timeMicros(cached);
+  const serverAt = timeMicros(server);
+  if (Number.isNaN(serverAt)) return cached;
+  return !(cachedAt >= serverAt) ? server : cached;
+}
+
+/**
  * The choice for the records of one direct read, whose pages bypassed the
  * cache and never reached it. The cache's copy wins unless the server's is
  * strictly newer: on a tie, or a record without a time, it carries local
- * edits the server's lacks. A newer server copy shows its record fields and
- * the cache's copy of the fields it keeps itself (`CACHE_KEPT_FIELDS`). Any
- * other field the cache changed while the record's time stayed put is its own
- * write too, and shows; a change that moved the time came from an older
- * server copy (a lagging replica, an older replacement cache) and does not.
- * Cache rows update in place, so the copy at each time is kept as a clone.
+ * edits the server's lacks, and so does a copy a pending write shaped, which
+ * that write's settlement replaces. A newer server copy shows its record
+ * fields, the cache's copy of the fields it keeps itself (`CACHE_KEPT_FIELDS`),
+ * and the later of the two views. Any other field the cache changed while the
+ * record's time stayed put is its own write too, and shows; a change that
+ * moved the time came from an older server copy (a lagging replica, an older
+ * replacement cache) and does not. Cache rows update in place, so the copy at
+ * each time is kept as a clone.
  */
 export function createDirectRecordChoice<
   Item extends SoupRecord,
 >(): DirectRecordChoice<Item> {
   const copiesAtTime = new Map<string, Item>();
-  return (cached, server) => {
+  return (cached, server, pending = false) => {
     const current = unwrap(cached);
-    if (!(updatedAtMicros(server) > updatedAtMicros(current))) return cached;
+    // A pending write's copy is not one to compare later copies against.
+    if (pending || !(updatedAtMicros(server) > updatedAtMicros(current)))
+      return cached;
     const key = soupItemKey(current);
     const previous = copiesAtTime.get(key);
     const sameTime =
@@ -105,6 +132,13 @@ export function createDirectRecordChoice<
     if (!sameTime) copiesAtTime.set(key, structuredClone(current));
     let chosen = server;
     for (const field of Object.keys(current) as (keyof Item & string)[]) {
+      if (LATEST_TIME_FIELDS.has(field)) {
+        const later = laterTime(current[field], server[field]);
+        if (later === server[field]) continue;
+        if (chosen === server) chosen = { ...server };
+        chosen[field] = current[field];
+        continue;
+      }
       const cacheWrote =
         CACHE_KEPT_FIELDS.has(field) ||
         (sameTime !== undefined && !deepEqual(current[field], sameTime[field]));
@@ -121,16 +155,23 @@ export function createDirectRecordChoice<
  * A selected record replaces the baseline's unless `choose` picks otherwise. */
 export function materializeReconciledSoup<Item extends SoupRecord>(
   keys: readonly string[],
-  selected: readonly { recordKey: string; record: Item }[],
+  selected: readonly {
+    recordKey: string;
+    record: Item;
+    identity?: { pending: boolean };
+  }[],
   baseline: readonly Item[],
-  choose: (selected: Item, baseline: Item) => Item = (record) => record
+  choose: DirectRecordChoice<Item> = (record) => record
 ): Item[] {
   const records = new Map(
     baseline.map((record) => [soupItemKey(record), record])
   );
-  for (const { recordKey, record } of selected) {
+  for (const { recordKey, record, identity } of selected) {
     const server = records.get(recordKey);
-    records.set(recordKey, server ? choose(record, server) : record);
+    records.set(
+      recordKey,
+      server ? choose(record, server, identity?.pending) : record
+    );
   }
   return [...new Set(keys)].flatMap((key) => {
     const record = records.get(key);
