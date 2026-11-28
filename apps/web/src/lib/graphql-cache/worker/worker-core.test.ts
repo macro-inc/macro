@@ -7,6 +7,7 @@ import {
 } from '../authority-fixture';
 import {
   type CacheRequest,
+  type EntityFilterCacheArgs,
   INITIAL_CACHE_REVISION,
   parseCacheRevision,
 } from '../protocol';
@@ -1545,6 +1546,98 @@ describe('CacheWorkerCore', () => {
       'generation',
       'read:later',
       'rows:GraphqlSoupDocument:typed-after-local-change',
+    ]);
+  });
+
+  it("ranks a filter read over a typed search's rows with that search, but not behind a local change", async () => {
+    const order: string[] = [];
+    const blocker = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const written = { changed: [], affectedOps: [], reset: false };
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        readQuery: async (opId: string) => {
+          order.push(`read:${opId}`);
+          if (opId === 'blocker') {
+            started.resolve();
+            await blocker.promise;
+          }
+          return { kind: 'miss' };
+        },
+        entityFilter: async (request: EntityFilterCacheArgs) => {
+          order.push(`filter:${request.limit}`);
+          return { kind: 'unsupported' };
+        },
+        enqueueOptimisticMutation: async () => {
+          order.push('local-change');
+          return {
+            ...written,
+            revision: INITIAL_CACHE_REVISION,
+            revalidations: [],
+            transactionId: '1',
+            upsertKind: { kind: 'inserted' },
+            initialClaim: { kind: 'not-runnable' },
+          };
+        },
+      }),
+    });
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore();
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    const filter = (id: number, limit: number, typed: boolean) =>
+      core.handleRequest(port, {
+        id,
+        kind: 'entity-filter',
+        request: {
+          filters: {},
+          sortMethod: 'UPDATED_AT',
+          sortDirection: 'DESC',
+          limit,
+        },
+        ...(typed ? { priority: 'typed-search' as const } : {}),
+      });
+    const running = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'blocker',
+      query: 'query Blocker { blocker }',
+    });
+    await started.promise;
+    const queued = [
+      core.handleRequest(port, {
+        id: 3,
+        kind: 'read',
+        opId: 'visible',
+        query: 'query Visible { visible }',
+        priority: 'user-visible',
+      }),
+      filter(4, 1, false),
+      filter(5, 2, true),
+      core.handleRequest(port, {
+        generation: TEST_AUTHORITY_GENERATION,
+        id: 6,
+        kind: 'enqueue-optimistic-mutation',
+        uuid: '00000000-0000-4000-8000-000000000009',
+        query: 'mutation Update { update }',
+        data: { update: true },
+        createdAtMs: 10,
+        owner: 'runner',
+        nowMs: 10,
+        leaseExpiresAtMs: 1_010,
+      }),
+      filter(7, 3, true),
+    ];
+    blocker.resolve();
+    await Promise.all([running, ...queued]);
+    expect(order).toEqual([
+      'read:blocker',
+      // A local change outranks every read, the search's rows included.
+      'local-change',
+      'filter:2',
+      'read:visible',
+      'filter:1',
+      // Behind that change it orders like any other read.
+      'filter:3',
     ]);
   });
 

@@ -348,7 +348,11 @@ can run before a network result queued ahead of them, whose cache change then
 refreshes the list. The list keeps those rows until that refresh, so a row read
 that arrives while a change made on this device is queued (an optimistic
 mutation or its settlement) orders like any other record read instead.
-The desktop host ignores the field.
+The filter read that checks which of a typed search's cached email threads
+are shared with the viewer (`entity-filter` with the same priority, never one
+with a `liveQuery`, which registers a view) ranks the same way.
+The desktop host ignores the field, and its entity-filter command never
+receives it, since released native builds reject unknown request fields.
 Rereads of mounted queries are `user-visible` reads, ahead of ordinary ones. A
 query that feeds app state rather than a view sets `backgroundReader` in its
 operation context and is reread at ordinary rank, behind the views on screen;

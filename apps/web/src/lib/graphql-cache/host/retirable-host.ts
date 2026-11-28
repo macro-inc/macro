@@ -97,7 +97,7 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
       current.watchQuery?.(args) ?? Promise.resolve({ kind: 'unsupported' }),
     readRecordsByKeys: (args) => current.readRecordsByKeys(args),
     search: (args, options) => current.search(args, options),
-    entityFilter: (args) => current.entityFilter(args),
+    entityFilter: (args, options) => current.entityFilter(args, options),
     calendarRange: (args) => current.calendarRange(args),
     calendarCommit: (args, generation) =>
       current.calendarCommit(args, generation),
