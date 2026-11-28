@@ -21,6 +21,7 @@ import {
   parse,
   type SelectionSetNode,
 } from 'graphql';
+import { match } from 'ts-pattern';
 import schemaSource from '../../../../../../../static_assets/schema.graphql?raw';
 import clientSchemaSource from '../../../../../graphql-client-schema.graphql?raw';
 
@@ -79,32 +80,25 @@ const dateTimes = fc.oneof(
 );
 
 function scalar(type: GraphQLScalarType): fc.Arbitrary<unknown> {
-  switch (type.name) {
-    case 'ID':
-      return ids;
-    case 'String':
-      return fc.oneof(
+  return match<string, fc.Arbitrary<unknown>>(type.name)
+    .with('ID', () => ids)
+    .with('String', () =>
+      fc.oneof(
         { weight: 3, arbitrary: fc.constantFrom(...notableStrings) },
         { weight: 1, arbitrary: fc.string({ maxLength: 8 }) }
-      );
-    case 'Boolean':
-      return fc.boolean();
-    case 'Int':
-      return fc.integer({ min: -2, max: 2_000 });
-    case 'Float':
-      return fc.oneof(
-        fc.constant(0),
-        fc.double({ min: -1, max: 1e6, noNaN: true })
-      );
-    case 'DateTime':
-      return dateTimes;
-    case 'SoupCacheProjection':
-      return fc.constant(null);
-    case 'JSON':
-      return fc.jsonValue({ maxDepth: 2 });
-    default:
+      )
+    )
+    .with('Boolean', () => fc.boolean())
+    .with('Int', () => fc.integer({ min: -2, max: 2_000 }))
+    .with('Float', () =>
+      fc.oneof(fc.constant(0), fc.double({ min: -1, max: 1e6, noNaN: true }))
+    )
+    .with('DateTime', () => dateTimes)
+    .with('SoupCacheProjection', () => fc.constant(null))
+    .with('JSON', () => fc.jsonValue({ maxDepth: 2 }))
+    .otherwise(() => {
       throw new Error(`No generator for scalar ${type.name}`);
-  }
+    });
 }
 
 function possibleTypes(

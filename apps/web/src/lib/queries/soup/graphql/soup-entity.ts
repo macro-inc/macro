@@ -610,12 +610,11 @@ function foreignEntity(
     description?: string | null;
     head?: { name?: string | null } | null;
   };
-  const status: GithubPullRequestEntity['metadata']['status'] =
-    metadata.status === 'merged'
-      ? 'merged'
-      : metadata.status === 'closed'
-        ? 'closed'
-        : 'open';
+  const status: GithubPullRequestEntity['metadata']['status'] = match(
+    metadata.status
+  )
+    .with('merged', 'closed', (status) => status)
+    .otherwise(() => 'open');
   return {
     type: 'foreign',
     id: record.id,

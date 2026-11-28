@@ -157,12 +157,11 @@ export function createGraphqlSoupAstItemsQuery(
       // Page coverage counts every fetched row, shown or not.
       const options = { emailView, includeHidden: true };
       const entity = graphqlSoupEntity(rawRecord, options);
-      const fetchedEntity =
-        fetched === record
-          ? entity
-          : fetched
-            ? graphqlSoupEntity(plainSoupRecord(fetched), options)
-            : undefined;
+      const fetchedEntity = (() => {
+        if (fetched === record) return entity;
+        if (!fetched) return undefined;
+        return graphqlSoupEntity(plainSoupRecord(fetched), options);
+      })();
       const displayable = entity && graphqlSoupRecordDisplayable(rawRecord);
       return {
         key: soupItemKey(rawRecord),
