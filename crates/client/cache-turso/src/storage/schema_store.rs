@@ -623,7 +623,7 @@ fn count(connection: &Db, sql: &str, parameters: Vec<Value>) -> Result<u64, Turs
 /// Settling a write that created a record stores an alias from the local key
 /// later queued writes name to the key the server gave it, and moves their
 /// shadows to that key.
-pub(super) fn queue_aliases(
+fn queue_aliases(
     connection: &Db,
     decode: record_batch::RecordDecoder,
 ) -> Result<IdentityMap, TursoStorageError> {

@@ -19,18 +19,20 @@
 //! thread composes its shadow from them again, and an engine composes shadows
 //! from the copy of the queue it loaded. Then the authoritative documents. A
 //! document the projection writes meanwhile has its facts already, so these
-//! batches need only reach the ones stored before, whose ids do not change. Last, every Mail shadow takes the
-//! kinds it is composed with over those documents (one composed before then
-//! may lack them or hold stale ones), and nothing else of it changes.
+//! batches need only reach the ones stored before, whose ids do not change.
+//! Last, every complete Mail shadow has its kinds marked uncertain
+//! ([`doubt_mail_shadow_kinds`]): one composed before then may lack them or
+//! hold stale ones, and its next composition gives it the right ones.
 //!
 //! A batch gives an authoritative document the kinds its thread record names
 //! in place of any it held. A build without the facts stores a thread's new
 //! attachments without rewriting its kinds, so after a rollback a document can
 //! hold kinds its thread no longer has. One whose record the cache does not
-//! hold, or holds without its attachments, keeps what it has. A shadow takes
-//! the kinds of what it is composed from: a queued document keeps the kinds
-//! it was written with (one may hold kinds of a draft's own attachments) until
-//! the write settles, as any field of a pending write does.
+//! hold, or holds without its attachments, keeps what it has. A shadow
+//! composed after the batches takes the kinds of what it is composed from: a
+//! queued document keeps the kinds it was written with (one may hold kinds of
+//! a draft's own attachments) until the write settles, as any field of a
+//! pending write does.
 //!
 //! The rule is the projection's (`soup_filter_cache_adapter`'s Mail module): a
 //! thread's `attachments` field names its attachment records, and each record's
@@ -62,7 +64,7 @@ pub(super) enum Position {
     /// Complete authoritative documents of `mail::DOCUMENT_PROFILES[profile]`
     /// with ids after `after`.
     Documents { profile: usize, after: i64 },
-    /// The Mail shadows' kinds.
+    /// The Mail shadows, whose kinds become uncertain.
     Shadows,
 }
 
@@ -113,17 +115,16 @@ impl Position {
 pub(super) struct Step {
     /// The batch after it, `None` when it was the last.
     pub(super) next: Option<Position>,
-    /// The Mail documents it read, or the Mail shadows it gave kinds.
+    /// The Mail documents it read, or the Mail shadows it marked.
     pub(super) documents: u64,
 }
 
 /// Writes one batch at `position`, inside the caller's write transaction:
 /// the queued writes' Mail documents (in the open, [`open`]), up to
-/// [`BATCH_SIZE`] complete
-/// authoritative Mail documents of one profile, or the Mail shadows' kinds. A
-/// document's facts, from its thread record, replace its own; one they take
-/// past the attribute limit becomes incomplete. The shadows' kinds go last,
-/// composed over the documents the batches wrote.
+/// [`BATCH_SIZE`] complete authoritative Mail documents of one profile, or
+/// the Mail shadows. A document's facts, from its thread record, replace its
+/// own; one they take past the attribute limit becomes incomplete. The
+/// shadows go last, and only their kinds' certainty changes.
 pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoStorageError> {
     let (profile, after) = match position {
         Position::Queue => {
@@ -139,7 +140,7 @@ pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoSto
         Position::Shadows => {
             return Ok(Step {
                 next: None,
-                documents: conform_mail_shadows(connection)?,
+                documents: doubt_mail_shadow_kinds(connection)?,
             });
         }
         Position::Documents { profile, after } => (profile, after),
@@ -228,15 +229,19 @@ fn conform_queue(connection: &Db) -> Result<(), TursoStorageError> {
     Ok(())
 }
 
-/// Gives each complete Mail shadow the kinds it takes when composed again
-/// from the queued writes, moved through the aliases settled creates left,
-/// over the documents the batches wrote; returns how many there were. Only
-/// the kinds change: a push composes a shadow without the aliases and a
-/// settlement with them, and the shadow keeps whatever else the last of them
-/// gave it. Shadows exist only for keys queued writes name, so the queue
-/// bounds them, and it is read whole, as [`conform_queue`] and every push
-/// read it.
-fn conform_mail_shadows(connection: &Db) -> Result<u64, TursoStorageError> {
+/// Marks the kinds of every complete Mail shadow uncertain; returns how many
+/// there were. A shadow composed before the facts, or while the batches ran,
+/// may have been composed over a document without its kinds, and which
+/// composition wrote it last is not stored: a push composes a shadow without
+/// the aliases settled creates left, a settlement with them, and the two can
+/// give it different kinds. So the batch writes no kinds and changes no other
+/// fact. A list filtered by kind then reads the server while such a shadow is
+/// in its scope, as before the facts existed, and a page's reconciliation
+/// keeps the server's row for its thread, until the thread's next
+/// composition, over documents that have their kinds, replaces the shadow and
+/// its uncertainty. Shadows exist only for keys queued writes name, so the
+/// queue bounds them.
+fn doubt_mail_shadow_kinds(connection: &Db) -> Result<u64, TursoStorageError> {
     let mut parameters = vec![
         text(mail::PARTITION),
         Value::from_i64(OptimisticIndexDocumentState::Complete as i64),
@@ -245,68 +250,43 @@ fn conform_mail_shadows(connection: &Db) -> Result<u64, TursoStorageError> {
     let shadows = driver::query(
         connection,
         &format!(
-            "SELECT id, record_key FROM optimistic_index_documents WHERE partition = ?1 AND state = ?2 AND profile IN ({}) ORDER BY record_key",
+            "SELECT id FROM optimistic_index_documents WHERE partition = ?1 AND state = ?2 AND profile IN ({})",
             derived_sorts::placeholders(3, mail::DOCUMENT_PROFILES.len())
         ),
         parameters,
     )?
     .iter()
-    .map(|row| {
-        Ok((
-            required_i64(row, 0)?,
-            PredicateRecordKey::new(required_text(row, 1)?).map_err(|_| invariant())?,
-        ))
-    })
-    .collect::<Result<Vec<_>, TursoStorageError>>()?;
-    let count = u64::try_from(shadows.len()).map_err(|_| invariant())?;
-    if shadows.is_empty() {
-        return Ok(0);
-    }
-    let keys = shadows
-        .iter()
-        .map(|(_, key)| key.clone())
-        .collect::<Vec<_>>();
-    let states = keys
-        .iter()
-        .cloned()
-        .zip(load_projection_states(connection, &keys)?)
-        .filter_map(|(key, state)| state.map(|state| (key, state)))
-        .collect::<HashMap<_, _>>();
-    let aliases = schema_store::queue_aliases(connection, decode_record)?;
-    let Some(composed) = composed_shadows(connection, &keys, &states, &aliases)? else {
-        return Ok(count);
-    };
-    let attribute = mail::token(mail::ATTACHMENT_ATTRIBUTE);
-    for ((id, _), shadow) in shadows.iter().zip(composed) {
-        let Some(EffectiveOptimisticProjection {
-            state: OptimisticProjectionState::Complete(document),
-            ..
-        }) = shadow
-        else {
-            continue;
-        };
-        driver::execute(
-            connection,
-            "DELETE FROM optimistic_exact_facts WHERE document_id = ?1 AND attribute = ?2",
-            vec![Value::from_i64(*id), text(attribute.as_str())],
+    .map(|row| required_i64(row, 0))
+    .collect::<Result<Vec<_>, _>>()?;
+    // A shadow uncertain of every attribute but some lists those it is
+    // certain of; any other lists those it is uncertain of.
+    let certain = format!(
+        "{UNCERTAINTY_CERTAIN_V1_PREFIX}{}",
+        mail::ATTACHMENT_ATTRIBUTE
+    );
+    let mut forget_certainty = driver::prepare(
+        connection,
+        "DELETE FROM optimistic_uncertain_attributes WHERE document_id = ?1 AND attribute = ?2",
+    )?;
+    let mut doubt = driver::prepare(
+        connection,
+        "INSERT INTO optimistic_uncertain_attributes (document_id, attribute) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM optimistic_uncertain_attributes WHERE document_id = ?1 AND attribute IN (?2, ?3))",
+    )?;
+    for id in &shadows {
+        driver::execute_prepared(
+            &mut forget_certainty,
+            vec![Value::from_i64(*id), text(&certain)],
         )?;
-        for fact in document
-            .exact_facts
-            .iter()
-            .filter(|fact| fact.attribute == attribute)
-        {
-            driver::execute(
-                connection,
-                OPTIMISTIC_EXACT_FACT_INSERT,
-                vec![
-                    Value::from_i64(*id),
-                    text(attribute.as_str()),
-                    Value::from_blob(fact.value.as_bytes().to_vec()),
-                ],
-            )?;
-        }
+        driver::execute_prepared(
+            &mut doubt,
+            vec![
+                Value::from_i64(*id),
+                text(mail::ATTACHMENT_ATTRIBUTE),
+                text(UNCERTAINTY_ALL_V1),
+            ],
+        )?;
     }
-    Ok(count)
+    u64::try_from(shadows.len()).map_err(|_| invariant())
 }
 
 /// The thread record `document` names, through the aliases a settled create

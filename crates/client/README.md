@@ -583,13 +583,14 @@ its own entries on open, so after an older build had the cache (a rollback) the 
 open starts the batches over. A batch gives each authoritative document the kinds
 its thread record names in place of any it held, so ones an older build left stale
 (it stores a thread's new attachments without rewriting them) go too. A document
-written meanwhile has the facts from its projection. The last batch gives every
-Mail shadow the kinds it is composed with from the queued writes over those
-documents, through the aliases settled creates left, so a shadow composed before
-then gets its document's kinds, and one composed from a queued document keeps that
-document's own until the write settles. Nothing else of a shadow changes: a push
-composes it without those aliases and a settlement with them, and it keeps what the
-last of them gave it. Documents past the
+written meanwhile has the facts from its projection. The last batch marks the kinds
+of every complete Mail shadow uncertain and writes no fact: a shadow composed before
+then may have been composed over a document without its kinds, and which composition
+wrote it last is not stored (a push composes without the aliases settled creates
+left, a settlement with them). A list filtered by kind reads the server while such
+a shadow is in its scope, and reconciliation keeps the server's row for its thread,
+until the thread's next composition replaces the shadow. A shadow composed from a
+queued document keeps that document's kinds until the write settles. Documents past the
 attribute limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
 the storage version stay. An attachment record the cache does not hold gives no kind
 until a response names it with its type.

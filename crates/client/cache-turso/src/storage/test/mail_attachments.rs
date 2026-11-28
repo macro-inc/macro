@@ -624,20 +624,22 @@ fn a_shadow_keeps_its_queued_kinds_through_a_push() {
             shadow_state(&storage, &key).await,
             Some(OptimisticProjectionState::Complete(queued.clone()))
         );
+        assert!(kinds_uncertain(&storage, &key).await);
         push_server_document(&mut storage).await;
         assert_eq!(
             shadow_state(&storage, &key).await,
             Some(OptimisticProjectionState::Complete(queued))
         );
+        assert!(!kinds_uncertain(&storage, &key).await);
     });
 }
 
 /// A write queued before the facts that patches another field of the thread
 /// has a shadow composed over the server document as it was then, without
-/// kinds. The last batch composes it again over the document the batches
-/// gave its kinds, as the next push does.
+/// kinds. The last batch leaves its facts and marks its kinds uncertain, and
+/// the next push composes it over the document the batches gave its kinds.
 #[test]
-fn a_shadow_composed_before_the_batches_gets_its_document_s_kinds() {
+fn a_shadow_composed_before_the_batches_takes_its_kinds_from_the_next_push() {
     block_on(async {
         let mut storage = TursoStorage::open_in_memory("mail-attachments-patched").unwrap();
         let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();
@@ -678,11 +680,15 @@ fn a_shadow_composed_before_the_batches_gets_its_document_s_kinds() {
 
         forget_version(&storage);
         ensure(&storage);
-        let patched = mail_document("patched", &[AttachmentKind::Pdf]);
         assert_eq!(
             shadow_state(&storage, &key).await,
-            Some(OptimisticProjectionState::Complete(patched.clone()))
+            Some(OptimisticProjectionState::Complete(mail_document(
+                "patched",
+                &[]
+            )))
         );
+        assert!(kinds_uncertain(&storage, &key).await);
+        let patched = mail_document("patched", &[AttachmentKind::Pdf]);
         storage
             .put_batch_with_projections(
                 Vec::new(),
@@ -697,16 +703,16 @@ fn a_shadow_composed_before_the_batches_gets_its_document_s_kinds() {
             shadow_state(&storage, &key).await,
             Some(OptimisticProjectionState::Complete(patched))
         );
+        assert!(!kinds_uncertain(&storage, &key).await);
     });
 }
 
-/// A push of thread 0's server document, without attachment kinds.
 /// A push composes a shadow without the aliases settled creates left, so it
 /// drops a write still queued under the created thread's local key, which a
-/// settlement keeps. The batches change only a shadow's kinds, so they leave
-/// what that push left.
+/// settlement keeps. The batches write none of a shadow's facts, so they
+/// leave what that push left.
 #[test]
-fn the_batches_change_only_a_shadow_s_kinds() {
+fn the_batches_leave_a_shadow_s_facts_as_its_last_composition_left_them() {
     block_on(async {
         let mut storage = TursoStorage::open_in_memory("mail-attachments-alias-push").unwrap();
         let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();
@@ -785,12 +791,217 @@ fn the_batches_change_only_a_shadow_s_kinds() {
             shadow_state(&storage, &key).await,
             Some(OptimisticProjectionState::Complete(mail_document(
                 "read",
-                &[AttachmentKind::Pdf]
+                &[]
             )))
+        );
+        assert!(kinds_uncertain(&storage, &key).await);
+    });
+}
+
+/// A draft queued under the local key with a PDF, and a write under the
+/// server's key: a push of the thread with a PNG composes its shadow without
+/// the draft, so with the PNG. The batches keep that, and the thread takes
+/// no kind-filtered list's membership from the shadow until the next push.
+#[test]
+fn the_batches_keep_the_kinds_a_push_gave_a_shadow() {
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("mail-attachments-alias-kinds").unwrap();
+        let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();
+        store(
+            &storage,
+            &[Shape {
+                profile: DOCUMENT_PROFILES[1],
+                complete: true,
+                record: true,
+                attachments: vec![Some(Some("application/pdf"))],
+            }],
+            None,
+        );
+        let alias = cache_core::identity::alias_record(&EntityKey::entity(THREAD, &["t-0"]));
+        put_record(
+            &storage,
+            &EntityKey::entity(THREAD, &["local-0"]),
+            alias
+                .fields
+                .iter()
+                .map(|(field, value)| (field.as_str(), value.clone()))
+                .collect(),
+        );
+        queue(
+            &mut storage,
+            vec![predicate_index::OptimisticProjectionMutation::Replace(
+                thread_document("local-0", "draft", &[AttachmentKind::Pdf]),
+            )],
+        )
+        .await;
+        let server = mail_document("server", &[AttachmentKind::Image]);
+        queue(
+            &mut storage,
+            vec![predicate_index::OptimisticProjectionMutation::Patch {
+                record_key: key.clone(),
+                profile: server.profile.clone(),
+                partition: server.partition.clone(),
+                exact: vec![predicate_index::ExactAttributePatch {
+                    attribute: Token::new("owner").unwrap(),
+                    values: vec![predicate_index::ExactValue::utf8("read").unwrap()],
+                }],
+                integers: Vec::new(),
+                sorts: Vec::new(),
+            }],
+        )
+        .await;
+        forget_version(&storage);
+        reopen(&storage);
+        // The thread's PDF became a PNG on the server.
+        put_record(
+            &storage,
+            &attachment_key(0, 0),
+            vec![("mimeType", CacheValue::String("image/png".into()))],
+        );
+        let push = || vec![ProjectionMutation::Replace(server.clone())];
+        storage
+            .put_batch_with_projections(Vec::new(), push())
+            .await
+            .unwrap();
+        let pushed = Some(OptimisticProjectionState::Complete(mail_document(
+            "read",
+            &[AttachmentKind::Image],
+        )));
+        assert_eq!(shadow_state(&storage, &key).await, pushed);
+        finish(&storage);
+        assert_eq!(shadow_state(&storage, &key).await, pushed);
+        assert!(kinds_uncertain(&storage, &key).await);
+        storage
+            .put_batch_with_projections(Vec::new(), push())
+            .await
+            .unwrap();
+        assert_eq!(shadow_state(&storage, &key).await, pushed);
+        assert!(!kinds_uncertain(&storage, &key).await);
+    });
+}
+
+/// A thread at the attribute limit whose kinds the batches cannot add becomes
+/// incomplete; its shadow, composed before over the document without them,
+/// stays complete. A PDF page that lists the thread keeps it, as it does an
+/// incomplete one, instead of dropping it for lacking the kind.
+#[test]
+fn a_shadow_over_a_document_the_kinds_take_past_the_limit_keeps_the_server_s_row() {
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("mail-attachments-limit-shadow").unwrap();
+        let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();
+        store(
+            &storage,
+            &[Shape {
+                profile: DOCUMENT_PROFILES[1],
+                complete: true,
+                record: true,
+                attachments: vec![Some(Some("application/pdf"))],
+            }],
+            None,
+        );
+        // Owner, server relation and updated-at, then more to the limit.
+        let mut full = mail_document("server", &[]);
+        full.exact_facts.extend(
+            (3..predicate_index::MAX_ATTRIBUTES_PER_DOCUMENT).map(|index| {
+                predicate_index::ExactFact {
+                    attribute: Token::new(format!("extra-{index}")).unwrap(),
+                    value: attachment_value(AttachmentKind::Pdf),
+                }
+            }),
+        );
+        full.canonicalize();
+        full.validate().unwrap();
+        queue(
+            &mut storage,
+            vec![predicate_index::OptimisticProjectionMutation::Patch {
+                record_key: key.clone(),
+                profile: full.profile.clone(),
+                partition: full.partition.clone(),
+                exact: vec![predicate_index::ExactAttributePatch {
+                    attribute: Token::new("owner").unwrap(),
+                    values: vec![predicate_index::ExactValue::utf8("read").unwrap()],
+                }],
+                integers: Vec::new(),
+                sorts: Vec::new(),
+            }],
+        )
+        .await;
+        storage
+            .put_batch_with_projections(Vec::new(), vec![ProjectionMutation::Replace(full.clone())])
+            .await
+            .unwrap();
+        forget_version(&storage);
+        ensure(&storage);
+        assert!(matches!(
+            storage
+                .load_projection_states(std::slice::from_ref(&key))
+                .await
+                .unwrap()[0],
+            Some(ProjectionState::Incomplete {
+                kind: ProjectionIncompleteKind::Missing,
+                ..
+            })
+        ));
+        assert!(matches!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(_))
+        ));
+        let query = attachment_query(AttachmentKind::Pdf);
+        let reconciliation = storage
+            .reconcile_predicate_index(
+                &query,
+                &[
+                    cache_core::predicate::reconciliation::PredicateBaselineEntry {
+                        record_key: key.clone(),
+                        sort_value: 1,
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        assert_eq!(reconciliation.keys, vec![key.clone()]);
+        assert_eq!(reconciliation.retained_keys, vec![key]);
+        assert_eq!(
+            storage.query_predicate_index(&query).await.unwrap(),
+            PredicateQueryResult::Incomplete
         );
     });
 }
 
+/// A Mail query for threads with `kind`, as the Soup filter compiles one.
+fn attachment_query(kind: AttachmentKind) -> ValidatedIndexQuery {
+    ValidatedIndexQuery::new(predicate_index::IndexQuery {
+        profile: Profile::new(Token::new(DOCUMENT_PROFILES[1]).unwrap()),
+        partitions: vec![predicate_index::PartitionPredicate {
+            partition: Token::new(item_filter_index::mail::PARTITION).unwrap(),
+            predicate: PredicateExpr::Exact {
+                attribute: Token::new(ATTACHMENT_ATTRIBUTE).unwrap(),
+                value: attachment_value(kind),
+            },
+        }],
+        sort_attribute: Token::new("updated-at").unwrap(),
+        sort_direction: SortDirection::Desc,
+        tie_break_direction: SortDirection::Desc,
+        limit: 50,
+    })
+    .unwrap()
+}
+
+/// Whether the shadow of `key` holds its kinds as uncertain.
+async fn kinds_uncertain(storage: &TursoStorage, key: &predicate_index::RecordKey) -> bool {
+    storage
+        .load_optimistic_projections(std::slice::from_ref(key))
+        .await
+        .unwrap()
+        .remove(0)
+        .is_some_and(|shadow| {
+            shadow
+                .uncertainty
+                .affects(&Token::new(ATTACHMENT_ATTRIBUTE).unwrap())
+        })
+}
+
+/// A push of thread 0's server document, without attachment kinds.
 async fn push_server_document(storage: &mut TursoStorage) {
     storage
         .put_batch_with_projections(
