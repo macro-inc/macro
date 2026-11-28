@@ -685,7 +685,7 @@ async fn a_row_that_fails_to_resolve_leaves_its_siblings() {
 }
 
 #[tokio::test]
-async fn a_nested_field_that_fails_leaves_the_other_rows() {
+async fn a_row_with_a_failing_nested_field_is_left_out() {
     let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
         .finish()
         .execute(Request::new(
@@ -708,7 +708,6 @@ async fn a_nested_field_that_fails_leaves_the_other_rows() {
         value!({
             "partlyReadableNested": [
                 { "inner": { "number": 0 } },
-                { "inner": null },
                 { "inner": { "number": 2 } },
             ],
         }),

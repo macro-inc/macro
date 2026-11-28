@@ -2,8 +2,8 @@ use std::{borrow::Cow, collections::HashSet, marker::PhantomData, sync::Arc};
 
 use async_graphql::{
     Context, ContextSelectionSet, Enum, ErrorExtensions, ID, InputObject, MaybeUndefined, Object,
-    OutputType, Positioned, ServerResult, SimpleObject, Union, Value, parser::types::Field,
-    registry::Registry,
+    OutputType, PathSegment, Positioned, ServerError, ServerResult, SimpleObject, Union, Value,
+    parser::types::Field, registry::Registry,
 };
 use entity_mutation::{
     DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationErrorCode,
@@ -388,10 +388,10 @@ impl<T: OutputType> OutputType for CommittedEffects<T> {
         ctx: &ContextSelectionSet<'_>,
         field: &Positioned<Field>,
     ) -> ServerResult<Value> {
-        // Each row resolves on its own, so one that fails is left out and
-        // reported at its index while its siblings, deletions included, stay.
-        // A row whose own field fails resolves to null with that error
-        // recorded; leaving it out keeps the list non-null.
+        // Each row resolves on its own. A field that fails inside a row is
+        // recorded at its path and nulled, which would leave a null where the
+        // schema promises a value, so any row with an error under it is left
+        // out while its siblings, deletions included, stay.
         let rows = async_graphql::futures_util::future::join_all(self.0.iter().enumerate().map(
             |(index, row)| async move {
                 let ctx = ctx.with_index(index);
@@ -401,16 +401,46 @@ impl<T: OutputType> OutputType for CommittedEffects<T> {
             },
         ))
         .await;
-        let mut values = Vec::with_capacity(rows.len());
+        let mut resolved = Vec::with_capacity(rows.len());
         for row in rows {
             match row {
-                Ok(Value::Null) => {}
-                Ok(value) => values.push(value),
-                Err(error) => ctx.add_error(error),
+                Ok(value) => resolved.push(Some(value)),
+                Err(error) => {
+                    ctx.add_error(error);
+                    resolved.push(None);
+                }
             }
         }
-        Ok(Value::List(values))
+        let failed = failed_rows(ctx);
+        Ok(Value::List(
+            resolved
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| !failed.contains(index))
+                .filter_map(|(_, value)| value)
+                .collect(),
+        ))
     }
+}
+
+/// The indexes of this list's rows that have an error recorded under them.
+fn failed_rows(ctx: &ContextSelectionSet<'_>) -> HashSet<usize> {
+    let list = ctx
+        .set_error_path(ServerError::new(String::new(), None))
+        .path;
+    let errors = match ctx.query_env.errors.lock() {
+        Ok(errors) => errors,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    errors
+        .iter()
+        .filter_map(
+            |error| match error.path.strip_prefix(list.as_slice())?.first()? {
+                PathSegment::Index(index) => Some(*index),
+                PathSegment::Field(_) => None,
+            },
+        )
+        .collect()
 }
 
 /// Successful result for one requested entity mutation.
