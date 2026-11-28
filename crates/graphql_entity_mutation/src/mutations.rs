@@ -641,6 +641,7 @@ impl<E> EntityMutationPayload<E> {
         }
     }
 
+    /// Signal list recovery when an affected row is missing from the reply.
     fn with_required_effect_rows(mut self) -> Self {
         self.require_effect_rows = true;
         self
