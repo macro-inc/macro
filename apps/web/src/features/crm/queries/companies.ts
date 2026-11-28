@@ -528,11 +528,9 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                   await Promise.all([
                     cacheWrite.commit({
                       companyId,
-                      // Restoring the company does not restore a contact hidden
-                      // on its own, so restored contacts come from the re-read.
-                      contactIds: hidden
-                        ? company.contacts.map((contact) => contact.id)
-                        : [],
+                      // Both ways the server sets every contact of the company,
+                      // including ones hidden on their own.
+                      contactIds: company.contacts.map((contact) => contact.id),
                       hidden,
                     }),
                     updateVisibilityDetails(

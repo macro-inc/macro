@@ -91,7 +91,7 @@ it('includes contacts absent from the cached company when applying a confirmed c
   });
 });
 
-it('re-reads cache-maintained CRM lists on restore without restoring contacts hidden on their own', async () => {
+it('re-reads cache-maintained CRM lists on restore and restores every contact, as the server does', async () => {
   const maintained = vi.fn(async () => {});
   const unregister = registerActiveGraphqlSoupQuery({
     isEnabled: () => true,
@@ -123,7 +123,7 @@ it('re-reads cache-maintained CRM lists on restore without restoring contacts hi
     await mount().mutateAsync({ companyId: company.id, hidden: false });
     expect(cache.commit).toHaveBeenLastCalledWith({
       companyId: company.id,
-      contactIds: [],
+      contactIds: ['contact-1'],
       hidden: false,
     });
     expect(maintained).toHaveBeenCalledTimes(1);
