@@ -1110,6 +1110,32 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
     }
   });
 
+  it('keeps the floor of a refresh that starts while a refetch a reset cancelled unwinds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithNext();
+    try {
+      const paging = read.query.fetchNextPage();
+      // A write's reread waits for Load More; the reset cancels both.
+      const owner = read.network.executions[0].context.networkRevalidation;
+      const rereading = owner?.revalidate({ run: (work) => work() });
+      expect(read.network.executions).toHaveLength(2);
+      read.query.resetToInitialPage();
+      const refreshing = read.query.refresh();
+      expect(read.network.executions).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.all([paging, rereading]);
+      // The cancelled reread wakes after the refresh's read went out; the
+      // refresh's own whole answer still answers it.
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: null })
+      );
+      await expect(refreshing).resolves.toBe('answered');
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the deletion guard when the read a resumed reader sends ends without the server’s answer', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const [enabled, setEnabled] = createSignal(true);
