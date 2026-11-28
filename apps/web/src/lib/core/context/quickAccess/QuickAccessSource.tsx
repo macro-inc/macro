@@ -1310,7 +1310,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 materializeCachedGraphqlCrmCompanies(rowHost, missing),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
                 materializeCachedEmailItems(
-                  rowHost,
+                  {
+                    readRecordsByKeys: (args) =>
+                      rowHost.readRecordsByKeys(args),
+                    entityFilter: (args) => projectionHost.entityFilter(args),
+                  },
                   documents,
                   viewerLinkIds()
                 ),

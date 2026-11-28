@@ -156,9 +156,11 @@ sender addresses, including the thread's earlier senders after someone else
 replies. It returns one row per thread and never matches only a snippet or body.
 Coverage is cached mail in the viewer's own inboxes (owned or delegated, the
 inboxes Mail lists): automatic backfill includes 90 days of signal mail and 30
-days of noise mail, plus other cached threads from those inboxes. Threads from
-other members' inboxes that a CRM record's email list cached never show, in
-results or recents, and no cached thread shows until the viewer's inboxes have
+days of noise mail, plus other cached threads from those inboxes. A cached
+thread from another member's inbox (a CRM record's email list caches them)
+shows, in results and recents, only while the cache holds it as shared with the
+viewer, as Mail's Shared tab lists it; one never shared, or whose share was
+revoked, stays out. No cached thread shows until the viewer's inboxes have
 loaded. Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the

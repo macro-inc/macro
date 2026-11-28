@@ -34,6 +34,21 @@ const thread = {
   inboxVisible: true,
   linkId: 'inbox',
 };
+// The cache's Mail Shared page over the asked-for threads.
+const sharedPage = (keys: string[]) => ({
+  kind: 'mail-page' as const,
+  revision: INITIAL_CACHE_REVISION,
+  keys,
+  sortTimestamps: keys.map(() => '2026-01-02T00:00:00Z'),
+  nextCursor: null,
+  optimistic: false,
+});
+const withoutShares = (read: CacheHost['readRecordsByKeys']) => ({
+  readRecordsByKeys: read,
+  entityFilter: vi
+    .fn<CacheHost['entityFilter']>()
+    .mockResolvedValue(sharedPage([])),
+});
 
 describe('cached email Quick Access', () => {
   it('materializes one thread and retains sender-only matches during frontend ranking and pending search', async () => {
@@ -42,7 +57,7 @@ describe('cached email Quick Access', () => {
       records: [{ recordKey: hit.recordKey, record: thread }],
     });
     const items = await materializeCachedEmailItems(
-      { readRecordsByKeys: read },
+      withoutShares(read),
       [hit, hit],
       ['inbox']
     );
@@ -78,28 +93,16 @@ describe('cached email Quick Access', () => {
       .mockResolvedValueOnce({ revision: INITIAL_CACHE_REVISION, records: [] });
     expect(
       (
-        await materializeCachedEmailItems(
-          { readRecordsByKeys: read },
-          [hit],
-          ['inbox']
-        )
+        await materializeCachedEmailItems(withoutShares(read), [hit], ['inbox'])
       )[0].data.name
     ).toBe('');
     expect(
       (
-        await materializeCachedEmailItems(
-          { readRecordsByKeys: read },
-          [hit],
-          ['inbox']
-        )
+        await materializeCachedEmailItems(withoutShares(read), [hit], ['inbox'])
       )[0].data.name
     ).toBe('Renamed');
     expect(
-      await materializeCachedEmailItems(
-        { readRecordsByKeys: read },
-        [hit],
-        ['inbox']
-      )
+      await materializeCachedEmailItems(withoutShares(read), [hit], ['inbox'])
     ).toEqual([]);
   });
   it("lists a CRM page's cached teammate thread only when it is in one of the viewer's inboxes", async () => {
@@ -138,13 +141,13 @@ describe('cached email Quick Access', () => {
       ],
     });
     const own = await materializeCachedEmailItems(
-      { readRecordsByKeys: read },
+      withoutShares(read),
       [hit, teammateHit],
       ['inbox']
     );
     expect(own.map((item) => item.id)).toEqual(['thread']);
     const both = await materializeCachedEmailItems(
-      { readRecordsByKeys: read },
+      withoutShares(read),
       [hit, teammateHit],
       ['inbox', 'teammate-inbox']
     );
@@ -153,11 +156,212 @@ describe('cached email Quick Access', () => {
     // Inboxes not loaded yet: list no cached thread rather than guess.
     expect(
       await materializeCachedEmailItems(
-        { readRecordsByKeys: read },
+        withoutShares(read),
         [hit, teammateHit],
         []
       )
     ).toEqual([]);
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('cached threads shared with the viewer', () => {
+  const sharedHit: SearchDocumentWire = {
+    profile: 'quick-access-v1',
+    recordKey: 'GraphqlSoupEmailThread:shared-thread',
+    bucket: 'email',
+    searchText: 'weekly forecast | owner | owner@example.com',
+    timestampMs: 300,
+    sourceHash: 'shared-hash',
+  };
+  // Shared with the viewer: it lives in its owner's inbox, not the viewer's.
+  const sharedThread = {
+    ...thread,
+    id: 'shared-thread',
+    name: 'Weekly forecast',
+    ownerId: 'owner',
+    senderName: 'Owner',
+    senderEmail: 'owner@example.com',
+    linkId: 'owner-inbox',
+  };
+  const records = {
+    revision: INITIAL_CACHE_REVISION,
+    records: [
+      { recordKey: hit.recordKey, record: thread },
+      { recordKey: sharedHit.recordKey, record: sharedThread },
+    ],
+  };
+
+  it("lists a thread shared from another member's inbox, checking only that thread's share", async () => {
+    const read = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValue(records);
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockResolvedValue(sharedPage([sharedHit.recordKey]));
+    const items = await materializeCachedEmailItems(
+      { readRecordsByKeys: read, entityFilter: shares },
+      [hit, sharedHit],
+      ['inbox']
+    );
+    expect(items.map((item) => item.id)).toEqual(['thread', 'shared-thread']);
+    expect(items[1].data).toMatchObject({
+      name: 'Weekly forecast',
+      ownerId: 'owner',
+      linkId: 'owner-inbox',
+    });
+    // The Mail Shared view's own rule, narrowed to the one thread outside
+    // the viewer's inboxes (beside the nil id, which keeps the cache on its
+    // index lookup).
+    expect(shares).toHaveBeenCalledTimes(1);
+    expect(shares.mock.calls[0][0]).toMatchObject({
+      limit: 1,
+      mail: { view: 'ALL' },
+      filters: {
+        emailFilter: {
+          tree: {
+            and: {
+              left: { literal: { shared: 'ONLY' } },
+              right: {
+                or: {
+                  left: { literal: { threadId: 'shared-thread' } },
+                  right: {
+                    literal: {
+                      threadId: '00000000-0000-0000-0000-000000000000',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it("keeps a teammate's CRM thread out when the cache holds no share of it", async () => {
+    const read = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValue(records);
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockResolvedValue(sharedPage([]));
+    const items = await materializeCachedEmailItems(
+      { readRecordsByKeys: read, entityFilter: shares },
+      [hit, sharedHit],
+      ['inbox']
+    );
+    expect(items.map((item) => item.id)).toEqual(['thread']);
+  });
+
+  it('drops a thread from the next evaluation once its share is revoked', async () => {
+    const read = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValue(records);
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockResolvedValueOnce(sharedPage([sharedHit.recordKey]))
+      // The backfill invalidated it, or its new projection says unshared.
+      .mockResolvedValueOnce(sharedPage([]));
+    const host = { readRecordsByKeys: read, entityFilter: shares };
+    const before = await materializeCachedEmailItems(
+      host,
+      [hit, sharedHit],
+      ['inbox']
+    );
+    expect(before.map((item) => item.id)).toEqual(['thread', 'shared-thread']);
+    const after = await materializeCachedEmailItems(
+      host,
+      [hit, sharedHit],
+      ['inbox']
+    );
+    expect(after.map((item) => item.id)).toEqual(['thread']);
+  });
+
+  it('keeps threads outside the viewer inboxes out when the share read fails or cannot answer', async () => {
+    const read = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValue(records);
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockRejectedValueOnce(new Error('engine closed'))
+      .mockResolvedValueOnce({
+        kind: 'incomplete',
+        revision: INITIAL_CACHE_REVISION,
+      })
+      .mockResolvedValueOnce({ kind: 'unsupported' });
+    const host = { readRecordsByKeys: read, entityFilter: shares };
+    for (let evaluation = 0; evaluation < 3; evaluation += 1) {
+      const items = await materializeCachedEmailItems(
+        host,
+        [hit, sharedHit],
+        ['inbox']
+      );
+      expect(items.map((item) => item.id)).toEqual(['thread']);
+    }
+    expect(shares).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads shares once per evaluation however many hits, and never for the viewer's own threads", async () => {
+    const teammateHits: SearchDocumentWire[] = Array.from(
+      { length: 600 },
+      (_, index) => ({
+        ...sharedHit,
+        recordKey: `GraphqlSoupEmailThread:teammate-${index}`,
+        sourceHash: `teammate-${index}`,
+      })
+    );
+    const read = vi.fn<CacheHost['readRecordsByKeys']>().mockResolvedValue({
+      revision: INITIAL_CACHE_REVISION,
+      records: [
+        { recordKey: hit.recordKey, record: thread },
+        ...teammateHits.map((teammateHit, index) => ({
+          recordKey: teammateHit.recordKey,
+          record: {
+            ...sharedThread,
+            id: `teammate-${index}`,
+            linkId: 'teammate-inbox',
+          },
+        })),
+      ],
+    });
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockResolvedValue(
+        sharedPage([
+          'GraphqlSoupEmailThread:teammate-3',
+          'GraphqlSoupEmailThread:teammate-7',
+        ])
+      );
+    const host = { readRecordsByKeys: read, entityFilter: shares };
+
+    const many = await materializeCachedEmailItems(
+      host,
+      [hit, ...teammateHits],
+      ['inbox']
+    );
+    expect(many.map((item) => item.id)).toEqual([
+      'thread',
+      'teammate-3',
+      'teammate-7',
+    ]);
+    expect(shares).toHaveBeenCalledTimes(1);
+    // One page of the cache's Mail index holds at most 499 rows; the first
+    // 499 hits are checked and the rest stay out.
+    expect(shares.mock.calls[0][0].limit).toBe(499);
+    expect(
+      JSON.stringify(shares.mock.calls[0][0].filters.emailFilter).match(
+        /"threadId"/g
+      )
+    ).toHaveLength(499);
+
+    shares.mockClear();
+    await materializeCachedEmailItems(host, [hit, teammateHits[0]], ['inbox']);
+    expect(shares).toHaveBeenCalledTimes(1);
+
+    shares.mockClear();
+    const own = await materializeCachedEmailItems(host, [hit], ['inbox']);
+    expect(own.map((item) => item.id)).toEqual(['thread']);
+    expect(shares).not.toHaveBeenCalled();
   });
 });

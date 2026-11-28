@@ -2075,13 +2075,23 @@ earlier sender remains searchable after another participant replies. Snippets an
 message bodies are excluded. The frontend materializes only matched thread keys
 with `EmailQuickAccessFields` and uses the projection text for ranking and pending
 query filtering; cache hydration, visibility, and deletion changes refresh rows.
-It lists a thread only when its `linkId` is one of the viewer's email links
-(`useEmailLinksContext`), the scope Mail's `owned_scope` reads: a CRM record's
-Team email list normalizes other members' threads into the same cache, and the
-projection is viewer-independent. Before the links load it lists no cached
-thread, and a change of links replays the search. The filter stays in the
-materializer, which every Quick Access list goes through, so native binaries
-already released get it with the web bundle.
+A CRM record's Team email list normalizes other members' threads into the same
+cache, and the projection is viewer-independent, so the materializer lists a
+thread when its `linkId` is one of the viewer's email links
+(`useEmailLinksContext`, the scope Mail's `owned_scope` reads) or when Mail's
+Shared view admits it. The hits outside the viewer's links are checked in one
+`entityFilter` Mail page per search page, view `ALL`, `shared: ONLY` AND an `or`
+of their thread ids (`sharedThreadsFilters`), so it costs one cache read when
+some hit is outside the links and none when every hit is the viewer's own. A
+page answers at most 499 rows, so later outside hits stay out; a single id is
+paired with the nil id, because the cache looks a set of ids up by index but
+scans Mail in sort order for one. A missing or revoked share, an invalidated
+row, an `incomplete` or `unsupported` answer and a failed read all keep the
+thread out (`quick_access.shared_mail` span). Before the links load it lists no
+cached thread, and a change of links replays the search. Both checks stay in
+the materializer, which every Quick Access list goes through, and use only the
+existing `entityFilter`, so native binaries already released get them with the
+web bundle.
 Desktop Command K explicitly excludes the email bucket; mobile Search includes it.
 Unsynced email working copies merge into that bucket before any normalized
 thread exists, using the same account-scoped recovery source as Drafts. Local

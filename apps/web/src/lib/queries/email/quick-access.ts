@@ -7,24 +7,34 @@ import {
   type SearchDocumentWire,
   selectRecords,
 } from '@graphql-cache/index';
+import { Telemetry } from '@macro-inc/observability';
 import { EmailQuickAccessFieldsFragmentDoc } from '@service-storage/graphql/generated/graphql';
+import { sharedThreadsFilters } from '@service-storage/shared-mail-backfill';
+import { ResultAsync } from 'neverthrow';
 import { localDraftEntities } from './local-draft-entities';
+
+// The rows one page of the cache's Mail index answers (`predicate_index`'s
+// 500-row query limit, less the row it reads ahead to see whether more follow).
+const MAX_SHARED_THREAD_CHECKS = 499;
 
 /**
  * Materialize cached thread hits only; matching uses the projection's
  * subject/sender text.
  *
  * The cache also holds threads from other members' inboxes (a CRM record's
- * Team email list normalizes every contributor's thread), so only threads in
- * one of `viewerLinkIds`, the viewer's own or delegated inboxes, are listed,
- * as the mail views scope them. With no inboxes loaded yet nothing is listed.
+ * Team email list normalizes every contributor's thread). A thread is listed
+ * when it is in one of `viewerLinkIds`, the viewer's own or delegated inboxes,
+ * as the mail views scope them, or when the cache's Mail Shared view admits it
+ * as shared with the viewer. With no inboxes loaded yet nothing is listed.
  */
 export async function materializeCachedEmailItems(
-  host: Pick<CacheHost, 'readRecordsByKeys'>,
+  host: Pick<CacheHost, 'readRecordsByKeys' | 'entityFilter'>,
   documents: SearchDocumentWire[],
   viewerLinkIds: readonly string[]
 ): Promise<EntityItem<EmailEntity>[]> {
   if (!viewerLinkIds.length) return [];
+  // The caller's span is current only until the first await.
+  const trace = Telemetry.captureContext();
   const viewerLinks = new Set(viewerLinkIds);
   const emails = new Map(
     documents
@@ -41,14 +51,21 @@ export async function materializeCachedEmailItems(
     selectRecords(EmailQuickAccessFieldsFragmentDoc),
     [...emails.keys()]
   );
-  return records.records.flatMap(({ recordKey, record }) => {
+  const threads = records.records.flatMap(({ recordKey, record }) => {
     const document = emails.get(recordKey);
-    if (
-      !document ||
-      record.__typename !== 'GraphqlSoupEmailThread' ||
-      !viewerLinks.has(record.linkId)
-    )
-      return [];
+    if (!document || record.__typename !== 'GraphqlSoupEmailThread') return [];
+    return [{ recordKey, record, document }];
+  });
+
+  // Threads outside the viewer's inboxes list only when shared with them,
+  // which the cache answers for all of them in one read.
+  const outsideIds = threads
+    .filter(({ record }) => !viewerLinks.has(record.linkId))
+    .map(({ record }) => record.id);
+  const shared = await trace.run(() => sharedThreadKeys(host, outsideIds));
+
+  return threads.flatMap(({ recordKey, record, document }) => {
+    if (!viewerLinks.has(record.linkId) && !shared.has(recordKey)) return [];
     return [
       {
         id: record.id,
@@ -79,6 +96,43 @@ export async function materializeCachedEmailItems(
         },
       },
     ];
+  });
+}
+
+/**
+ * Record keys of the threads among `threadIds` that the cache's Mail Shared
+ * view admits now, from one page of its index. A thread the cache cannot
+ * answer for (no share fact, an incomplete projection, a failed or
+ * unsupported read, past the page) is not shared.
+ */
+async function sharedThreadKeys(
+  host: Pick<CacheHost, 'entityFilter'>,
+  threadIds: readonly string[]
+): Promise<ReadonlySet<string>> {
+  if (!threadIds.length) return new Set();
+  const checked = threadIds.slice(0, MAX_SHARED_THREAD_CHECKS);
+  return await Telemetry.span('quick_access.shared_mail', async (span) => {
+    span.setAttr('search.shared_mail.candidate_count', threadIds.length);
+    span.setAttr('search.shared_mail.checked_count', checked.length);
+    const page = await ResultAsync.fromPromise(
+      host.entityFilter({
+        filters: sharedThreadsFilters(checked),
+        sortMethod: 'UPDATED_AT',
+        sortDirection: 'DESC',
+        limit: checked.length,
+        mail: { view: 'ALL' },
+      }),
+      (error) => error
+    );
+    if (page.isErr()) {
+      span.setAttr('search.shared_mail.outcome', 'failed');
+      span.error('Quick Access shared mail read failed');
+      return new Set();
+    }
+    span.setAttr('search.shared_mail.outcome', page.value.kind);
+    if (page.value.kind !== 'mail-page') return new Set();
+    span.setAttr('search.shared_mail.shared_count', page.value.keys.length);
+    return new Set(page.value.keys);
   });
 }
 

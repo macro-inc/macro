@@ -12,6 +12,7 @@ import type {
 import type {
   CacheChangeListener,
   CacheChangeOptions,
+  CacheHost,
 } from '@graphql-cache/host/types';
 import type {
   SearchCacheArgs,
@@ -83,6 +84,7 @@ const mocks = vi.hoisted(() => ({
   channelRefetch: vi.fn(),
   onCacheChanged: vi.fn(),
   readRecordsByKeys: vi.fn(),
+  entityFilter: vi.fn<CacheHost['entityFilter']>(),
   companies: [] as CrmCompanyEntity[],
   crmContacts: [] as CrmContactEntity[],
   initiatives: [] as InitiativeEntity[],
@@ -248,6 +250,7 @@ vi.mock('@service-storage/graphql-soup', () => ({
           search: mocks.search,
           onCacheChanged: mocks.onCacheChanged,
           readRecordsByKeys: mocks.readRecordsByKeys,
+          entityFilter: mocks.entityFilter,
           disabled: false,
         }
       : undefined,
@@ -309,6 +312,15 @@ beforeEach(() => {
     ],
   });
   mocks.search.mockReset().mockResolvedValue(page(0, 0));
+  // No cached thread is shared with the viewer unless a test says so.
+  mocks.entityFilter.mockReset().mockResolvedValue({
+    kind: 'mail-page',
+    revision: INITIAL_CACHE_REVISION,
+    keys: [],
+    sortTimestamps: [],
+    nextCursor: null,
+    optimistic: false,
+  });
   const listeners = new Set<CacheChangeListener>();
   mocks.changed = (changes) => {
     for (const callback of listeners) callback(INITIAL_CACHE_REVISION, changes);
@@ -612,6 +624,81 @@ describe('Quick Access source integration', () => {
     });
     expect(recents.items().map((item) => item.id)).toEqual(['own-thread']);
     expect(typed.items().map((item) => item.id)).toEqual(['own-thread']);
+  });
+
+  it("keeps a thread shared with the viewer in recents and typed search, and a teammate's unshared thread out", async () => {
+    // Both live in another member's inbox; only the first is shared with the
+    // viewer, which the cache's Mail Shared view admits.
+    const thread = (id: string, name: string, linkId: string) => ({
+      __typename: 'GraphqlSoupEmailThread',
+      id,
+      name,
+      ownerId: 'teammate',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-02T00:00:00Z',
+      viewedAt: null,
+      senderName: 'Buyer',
+      senderEmail: 'buyer@acme.example',
+      linkId,
+      isRead: true,
+      isDraft: false,
+      isImportant: false,
+      inboxVisible: true,
+    });
+    mocks.search.mockResolvedValue({
+      documents: [
+        {
+          profile: 'quick-access-v1',
+          recordKey: 'GraphqlSoupEmailThread:shared-thread',
+          bucket: 'email',
+          searchText: 'acme forecast | buyer | buyer@acme.example',
+          timestampMs: 3,
+          sourceHash: 'shared-hash',
+        },
+        {
+          profile: 'quick-access-v1',
+          recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+          bucket: 'email',
+          searchText: 'acme renewal quote | buyer | buyer@acme.example',
+          timestampMs: 2,
+          sourceHash: 'teammate-hash',
+        },
+      ],
+      nextCursor: null,
+    });
+    mocks.readRecordsByKeys.mockResolvedValue({
+      revision: INITIAL_CACHE_REVISION,
+      records: [
+        {
+          recordKey: 'GraphqlSoupEmailThread:shared-thread',
+          record: thread('shared-thread', 'Acme forecast', 'teammate-inbox'),
+        },
+        {
+          recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+          record: thread(
+            'teammate-thread',
+            'Acme renewal quote',
+            'teammate-inbox'
+          ),
+        },
+      ],
+    });
+    mocks.entityFilter.mockResolvedValue({
+      kind: 'mail-page',
+      revision: INITIAL_CACHE_REVISION,
+      keys: ['GraphqlSoupEmailThread:shared-thread'],
+      sortTimestamps: ['2026-01-02T00:00:00Z'],
+      nextCursor: null,
+      optimistic: false,
+    });
+    const { recents, typed } = setup((source) => ({
+      recents: source.useList({ buckets: ['email'] }),
+      typed: source.useList({ buckets: ['email'], searchTerm: () => 'acme' }),
+    }));
+    await vi.waitFor(() => {
+      expect(recents.items().map((item) => item.id)).toEqual(['shared-thread']);
+      expect(typed.items().map((item) => item.id)).toEqual(['shared-thread']);
+    });
   });
 
   it("lists no cached thread until the viewer's inboxes load, then only their own", async () => {
