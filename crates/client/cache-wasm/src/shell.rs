@@ -2025,8 +2025,9 @@ impl CacheEngine {
 
     /// Writes the next batch of the Mail attachment facts a cache stored before
     /// it had them, in a transaction of its own. The worker calls it between
-    /// requests, when its queue is empty, until it resolves `done`; until then
-    /// the lists that read the facts are answered from the server. Resolves to
+    /// requests, when its queue is empty, until it resolves `done`; until then,
+    /// and while a shadow composed before them is left, the lists that read
+    /// the facts are answered from the server. Resolves to
     /// `{documents, done, ran}`, where `ran` is false for a cache that already
     /// had its facts, for which no batch ran; a failed batch rejects, writes
     /// nothing, and the next call tries it again.
