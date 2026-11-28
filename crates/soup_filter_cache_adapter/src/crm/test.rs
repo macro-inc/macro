@@ -324,6 +324,72 @@ fn a_confirmed_hide_leaves_the_visible_lists() {
     });
 }
 
+#[test]
+fn a_create_enters_a_full_quick_access_window() {
+    pollster::block_on(async {
+        let mut engine = engine();
+        // A full server page: 500 visible companies, the latest first.
+        let updated = |n: u128| {
+            format!(
+                "2026-01-01T{:02}:{:02}:{:02}Z",
+                n / 3600,
+                n / 60 % 60,
+                n % 60
+            )
+        };
+        let seeded: Vec<u128> = (1..=500).rev().collect();
+        write(
+            &mut engine,
+            PAGE,
+            &page(
+                seeded
+                    .iter()
+                    .map(|n| company(*n, false, &updated(*n), None))
+                    .collect(),
+            ),
+        )
+        .await;
+        let baseline: Vec<_> = seeded
+            .iter()
+            .map(|n| {
+                crate::reconciliation_baseline_entry(
+                    format!("GraphqlSoupCrmCompany:{}", id(*n)),
+                    &updated(*n),
+                )
+                .unwrap()
+            })
+            .collect();
+        write(
+            &mut engine,
+            CREATE,
+            &created(vec![company(1000, false, "2026-02-01T00:00:00Z", None)]),
+        )
+        .await;
+
+        let crate::SoupFilterCompileOutcome::Supported(query) =
+            crate::compile_current_filter_request(quick_access(), "VIEWED_UPDATED", "DESC", 500)
+                .unwrap()
+        else {
+            panic!("the CRM list compiles to the local index")
+        };
+        let keys: Vec<String> = engine
+            .reconcile_predicate_index(&query, &baseline)
+            .await
+            .unwrap()
+            .value
+            .keys
+            .into_iter()
+            .map(|key| key.as_str().to_owned())
+            .collect();
+        // The new company leads; the window stays bounded. Reconciliation keeps
+        // the server's last row too, so the window holds the limit plus one
+        // until the next server page replaces the baseline.
+        let mut expected = companies(&[1000]);
+        expected.extend(companies(&seeded));
+        assert_eq!(keys, expected);
+    });
+}
+
 fn mutations(query: &str, data: &Value) -> Vec<ProjectionMutation> {
     crate::authoritative_projection_mutations(
         cache_core::meta::bundled_schema_ref(),
