@@ -11,6 +11,7 @@ import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { openThreadId, rowIds } from './harness/list';
 import { answerSharingAsUser, grantView } from './harness/sharing';
+import { expectEventGuests } from './harness/ways-elsewhere';
 import {
   deliverAll,
   openFromList,
@@ -168,8 +169,5 @@ test('the menu after the subject starts a task and an event from the thread', as
   await expect(composer.getByRole('textbox', { name: 'Title' })).toHaveValue(
     'Agenda'
   );
-  // One guest is named in place of a count.
-  await expect(composer.getByRole('button', { name: 'Guests' })).toHaveText(
-    'grace@example.com'
-  );
+  await expectEventGuests(page, composer, ['grace@example.com']);
 });

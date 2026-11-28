@@ -11,6 +11,7 @@ import {
   XAVIER,
   YARA,
 } from './harness/ways-compose2';
+import { expectEventGuests } from './harness/ways-elsewhere';
 import { did } from './ledger/record';
 
 test.beforeEach(({ page }) => loadAppSteadily(page));
@@ -210,10 +211,5 @@ test("a reply's Create event opens an event with the subject and the people of t
   await expect(composer.getByRole('textbox', { name: 'Title' })).toHaveValue(
     /Harbour walk/
   );
-  // The guests fold into a count; their list opens from it.
-  const guests = composer.getByRole('button', { name: 'Guests' });
-  await expect(guests).toHaveText('2 guests');
-  await guests.click();
-  await expect(page.getByText(XAVIER, { exact: true })).toBeVisible();
-  await expect(page.getByText(YARA, { exact: true })).toBeVisible();
+  await expectEventGuests(page, composer, [XAVIER, YARA]);
 });
