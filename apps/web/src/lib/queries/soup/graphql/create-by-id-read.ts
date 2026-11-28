@@ -331,27 +331,35 @@ export function createByIdRead({
       chain: { input, direct: false, generation: generation() },
       via: hydrated()?.via ?? 'no-cache',
     });
+    // Starting the read can end the reader at once (a consumer that drops it
+    // while it fetches); nothing would then end the wait.
+    if (ended) return true;
     const through = readChain();
-    try {
-      await runWithOwner(owner, () =>
-        until(
-          () =>
-            scope() !== input ||
-            readChain() !== through ||
-            query.settled() ||
-            !query.enabled()
-        )
-      );
-    } catch (error) {
-      // The wait ends with the read's owner.
-      if (ended) return true;
-      throw error;
+    for (;;) {
+      try {
+        await runWithOwner(owner, () =>
+          until(
+            () =>
+              scope() !== input ||
+              readChain() !== through ||
+              query.settled() ||
+              !query.enabled()
+          )
+        );
+      } catch (error) {
+        // The wait ends with the read's owner.
+        if (ended) return true;
+        throw error;
+      }
+      // A new scope is not the one this refresh was asked for.
+      if (ended || scope() !== input) return true;
+      if (readChain() !== through) return false;
+      if (query.settled()) break;
+      // A reader that stopped reading cancelled the request: no answer came.
+      // One that has resumed reads again, and its answer is the one a
+      // caller waiting for the server (a deletion guard) needs.
+      if (!query.enabled()) return true;
     }
-    // A new scope is not the one this refresh was asked for.
-    if (ended || scope() !== input) return true;
-    if (readChain() !== through) return false;
-    // A reader that stopped reading cancelled the request: no answer came.
-    if (!query.settled()) return true;
     const error = query.error();
     if (error) throw error;
     return true;

@@ -3,7 +3,7 @@
 // while it waits.
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { OperationResult } from '@urql/core';
-import { createSignal } from 'solid-js';
+import { createEffect, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
@@ -56,6 +56,7 @@ vi.mock('@queries/client', async () => {
 });
 
 import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
+import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
   cacheKey,
   changeCache,
@@ -71,6 +72,7 @@ import {
   REVISION_0,
   REVISION_1,
 } from './by-id-read.test-helpers';
+import { createGraphqlSoupDeletion } from './optimistic-deletions';
 
 const ids = (read: ReturnType<typeof mountById>) =>
   read.query.data()?.map(({ id }) => id);
@@ -300,6 +302,72 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       expect(read.wrapped.executions[0]?.ended).toBe(true);
     } finally {
       read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for the server when a fully cached reader stops and resumes at once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const read = mountById(async () => holding([cacheKey, directKey]), {
+      enabled,
+    });
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(0);
+      // The delete committed: the guard holds until the reader's server read.
+      deletion.settle([directKey]);
+      expect(read.wrapped.executions).toHaveLength(1);
+      setEnabled(false);
+      expect(read.wrapped.executions[0].ended).toBe(true);
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(2);
+      expect(read.wrapped.executions[1].ended).toBe(false);
+      expect(deletion.keys()).toEqual([directKey]);
+      read.wrapped.executions[1].next(
+        graphqlSoupPage({ items: [newer], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('settles when starting the read ends the reader', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = mountById(async () => holding([cacheKey, directKey]));
+    let stopped = false;
+    // A consumer that drops the reader as soon as it fetches.
+    const disposeWatcher = createRoot((dispose) => {
+      createEffect(() => {
+        if (read.query.isFetching() && !stopped) {
+          stopped = true;
+          read.dispose();
+        }
+      });
+      return dispose;
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const state = outcomeOf(read.query.refresh());
+      await vi.advanceTimersByTimeAsync(0);
+      expect({ stopped, outcome: state.outcome }).toEqual({
+        stopped: true,
+        outcome: 'fulfilled',
+      });
+    } finally {
+      disposeWatcher();
+      if (!stopped) read.dispose();
       vi.useRealTimers();
     }
   });
