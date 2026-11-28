@@ -152,7 +152,9 @@ entire cache in browser memory. With 10s of thousands of cached objects
     write's trace when its caller named one, including when it is applied after
     a reload.
     An HTTP 5xx response is a server failure even when its only errors are
-    there: it counts against the retry budget above and rolls back after ten.
+    there, and the retry callback decides it like any other GraphQL error: the
+    Soup client's policy (`graphql-mutation-retry.ts`) retries none, so a
+    rename or move rolls back on the first one.
     Each queued network attempt has a one-minute timeout, comfortably inside its
     five-minute lease. A page that reloads or closes mid-attempt never settles
     its claim, so each page holds a Web Lock named after its lease owner
