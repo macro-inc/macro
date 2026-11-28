@@ -18,6 +18,12 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
 - Return a resumed retirement's transition to the host so every client can discard the old generation, including when recovery was triggered by an ordinary cache read.
 - `src/direct_patch.rs`, `src/notifications.rs`: optimistic local mutation
   and notification projection updates applied without a server round-trip.
+- `src/crm.rs`: CRM companies and contacts. A selection carrying every
+  `COMPANY_INPUTS`/`CONTACT_INPUTS` field replaces the document, any other
+  patches the facts it carries, and one that changes `VIEWED_UPDATED` without
+  the field that decides it leaves the record dirty. Optimism only patches, so
+  a create enters a list from its authoritative mutation result. CRM documents
+  carry no property or notification facts.
 - `src/channels.rs`, `src/database_rows.rs`, `src/mail.rs`, `src/properties.rs`:
   per-entity-kind projection/patch logic.
 - `src/mail/reconciliation.rs`: invalidate contradicted Mail facts during an
