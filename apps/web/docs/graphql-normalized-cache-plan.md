@@ -1460,7 +1460,9 @@ owner change or refresh starts one), and more within it: a Load More page, a
 record the cache drops later in the round and a request a pause cancelled each
 send their own (a refresh starts a new round; one the reader cancels first
 changes nothing, a page the read asked for before the refresh is not the
-refresh's, a refresh asked while another is out joins it and ends as it does, only a whole answer
+refresh's, one asked while another is out reads after it, since that read may
+predate the write that asked, and those asked meanwhile share that one read and
+its outcome, only a whole answer
 counts, never one still streaming or stale, and it supersedes a removal learned
 before its request went out, by the cache or a catch-up, even one the record
 only leaves the list for once a later owner lacks the row the old cache still
@@ -1511,7 +1513,10 @@ every page (it settles on the pages it kept). A strict
 `refreshActiveGraphqlSoupQueries` does not count `unanswered` as refreshed: if
 the reader still reads, or reads again, by the end of the pass, the pass fails
 and a deletion guard reads again rather than releasing its keys; one still stopped then is not waited for. A direct read's requests stay out of mutation
-revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
+revalidation (`skipNetworkRevalidation`), and their answers always reach the
+read: the cache reconciles its records. A cache host that is present but
+disabled reconciles nothing, so there the list's revalidation owner, registered
+with the cached client, still reads its pages again after a write. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
 bucket) on the first outcome five minutes after the last summary and whenever
