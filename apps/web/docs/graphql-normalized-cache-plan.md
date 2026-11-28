@@ -1362,11 +1362,15 @@ deferred while the tab is hidden, and failed after 30 s of visible time
 each page's write. Until the cache shows every record, the list is not
 cache-maintained, so a mutation still revalidates it (FE-58). A record counts
 as held only while the cache's current answer has a row for it: a key the cache
-keeps without a row it can select is read again. A record the cache showed and
-then removed, or one a catch-up asked for and the server no longer returns,
-leaves the list, also through later resets and owner changes and while a new
-owner has not answered yet, until a refresh reads the server's pages again (a
-refresh starts a new round) or the cache shows the record again. A catch-up
+keeps without a row it can select is read again. A record of the read the
+cache showed and then removed, or one a catch-up asked for and the server no
+longer returns, leaves the list, also through later resets and owner changes
+and while a new owner has not answered yet, until the cache shows its row again
+or a refresh the server answered reads its pages again (a refresh starts a new
+round; one the reader cancels first changes nothing). Only the read's own
+records count: the cache matches each of them by itself, so one leaves its
+answer only when it no longer matches, while any other record can leave a
+bounded window without being removed. A catch-up
 that stops at its page cap with a next cursor says nothing of the records it
 did not reach, and one that a reset, owner change or login change interrupts,
 even after its last write, says nothing at all: the next round asks again. A
@@ -1385,7 +1389,8 @@ the live and the older host paths). A direct read that has not answered after
 at ten seconds; a cache failure after it then reads the records through the
 cache path. A new login ends a direct read. An explicit `refresh()` on a by-ID
 read waits for the server's answer: when a reset replaces the chain it was
-reading, it reads again, at most three reads, then fails. A direct read's requests stay out of mutation
+reading, it reads again, at most three reads, then fails; it returns once the
+read ends. A direct read's requests stay out of mutation
 revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
