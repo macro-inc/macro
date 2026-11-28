@@ -10,6 +10,10 @@ import {
 import { getOperationAST, parse } from 'graphql';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { filter, makeSubject, mergeMap, pipe } from 'wonka';
+import {
+  mutationTraceParentOf,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '../../urql-solid/trace-parent-exchange';
 import type { CacheHost } from '../host/types';
 import {
   type ClaimedMutation,
@@ -415,6 +419,7 @@ it('preserves a pump claim when its unclaimed enqueue acknowledgement arrives af
 
 function recordingTelemetry() {
   const attempts: Array<{ sent: string[]; finished: unknown[][] }> = [];
+  const attemptTrace = { run: <T>(work: () => T) => work() };
   const run = vi.fn((send: () => unknown) => send());
   const telemetry = {
     ...NOOP_MUTATION_QUEUE_TELEMETRY,
@@ -426,13 +431,14 @@ function recordingTelemetry() {
         sent: (mode) => {
           record.sent.push(mode);
         },
+        traceContext: () => attemptTrace,
         finish: (...args) => {
           record.finished.push(args);
         },
       } satisfies MutationAttemptTelemetry;
     },
   };
-  return { telemetry, attempts, run };
+  return { telemetry, attempts, run, attemptTrace };
 }
 
 const savedDraft = { saveEmailDraft: { draftId: 'draft', subject: 'Draft' } };
@@ -1039,6 +1045,37 @@ it.each([
     expect(revalidate.mock.lastCall?.[3]).toBe(refetchAll);
   }
 );
+
+it("reads every list again in a replayed attempt's trace", async () => {
+  const { telemetry, attemptTrace } = recordingTelemetry();
+  const { runner, forwarded, host, revalidate } = fixture({
+    mutationQueueTelemetry: telemetry,
+  });
+  const queued = enqueue(operation(), '5');
+  if (queued.initialClaim.kind !== 'claimed') throw new Error('Missing claim');
+  vi.spyOn(host, 'claimNextMutation').mockResolvedValueOnce(
+    queued.initialClaim.mutation
+  );
+  runner.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(forwarded).toHaveLength(1);
+  // After a reload no caller is left to name a trace.
+  expect(forwarded[0].context[TRACE_PARENT_CONTEXT_KEY]).toBe(attemptTrace);
+  await runner.settle(
+    {
+      operation: withQueueRequestTimeout(forwarded[0]),
+      data: MOVED,
+      error: MOVED_ROW_UNREADABLE,
+      stale: false,
+      hasNext: false,
+    },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(revalidate).toHaveBeenCalledOnce();
+  const [, reread, , refetchAll] = revalidate.mock.lastCall ?? [];
+  expect(refetchAll).toBe(true);
+  expect(mutationTraceParentOf(reread)).toBe(attemptTrace);
+});
 
 it('leaves a live write with nothing to render to its caller', async () => {
   const { runner, forwarded, revalidate } = fixture();

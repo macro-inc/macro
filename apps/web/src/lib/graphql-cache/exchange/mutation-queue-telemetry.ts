@@ -108,6 +108,11 @@ export interface MutationAttemptTelemetry {
    * has not opened its span yet.
    */
   sent(mode: 'live' | 'replay', parent?: TraceContext): void;
+  /**
+   * The attempt's span, once open, so the reads a replay starts after its
+   * response join it. Undefined while closed or with telemetry off.
+   */
+  traceContext(): TraceContext | undefined;
   /** Ends the attempt; later calls are ignored. */
   finish(
     outcome: MutationAttemptOutcome,
@@ -171,6 +176,7 @@ export type LeaseReleaseOutcome = 'released' | 'moved' | 'failed';
 export const NOOP_MUTATION_ATTEMPT_TELEMETRY: MutationAttemptTelemetry = {
   run: (send) => send(),
   sent: () => undefined,
+  traceContext: () => undefined,
   finish: () => undefined,
 };
 
@@ -642,6 +648,7 @@ export function createMutationQueueTelemetry({
         span().setAttr('mutation_queue.prepare_ms', now() - startedAt);
         span().event('sent');
       },
+      traceContext: () => openedSpan?.run(() => Telemetry.captureContext()),
       finish(outcome, details = {}) {
         if (finished) return;
         finished = true;

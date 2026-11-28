@@ -53,7 +53,10 @@ import {
 } from '@urql/core';
 import { type DocumentNode, Kind, parse } from 'graphql';
 import { match } from 'ts-pattern';
-import { mutationTraceParentOf } from '../../urql-solid/trace-parent-exchange';
+import {
+  mutationTraceParentOf,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '../../urql-solid/trace-parent-exchange';
 import { UNKNOWN_CACHE_GENERATION } from '../generation-mirror';
 import type { CacheHost } from '../host/types';
 import type {
@@ -677,6 +680,9 @@ export function createMutationQueueRunner(
     } else {
       let replayOperation: Operation | undefined;
       attemptTelemetry.sent('replay');
+      // No caller is left to name a trace, so the reads the reply starts
+      // join this attempt's.
+      const parent = attemptTelemetry.traceContext();
       try {
         const replay = client.mutation(
           replayDocument(claimed.query, claimed.operationName),
@@ -684,6 +690,7 @@ export function createMutationQueueRunner(
           {
             requestPolicy: 'network-only',
             [QUEUE_ATTEMPT_CONTEXT_KEY]: attempt,
+            ...(parent && { [TRACE_PARENT_CONTEXT_KEY]: parent }),
           }
         );
         await replay.toPromise().then((result) => {
