@@ -196,6 +196,10 @@ export function createSoupLiveQuery(
       readChain() !== undefined
     );
   });
+  // The observer reads its pages: a paused network stops a direct read's
+  // requests, while the cache's client answers a paused read from the cache.
+  const observerEnabled = () =>
+    fetches() && !(readChain()?.direct && options().networkPaused);
   // Decided once per list and client, when it first starts to fetch: a write
   // while it waited disabled may have made the answer stale, and a policy
   // change afterwards would discard the pages it loaded.
@@ -519,7 +523,7 @@ export function createSoupLiveQuery(
             variables: (cursor: string | null) => ({
               input: inputForCursor(chain.input, cursor),
             }),
-            enabled: fetches() && !(chain.direct && queryOptions.networkPaused),
+            enabled: observerEnabled(),
           }
         : { enabled: false as const }),
       getNextPageParam: (lastPage) =>
@@ -1454,13 +1458,18 @@ export function createSoupLiveQuery(
     },
     refresh: () =>
       byId.refresh({
-        refetch: () =>
-          query.refetch({ requestPolicy: 'network-only', throwOnError: true }),
+        refetch: async () => {
+          const result = await query.refetch({
+            requestPolicy: 'network-only',
+            throwOnError: true,
+          });
+          return result.data?.pageParams.length ?? 0;
+        },
         settled: () =>
           !query.isFetching &&
           (query.isSuccess || activeQueryError() !== undefined),
         error: activeQueryError,
-        enabled: fetches,
+        enabled: observerEnabled,
       }),
   };
 }

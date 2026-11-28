@@ -141,6 +141,24 @@ type CatchUpFailure =
 /** How many reads an explicit refresh makes, at most, while cache resets keep replacing its chain. */
 const REFRESH_ATTEMPTS = 3;
 
+/** What an explicit refresh needs of the read's query. */
+type RefreshQuery = {
+  /** Reads the pages again; resolves with how many pages the read holds. */
+  refetch: () => Promise<number>;
+  /** The read's pages have settled, loaded or failed. */
+  settled: () => boolean;
+  error: () => Error | undefined;
+  /** The query reads its pages: enabled, and a direct read not paused. */
+  enabled: () => boolean;
+};
+
+/** Every page of `pages` is in `answered`. */
+const answeredAll = (answered: ReadonlySet<number>, pages: number) =>
+  pages > 0 &&
+  Array.from({ length: pages }, (_, index) => index).every((index) =>
+    answered.has(index)
+  );
+
 /**
  * Reads the records a landed direct read showed that the cache lacks, through
  * the cache, in a span of the direct read's trace, and resolves with the keys
@@ -235,9 +253,10 @@ export function createByIdRead({
   // Advanced by each refresh that read a landed direct read's pages again:
   // what the cache and the catch-up showed of the old pages is superseded.
   const [rereads, setRereads] = createSignal(0);
-  // Pages the direct client answered: a refresh the reader cancelled before
-  // an answer read nothing again.
-  let directAnswers = 0;
+  // The page indexes a direct chain's server answered, one set per explicit
+  // refresh still reading: a refresh the reader cancelled or paused part way
+  // read only some pages again.
+  const rereading = new Set<Set<number>>();
   // A refresh waiting when the read ends returns: nothing shows its answer.
   let ended = false;
   onCleanup(() => {
@@ -296,6 +315,74 @@ export function createByIdRead({
       return direct?.status === 'reading' ? direct.span.run(work) : work();
     },
   };
+  /**
+   * A fully cached lookup still participates in explicit refreshes: it reads
+   * its records through the cache. Resolves true once that read answered, or
+   * the reader stopped it or moved on; false if a reset replaced its chain.
+   */
+  const refreshCached = async (
+    input: FirstPageInput,
+    query: RefreshQuery
+  ): Promise<boolean> => {
+    setEntityHydration({
+      scope: input,
+      generation: generation(),
+      entities: entities() ?? [],
+      chain: { input, direct: false, generation: generation() },
+      via: hydrated()?.via ?? 'no-cache',
+    });
+    const through = readChain();
+    try {
+      await runWithOwner(owner, () =>
+        until(
+          () =>
+            scope() !== input ||
+            readChain() !== through ||
+            query.settled() ||
+            !query.enabled()
+        )
+      );
+    } catch (error) {
+      // The wait ends with the read's owner.
+      if (ended) return true;
+      throw error;
+    }
+    // A new scope is not the one this refresh was asked for.
+    if (ended || scope() !== input) return true;
+    if (readChain() !== through) return false;
+    // A reader that stopped reading cancelled the request: no answer came.
+    if (!query.settled()) return true;
+    const error = query.error();
+    if (error) throw error;
+    return true;
+  };
+  /**
+   * An explicit list refresh rebuilds the cursor chain in order; the
+   * notification queue observes isFetching and waits for this to finish.
+   * Resolves true once it has, false if a reset replaced a by-ID chain while
+   * it read, which then reads again in the new generation.
+   */
+  const refreshChain = async (
+    input: FirstPageInput,
+    chain: ReadChain | undefined,
+    query: RefreshQuery
+  ): Promise<boolean> => {
+    const answered = new Set<number>();
+    rereading.add(answered);
+    let pages: number;
+    try {
+      pages = await query.refetch();
+    } finally {
+      rereading.delete(answered);
+    }
+    if (ended || scope() !== input) return true;
+    if (byId() && readChain() !== chain) return false;
+    // Only pages the server answered again supersede what the cache and the
+    // catch-up showed of the old ones, and only all of them together.
+    if (chain?.direct && answeredAll(answered, pages))
+      setRereads((count) => count + 1);
+    return true;
+  };
 
   return {
     surface,
@@ -323,7 +410,8 @@ export function createByIdRead({
       pageIndex: number
     ) {
       if (!chain?.direct) return;
-      if (result.data && !result.error) directAnswers += 1;
+      if (result.data && !result.error)
+        for (const answered of rereading) answered.add(pageIndex);
       if (pageIndex !== 0) return;
       const direct = untrack(readPolicy.direct);
       if (direct?.status !== 'reading' || direct.scope !== chain.input) return;
@@ -338,67 +426,19 @@ export function createByIdRead({
      * in the new generation: a caller waiting for the server's answer (a
      * deletion guard) must not be released before it.
      */
-    async refresh(query: {
-      refetch: () => Promise<unknown>;
-      /** The read's pages have settled, loaded or failed. */
-      settled: () => boolean;
-      error: () => Error | undefined;
-      /** The reader still reads its pages. */
-      enabled: () => boolean;
-    }): Promise<void> {
+    async refresh(query: RefreshQuery): Promise<void> {
       const input = scope();
       if (input === undefined) return;
-      for (let attempt = 1; ; attempt += 1) {
+      for (let attempt = 1; attempt <= REFRESH_ATTEMPTS; attempt += 1) {
         if (ended) return;
         const chain = readChain();
-        if (byId() && !chain) {
-          // A fully cached lookup still participates in explicit refreshes.
-          setEntityHydration({
-            scope: input,
-            generation: generation(),
-            entities: entities() ?? [],
-            chain: { input, direct: false, generation: generation() },
-            via: hydrated()?.via ?? 'no-cache',
-          });
-          const through = readChain();
-          try {
-            await runWithOwner(owner, () =>
-              until(
-                () =>
-                  scope() !== input ||
-                  readChain() !== through ||
-                  query.settled()
-              )
-            );
-          } catch (error) {
-            // The wait ends with the read's owner.
-            if (ended) return;
-            throw error;
-          }
-          // A new scope is not the one this refresh was asked for.
-          if (ended || scope() !== input) return;
-          if (readChain() === through) {
-            const error = query.error();
-            if (error) throw error;
-            return;
-          }
-        } else {
-          // An explicit list refresh rebuilds the cursor chain in order. The
-          // notification queue observes isFetching and waits for this to finish.
-          const answered = directAnswers;
-          await query.refetch();
-          if (ended || scope() !== input) return;
-          if (!byId() || readChain() === chain) {
-            // Only pages the server answered again supersede what the cache
-            // and the catch-up showed of the old ones.
-            if (chain?.direct && directAnswers !== answered && query.enabled())
-              setRereads((count) => count + 1);
-            return;
-          }
-        }
-        if (attempt === REFRESH_ATTEMPTS)
-          throw new Error('Soup refresh kept being replaced by cache resets');
+        const finished =
+          byId() && !chain
+            ? await refreshCached(input, query)
+            : await refreshChain(input, chain, query);
+        if (finished) return;
       }
+      throw new Error('Soup refresh kept being replaced by cache resets');
     },
     /** Moves the chain to the records the cache says it lacks. */
     followCache(cache: CacheView) {

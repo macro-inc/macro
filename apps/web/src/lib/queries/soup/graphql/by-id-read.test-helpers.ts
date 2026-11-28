@@ -162,7 +162,12 @@ export function mountById(
   {
     limit = 2,
     enabled = () => true,
-  }: { limit?: number; enabled?: () => boolean } = {}
+    networkPaused = () => false,
+  }: {
+    limit?: number;
+    enabled?: () => boolean;
+    networkPaused?: () => boolean;
+  } = {}
 ) {
   const network = makeFakeClient();
   const wrapped = makeFakeClient();
@@ -198,6 +203,7 @@ export function mountById(
       () => ({ sortMethod: 'CREATED_AT', limit }),
       () => ({
         enabled: enabled(),
+        networkPaused: networkPaused(),
         projection: 'channel-list',
         cacheFirstEntities: [
           { entityType: 'CHANNEL', entityId: 'cached' },
