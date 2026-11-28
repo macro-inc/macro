@@ -120,19 +120,17 @@ export type UrqlInfiniteQueryPageContext<PageParam> = {
   readonly pageParam: PageParam;
 };
 
-/** Reactive options for a paginated, live urql query. */
-export type UrqlInfiniteQueryOptions<
+/** Options shared by enabled and disabled infinite queries. */
+type UrqlInfiniteQueryCommonOptions<
   PageData,
   Variables extends AnyVariables,
   PageParam,
-  SelectedData = UrqlInfiniteData<PageData, PageParam>,
+  SelectedData,
 > = {
   /** Generated GraphQL document used for every page. */
   query: DocumentInput<PageData, Variables>;
   /** Parameter used for the first page. */
   initialPageParam: PageParam;
-  /** Builds generated query variables for one page parameter. */
-  variables: (pageParam: PageParam, pageIndex: number) => Variables;
   /** Returns the parameter for the page after the current final page. */
   getNextPageParam: (
     lastPage: PageData,
@@ -144,8 +142,6 @@ export type UrqlInfiniteQueryOptions<
   select?: (data: UrqlInfiniteData<PageData, PageParam>) => SelectedData;
   /** Overrides the client supplied by the nearest {@link UrqlProvider}. */
   client?: Client;
-  /** Enables page subscriptions. Defaults to true. */
-  enabled?: boolean;
   /** Default request policy for every page. */
   requestPolicy?: RequestPolicy;
   /** Additional operation context merged into every page execution. */
@@ -158,6 +154,33 @@ export type UrqlInfiniteQueryOptions<
     page: UrqlInfiniteQueryPageContext<PageParam>
   ) => void;
 };
+
+/**
+ * Reactive options for a paginated, live urql query.
+ *
+ * A disabled query may omit `variables`, so a caller whose input is not
+ * resolved yet has no way to build variables for it.
+ */
+export type UrqlInfiniteQueryOptions<
+  PageData,
+  Variables extends AnyVariables,
+  PageParam,
+  SelectedData = UrqlInfiniteData<PageData, PageParam>,
+> = UrqlInfiniteQueryCommonOptions<
+  PageData,
+  Variables,
+  PageParam,
+  SelectedData
+> &
+  (
+    | {
+        /** Builds generated query variables for one page parameter. */
+        variables: (pageParam: PageParam, pageIndex: number) => Variables;
+        /** Enables page subscriptions. Defaults to true. */
+        enabled?: boolean;
+      }
+    | { variables?: undefined; enabled: false }
+  );
 
 /** Stable reactive result returned by {@link createUrqlInfiniteQuery}. */
 export type UrqlInfiniteQueryResult<

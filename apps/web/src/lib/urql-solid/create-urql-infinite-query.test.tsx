@@ -532,6 +532,78 @@ describe('createUrqlInfiniteQuery', () => {
     expect(fake.executions).toHaveLength(2);
   });
 
+  it('keeps its pages and asks for nothing while it has no variables', async () => {
+    const fake = makeFakeClient();
+    const [ready, setReady] = createSignal(true);
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => {
+          const common = {
+            query: DOCUMENT,
+            client: fake.client,
+            initialPageParam: null,
+            getNextPageParam: (lastPage: Page) => lastPage.nextCursor,
+            select: ({ pages }: { pages: Page[] }) =>
+              pages.flatMap((page) => page.values),
+          };
+          return ready()
+            ? { ...common, variables: (cursor: string | null) => ({ cursor }) }
+            : { ...common, enabled: false };
+        }
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    setReady(false);
+
+    expect(query.isEnabled).toBe(false);
+    expect(query.data).toEqual(['first']);
+    await query.fetchNextPage();
+    expect(query.isFetchingNextPage).toBe(false);
+    expect(fake.executions).toHaveLength(1);
+
+    setReady(true);
+    expect(query.isEnabled).toBe(true);
+    expect(query.data).toEqual(['first']);
+  });
+
+  it('ends a next page whose variables fail to build', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => {
+            if (cursor !== null) throw new Error('no input for this page');
+            return { cursor };
+          },
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    await expect(query.fetchNextPage()).rejects.toThrow(
+      'no input for this page'
+    );
+    expect(query.isFetchingNextPage).toBe(false);
+    expect(fake.executions).toHaveLength(1);
+    expect(query.data).toEqual(['first']);
+  });
+
   it('retains selected data while a changed query loads', () => {
     const fake = makeFakeClient();
     const [initialPageParam, setInitialPageParam] = createSignal<string | null>(

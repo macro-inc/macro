@@ -1334,6 +1334,25 @@ refreshes. Soup exposes generic revalidation descriptors rather than registering
 channel notification readers. Consumers receive rows and unresolved IDs without
 coordinating query lifetimes.
 
+A by-ID read has no server input until the cache says which records it lacks,
+so it waits; nothing builds a page without an input. Server pages come from a
+read chain (its first input, and whether it reads directly) that fixes the
+variables of every page, so a cache reset, owner handoff or changed request
+ends the chain instead of leaving a page without input. A next page asked for
+outside the current chain is skipped (`waiting`, `chain-ended`,
+`no-next-page`, `unbuildable`), never an error. After one second of visible
+time without the cache's answer (`CACHE_READ_DEADLINE_MS` in
+`queries/cache-read.ts`; hidden time does not count), the read sends its whole
+request through the fetch-only client beside the cache path. That request
+admits nothing to the cache: it would queue behind the owner it bypassed, and
+the cache takes the records the next time the read resolves through it. If the
+cache answers first the direct read is dropped; if the direct read answers it
+keeps its chain until the scope or login changes; if it fails the read waits
+for the cache's own ten-second bound. A new login ends a direct read. Each tab
+counts these outcomes unsampled and reports them every five minutes as
+`graphql_cache.read.summary` (reads by surface, source, skip reason and wait
+bucket).
+
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.
 The existing missing-record hydration path can then fetch unresolved identities.

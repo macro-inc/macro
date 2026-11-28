@@ -401,7 +401,7 @@ export class InfiniteQueryObserver<
       this.options = options;
       this.client = client;
 
-      if (options.enabled === false) {
+      if (options.enabled === false || options.variables === undefined) {
         this.cancelActions();
         this.setState({ enabled: false });
 
@@ -473,10 +473,22 @@ export class InfiniteQueryObserver<
     };
   }
 
+  /**
+   * Pages are created only while enabled, and an enabled query always has
+   * variables; a disabled one has none to build.
+   */
+  private pageVariables(pageParam: PageParam, pageIndex: number): Variables {
+    const { variables } = this.options;
+    if (!variables) {
+      throw new Error('infinite query built a page while it had no variables');
+    }
+    return variables(pageParam, pageIndex);
+  }
+
   private createPage(
     pageParam: PageParam,
     pageIndex: number,
-    variables = this.options.variables(pageParam, pageIndex),
+    variables = this.pageVariables(pageParam, pageIndex),
     executeImmediately = true
   ): Page<PageData, Variables, PageParam> {
     const descriptor = { pageIndex, pageParam, variables };
@@ -498,7 +510,7 @@ export class InfiniteQueryObserver<
   private appendPage(
     pageParam: PageParam,
     pageIndex: number,
-    variables = this.options.variables(pageParam, pageIndex),
+    variables = this.pageVariables(pageParam, pageIndex),
     executeImmediately = true
   ): Page<PageData, Variables, PageParam> {
     const page = this.createPage(
@@ -643,11 +655,11 @@ export class InfiniteQueryObserver<
     this.setState({ fetchingNextPage: true });
     this.emit();
 
-    const page =
-      existing ??
-      this.appendPage(pageParam, this.pages.length, undefined, false);
-
+    // Building the page runs the caller's variables, which can throw; the
+    // finally below must still end fetchingNextPage.
+    let page = existing;
     try {
+      page ??= this.appendPage(pageParam, this.pages.length, undefined, false);
       await page.observer.refetch(refetchOptions);
 
       if (signal.aborted) return this.actionResult();
