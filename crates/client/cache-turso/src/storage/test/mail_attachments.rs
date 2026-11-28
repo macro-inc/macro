@@ -1148,6 +1148,93 @@ fn open_cost_at_n_and_2n() {
     }
 }
 
+/// The open's queue step, the batches and the read of the shadows they
+/// doubt, with no queued Mail writes, then N and 2N
+/// (`MAIL_ATTACHMENT_QUEUED`, default 250 and 500), on a cache of the bench
+/// p90 cache's 15,000 threads. Each write replaces one thread's document, and
+/// a push of every queued thread composes its shadow: the most an open and the
+/// batches do per queued write. Not a regular test: run in release with
+/// `--ignored --nocapture`.
+#[test]
+#[ignore = "a measurement: run in release with --ignored --nocapture"]
+fn queue_cost_at_n_and_2n() {
+    let sizes = std::env::var_os("MAIL_ATTACHMENT_QUEUED").map_or_else(
+        || vec![0, 250, 500],
+        |sizes| {
+            sizes
+                .to_str()
+                .unwrap()
+                .split(',')
+                .map(|size| size.parse().unwrap())
+                .collect()
+        },
+    );
+    let shapes = (0..15_000)
+        .map(|index| Shape {
+            profile: DOCUMENT_PROFILES[1],
+            complete: true,
+            record: true,
+            attachments: (0..=index % 3)
+                .map(|attachment| Some(Some(MIME_TYPES[(index + attachment) % MIME_TYPES.len()])))
+                .collect(),
+        })
+        .collect::<Vec<_>>();
+    for queued in sizes {
+        block_on(async {
+            let mut storage = TursoStorage::open_in_memory("mail-attachments-queue-cost").unwrap();
+            store(&storage, &shapes, None);
+            let thread = |index: usize| format!("t-{index}");
+            for index in 0..queued {
+                queue(
+                    &mut storage,
+                    vec![predicate_index::OptimisticProjectionMutation::Replace(
+                        thread_document(&thread(index), "queued", &[]),
+                    )],
+                )
+                .await;
+            }
+            storage
+                .put_batch_with_projections(
+                    Vec::new(),
+                    (0..queued)
+                        .map(|index| {
+                            ProjectionMutation::Replace(thread_document(
+                                &thread(index),
+                                "server",
+                                &[],
+                            ))
+                        })
+                        .collect(),
+                )
+                .await
+                .unwrap();
+            forget_version(&storage);
+            let started = std::time::Instant::now();
+            reopen(&storage);
+            let open = started.elapsed().as_secs_f64() * 1000.0;
+            let (mut batches, mut documents, mut shadows, mut marked) = (0, 0.0, 0.0, 0);
+            while storage.attachment_facts_pending() {
+                let started = std::time::Instant::now();
+                let step = storage.write_attachment_facts().unwrap();
+                let ms = started.elapsed().as_secs_f64() * 1000.0;
+                batches += 1;
+                if step.done {
+                    shadows = ms;
+                    marked = step.documents;
+                } else {
+                    documents += ms;
+                }
+            }
+            let started = std::time::Instant::now();
+            let doubted = doubted(&storage).len();
+            let doubted_ms = started.elapsed().as_secs_f64() * 1000.0;
+            println!(
+                "queued={queued} first_open_ms={open:.2} batches={batches} documents_ms={documents:.1} shadow_batch_ms={shadows:.2} marked={marked} doubted={doubted} doubted_read_ms={doubted_ms:.2}"
+            );
+        });
+    }
+}
+
 /// Every batch left, timed: how many, their total and the slowest, in ms.
 fn timed_batches(storage: &TursoStorage) -> (usize, f64, f64) {
     let (mut batches, mut total, mut slowest) = (0, 0.0, 0.0_f64);
