@@ -133,7 +133,7 @@ pub(super) fn ensure_version(
 }
 
 /// `?start, ?start+1, ...` for `count` parameters.
-fn placeholders(start: usize, count: usize) -> String {
+pub(super) fn placeholders(start: usize, count: usize) -> String {
     (start..start + count)
         .map(|index| format!("?{index}"))
         .collect::<Vec<_>>()

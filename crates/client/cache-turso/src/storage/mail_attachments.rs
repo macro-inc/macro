@@ -21,6 +21,12 @@
 //! its facts already, so the batches need only reach the ones stored before,
 //! whose ids do not change.
 //!
+//! A batch gives a document the kinds its thread record names in place of
+//! any it held. A build without the facts stores a thread's new attachments
+//! without rewriting its kinds, so after a rollback a document can hold kinds
+//! its thread no longer has. One whose record the cache does not hold, or
+//! holds without its attachments, keeps what it has.
+//!
 //! The rule is the projection's (`soup_filter_cache_adapter`'s Mail module): a
 //! thread's `attachments` field names its attachment records, and each record's
 //! `mimeType` gives the kinds `item_filter_index::mail::attachment_kinds`
@@ -103,9 +109,10 @@ pub(super) struct Step {
 /// Writes one batch at `position`, inside the caller's write transaction:
 /// the queued writes' Mail documents, or up to [`BATCH_SIZE`] complete Mail
 /// documents of one profile and layer. A document takes its facts from the
-/// authoritative thread record, an optimistic one too: no queued Mail write
-/// changes a thread's attachments, and its reply re-projects the thread. A
-/// document the facts take past the attribute limit becomes incomplete.
+/// authoritative thread record, in place of any it held, an optimistic one
+/// too: no queued Mail write changes a thread's attachments, and its reply
+/// re-projects the thread. A document the facts take past the attribute
+/// limit becomes incomplete.
 pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoStorageError> {
     let (optimistic, profile, after) = match position {
         Position::Queue => {
@@ -273,7 +280,8 @@ fn kinds_of(
 }
 
 /// Writes the facts of up to [`BATCH_SIZE`] complete `profile` documents
-/// with ids after `after`, and returns how many it read and the last id.
+/// with ids after `after`, replacing those of each whose thread record names
+/// its attachments, and returns how many it read and the last id.
 fn backfill_batch(
     connection: &Db,
     tables: &Tables,
@@ -305,7 +313,15 @@ fn backfill_batch(
         let key = EntityKey(required_text(row, 1)?.into());
         thread_keys.push(RecordKey::from_entity(&key)?);
     }
-    let kinds = kinds_of(connection, &record_batch::read(connection, &thread_keys)?)?;
+    let threads = record_batch::read(connection, &thread_keys)?;
+    let rewritten = document_ids
+        .iter()
+        .zip(&threads)
+        .filter(|(_, thread)| thread.as_ref().is_some_and(names_attachments))
+        .map(|(document_id, _)| *document_id)
+        .collect::<Vec<_>>();
+    delete(connection, exact, &rewritten)?;
+    let kinds = kinds_of(connection, &threads)?;
     let facts = document_ids
         .iter()
         .zip(kinds)
@@ -352,6 +368,26 @@ fn mime_types(
     Ok(mime_types)
 }
 
+/// Drops the attachment facts of `documents`, at most [`BATCH_SIZE`] of them.
+fn delete(connection: &Db, exact: &str, documents: &[i64]) -> Result<(), TursoStorageError> {
+    if documents.is_empty() {
+        return Ok(());
+    }
+    let mut parameters = Vec::with_capacity(documents.len() + 1);
+    parameters.push(text(mail::ATTACHMENT_ATTRIBUTE));
+    parameters.extend(documents.iter().copied().map(Value::from_i64));
+    // The primary key (document_id, attribute, value) finds each row.
+    driver::execute(
+        connection,
+        &format!(
+            "DELETE FROM {exact} WHERE attribute = ?1 AND document_id IN ({})",
+            derived_sorts::placeholders(2, documents.len())
+        ),
+        parameters,
+    )?;
+    Ok(())
+}
+
 /// Writes `facts`, a statement per [`INSERT_BATCH_SIZE`] of them.
 fn insert(
     connection: &Db,
@@ -380,6 +416,12 @@ fn insert(
         )?;
     }
     Ok(())
+}
+
+/// Whether a thread record holds its `attachments` field, as one the
+/// projection wrote does once a response selected them.
+fn names_attachments(thread: &Record) -> bool {
+    matches!(thread.fields.get("attachments"), Some(CacheValue::List(_)))
 }
 
 /// The records a thread's `attachments` field names.

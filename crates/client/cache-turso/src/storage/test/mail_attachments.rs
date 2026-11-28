@@ -485,6 +485,69 @@ fn a_build_without_the_facts_opening_between_batches_starts_them_over() {
     });
 }
 
+/// A build without the facts stores a thread's new attachments without
+/// rewriting its kinds, so after a rollback a document can hold kinds its
+/// thread no longer has. The next batches give each document its thread
+/// record's kinds; one whose record the cache does not hold keeps its own.
+#[test]
+fn the_batches_drop_kinds_a_build_without_the_facts_left_behind() {
+    let shapes = (0..3)
+        .map(|_| Shape {
+            profile: DOCUMENT_PROFILES[0],
+            complete: true,
+            record: true,
+            attachments: vec![Some(Some("application/pdf"))],
+        })
+        .collect::<Vec<_>>();
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("mail-attachments-stale").unwrap();
+        let owner = storage.enqueue_mutation(queued("Owner")).await.unwrap();
+        store(&storage, &shapes, None);
+        store(&storage, &shapes, Some(mutation_id_to_sql(owner).unwrap()));
+        forget_version(&storage);
+        ensure(&storage);
+        assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
+
+        // What the older build left: thread 0's PDF is now a PNG, thread 1
+        // has lost its only attachment, and the cache no longer holds
+        // thread 2. It wrote no attachment fact.
+        forget_version(&storage);
+        put_record(
+            &storage,
+            &attachment_key(0, 1),
+            vec![("mimeType", CacheValue::String("image/png".into()))],
+        );
+        for (thread, attachments) in [
+            (0, vec![CacheValue::Ref(attachment_key(0, 1))]),
+            (1, vec![]),
+        ] {
+            put_record(
+                &storage,
+                &EntityKey::entity(THREAD, &[&format!("t-{thread}")]),
+                vec![
+                    ("__typename", CacheValue::String(THREAD.into())),
+                    ("attachments", CacheValue::List(attachments)),
+                ],
+            );
+        }
+        raw_execute(
+            &storage,
+            "DELETE FROM records WHERE __typename = ?1 AND id = 't-2'",
+            vec![text(THREAD)],
+        );
+        ensure(&storage);
+        let kinds = vec![
+            (
+                1,
+                attachment_value(AttachmentKind::Image).as_bytes().to_vec(),
+            ),
+            (3, attachment_value(AttachmentKind::Pdf).as_bytes().to_vec()),
+        ];
+        assert_eq!(facts(&storage, "exact_facts"), kinds);
+        assert_eq!(facts(&storage, "optimistic_exact_facts"), kinds);
+    });
+}
+
 /// A document already holding the most distinct attributes a document may
 /// have cannot take the fact: it becomes incomplete, as a fresh projection
 /// makes it, instead of a document every later load refuses.
