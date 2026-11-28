@@ -255,6 +255,57 @@ pub fn compose_effective_optimistic_projection(
     Ok(Some(projection))
 }
 
+/// Compose one key from authority and each prefix of the active queue layers
+/// that ends with a layer touching it, as
+/// [`compose_effective_optimistic_projection`] composes the whole queue: the
+/// last is its result. Each prefix is checked as a whole, so a layer past the
+/// attribute limit that a later layer undoes leaves only its own prefix
+/// incomplete. Layers must be supplied in ascending queue order.
+pub fn compose_effective_optimistic_prefixes(
+    record_key: &RecordKey,
+    authoritative: Option<&ProjectionState>,
+    layers: &[ProjectionMutationLayer<'_>],
+) -> Result<Vec<EffectiveOptimisticProjection>, ProjectionCompositionError> {
+    let (mut state, mut uncertainty) = initial_composition(record_key, authoritative, None)?;
+    let mut previous_owner = None;
+    let mut prefixes = Vec::new();
+    for layer in layers {
+        if layer.owner == 0 || previous_owner.is_some_and(|previous| previous >= layer.owner) {
+            return Err(ProjectionCompositionError::LayerOrder);
+        }
+        previous_owner = Some(layer.owner);
+        let mut touched = false;
+        for mutation in layer
+            .mutations
+            .iter()
+            .filter(|mutation| mutation.record_key() == record_key)
+        {
+            mutation.validate()?;
+            apply_projection_mutation(&mut state, &mut uncertainty, mutation)?;
+            touched = true;
+        }
+        if !touched {
+            continue;
+        }
+        let mut settled = state.clone();
+        settle(&mut settled);
+        // An applied mutation always leaves a state.
+        let Some(settled) = settled else {
+            continue;
+        };
+        let mut derived = uncertainty.clone();
+        derive_uncertainty(Some(&settled), &mut derived);
+        let projection = EffectiveOptimisticProjection {
+            owner: layer.owner,
+            state: settled,
+            uncertainty: derived,
+        };
+        projection.validate()?;
+        prefixes.push(projection);
+    }
+    Ok(prefixes)
+}
+
 /// Apply one newly enqueued layer to the current effective shadow or authority.
 ///
 /// The returned value has no owner because storage binds it to the mutation ID

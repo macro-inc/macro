@@ -145,6 +145,76 @@ fn attribute_growth_beyond_budget_is_incomplete_not_an_enqueue_failure() {
     ));
 }
 
+/// Each prefix is composed as the whole queue is: a layer past the
+/// attribute limit leaves its prefix incomplete, a later layer that brings
+/// the document back under it gives a complete one, and the last prefix is
+/// the whole queue's composition.
+#[test]
+fn queue_prefixes_compose_as_the_whole_queue() {
+    let attribute = |name: &str| ExactFact {
+        attribute: token(name),
+        value: ExactValue::utf8("value").unwrap(),
+    };
+    let mut doc = document();
+    doc.exact_facts = (0..predicate_index::MAX_ATTRIBUTES_PER_DOCUMENT - 1)
+        .map(|i| attribute(&format!("attribute-{i}")))
+        .collect();
+    let patch =
+        |remove: Vec<ExactFact>, insert: Vec<ExactFact>| OptimisticProjectionMutation::PatchExact {
+            record_key: doc.record_key.clone(),
+            profile: doc.profile.clone(),
+            partition: doc.partition.clone(),
+            remove,
+            insert,
+        };
+    let grow = [patch(vec![], vec![fact("new"), attribute("extra")])];
+    let mut other = document();
+    other.record_key = RecordKey::new("Entity:2").unwrap();
+    let elsewhere = [edit(&other)];
+    let shrink = [patch(vec![attribute("extra")], vec![])];
+    let layers = [
+        ProjectionMutationLayer {
+            owner: 1,
+            mutations: &grow,
+        },
+        ProjectionMutationLayer {
+            owner: 2,
+            mutations: &elsewhere,
+        },
+        ProjectionMutationLayer {
+            owner: 3,
+            mutations: &shrink,
+        },
+    ];
+    let authority = ProjectionState::Complete(doc.clone());
+    let prefixes =
+        compose_effective_optimistic_prefixes(&doc.record_key, Some(&authority), &layers).unwrap();
+    assert_eq!(
+        prefixes
+            .iter()
+            .map(|prefix| prefix.owner)
+            .collect::<Vec<_>>(),
+        [1, 3]
+    );
+    assert!(matches!(
+        prefixes[0].state,
+        OptimisticProjectionState::Incomplete {
+            kind: ProjectionIncompleteKind::Dirty,
+            ..
+        }
+    ));
+    assert!(matches!(
+        prefixes[1].state,
+        OptimisticProjectionState::Complete(_)
+    ));
+    assert_eq!(
+        Some(&prefixes[1]),
+        compose_effective_optimistic_projection(&doc.record_key, Some(&authority), &layers)
+            .unwrap()
+            .as_ref()
+    );
+}
+
 mod derived_sort_facts {
     use super::*;
     use item_filter_index::mail::INBOX_VIEW_DERIVATION as VIEW;
