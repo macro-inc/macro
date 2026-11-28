@@ -56,3 +56,18 @@ entity_access = { workspace = true }
 model_owner = { workspace = true }
 properties = { workspace = true, features = ["outbound"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+# The private inverse-replay test compiles the canonical Outbound providers in
+# Core under test + postgres + gateway. Shear misses their cross-package
+# #[path] and include! references. Each dependency below is used by that test.
+[package.metadata.cargo-shear]
+ignored = [
+  "activity",
+  "anyhow",
+  "connection_gateway_client",
+  "entity_access",
+  "entity_access_db_utils",
+  "entity_access_outbound",
+  "macro_event_broker",
+  "share_permission_db_utils",
+]

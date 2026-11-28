@@ -2,7 +2,9 @@ diff --git a/crates/databases/databases/AGENTS.md b/crates/databases/databases/A
 index 8945b31c7ef..d08baa89114 100644
 --- a/crates/databases/databases/AGENTS.md
 +++ b/crates/databases/databases/AGENTS.md
-@@ -31,2 +31,8 @@ service with Axum, agent-tool and Postgres adapters.
+@@ -29,6 +29,12 @@ service with Axum, agent-tool and Postgres adapters.
+ 
+ ## Boundaries
  
 +- Current core owns database creation and project filing policy. The outbound
 +  adapter performs the existing owner-only creation transaction.
@@ -11,11 +13,15 @@ index 8945b31c7ef..d08baa89114 100644
 +
 +
  - Depends on: `entity_access` (permission scoping), `entity_access_db_utils` and
+   `share_permission_db_utils` (channel grants and the team share), `properties` (cell values),
+   `macro_event_broker`/`macro_event_topics` (change notifications),
 diff --git a/crates/databases/databases/core/AGENTS.md b/crates/databases/databases/core/AGENTS.md
 index c646fcb494d..79c1e94fc59 100644
 --- a/crates/databases/databases/core/AGENTS.md
 +++ b/crates/databases/databases/core/AGENTS.md
-@@ -11,2 +11,13 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
+@@ -9,6 +9,23 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
  
 +## Scope
 +
@@ -29,7 +35,7 @@ index c646fcb494d..79c1e94fc59 100644
 +  here with the same core type identities and its original assertions.
 +
  ## Checks
-@@ -14 +25,7 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
+ 
  - `cargo check -p databases_core --all-features --tests`
 +- `cargo test -p databases_core --all-features` with `SQLX_OFFLINE` unset
 +  against a verified, dedicated MacroDB instance for inverse replay.
@@ -38,15 +44,17 @@ index c646fcb494d..79c1e94fc59 100644
 +PostgreSQL provider assembly retains its original Activity adapter dev
 +dependency for the existing inverse-replay regression.
 diff --git a/crates/databases/databases/core/Cargo.toml b/crates/databases/databases/core/Cargo.toml
-index dc1e6416621..877adfe3e6d 100644
+index dc1e6416621..3fb3620ef45 100644
 --- a/crates/databases/databases/core/Cargo.toml
 +++ b/crates/databases/databases/core/Cargo.toml
-@@ -9,3 +9,3 @@ ai_tools = ["databases_types/schema", "ports"]
+@@ -7,30 +7,29 @@ version = "0.1.0"
+ [features]
+ ai_tools = ["databases_types/schema", "ports"]
  backfill_binary = ["postgres"]
 -inbound = ["entity_access/inbound", "ports"]
 +inbound = ["ports"]
  entity_mutation = ["dep:entity_mutation", "ports"]
-@@ -13,5 +13,5 @@ gateway = ["outbound"]
+ gateway = ["outbound"]
  outbound = ["ports"]
 -ports = ["dep:entity_access", "dep:tracing"]
 +ports = ["dep:entity_access_core", "dep:tracing"]
@@ -54,12 +62,13 @@ index dc1e6416621..877adfe3e6d 100644
 -postgres = ["activity/outbound", "dep:properties", "outbound"]
 +postgres = ["outbound"]
  
-@@ -19,3 +19,3 @@ postgres = ["activity/outbound", "dep:properties", "outbound"]
+ [dependencies]
  workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 -activity = { workspace = true }
 +activity_core = { workspace = true, default-features = false }
  bot_id = { workspace = true }
-@@ -24,6 +24,6 @@ database_sql_engine = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+ database_sql_engine = { workspace = true }
  databases_types = { workspace = true }
 -entity_access = { workspace = true, optional = true, features = ["ports"] }
 +entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
@@ -68,11 +77,16 @@ index dc1e6416621..877adfe3e6d 100644
 -macro_event_broker = { workspace = true }
 +macro_event_broker_core = { workspace = true, default-features = false }
  macro_event_topics = { workspace = true }
-@@ -32,3 +32,2 @@ macro_uuid = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
  permissions_types = { workspace = true }
 -properties = { workspace = true, optional = true, features = ["outbound"] }
  properties_types = { workspace = true }
-@@ -46,5 +45,14 @@ uuid = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+@@ -44,7 +43,31 @@ utoipa = { workspace = true }
+ uuid = { workspace = true }
+ 
  [dev-dependencies]
 +macro_event_broker = { workspace = true, default-features = false }
 +activity = { workspace = true, features = ["outbound"] }
@@ -88,56 +102,91 @@ index dc1e6416621..877adfe3e6d 100644
 -properties = { workspace = true }
 +properties = { workspace = true, features = ["outbound"] }
  tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
++
++# The private inverse-replay test compiles the canonical Outbound providers in
++# Core under test + postgres + gateway. Shear misses their cross-package
++# #[path] and include! references. Each dependency below is used by that test.
++[package.metadata.cargo-shear]
++ignored = [
++  "activity",
++  "anyhow",
++  "connection_gateway_client",
++  "entity_access",
++  "entity_access_db_utils",
++  "entity_access_outbound",
++  "macro_event_broker",
++  "share_permission_db_utils",
++]
 diff --git a/crates/databases/databases/core/src/activity.rs b/crates/databases/databases/core/src/activity.rs
 index 1b71f6b0534..312a9844e3f 100644
 --- a/crates/databases/databases/core/src/activity.rs
 +++ b/crates/databases/databases/core/src/activity.rs
-@@ -6,3 +6,3 @@ mod test;
+@@ -4,7 +4,7 @@
+ #[cfg(test)]
+ mod test;
  
 -use ::activity::{
 +use ::activity_core::{
      Activity, ActivitySource, Attribution, CommonAction, EntityType, Ingest, event_time,
+ };
+ use chrono::{DateTime, Utc};
 diff --git a/crates/databases/databases/core/src/activity/test.rs b/crates/databases/databases/core/src/activity/test.rs
 index b97827577a5..20e4d276888 100644
 --- a/crates/databases/databases/core/src/activity/test.rs
 +++ b/crates/databases/databases/core/src/activity/test.rs
-@@ -1,2 +1,2 @@
+@@ -1,8 +1,8 @@
 -use ::activity::{Action, Actor, activity_id};
 +use ::activity_core::{Action, Actor, activity_id};
  use chrono::{TimeZone as _, Utc};
-@@ -4,3 +4,3 @@ use databases_types::TableId;
+ use databases_types::TableId;
  use entity_kind::EntityType;
 -use macro_event_broker::Event;
 +use macro_event_broker_core::Event;
  use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
 diff --git a/crates/databases/databases/core/src/duplicate.rs b/crates/databases/databases/core/src/duplicate.rs
 index bb90e87d5e0..bd102058953 100644
 --- a/crates/databases/databases/core/src/duplicate.rs
 +++ b/crates/databases/databases/core/src/duplicate.rs
-@@ -5,3 +5,3 @@
+@@ -3,7 +3,7 @@
+ //! Grants, the team share, forms, webhooks, saved queries and the change
+ //! journal stay with the source.
  
 -use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
 +use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ 
+ use super::models::{Database, DatabaseError, Writes, WritesOutcome};
  
 diff --git a/crates/databases/databases/core/src/entity_mutation.rs b/crates/databases/databases/core/src/entity_mutation.rs
 index 8a639ed20d7..c082521c586 100644
 --- a/crates/databases/databases/core/src/entity_mutation.rs
 +++ b/crates/databases/databases/core/src/entity_mutation.rs
-@@ -4,3 +4,3 @@
+@@ -2,7 +2,7 @@
+ //! folders, duplicate, trash, restore and permanent delete; the router
+ //! reports the rest unsupported.
  
 -use entity_access::domain::models::{
 +use entity_access_core::models::{
      EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
-@@ -13,3 +13,3 @@ use entity_mutation::{
+ };
+ use entity_kind::{Entity, EntityType};
+@@ -11,7 +11,7 @@ use entity_mutation::{
+     MoveEntity, RenameEntity, RestoreEntity, TrashEntity, capability::MoveEntityRequest,
+     project_refs,
  };
 -use macro_event_broker::MacroEventBroker;
 +use macro_event_broker_core::MacroEventBroker;
  use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use super::{
 diff --git a/crates/databases/databases/core/src/events.rs b/crates/databases/databases/core/src/events.rs
 index eb5ba28f45b..e58837390e8 100644
 --- a/crates/databases/databases/core/src/events.rs
 +++ b/crates/databases/databases/core/src/events.rs
-@@ -3,6 +3,6 @@
+@@ -1,10 +1,10 @@
+ //! The durable `macro.databases` events other domains consume; open grids'
+ //! liveness pings are the separate `TableEventPublisher`.
  
 -use activity::Actor;
 +use activity_core::Actor;
@@ -146,11 +195,17 @@ index eb5ba28f45b..e58837390e8 100644
 -use macro_event_broker::{Event, MacroEvent, TopicEvent};
 +use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
  use macro_event_topics::MacroDatabasesTopic;
-@@ -164,3 +164,3 @@ pub enum DatabaseTopicEvent {
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+@@ -162,7 +162,7 @@ pub enum DatabaseTopicEvent {
+         /// The editor, when authenticated.
+         attribution: Option<Attribution>,
          /// Previous and saved appearance.
 -        change: activity::AppearanceChange,
 +        change: activity_core::AppearanceChange,
      },
+ }
+ 
 diff --git a/crates/databases/databases/core/src/inverse_replay_test.rs b/crates/databases/databases/core/src/inverse_replay_test.rs
 new file mode 100644
 index 00000000000..d673612359a
@@ -284,13 +339,18 @@ diff --git a/crates/databases/databases/core/src/lib.rs b/crates/databases/datab
 index b74d84149f4..856546920c7 100644
 --- a/crates/databases/databases/core/src/lib.rs
 +++ b/crates/databases/databases/core/src/lib.rs
-@@ -2,3 +2,4 @@
+@@ -1,6 +1,7 @@
+ #![deny(missing_docs)]
  //! Macro Databases: tables of typed rows whose cells are entity properties,
 -//! behind a domain service with Axum, agent-tool and Postgres adapters.
 +//! with domain policy and orchestration over ports. Separate inbound and
 +//! outbound crates own Axum, agent-tool, and Postgres adapters.
  //!
-@@ -47 +48,13 @@ pub mod starter;
+ //! Domain layer: models, ports, the viewer's catalog, and the service
+ //! implementation.
+@@ -45,3 +46,15 @@ pub mod starter;
+ /// Atomic provisioning for an entity that owns a database.
+ #[cfg(feature = "ports")]
  pub mod provisioning;
 +
 +// This existing regression must share the core's private restoration entry point.
@@ -308,35 +368,53 @@ diff --git a/crates/databases/databases/core/src/models.rs b/crates/databases/da
 index 135050ee265..bb58e05a3e9 100644
 --- a/crates/databases/databases/core/src/models.rs
 +++ b/crates/databases/databases/core/src/models.rs
-@@ -135,3 +135,3 @@ pub struct Column {
+@@ -133,7 +133,7 @@ pub struct Column {
+ 
+ /// Whether a stored cell satisfies a required column. Empty collections represent
  /// no selection; scalar values, including empty text, zero and false, are present.
 -pub(crate) fn cell_has_value(value: &PropertyValue) -> bool {
 +pub fn cell_has_value(value: &PropertyValue) -> bool {
      match value {
+         PropertyValue::SelectOption(values) => !values.is_empty(),
+         PropertyValue::EntityRef(values) => !values.is_empty(),
 diff --git a/crates/databases/databases/core/src/ports.rs b/crates/databases/databases/core/src/ports.rs
 index 429c2ebb4c9..8d8f247460e 100644
 --- a/crates/databases/databases/core/src/ports.rs
 +++ b/crates/databases/databases/core/src/ports.rs
-@@ -6,3 +6,3 @@ use std::collections::HashMap;
+@@ -4,7 +4,7 @@
+ use std::collections::HashMap;
+ 
  use chrono::{DateTime, Utc};
 -use entity_access::domain::models::{
 +use entity_access_core::models::{
      AccessLevel, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
-@@ -36,3 +36,3 @@ pub trait DatabasesRepo: Send + Sync + 'static {
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -34,7 +34,7 @@ pub trait DatabasesRepo: Send + Sync + 'static {
+     fn set_appearance(
+         &self,
          id: DatabaseId,
 -        update: activity::AppearanceUpdate,
 +        update: activity_core::AppearanceUpdate,
      ) -> impl Future<Output = Result<Option<entity_kind::EntityAppearance>, Self::Error>> + Send;
-@@ -334,3 +334,3 @@ pub trait ColumnDefinitionStore: Send + Sync + 'static {
+ 
+     /// Create a database with its first table and that table's title
+@@ -332,7 +332,7 @@ pub trait ColumnDefinitionStore: Send + Sync + 'static {
+ 
+     /// Create a definition owned by the database with its first options, in
      /// display order, together. Each option takes the palette colour of its
 -    /// position (`properties::TagColor::for_position`).
 +    /// position (the property option palette).
      fn create_typed_definition(
+         &self,
+         database_id: DatabaseId,
 diff --git a/crates/databases/databases/core/src/receipt.rs b/crates/databases/databases/core/src/receipt.rs
 index c8c2d2ba6ff..478ade37ddc 100644
 --- a/crates/databases/databases/core/src/receipt.rs
 +++ b/crates/databases/databases/core/src/receipt.rs
-@@ -3,6 +3,6 @@
+@@ -1,10 +1,10 @@
+ //! The one way a database receipt is minted for a viewer: for the acting
+ //! agent on the user's behalf, or for the user.
  
 -use entity_access::domain::models::{
 +use entity_access_core::models::{
@@ -345,11 +423,15 @@ index c8c2d2ba6ff..478ade37ddc 100644
 -use entity_access::domain::ports::EntityAccessService;
 +use entity_access_core::ports::EntityAccessService;
  
+ use super::models::{DatabaseId, Viewer};
+ 
 diff --git a/crates/databases/databases/core/src/service.rs b/crates/databases/databases/core/src/service.rs
 index b6abaf6caab..061017d822c 100644
 --- a/crates/databases/databases/core/src/service.rs
 +++ b/crates/databases/databases/core/src/service.rs
-@@ -23,5 +23,5 @@ use std::collections::{HashMap, HashSet};
+@@ -21,13 +21,13 @@ mod views;
+ use databases_types::MAX_OPTION_LABEL_LEN;
+ use std::collections::{HashMap, HashSet};
  
 -use activity::Actor;
 +use activity_core::Actor;
@@ -357,12 +439,16 @@ index b6abaf6caab..061017d822c 100644
 -use entity_access::domain::models::{
 +use entity_access_core::models::{
      AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
-@@ -29,3 +29,3 @@ use entity_access::domain::models::{
+     OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
  };
 -use macro_event_broker::MacroEventBroker;
 +use macro_event_broker_core::MacroEventBroker;
  use properties_types::service::property_option::PropertyOptionValue;
-@@ -586,6 +586,6 @@ where
+ use properties_types::service::property_value::PropertyValue;
+ use properties_types::shared::DataType;
+@@ -584,10 +584,10 @@ where
+             .map_err(DatabaseError::InvalidAppearance)?;
+         let (database, _) = self.database_for_edit(&receipt).await?;
          let attribution = receipt_attribution(&receipt);
 -        let update = activity::AppearanceUpdate {
 +        let update = activity_core::AppearanceUpdate {
@@ -371,25 +457,37 @@ index b6abaf6caab..061017d822c 100644
 -                activity::Attribution::new(value.actor.clone(), value.on_behalf_of.clone())
 +                activity_core::Attribution::new(value.actor.clone(), value.on_behalf_of.clone())
              }),
-@@ -605,3 +605,3 @@ where
+             event_id: uuid::Uuid::now_v7(),
+             occurred_at: chrono::Utc::now(),
+@@ -603,7 +603,7 @@ where
+                 events::DatabaseTopicEvent::AppearanceChanged {
+                     database_id: database.id,
                      attribution,
 -                    change: activity::AppearanceChange {
 +                    change: activity_core::AppearanceChange {
                          from: (!previous.is_default()).then_some(previous),
+                         to: (!appearance.is_default()).then(|| appearance.clone()),
+                     },
 diff --git a/crates/databases/databases/core/src/service/metadata.rs b/crates/databases/databases/core/src/service/metadata.rs
 index 3d952844f33..000863da395 100644
 --- a/crates/databases/databases/core/src/service/metadata.rs
 +++ b/crates/databases/databases/core/src/service/metadata.rs
-@@ -3,3 +3,3 @@
+@@ -1,7 +1,7 @@
+ //! A database's own facts for a domain that decides access itself.
+ 
  use super::*;
 -use entity_access::domain::models::EntityType;
 +use entity_access_core::models::EntityType;
+ 
+ use crate::ports::{DatabaseLifecycleReads, DatabaseMetadataReads};
  
 diff --git a/crates/databases/databases/core/src/service/test.rs b/crates/databases/databases/core/src/service/test.rs
 index c0e07413c28..e0d235bb467 100644
 --- a/crates/databases/databases/core/src/service/test.rs
 +++ b/crates/databases/databases/core/src/service/test.rs
-@@ -15,6 +15,6 @@ use databases_types::{
+@@ -13,10 +13,10 @@ use databases_types::{
+     OpResult, OptionId, OptionRef, PropertyId, RowChanges, RowsChange, RowsResult, TableChange,
+     TableResult, ViewChange, ViewResult,
  };
 -use entity_access::domain::models::{
 +use entity_access_core::models::{
@@ -398,63 +496,99 @@ index c0e07413c28..e0d235bb467 100644
 -use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
 +use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
  use macro_user_id::user_id::MacroUserIdStr;
+ use properties_types::service::property_definition::PropertyDefinition;
+ use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 diff --git a/crates/databases/databases/core/src/service/test/databases.rs b/crates/databases/databases/core/src/service/test/databases.rs
 index e3b8e1cb5b3..a6e2f18d062 100644
 --- a/crates/databases/databases/core/src/service/test/databases.rs
 +++ b/crates/databases/databases/core/src/service/test/databases.rs
-@@ -23,3 +23,3 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+@@ -21,7 +21,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+     .unwrap();
+     let db = svc
          .create_database_in_project(
 -            DatabaseId::new(),
 +            DatabaseId::generate(),
              CreateDatabase {
-@@ -51,3 +51,3 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+                 name: "Imported tasks".into(),
+                 owner_id: user(OWNER),
+@@ -49,7 +49,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+ 
+     let error = svc
          .create_database_in_project(
 -            DatabaseId::new(),
 +            DatabaseId::generate(),
              CreateDatabase {
-@@ -65,3 +65,3 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+                 name: "Wrong owner".into(),
+                 owner_id: user(STRANGER),
+@@ -63,7 +63,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+     assert!(matches!(error, DatabaseError::Unauthorized));
+     let error = svc
          .create_database_in_project(
 -            DatabaseId::new(),
 +            DatabaseId::generate(),
              CreateDatabase {
+                 name: "Wrong entity".into(),
+                 owner_id: user(OWNER),
 diff --git a/crates/databases/databases/core/src/service/test/domain_events.rs b/crates/databases/databases/core/src/service/test/domain_events.rs
 index 85ed5af2f4c..5ff0e165686 100644
 --- a/crates/databases/databases/core/src/service/test/domain_events.rs
 +++ b/crates/databases/databases/core/src/service/test/domain_events.rs
-@@ -114,3 +114,3 @@ async fn an_agent_is_attributed_as_acting_for_the_user() {
+@@ -112,7 +112,7 @@ async fn an_agent_is_attributed_as_acting_for_the_user() {
+     svc.rename_database(
+         EntityAccessReceipt::try_new_bot(
              agent.into_storage_id(),
 -            (&entity_access::domain::models::BotAccessScope::user(user(OWNER))).into(),
 +            (&entity_access_core::models::BotAccessScope::user(user(OWNER))).into(),
              Entity {
-@@ -131,3 +131,3 @@ async fn an_agent_is_attributed_as_acting_for_the_user() {
+                 entity_id: db.to_string(),
+                 entity_type: EntityType::Database,
+@@ -129,7 +129,7 @@ async fn an_agent_is_attributed_as_acting_for_the_user() {
+     svc.apply_ops(
+         EntityAccessReceipt::try_new_bot(
              agent.into_storage_id(),
 -            (&entity_access::domain::models::BotAccessScope::user(user(OWNER))).into(),
 +            (&entity_access_core::models::BotAccessScope::user(user(OWNER))).into(),
              Entity {
+                 entity_id: db.to_string(),
+                 entity_type: EntityType::Database,
 diff --git a/crates/databases/databases/core/src/service/test/fakes.rs b/crates/databases/databases/core/src/service/test/fakes.rs
 index 3b0e15eaad5..d995321e5b2 100644
 --- a/crates/databases/databases/core/src/service/test/fakes.rs
 +++ b/crates/databases/databases/core/src/service/test/fakes.rs
-@@ -102,3 +102,3 @@ impl DatabasesRepo for FakeRepo {
+@@ -100,7 +100,7 @@ impl DatabasesRepo for FakeRepo {
+     async fn set_appearance(
+         &self,
          id: DatabaseId,
 -        update: activity::AppearanceUpdate,
 +        update: activity_core::AppearanceUpdate,
      ) -> Result<Option<entity_kind::EntityAppearance>, FakeError> {
-@@ -828,3 +828,3 @@ impl FakeRepo {
+         let mut world = self.0.lock().unwrap();
+         let database = world
+@@ -826,7 +826,7 @@ impl FakeRepo {
+             id: first_table
+                 .ids
                  .map(|ids| ids.table)
 -                .unwrap_or_else(TableId::new),
 +                .unwrap_or_else(TableId::generate),
              database_id: database.id,
-@@ -842,3 +842,3 @@ impl FakeRepo {
+             name: first_table.name.to_string(),
+             position: key_between(None, None).unwrap(),
+@@ -840,7 +840,7 @@ impl FakeRepo {
+             id: first_table
+                 .ids
                  .map(|ids| ids.title_column)
 -                .unwrap_or_else(ColumnId::new),
 +                .unwrap_or_else(ColumnId::generate),
              table_id: table.id,
+             property_definition_id: title.definition.id,
+             display_name: None,
 diff --git a/crates/databases/databases/core/src/service/test/metadata.rs b/crates/databases/databases/core/src/service/test/metadata.rs
 index 0e345d08b9e..7690dc26438 100644
 --- a/crates/databases/databases/core/src/service/test/metadata.rs
 +++ b/crates/databases/databases/core/src/service/test/metadata.rs
-@@ -87,3 +87,3 @@ async fn lifecycle_facts_follow_trash_restore_and_purge_without_a_viewer() {
+@@ -85,5 +85,5 @@ async fn lifecycle_facts_follow_trash_restore_and_purge_without_a_viewer() {
+         .await
+         .unwrap();
      assert!(!svc.database_is_live(db).await.unwrap());
 -    assert!(!svc.database_is_live(DatabaseId::new()).await.unwrap());
 +    assert!(!svc.database_is_live(DatabaseId::generate()).await.unwrap());
@@ -463,34 +597,48 @@ diff --git a/crates/databases/databases/core/src/sharing.rs b/crates/databases/d
 index 77c5f938489..a63b54d8d16 100644
 --- a/crates/databases/databases/core/src/sharing.rs
 +++ b/crates/databases/databases/core/src/sharing.rs
-@@ -4,3 +4,3 @@
+@@ -2,7 +2,7 @@
+ //! with the owner's team, both through the canonical entity-access writers.
+ //! Databases have no share link and refuse turning one on.
  
 -use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel};
 +use entity_access_core::models::{EntityAccessReceipt, OwnerAccessLevel};
  use permissions_types::share_permission::access_level::AccessLevel;
+ use permissions_types::share_permission::channel_share_permission::{
+     ChannelSharePermission, UpdateChannelSharePermission,
 diff --git a/crates/databases/databases/core/src/starter.rs b/crates/databases/databases/core/src/starter.rs
 index 0dabf1ad8bd..bd8545fc325 100644
 --- a/crates/databases/databases/core/src/starter.rs
 +++ b/crates/databases/databases/core/src/starter.rs
-@@ -6,3 +6,3 @@ use databases_types::position::{Position, PositionError, key_between};
+@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
+ use databases_types::OptionId;
+ use databases_types::position::{Position, PositionError, key_between};
  use databases_types::views::{Lane, LaneKey, ViewLayout, ViewQuery};
 -use macro_event_broker::MacroEventBroker;
 +use macro_event_broker_core::MacroEventBroker;
  use serde::Serialize;
+ 
+ use super::events::{Attribution, DatabaseCreatedMetadata, DatabaseMacroEvent};
 diff --git a/crates/databases/databases/core/src/transfer.rs b/crates/databases/databases/core/src/transfer.rs
 index c7b6687f35a..4d5e3780e8b 100644
 --- a/crates/databases/databases/core/src/transfer.rs
 +++ b/crates/databases/databases/core/src/transfer.rs
-@@ -3,3 +3,3 @@
+@@ -1,7 +1,7 @@
+ //! Bounded, retry-safe table imports. CSV syntax is decoded by the client library.
+ 
  use super::models::{DatabaseError, DatabaseId, PropertyDefinitionId, Table, Viewer};
 -use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
 +use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
  use properties_types::service::property_value::PropertyValue;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
 diff --git a/crates/databases/databases/inbound/AGENTS.md b/crates/databases/databases/inbound/AGENTS.md
 index 18631c0f732..c224c3f6ca4 100644
 --- a/crates/databases/databases/inbound/AGENTS.md
 +++ b/crates/databases/databases/inbound/AGENTS.md
-@@ -11,2 +11,8 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
+@@ -9,6 +9,13 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
+ - Depends on: `databases_core`.
+ - Used by: the `databases` facade and composition roots.
  
 +## Scope
 +
@@ -499,44 +647,70 @@ index 18631c0f732..c224c3f6ca4 100644
 +  storage and entity policy remain in core services.
 +
  ## Checks
-@@ -14 +20,2 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
+ 
  - `cargo check -p databases_inbound --all-features --tests`
 +- `cargo test -p databases_inbound --all-features`
 diff --git a/crates/databases/databases/inbound/src/axum_router.rs b/crates/databases/databases/inbound/src/axum_router.rs
 index 27ab8733258..e52a886df45 100644
 --- a/crates/databases/databases/inbound/src/axum_router.rs
 +++ b/crates/databases/databases/inbound/src/axum_router.rs
-@@ -272,3 +272,3 @@ pub async fn list_databases_handler<Service, EntityAccess, Authorization>(
+@@ -270,7 +270,7 @@ pub struct ColumnPath {
+ pub async fn list_databases_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
      user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
 -) -> Result<Json<Vec<ListedDatabase>>, DatabaseError>
 +) -> Result<Json<Vec<ListedDatabase>>, DatabaseApiError>
  where
-@@ -302,3 +302,3 @@ pub async fn create_database_handler<Service, EntityAccess, Authorization>(
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -300,7 +300,7 @@ pub async fn create_database_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
      Json(request): Json<CreateDatabaseRequest>,
 -) -> Result<(StatusCode, Json<Database>), DatabaseError>
 +) -> Result<(StatusCode, Json<Database>), DatabaseApiError>
  where
-@@ -340,3 +340,3 @@ pub async fn get_database_handler<Service, EntityAccess, Authorization>(
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -338,7 +338,7 @@ where
+ pub async fn get_database_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
      State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
 -) -> Result<Json<DatabaseDetail>, DatabaseError>
 +) -> Result<Json<DatabaseDetail>, DatabaseApiError>
  where
-@@ -366,3 +366,3 @@ pub async fn set_database_appearance<Service, EntityAccess, Authorization>(
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -364,7 +364,7 @@ pub async fn set_database_appearance<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
      Json(appearance): Json<entity_kind::EntityAppearance>,
 -) -> Result<Json<entity_kind::EntityAppearance>, DatabaseError>
 +) -> Result<Json<entity_kind::EntityAppearance>, DatabaseApiError>
  where
-@@ -401,3 +401,3 @@ pub async fn awareness_handler<Service, EntityAccess, Authorization>(
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -399,7 +399,7 @@ pub async fn awareness_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
      Json(awareness): Json<Awareness>,
 -) -> Result<StatusCode, DatabaseError>
 +) -> Result<StatusCode, DatabaseApiError>
  where
-@@ -453,3 +453,3 @@ pub async fn infer_column_type_handler<Service, EntityAccess, Authorization>(
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -451,7 +451,7 @@ pub async fn infer_column_type_handler<Service, EntityAccess, Authorization>(
+         ..
+     }): Path<ColumnPath>,
      Json(request): Json<InferColumnTypeRequest>,
 -) -> Result<Json<InferColumnTypeOutcome>, DatabaseError>
 +) -> Result<Json<InferColumnTypeOutcome>, DatabaseApiError>
  where
-@@ -473,7 +473,14 @@ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -471,11 +471,18 @@ where
+         )
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
@@ -553,17 +727,27 @@ index 27ab8733258..e52a886df45 100644
 +        let error = self.0;
 +        let status = match &error {
              DatabaseError::NotFound => StatusCode::NOT_FOUND,
-@@ -490,3 +497,3 @@ impl IntoResponse for DatabaseError {
+             DatabaseError::Unauthorized => StatusCode::FORBIDDEN,
+             DatabaseError::VersionConflict
+@@ -488,13 +495,13 @@ impl IntoResponse for DatabaseError {
+             DatabaseError::InvalidAppearance(_) => StatusCode::BAD_REQUEST,
+             DatabaseError::Repo(_) => StatusCode::INTERNAL_SERVER_ERROR,
          };
 -        let message = match self {
 +        let message = match error {
              DatabaseError::InvalidOp(refusal) => {
-@@ -496,3 +503,3 @@ impl IntoResponse for DatabaseError {
+                 return (status, Json(OpRefusalResponse::from(refusal))).into_response();
+             }
+             DatabaseError::InvalidSchemaOperation(reason) => reason.to_string(),
              DatabaseError::Repo(_) => {
 -                tracing::error!(error = ?self, "databases internal server error");
 +                tracing::error!(error = ?error, "databases internal server error");
                  "internal server error".to_string()
-@@ -511,5 +518,11 @@ impl IntoResponse for DatabaseError {
+             }
+             other => other.to_string(),
+@@ -509,16 +516,22 @@ impl IntoResponse for DatabaseError {
+     }
+ }
  
 -impl IntoResponse for SavedQueryError {
 +/// HTTP response mapping for saved query errors.
@@ -577,7 +761,8 @@ index 27ab8733258..e52a886df45 100644
 +        let error = self.0;
 +        let status = match &error {
              SavedQueryError::NotFound => StatusCode::NOT_FOUND,
-@@ -518,5 +531,5 @@ impl IntoResponse for SavedQueryError {
+             SavedQueryError::TooLong => StatusCode::UNPROCESSABLE_ENTITY,
+             SavedQueryError::Repo(_) => StatusCode::INTERNAL_SERVER_ERROR,
          };
 -        let message = match &self {
 +        let message = match &error {
@@ -585,25 +770,41 @@ index 27ab8733258..e52a886df45 100644
 -                tracing::error!(error = ?self, "saved query repository error");
 +                tracing::error!(error = ?error, "saved query repository error");
                  "internal server error".to_string()
+             }
+             other => other.to_string(),
 diff --git a/crates/databases/databases/inbound/src/axum_router/casts.rs b/crates/databases/databases/inbound/src/axum_router/casts.rs
 index fc95318f3b0..40733464626 100644
 --- a/crates/databases/databases/inbound/src/axum_router/casts.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/casts.rs
-@@ -17,3 +17,3 @@ pub async fn column_casts_handler<Service, EntityAccess, Authorization>(
+@@ -15,7 +15,7 @@ pub async fn column_casts_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
      Path(path): Path<ColumnPath>,
 -) -> Result<Json<Vec<ColumnCast>>, DatabaseError>
 +) -> Result<Json<Vec<ColumnCast>>, DatabaseApiError>
  where
-@@ -28,2 +28,3 @@ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -26,6 +26,7 @@ where
+         .column_casts(access.entity_access_receipt, path.table_id, path.column_id)
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
-@@ -56,3 +57,3 @@ pub async fn column_conversion_handler<Service, EntityAccess, Authorization>(
+ 
+ /// The type a column's values are converted to.
+@@ -54,7 +55,7 @@ pub async fn column_conversion_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<ColumnPath>,
      Json(request): Json<ColumnConversionRequest>,
 -) -> Result<Json<ColumnConversion>, DatabaseError>
 +) -> Result<Json<ColumnConversion>, DatabaseApiError>
  where
-@@ -72,2 +73,3 @@ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -70,4 +71,5 @@ where
+         )
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
@@ -611,49 +812,75 @@ diff --git a/crates/databases/databases/inbound/src/axum_router/duplicate.rs b/c
 index 804d7a0d8cf..0cbcc8c84f0 100644
 --- a/crates/databases/databases/inbound/src/axum_router/duplicate.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/duplicate.rs
-@@ -28,3 +28,3 @@ pub async fn duplicate_database_handler<Service, EntityAccess, Authorization>(
+@@ -26,7 +26,7 @@ pub async fn duplicate_database_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
      Json(request): Json<DuplicateDatabaseRequest>,
 -) -> Result<(StatusCode, Json<Database>), DatabaseError>
 +) -> Result<(StatusCode, Json<Database>), DatabaseApiError>
  where
+     Service: DatabasesService + DatabaseDuplicateService,
+     EntityAccess: EntityAccessService,
 diff --git a/crates/databases/databases/inbound/src/axum_router/history.rs b/crates/databases/databases/inbound/src/axum_router/history.rs
 index d13f88262ab..d6c45f51ba1 100644
 --- a/crates/databases/databases/inbound/src/axum_router/history.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/history.rs
-@@ -52,3 +52,3 @@ pub async fn row_history_handler<Service, EntityAccess, Authorization>(
+@@ -50,7 +50,7 @@ pub async fn row_history_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
      Path(path): Path<RowPath>,
 -) -> Result<Json<RowHistoryResponse>, DatabaseError>
 +) -> Result<Json<RowHistoryResponse>, DatabaseApiError>
  where
-@@ -114,3 +114,3 @@ pub async fn undo_change_handler<Service, EntityAccess, Authorization>(
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -112,7 +112,7 @@ pub async fn undo_change_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
      Path(path): Path<ChangePath>,
 -) -> Result<Json<UndoChangeResponse>, DatabaseError>
 +) -> Result<Json<UndoChangeResponse>, DatabaseApiError>
  where
-@@ -176,3 +176,3 @@ pub async fn table_changes_handler<Service, EntityAccess, Authorization>(
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -174,7 +174,7 @@ pub async fn table_changes_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<TablePath>,
      axum::extract::Query(query): axum::extract::Query<ChangesSince>,
 -) -> Result<Json<TableChanges>, DatabaseError>
 +) -> Result<Json<TableChanges>, DatabaseApiError>
  where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
 diff --git a/crates/databases/databases/inbound/src/axum_router/ops.rs b/crates/databases/databases/inbound/src/axum_router/ops.rs
 index b308e1ebb60..fba3d2194c4 100644
 --- a/crates/databases/databases/inbound/src/axum_router/ops.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/ops.rs
-@@ -107,3 +107,3 @@ pub async fn apply_ops_handler<Service, EntityAccess, Authorization>(
+@@ -105,7 +105,7 @@ pub async fn apply_ops_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
      Json(request): Json<ApplyOpsRequest>,
 -) -> Result<Json<ApplyOpsResponse>, DatabaseError>
 +) -> Result<Json<ApplyOpsResponse>, DatabaseApiError>
  where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
 diff --git a/crates/databases/databases/inbound/src/axum_router/saved_queries.rs b/crates/databases/databases/inbound/src/axum_router/saved_queries.rs
 index 53093f59a03..c40718c38a0 100644
 --- a/crates/databases/databases/inbound/src/axum_router/saved_queries.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/saved_queries.rs
-@@ -29,3 +29,3 @@ pub async fn get_query_handler<Service, EntityAccess, Authorization>(
+@@ -27,7 +27,7 @@ pub async fn get_query_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
      Path(QueryPath { query_id }): Path<QueryPath>,
 -) -> Result<Json<SavedQuery>, SavedQueryError>
 +) -> Result<Json<SavedQuery>, SavedQueryApiError>
  where
-@@ -40,2 +40,3 @@ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -38,4 +38,5 @@ where
+         .get_query(viewer_of(&user), query_id)
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
@@ -661,21 +888,35 @@ diff --git a/crates/databases/databases/inbound/src/axum_router/sharing.rs b/cra
 index eaf5d2339e0..b7dcd680ad8 100644
 --- a/crates/databases/databases/inbound/src/axum_router/sharing.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/sharing.rs
-@@ -17,3 +17,3 @@ pub async fn get_permissions_handler<Service, EntityAccess, Authorization>(
+@@ -15,7 +15,7 @@ use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissi
+ pub async fn get_permissions_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<OwnerAccessLevel, EntityAccess, Authorization>,
      State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
 -) -> Result<Json<SharePermissionV2>, DatabaseError>
 +) -> Result<Json<SharePermissionV2>, DatabaseApiError>
  where
-@@ -28,2 +28,3 @@ where
+     Service: DatabasesService + DatabaseSharingService,
+     EntityAccess: EntityAccessService,
+@@ -26,6 +26,7 @@ where
+         .share_permissions(access.entity_access_receipt)
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
-@@ -46,3 +47,3 @@ pub async fn update_permissions_handler<Service, EntityAccess, Authorization>(
+ 
+ /// Update channel recipients and the team share after proving database
+@@ -44,7 +45,7 @@ pub async fn update_permissions_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<OwnerAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
      Json(request): Json<UpdateSharePermissionRequestV2>,
 -) -> Result<Json<SharePermissionV2>, DatabaseError>
 +) -> Result<Json<SharePermissionV2>, DatabaseApiError>
  where
-@@ -57,2 +58,3 @@ where
+     Service: DatabasesService + DatabaseSharingService,
+     EntityAccess: EntityAccessService,
+@@ -55,4 +56,5 @@ where
+         .update_share_permissions(access.entity_access_receipt, request)
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
@@ -683,21 +924,31 @@ diff --git a/crates/databases/databases/inbound/src/axum_router/test.rs b/crates
 index 4c87363d271..5761888b1f2 100644
 --- a/crates/databases/databases/inbound/src/axum_router/test.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/test.rs
-@@ -466,3 +466,3 @@ async fn view_access_cannot_move_a_card() {
+@@ -464,7 +464,7 @@ async fn view_access_cannot_move_a_card() {
+ }
+ 
  async fn error_body(error: DatabaseError) -> (StatusCode, serde_json::Value) {
 -    let response = error.into_response();
 +    let response = DatabaseApiError::from(error).into_response();
      let status = response.status();
+     let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+         .await
 diff --git a/crates/databases/databases/inbound/src/axum_router/transfer.rs b/crates/databases/databases/inbound/src/axum_router/transfer.rs
 index 12ba1dc1f2e..3172f0316c1 100644
 --- a/crates/databases/databases/inbound/src/axum_router/transfer.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/transfer.rs
-@@ -17,3 +17,3 @@ pub async fn import_table_handler<Service, EntityAccess, Authorization>(
+@@ -15,7 +15,7 @@ pub async fn import_table_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
      Json(request): Json<ImportTable>,
 -) -> Result<Json<Table>, DatabaseError>
 +) -> Result<Json<Table>, DatabaseApiError>
  where
-@@ -28,2 +28,3 @@ where
+     Service: DatabasesService + DatabaseTransferService,
+     EntityAccess: EntityAccessService,
+@@ -26,4 +26,5 @@ where
+         .import_table(access.entity_access_receipt, viewer_of(&user), request)
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
@@ -705,16 +956,22 @@ diff --git a/crates/databases/databases/inbound/src/axum_router/views.rs b/crate
 index 953c7974e0c..85f0d29fdb8 100644
 --- a/crates/databases/databases/inbound/src/axum_router/views.rs
 +++ b/crates/databases/databases/inbound/src/axum_router/views.rs
-@@ -35,3 +35,3 @@ pub async fn view_positions_handler<Service, EntityAccess, Authorization>(
+@@ -33,7 +33,7 @@ pub async fn view_positions_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
      Path((_database, view_id)): Path<(DatabaseId, ViewId)>,
 -) -> Result<Json<ViewPositionsResponse>, DatabaseError>
 +) -> Result<Json<ViewPositionsResponse>, DatabaseApiError>
  where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
 diff --git a/crates/databases/databases/inbound/src/starter_router.rs b/crates/databases/databases/inbound/src/starter_router.rs
 index e170550adef..cf69736512f 100644
 --- a/crates/databases/databases/inbound/src/starter_router.rs
 +++ b/crates/databases/databases/inbound/src/starter_router.rs
-@@ -13,7 +13,4 @@ use macro_authorization::{
+@@ -11,11 +11,8 @@ use macro_authorization::{
+     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
+ };
  
 -use crate::axum_router::viewer_of;
 -use databases_core::{
@@ -724,12 +981,20 @@ index e170550adef..cf69736512f 100644
 +use crate::axum_router::{DatabaseApiError, viewer_of};
 +use databases_core::starter::{DatabaseStarterService, StarterDatabase};
  
-@@ -82,3 +79,3 @@ pub async fn ensure_starter_handler<Service, Authorization>(
+ /// Starter service and authenticated identity extraction.
+ pub struct DatabaseStarterRouterState<Service, Authorization> {
+@@ -80,7 +77,7 @@ where
+ pub async fn ensure_starter_handler<Service, Authorization>(
+     State(state): State<DatabaseStarterRouterState<Service, Authorization>>,
      user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
 -) -> Result<Json<StarterDatabase>, DatabaseError>
 +) -> Result<Json<StarterDatabase>, DatabaseApiError>
  where
-@@ -92,2 +89,3 @@ where
+     Service: DatabaseStarterService,
+     Authorization: MacroAuthorizationService,
+@@ -90,4 +87,5 @@ where
+         .ensure_starter(viewer_of(&user))
+         .await
          .map(Json)
 +        .map_err(Into::into)
  }
@@ -737,7 +1002,9 @@ diff --git a/crates/databases/databases/outbound/AGENTS.md b/crates/databases/da
 index 277db346ca8..db98e08ba1a 100644
 --- a/crates/databases/databases/outbound/AGENTS.md
 +++ b/crates/databases/databases/outbound/AGENTS.md
-@@ -11,2 +11,19 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
+@@ -9,6 +9,25 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
+ - Depends on: `databases_core`.
+ - Used by: the `databases` facade and composition roots.
  
 +## Scope
 +
@@ -757,7 +1024,7 @@ index 277db346ca8..db98e08ba1a 100644
 +  domain permissions before their assertions. Keep SQL aliases and checks intact.
 +
  ## Checks
-@@ -14 +31,3 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
+ 
  - `cargo check -p databases_outbound --all-features --tests`
 +- `cargo test -p databases_outbound --all-features` with `SQLX_OFFLINE` unset
 +  against a verified, dedicated MacroDB instance.
@@ -765,16 +1032,22 @@ diff --git a/crates/databases/databases/outbound/src/entity_access_creators/test
 index 85707a14126..ba7e995ab4e 100644
 --- a/crates/databases/databases/outbound/src/entity_access_creators/test.rs
 +++ b/crates/databases/databases/outbound/src/entity_access_creators/test.rs
-@@ -50,3 +50,3 @@ async fn the_owner_gets_an_edit_receipt_and_a_stranger_none(pool: PgPool) {
+@@ -48,7 +48,7 @@ async fn the_owner_gets_an_edit_receipt_and_a_stranger_none(pool: PgPool) {
+         .into_owned();
+     let database = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
          .create_database(
 -            databases_types::DatabaseId::new(),
 +            databases_types::DatabaseId::generate(),
              &CreateDatabase {
+                 name: "Offsite".to_string(),
+                 owner_id: owner.clone(),
 diff --git a/crates/databases/databases/outbound/src/entity_access_directory.rs b/crates/databases/databases/outbound/src/entity_access_directory.rs
 index 435db383efa..1935b540718 100644
 --- a/crates/databases/databases/outbound/src/entity_access_directory.rs
 +++ b/crates/databases/databases/outbound/src/entity_access_directory.rs
-@@ -3,66 +3,5 @@
+@@ -1,68 +1,7 @@
+ //! Which databases a viewer can reach, asked of the owning `entity_access`
+ //! domain, whose source-id and highest-grant rules are not copied here.
  
 +include!("entity_access_directory_body.rs");
 +
@@ -847,11 +1120,15 @@ diff --git a/crates/databases/databases/outbound/src/entity_access_directory/tes
 index d01c4295319..a0eb7a87217 100644
 --- a/crates/databases/databases/outbound/src/entity_access_directory/test.rs
 +++ b/crates/databases/databases/outbound/src/entity_access_directory/test.rs
-@@ -52,3 +52,3 @@ async fn create_database(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> Data
+@@ -50,7 +50,7 @@ async fn insert_user(pool: &PgPool, user_id: &str) {
+ async fn create_database(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> Database {
+     PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
          .create_database(
 -            databases_types::DatabaseId::new(),
 +            databases_types::DatabaseId::generate(),
              &CreateDatabase {
+                 name: "Offsite".to_string(),
+                 owner_id: owner.clone(),
 diff --git a/crates/databases/databases/outbound/src/entity_access_directory_body.rs b/crates/databases/databases/outbound/src/entity_access_directory_body.rs
 new file mode 100644
 index 00000000000..85f39998cc7
@@ -924,7 +1201,9 @@ diff --git a/crates/databases/databases/outbound/src/gateway_event_publisher.rs 
 index 84d256200fa..6ea7c7a2fcd 100644
 --- a/crates/databases/databases/outbound/src/gateway_event_publisher.rs
 +++ b/crates/databases/databases/outbound/src/gateway_event_publisher.rs
-@@ -3,10 +3,3 @@
+@@ -1,254 +1,7 @@
+ //! Table-changed and awareness fan-out through the connection gateway; each
+ //! client re-runs its own queries as itself, so results are never pushed.
  
 -use chrono::{DateTime, Utc};
 -use connection_gateway_client::client::ConnectionGatewayClient;
@@ -936,7 +1215,7 @@ index 84d256200fa..6ea7c7a2fcd 100644
 -use databases_core::ports::TableEventPublisher;
 +include!("gateway_event_publisher_body.rs");
  
-@@ -14,241 +7 @@ use databases_core::ports::TableEventPublisher;
+ #[cfg(test)]
  mod test;
 -
 -/// Message type delivered to gateway subscribers of the database entity.
@@ -1436,7 +1715,9 @@ diff --git a/crates/databases/databases/outbound/src/pg_cell_store.rs b/crates/d
 index fd98ee560a7..aad40b5ef25 100644
 --- a/crates/databases/databases/outbound/src/pg_cell_store.rs
 +++ b/crates/databases/databases/outbound/src/pg_cell_store.rs
-@@ -11,1006 +11,2 @@ mod transfer;
+@@ -9,1008 +9,4 @@ mod provisioning;
+ mod required;
+ mod transfer;
  
 -use std::collections::HashMap;
 -
@@ -3459,7 +3740,9 @@ diff --git a/crates/databases/databases/outbound/src/pg_databases_repo.rs b/crat
 index 0020d0cbda5..018fa699b45 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo.rs
-@@ -19,732 +19,2 @@ pub(crate) mod views;
+@@ -17,734 +17,4 @@ mod test;
+ /// View and card-place statements, shared with the cell store's batches.
+ pub(crate) mod views;
  
 -use std::collections::HashMap;
 -
@@ -4197,12 +4480,17 @@ diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/sharing.r
 index 85ffe4dd9c8..9761e96c5f0 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs
-@@ -6,3 +6,3 @@ use databases_core::{
+@@ -4,13 +4,51 @@ use databases_core::{
+     sharing::{DatabaseSharingRepo, SharingWrite},
+ };
  use entity_kind::EntityType;
 -use permissions_types::share_permission::access_level::AccessLevel;
 +use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
  use permissions_types::share_permission::channel_share_permission::{
-@@ -13,2 +13,40 @@ use share_permission_db_utils::team_share::{self, TeamShareError};
+     ChannelSharePermission, UpdateChannelSharePermission,
+ };
+ use permissions_types::share_permission::team_share::{AuthorizedTeamShareCommand, TeamShareFacts};
+ use share_permission_db_utils::team_share::{self, TeamShareError};
  
 +// Preserve SQL aliases while keeping storage codecs local to this adapter.
 +pub(super) mod sql_types {
@@ -4243,22 +4531,34 @@ index 85ffe4dd9c8..9761e96c5f0 100644
 +use sql_types::AccessLevel;
 +
  impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<Properties> {
-@@ -33,3 +71,3 @@ impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<
+     type Error = PgDatabasesRepoError;
+ 
+@@ -31,7 +69,7 @@ impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<
+     async fn team_share_level(
+         &self,
          database_id: DatabaseId,
 -    ) -> Result<Option<AccessLevel>, Self::Error> {
 +    ) -> Result<Option<DomainAccessLevel>, Self::Error> {
          Ok(sqlx::query_scalar!(
-@@ -43,3 +81,4 @@ impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<
+             r#"SELECT sp.team_share_access_level AS "level: AccessLevel"
+             FROM database_entities d
+@@ -41,7 +79,8 @@ impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<
+         )
+         .fetch_optional(&self.pool)
          .await?
 -        .flatten())
 +        .flatten()
 +        .map(DomainAccessLevel::from))
      }
+ 
+     #[tracing::instrument(err, skip(self))]
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs b/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs
 index ccaecb07a0f..7b6a317abca 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs
-@@ -7,190 +7,5 @@
+@@ -5,192 +5,7 @@
+ //! the same way. The model stays strict: the leniency lives here, where
+ //! stored rows are read.
  
 +include!("stored_body.rs");
 +
@@ -4647,21 +4947,31 @@ diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test.rs b
 index 4bce7803a83..adf798ef591 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
-@@ -208,3 +208,3 @@ async fn fixture(pool: &PgPool) -> (PgDatabasesRepo<PropertiesPgRepo>, Table, Uu
+@@ -206,7 +206,7 @@ async fn fixture(pool: &PgPool) -> (PgDatabasesRepo<PropertiesPgRepo>, Table, Uu
+ 
+     let database = repo
          .create_database(
 -            databases_types::DatabaseId::new(),
 +            databases_types::DatabaseId::generate(),
              &CreateDatabase {
-@@ -257,3 +257,3 @@ async fn a_new_database_starts_with_a_title_column_that_infers_its_type(pool: Pg
+                 name: "Summer Offsite".to_string(),
+                 owner_id: user(),
+@@ -255,7 +255,7 @@ async fn a_new_database_starts_with_a_title_column_that_infers_its_type(pool: Pg
+     let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+     let database = repo
          .create_database(
 -            databases_types::DatabaseId::new(),
 +            databases_types::DatabaseId::generate(),
              &CreateDatabase {
+                 name: "Hiring".to_string(),
+                 owner_id: user(),
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
 index 83dd145470d..445be10a009 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
-@@ -3,4 +3,6 @@
+@@ -1,8 +1,10 @@
+ //! Typed ops through the service as hosts build it, over Postgres: a batch
+ //! commits whole, and a refused op leaves nothing of it behind.
  
 +mod fixture;
 +pub(super) use fixture::{insert_named_user, service};
@@ -4669,22 +4979,34 @@ index 83dd145470d..445be10a009 100644
  use databases_types::OptionId;
 -use std::sync::Arc;
  
-@@ -13,6 +15,3 @@ use entity_access::domain::models::{
+ use databases_types::{
+     CellValue, CellWrite, ColumnChange, ColumnKind, ColumnResult, DatabaseOp, NewColumn, NewOption,
+@@ -11,10 +13,7 @@ use databases_types::{
+ use entity_access::domain::models::{
+     AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
  };
 -use entity_access::domain::service::EntityAccessServiceImpl;
 -use entity_access_outbound::PgAccessRepository;
  use macro_db_migrator::MACRO_DB_MIGRATIONS;
 -use macro_event_broker::NoopMacroEventBroker;
  use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-@@ -25,3 +24,2 @@ use uuid::Uuid;
+ use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+ use properties_types::service::property_option::PropertyOptionValue;
+@@ -23,11 +22,9 @@ use properties_types::shared::{DataType, EntityReference, EntityType as Property
+ use sqlx::PgPool;
+ use uuid::Uuid;
  
 -use crate::gateway_event_publisher::NoOpTableEventPublisher;
  use crate::pg_cell_store::PgCellStore;
-@@ -29,3 +27,2 @@ use crate::pg_databases_repo::PgDatabasesRepo;
+ use crate::pg_databases_repo::PgDatabasesRepo;
  use crate::pg_definition_store::PgDefinitionStore;
 -use crate::wiring::{PgDatabasesService, build_service};
  use databases_core::models::{
-@@ -63,16 +60,2 @@ pub(super) async fn insert_user(pool: &PgPool) {
+     ColumnId, CreateDatabase, DatabaseError, DatabaseId, OpRefusal, PropertyDefinitionId, RowId,
+     TableId, TableVersion, Viewer,
+@@ -61,20 +58,6 @@ pub(super) async fn insert_user(pool: &PgPool) {
+     insert_named_user(pool, USER).await;
+ }
  
 -pub(super) async fn insert_named_user(pool: &PgPool, user: &str) {
 -    let id = macro_uuid::generate_uuid_v7();
@@ -4701,7 +5023,11 @@ index 83dd145470d..445be10a009 100644
 -}
 -
  /// `Guests(Name TEXT, Status SELECT[Going])` in a new database.
-@@ -146,20 +129,2 @@ pub(super) async fn guests(pool: &PgPool) -> Guests {
+ pub(super) struct Guests {
+     pub(super) database_id: DatabaseId,
+@@ -144,24 +127,6 @@ pub(super) async fn guests(pool: &PgPool) -> Guests {
+     }
+ }
  
 -/// The service as hosts build it, with no liveness or domain events.
 -pub(super) fn service(
@@ -4722,6 +5048,8 @@ index 83dd145470d..445be10a009 100644
 -}
 -
  pub(super) fn cells(pool: &PgPool) -> PgCellStore<PropertiesPgRepo> {
+     PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
+ }
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops/fixture.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops/fixture.rs
 new file mode 100644
 index 00000000000..070795ee7ee
@@ -4773,30 +5101,44 @@ diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/enti
 index 4b70e71ac74..ccf6b97d1ed 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
-@@ -259,3 +259,3 @@ async fn schema_cutover_discards_database_content_and_allows_a_fresh_start(pool:
+@@ -257,7 +257,7 @@ async fn schema_cutover_discards_database_content_and_allows_a_fresh_start(pool:
+     // The owner remains and can immediately create and write a fresh app database.
+     let database = repo
          .create_database(
 -            databases_types::DatabaseId::new(),
 +            databases_types::DatabaseId::generate(),
              &CreateDatabase {
-@@ -294,3 +294,3 @@ async fn a_storage_batch_in_the_callers_transaction_commits_or_rolls_back_with_i
+                 name: "Fresh start".into(),
+                 owner_id: user(),
+@@ -292,7 +292,7 @@ async fn a_storage_batch_in_the_callers_transaction_commits_or_rolls_back_with_i
+     let repo = PgDatabasesRepo::new(pool.clone(), properties);
+     insert_user(&pool).await;
      let database = store.create_storage().await.unwrap();
 -    let table = TableId::new();
 +    let table = TableId::generate();
      let writes = batch(
+         database,
+         vec![Write::CreateTable {
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
 index dace2ef1706..28653634f9e 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
-@@ -167,3 +167,3 @@ async fn create_database_in_project_rolls_back_when_the_folder_is_missing(pool:
+@@ -165,7 +165,7 @@ async fn create_database_in_project_rolls_back_when_the_folder_is_missing(pool:
+     ).fetch_one(&pool).await.unwrap();
+     assert!(
          repo.create_database_in_project(
 -            DatabaseId::new(),
 +            DatabaseId::generate(),
              &CreateDatabase {
+                 name: "Tasks".into(),
+                 owner_id: user(),
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
 index e1091790903..1e9a36a49a0 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
-@@ -4,15 +4,16 @@
+@@ -2,58 +2,50 @@
+ //! what each committed batch records, a row's history, and that each
+ //! change's inverse puts the table back as it was.
  
 -use std::collections::{BTreeMap, HashMap};
 +mod fixture;
@@ -4821,7 +5163,9 @@ index e1091790903..1e9a36a49a0 100644
  use macro_db_migrator::MACRO_DB_MIGRATIONS;
 -use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
  use properties::outbound::properties_pg_repo::PropertiesPgRepo;
-@@ -22,21 +23,18 @@ use sqlx::PgPool;
+ use serde_json::json;
+ use sqlx::PgPool;
+ 
  use super::apply_ops::{insert_named_user, service};
 -use crate::pg_cell_store::PgCellStore;
  use crate::pg_databases_repo::PgDatabasesRepo;
@@ -4855,7 +5199,7 @@ index e1091790903..1e9a36a49a0 100644
 +    fn deref(&self) -> &Self::Target {
 +        &self.common
      }
-@@ -44,14 +42,8 @@ pub(super) fn person(id: &str) -> Viewer {
+ }
  
 -pub(super) fn edit_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<EditAccessLevel> {
 -    EntityAccessReceipt::try_new_authenticated_user(
@@ -4876,7 +5220,11 @@ index e1091790903..1e9a36a49a0 100644
 +        plus_ones_definition,
 +    }
  }
-@@ -72,221 +64,2 @@ pub(super) fn view_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<
+ 
+ pub(super) fn view_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<ViewAccessLevel> {
+@@ -70,225 +62,6 @@ pub(super) fn view_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<
+     .unwrap()
+ }
  
 -/// Wolf's wedding database: `Guests(Name, RSVP[Yes, No, Maybe], Plus Ones)`,
 -/// its two columns added in one batch, the journal's first change.
@@ -5098,7 +5446,11 @@ index e1091790903..1e9a36a49a0 100644
 -}
 -
  async fn position_of(pool: &PgPool, table: TableId, row: RowId) -> String {
-@@ -699,88 +472,2 @@ async fn a_rows_history_reads_newest_first_even_after_the_row_is_deleted(pool: P
+     PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
+         .row_refs(table)
+@@ -697,92 +470,6 @@ async fn a_rows_history_reads_newest_first_even_after_the_row_is_deleted(pool: P
+     );
+ }
  
 -/// The table as a reader sees it: its columns in order, each with its
 -/// definition and name, and its rows in order with their cells.
@@ -5187,6 +5539,8 @@ index e1091790903..1e9a36a49a0 100644
 -}
 -
  #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn unknown_journal_payload_versions_are_refused_by_every_history_reader(pool: PgPool) {
+     let wedding = wedding(&pool).await;
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs
 new file mode 100644
 index 00000000000..9d0626b141e
@@ -5512,7 +5866,9 @@ diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/shar
 index 50d3bccb893..8ed66fa3692 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/sharing.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/sharing.rs
-@@ -31,3 +31,6 @@ async fn database_channel_grants_can_be_changed_and_revoked_without_touching_own
+@@ -29,7 +29,10 @@ async fn database_channel_grants_can_be_changed_and_revoked_without_touching_own
+         );
+         let grants = repo.channel_grants(table.database_id).await.unwrap();
          assert_eq!(grants.first().map(|grant| grant.access_level), level);
 -        let owner = sqlx::query_scalar!(r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND source_type = 'user' AND source_id = $2"#, table.database_id.into_uuid(), USER).fetch_one(&pool).await.unwrap();
 +        let owner: AccessLevel = {
@@ -5520,25 +5876,37 @@ index 50d3bccb893..8ed66fa3692 100644
 +            sqlx::query_scalar!(r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND source_type = 'user' AND source_id = $2"#, table.database_id.into_uuid(), USER).fetch_one(&pool).await.unwrap()
 +        }.into();
          assert_eq!(owner, AccessLevel::Owner);
+     }
+     repo.trash_database(table.database_id, chrono::Utc::now())
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
 index 2a854ad003b..1bb864c787d 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
-@@ -353,3 +353,3 @@ async fn create_database_in_project_keeps_shared_folder_access_independent(pool:
+@@ -351,7 +351,7 @@ async fn create_database_in_project_keeps_shared_folder_access_independent(pool:
+         .unwrap();
+     let database = service
          .create_database_in_project(
 -            DatabaseId::new(),
 +            DatabaseId::generate(),
              CreateDatabase {
-@@ -497,3 +497,3 @@ async fn project_team_link_access_to_filed_databases_and_documents(pool: PgPool)
+                 name: "Tasks".into(),
+                 owner_id: owner.user_id.clone(),
+@@ -495,7 +495,7 @@ async fn project_team_link_access_to_filed_databases_and_documents(pool: PgPool)
+         .unwrap();
+     let database = service
          .create_database_in_project(
 -            DatabaseId::new(),
 +            DatabaseId::generate(),
              CreateDatabase {
+                 name: "Personal database".into(),
+                 owner_id: owner.user_id.clone(),
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/views.rs b/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
 index 93739abaadf..b18e5e4e581 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
-@@ -9,278 +9,5 @@
+@@ -7,280 +7,7 @@
+ //! boards, so places stored then read the same; a user id never parses as
+ //! a uuid, and the prefix keeps it from ever being taken for one.
  
 +include!("views_body.rs");
 +
@@ -6840,7 +7208,9 @@ diff --git a/crates/databases/databases/outbound/src/pg_definition_store.rs b/cr
 index 7c628b6bd45..7fbd323c7f5 100644
 --- a/crates/databases/databases/outbound/src/pg_definition_store.rs
 +++ b/crates/databases/databases/outbound/src/pg_definition_store.rs
-@@ -3,133 +3,5 @@
+@@ -1,135 +1,7 @@
+ //! The [`ColumnDefinitionStore`] port over the properties domain: a column's
+ //! definition is a `property_definitions` row owned by its database.
  
 +include!("pg_definition_store_body.rs");
 +
@@ -7115,21 +7485,27 @@ diff --git a/crates/databases/databases/outbound/src/pg_starter/test.rs b/crates
 index 651c1ec7d1a..466d8381e69 100644
 --- a/crates/databases/databases/outbound/src/pg_starter/test.rs
 +++ b/crates/databases/databases/outbound/src/pg_starter/test.rs
-@@ -257,3 +257,3 @@ async fn existing_database_skips_seed_even_after_it_is_deleted(pool: PgPool) {
+@@ -255,7 +255,7 @@ async fn existing_database_skips_seed_even_after_it_is_deleted(pool: PgPool) {
+     let data = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+     let database = data
          .create_database(
 -            databases_types::DatabaseId::new(),
 +            databases_types::DatabaseId::generate(),
              &CreateDatabase {
+                 name: "Already mine".into(),
+                 owner_id: viewer().user_id,
 diff --git a/crates/databases/databases/src/lib.rs b/crates/databases/databases/src/lib.rs
 index 63044a24ad6..e264dba8e28 100644
 --- a/crates/databases/databases/src/lib.rs
 +++ b/crates/databases/databases/src/lib.rs
-@@ -19,3 +19,3 @@ pub use databases_outbound as outbound;
+@@ -17,9 +17,9 @@ pub use databases_inbound as inbound;
+ #[cfg(feature = "outbound")]
+ pub use databases_outbound as outbound;
  
 -#[cfg(all(feature = "postgres", any(feature = "outbound")))]
 +#[cfg(all(feature = "postgres", feature = "outbound"))]
  pub use databases_outbound::wiring;
-@@ -23,3 +23,3 @@ pub use databases_outbound::wiring;
+ 
  /// The one-off backfill of formula columns' stored cells.
 -#[cfg(all(feature = "postgres", any(feature = "outbound")))]
 +#[cfg(all(feature = "postgres", feature = "outbound"))]
