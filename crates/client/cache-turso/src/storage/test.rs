@@ -2230,6 +2230,7 @@ fn fault_storage(io: Arc<FaultIo>) -> TursoStorage {
         database,
         connection,
         storage_upgraded_from: None,
+        attachment_facts: std::sync::Mutex::new(None),
         fault: Mutex::new(None),
     }
 }

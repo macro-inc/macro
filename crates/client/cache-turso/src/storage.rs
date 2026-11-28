@@ -221,6 +221,9 @@ pub struct TursoStorage {
     /// The storage version this open upgraded the file from.
     #[cfg(not(target_arch = "wasm32"))]
     storage_upgraded_from: Option<u32>,
+    /// The batch of Mail attachment facts [`Self::write_attachment_facts`]
+    /// writes next; `None` once every document has them.
+    attachment_facts: std::sync::Mutex<Option<mail_attachments::Position>>,
     #[cfg(all(test, not(target_arch = "wasm32")))]
     fault: Mutex<Option<TestFault>>,
 }
@@ -257,10 +260,11 @@ impl TursoStorage {
         let result = initialize(&connection, scope, fresh, OlderStorage::Reset);
         drop(connection);
         match result {
-            Ok(_) => Ok((
+            Ok(initialized) => Ok((
                 Self {
                     health: AtomicU8::new(0),
                     connection: Db::cached(session.connection()),
+                    attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
                     session,
                 },
                 if fresh {
@@ -911,6 +915,7 @@ fn open_native_database(
             database,
             connection: Db::cached(connection),
             storage_upgraded_from: initialized.storage_upgraded_from,
+            attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
             #[cfg(all(test, not(target_arch = "wasm32")))]
             fault: Mutex::new(None),
         },
@@ -1077,6 +1082,46 @@ impl TursoStorage {
             driver::CHECKPOINT_DUE_FRAMES
         };
         self.connection.checkpoint_over(due)
+    }
+
+    /// Writes the next batch of the Mail attachment facts a cache stored
+    /// before it had them (`storage/mail_attachments.rs`), in a transaction of
+    /// its own: at most 256 threads' documents, or the queued writes' Mail
+    /// documents. Run it between requests, never inside one, until it reports
+    /// [`AttachmentFactsStep::done`]; until then the storage reports the
+    /// attribute as backfilling ([`PredicateIndexStorage::backfilling`]), so
+    /// hosts answer the lists that read it from the server. Later calls do
+    /// nothing. A failed batch writes nothing, and the next call tries it again.
+    pub fn write_attachment_facts(&self) -> Result<AttachmentFactsStep, TursoStorageError> {
+        self.require_healthy()?;
+        let mut position = self
+            .attachment_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(at) = *position else {
+            return Ok(AttachmentFactsStep {
+                documents: 0,
+                done: true,
+            });
+        };
+        let step = self.latch_result(driver::write_transaction(&self.connection, || {
+            let step = mail_attachments::step(&self.connection, at)?;
+            derived_sorts::save_attachment_position(&self.connection, step.next)?;
+            Ok(step)
+        }))?;
+        *position = step.next;
+        Ok(AttachmentFactsStep {
+            documents: step.documents,
+            done: step.next.is_none(),
+        })
+    }
+
+    /// Whether [`Self::write_attachment_facts`] has batches left to write.
+    pub fn attachment_facts_pending(&self) -> bool {
+        self.attachment_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
     }
 
     /// The end of the WAL. A caller that computed something from storage
@@ -1997,6 +2042,11 @@ impl Storage for TursoStorage {
 }
 
 impl PredicateIndexStorage for TursoStorage {
+    fn backfilling(&self, attribute: &Token) -> bool {
+        attribute.as_str() == item_filter_index::mail::ATTACHMENT_ATTRIBUTE
+            && self.attachment_facts_pending()
+    }
+
     async fn reconcile_predicate_index(
         &self,
         query: &ValidatedIndexQuery,
@@ -3777,6 +3827,18 @@ struct Initialized {
     format_migrated: bool,
     /// The storage version an older database was upgraded from.
     storage_upgraded_from: Option<u32>,
+    /// The batch of Mail attachment facts to write next; `None` once every
+    /// document has them, as in a new database.
+    attachment_facts: Option<mail_attachments::Position>,
+}
+
+/// What one call of [`TursoStorage::write_attachment_facts`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttachmentFactsStep {
+    /// The Mail documents its batch read.
+    pub documents: u64,
+    /// Whether every document has its facts now.
+    pub done: bool,
 }
 
 /// What opening does with a file written at an older storage version.
@@ -3913,13 +3975,14 @@ fn initialize(
     validate_queue_consistency(connection)?;
     validate_optimistic_shadow_consistency(connection)?;
     page_retention::compact_legacy_pages(connection)?;
-    derived_sorts::ensure_version(connection)?;
+    let attachment_facts = derived_sorts::ensure_version(connection)?;
     ensure_search_projection_version(connection)?;
     calendar::ensure_projection_version(connection)?;
     people_sql::open(connection)?;
     Ok(Initialized {
         format_migrated,
         storage_upgraded_from,
+        attachment_facts,
     })
 }
 

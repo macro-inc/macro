@@ -39,7 +39,9 @@ network behavior. Mail lists filtered by attachment kind (PDF, image, document)
 evaluate locally from the `mail-attachment` facts the Mail projection reads off a
 thread's attachments, so a pushed thread moves between them. On a host whose engine
 predates these facts (an older desktop or mobile binary, whatever JavaScript it
-runs) or whose cache is cold, mounted lists with that filter still refetch when a pushed thread carries
+runs), whose cache is cold, or whose cache is still writing the facts into threads an
+older build stored (idle work after the first open with this build), mounted lists
+with that filter read the server and still refetch when a pushed thread carries
 attachments, as lists that can contain calls do for calls. A push carrying
 attachments that the cache did not apply refetches every mounted list with that
 filter. After the Soup socket

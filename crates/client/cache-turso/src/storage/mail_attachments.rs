@@ -2,8 +2,24 @@
 //! writes them from a thread's attachment records; a cache written before they
 //! existed gets them here, from the records it already holds, so the Mail lists
 //! an attachment kind filters answer locally with its other facts and its
-//! records and queued mutations stay. `derived_sorts` decides when: its
-//! versioned list names these facts, and a build without them drops the entry.
+//! records and queued mutations stay.
+//!
+//! The open does not write them: it reads the whole cache, too long to hold
+//! the first read back. The host writes them between requests instead, one
+//! bounded batch per transaction ([`step`]), and until the last batch the
+//! storage reports the attribute as backfilling, so hosts answer the lists
+//! that read it from the server, as before the facts existed. `derived_sorts`
+//! records where the batches stand in its versioned list, so a later open
+//! resumes there; a build without the facts drops the entry, and the next
+//! open of this build starts over.
+//!
+//! The batches go in this order. The queued writes' Mail documents come first,
+//! since each later push for a thread composes its shadow from them again.
+//! Then the authoritative documents, then the optimistic ones, which are
+//! composed from both: a shadow composed before then may lack the kinds, one
+//! composed after holds them. A document the projection writes meanwhile has
+//! its facts already, so the batches need only reach the ones stored before,
+//! whose ids do not change.
 //!
 //! The rule is the projection's (`soup_filter_cache_adapter`'s Mail module): a
 //! thread's `attachments` field names its attachment records, and each record's
@@ -18,31 +34,124 @@ use derived_sorts::{AUTHORITATIVE, OPTIMISTIC, Tables};
 use item_filter_index::mail;
 use predicate_index::{ExactFact, IndexDocument, OptimisticProjectionMutation};
 
-/// Threads read per statement.
+/// Threads read per batch.
 const BATCH_SIZE: usize = 256;
 /// Attachment records decoded at a time; only their types are kept.
 const ATTACHMENT_BATCH_SIZE: usize = 512;
 /// Facts written per statement.
 const INSERT_BATCH_SIZE: usize = 128;
 
-/// Writes the attachment facts of every complete Mail document, and of the
-/// Mail documents queued writes hold, from the thread and attachment records
-/// the cache holds, inside the caller's write transaction. An optimistic
-/// document takes them from the authoritative thread record: no queued Mail
-/// write changes a thread's attachments, and its reply re-projects the thread.
-pub(super) fn backfill(connection: &Db) -> Result<(), TursoStorageError> {
-    for tables in [AUTHORITATIVE, OPTIMISTIC] {
-        for profile in mail::DOCUMENT_PROFILES {
-            backfill_profile(connection, &tables, profile)?;
+/// The batch the backfill writes next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Position {
+    /// The Mail documents queued writes hold.
+    Queue,
+    /// Complete documents of `mail::DOCUMENT_PROFILES[profile]` with ids
+    /// after `after`, authoritative or optimistic.
+    Documents {
+        optimistic: bool,
+        profile: usize,
+        after: i64,
+    },
+}
+
+impl Position {
+    /// `a` or `o`, the profile's index and the id, dot-separated; the queue
+    /// is never recorded, since the backfill starts there.
+    pub(super) fn encode(self) -> String {
+        match self {
+            Self::Queue => String::new(),
+            Self::Documents {
+                optimistic,
+                profile,
+                after,
+            } => format!("{}.{profile}.{after}", if optimistic { 'o' } else { 'a' }),
         }
-        derived_sorts::mark_over_limit_incomplete(
-            connection,
-            &tables,
-            tables.exact,
-            mail::ATTACHMENT_ATTRIBUTE,
-        )?;
     }
-    conform_queue(connection)
+
+    /// The position [`Self::encode`] wrote, or `None` for anything else.
+    pub(super) fn decode(encoded: &str) -> Option<Self> {
+        let mut parts = encoded.split('.');
+        let optimistic = match parts.next()? {
+            "a" => false,
+            "o" => true,
+            _ => return None,
+        };
+        let profile = parts.next()?.parse().ok()?;
+        let after = parts.next()?.parse().ok()?;
+        (parts.next().is_none() && profile < mail::DOCUMENT_PROFILES.len() && after >= 0).then_some(
+            Self::Documents {
+                optimistic,
+                profile,
+                after,
+            },
+        )
+    }
+}
+
+/// What one batch did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Step {
+    /// The batch after it, `None` when it was the last.
+    pub(super) next: Option<Position>,
+    /// The Mail documents it read.
+    pub(super) documents: u64,
+}
+
+/// Writes one batch at `position`, inside the caller's write transaction:
+/// the queued writes' Mail documents, or up to [`BATCH_SIZE`] complete Mail
+/// documents of one profile and layer. A document takes its facts from the
+/// authoritative thread record, an optimistic one too: no queued Mail write
+/// changes a thread's attachments, and its reply re-projects the thread. A
+/// document the facts take past the attribute limit becomes incomplete.
+pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoStorageError> {
+    let (optimistic, profile, after) = match position {
+        Position::Queue => {
+            conform_queue(connection)?;
+            return Ok(Step {
+                next: Some(Position::Documents {
+                    optimistic: false,
+                    profile: 0,
+                    after: 0,
+                }),
+                documents: 0,
+            });
+        }
+        Position::Documents {
+            optimistic,
+            profile,
+            after,
+        } => (optimistic, profile, after),
+    };
+    let tables = if optimistic {
+        OPTIMISTIC
+    } else {
+        AUTHORITATIVE
+    };
+    let name = mail::DOCUMENT_PROFILES.get(profile).ok_or_else(invariant)?;
+    let (documents, last) = backfill_batch(connection, &tables, name, after)?;
+    let next = match last {
+        Some(last) if documents == BATCH_SIZE => Some(Position::Documents {
+            optimistic,
+            profile,
+            after: last,
+        }),
+        _ if profile + 1 < mail::DOCUMENT_PROFILES.len() => Some(Position::Documents {
+            optimistic,
+            profile: profile + 1,
+            after: 0,
+        }),
+        _ if !optimistic => Some(Position::Documents {
+            optimistic: true,
+            profile: 0,
+            after: 0,
+        }),
+        _ => None,
+    };
+    Ok(Step {
+        next,
+        documents: u64::try_from(documents).map_err(|_| invariant())?,
+    })
 }
 
 /// Gives the Mail documents of queued writes their threads' attachment facts.
@@ -161,55 +270,60 @@ fn kinds_of(
         .collect())
 }
 
-fn backfill_profile(
+/// Writes the facts of up to [`BATCH_SIZE`] complete `profile` documents
+/// with ids after `after`, and returns how many it read and the last id.
+fn backfill_batch(
     connection: &Db,
     tables: &Tables,
     profile: &str,
-) -> Result<(), TursoStorageError> {
+    after: i64,
+) -> Result<(usize, Option<i64>), TursoStorageError> {
     let Tables {
         documents, exact, ..
     } = tables;
     // Seeks the scope index (profile, partition, state, id). The thread
-    // records are then read by their primary key, a batch at a time: joining
-    // them in this statement let the planner scan every thread record for
-    // each batch.
-    let documents = format!(
-        "SELECT id, record_key FROM {documents} WHERE profile = ?1 AND partition = ?2 AND state = 0 AND id > ?3 ORDER BY id LIMIT ?4"
-    );
-    let batch_size = i64::try_from(BATCH_SIZE).map_err(|_| invariant())?;
-    let mut after = 0;
-    loop {
-        let rows = driver::query(
-            connection,
-            &documents,
-            vec![
-                text(profile),
-                text(mail::PARTITION),
-                Value::from_i64(after),
-                Value::from_i64(batch_size),
-            ],
-        )?;
-        let mut document_ids = Vec::with_capacity(rows.len());
-        let mut thread_keys = Vec::with_capacity(rows.len());
-        for row in &rows {
-            document_ids.push(required_i64(row, 0)?);
-            let key = EntityKey(required_text(row, 1)?.into());
-            thread_keys.push(RecordKey::from_entity(&key)?);
-        }
-        let kinds = kinds_of(connection, &record_batch::read(connection, &thread_keys)?)?;
-        let facts = document_ids
-            .iter()
-            .zip(kinds)
-            .flat_map(|(document_id, kinds)| {
-                kinds.into_iter().map(move |kind| (*document_id, kind))
-            })
-            .collect::<Vec<_>>();
-        insert(connection, exact, &facts)?;
-        match document_ids.last() {
-            Some(last) if rows.len() == BATCH_SIZE => after = *last,
-            _ => return Ok(()),
-        }
+    // records are then read by their primary key: joining them in this
+    // statement let the planner scan every thread record for each batch.
+    let rows = driver::query(
+        connection,
+        &format!(
+            "SELECT id, record_key FROM {documents} WHERE profile = ?1 AND partition = ?2 AND state = 0 AND id > ?3 ORDER BY id LIMIT ?4"
+        ),
+        vec![
+            text(profile),
+            text(mail::PARTITION),
+            Value::from_i64(after),
+            Value::from_i64(i64::try_from(BATCH_SIZE).map_err(|_| invariant())?),
+        ],
+    )?;
+    let mut document_ids = Vec::with_capacity(rows.len());
+    let mut thread_keys = Vec::with_capacity(rows.len());
+    for row in &rows {
+        document_ids.push(required_i64(row, 0)?);
+        let key = EntityKey(required_text(row, 1)?.into());
+        thread_keys.push(RecordKey::from_entity(&key)?);
     }
+    let kinds = kinds_of(connection, &record_batch::read(connection, &thread_keys)?)?;
+    let facts = document_ids
+        .iter()
+        .zip(kinds)
+        .flat_map(|(document_id, kinds)| kinds.into_iter().map(move |kind| (*document_id, kind)))
+        .collect::<Vec<_>>();
+    insert(connection, exact, &facts)?;
+    let with_facts = facts
+        .iter()
+        .map(|(document_id, _)| *document_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    derived_sorts::mark_over_limit_incomplete(
+        connection,
+        tables,
+        exact,
+        mail::ATTACHMENT_ATTRIBUTE,
+        Some(&with_facts),
+    )?;
+    Ok((rows.len(), document_ids.last().copied()))
 }
 
 /// The type of each of these attachment records the cache holds with one.

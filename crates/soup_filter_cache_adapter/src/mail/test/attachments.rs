@@ -125,6 +125,41 @@ async fn lists_threads_by_attachment_kind() {
     }
 }
 
+/// Until the storage has written the attachment facts into the threads it
+/// stored before it had them, an attachment list is answered from the
+/// server, as on a build without them; other lists stay local.
+#[test]
+fn an_attachment_list_reads_the_server_until_the_storage_has_the_facts() {
+    pollster::block_on(reads_the_server_until_the_facts_are_written());
+}
+
+async fn reads_the_server_until_the_facts_are_written() {
+    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill.db");
+    let mut storage = database.open("attachment-backfill").unwrap();
+    let mut engine = Engine::new(storage);
+    write(&mut engine, WITH_ATTACHMENTS, &attached_seed()).await;
+    storage = engine.into_storage();
+    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
+    storage.try_close().unwrap();
+
+    let mut engine = Engine::new(database.open("attachment-backfill").unwrap());
+    let pdf = with_tree(kind("PDF"));
+    assert!(matches!(
+        read(&mut engine, pdf.clone(), "ALL", None).await,
+        PageResult::Unsupported
+    ));
+    assert!(matches!(
+        read(&mut engine, filters(), "ALL", None).await,
+        PageResult::MailPage { .. }
+    ));
+
+    while !engine.storage().write_attachment_facts().unwrap().done {}
+    assert_eq!(
+        all_keys(&mut engine, pdf, "ALL").await,
+        listed((1..=75).filter(|n: &u128| n.is_multiple_of(5)))
+    );
+}
+
 #[test]
 fn a_pushed_thread_moves_between_attachment_lists() {
     pollster::block_on(moves_pushed_threads());

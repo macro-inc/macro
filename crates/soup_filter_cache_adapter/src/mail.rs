@@ -1105,6 +1105,9 @@ async fn page_impl<S: PredicateIndexStorage>(
     let LocalCompileOutcome::Supported(query) = outcome else {
         return Ok(PageResult::Unsupported);
     };
+    if crate::awaits_backfill(engine.storage(), &query) {
+        return Ok(PageResult::Unsupported);
+    }
     // Positions name rows of this query whatever page size reads them.
     let fingerprint = uuid::Uuid::new_v5(
         &uuid::Uuid::NAMESPACE_OID,

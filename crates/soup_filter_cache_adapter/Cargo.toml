@@ -19,6 +19,6 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-cache-turso = { path = "../client/cache-turso" }
+cache-turso = { path = "../client/cache-turso", features = ["migration-test-hooks"] }
 pollster = { workspace = true }
 tempfile = { workspace = true }

@@ -355,6 +355,10 @@ impl PredicateIndexStorage for BrowserStorage {
     ) -> Result<PredicateQueryResult, Self::Error> {
         self.inner.query_predicate_index(query).await
     }
+
+    fn backfilling(&self, attribute: &predicate_index::Token) -> bool {
+        self.inner.backfilling(attribute)
+    }
 }
 
 impl CalendarRangeStorage for BrowserStorage {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::storage::mail_attachments::Position;
 use cache_core::value::CacheValue;
 use item_filter_index::mail::{
     ATTACHMENT_ATTRIBUTE, AttachmentKind, DOCUMENT_PROFILES, attachment_kinds, attachment_value,
@@ -211,8 +212,50 @@ fn forget_version(storage: &TursoStorage) {
     );
 }
 
+/// What an open of this build does with the attachment facts: the storage
+/// then holds the batch it found, as after a reopen.
+fn reopen(storage: &TursoStorage) -> Option<Position> {
+    let position = crate::storage::derived_sorts::ensure_version(&storage.connection()).unwrap();
+    *storage.attachment_facts.lock().unwrap() = position;
+    position
+}
+
+/// Writes every batch left, as a host that stays idle long enough does, and
+/// returns how many there were.
+fn finish(storage: &TursoStorage) -> usize {
+    let mut batches = 0;
+    while storage.attachment_facts_pending() {
+        let step = storage.write_attachment_facts().unwrap();
+        assert!(step.documents <= 256, "a batch reads at most 256 threads");
+        batches += 1;
+        assert!(batches < 100_000);
+    }
+    batches
+}
+
+/// An open of this build, then every batch.
 fn ensure(storage: &TursoStorage) {
-    crate::storage::derived_sorts::ensure_version(&storage.connection()).unwrap();
+    reopen(storage);
+    finish(storage);
+}
+
+fn backfilling(storage: &TursoStorage) -> bool {
+    storage.backfilling(&Token::new(ATTACHMENT_ATTRIBUTE).unwrap())
+}
+
+/// The derived-sort rule list's attachment entry.
+fn attachment_entry(storage: &TursoStorage) -> Option<String> {
+    let list = driver::query(
+        &storage.connection(),
+        "SELECT value FROM meta WHERE key = 'sort_fact_derivations'",
+        vec![],
+    )
+    .unwrap();
+    required_text(&list[0], 0)
+        .unwrap()
+        .split(';')
+        .find(|entry| entry.starts_with("mail-attachment-facts"))
+        .map(str::to_owned)
 }
 
 proptest! {
@@ -263,8 +306,11 @@ fn every_batch_of_threads_is_read() {
     });
 }
 
+/// The open writes no fact: until the host has written every batch, the
+/// storage reports the attribute as backfilling, so attachment lists read the
+/// server. Queued writes stay throughout.
 #[test]
-fn reopening_an_older_cache_writes_the_facts_and_keeps_queued_writes() {
+fn reopening_an_older_cache_leaves_the_facts_to_the_batches_and_keeps_queued_writes() {
     let database = TursoMemoryDatabase::new("mail-attachments-reopen.db");
     let shapes = [
         Shape {
@@ -288,6 +334,15 @@ fn reopening_an_older_cache_writes_the_facts_and_keeps_queued_writes() {
         storage.try_close().unwrap();
 
         let storage = database.open("mail-attachments-reopen").unwrap();
+        assert_eq!(facts(&storage, "exact_facts"), vec![]);
+        assert!(backfilling(&storage));
+        assert!(!storage.backfilling(&Token::new("mail-read").unwrap()));
+        assert_eq!(
+            finish(&storage),
+            5,
+            "the queue, then both profiles of each layer"
+        );
+        assert!(!backfilling(&storage));
         assert_eq!(
             facts(&storage, "exact_facts"),
             [AttachmentKind::Pdf, AttachmentKind::Image]
@@ -296,12 +351,17 @@ fn reopening_an_older_cache_writes_the_facts_and_keeps_queued_writes() {
         );
         assert_eq!(storage.queue_diagnostics().await.unwrap().depth, 1);
         storage.try_close().unwrap();
+
+        let storage = database.open("mail-attachments-reopen").unwrap();
+        assert!(!backfilling(&storage), "a later open finds them written");
+        storage.try_close().unwrap();
     });
 }
 
 #[test]
 fn a_new_cache_records_that_it_needs_no_attachment_facts() {
     let storage = TursoStorage::open_in_memory("mail-attachments-fresh").unwrap();
+    assert!(!backfilling(&storage));
     assert_eq!(
         raw_scalar(
             &storage,
@@ -335,6 +395,89 @@ fn an_open_by_a_build_without_the_facts_makes_the_next_open_write_them_again() {
             vec![text(ATTACHMENT_ATTRIBUTE)],
         );
         ensure(&storage);
+        assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
+    });
+}
+
+/// The batches record where they stand, so the next open resumes there and
+/// writes the rest.
+#[test]
+fn an_open_resumes_the_batches_where_the_last_stopped() {
+    let database = TursoMemoryDatabase::new("mail-attachments-resume.db");
+    let shapes = (0..600)
+        .map(|_| Shape {
+            profile: DOCUMENT_PROFILES[1],
+            complete: true,
+            record: true,
+            attachments: vec![Some(Some("application/pdf"))],
+        })
+        .collect::<Vec<_>>();
+    block_on(async {
+        let storage = database.open("mail-attachments-resume").unwrap();
+        store(&storage, &shapes, None);
+        forget_version(&storage);
+        storage.try_close().unwrap();
+
+        let storage = database.open("mail-attachments-resume").unwrap();
+        assert_eq!(attachment_entry(&storage), None);
+        // The queue, the first profile's (empty), then 256 threads.
+        for _ in 0..3 {
+            assert!(!storage.write_attachment_facts().unwrap().done);
+        }
+        assert_eq!(facts(&storage, "exact_facts").len(), 256);
+        assert_eq!(
+            attachment_entry(&storage).as_deref(),
+            Some("mail-attachment-facts:1@a.1.256")
+        );
+        storage.try_close().unwrap();
+
+        let storage = database.open("mail-attachments-resume").unwrap();
+        assert!(backfilling(&storage));
+        assert_eq!(
+            storage.write_attachment_facts().unwrap().documents,
+            256,
+            "the next 256, not the first again"
+        );
+        finish(&storage);
+        assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
+        assert_eq!(
+            attachment_entry(&storage).as_deref(),
+            Some("mail-attachment-facts:1")
+        );
+        storage.try_close().unwrap();
+    });
+}
+
+/// A build without the facts that opens the cache between two batches drops
+/// where they stood, and its Mail writes replace documents the batches had
+/// done; the next open of this build starts the batches over.
+#[test]
+fn a_build_without_the_facts_opening_between_batches_starts_them_over() {
+    let shapes = (0..300)
+        .map(|_| Shape {
+            profile: DOCUMENT_PROFILES[0],
+            complete: true,
+            record: true,
+            attachments: vec![Some(Some("image/png"))],
+        })
+        .collect::<Vec<_>>();
+    block_on(async {
+        let storage = TursoStorage::open_in_memory("mail-attachments-rollback").unwrap();
+        store(&storage, &shapes, None);
+        forget_version(&storage);
+        reopen(&storage);
+        for _ in 0..2 {
+            storage.write_attachment_facts().unwrap();
+        }
+        assert_eq!(facts(&storage, "exact_facts").len(), 256);
+        forget_version(&storage);
+        raw_execute(
+            &storage,
+            "DELETE FROM exact_facts WHERE attribute = ?1 AND document_id = 1",
+            vec![text(ATTACHMENT_ATTRIBUTE)],
+        );
+        assert_eq!(reopen(&storage), Some(Position::Queue));
+        finish(&storage);
         assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
     });
 }
@@ -451,26 +594,42 @@ fn open_cost_at_n_and_2n() {
             println!("plan: {row:?}");
         }
         let started = std::time::Instant::now();
-        ensure(&storage);
-        let elapsed = started.elapsed();
+        reopen(&storage);
+        let open = started.elapsed();
+        let (batches, backfill, slowest) = timed_batches(&storage);
         let facts = facts(&storage, "exact_facts").len();
         let started = std::time::Instant::now();
         ensure(&storage);
         let again = started.elapsed();
         println!(
-            "threads={threads} facts={facts} store_ms={:.1} first_open_ms={:.1} later_open_ms={:.3}",
+            "threads={threads} facts={facts} store_ms={:.1} first_open_ms={:.3} batches={batches} backfill_ms={backfill:.1} slowest_batch_ms={slowest:.2} later_open_ms={:.3}",
             stored.as_secs_f64() * 1000.0,
-            elapsed.as_secs_f64() * 1000.0,
+            open.as_secs_f64() * 1000.0,
             again.as_secs_f64() * 1000.0
         );
     }
 }
 
-/// The step on a retained cache-bench database (`MAIL_ATTACHMENT_DB`, a
-/// storage-13 file such as the bench p90 cache), on disk: the first open of a
-/// copy runs it, the next open does not, and an open after the version is
-/// forgotten runs it again with the file warm. Not a regular test: run in
-/// release with `--ignored --nocapture`.
+/// Every batch left, timed: how many, their total and the slowest, in ms.
+fn timed_batches(storage: &TursoStorage) -> (usize, f64, f64) {
+    let (mut batches, mut total, mut slowest) = (0, 0.0, 0.0_f64);
+    while storage.attachment_facts_pending() {
+        let started = std::time::Instant::now();
+        storage.write_attachment_facts().unwrap();
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        batches += 1;
+        total += ms;
+        slowest = slowest.max(ms);
+    }
+    (batches, total, slowest)
+}
+
+/// The open and the batches on a retained cache-bench database
+/// (`MAIL_ATTACHMENT_DB`, a storage-13 file such as the bench p90 cache), on
+/// disk: the first open of a copy, then every batch; the next open, which
+/// finds the facts written; and an open after the version is forgotten, with
+/// its batches, with the file warm. Not a regular test: run in release with
+/// `--ignored --nocapture`.
 #[test]
 #[ignore = "needs MAIL_ATTACHMENT_DB=<a cache-bench database>; run in release with --ignored --nocapture"]
 fn open_cost_on_a_retained_cache() {
@@ -494,6 +653,7 @@ fn open_cost_on_a_retained_cache() {
         (storage, started.elapsed().as_secs_f64() * 1000.0)
     };
     let (storage, first) = open();
+    let (batches, backfill, slowest) = timed_batches(&storage);
     let count = |sql: &str| {
         required_i64(
             &driver::query(&storage.connection(), sql, vec![]).unwrap()[0],
@@ -511,11 +671,12 @@ fn open_cost_on_a_retained_cache() {
     forget_version(&storage);
     storage.try_close().unwrap();
     let (storage, warm) = open();
+    let (_, warm_backfill, warm_slowest) = timed_batches(&storage);
     storage.try_close().unwrap();
     let (storage, plain_again) = open();
     storage.try_close().unwrap();
     println!(
-        "documents={threads} attachment_records={attachments} facts={facts} first_open_ms={first:.1} open_ms={plain:.1} warm_open_with_step_ms={warm:.1} open_again_ms={plain_again:.1}"
+        "documents={threads} attachment_records={attachments} facts={facts} first_open_ms={first:.1} batches={batches} backfill_ms={backfill:.1} slowest_batch_ms={slowest:.2} open_ms={plain:.1} warm_open_ms={warm:.1} warm_backfill_ms={warm_backfill:.1} warm_slowest_batch_ms={warm_slowest:.2} open_again_ms={plain_again:.1}"
     );
 }
 
@@ -577,7 +738,7 @@ fn queued_documents(storage: &TursoStorage) -> Vec<predicate_index::IndexDocumen
 }
 
 /// Queues one write holding these Mail documents, as a build without the
-/// facts did, and opens the cache with this build.
+/// facts did, and opens the cache with this build, which writes every batch.
 async fn queue_and_open(
     storage: &mut TursoStorage,
     documents: Vec<predicate_index::IndexDocument>,
@@ -670,11 +831,11 @@ fn the_queue_rewrite_follows_aliases_and_keeps_what_it_cannot_improve() {
 }
 
 /// A write queued by a build without the facts holds a Mail document with
-/// none, and each push composes the thread's shadow from it again. The open
-/// gives it the thread's kinds, so the shadow keeps them through a push and
-/// over an incomplete server document.
+/// none, and each push composes the thread's shadow from it again. The first
+/// batch gives it the thread's kinds, so the shadow keeps them through a push
+/// and over an incomplete server document.
 #[test]
-fn a_write_queued_before_the_facts_gets_them_on_open() {
+fn a_write_queued_before_the_facts_gets_them_first() {
     block_on(async {
         let mut storage = TursoStorage::open_in_memory("mail-attachments-queued").unwrap();
         let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();

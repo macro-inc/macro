@@ -848,4 +848,13 @@ pub trait PredicateIndexStorage: Storage {
         &self,
         query: &ValidatedIndexQuery,
     ) -> impl Future<Output = Result<PredicateQueryResult, Self::Error>> + MaybeSend;
+
+    /// Whether this storage is still writing `attribute` facts into the
+    /// documents it stored before it had them. Until it is done, a query
+    /// that reads `attribute` would leave those documents out, so hosts
+    /// answer it from the server. Storage that writes every fact with its
+    /// document never is.
+    fn backfilling(&self, _attribute: &Token) -> bool {
+        false
+    }
 }

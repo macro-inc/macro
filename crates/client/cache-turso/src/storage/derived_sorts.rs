@@ -9,10 +9,12 @@ use predicate_index::SortFactDerivation;
 
 const VERSION_KEY: &str = "sort_fact_derivations";
 /// The Mail attachment facts (`mail_attachments`), listed beside the rules
-/// though they are not a sort. Every storage-13 build rewrites this key with
-/// its own list when it opens a cache that lists anything else, so a build
-/// without the attachment facts, which may then write Mail documents without
-/// them, drops the entry, and this build backfills again on its next open.
+/// though they are not a sort: this entry once every document has them, the
+/// same followed by `@` and the next batch while their backfill runs, and
+/// none before it starts. Every storage-13 build rewrites this key with its
+/// own list when it opens a cache that lists anything else, so a build
+/// without the facts, which may then write Mail documents without them,
+/// drops the entry, and this build backfills from the start again.
 const MAIL_ATTACHMENT_FACTS: &str = "mail-attachment-facts:1";
 const META_SELECT: &str = "SELECT value FROM meta WHERE key = ?1";
 const META_UPSERT: &str = "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value";
@@ -42,49 +44,92 @@ pub(super) const OPTIMISTIC: Tables = Tables {
     optimistic: true,
 };
 
-fn fingerprint(derivations: &[SortFactDerivation]) -> String {
+/// The list this build writes: its rules, then where the attachment facts
+/// stand, `None` once every document has them.
+fn fingerprint(
+    derivations: &[SortFactDerivation],
+    attachments: Option<mail_attachments::Position>,
+) -> String {
+    let attachments = match attachments {
+        None => Some(MAIL_ATTACHMENT_FACTS.to_owned()),
+        Some(mail_attachments::Position::Queue) => None,
+        Some(position) => Some(format!("{MAIL_ATTACHMENT_FACTS}@{}", position.encode())),
+    };
     derivations
         .iter()
         .map(SortFactDerivation::fingerprint)
-        .chain([MAIL_ATTACHMENT_FACTS.to_owned()])
+        .chain(attachments)
         .collect::<Vec<_>>()
         .join(";")
 }
 
+/// Records a new cache: it holds no document, so none lacks a fact.
 pub(super) fn save_version(connection: &Db) -> Result<(), TursoStorageError> {
+    save_attachment_position(connection, None)
+}
+
+/// Records where the attachment facts stand, `None` once they are written.
+pub(super) fn save_attachment_position(
+    connection: &Db,
+    position: Option<mail_attachments::Position>,
+) -> Result<(), TursoStorageError> {
     driver::execute(
         connection,
         META_UPSERT,
-        vec![text(VERSION_KEY), text(&fingerprint(SORT_FACT_DERIVATIONS))],
+        vec![
+            text(VERSION_KEY),
+            text(&fingerprint(SORT_FACT_DERIVATIONS, position)),
+        ],
     )?;
     Ok(())
 }
 
 /// Applies each current rule the cache was not last written with to every
-/// stored document once, and the Mail attachment facts when the list lacks
-/// them. A rule already applied is left alone, so adding one does not rewrite
-/// what the others derived.
-pub(super) fn ensure_version(connection: &Db) -> Result<(), TursoStorageError> {
+/// stored document once, and returns where the Mail attachment facts stand:
+/// `None` once every document has them, else the batch their backfill
+/// writes next ([`mail_attachments::step`], run after the open). A rule
+/// already applied is left alone, so adding one does not rewrite what the
+/// others derived. A list this build did not write keeps the attachment
+/// entry only when it says they are written; their backfill then starts over.
+pub(super) fn ensure_version(
+    connection: &Db,
+) -> Result<Option<mail_attachments::Position>, TursoStorageError> {
     let versions = driver::query(connection, META_SELECT, vec![text(VERSION_KEY)])?;
     let applied = match versions.as_slice() {
         [row] => required_text(row, 0)?,
         _ => String::new(),
     };
-    if applied == fingerprint(SORT_FACT_DERIVATIONS) {
-        return Ok(());
+    if applied == fingerprint(SORT_FACT_DERIVATIONS, None) {
+        return Ok(None);
+    }
+    let started = fingerprint(
+        SORT_FACT_DERIVATIONS,
+        Some(mail_attachments::Position::Queue),
+    );
+    if applied == started {
+        return Ok(Some(mail_attachments::Position::Queue));
+    }
+    let resumed = applied
+        .strip_prefix(&started)
+        .and_then(|rest| rest.strip_prefix(if started.is_empty() { "" } else { ";" }))
+        .and_then(|entry| entry.strip_prefix(MAIL_ATTACHMENT_FACTS))
+        .and_then(|entry| entry.strip_prefix('@'))
+        .and_then(mail_attachments::Position::decode);
+    if let Some(position) = resumed {
+        return Ok(Some(position));
     }
     let applied = applied.split(';').collect::<BTreeSet<_>>();
+    let position =
+        (!applied.contains(MAIL_ATTACHMENT_FACTS)).then_some(mail_attachments::Position::Queue);
     driver::write_transaction(connection, || {
         for derivation in SORT_FACT_DERIVATIONS {
             if !applied.contains(derivation.fingerprint().as_str()) {
                 derive(connection, derivation)?;
             }
         }
-        if !applied.contains(MAIL_ATTACHMENT_FACTS) {
-            mail_attachments::backfill(connection)?;
-        }
-        save_version(connection)
-    })
+        save_attachment_position(connection, position)
+    })?;
+    Ok(position)
 }
 
 /// `?start, ?start+1, ...` for `count` parameters.
@@ -147,7 +192,7 @@ fn derive(connection: &Db, derivation: &SortFactDerivation) -> Result<(), TursoS
             ),
             parameters,
         )?;
-        mark_over_limit_incomplete(connection, &tables, sorts, derivation.target)?;
+        mark_over_limit_incomplete(connection, &tables, sorts, derivation.target, None)?;
     }
     derive_uncertainty(connection, derivation)
 }
@@ -201,12 +246,14 @@ fn derive_uncertainty(
 /// an authority `Missing`, which keeps retained server rows, a shadow `Dirty`.
 /// Each table's distinct attributes, summed, bound the document's from above,
 /// so SQL selects the few documents holding the fact with that many and Rust
-/// counts the attributes the three tables share once.
+/// counts the attributes the three tables share once. With `among`, only
+/// those documents are checked.
 pub(super) fn mark_over_limit_incomplete(
     connection: &Db,
     tables: &Tables,
     facts: &str,
     attribute: &str,
+    among: Option<&[i64]>,
 ) -> Result<(), TursoStorageError> {
     let Tables {
         documents,
@@ -216,12 +263,24 @@ pub(super) fn mark_over_limit_incomplete(
         optimistic,
     } = tables;
     let limit = predicate_index::MAX_ATTRIBUTES_PER_DOCUMENT;
+    let mut parameters = vec![text(attribute)];
+    let among = match among {
+        Some([]) => return Ok(()),
+        Some(documents) => {
+            parameters.extend(documents.iter().copied().map(Value::from_i64));
+            format!(
+                " AND s.document_id IN ({})",
+                placeholders(2, documents.len())
+            )
+        }
+        None => String::new(),
+    };
     let candidates = driver::query(
         connection,
         &format!(
-            "SELECT DISTINCT s.document_id FROM {facts} AS s WHERE s.attribute = ?1 AND (SELECT COUNT(DISTINCT c.attribute) FROM {exact} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(DISTINCT c.attribute) FROM {integers} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(DISTINCT c.attribute) FROM {sorts} AS c WHERE c.document_id = s.document_id) > {limit}"
+            "SELECT DISTINCT s.document_id FROM {facts} AS s WHERE s.attribute = ?1{among} AND (SELECT COUNT(DISTINCT c.attribute) FROM {exact} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(DISTINCT c.attribute) FROM {integers} AS c WHERE c.document_id = s.document_id) + (SELECT COUNT(DISTINCT c.attribute) FROM {sorts} AS c WHERE c.document_id = s.document_id) > {limit}"
         ),
-        vec![text(attribute)],
+        parameters,
     )?;
     for row in candidates {
         let document_id = required_i64(&row, 0)?;
