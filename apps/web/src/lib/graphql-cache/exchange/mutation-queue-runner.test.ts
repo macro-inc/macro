@@ -436,7 +436,8 @@ function recordingTelemetry() {
       const record = { sent: [] as string[], finished: [] as unknown[][] };
       attempts.push(record);
       return {
-        run: <T>(work: () => T, parent?: TraceContext) => run(work, parent) as T,
+        run: <T>(work: () => T, parent?: TraceContext) =>
+          run(work, parent) as T,
         sent: (mode) => {
           record.sent.push(mode);
         },
