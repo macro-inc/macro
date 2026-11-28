@@ -226,6 +226,27 @@ describe('a direct read meeting the cache', () => {
     ).toMatchObject({ viewedAt: '2026-01-01T00:00:00Z' });
   });
 
+  it('shows the later view on a copy the cache keeps', () => {
+    const viewedElsewhere = channel({ viewedAt: '2026-01-03T00:00:00Z' });
+    // A local edit the server copy lacks wins the tie.
+    const edited = channel({
+      channelName: 'local edit',
+      viewedAt: '2026-01-01T00:00:00Z',
+    });
+    expect(
+      createDirectRecordChoice<GraphqlSoupItem>()(edited, viewedElsewhere)
+    ).toEqual({ ...edited, viewedAt: '2026-01-03T00:00:00Z' });
+    // So does a copy a pending write shaped.
+    expect(
+      createDirectRecordChoice<GraphqlSoupItem>()(edited, viewedElsewhere, true)
+    ).toEqual({ ...edited, viewedAt: '2026-01-03T00:00:00Z' });
+    // A view written here after the server's stays.
+    const viewedHere = channel({ viewedAt: '2026-01-04T00:00:00Z' });
+    expect(
+      createDirectRecordChoice<GraphqlSoupItem>()(viewedHere, viewedElsewhere)
+    ).toBe(viewedHere);
+  });
+
   it('starts over from a cache copy older than its first answer', () => {
     const choose = createDirectRecordChoice<GraphqlSoupItem>();
     const server = channel({

@@ -101,17 +101,35 @@ function laterTime(cached: unknown, server: unknown): unknown {
 }
 
 /**
+ * The cache's copy, with the server's later `LATEST_TIME_FIELDS`: the cache
+ * wrote its own fields, but a view on another device reaches only the server.
+ */
+function withLaterTimes<Item extends SoupRecord>(
+  cached: Item,
+  server: Item
+): Item {
+  const current = unwrap(cached) as Item & Record<string, unknown>;
+  const later: Record<string, unknown> = {};
+  for (const field of LATEST_TIME_FIELDS) {
+    const value = (server as Record<string, unknown>)[field];
+    if (laterTime(current[field], value) !== current[field])
+      later[field] = value;
+  }
+  return Object.keys(later).length ? { ...current, ...later } : cached;
+}
+
+/**
  * The choice for the records of one direct read, whose pages bypassed the
  * cache and never reached it. The cache's copy wins unless the server's is
  * strictly newer: on a tie, or a record without a time, it carries local
  * edits the server's lacks, and so does a copy a pending write shaped, which
- * that write's settlement replaces. A newer server copy shows its record
- * fields, the cache's copy of the fields it keeps itself (`CACHE_KEPT_FIELDS`),
- * and the later of the two views. Any other field the cache changed while the
- * record's time stayed put is its own write too, and shows; a change that
- * moved the time came from an older server copy (a lagging replica, an older
- * replacement cache) and does not. Cache rows update in place, so the copy at
- * each time is kept as a clone.
+ * that write's settlement replaces. Whichever copy wins shows the later of
+ * the two views. A newer server copy shows its record fields and the cache's
+ * copy of the fields it keeps itself (`CACHE_KEPT_FIELDS`). Any other field
+ * the cache changed while the record's time stayed put is its own write too,
+ * and shows; a change that moved the time came from an older server copy (a
+ * lagging replica, an older replacement cache) and does not. Cache rows
+ * update in place, so the copy at each time is kept as a clone.
  */
 export function createDirectRecordChoice<
   Item extends SoupRecord,
@@ -121,7 +139,7 @@ export function createDirectRecordChoice<
     const current = unwrap(cached);
     // A pending write's copy is not one to compare later copies against.
     if (pending || !(updatedAtMicros(server) > updatedAtMicros(current)))
-      return cached;
+      return withLaterTimes(cached, server);
     const key = soupItemKey(current);
     const previous = copiesAtTime.get(key);
     const sameTime =
