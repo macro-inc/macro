@@ -118,6 +118,9 @@ export type SoupLiveQueryOptions = {
 /** Whether a list may take its cached first page, for one input and client. */
 type FreshDecision = { key: string; client: object; fresh: boolean };
 
+/** The generation of server pages a direct read fetched past the cache. */
+const DIRECT_PAGES = 'direct';
+
 const SOUP_DOCUMENTS = {
   'channel-list': ChannelListSoupDocument,
   preview: SoupPreviewPageDocument,
@@ -188,6 +191,11 @@ export function createSoupLiveQuery(
   // moves the read to another chain, whose pages replace the direct ones.
   const baselineCurrent = () =>
     baselineGeneration() === cacheGeneration || landedDirect() !== undefined;
+  // A direct read's pages, once the cache's answer has replaced them. They
+  // stay in the query until the next chain's first page, but never show
+  // beside the cache's rows.
+  const replacedDirectPages = () =>
+    baselineGeneration() === DIRECT_PAGES && landedDirect() === undefined;
   const isSupported = () => firstPageInput() !== undefined;
   const inputKey = createMemo(() =>
     JSON.stringify([options().projection, firstPageInput()])
@@ -286,7 +294,11 @@ export function createSoupLiveQuery(
   onCleanup(() => {
     disposed = true;
   });
-  const [baselineGeneration, setBaselineGeneration] = createSignal<number>();
+  // The cache generation the server pages belong to, or DIRECT_PAGES for a
+  // direct read's, which belong to none.
+  const [baselineGeneration, setBaselineGeneration] = createSignal<
+    number | typeof DIRECT_PAGES
+  >();
   const [baselineInputKey, setBaselineInputKey] = createSignal<string>();
   const [errorInputKey, setErrorInputKey] = createSignal<string>();
   let previousInitialInput: GraphqlSoupInput | undefined;
@@ -557,7 +569,7 @@ export function createSoupLiveQuery(
         const metadata = normalizedCacheResultMetadata(result);
         if (result.data) {
           batch(() => {
-            setBaselineGeneration(cacheGeneration);
+            setBaselineGeneration(chain?.direct ? DIRECT_PAGES : cacheGeneration);
             setBaselineInputKey(firstInputKey);
           });
         }
@@ -783,7 +795,8 @@ export function createSoupLiveQuery(
       live.status() === 'ready'
     );
   };
-  const fetchedRecords = () => query.data?.records();
+  const fetchedRecords = () =>
+    replacedDirectPages() ? undefined : query.data?.records();
   const liveRecords = createMemo(
     () => {
       const snapshot = live.data();
@@ -1106,7 +1119,9 @@ export function createSoupLiveQuery(
       local.withoutEmail !== (options().localReconciliation === 'without-email')
     )
       return undefined;
-    if (cacheFirstEntities()) return local;
+    // A landed direct read's pages show alone: the cache's rows join them
+    // only once its answer has replaced them, never beside them.
+    if (cacheFirstEntities()) return landedDirect() ? undefined : local;
     // A partial projection with no visible rows after pending deletes cannot
     // prove that a folder is empty (it could contain only email). Keep initial
     // loading/errors until the server establishes membership.

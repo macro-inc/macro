@@ -2,6 +2,7 @@
 // read whose cache owner changes under it.
 import { fireAndForget } from '@core/util/fireAndForget';
 import { CombinedError, type OperationResult } from '@urql/core';
+import { createComputed, createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { parseCacheRevision } from '../../../graphql-cache/protocol';
 
@@ -111,6 +112,47 @@ describe('a landed direct read that the cache answers after', () => {
     } finally {
       read.dispose();
       recorded.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('never shows the cache’s copy beside a row only the direct pages had', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    const shown: string[] = [];
+    const read = mountById(async (args) => {
+      await first.promise;
+      return liveAnswer(args);
+    });
+    // Every state a reader sees, not only the settled one.
+    const stop = createRoot((dispose) => {
+      createComputed(() =>
+        shown.push(
+          (read.query.data() ?? [])
+            .map(({ id }) => `${id}:${nameOf(read, id)}`)
+            .join(',')
+        )
+      );
+      return dispose;
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+      expect(shown).toContain('cached:server name,direct-only:server name');
+      expect(shown).toContain('cached:old cache');
+      expect(shown.filter((state) => state.includes('old cache'))).toEqual(
+        shown
+          .filter((state) => state.includes('old cache'))
+          .map(() => 'cached:old cache')
+      );
+    } finally {
+      stop();
+      read.dispose();
       vi.useRealTimers();
     }
   });
