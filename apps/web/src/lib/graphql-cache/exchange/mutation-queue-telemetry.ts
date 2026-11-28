@@ -101,8 +101,8 @@ export type MutationAttemptDetails = {
 };
 
 export interface MutationAttemptTelemetry {
-  /** Runs the network send so its spans join this attempt's trace. */
-  run<T>(send: () => T): T;
+  /** Runs work in this attempt's trace and can give its first span a parent. */
+  run<T>(work: () => T, parent?: TraceContext): T;
   /**
    * A live send's attempt joins the trace its caller named, when the attempt
    * has not opened its span yet.
@@ -642,7 +642,7 @@ export function createMutationQueueTelemetry({
     count('attempt.started');
     let finished = false;
     return {
-      run: (send) => span().run(send),
+      run: (work, parent) => span(parent).run(work),
       sent(mode, parent) {
         span(parent).setAttr('mutation_queue.send_mode', mode);
         span().setAttr('mutation_queue.prepare_ms', now() - startedAt);

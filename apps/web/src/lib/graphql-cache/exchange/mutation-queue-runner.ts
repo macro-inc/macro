@@ -568,6 +568,11 @@ export function createMutationQueueRunner(
     attemptTelemetry: MutationAttemptTelemetry,
     markSent: () => void
   ): Promise<void> {
+    const admissionTraceparent = claimed.clientMetadata?.admissionTraceparent;
+    const admissionTrace =
+      typeof admissionTraceparent === 'string'
+        ? Telemetry.remoteContext(admissionTraceparent)
+        : undefined;
     const confirmed = confirmedOf(head);
     if (confirmed?.transactionId === claimed.transactionId) {
       // claim → settling: re-apply the server's response before admission
@@ -575,10 +580,14 @@ export function createMutationQueueRunner(
       if (!transition(attempt, { kind: 'settling', confirmed })) return;
       deferredUntil = undefined;
       attempt.rowsMissing = confirmed.rowsMissing;
-      await writeThrough({
-        ...confirmed.result,
-        operation: withQueueAttempt(confirmed.result.operation, attempt),
-      });
+      const settle = () =>
+        writeThrough({
+          ...confirmed.result,
+          operation: withQueueAttempt(confirmed.result.operation, attempt),
+        });
+      await (admissionTrace
+        ? attemptTelemetry.run(settle, admissionTrace)
+        : settle());
       resolveLiveOperationsAsQueued();
       return;
     }
@@ -681,13 +690,7 @@ export function createMutationQueueRunner(
       );
     } else {
       let replayOperation: Operation | undefined;
-      const admission = claimed.clientMetadata?.admissionTraceparent;
-      attemptTelemetry.sent(
-        'replay',
-        typeof admission === 'string'
-          ? Telemetry.remoteContext(admission)
-          : undefined
-      );
+      attemptTelemetry.sent('replay', admissionTrace);
       // No caller is left to name a trace, so the reads the reply starts
       // join this attempt's.
       const parent = attemptTelemetry.traceContext();

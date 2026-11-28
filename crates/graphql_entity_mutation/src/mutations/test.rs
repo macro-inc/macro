@@ -352,9 +352,12 @@ async fn duplicate_rejects_two_folder_roots_before_dispatched_writes() {
     .await;
 
     assert!(response.errors.is_empty(), "{:?}", response.errors);
-    assert_eq!(response.data, value!({"duplicateEntities": {"results": [
-        {"__typename": "GraphqlMutationError"}, {"__typename": "GraphqlMutationError"},
-    ]}}));
+    assert_eq!(
+        response.data,
+        value!({"duplicateEntities": {"results": [
+            {"__typename": "GraphqlMutationError"}, {"__typename": "GraphqlMutationError"},
+        ]}})
+    );
 }
 
 #[tokio::test]
