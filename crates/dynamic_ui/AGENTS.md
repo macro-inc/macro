@@ -45,9 +45,12 @@ web's TypeScript through specta.
 
 - `cargo test -p dynamic_ui`; `the_present_view_schema_is_pinned` snapshots
   the model-facing schema with insta.
-- `just gen-dynamic-ui-types` in `apps/web`, then commit
-  `src/features/dynamic-ui/generated` and `packages/lexical-core/generated`;
-  CI's Check Specta Types step fails when they are stale.
+- `just gen-dynamic-ui-types` and `just gen-agent-fold-types` (agent_fold's
+  activity cards carry the view) in `apps/web`, then commit
+  `src/features/dynamic-ui/generated`, `packages/lexical-core/generated`,
+  `src/lib/service-clients/service-agent-fold/generated` and
+  `packages/sdk/generated/agent-fold`; CI's Check Specta Types step fails when
+  they are stale.
 - A changed doc comment or description reaches the chat tool types too: run
   `bun run gen-tools` in `apps/web` and commit
   `src/lib/service-clients/service-cognition/generated/tools`.
