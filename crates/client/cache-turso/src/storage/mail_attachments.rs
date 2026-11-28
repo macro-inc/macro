@@ -4,18 +4,20 @@
 //! an attachment kind filters answer locally with its other facts and its
 //! records and queued mutations stay.
 //!
-//! The open does not write them: it reads the whole cache, too long to hold
-//! the first read back. The host writes them between requests instead, one
-//! bounded batch per transaction ([`step`]), and until the last batch the
-//! storage reports the attribute as backfilling, so hosts answer the lists
-//! that read it from the server, as before the facts existed. `derived_sorts`
+//! The open writes only the queued writes' (bounded by the queue): the rest
+//! reads the whole cache, too long to hold the first read back. The host
+//! writes them between requests instead, one bounded batch per transaction
+//! ([`step`]), and until the last batch the storage reports the attribute as
+//! backfilling, so hosts answer the lists that read it from the server, as
+//! before the facts existed. `derived_sorts`
 //! records where the batches stand in its versioned list, so a later open
 //! resumes there; a build without the facts drops the entry, and the next
 //! open of this build starts over.
 //!
-//! The batches go in this order. The queued writes' Mail documents come first,
-//! since each later push for a thread composes its shadow from them again.
-//! Then the authoritative documents. A document the projection writes
+//! The batches go in this order. The queued writes' Mail documents come
+//! first, in the open, before an engine loads the queue: each later push for a
+//! thread composes its shadow from them again, and an engine composes shadows
+//! from the copy of the queue it loaded. Then the authoritative documents. A document the projection writes
 //! meanwhile has its facts already, so these batches need only reach the ones
 //! stored before, whose ids do not change. Last, every Mail shadow is composed
 //! again from the queued writes over those documents, as a push composes it:
@@ -55,13 +57,28 @@ const INSERT_BATCH_SIZE: usize = 128;
 /// The batch the backfill writes next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Position {
-    /// The Mail documents queued writes hold.
+    /// The Mail documents queued writes hold, written in the open.
     Queue,
     /// Complete authoritative documents of `mail::DOCUMENT_PROFILES[profile]`
     /// with ids after `after`.
     Documents { profile: usize, after: i64 },
     /// The Mail shadows, composed again.
     Shadows,
+}
+
+/// Where the batches stand once the open has read it
+/// (`derived_sorts::ensure_version`) and written the queued writes' batch.
+/// That batch goes in the open, before an engine loads the queue, so no
+/// engine holds a queued layer a batch rewrites.
+pub(super) fn open(connection: &Db) -> Result<Option<Position>, TursoStorageError> {
+    match derived_sorts::ensure_version(connection)? {
+        Some(Position::Queue) => driver::write_transaction(connection, || {
+            let step = step(connection, Position::Queue)?;
+            derived_sorts::save_attachment_position(connection, step.next)?;
+            Ok(step.next)
+        }),
+        position => Ok(position),
+    }
 }
 
 impl Position {
@@ -101,7 +118,8 @@ pub(super) struct Step {
 }
 
 /// Writes one batch at `position`, inside the caller's write transaction:
-/// the queued writes' Mail documents, up to [`BATCH_SIZE`] complete
+/// the queued writes' Mail documents (in the open, [`open`]), up to
+/// [`BATCH_SIZE`] complete
 /// authoritative Mail documents of one profile, or the Mail shadows. A
 /// document's facts, from its thread record, replace its own; one they take
 /// past the attribute limit becomes incomplete. The shadows go last, composed

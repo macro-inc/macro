@@ -3975,7 +3975,7 @@ fn initialize(
     validate_queue_consistency(connection)?;
     validate_optimistic_shadow_consistency(connection)?;
     page_retention::compact_legacy_pages(connection)?;
-    let attachment_facts = derived_sorts::ensure_version(connection)?;
+    let attachment_facts = mail_attachments::open(connection)?;
     ensure_search_projection_version(connection)?;
     calendar::ensure_projection_version(connection)?;
     people_sql::open(connection)?;

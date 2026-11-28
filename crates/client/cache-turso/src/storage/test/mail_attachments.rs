@@ -215,7 +215,7 @@ fn forget_version(storage: &TursoStorage) {
 /// What an open of this build does with the attachment facts: the storage
 /// then holds the batch it found, as after a reopen.
 fn reopen(storage: &TursoStorage) -> Option<Position> {
-    let position = crate::storage::derived_sorts::ensure_version(&storage.connection()).unwrap();
+    let position = crate::storage::mail_attachments::open(&storage.connection()).unwrap();
     *storage.attachment_facts.lock().unwrap() = position;
     position
 }
@@ -304,7 +304,8 @@ fn every_batch_of_threads_is_read() {
     });
 }
 
-/// The open writes no fact: until the host has written every batch, the
+/// The open writes only the queued writes' facts, so an engine loads the
+/// queue with them: until the host has written every other batch, the
 /// storage reports the attribute as backfilling, so attachment lists read the
 /// server. Queued writes stay throughout.
 #[test]
@@ -328,18 +329,29 @@ fn reopening_an_older_cache_leaves_the_facts_to_the_batches_and_keeps_queued_wri
         let mut storage = database.open("mail-attachments-reopen").unwrap();
         storage.enqueue_mutation(queued("Kept")).await.unwrap();
         store(&storage, &shapes, None);
+        queue(
+            &mut storage,
+            vec![predicate_index::OptimisticProjectionMutation::Replace(
+                mail_document("queued", &[]),
+            )],
+        )
+        .await;
         forget_version(&storage);
         storage.try_close().unwrap();
 
         let storage = database.open("mail-attachments-reopen").unwrap();
         assert_eq!(facts(&storage, "exact_facts"), vec![]);
+        assert_eq!(
+            queued_documents(&storage),
+            vec![mail_document(
+                "queued",
+                &[AttachmentKind::Pdf, AttachmentKind::Image]
+            )],
+            "the open gave the queued write its thread's kinds"
+        );
         assert!(backfilling(&storage));
         assert!(!storage.backfilling(&Token::new("mail-read").unwrap()));
-        assert_eq!(
-            finish(&storage),
-            4,
-            "the queue, both profiles, then the shadows"
-        );
+        assert_eq!(finish(&storage), 3, "both profiles, then the shadows");
         assert!(!backfilling(&storage));
         assert_eq!(
             facts(&storage, "exact_facts"),
@@ -347,7 +359,7 @@ fn reopening_an_older_cache_leaves_the_facts_to_the_batches_and_keeps_queued_wri
                 .map(|kind| (1, attachment_value(kind).as_bytes().to_vec()))
                 .to_vec()
         );
-        assert_eq!(storage.queue_diagnostics().await.unwrap().depth, 1);
+        assert_eq!(storage.queue_diagnostics().await.unwrap().depth, 2);
         storage.try_close().unwrap();
 
         let storage = database.open("mail-attachments-reopen").unwrap();
@@ -417,9 +429,13 @@ fn an_open_resumes_the_batches_where_the_last_stopped() {
         storage.try_close().unwrap();
 
         let storage = database.open("mail-attachments-resume").unwrap();
-        assert_eq!(attachment_entry(&storage), None);
-        // The queue, the first profile's (empty), then a batch of threads.
-        for _ in 0..3 {
+        assert_eq!(
+            attachment_entry(&storage),
+            Some("mail-attachment-facts:1@a.0.0".to_owned()),
+            "the open wrote the queue's"
+        );
+        // The first profile's (empty), then a batch of threads.
+        for _ in 0..2 {
             assert!(!storage.write_attachment_facts().unwrap().done);
         }
         assert_eq!(facts(&storage, "exact_facts").len(), BATCH_SIZE);
@@ -464,9 +480,7 @@ fn a_build_without_the_facts_opening_between_batches_starts_them_over() {
         store(&storage, &shapes, None);
         forget_version(&storage);
         reopen(&storage);
-        for _ in 0..2 {
-            storage.write_attachment_facts().unwrap();
-        }
+        storage.write_attachment_facts().unwrap();
         assert_eq!(facts(&storage, "exact_facts").len(), BATCH_SIZE);
         forget_version(&storage);
         raw_execute(
@@ -474,7 +488,14 @@ fn a_build_without_the_facts_opening_between_batches_starts_them_over() {
             "DELETE FROM exact_facts WHERE attribute = ?1 AND document_id = 1",
             vec![text(ATTACHMENT_ATTRIBUTE)],
         );
-        assert_eq!(reopen(&storage), Some(Position::Queue));
+        assert_eq!(
+            reopen(&storage),
+            Some(Position::Documents {
+                profile: 0,
+                after: 0
+            }),
+            "past the queue, which the open wrote again"
+        );
         finish(&storage);
         assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
     });
