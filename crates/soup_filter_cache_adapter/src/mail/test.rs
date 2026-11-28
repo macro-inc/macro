@@ -15,6 +15,7 @@ mod optimistic;
 mod reconciliation;
 mod reminders;
 mod retention;
+mod shared_threads;
 mod stepping;
 mod through;
 

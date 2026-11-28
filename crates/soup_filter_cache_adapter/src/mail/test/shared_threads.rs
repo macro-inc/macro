@@ -1,0 +1,149 @@
+//! The Shared view narrowed to a list of thread ids, as Quick Access asks the
+//! hosts' `page_current` for it: which of these cached threads are shared with
+//! the viewer.
+
+use super::retention::write_current_mail;
+use super::*;
+
+/// Rows one page answers, which is the most ids Quick Access asks about.
+const MAX_IDS: u128 = 499;
+/// [`QUERY`] with the fields the current Mail profile also reads.
+const CURRENT_QUERY: &str = r#"query SharedSeed { user { id emailLinks { id } soup(input: {initial:{limit:100,emailView:ALL}}) { items { __typename id cacheProjection isFavorited ... on GraphqlSoupEmailThread { linkId ownerId inboxVisible isRead isSignal latestInboundMessageTs reminderReturnedAt mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } updatedAt properties { id } } } } } }"#;
+
+fn key(n: u128) -> String {
+    format!("{TYPE}:{}", id(n))
+}
+
+/// Balanced, as the web builds it, so 499 ids stay inside the filter bounds.
+fn any_thread(ids: &[String]) -> Value {
+    match ids {
+        [] => json!({"literal":{"threadId":id(0)}}),
+        [only] => json!({"literal":{"threadId":only}}),
+        _ => {
+            let (left, right) = ids.split_at(ids.len() / 2);
+            json!({"or":{"left":any_thread(left),"right":any_thread(right)}})
+        }
+    }
+}
+
+fn shared_among(threads: &[u128]) -> Value {
+    let ids: Vec<String> = threads.iter().copied().map(id).collect();
+    let mut filters = filters();
+    filters["emailFilter"] = json!({"tree":{"and":{
+        "left":{"literal":{"shared":"ONLY"}},
+        "right":any_thread(&ids),
+    }}});
+    filters
+}
+
+async fn read_shared<S: PredicateIndexStorage>(
+    engine: &mut Engine<S>,
+    threads: &[u128],
+) -> PageResult {
+    page_current(
+        engine,
+        "generation",
+        shared_among(threads),
+        "UPDATED_AT",
+        "DESC",
+        u16::try_from(threads.len()).unwrap(),
+        PageRequest {
+            view: "ALL".into(),
+            cursor: None,
+            through: None,
+        },
+        &[],
+    )
+    .await
+    .unwrap()
+}
+
+async fn shared<S: PredicateIndexStorage>(engine: &mut Engine<S>, threads: &[u128]) -> Vec<String> {
+    let PageResult::MailPage {
+        mut keys,
+        next_cursor,
+        ..
+    } = read_shared(engine, threads).await
+    else {
+        panic!("Mail page expected")
+    };
+    assert_eq!(next_cursor, None, "one page answers every asked-for thread");
+    keys.sort();
+    keys
+}
+
+async fn write_seed<S: PredicateIndexStorage>(engine: &mut Engine<S>, data: &Value) {
+    let mut data = data.clone();
+    for item in data["user"]["soup"]["items"].as_array_mut().unwrap() {
+        item["isFavorited"] = json!(false);
+        item["properties"] = json!([]);
+    }
+    write_current_mail(engine, CURRENT_QUERY, "SharedSeed", &Map::new(), &data).await;
+}
+
+async fn shared_threads<S: PredicateIndexStorage>(storage: S) {
+    let mut engine = Engine::new(storage);
+    assert!(
+        matches!(
+            read_shared(&mut engine, &[71]).await,
+            PageResult::Incomplete { .. }
+        ),
+        "no identity or inboxes cached yet: nothing is known shared"
+    );
+    write_seed(&mut engine, &seed()).await;
+
+    // 1 is the viewer's own shared thread, 61 a delegated one never shared, 75
+    // another owner's never shared, 999 not cached at all.
+    assert_eq!(
+        shared(&mut engine, &[1, 60, 61, 71, 72, 75, 999]).await,
+        [key(60), key(71), key(72)]
+    );
+    assert_eq!(shared(&mut engine, &[71]).await, [key(71)], "one id");
+    assert_eq!(
+        shared(&mut engine, &[71, 0]).await,
+        [key(71)],
+        "one id padded with the nil id"
+    );
+    assert!(shared(&mut engine, &[75]).await.is_empty());
+
+    // A full page of ids, most of them not cached, fits the filter bounds.
+    let many: Vec<u128> = (1..=MAX_IDS).collect();
+    assert_eq!(
+        shared(&mut engine, &many).await,
+        [key(60), key(71), key(72), key(73), key(74)]
+    );
+
+    // A refreshed row without its share drops out.
+    let mut revoked = seed();
+    revoked["user"]["soup"]["items"] = json!([row(72)]);
+    revoked["user"]["soup"]["items"][0]["cacheProjection"] = json!(capsule(72, false));
+    write_seed(&mut engine, &revoked).await;
+    assert!(shared(&mut engine, &[72]).await.is_empty(), "revoked share");
+
+    // So does one the Shared backfill invalidated: it is no longer known.
+    let invalidated = vec![key(73)];
+    engine
+        .invalidate_keys_with_projections(
+            &[EntityKey(invalidated[0].clone().into())],
+            crate::properties::current_mutations(dirty_updates(&invalidated)),
+        )
+        .await
+        .unwrap();
+    assert!(
+        shared(&mut engine, &[73]).await.is_empty(),
+        "invalidated row"
+    );
+    assert_eq!(shared(&mut engine, &[73, 74]).await, [key(74)]);
+}
+
+#[test]
+fn memory_shared_threads_among_ids() {
+    pollster::block_on(shared_threads(InMemoryStorage::new()))
+}
+
+#[test]
+fn turso_shared_threads_among_ids() {
+    pollster::block_on(shared_threads(
+        cache_turso::TursoStorage::open_in_memory("mail-shared-threads").unwrap(),
+    ))
+}
