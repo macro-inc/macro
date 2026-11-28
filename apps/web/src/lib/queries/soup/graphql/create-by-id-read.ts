@@ -20,11 +20,32 @@ import {
 import { unwrap } from 'solid-js/store';
 import { anyAbortSignal } from '../../../core/util/abort-signal';
 import { visibleTimeout } from '../../../graphql-cache/host/visible-timeout';
+import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { type ReadSurface, recordCacheRead } from '../../cache-read';
-import { createCacheReadPolicy } from '../../cache-read-policy';
+import {
+  createCacheReadPolicy,
+  type DirectRead,
+} from '../../cache-read-policy';
 import { createHiddenDeferral } from '../../visible-refresh';
 import type { GraphqlSoupRefreshOutcome } from './active-queries';
+import {
+  answeredSince,
+  type CacheEvidence,
+  type CatchUpAnswers,
+  carriedEvidence,
+  type DirectPages,
+  type HeldRecord,
+  type HeldRows,
+  NO_EVIDENCE,
+  NO_KEYS,
+  sameEvidence,
+  sameKeys,
+  samePages,
+  seenInAnswer,
+  sortFound,
+  writtenBy,
+} from './by-id-evidence';
 import {
   type EntityHydration,
   type FirstPageInput,
@@ -39,9 +60,10 @@ import {
   type SoupEntityRef,
   soupEntityRefKey,
 } from './entity-input';
-import type { CatchUpReadFailure } from './read-through-cache';
+import type { CatchUpLanding, CatchUpReadFailure } from './read-through-cache';
 import {
   createDirectRecordChoice,
+  type DirectRecordChoice,
   soupItemKey,
   updatedAtMicros,
 } from './reconciliation';
@@ -70,21 +92,17 @@ type CacheView = {
   known: Accessor<ReadonlySet<string>>;
 };
 
-/** A Soup record, as far as the evidence reads it: its identity and time. */
-type HeldRecord = { __typename: string; id: string };
-
-/** The cache's rows in its current answer, by key. */
-type HeldRows = ReadonlyMap<string, HeldRecord>;
-
 /** How the cache catches up with a landed direct read. */
 type CatchUpView = {
   status: Accessor<PredicateQueryStatus>;
   /**
    * The cache's answer: the keys it matches, and the rows it can show, which
-   * leave out a key whose record it lacks or cannot select.
+   * leave out a key whose record it lacks or cannot select, at the revision
+   * it read them at.
    */
   answer: Accessor<
     | {
+        revision: CacheRevision;
         keys: readonly string[];
         records: readonly { recordKey: string; record: HeldRecord }[];
       }
@@ -94,16 +112,16 @@ type CatchUpView = {
   directKeys: Accessor<ReadonlySet<string>>;
   /**
    * Reads `input`'s pages through the cache, which keeps their records, in
-   * `trace`; lands once they have, with the keys of the records the server
-   * returned, or undefined if it had more pages than were read; fails with
-   * why one did not land.
+   * `trace`; lands once they have, with the records the server returned, or
+   * undefined if it had more pages than were read; fails with why one did
+   * not land.
    */
   read: (
     input: FirstPageInput,
     pages: number,
     signal: AbortSignal,
     trace: TraceContext
-  ) => ResultAsync<readonly string[] | undefined, CatchUpReadFailure>;
+  ) => ResultAsync<CatchUpLanding | undefined, CatchUpReadFailure>;
 };
 
 /**
@@ -112,22 +130,7 @@ type CatchUpView = {
  */
 export const CATCH_UP_DEADLINE_MS = 30_000;
 
-const NO_KEYS: ReadonlySet<string> = new Set();
-const NO_TICKS: ReadonlyMap<string, number> = new Map();
-const NO_VERSIONS: ReadonlyMap<string, number> = new Map();
-
-const sameKeys = (
-  a: ReadonlySet<string> | undefined,
-  b: ReadonlySet<string> | undefined
-) =>
-  a === b ||
-  (a !== undefined &&
-    b !== undefined &&
-    a.size === b.size &&
-    [...a].every((key) => b.has(key)));
-
-/** A landed direct read's pages, until a refresh reads them again. */
-type DirectPages = { landed: object | undefined; reread: number };
+const NO_COPIES: ReadonlyMap<string, GraphqlSoupItem> = new Map();
 
 /**
  * The refreshes that read a landed direct read's pages again: how many, and
@@ -151,82 +154,26 @@ type Reread = {
    * (a Load More the refresh queued behind) is not the refresh's.
    */
   pages: Set<number>;
-  /** Which first-page answer it read, shared by the refreshes that joined it. */
+  /** Which first-page answer it read, shared by the refreshes that share it. */
   answer?: number;
 };
 
-const samePages = (a: DirectPages, b: DirectPages) =>
-  a.landed === b.landed && a.reread === b.reread;
-
-/** What the cache's answers and catch-ups have shown of a landed direct read's records. */
-type CacheEvidence = DirectPages & {
+/** A round of catch-ups: one per landed read's pages, scope and generation. */
+type CatchUpRound = {
+  landed: DirectRead<FirstPageInput>;
+  reread: number;
+  input: FirstPageInput;
   round: number;
-  /** Keys of the read's records with a row in an answer of this round. */
-  shown: ReadonlySet<string>;
-  /**
-   * Keys with a row in this round's latest answer that the direct read does
-   * not have yet: the cache's own window, which records outrank each other in.
-   */
-  windowed: ReadonlySet<string>;
-  /**
-   * Keys that left this round's answers before the direct read had them:
-   * out of the window, or removed. Once the read has one, the cache matches
-   * it as the read's own, so a cache that still leaves it out removed it.
-   */
-  left: ReadonlySet<string>;
-  /**
-   * Keys of `left` the read has since had, without a row in this round's
-   * answers: hidden while the cache leaves them out, shown while it matches
-   * them, row or not. A later round, whose cache may never have heard of a
-   * removal, keeps hidden those hidden when it starts.
-   */
-  arrived: ReadonlySet<string>;
-  /**
-   * Keys whose direct copies must not show, in any round of these pages,
-   * until the cache shows the record's row again: a record the cache showed
-   * and then left out (deleted, or no longer the viewer's), one a catch-up
-   * asked for and the server left out, or one of `arrived` the cache leaves
-   * out.
-   */
-  hidden: ReadonlySet<string>;
-  /**
-   * Keys a catch-up found the server no longer returns while the cache still
-   * had a row of them: the row shows, and once the cache drops it they are
-   * hidden, so a new owner that never heard of the record does not bring its
-   * direct copy back. A newer row than the one held then (`pendingAt`) says
-   * the cache heard of the record since, which ends it.
-   */
-  pending: ReadonlySet<string>;
-  /** The time, in microseconds, of each `pending` key's row when it was found. */
-  pendingAt: ReadonlyMap<string, number>;
-  /**
-   * Keys of `hidden` and `pending` carried into this round from an earlier
-   * one, which this round has not confirmed: its cache may never have heard
-   * of what hid them, or heard of more. Each follows the cache's answer as an
-   * arrival does, and is lacking without a row, so the catch-up asks the
-   * server once; its answer decides.
-   */
-  unproven: ReadonlySet<string>;
-  /**
-   * The refresh tick at which each of `hidden`, `pending`, `left` and
-   * `arrived` was found: when it last became hidden or pending, or else
-   * when it entered evidence.
-   */
-  hiddenAt: ReadonlyMap<string, number>;
-  /** The last `GoneKeys.found` for these pages that `hidden` has taken in. */
-  goneTaken: number;
 };
 
-/**
- * Records of a landed direct read that a catch-up found the server no longer
- * returns. `found` counts the catch-ups that found any; each key holds the
- * count when it was last found, so one found again (gone, back, gone) is new
- * evidence, and the record holds each key once.
- */
-type GoneKeys = DirectPages & {
-  found: number;
-  keys: Readonly<Record<string, number>>;
-};
+const sameCatchUpRound = (
+  a: CatchUpRound | undefined,
+  b: CatchUpRound | undefined
+) =>
+  a?.landed === b?.landed &&
+  a?.reread === b?.reread &&
+  a?.input === b?.input &&
+  a?.round === b?.round;
 
 /** Why a catch-up read failed, without the server's own words. */
 type CatchUpFailure =
@@ -239,12 +186,30 @@ type CatchUpFailure =
  */
 const REFRESH_ATTEMPTS = 3;
 
+/** Waits for a refresh to end, however it ends: its failure is its caller's. */
+const stepEnded = async (step: Promise<unknown> | undefined) => {
+  try {
+    await step;
+  } catch {
+    // The refresh that waits reads again whatever this one's outcome.
+  }
+};
+
 /**
  * How one read of an explicit refresh ended: `replaced` if a reset replaced
  * its chain or its pages, or the reader moved to another scope; the refresh
  * then reads again.
  */
 type RefreshStep = GraphqlSoupRefreshOutcome | 'replaced';
+
+/** The latest refresh of a chain that has not ended, and how it ends. */
+type PendingRefresh = {
+  input: FirstPageInput;
+  chain: ReadChain | undefined;
+  /** The last refresh asked for when it started: those share its read. */
+  startedAt: number;
+  step?: Promise<RefreshStep>;
+};
 
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
@@ -258,6 +223,8 @@ type RefreshQuery = {
   paging: () => boolean;
   /** The read's pages have settled, loaded or failed. */
   settled: () => boolean;
+  /** How many pages the read holds now. */
+  pages: () => number;
   error: () => Error | undefined;
   /** The query reads its pages: enabled, and a direct read not paused. */
   enabled: () => boolean;
@@ -269,320 +236,6 @@ const answeredAll = (answered: ReadonlySet<number>, pages: number) =>
   Array.from({ length: pages }, (_, index) => index).every((index) =>
     answered.has(index)
   );
-
-type FoundEvidence = Pick<
-  CacheEvidence,
-  | 'hidden'
-  | 'pending'
-  | 'pendingAt'
-  | 'left'
-  | 'arrived'
-  | 'unproven'
-  | 'hiddenAt'
->;
-
-/** The evidence a round of the cache's answers keeps only while it lasts. */
-type RoundEvidence = Pick<FoundEvidence, 'left' | 'arrived'>;
-
-const NO_EVIDENCE: FoundEvidence = {
-  hidden: NO_KEYS,
-  pending: NO_KEYS,
-  pendingAt: NO_VERSIONS,
-  left: NO_KEYS,
-  arrived: NO_KEYS,
-  unproven: NO_KEYS,
-  hiddenAt: NO_TICKS,
-};
-
-/**
- * The keys of `evidence` found at or after `since`: what the cache or a
- * catch-up learned while a refresh's request was out, which its answer,
- * computed before, does not supersede.
- */
-const hiddenSince = (evidence: CacheEvidence, since: number): FoundEvidence => {
-  const kept = new Map([...evidence.hiddenAt].filter(([, at]) => at >= since));
-  if (!kept.size) return NO_EVIDENCE;
-  const keep = (keys: ReadonlySet<string>) =>
-    new Set([...keys].filter((key) => kept.has(key)));
-  return {
-    hidden: keep(evidence.hidden),
-    pending: keep(evidence.pending),
-    pendingAt: new Map(
-      [...evidence.pendingAt].filter(([key]) => kept.has(key))
-    ),
-    left: keep(evidence.left),
-    arrived: keep(evidence.arrived),
-    unproven: keep(evidence.unproven),
-    hiddenAt: kept,
-  };
-};
-
-/**
- * What a new round starts unproven: every key hidden or pending so far. Its
- * cache, and the server, decide each again.
- */
-const unprovenFrom = ({
-  hidden,
-  pending,
-}: Pick<FoundEvidence, 'hidden' | 'pending'>): ReadonlySet<string> =>
-  hidden.size || pending.size ? new Set([...hidden, ...pending]) : NO_KEYS;
-
-/**
- * What an evidence step starts from: what it carries of `previous` for
- * `read` (all of it for the same pages; for the same landed pages, what a
- * refresh whose request went out at `sentAt` does not supersede), and this
- * round's part, which a new round starts with the unproven keys as arrivals.
- */
-const carriedEvidence = (
-  previous: CacheEvidence,
-  read: DirectPages,
-  round: number,
-  sentAt: () => number
-): { carried: FoundEvidence; thisRound: RoundEvidence; cacheRound: boolean } => {
-  const sameLanded =
-    read.landed !== undefined && read.landed === previous.landed;
-  // Only this round's cache tells a record it dropped from one that left its
-  // window.
-  const cacheRound = sameLanded && previous.round === round;
-  const kept = samePages(previous, read)
-    ? previous
-    : sameLanded
-      ? hiddenSince(previous, sentAt())
-      : NO_EVIDENCE;
-  if (cacheRound)
-    return {
-      carried: kept,
-      thisRound: { left: kept.left, arrived: kept.arrived },
-      cacheRound,
-    };
-  const unproven = unprovenFrom(kept);
-  return {
-    carried: { ...kept, unproven },
-    thisRound: { left: NO_KEYS, arrived: unproven },
-    cacheRound,
-  };
-};
-
-/** The keys a catch-up found gone for `read` since the find `taken`. */
-const goneSince = (
-  gone: GoneKeys | undefined,
-  read: DirectPages,
-  taken: number
-): { found: readonly string[]; taken: number } => {
-  if (!gone || !samePages(gone, read)) return { found: [], taken };
-  return {
-    found: Object.entries(gone.keys).flatMap(([key, at]) =>
-      at > taken ? [key] : []
-    ),
-    taken: gone.found,
-  };
-};
-
-/** What the cache's current answer shows of a direct read's records. */
-type CacheSeen = Pick<CacheEvidence, 'shown' | 'windowed'> & {
-  /** Keys it showed before and leaves out now: removed. */
-  dropped: readonly string[];
-  /** Keys out of its answer that left it before the read had them. */
-  leaving: readonly string[];
-  /** The keys it matches, with a row or not; undefined without an answer. */
-  matched: ReadonlySet<string> | undefined;
-};
-
-/**
- * Compares the cache's answer, when it has one (`held` rows of `matched`
- * keys), with what it showed before; `direct` is what the read has.
- */
-const seenInAnswer = (
-  before: Pick<CacheEvidence, 'shown' | 'windowed' | 'left'>,
-  answer: { held: HeldRows; matched: readonly string[] } | undefined,
-  direct: ReadonlySet<string>
-): CacheSeen => {
-  const { shown, windowed, left } = before;
-  if (!answer)
-    return {
-      shown,
-      windowed,
-      dropped: [],
-      leaving: [...left],
-      matched: undefined,
-    };
-  const matched = new Set(answer.matched);
-  const heldKeys = [...answer.held.keys()];
-  const nextShown = new Set([
-    ...[...shown].filter((key) => matched.has(key)),
-    ...heldKeys.filter((key) => direct.has(key)),
-  ]);
-  const nextWindowed = new Set(heldKeys.filter((key) => !direct.has(key)));
-  return {
-    shown: sameKeys(nextShown, shown) ? shown : nextShown,
-    windowed: sameKeys(nextWindowed, windowed) ? windowed : nextWindowed,
-    dropped: [...shown].filter((key) => !matched.has(key)),
-    leaving: [...left, ...windowed].filter((key) => !matched.has(key)),
-    matched,
-  };
-};
-
-/**
- * Pending keys whose row in the cache's answer is newer than the one it held
- * when a catch-up found the server leaving them out: the cache heard of the
- * record since, so that answer no longer says it is gone.
- */
-const restoredKeys = (
-  { pending, pendingAt }: Pick<FoundEvidence, 'pending' | 'pendingAt'>,
-  held: HeldRows | undefined
-): ReadonlySet<string> => {
-  if (!held || !pending.size) return NO_KEYS;
-  const restored = [...pending].filter((key) => {
-    const row = held.get(key);
-    const at = pendingAt.get(key);
-    return row !== undefined && at !== undefined && updatedAtMicros(row) > at;
-  });
-  return restored.length ? new Set(restored) : NO_KEYS;
-};
-
-/**
- * The keys of `left` the read has had in this round, without a row; and
- * those of them hidden: each while the cache leaves it out, or without an
- * answer, as before.
- */
-const sortArrived = (
-  round: ReadonlySet<string>,
-  arriving: readonly string[],
-  matched: ReadonlySet<string> | undefined,
-  wasHidden: (key: string) => boolean,
-  keep: (key: string) => boolean
-) => {
-  const arrived = new Set([...round, ...arriving].filter(keep));
-  const newly = new Set(arriving);
-  const hidden = [...arrived].filter((key) =>
-    matched ? !matched.has(key) : wasHidden(key) || newly.has(key)
-  );
-  return { arrived, hidden };
-};
-
-/**
- * Sorts what is known to be gone by whether the cache still holds its row:
- * `hidden` without one, `pending` with one; `left` keys wait for the read to
- * have them, and `arrived` ones follow whether the cache matches them.
- * `unproven` keys stay until the cache holds their row or a catch-up finds
- * them gone. Each key keeps the tick it was found at, or takes `tick` when it
- * is new to evidence or has just become hidden or pending: what hides it now
- * was learned now.
- */
-const sortFound = (
-  carried: FoundEvidence,
-  round: RoundEvidence,
-  seen: Pick<CacheSeen, 'dropped' | 'leaving' | 'matched'> & {
-    found: readonly string[];
-  },
-  held: HeldRows | undefined,
-  direct: ReadonlySet<string>,
-  tick: number
-): FoundEvidence => {
-  const { hidden } = carried;
-  const unheld = (key: string) => !held?.has(key);
-  const restored = restoredKeys(carried, held);
-  const pending = [...carried.pending].filter((key) => !restored.has(key));
-  const found = new Set(seen.found);
-  const arrival = sortArrived(
-    round.arrived,
-    seen.leaving.filter((key) => direct.has(key)),
-    seen.matched,
-    (key) => hidden.has(key) || carried.pending.has(key),
-    (key) => unheld(key) && !found.has(key)
-  );
-  const nextHidden = new Set([
-    ...[...hidden, ...seen.dropped, ...seen.found, ...pending].filter(
-      (key) => unheld(key) && !arrival.arrived.has(key)
-    ),
-    ...arrival.hidden,
-  ]);
-  const nextPending = new Set(
-    [...pending, ...seen.found].filter((key) => !unheld(key))
-  );
-  const nextLeft = new Set(seen.leaving.filter((key) => !direct.has(key)));
-  const nextUnproven = new Set(
-    [...carried.unproven].filter(
-      (key) => !found.has(key) && (unheld(key) || nextPending.has(key))
-    )
-  );
-  const same = {
-    hidden: sameKeys(nextHidden, hidden),
-    pending: sameKeys(nextPending, carried.pending),
-    left: sameKeys(nextLeft, round.left),
-    arrived: sameKeys(arrival.arrived, round.arrived),
-    unproven: sameKeys(nextUnproven, carried.unproven),
-  };
-  const sameRound = round.left === carried.left && same.left;
-  // A round that starts drops the keys that left the last one, and their ticks.
-  if (
-    same.hidden &&
-    same.pending &&
-    sameRound &&
-    same.arrived &&
-    same.unproven &&
-    round.arrived === carried.arrived
-  )
-    return {
-      ...round,
-      hidden,
-      pending: carried.pending,
-      pendingAt: carried.pendingAt,
-      unproven: carried.unproven,
-      hiddenAt: carried.hiddenAt,
-    };
-  const newlyHidden = (key: string) =>
-    (nextHidden.has(key) && !hidden.has(key)) ||
-    (nextPending.has(key) && !carried.pending.has(key));
-  return {
-    hidden: same.hidden ? hidden : nextHidden,
-    pending: same.pending ? carried.pending : nextPending,
-    pendingAt: same.pending
-      ? carried.pendingAt
-      : new Map(
-          [...nextPending].map((key) => {
-            // A restored key found gone again is pending from its new row.
-            const at = restored.has(key)
-              ? undefined
-              : carried.pendingAt.get(key);
-            return [key, at ?? versionOf(held, key)];
-          })
-        ),
-    left: same.left ? round.left : nextLeft,
-    arrived: same.arrived ? round.arrived : arrival.arrived,
-    unproven: same.unproven ? carried.unproven : nextUnproven,
-    hiddenAt: new Map(
-      [...nextHidden, ...nextPending, ...nextLeft, ...arrival.arrived].map(
-        (key) => {
-          const at = newlyHidden(key) ? undefined : carried.hiddenAt.get(key);
-          return [key, at ?? tick];
-        }
-      )
-    ),
-  };
-};
-
-/** The time, in microseconds, of `key`'s row in `held`. */
-const versionOf = (held: HeldRows | undefined, key: string) => {
-  const row = held?.get(key);
-  return row ? updatedAtMicros(row) : Number.NaN;
-};
-
-/** Whether `next` holds exactly what `previous` did, for the same pages and round. */
-const sameEvidence = (previous: CacheEvidence, next: CacheEvidence) =>
-  (
-    [
-      'shown',
-      'windowed',
-      'hidden',
-      'pending',
-      'pendingAt',
-      'left',
-      'arrived',
-      'unproven',
-    ] as const
-  ).every((field) => previous[field] === next[field]) &&
-  previous.goneTaken === next.goneTaken;
 
 /**
  * Watches whether `query` stops reading, even for a moment: a stop cancels
@@ -599,9 +252,9 @@ const watchStops = (query: RefreshQuery) =>
 
 /**
  * Reads the records a landed direct read showed that the cache lacks, through
- * the cache, in a span of the direct read's trace, and resolves with the keys
- * of those the server still returns, or undefined if it did not land or did
- * not read them all. An abort, from a newer round or the read's end, is not a
+ * the cache, in a span of the direct read's trace, and resolves with those
+ * the server still returns and the revision the cache kept them at, or
+ * undefined if it did not land or did not read them all. An abort, from a newer round or the read's end, is not a
  * failure; the deadline is.
  */
 async function readLacking({
@@ -620,7 +273,7 @@ async function readLacking({
   pages: number;
   signal: AbortSignal;
   read: CatchUpView['read'];
-}): Promise<readonly string[] | undefined> {
+}): Promise<CatchUpLanding | undefined> {
   const span = parent.span('cache_read.catch_up');
   const deadline = new AbortController();
   let cancelDeadline = () => {};
@@ -656,7 +309,7 @@ async function readLacking({
     }
     outcome = 'landed';
     if (returned.value)
-      span.setAttr('cache_read.returned', returned.value.length);
+      span.setAttr('cache_read.returned', returned.value.records.length);
     return returned.value;
   } finally {
     cancelDeadline();
@@ -668,6 +321,10 @@ async function readLacking({
     span.end();
   }
 }
+
+/** Of two server copies of a record, the later, or `record` if `copy` is older. */
+const laterCopy = (record: GraphqlSoupItem, copy: GraphqlSoupItem) =>
+  updatedAtMicros(copy) < updatedAtMicros(record) ? record : copy;
 
 /**
  * Which chain of server pages a Soup read follows. A list read always has its
@@ -699,9 +356,13 @@ export function createByIdRead({
   // learned while a refresh's request was out.
   let refreshTick = 0;
   // Counts a direct chain's first-page answers; `counted` is the last one a
-  // refresh counted, so the refreshes that joined one request count it once.
+  // refresh counted, so the refreshes that share one read count it once.
   let firstPageAnswers = 0;
   let counted = 0;
+  // Counts the refreshes asked for, and the latest chain refresh that has
+  // not ended: one asked before it started waits for it, then reads again.
+  let refreshAsks = 0;
+  let pendingRefresh: PendingRefresh | undefined;
   // A refresh waiting when the read ends returns: nothing shows its answer.
   let ended = false;
   onCleanup(() => {
@@ -855,15 +516,45 @@ export function createByIdRead({
     }
   };
   /**
+   * A refresh asked for while an earlier one is out reads after it, as the
+   * query's fresh refetch does: the earlier read may predate the write that
+   * asked for this one.
+   */
+  const startedBefore = (askedAt: number) =>
+    pendingRefresh !== undefined && pendingRefresh.startedAt < askedAt;
+  const refreshesBefore = async (askedAt: number) => {
+    while (startedBefore(askedAt)) await stepEnded(pendingRefresh?.step);
+  };
+  /**
    * An explicit list refresh rebuilds the cursor chain in order; the
    * notification queue observes isFetching and waits for this to finish.
-   * A reset that replaces a by-ID chain or the read's pages while it reads,
-   * or a move to another scope, replaces the step, which then reads again.
+   * The refreshes asked for while an earlier one was out share the one read
+   * that starts after it, and end as it does.
    */
-  const refreshChain = async (
+  const refreshChain = (
     input: FirstPageInput,
     chain: ReadChain | undefined,
     query: RefreshQuery
+  ): Promise<RefreshStep> => {
+    const started = pendingRefresh;
+    // `refreshesBefore` waited out the ones started before this was asked.
+    if (started?.step && started.input === input && started.chain === chain)
+      return started.step;
+    const pending: PendingRefresh = { input, chain, startedAt: refreshAsks };
+    pendingRefresh = pending;
+    pending.step = rereadChain(input, chain, query, pending);
+    return pending.step;
+  };
+  /**
+   * Reads the chain's pages again, as `pending`. A reset that replaces a
+   * by-ID chain or the read's pages while it reads, or a move to another
+   * scope, replaces the step, which then reads again.
+   */
+  const rereadChain = async (
+    input: FirstPageInput,
+    chain: ReadChain | undefined,
+    query: RefreshQuery,
+    pending: PendingRefresh
   ): Promise<RefreshStep> => {
     refreshTick += 1;
     const reread: Reread = {
@@ -873,34 +564,49 @@ export function createByIdRead({
     };
     rereading.add(reread);
     const stops = watchStops(query);
-    let pages: number | 'cancelled';
     try {
-      pages = await query.refetch();
+      let pages: number | 'cancelled';
+      try {
+        pages = await query.refetch();
+      } finally {
+        stops.dispose();
+      }
+      const left = leftScope(input);
+      if (left) return left;
+      if (byId() && readChain() !== chain) return 'replaced';
+      // A pagination reset cancelled it, perhaps before it went out: the
+      // pages it settled on are the ones the reset kept.
+      if (pages === 'cancelled') return 'replaced';
+      if (stops.stopped()) {
+        // Stopping cancelled the refetch, so what it settled on is no
+        // answer: the resumed reader's own read of its pages is, if the
+        // server answers each of them in full.
+        if (!query.enabled()) return 'unanswered';
+        const step = await awaitRead(input, chain, query);
+        if (step !== 'answered' || !chain?.direct || ended) return step;
+        return answeredAll(reread.pages, query.pages())
+          ? 'answered'
+          : 'unanswered';
+      }
+      if (!chain?.direct) return 'answered';
+      // A refetch whose request ended without the server's whole answer to
+      // every page settles on the pages it kept: that is no answer, and a
+      // strict caller must not take it for one.
+      if (!answeredAll(reread.pages, pages)) return 'unanswered';
+      // Only pages the server answered again supersede what the cache and
+      // the catch-up showed of the old ones, and only all of them together.
+      if (reread.answer !== undefined && reread.answer > counted) {
+        counted = reread.answer;
+        setRereads(({ count }) => ({
+          count: count + 1,
+          sentAt: reread.sentAt,
+        }));
+      }
+      return 'answered';
     } finally {
       rereading.delete(reread);
-      stops.dispose();
+      if (pendingRefresh === pending) pendingRefresh = undefined;
     }
-    const left = leftScope(input);
-    if (left) return left;
-    if (byId() && readChain() !== chain) return 'replaced';
-    // A pagination reset cancelled it, perhaps before it went out: the pages
-    // it settled on are the ones the reset kept.
-    if (pages === 'cancelled') return 'replaced';
-    // Stopping cancelled the refetch, so what it settled on is no answer.
-    if (stops.stopped())
-      return query.enabled() ? awaitRead(input, chain, query) : 'unanswered';
-    // Only pages the server answered again supersede what the cache and the
-    // catch-up showed of the old ones, and only all of them together.
-    if (
-      chain?.direct &&
-      answeredAll(reread.pages, pages) &&
-      reread.answer !== undefined &&
-      reread.answer > counted
-    ) {
-      counted = reread.answer;
-      setRereads(({ count }) => ({ count: count + 1, sentAt: reread.sentAt }));
-    }
-    return 'answered';
   };
 
   return {
@@ -950,7 +656,11 @@ export function createByIdRead({
      * deletion guard) must not be released before it.
      */
     async refresh(query: RefreshQuery): Promise<GraphqlSoupRefreshOutcome> {
+      refreshAsks += 1;
+      const askedAt = refreshAsks;
       for (let attempt = 1; attempt <= REFRESH_ATTEMPTS; attempt += 1) {
+        // Only a wait yields: a refresh with none sends its request at once.
+        if (startedBefore(askedAt)) await refreshesBefore(askedAt);
         if (ended) return 'answered';
         const input = scope();
         if (input === undefined) return 'unanswered';
@@ -1025,10 +735,23 @@ export function createByIdRead({
         keys: readonly string[],
         rows?: readonly { recordKey: string }[]
       ) => readonly string[];
-      /** The direct read's records, without those that must not show. */
-      withoutHidden: <Item extends { __typename: string; id: string }>(
-        records: Item[] | undefined
-      ) => Item[] | undefined;
+      /**
+       * `records` as this read shows them: without those that must not
+       * show, and with the server's copy of one a catch-up asked for and
+       * the server returned in place of an older one. `choose` picks
+       * between a record and its copy; for the cache's own rows it is the
+       * read's `directChoice`, so the cache keeps its own edits.
+       */
+      shownRecords: (
+        records: GraphqlSoupItem[] | undefined,
+        choose?: DirectRecordChoice<GraphqlSoupItem>
+      ) => GraphqlSoupItem[] | undefined;
+      /**
+       * The server's copies of the records a catch-up asked for and the
+       * server returned, none hidden, for a list that can't wait for the
+       * cache to show them.
+       */
+      returnedRecords: Accessor<readonly GraphqlSoupItem[]>;
     } {
       const pages = (): DirectPages => ({
         landed: landedDirect(),
@@ -1036,30 +759,41 @@ export function createByIdRead({
       });
       // A record a catch-up asked for and the server left out was deleted, or
       // is no longer the viewer's: it is neither lacking nor shown, in any
-      // later round of these pages.
-      const [gone, setGone] = createSignal<GoneKeys>();
-      const recordGone = async (
-        reading: Promise<readonly string[] | undefined>,
+      // later round of these pages, until the cache shows its row or the
+      // server returns it. One the server returned is not hidden.
+      const [answers, setAnswers] = createSignal<CatchUpAnswers>();
+      const recordAnswer = async (
+        reading: Promise<CatchUpLanding | undefined>,
         read: DirectPages,
+        round: number,
         asked: readonly string[],
         signal: AbortSignal
       ) => {
         const returned = await reading;
         // A newer round, or the read's end, retired this one after it landed.
         if (!returned || signal.aborted) return;
-        const kept = new Set(returned);
-        const missing = asked.filter((key) => !kept.has(key));
-        if (!missing.length) return;
-        setGone((previous) => {
+        const copies = new Map(
+          returned.records.map((record) => [soupItemKey(record), record])
+        );
+        const written = { round, revision: returned.revision };
+        setAnswers((previous) => {
           const earlier =
             previous && samePages(previous, read) ? previous : undefined;
-          const found = (earlier?.found ?? 0) + 1;
+          const count = (earlier?.count ?? 0) + 1;
           return {
             ...read,
-            found,
+            count,
             keys: {
               ...earlier?.keys,
-              ...Object.fromEntries(missing.map((key) => [key, found])),
+              ...Object.fromEntries(
+                asked.map((key) => {
+                  const copy = copies.get(key);
+                  return [
+                    key,
+                    copy ? { at: count, copy, written } : { at: count },
+                  ];
+                })
+              ),
             },
           };
         });
@@ -1113,13 +847,23 @@ export function createByIdRead({
             round,
             () => untrack(rereads).sentAt
           );
-          const { found, taken } = goneSince(
-            gone(),
+          const caught = answers();
+          const { taken, ...answered } = answeredSince(
+            caught,
             read,
-            sameRead ? previous.goneTaken : 0
+            sameRead ? previous.answersTaken : 0
           );
           const held = rows();
           const current = held ? answer() : undefined;
+          // A record a catch-up wrote is one the cache's answers from that
+          // write on have heard of, as if they had shown it: one they leave
+          // out was removed since, whatever the catch-up returned. A known
+          // removal is not learned again.
+          const written = current
+            ? writtenBy(caught, read, round, current.revision)
+            : [];
+          const matched = new Set(current?.keys);
+          const goneSince = new Set(written.filter((key) => !matched.has(key)));
           const seen = seenInAnswer(
             {
               shown: sameRound ? previous.shown : NO_KEYS,
@@ -1127,7 +871,10 @@ export function createByIdRead({
               left: thisRound.left,
             },
             held && current ? { held, matched: current.keys } : undefined,
-            direct
+            direct,
+            written.filter(
+              (key) => !carried.hidden.has(key) && !carried.pending.has(key)
+            )
           );
           const next: CacheEvidence = {
             ...read,
@@ -1137,12 +884,18 @@ export function createByIdRead({
             ...sortFound(
               carried,
               thisRound,
-              { ...seen, found },
+              {
+                ...seen,
+                ...answered,
+                returned: answered.returned.filter(
+                  (key) => !goneSince.has(key)
+                ),
+              },
               held,
               direct,
               refreshTick
             ),
-            goneTaken: taken,
+            answersTaken: taken,
           };
           return sameRound && sameEvidence(previous, next) ? previous : next;
         },
@@ -1153,7 +906,7 @@ export function createByIdRead({
           shown: NO_KEYS,
           windowed: NO_KEYS,
           ...NO_EVIDENCE,
-          goneTaken: 0,
+          answersTaken: 0,
         }
       );
       // The direct copies that must not show: removed by the cache, or left
@@ -1163,6 +916,19 @@ export function createByIdRead({
           landedDirect() ? evidence().hidden : NO_KEYS,
         NO_KEYS,
         { equals: sameKeys }
+      );
+      // The server's copies of the records the last catch-up to ask for them
+      // found, for these pages: a refresh that reads them again supersedes
+      // them.
+      const returnedCopies = createMemo(
+        (): ReadonlyMap<string, GraphqlSoupItem> => {
+          const current = answers();
+          if (!current || !samePages(current, pages())) return NO_COPIES;
+          const copies = Object.entries(current.keys).flatMap(
+            ([key, { copy }]) => (copy ? [[key, copy] as const] : [])
+          );
+          return copies.length ? new Map(copies) : NO_COPIES;
+        }
       );
       // Hidden keys a new round has yet to decide, which the catch-up asks for.
       const unproven = createMemo(
@@ -1197,7 +963,7 @@ export function createByIdRead({
       // One round per landed read's pages, scope and generation: the cache's
       // answer going stale and coming back within it reads nothing again.
       const target = createMemo(
-        () => {
+        (): CatchUpRound | undefined => {
           const landed = landedDirect();
           const input = scope();
           // Each reset (a new generation or host) is a new round, and so is
@@ -1208,14 +974,18 @@ export function createByIdRead({
           return { landed, reread, input, round };
         },
         undefined,
-        {
-          equals: (a, b) =>
-            a?.landed === b?.landed &&
-            a?.reread === b?.reread &&
-            a?.input === b?.input &&
-            a?.round === b?.round,
-        }
+        { equals: sameCatchUpRound }
       );
+      // The records asked for in the latest round. A record whose read failed
+      // is not asked for again in its round, even after the reader pauses
+      // and resumes: the list stays unmaintained, so a write still rereads
+      // it. One whose read the pause cancelled is asked for again.
+      let asked: { round: CatchUpRound; keys: Set<string> } | undefined;
+      const askedIn = (round: CatchUpRound) => {
+        if (!asked || !sameCatchUpRound(asked.round, round))
+          asked = { round, keys: new Set() };
+        return asked.keys;
+      };
       createEffect(
         on(target, (current) => {
           if (!current) return;
@@ -1223,10 +993,8 @@ export function createByIdRead({
           onCleanup(() => controller.abort());
           const surfaceName = untrack(surface);
           const limit = Math.max(1, current.input.initial.limit ?? 1);
-          // Later direct pages can show more records the cache lacks. A
-          // record whose read failed is not asked for again this round: the
-          // list stays unmaintained, so a write still rereads it.
-          const requested = new Set<string>();
+          // Later direct pages can show more records the cache lacks.
+          const requested = askedIn(current);
           const send = () => {
             const missing = untrack(lacking);
             if (!missing?.size) return;
@@ -1238,29 +1006,46 @@ export function createByIdRead({
             });
             const lookup = buildGraphqlEntitiesSoupInput(refs);
             if (!lookup?.initial) return;
-            const asked = refs.flatMap((entity) => {
+            const keys = refs.flatMap((entity) => {
               const key = soupEntityRefKey(entity);
               return key ? [key] : [];
             });
-            for (const key of asked) requested.add(key);
+            for (const key of keys) requested.add(key);
+            let settled = false;
+            controller.signal.addEventListener(
+              'abort',
+              () => {
+                if (settled) return;
+                for (const key of keys) requested.delete(key);
+              },
+              { once: true }
+            );
+            const reading = readLacking({
+              parent: current.landed.span,
+              surface: surfaceName,
+              input: {
+                initial: {
+                  ...current.input.initial,
+                  filters: lookup.initial.filters,
+                },
+              },
+              records: refs.length,
+              pages: Math.ceil(refs.length / limit),
+              signal: controller.signal,
+              read: view.read,
+            });
             fireAndForget(
-              recordGone(
-                readLacking({
-                  parent: current.landed.span,
-                  surface: surfaceName,
-                  input: {
-                    initial: {
-                      ...current.input.initial,
-                      filters: lookup.initial.filters,
-                    },
-                  },
-                  records: refs.length,
-                  pages: Math.ceil(refs.length / limit),
-                  signal: controller.signal,
-                  read: view.read,
-                }),
+              recordAnswer(
+                (async () => {
+                  try {
+                    return await reading;
+                  } finally {
+                    settled = true;
+                  }
+                })(),
                 { landed: current.landed, reread: current.reread },
-                asked,
+                current.round,
+                keys,
                 controller.signal
               ),
               'soup-by-id-catch-up'
@@ -1285,11 +1070,24 @@ export function createByIdRead({
             ...directOnly(),
           ];
         },
-        withoutHidden(records) {
-          const excluded = landedDirect() ? hidden() : NO_KEYS;
-          return records && excluded.size
-            ? records.filter((record) => !excluded.has(soupItemKey(record)))
-            : records;
+        returnedRecords: () => {
+          if (!landedDirect()) return [];
+          const excluded = hidden();
+          return [...returnedCopies()].flatMap(([key, copy]) =>
+            excluded.has(key) ? [] : [copy]
+          );
+        },
+        shownRecords(records, choose = laterCopy) {
+          if (!records || !landedDirect()) return records;
+          const excluded = hidden();
+          const copies = returnedCopies();
+          if (!excluded.size && !copies.size) return records;
+          return records.flatMap((record) => {
+            const key = soupItemKey(record);
+            if (excluded.has(key)) return [];
+            const copy = copies.get(key);
+            return [copy ? choose(record, copy) : record];
+          });
         },
       };
     },
