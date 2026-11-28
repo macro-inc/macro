@@ -301,7 +301,11 @@ describe('GraphQL favorites queries', () => {
         data: {
           setFavorite: {
             __typename: 'SetFavoritePayload' as const,
-            result: { __typename: 'GraphqlMutationSuccess' as const },
+            // The unreadable row is left out of its effects.
+            result: {
+              __typename: 'GraphqlMutationSuccess' as const,
+              effects: [],
+            },
             favorite: null,
           },
         },
