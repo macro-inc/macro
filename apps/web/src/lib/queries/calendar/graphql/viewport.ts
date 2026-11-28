@@ -1,3 +1,8 @@
+import { untilAborted } from '@core/util/abort-signal';
+import {
+  visibleStopwatch,
+  visibleTimeout,
+} from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
 import {
   type CacheResponseErrorCode,
@@ -7,12 +12,12 @@ import {
   type CacheErrorCode,
   classifyCacheError,
 } from '@graphql-cache/telemetry';
-import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { type Result, ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
 import {
+  DIRECT_READ_DEADLINE_MS,
   type ReadOutcome,
   type ReadReason,
   type ReadSource,
@@ -71,6 +76,21 @@ type Contender =
 type TraceSpan = Pick<Span, 'setAttr' | 'event'>;
 
 type CatchUpSource = Pick<CalendarSyncController, 'caughtUp' | 'catchUp'>;
+
+/**
+ * Visible time a viewport whose server read failed still waits for the cache
+ * path: the host's request bound. The path can also wait on a coverage commit
+ * or a write acknowledgement, which the host leaves unbounded.
+ */
+const CACHE_AFTER_DIRECT_FAILURE_MS = 10_000;
+
+/** The server read took longer than `DIRECT_READ_DEADLINE_MS` of visible time. */
+class DirectReadTimeout extends Error {
+  constructor() {
+    super('Calendar server read timed out');
+    this.name = 'DirectReadTimeout';
+  }
+}
 
 /** A bounded name for a cache failure; its message never leaves. */
 function cacheFailureKind(
@@ -131,19 +151,28 @@ function directSource(fallback: CalendarCacheFallback): ReadSource {
     .exhaustive((): ReadSource => 'direct');
 }
 
-/** One viewport read: when it began, and where its outcomes go. */
+/**
+ * One viewport read: when it began, and where its outcomes go. A read its
+ * query cancelled has none: it answers nothing, and its server read was
+ * stopped, not failed.
+ */
 class ViewportRead {
   private readonly startedAt = performance.now();
   /** Visible time since the read began, which the deadline counts. */
   private readonly visible = visibleStopwatch();
 
-  constructor(private readonly span: TraceSpan) {}
+  constructor(
+    private readonly span: TraceSpan,
+    private readonly signal?: AbortSignal
+  ) {}
 
   private record(outcome: ReadOutcome): void {
     recordCacheRead(this.span, 'calendar', outcome);
   }
 
+  /** Throws the signal's reason once the query cancelled the read. */
   private ready(source: ReadSource, reason?: ReadReason): void {
+    this.signal?.throwIfAborted();
     this.record({
       kind: 'ready',
       source,
@@ -184,11 +213,13 @@ class ViewportRead {
     this.record({ kind: 'direct', event: 'started' });
   }
 
-  directFailed(): void {
-    this.record({ kind: 'direct', event: 'failed' });
+  directFailed(timedOut: boolean): void {
+    if (this.signal?.aborted) return;
+    this.record({ kind: 'direct', event: timedOut ? 'timed-out' : 'failed' });
   }
 
   cacheWon(): void {
+    if (this.signal?.aborted) return;
     this.record({ kind: 'direct', event: 'cache-won' });
   }
 
@@ -215,26 +246,19 @@ class ViewportRead {
   }
 }
 
-/** The read's result, or its signal's reason once that aborts. */
-async function untilAborted<T>(
-  read: PromiseLike<T>,
+/** The cache path's outcome, or the signal's reason once the query cancels. */
+function cacheUntilAborted(
+  cache: PromiseLike<CacheOutcome>,
   signal?: AbortSignal
-): Promise<T> {
-  if (!signal) return read;
-  if (signal.aborted) throw signal.reason;
-  let onAbort = () => {};
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-  try {
-    return await Promise.race([read, aborted]);
-  } finally {
-    signal.removeEventListener('abort', onAbort);
-  }
+): PromiseLike<CacheOutcome> {
+  return signal ? untilAborted(Promise.resolve(cache), signal) : cache;
 }
 
-/** Starts the server read, aborted with the query or once the cache answers. */
+/**
+ * Starts the server read, aborted with the query, once the cache answers, or
+ * after `DIRECT_READ_DEADLINE_MS` of visible time: a request that never answers
+ * must not hold the viewport, or its span, open.
+ */
 function startDirectRead(
   read: ViewportRead,
   direct: CalendarDirectRead,
@@ -244,14 +268,27 @@ function startDirectRead(
   const controller = new AbortController();
   const abort = () => controller.abort(signal?.reason);
   signal?.addEventListener('abort', abort, { once: true });
+  let timedOut = false;
+  const cancelDeadline = visibleTimeout(() => {
+    timedOut = true;
+    controller.abort(new DirectReadTimeout());
+  }, DIRECT_READ_DEADLINE_MS);
   read.directStarted();
+  const answer = async () => {
+    try {
+      return await direct(range, controller.signal);
+    } finally {
+      cancelDeadline();
+    }
+  };
   return {
-    result: ResultAsync.fromPromise(
-      direct(range, controller.signal),
-      (error) => error
-    ),
+    result: ResultAsync.fromPromise(answer(), (error) => error),
+    timedOut: () => timedOut,
     cancel: () => controller.abort(),
-    release: () => signal?.removeEventListener('abort', abort),
+    release: () => {
+      cancelDeadline();
+      signal?.removeEventListener('abort', abort);
+    },
   };
 }
 
@@ -259,13 +296,15 @@ function startDirectRead(
 function serverInstead(
   read: ViewportRead,
   failure: CacheFailure,
-  result: Result<CalendarOccurrencesData, unknown>,
-  signal?: AbortSignal
+  direct: {
+    result: Result<CalendarOccurrencesData, unknown>;
+    timedOut: boolean;
+  }
 ): CalendarViewportRead {
+  const { result } = direct;
   if (result.isOk()) return read.fromServer(result.value, failure.fallback);
-  read.directFailed();
-  if (failure.older && !signal?.aborted)
-    return read.fromOlderCache(failure.older);
+  read.directFailed(direct.timedOut);
+  if (failure.older) return read.fromOlderCache(failure.older);
   throw result.error;
 }
 
@@ -274,7 +313,7 @@ function serverInstead(
  * path and the first to answer wins. The cache path keeps running either way,
  * so a slow one still records the week and the cache catches up. When the
  * server read fails (offline), the cache path is the only source left, so the
- * read waits for it to settle, which the host bounds.
+ * read waits for it, up to `CACHE_AFTER_DIRECT_FAILURE_MS` of visible time.
  */
 async function raceCacheWithServer(
   read: ViewportRead,
@@ -309,17 +348,27 @@ async function raceCacheWithServer(
       }
       // The cache gave up after all: its own reason explains the server read.
       read.fellBack(answer.fallback, answer.error);
-      return serverInstead(read, answer, await direct.result, signal);
+      const result = await direct.result;
+      return serverInstead(read, answer, {
+        result,
+        timedOut: direct.timedOut(),
+      });
     }
     if (first.result.isOk()) {
       read.fellBack(options.fallback);
       return read.fromServer(first.result.value, options.fallback);
     }
-    read.directFailed();
     if (signal?.aborted) throw first.result.error;
-    const answer = cacheAnswer(await untilAborted(cache, signal));
-    if (answer.answered) return read.fromCache(answer.data);
-    if (answer.older) return read.fromOlderCache(answer.older);
+    read.directFailed(direct.timedOut());
+    const late = await withinReadDeadline(
+      cacheUntilAborted(cache, signal),
+      CACHE_AFTER_DIRECT_FAILURE_MS
+    );
+    if (late !== 'deadline') {
+      const answer = cacheAnswer(late);
+      if (answer.answered) return read.fromCache(answer.data);
+      if (answer.older) return read.fromOlderCache(answer.older);
+    }
     read.fellBack(options.fallback);
     throw first.result.error;
   } finally {
@@ -353,7 +402,7 @@ export async function readCalendarViewport(
   }
 ): Promise<CalendarViewportRead> {
   const { span, signal } = options;
-  const read = new ViewportRead(span);
+  const read = new ViewportRead(span, signal);
   try {
     return await readThroughCache(host, range, options, read);
   } finally {
@@ -381,7 +430,9 @@ async function readThroughCache(
     }),
     (error) => error
   );
-  const first = await withinReadDeadline(cache);
+  // A cancelled query stops waiting, also on a startup read other viewports
+  // share, which its signal does not reach.
+  const first = await withinReadDeadline(cacheUntilAborted(cache, signal));
   span.setAttr('calendar.read.deadline_exceeded', first === 'deadline');
   if (first === 'deadline') {
     return raceCacheWithServer(read, cache, range, {
@@ -397,7 +448,12 @@ async function readThroughCache(
   read.fellBack(answer.fallback, answer.error);
   const direct = startDirectRead(read, options.direct, range, signal);
   try {
-    return serverInstead(read, answer, await direct.result, signal);
+    const result = await direct.result;
+    if (signal?.aborted) throw signal.reason;
+    return serverInstead(read, answer, {
+      result,
+      timedOut: direct.timedOut(),
+    });
   } finally {
     direct.release();
   }

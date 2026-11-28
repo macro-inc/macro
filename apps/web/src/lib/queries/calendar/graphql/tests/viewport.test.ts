@@ -3,7 +3,11 @@ import { OWNER_HANDOFF_BLOCKED_ERROR_CODE } from '@graphql-cache/protocol';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import { CombinedError } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CACHE_READ_DEADLINE_MS, cacheReadSummary } from '../../../cache-read';
+import {
+  CACHE_READ_DEADLINE_MS,
+  cacheReadSummary,
+  DIRECT_READ_DEADLINE_MS,
+} from '../../../cache-read';
 import { createCalendarOccurrenceQueryRange } from '../../occurrences';
 import type { CalendarOccurrencePage } from '../range';
 import { markCalendarCacheAnswered } from '../readiness';
@@ -111,6 +115,25 @@ function deferred<T>() {
     resolve = ok;
   });
   return { promise, resolve };
+}
+
+/** Whether `result` has settled, and how. */
+function settlement<T>(result: Promise<T>) {
+  const state: { outcome?: PromiseSettledResult<T> } = {};
+  const watch = async () => {
+    [state.outcome] = await Promise.allSettled([result]);
+  };
+  return { state, settled: watch() };
+}
+
+function visibility() {
+  const state = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('visible');
+  return (next: DocumentVisibilityState) => {
+    state.mockReturnValue(next);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -336,7 +359,7 @@ describe('readCalendarViewport', () => {
     ]);
   });
 
-  it('waits for the cache, with no second deadline, when the server read fails', async () => {
+  it('waits up to the host bound for the cache when the server read fails', async () => {
     const host = answeredHost();
     let answer!: (result: CalendarRangeCacheResult) => void;
     host.calendarRange.mockImplementationOnce(
@@ -349,24 +372,84 @@ describe('readCalendarViewport', () => {
       throw new Error('offline');
     });
     const { result, span } = read(host, { direct });
-    let settled = false;
-    const watch = async () => {
-      await Promise.allSettled([result]);
-      settled = true;
-    };
-    const watching = watch();
+    const watch = settlement(result);
 
-    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS * 8);
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS + 9_000);
     expect(direct).toHaveBeenCalledOnce();
-    expect(settled).toBe(false);
+    expect(watch.state.outcome).toBeUndefined();
     answer(covered());
-    await watching;
+    await watch.settled;
 
     await expect(result).resolves.toMatchObject({ source: 'cache' });
     expect(span.attributes['calendar.read.source']).toBe('cache');
     expect(span.events).toEqual([
       'cache_read.direct.started',
       'cache_read.direct.failed',
+    ]);
+  });
+
+  it('fails with the server error when a coverage commit never acknowledges', async () => {
+    const host = answeredHost();
+    host.calendarRange.mockResolvedValueOnce(
+      covered({
+        occurrenceKeys: [],
+        gaps: [
+          {
+            kind: 'timed',
+            start: Date.parse(week.start),
+            end: Date.parse(week.end),
+          },
+        ],
+      })
+    );
+    host.calendarCommit.mockImplementation(never);
+    const direct = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const { result, span } = read(host, {
+      direct,
+      fetchPage: async () => page(),
+    });
+    const watch = settlement(result);
+
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS + 9_999);
+    expect(host.calendarCommit).toHaveBeenCalledOnce();
+    expect(watch.state.outcome).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await watch.settled;
+
+    await expect(result).rejects.toThrow('offline');
+    expect(span.attributes['calendar.read.fallback_reason']).toBe('deadline');
+  });
+
+  it('fails a server read that answers nothing in thirty visible seconds', async () => {
+    const host = answeredHost();
+    host.calendarRange.mockRejectedValueOnce(handoffBlocked());
+    let serverSignal: AbortSignal | undefined;
+    const direct = vi.fn(
+      (_range, signal: AbortSignal) =>
+        new Promise<typeof serverData>((_resolve, reject) => {
+          serverSignal = signal;
+          signal.addEventListener('abort', () => reject(signal.reason));
+        })
+    );
+    const setVisibility = visibility();
+    const { result, span } = read(host, { direct });
+    const watch = settlement(result);
+
+    await vi.advanceTimersByTimeAsync(DIRECT_READ_DEADLINE_MS - 1);
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(watch.state.outcome).toBeUndefined();
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(1);
+    await watch.settled;
+
+    await expect(result).rejects.toThrow('timed out');
+    expect(serverSignal?.aborted).toBe(true);
+    expect(span.events).toEqual([
+      'cache_read.direct.started',
+      'cache_read.direct.timed-out',
     ]);
   });
 
@@ -474,6 +557,57 @@ describe('readCalendarViewport', () => {
       fallback: 'fetch-error',
     });
     expect(span.attributes['calendar.read.cache_error']).toBeUndefined();
+  });
+
+  it('stops a cancelled read waiting on a startup read other viewports share', async () => {
+    const setVisibility = visibility();
+    // Copying the fixture gives this cache a new, unanswered host identity.
+    const host = { ...answeredHost() };
+    const first = deferred<CalendarRangeCacheResult>();
+    host.calendarRange.mockImplementationOnce(() => first.promise);
+    const controller = new AbortController();
+    const cancelled = read(host, { signal: controller.signal });
+    const peer = read(host);
+    const watch = settlement(cancelled.result);
+
+    await vi.advanceTimersByTimeAsync(250);
+    setVisibility('hidden');
+    controller.abort(new Error('viewport closed'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    await expect(cancelled.result).rejects.toThrow('viewport closed');
+    expect(cancelled.span.attributes['cache_read.source']).toBeUndefined();
+    setVisibility('visible');
+    first.resolve(covered());
+    await expect(peer.result).resolves.toMatchObject({ source: 'cache' });
+    await watch.settled;
+    expect(host.calendarRange).toHaveBeenCalledTimes(2);
+    expect(cancelled.direct).not.toHaveBeenCalled();
+  });
+
+  it('answers nothing for a read cancelled while the cache selected its records', async () => {
+    const host = answeredHost();
+    const records =
+      deferred<Awaited<ReturnType<typeof host.readRecordsByKeys>>>();
+    host.readRecordsByKeys.mockImplementationOnce(() => records.promise);
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    const controller = new AbortController();
+    const { result, direct } = read(host, { signal: controller.signal });
+    const failed = expect(result).rejects.toThrow('account changed');
+
+    await vi.advanceTimersByTimeAsync(50);
+    expect(host.readRecordsByKeys).toHaveBeenCalledOnce();
+    controller.abort(new Error('account changed'));
+    records.resolve({
+      revision: '2' as never,
+      records: [
+        { recordKey: KEY, record: graphqlOccurrence({ id: 'event-1:a' }) },
+      ],
+    });
+
+    await failed;
+    expect(direct).not.toHaveBeenCalled();
+    expect(recorded).not.toHaveBeenCalled();
   });
 
   it('records a refused first read as a cache error with its code', async () => {
