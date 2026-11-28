@@ -346,7 +346,7 @@ pub async fn relaunch(
         .env_remove(crate::handoff::HANDOFF_ENV)
         .env_remove(APPLY_RECEIPT_FD);
     // Held open until `exec`: the new image reads the state from it.
-    let mut _state = None;
+    let mut agent_state = None;
     let mut method = ApplyMethod::FreshAgentFallback;
     let active_prompts = agent
         .as_ref()
@@ -356,7 +356,7 @@ pub async fn relaunch(
             Ok((state, number)) => {
                 method = ApplyMethod::ExecveHandoff;
                 command.env(crate::handoff::HANDOFF_ENV, number);
-                _state = Some(state);
+                agent_state = Some(state);
             }
             Err(error) => {
                 method = ApplyMethod::FreshAgentFallback;
@@ -393,6 +393,7 @@ pub async fn relaunch(
     tracing::info!(to = tag, method = ?method, "restarting into the updated macrod");
     let error = command.exec();
     drop(receipt_fd);
+    drop(agent_state);
     applied(format!("restart failed: {error}"));
     if let Some(receipt) = receipt {
         receipt.record(
