@@ -1,4 +1,6 @@
 import { firstOrAborted } from '@core/util/abort-signal';
+import { ThrownResultError } from '@core/util/result';
+import { statusError } from '@core/util/safeFetch';
 import {
   HYDRATE_ONLY_CONTEXT_KEY,
   normalizedCacheResultMetadata,
@@ -7,7 +9,7 @@ import {
   getGraphqlSoupClient,
   getGraphqlSoupNetworkClient,
 } from '@service-storage/graphql-soup';
-import type { AnyVariables, DocumentInput } from '@urql/core';
+import type { AnyVariables, CombinedError, DocumentInput } from '@urql/core';
 import { filter, pipe } from 'wonka';
 
 /**
@@ -49,7 +51,9 @@ export async function fetchCached<Data, Variables extends AnyVariables>(
  * nothing, so a read the cache could not answer never changes what it holds.
  * Aborting the signal tears the request down, which cancels its fetch; urql
  * replaces a `fetchOptions` signal with its own, so passing one there would
- * not.
+ * not. A signal aborted once the answer is in still rejects: the caller has
+ * moved on. A refusal (HTTP 401 or 403) rejects with the code a REST read
+ * gave it, which the query client does not retry.
  */
 export async function fetchUncached<Data, Variables extends AnyVariables>(
   document: DocumentInput<Data, Variables>,
@@ -70,8 +74,15 @@ export async function fetchUncached<Data, Variables extends AnyVariables>(
     signal?.throwIfAborted();
     throw new Error('Calendar query ended without an answer');
   }
+  signal?.throwIfAborted();
   const { error, data } = settled.value;
-  if (error) throw error;
+  if (error) throw accessRefusal(error) ?? error;
   if (!data) throw new Error('Calendar query returned no data');
   return data;
+}
+
+function accessRefusal(error: CombinedError): ThrownResultError | undefined {
+  const status = error.response?.status;
+  if (status !== 401 && status !== 403) return undefined;
+  return new ThrownResultError([statusError(status)]);
 }

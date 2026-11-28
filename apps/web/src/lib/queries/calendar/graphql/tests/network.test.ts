@@ -1,3 +1,5 @@
+import { thrownResultErrorHasCode } from '@core/util/result';
+import { CombinedError } from '@urql/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { make } from 'wonka';
 import { fetchCached, fetchUncached } from '../network';
@@ -121,5 +123,32 @@ describe('fetchUncached', () => {
       fetchUncached({} as never, {}, controller.signal)
     ).rejects.toBe(reason);
     expect(networkQuery).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, 'UNAUTHORIZED'],
+    [403, 'FORBIDDEN'],
+  ])(
+    'rejects an HTTP %i with the access code the query client does not retry',
+    async (status, code) => {
+      const refused = new CombinedError({
+        response: new Response(null, { status }),
+        networkError: new Error('refused'),
+      });
+      const reading = fetchUncached({} as never, {});
+      answer({ error: refused });
+      await expect(reading).rejects.toSatisfy((error: unknown) =>
+        thrownResultErrorHasCode(error, code)
+      );
+    }
+  );
+
+  it('rejects with the reason when cancelled after the answer, before it is read', async () => {
+    const controller = new AbortController();
+    const reading = fetchUncached({} as never, {}, controller.signal);
+    answer({ data: { ok: true } });
+    const reason = new Error('closed');
+    controller.abort(reason);
+    await expect(reading).rejects.toBe(reason);
   });
 });
