@@ -25,7 +25,11 @@ import {
   activeCalendarSyncController,
   type CalendarSyncController,
 } from './graphql/sync-controller';
-import { readCalendarViewport, startDirectRead } from './graphql/viewport';
+import {
+  readCalendarViewport,
+  readFailureKind,
+  startDirectRead,
+} from './graphql/viewport';
 import { type CalendarOccurrenceQueryRange, calendarKeys } from './keys';
 
 export type { CalendarOccurrenceQueryRange } from './keys';
@@ -189,7 +193,13 @@ async function readCachedCalendarOccurrences(
         (error) => error
       );
       if (read.isErr()) {
-        if (!signal.aborted) span.error(read.error);
+        // The caller keeps the error; the span keeps its kind, never its
+        // message, which can carry what the server said.
+        if (!signal.aborted) {
+          const kind = readFailureKind(read.error);
+          span.setAttr('error.type', kind);
+          span.error(`Calendar viewport read failed: ${kind}`);
+        }
         throw read.error;
       }
       if (read.value.source === 'direct') {

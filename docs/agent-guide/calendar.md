@@ -342,7 +342,9 @@ closed, or the account changed) stops waiting at once, even on the shared
 startup read, and records no outcome. Retry takes the same path. Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
-`cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
+`cache_read.*` attributes and `cache_read.direct.*` events; a failed read sets
+`error.type` (a refusal code, `http-<status>`, `graphql`, `network`,
+`timed-out` or the cache failure kind), never the error message. Every outcome counts
 in the tab's `graphql_cache.read.summary` under surface `calendar`, including
 reads with no cache. Deadline and cache-error fallbacks also log
 `calendar.occurrences.cache_fallback`. A failed GraphQL fetch of an uncovered

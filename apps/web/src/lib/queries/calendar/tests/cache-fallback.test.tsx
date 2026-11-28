@@ -4,8 +4,10 @@ import type {
   CalendarRangeCacheResult,
 } from '@graphql-cache/index';
 import { OWNER_HANDOFF_BLOCKED_ERROR_CODE } from '@graphql-cache/protocol';
+import { Telemetry } from '@macro-inc/observability';
 import type { CalendarRangeInput } from '@service-storage/graphql/generated/graphql';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { CombinedError } from '@urql/core';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -190,6 +192,37 @@ describe('calendar week when the local cache cannot answer', () => {
       expect(query.isSuccess).toBe(true);
       expect(query.data).toEqual(restData);
     });
+  });
+
+  it('records what kind of failure a failed read was, never what the server said', async () => {
+    cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
+    const said = 'Invalid calendar for a private name';
+    mocks.directPage.mockRejectedValueOnce(
+      new CombinedError({ graphQLErrors: [said] })
+    );
+    const span = { setAttr: vi.fn(), event: vi.fn(), error: vi.fn() };
+    const original = Telemetry.span.bind(Telemetry);
+    const spans = vi.spyOn(Telemetry, 'span').mockImplementation(((
+      ...args: unknown[]
+    ) => {
+      const operation = args[2];
+      if (
+        args[0] === 'calendar.occurrences.read' &&
+        typeof operation === 'function'
+      )
+        return operation(span);
+      return (original as (...params: unknown[]) => unknown)(...args);
+    }) as never);
+    try {
+      const query = renderWeek();
+      await vi.waitFor(() => expect(query.isError).toBe(true));
+
+      expect(span.setAttr).toHaveBeenCalledWith('error.type', 'graphql');
+      expect(span.error).toHaveBeenCalledOnce();
+      expect(String(span.error.mock.calls[0]?.[0])).not.toContain(said);
+    } finally {
+      spans.mockRestore();
+    }
   });
 });
 

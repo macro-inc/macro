@@ -1,4 +1,5 @@
 import { untilAborted } from '@core/util/abort-signal';
+import { ThrownResultError } from '@core/util/result';
 import {
   visibleStopwatch,
   visibleTimeout,
@@ -105,6 +106,23 @@ function cacheFailureKind(
   )
     return error.errorCode;
   return classifyCacheError(error);
+}
+
+/**
+ * A bounded name for a failed viewport read, for its span: a refusal's code,
+ * the HTTP status, `graphql`, `network` or `timed-out` for the server read,
+ * else the cache's failure kind. What the server said never leaves.
+ */
+export function readFailureKind(error: unknown): string {
+  if (error instanceof DirectReadTimeout) return 'timed-out';
+  if (error instanceof ThrownResultError)
+    return error.errors[0]?.code ?? 'refused';
+  if (error instanceof CombinedError) {
+    const status = error.response?.status;
+    if (status != null && status >= 400) return `http-${status}`;
+    return error.graphQLErrors.length > 0 ? 'graphql' : 'network';
+  }
+  return cacheFailureKind(error);
 }
 
 function cacheAnswer(outcome: CacheOutcome): CacheAnswer {
