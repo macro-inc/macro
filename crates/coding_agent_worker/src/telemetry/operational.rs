@@ -524,10 +524,10 @@ enum DeliveryOutcome {
 impl Delivery {
     async fn assertion(&mut self) -> Option<&str> {
         let now = tokio::time::Instant::now();
-        if !self
+        if self
             .assertion
             .as_ref()
-            .is_some_and(|(_, refresh)| now < *refresh)
+            .is_none_or(|(_, refresh)| now >= *refresh)
         {
             let mut token =
                 reqwest::header::HeaderValue::from_str(self.harness_token.as_str()).ok()?;
