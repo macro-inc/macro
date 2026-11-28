@@ -1438,11 +1438,16 @@ times out, loses to the cache or is ended by a login change, and it ends with
 Calendar viewports follow the same policy (`calendar/graphql/viewport.ts`). A
 cache that refuses the read, fails, or cannot be brought forward reads the
 server at once; a cache path still running after the deadline starts a direct
-read beside it, and a cache answer aborts that read. A direct read that fails
-waits for the cache path to settle, so offline a week the cache answers within
-the host's bound still shows. Until the host answers its first calendar read,
-concurrent viewports share one startup read bounded by the same deadline, and
-a viewport past it reads directly with reason `not-ready`. The account fence
+read beside it, and a cache answer aborts that read. A direct read fails after
+`DIRECT_READ_DEADLINE_MS` of visible time; one that fails waits up to ten more
+visible seconds for the cache path (the host's request bound, which does not
+cover the path's coverage commits and write acknowledgements), so offline a
+week the cache answers in that time still shows. Until the host answers its
+first calendar read, concurrent viewports share one startup read bounded by the
+same deadline: a viewport past it reads directly with reason `not-ready`, and
+the first read's own failure or `unsupported` answer reaches every viewport
+waiting on it. A cancelled viewport stops waiting at once and records no
+outcome. The account fence
 is the query key, which carries the user. Outcomes go to the same summary
 under surface `calendar`, with the reason a read went direct.
 

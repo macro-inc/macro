@@ -313,7 +313,9 @@ apps whose engine lacks the calendar cache commands keep the REST path. Until th
 cache answers its first calendar read, concurrent viewports share a single startup
 read, bounded by the one-second read deadline (visible time). Each then reads its own range
 from the ready cache; after that shared read expires, unanswered viewports read REST
-immediately (fallback `not-ready`). Writes use REST, so a
+immediately (fallback `not-ready`). A first read the cache refuses fails every
+viewport waiting on it with its error (`cache-error`), and an engine without
+calendar ranges answers all of them `unsupported`. Writes use REST, so a
 cache that is slow to start or fails ("Local cache unavailable") never leaves the
 calendar on skeletons. Writes in
 that window behave as on the REST path: offline, they roll back with an error
@@ -325,9 +327,13 @@ coverage commit or write acknowledgement waiting on an owner change) starts a
 REST read beside it. Whichever answers first decides, and a cache answer
 cancels the REST read. The cache path keeps running, so the week is cached
 once it finishes; every viewport gets the same second, however many others are
-overdue. If REST fails, the viewport waits for the cache path to settle (the
-host bounds each cache request at ten seconds) and errors only if it fails
-too. Retry takes the same path. Span `calendar.occurrences.read` records which
+overdue. A REST read that has not answered after 30 seconds of visible time
+fails (`cache_read.direct.timed-out`). If REST fails, the viewport waits up to
+ten more seconds of visible time for the cache path (the host bounds each cache
+request at ten seconds, but not a coverage commit or a write acknowledgement)
+and then errors. A viewport whose query is cancelled (it closed, or the account
+changed) stops waiting at once, even on the shared startup read, and records no
+outcome. Retry takes the same path. Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
 `cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
@@ -353,7 +359,9 @@ would only read REST again. A cache that neither a REST read nor a notice has
 overtaken reads no REST and runs no extra delta, even after a failed one.
 Without this, an event REST had shown, such as one just created, would drop
 off the grid until a later delta. A notice refetches the viewports once its
-delta finishes, or after one second of visible time while it is still running, and those
+delta finishes, or after one second of visible time while it is still running
+(so in a hidden tab a write's awaited refresh settles once the tab is visible
+again), and those
 reads wait for it or read REST; viewports not on screen refetch when they
 mount. Without this, an event deleted elsewhere (a booking its guest
 cancelled) stayed in the grid and in Upcoming events, which reads the same
