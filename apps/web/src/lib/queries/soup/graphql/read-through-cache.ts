@@ -1,8 +1,12 @@
 import type { TraceContext } from '@macro-inc/observability';
-import { createRequest, type DocumentInput } from '@urql/core';
+import { type Client, createRequest, type DocumentInput } from '@urql/core';
+import { err, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
 import { filter, pipe } from 'wonka';
 import { firstOrAborted, untilAborted } from '../../../core/util/abort-signal';
-import { normalizedCacheResultMetadata } from '../../../graphql-cache/exchange/normalized-cache-exchange';
+import {
+  type NormalizedCacheResultMetadata,
+  normalizedCacheResultMetadata,
+} from '../../../graphql-cache/exchange/normalized-cache-exchange';
 import type {
   ChannelListSoupQuery,
   SoupPreviewPageQuery,
@@ -17,89 +21,118 @@ import { soupItemKey } from './reconciliation';
 
 type SoupPageQuery = SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery;
 
-/** A catch-up page that answered but left the cache without its records. */
-export class CatchUpReadError extends Error {
-  constructor(
-    readonly reason: /** The query ended without an answer. */
-      | 'ended'
-      /** The answer bypassed the cache. */
-      | 'not-cached'
-      /** The cache refused the write: an owner change, an older generation. */
-      | 'not-written'
-  ) {
-    super(`Soup catch-up page ${reason}`);
-    this.name = 'CatchUpReadError';
-  }
-}
+/** Why a catch-up read did not land. */
+export type CatchUpReadFailure =
+  /** Its signal aborted: a newer round, the read's end, or its deadline. */
+  | { kind: 'aborted' }
+  /** The query ended without an answer. */
+  | { kind: 'ended' }
+  /** The answer bypassed the cache. */
+  | { kind: 'not-cached' }
+  /** The cache did not keep the write: an owner change, an older generation. */
+  | { kind: 'not-written' }
+  /** The page failed. */
+  | { kind: 'request'; error: Error };
 
-/**
- * Reads up to `pages` pages of `input` through the cache client, in `trace`,
- * and resolves once the cache has written every page it read: with the keys
- * of the records the server returned, or undefined if the server had more
- * pages than that, so its records say nothing of the ones it left out. An
- * abort rejects with the signal's reason; a page that fails, or that the
- * cache did not write, rejects with why.
- */
-export async function readPagesThroughCache({
-  document,
-  input,
-  pages,
-  signal,
-  trace,
-}: {
+type CatchUpRead = {
   document: DocumentInput<SoupPageQuery, SoupQueryVariables>;
   input: FirstPageInput;
   pages: number;
   signal: AbortSignal;
   trace: TraceContext;
-}): Promise<readonly string[] | undefined> {
+};
+
+/** What the cache says of a network answer it was asked to write. */
+type NetworkAnswerMetadata = Extract<
+  NormalizedCacheResultMetadata,
+  { source: 'live-network' }
+>;
+
+/** One page's records, and the cursor to the next page, if any. */
+type CatchUpPage = { keys: readonly string[]; cursor: string | null };
+
+/**
+ * Reads up to `pages` pages of `input` through the cache client, in `trace`,
+ * and lands once the cache has written every page it read: with the keys of
+ * the records the server returned, or undefined if the server had more pages
+ * than that, so its records say nothing of the ones it left out. It fails
+ * with why a page did not land, an abort included.
+ */
+export function readPagesThroughCache(
+  read: CatchUpRead
+): ResultAsync<readonly string[] | undefined, CatchUpReadFailure> {
+  return new ResultAsync(readPages(read));
+}
+
+async function readPages(
+  read: CatchUpRead
+): Promise<Result<readonly string[] | undefined, CatchUpReadFailure>> {
   const client = getGraphqlSoupClient();
   const returned: string[] = [];
   let cursor: string | null = null;
-  for (let page = 0; page < pages; page += 1) {
-    const variables: SoupQueryVariables = {
-      input: inputForCursor(input, cursor),
-    };
-    const settled = await firstOrAborted(
-      pipe(
-        client.executeQuery(
-          createRequest<SoupPageQuery, SoupQueryVariables>(document, variables),
-          {
-            requestPolicy: 'network-only',
-            externalCacheWriteTypes: crmExternalWriteTypes(
-              input.initial.filters
-            ),
-            [TRACE_PARENT_CONTEXT_KEY]: trace,
-          }
-        ),
-        // The answer, as urql's own toPromise takes it.
-        filter((result) => !result.stale && !result.hasNext)
-      ),
-      signal
-    );
-    if (settled.kind === 'aborted') {
-      signal.throwIfAborted();
-      return returned;
-    }
-    if (settled.kind === 'ended') throw new CatchUpReadError('ended');
-    const { error, data } = settled.value;
-    if (error) throw error;
-    // A network answer publishes before the cache writes it, and the cache
-    // keeps the records only once it has: a write it refused (an owner
-    // change, an older generation) acknowledges no revision.
-    const metadata = normalizedCacheResultMetadata(settled.value);
-    if (metadata?.source !== 'live-network')
-      throw new CatchUpReadError('not-cached');
-    const revision = metadata.persistence
-      ? await untilAborted(metadata.persistence, signal)
-      : metadata.revision;
-    // An abort can land after the write acknowledged but before this resumes.
-    signal.throwIfAborted();
-    if (revision === undefined) throw new CatchUpReadError('not-written');
-    for (const item of data?.user?.soup?.items ?? [])
-      returned.push(soupItemKey(item));
-    cursor = data?.user?.soup?.nextCursor ?? null;
-    if (cursor === null) return returned;
+  for (let page = 0; page < read.pages; page += 1) {
+    const landed = await readPage(client, read, cursor);
+    if (landed.isErr()) return err(landed.error);
+    returned.push(...landed.value.keys);
+    cursor = landed.value.cursor;
+    if (cursor === null) return ok(returned);
   }
-  return undefined;
+  return ok(undefined);
 }
+
+async function readPage(
+  client: Client,
+  { document, input, signal, trace }: CatchUpRead,
+  cursor: string | null
+): Promise<Result<CatchUpPage, CatchUpReadFailure>> {
+  const variables: SoupQueryVariables = {
+    input: inputForCursor(input, cursor),
+  };
+  const settled = await firstOrAborted(
+    pipe(
+      client.executeQuery(
+        createRequest<SoupPageQuery, SoupQueryVariables>(document, variables),
+        {
+          requestPolicy: 'network-only',
+          externalCacheWriteTypes: crmExternalWriteTypes(input.initial.filters),
+          [TRACE_PARENT_CONTEXT_KEY]: trace,
+        }
+      ),
+      // The answer, as urql's own toPromise takes it.
+      filter((result) => !result.stale && !result.hasNext)
+    ),
+    signal
+  );
+  if (settled.kind === 'aborted') return err({ kind: 'aborted' });
+  if (settled.kind === 'ended') return err({ kind: 'ended' });
+  const { error, data } = settled.value;
+  if (error) return err({ kind: 'request', error });
+  // A network answer publishes before the cache writes it, and the cache
+  // keeps the records only once it has: a write it refused (an owner
+  // change, an older generation) acknowledges no revision.
+  const metadata = normalizedCacheResultMetadata(settled.value);
+  if (metadata?.source !== 'live-network') return err({ kind: 'not-cached' });
+  const revision = await persistedRevision(metadata, signal);
+  if (revision.isErr()) return err(revision.error);
+  // An abort can land after the write acknowledged but before this resumes.
+  if (signal.aborted) return err({ kind: 'aborted' });
+  if (revision.value === undefined) return err({ kind: 'not-written' });
+  return ok({
+    keys: (data?.user?.soup?.items ?? []).map(soupItemKey),
+    cursor: data?.user?.soup?.nextCursor ?? null,
+  });
+}
+
+/** The revision the cache acknowledged once it kept the page. */
+const persistedRevision = (
+  metadata: NetworkAnswerMetadata,
+  signal: AbortSignal
+): ResultAsync<NetworkAnswerMetadata['revision'], CatchUpReadFailure> =>
+  metadata.persistence
+    ? ResultAsync.fromPromise(
+        untilAborted(metadata.persistence, signal),
+        (): CatchUpReadFailure =>
+          // A cache that failed to keep it acknowledged nothing.
+          signal.aborted ? { kind: 'aborted' } : { kind: 'not-written' }
+      )
+    : okAsync(metadata.revision);

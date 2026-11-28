@@ -904,7 +904,6 @@ describe('a catch-up read through the cache', () => {
       signal: controller.signal,
       trace: { run: (work) => work() },
     });
-    const rejected = expect(reading).rejects.toThrow('account changed');
     answers.next({
       operation: dispatched[0],
       data: graphqlSoupPage({ items: [cached], next_cursor: 'next' }),
@@ -920,7 +919,8 @@ describe('a catch-up read through the cache', () => {
     await Promise.resolve();
     written.resolve(REVISION_1);
     queueMicrotask(() => controller.abort(new Error('account changed')));
-    await rejected;
+    const result = await reading;
+    expect(result.isErr() && result.error).toEqual({ kind: 'aborted' });
     expect(dispatched.filter(({ kind }) => kind === 'query')).toHaveLength(1);
   });
 });

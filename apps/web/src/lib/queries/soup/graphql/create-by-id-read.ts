@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { Span, TraceContext } from '@macro-inc/observability';
 import { until } from '@solid-primitives/promise';
 import type { OperationResult } from '@urql/core';
+import type { ResultAsync } from 'neverthrow';
 import {
   type Accessor,
   batch,
@@ -35,7 +36,7 @@ import {
   type SoupEntityRef,
   soupEntityRefKey,
 } from './entity-input';
-import { CatchUpReadError } from './read-through-cache';
+import type { CatchUpReadFailure } from './read-through-cache';
 import { createDirectRecordChoice, soupItemKey } from './reconciliation';
 
 type ByIdReadOptions = {
@@ -77,16 +78,16 @@ type CatchUpView = {
   directKeys: Accessor<ReadonlySet<string>>;
   /**
    * Reads `input`'s pages through the cache, which keeps their records, in
-   * `trace`; resolves once they have landed, with the keys of the records the
-   * server returned, or undefined if it had more pages than were read; rejects
-   * if one fails.
+   * `trace`; lands once they have, with the keys of the records the server
+   * returned, or undefined if it had more pages than were read; fails with
+   * why one did not land.
    */
   read: (
     input: FirstPageInput,
     pages: number,
     signal: AbortSignal,
     trace: TraceContext
-  ) => Promise<readonly string[] | undefined>;
+  ) => ResultAsync<readonly string[] | undefined, CatchUpReadFailure>;
 };
 
 /**
@@ -133,7 +134,9 @@ type CacheEvidence = DirectPages & {
 type GoneKeys = DirectPages & { keys: readonly string[] };
 
 /** Why a catch-up read failed, without the server's own words. */
-type CatchUpFailure = 'timed-out' | 'request' | CatchUpReadError['reason'];
+type CatchUpFailure =
+  | 'timed-out'
+  | Exclude<CatchUpReadFailure['kind'], 'aborted'>;
 
 /** How many reads an explicit refresh makes, at most, while cache resets keep replacing its chain. */
 const REFRESH_ATTEMPTS = 3;
@@ -181,22 +184,24 @@ async function readLacking({
       anyAbortSignal([signal, deadline.signal]),
       span
     );
-    // A newer round, or the read's end, retired it after its last write.
+    // A newer round, or the read's end, retired it, after its last write too.
     if (signal.aborted) return;
+    if (returned.isErr()) {
+      outcome = 'failed';
+      // Only the deadline aborts it now. The server's message can name the
+      // records it refused, so only the kind is recorded.
+      const failure: CatchUpFailure =
+        deadline.signal.aborted || returned.error.kind === 'aborted'
+          ? 'timed-out'
+          : returned.error.kind;
+      span.setAttr('cache_read.catch_up_failure', failure);
+      span.error(new Error(`Soup catch-up read failed: ${failure}`));
+      return;
+    }
     outcome = 'landed';
-    if (returned) span.setAttr('cache_read.returned', returned.length);
-    return returned;
-  } catch (error) {
-    if (signal.aborted) return;
-    outcome = 'failed';
-    // The server's message can name the records it refused.
-    const failure: CatchUpFailure = deadline.signal.aborted
-      ? 'timed-out'
-      : error instanceof CatchUpReadError
-        ? error.reason
-        : 'request';
-    span.setAttr('cache_read.catch_up_failure', failure);
-    span.error(new Error(`Soup catch-up read failed: ${failure}`));
+    if (returned.value)
+      span.setAttr('cache_read.returned', returned.value.length);
+    return returned.value;
   } finally {
     cancelDeadline();
     // Releases the combined signal's listener on the round's signal.
