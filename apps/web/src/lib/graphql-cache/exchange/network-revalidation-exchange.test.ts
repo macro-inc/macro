@@ -460,6 +460,69 @@ describe('networkRevalidationExchange', () => {
     }
   });
 
+  it('settles a write only on the send it waits for, though the cache recovered before an older answer', async () => {
+    const client = createClient({ url: 'http://test/graphql', exchanges: [] });
+    const operations = makeSubject<Operation>();
+    const sent: Array<{
+      operation: Operation;
+      response: Subject<OperationResult>;
+    }> = [];
+    const delivered: OperationResult[] = [];
+    let fallback = true;
+    const exchange = networkRevalidationExchange(() => fallback)({
+      client,
+      dispatchDebug: () => {},
+      forward: (operations$) =>
+        pipe(
+          operations$,
+          mergeMap((operation) => {
+            if (operation.kind === 'teardown') return empty;
+            const response = makeSubject<OperationResult>();
+            sent.push({ operation, response });
+            return response.source;
+          })
+        ),
+    });
+    const results = pipe(
+      exchange(operations.source),
+      subscribe((result) => delivered.push(result))
+    );
+    const respond = (index: number, data: unknown) =>
+      sent[index].response.next({
+        operation: sent[index].operation,
+        data,
+        stale: false,
+        hasNext: false,
+      });
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const write = () =>
+      delivered.find(({ operation }) => operation.kind === 'mutation');
+    try {
+      operations.next(
+        client.createRequestOperation('query', createRequest(LIST, {}))
+      );
+      operations.next(
+        client.createRequestOperation('mutation', createRequest(SAVE, {}))
+      );
+      respond(1, { save: { id: 'saved', tags: ['saved'] } });
+      await flush();
+      // The write sends the list again and waits for that send.
+      expect(sent).toHaveLength(3);
+      fallback = false;
+      // The first send, out before the write, answers after the cache came
+      // back: it is no answer to the send the write waits for.
+      respond(0, { items: [{ id: 'saved', tags: ['before'] }] });
+      await flush();
+      expect(write()).toBeUndefined();
+      respond(2, { items: [{ id: 'saved', tags: ['saved'] }] });
+      await flush();
+      expect(write()).toBeDefined();
+      expect(networkRevalidated(write() as OperationResult)).toBe(true);
+    } finally {
+      results.unsubscribe();
+    }
+  });
+
   it('lets unmounting a query release the confirmed mutation', async () => {
     const { client, respond, flush } = setup();
     const list = client.query(LIST, {}).subscribe(() => {});

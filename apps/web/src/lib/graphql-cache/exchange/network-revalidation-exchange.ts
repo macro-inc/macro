@@ -310,14 +310,14 @@ export function networkRevalidationExchange(
               return fromValue(result);
             const answered = !result.stale && !result.hasNext;
             const id = operation.context[REQUEST_CONTEXT_KEY];
-            if (enabled() && queries.get(operation.key)?.requestId !== id) {
-              // A skipped send took the key's reader, but a write can still
-              // be waiting for the tracked send before it.
-              if (answered && latestTracked.get(operation.key) === id)
-                finish(operation.key, !result.error);
+            // A write waits for the key's latest tracked send, in fallback or
+            // not: the cache can come back while it waits, and a skipped
+            // send can have taken the key's reader since.
+            if (answered && latestTracked.get(operation.key) === id)
+              finish(operation.key, !result.error);
+            // In fallback, only the key's latest send reaches its reader.
+            if (enabled() && queries.get(operation.key)?.requestId !== id)
               return empty;
-            }
-            if (answered) finish(operation.key, !result.error);
           }
           if (operation.kind !== 'mutation' || !enabled() || result.hasNext)
             return fromValue(result);
