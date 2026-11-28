@@ -656,6 +656,42 @@ describe('a by-ID read while the cache has not resolved its input', () => {
     }
   });
 
+  it('counts no dropped direct read for a login change after it landed', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'performance'],
+    });
+    const recorded = vi.spyOn(cacheReadSummary, 'record');
+    const read = mountChannelsById();
+    let reset: Promise<unknown> | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(serverPage);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recorded).toHaveBeenCalledWith(
+        'soup-by-id',
+        expect.objectContaining({ kind: 'ready', source: 'direct' })
+      );
+      reset = resetQueryAccountSession();
+      // Its outcome was the answer; the login change drops nothing in flight.
+      expect(recorded).not.toHaveBeenCalledWith('soup-by-id', {
+        kind: 'direct',
+        event: 'account-changed',
+      });
+    } finally {
+      // The next test starts signed in.
+      if (reset) {
+        await reset;
+        await queryClient.fetchQuery({
+          queryKey: authKeys.userInfo.queryKey,
+          queryFn: async () => ({ id: 'user', authenticated: true }),
+        });
+      }
+      read.dispose();
+      recorded.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('lets a reactive consumer ask for the next page as the direct first page lands', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'performance'],

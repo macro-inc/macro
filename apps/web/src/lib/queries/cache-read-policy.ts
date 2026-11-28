@@ -204,9 +204,11 @@ export function createCacheReadPolicy<Scope>(options: {
       (session) => {
         const read = untrack(directRead);
         if (!read || read.session === session) return;
-        if (read.status !== 'failed' && !ended.has(read))
+        // A read that landed or failed already has its outcome.
+        if (inFlight(read)) {
           record({ kind: 'direct', event: 'account-changed' }, read.span);
-        if (read.status === 'reading') finish(read, 'account-changed');
+          finish(read, 'account-changed');
+        }
         setDirectRead(undefined);
       },
       { defer: true }
