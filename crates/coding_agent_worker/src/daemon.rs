@@ -16,9 +16,12 @@ use crate::dispatch::Dispatcher;
 use crate::harness::{HandoffSender, Handoffs};
 use crate::outbound::acp_process::RunningAgent;
 use crate::outbound::agent_session::HarnessApi;
-use crate::outbound::stream::{EventStreamClient, StreamNext};
+use crate::outbound::stream::{
+    CredentialsRefused, EventStreamClient, StreamNext, StreamStalled, StreamStartTimeout,
+};
 use crate::retry_delay::RetryDelays;
 use crate::runtime::Runtime;
+use crate::telemetry::operational::{OperationalLogs, Record, StreamReason};
 use crate::trigger::{TriggerEvent, handle_event, trigger_filters};
 use crate::turns::ActiveTurns;
 
@@ -54,6 +57,7 @@ pub struct Daemon {
     runtime_connected: watch::Receiver<bool>,
     trigger_stream: watch::Receiver<TriggerStreamHealth>,
     _presence_watch: AbortOnDropHandle<()>,
+    logs: OperationalLogs,
 }
 
 /// The agent a previous macrod process image handed over, ready to relay.
@@ -158,6 +162,8 @@ impl Daemon {
             "daemon listening for agent triggers over SSE"
         );
 
+        let logs = OperationalLogs::start(&config.macro_api, &credentials);
+        let stream_logs = logs.clone();
         let shutdown = cancel.clone();
         let (health, trigger_stream) = watch::channel(TriggerStreamHealth::Connecting);
         let task = tokio::spawn(async move {
@@ -174,6 +180,7 @@ impl Daemon {
                     &agents_changed,
                     &mut position,
                     &health,
+                    &stream_logs,
                 )
                 .await
                 {
@@ -186,6 +193,29 @@ impl Daemon {
                     ServeOutcome::Ended { error, lasted } => {
                         tracing::warn!(error = ?error, "event stream ended; reconnecting");
                         let delay = reconnect_delay(lasted, &mut delays, &mut attempt);
+                        let reason = if error
+                            .downcast_current_context::<StreamStartTimeout>()
+                            .is_some()
+                        {
+                            StreamReason::StartTimeout
+                        } else if error.downcast_current_context::<StreamStalled>().is_some() {
+                            StreamReason::Stalled
+                        } else if error
+                            .downcast_current_context::<CredentialsRefused>()
+                            .is_some()
+                        {
+                            StreamReason::CredentialsRefused
+                        } else {
+                            StreamReason::Disconnected
+                        };
+                        stream_logs.record(Record::StreamReconnect {
+                            reason,
+                            attempt: attempt.min(1_000_000),
+                            backoff_ms: crate::telemetry::operational::bounded_millis(
+                                crate::trigger::millis(delay),
+                            )
+                            .min(3_600_000),
+                        });
                         health.send_replace(TriggerStreamHealth::Reconnecting {
                             attempt,
                             last_error: error.to_string(),
@@ -207,7 +237,12 @@ impl Daemon {
             runtime_connected,
             trigger_stream,
             _presence_watch: presence_watch,
+            logs,
         })
+    }
+
+    pub(crate) fn operational_logs(&self) -> &OperationalLogs {
+        &self.logs
     }
 
     /// What the agent-trigger stream is doing, updated as it changes.
@@ -419,6 +454,7 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
     agents_changed: &Notify,
     position: &mut StreamPosition,
     health: &watch::Sender<TriggerStreamHealth>,
+    logs: &OperationalLogs,
 ) -> ServeOutcome {
     let read_at = std::time::SystemTime::now();
     let bots = match client.bound_agents().await {
@@ -505,7 +541,7 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
                 match next {
                     Ok(Some(StreamNext::Event(event))) => {
                         if position.admits(&event) {
-                            let _ = handle_event(event, executor).await;
+                            let _ = handle_event(event, executor, logs).await;
                         }
                     }
                     Ok(Some(StreamNext::Heartbeat)) => {}

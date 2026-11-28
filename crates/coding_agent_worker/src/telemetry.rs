@@ -1,4 +1,6 @@
 //! Opt-in service/enrollment tracing; stdout remains the daemon protocol.
+pub(crate) mod operational;
+
 use hosted_runtimes::domain::ids::ComputerId;
 use opentelemetry::trace::TracerProvider;
 use opentelemetry_otlp::{WithExportConfig, WithHttpConfig};

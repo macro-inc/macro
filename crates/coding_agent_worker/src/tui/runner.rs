@@ -18,6 +18,7 @@ use crate::update::{self, StagedUpdate};
 /// What the caller does once the panel hands over to an updated macrod.
 #[cfg(unix)]
 pub struct Restart {
+    pub(crate) logs: crate::telemetry::operational::OperationalLogs,
     /// The new binary, in place.
     pub installed: update::Installed,
     /// The running agent, for the new binary to keep relaying.
@@ -41,6 +42,8 @@ pub async fn run(
     selection: &ConfigSelection,
     logs: LogBuffer,
     inherited: Option<InheritedAgent>,
+    first_start: bool,
+    receipt: Option<update::RestartReceipt>,
 ) -> rootcause::Result<Option<Restart>> {
     let config_path = selection.path.as_path();
     let (input_tx, mut input_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -98,6 +101,7 @@ pub async fn run(
         ratatui::restore();
         return Ok(None);
     }
+    let from_handoff = inherited.is_some();
     let mut app = match App::load(selection, logs, inherited) {
         Ok(app) => app,
         Err(error) => {
@@ -105,7 +109,15 @@ pub async fn run(
             return Err(error);
         }
     };
-    let outcome = run_loop(&mut terminal, colors, &mut app, &mut input_rx, quickstarted).await;
+    let outcome = run_loop(
+        &mut terminal,
+        colors,
+        &mut app,
+        &mut input_rx,
+        quickstarted,
+        first_start.then_some((from_handoff, receipt)),
+    )
+    .await;
     ratatui::restore();
     outcome
 }
@@ -205,14 +217,17 @@ async fn run_loop(
     app: &mut App,
     input: &mut tokio::sync::mpsc::UnboundedReceiver<TermEvent>,
     pair_on_start: bool,
+    mut startup: Option<(bool, Option<update::RestartReceipt>)>,
 ) -> rootcause::Result<Option<Restart>> {
     let mut tick = tokio::time::interval(TICK);
-    let mut poller = update::start_poller(app.config.update.auto);
+
     let mut staged: Option<StagedUpdate> = None;
     // Paired already? Start serving before the first frame.
     if app.paired() {
         app.restart_daemon().await;
     }
+    record_startup(app, &mut startup);
+    let mut poller = update::start_poller(app.config.update.auto, app.operational_logs.subscribe());
     app.refresh().await;
     if pair_on_start {
         app.start_pairing().await;
@@ -242,6 +257,7 @@ async fn run_loop(
             _ = tick.tick() => {
                 app.spinner = app.spinner.wrapping_add(1);
                 app.poll_pairing().await;
+                record_startup(app, &mut startup);
                 app.poll_install().await;
                 if matches!(app.mode, Mode::Normal) {
                     app.maybe_refresh().await;
@@ -262,16 +278,34 @@ async fn run_loop(
                         Some(daemon) => daemon.hand_off().await,
                         None => None,
                     };
-                    return Ok(Some(Restart { installed, agent }));
+                    let logs = app.operational_logs.borrow().clone();
+                    return Ok(Some(Restart { installed, agent, logs }));
                 }
             }
         }
 
         if app.quit {
             tracing::info!("quit from the panel");
+            let logs = app.operational_logs.borrow().clone();
             app.stop_daemon().await;
+            logs.flush().await;
             return Ok(None);
         }
+    }
+}
+
+fn record_startup(app: &App, startup: &mut Option<(bool, Option<update::RestartReceipt>)>) {
+    let logs = app.operational_logs.borrow();
+    if logs.enabled()
+        && let Some((from_handoff, receipt)) = startup.take()
+    {
+        update::log::startup(
+            &logs,
+            crate::telemetry::operational::Mode::Panel,
+            from_handoff,
+            update::configured_for_updates(app.config.update.auto),
+            receipt,
+        );
     }
 }
 
@@ -296,6 +330,16 @@ fn install_when_idle(
     match update.swap() {
         Ok(installed) => Some(installed),
         Err(error) => {
+            use crate::telemetry::operational::{OperationalApplyMethod, Record, UpdateResult};
+            if let Some(to) = update::ReleaseTag::parse(&tag) {
+                app.operational_logs.borrow().record(Record::UpdateApply {
+                    from: update::ReleaseTag::parse(update::VERSION),
+                    to,
+                    method: OperationalApplyMethod::ExecveHandoff,
+                    active_prompts: 0,
+                    result: UpdateResult::SwapFailed,
+                });
+            }
             app.fail(format!("Could not install macrod {tag}: {error}"));
             None
         }

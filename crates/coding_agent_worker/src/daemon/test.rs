@@ -84,6 +84,7 @@ async fn stop_does_not_wait_for_in_flight_work() {
         runtime_connected: watch::channel(false).1,
         trigger_stream: watch::channel(TriggerStreamHealth::Connecting).1,
         _presence_watch: AbortOnDropHandle::new(tokio::spawn(async {})),
+        logs: OperationalLogs::default(),
     };
 
     tokio::time::timeout(Duration::from_secs(1), daemon.stop())
@@ -378,6 +379,7 @@ async fn a_stalled_bound_agent_refresh_keeps_the_event_stream() {
     let agents_changed = Notify::new();
     let mut position = StreamPosition::new(std::time::SystemTime::now());
     let (health, _) = watch::channel(TriggerStreamHealth::Connecting);
+    let logs = OperationalLogs::default();
     let serving = serve_once(
         &client,
         &NoWork,
@@ -385,6 +387,7 @@ async fn a_stalled_bound_agent_refresh_keeps_the_event_stream() {
         &agents_changed,
         &mut position,
         &health,
+        &logs,
     );
     tokio::pin!(serving);
 
@@ -446,6 +449,7 @@ async fn a_refused_credential_on_refresh_ends_the_event_stream() {
         &agents_changed,
         &mut position,
         &health,
+        &OperationalLogs::default(),
     )
     .await;
     let ServeOutcome::Ended { error, lasted } = outcome else {
@@ -462,6 +466,7 @@ impl crate::trigger::WorkExecutor for NoWork {
     async fn execute(
         &self,
         _work: crate::trigger::TriggerWork,
+        _details: &mut crate::telemetry::operational::TriggerDetails,
     ) -> Result<(), crate::dispatch::DispatchError> {
         Ok(())
     }

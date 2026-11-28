@@ -178,6 +178,145 @@ fn write_executable(path: &Path, binary: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
+#[cfg(unix)]
+macro_env_var::maybe_env_var! {
+    struct MacrodApplyReceiptFd;
+}
+
+#[cfg(unix)]
+const APPLY_RECEIPT_FD: &str = "MACROD_APPLY_RECEIPT_FD";
+
+use super::ReleaseTag;
+use crate::telemetry::operational::{
+    OperationalApplyMethod, OperationalLogs, Record, UpdateResult,
+};
+
+/// A sealed-format receipt carried to the next image without exposing harness
+/// attribution to child processes. The next image checks its version and pairing.
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RestartReceipt {
+    harness_id: harness_id::HarnessId,
+    from: Option<ReleaseTag>,
+    to: ReleaseTag,
+    method: OperationalApplyMethod,
+    active_prompts: u16,
+}
+
+impl RestartReceipt {
+    pub(super) fn new(
+        logs: &OperationalLogs,
+        tag: &str,
+        method: OperationalApplyMethod,
+        active_prompts: usize,
+    ) -> Option<Self> {
+        Some(Self {
+            harness_id: logs.harness_id()?,
+            from: ReleaseTag::parse(super::VERSION),
+            to: ReleaseTag::parse(tag)?,
+            method,
+            active_prompts: u16::try_from(active_prompts.min(10_000)).unwrap_or_default(),
+        })
+    }
+
+    pub(super) fn record(self, logs: &OperationalLogs, result: UpdateResult) {
+        logs.record(Record::UpdateApply {
+            from: self.from,
+            to: self.to,
+            method: self.method,
+            active_prompts: self.active_prompts,
+            result,
+        });
+    }
+
+    fn matches(&self, logs: &OperationalLogs, running: &str) -> bool {
+        ReleaseTag::parse(running) == Some(self.to) && logs.harness_id() == Some(self.harness_id)
+    }
+
+    pub(crate) fn confirm(self, logs: &OperationalLogs, from_handoff: bool, running: &str) {
+        if !self.matches(logs, running) {
+            return;
+        }
+        #[cfg(unix)]
+        let mut receipt = self;
+        #[cfg(unix)]
+        if !from_handoff && matches!(receipt.method, OperationalApplyMethod::ExecveHandoff) {
+            receipt.method = OperationalApplyMethod::FreshAgentFallback;
+        }
+        #[cfg(windows)]
+        let receipt = {
+            let _ = from_handoff;
+            self
+        };
+        receipt.record(logs, UpdateResult::Restarted);
+    }
+
+    fn read(mut reader: impl std::io::Read) -> Option<Self> {
+        let mut bytes = Vec::new();
+        reader.by_ref().take(513).read_to_end(&mut bytes).ok()?;
+        if bytes.len() > 512 {
+            return None;
+        }
+        serde_json::from_slice(&bytes).ok()
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn take_restart_receipt() -> Option<RestartReceipt> {
+    use std::os::fd::{BorrowedFd, FromRawFd as _, OwnedFd, RawFd};
+
+    let value = MacrodApplyReceiptFd::new()?;
+    let raw = value.value()?.parse::<RawFd>().ok().filter(|fd| *fd > 2)?;
+    // SAFETY: probe the descriptor number before claiming the unlinked receipt.
+    let fd = unsafe { BorrowedFd::borrow_raw(raw) };
+    let stat = rustix::fs::fstat(fd).ok()?;
+    if rustix::fs::FileType::from_raw_mode(stat.st_mode) != rustix::fs::FileType::RegularFile
+        || stat.st_nlink != 0
+    {
+        return None;
+    }
+    // SAFETY: this private descriptor belongs to the previous image's receipt.
+    let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(raw) });
+    RestartReceipt::read(file)
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn write_restart_marker(core: &Path, receipt: &RestartReceipt) -> std::io::Result<()> {
+    let path = restart_marker(core, receipt.harness_id);
+    // The new version lives in the current user's installation directory.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    serde_json::to_writer(&mut file, receipt).map_err(std::io::Error::other)?;
+    file.sync_all()
+}
+
+#[cfg(windows)]
+pub(super) fn take_restart_marker(logs: &OperationalLogs) -> Option<RestartReceipt> {
+    read_restart_marker(&std::env::current_exe().ok()?, logs, super::VERSION)
+}
+
+#[cfg(any(windows, test))]
+fn read_restart_marker(
+    core: &Path,
+    logs: &OperationalLogs,
+    running: &str,
+) -> Option<RestartReceipt> {
+    let path = restart_marker(core, logs.harness_id()?);
+    let receipt = RestartReceipt::read(std::fs::File::open(&path).ok()?)?;
+    if !receipt.matches(logs, running) {
+        return None;
+    }
+    std::fs::remove_file(path).ok()?;
+    Some(receipt)
+}
+
+#[cfg(any(windows, test))]
+fn restart_marker(core: &Path, harness_id: harness_id::HarnessId) -> std::path::PathBuf {
+    core.with_file_name(format!(".operational-apply-{harness_id}.json"))
+}
+
 /// Replace this process with `executable`, running `arguments` (`argv`,
 /// starting with `argv[0]`) in the same environment, handing it `agent` when
 /// there is one. Returns only on failure, and then the agent is stopped.
@@ -185,31 +324,37 @@ fn write_executable(path: &Path, binary: &[u8]) -> std::io::Result<()> {
 /// Takes the path recorded before the swap: once the running file is
 /// replaced, Linux reports this process's executable as deleted.
 #[cfg(unix)]
-pub fn relaunch(
+pub async fn relaunch(
     executable: &Path,
     tag: &str,
     arguments: &[std::ffi::OsString],
     agent: Option<crate::handoff::HandedOffAgent>,
+    logs: &crate::telemetry::operational::OperationalLogs,
 ) -> std::io::Error {
     use std::os::unix::process::CommandExt as _;
 
     use super::log::{self, ApplyMethod, UpdateEvent};
 
+    logs.flush().await;
     let mut args = arguments.iter();
     let mut command = std::process::Command::new(executable);
     if let Some(arg0) = args.next() {
         command.arg0(arg0);
     }
-    command.args(args).env_remove(crate::handoff::HANDOFF_ENV);
+    command
+        .args(args)
+        .env_remove(crate::handoff::HANDOFF_ENV)
+        .env_remove(APPLY_RECEIPT_FD);
     // Held open until `exec`: the new image reads the state from it.
     let mut _state = None;
-    let mut method = ApplyMethod::ExecveHandoff;
+    let mut method = ApplyMethod::FreshAgentFallback;
     let active_prompts = agent
         .as_ref()
         .map_or(0, crate::handoff::HandedOffAgent::active_prompt_count);
     if let Some(agent) = &agent {
         match agent.prepare_exec() {
             Ok((state, number)) => {
+                method = ApplyMethod::ExecveHandoff;
                 command.env(crate::handoff::HANDOFF_ENV, number);
                 _state = Some(state);
             }
@@ -228,10 +373,34 @@ pub fn relaunch(
             result,
         });
     };
+    let receipt = RestartReceipt::new(
+        logs,
+        tag,
+        if method == ApplyMethod::ExecveHandoff {
+            OperationalApplyMethod::ExecveHandoff
+        } else {
+            OperationalApplyMethod::FreshAgentFallback
+        },
+        active_prompts,
+    );
+    let receipt_fd = receipt.as_ref().and_then(|receipt| {
+        let value = serde_json::to_vec(receipt).ok()?;
+        let (fd, number) = crate::handoff::inherited_file(&value).ok()?;
+        command.env(APPLY_RECEIPT_FD, number);
+        Some(fd)
+    });
     applied("restarting".to_owned());
     tracing::info!(to = tag, method = ?method, "restarting into the updated macrod");
     let error = command.exec();
+    drop(receipt_fd);
     applied(format!("restart failed: {error}"));
+    if let Some(receipt) = receipt {
+        receipt.record(
+            logs,
+            crate::telemetry::operational::UpdateResult::RestartFailed,
+        );
+    }
     drop(agent);
+    logs.flush().await;
     error
 }

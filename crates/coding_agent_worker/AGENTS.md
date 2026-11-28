@@ -277,11 +277,22 @@ Service telemetry opts in with `OTEL_EXPORTER_OTLP_ENDPOINT` and
 which a computer's `macrod.service` loads, with `OTEL_EXPORTER_OTLP_HEADERS`
 naming the computer (`x-macro-computer-id`). The analytics proxy does not
 honour it yet: it is unauthenticated, so the proxy still limits by client IP
-until the id is signed. Only setup spans (`run_enroll`,
-`macrod.enroll.*`, `macrod.agent.apply`) export, with the marker's computer
+until the id is signed. The trace exporter admits setup, trigger, and worktree spans, with the marker's computer
 UUID as a resource attribute. Enrollment joins the setup trace from
 `Enrollment.traceparent`; its claim sends the setup `traceparent`.
 `ApplyAgent.traceparent` parents `macrod.agent.apply` and is staged once, beside
 the agent's environment and never in it (a redelivery's fresh one would rewrite
 agent.env and restart the agent), at `/run/macro-agent-inbox/setup-traceparent`. stdout remains the daemon
 protocol.
+
+
+Operational logs are independently opt-in through `MACROD_OPERATIONAL_LOGS_URL`,
+the full `/i/macrod/v1/logs` intake URL. Enrollment leaves it unset. The
+daemon exchanges its harness credential at the configured harness API's
+`/runtime/telemetry-assertion` route and passes only the scoped assertion to
+the Worker. The bounded queue accepts typed startup, updater, terminal trigger
+and stream reconnect records. It samples successful or skipped triggers,
+prioritizes failures and reports drop counts locally. Trigger messages and
+local log files stay local. Unix exec carries the apply receipt through an
+unlinked file descriptor. Windows confirms the apply after the new core
+runs for the same paired harness.
