@@ -144,4 +144,51 @@ describe('database chart', () => {
     expect(rendered.getByText('Blocked')).toBeTruthy();
     rendered.unmount();
   });
+
+  it('draws every value of a crowded grouped column chart in its own place', async () => {
+    const names = ['A', 'B', 'C', 'D', 'E'];
+    const crowded: QueryAnswer = {
+      ...answer,
+      columns: [
+        { name: 'Day', kind: 'date' },
+        ...names.map((name) => ({ name, kind: 'number' as const })),
+      ],
+      rows: Array.from({ length: 300 }, (_, day) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+        },
+        ...names.map((_, series) => ({
+          type: 'number' as const,
+          value: 1 + ((day + series) % 7),
+        })),
+      ]),
+    };
+    const prepared = prepareQueryChart(
+      crowded,
+      'bar',
+      { x: 'Day', y: names },
+      unknownNames
+    );
+    if (!prepared.data) throw new Error(prepared.error);
+    const data = prepared.data;
+    const chart = render(() => <QueryChart data={data} />);
+    await waitFor(() =>
+      expect(
+        chart.container.querySelectorAll('svg g[aria-label="rule"] line').length
+      ).toBeGreaterThan(0)
+    );
+    const rules = Array.from(
+      chart.container.querySelectorAll('svg g[aria-label="rule"] line')
+    ).filter((line) => line.getAttribute('y1') !== line.getAttribute('y2'));
+    expect(rules.length).toBe(1500);
+    const places = new Set(
+      rules.map(
+        (line) =>
+          `${line.closest('g[transform]')?.getAttribute('transform')} ${line.getAttribute('x1')}`
+      )
+    );
+    expect(places.size).toBe(1500);
+    chart.unmount();
+  });
 });

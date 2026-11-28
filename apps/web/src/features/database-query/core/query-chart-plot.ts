@@ -9,6 +9,7 @@ import type {
   RuleYOptions,
   ScaleOptions,
 } from '@observablehq/plot';
+import { eachDayOfInterval } from 'date-fns';
 import { match } from 'ts-pattern';
 import {
   formatAnswerDate,
@@ -29,7 +30,7 @@ export type PlotMark =
   | { mark: 'lineY'; data: Points; options: LineYOptions }
   | { mark: 'areaY'; data: Points; options: AreaYOptions }
   | { mark: 'dot'; data: Points; options: DotOptions }
-  | { mark: 'ruleX'; data: readonly number[]; options: RuleXOptions }
+  | { mark: 'ruleX'; data: Points | readonly number[]; options: RuleXOptions }
   | { mark: 'ruleY'; data: readonly number[]; options: RuleYOptions };
 export type PlotChart = Omit<PlotOptions, 'marks'> & { marks: PlotMark[] };
 export type PlotChartLayout = {
@@ -68,8 +69,14 @@ const MARGIN_RIGHT = 16;
 const VERTICAL_HEIGHT = 240;
 /** Room between column labels turned 35 degrees, so their lines stay apart. */
 const ROTATED_LABEL_ROOM = 24;
-/** Room for each label along a line's category axis. */
+/** Most room a label takes along a line's axis. */
 const POINT_LABEL_ROOM = 90;
+/** Space between labels set side by side. */
+const LABEL_GAP = 12;
+/** Padding at each end of a line's category axis, in steps between points. */
+const POINT_PADDING = 0.4;
+/** Narrower than this, a column's bar would round away; it draws as a rule. */
+const MIN_BAR_STEP = 3;
 /** Beyond this many points per series, line markers become noise. */
 const MAX_MARKED_POINTS = 40;
 const COMPACT_FROM = 10_000;
@@ -83,20 +90,38 @@ function longest(labels: readonly string[]): number {
 }
 
 /**
- * Every nth category, so labels that each need `room` pixels along an axis
- * `length` pixels long never overlap. An ordinal axis otherwise labels every
+ * Every nth category, so labels that each need `room` pixels, on categories
+ * `spacing` pixels apart, never overlap. An ordinal axis otherwise labels every
  * category, and a few hundred of them print over each other.
  */
 function spacedTicks(
   categories: readonly string[],
-  length: number,
+  spacing: number,
   room: number
 ): string[] {
-  const step = Math.max(
-    1,
-    Math.ceil((categories.length * room) / Math.max(length, room))
-  );
+  const step = Math.max(1, Math.ceil(room / Math.max(spacing, 1)));
   return categories.filter((_, index) => index % step === 0);
+}
+
+/**
+ * Ticks for a date axis, whose labels name days: one on each day when the
+ * points span fewer days than `count`, since finer ticks would repeat a day.
+ */
+function dayTicks(
+  points: readonly QueryChartPoint[],
+  count: number
+): number | Date[] {
+  const times = points.flatMap((point) =>
+    point.x instanceof Date ? [point.x.getTime()] : []
+  );
+  if (times.length === 0) return count;
+  const start = Math.min(...times);
+  const end = Math.max(...times);
+  const days = eachDayOfInterval({ start, end }).filter(
+    (day) => day.getTime() >= start
+  );
+  if (days.length === 0) return [new Date(start)];
+  return days.length <= count ? days : count;
 }
 
 /** Axis numbers read as the grid prints them; large ones shorten to 25K. */
@@ -229,12 +254,14 @@ export function plotChart(
     // Dates and numbers keep reading left to right, as columns.
     const labelWidth = longest(data.categories) * CHARACTER_WIDTH + 8;
     const rotate = data.categories.length * labelWidth > plotWidth;
+    const spacing = plotWidth / data.categories.length;
+    // Plot rounds bands to whole pixels, so columns this crowded would all
+    // round to nothing: each value draws as a hairline from zero instead.
+    const thin = spacing / (grouped ? data.series.length : 1) < MIN_BAR_STEP;
+    const exact = thin ? { round: false } : {};
     const limit = rotate
       ? 16
-      : Math.max(
-          4,
-          Math.floor(plotWidth / data.categories.length / CHARACTER_WIDTH)
-        );
+      : Math.max(4, Math.floor(spacing / CHARACTER_WIDTH));
     const columnAxis = {
       label: null,
       domain: data.categories,
@@ -243,10 +270,36 @@ export function plotChart(
       ...(rotate
         ? {
             tickRotate: -35,
-            ticks: spacedTicks(data.categories, plotWidth, ROTATED_LABEL_ROOM),
+            ticks: spacedTicks(data.categories, spacing, ROTATED_LABEL_ROOM),
           }
         : {}),
     };
+    const position = grouped ? { x: 'series', fx: 'label' } : { x: 'label' };
+    const columns: PlotMark = thin
+      ? {
+          mark: 'ruleX',
+          data: data.points,
+          options: {
+            ...position,
+            y1: 0,
+            y2: 'value',
+            stroke: 'series',
+            title: 'tip',
+            tip: CHART_TIP,
+          },
+        }
+      : {
+          mark: 'barY',
+          data: data.points,
+          options: {
+            ...position,
+            y: 'value',
+            fill: 'series',
+            ...barEdges(data),
+            title: 'tip',
+            tip: CHART_TIP,
+          },
+        };
     return {
       ...vertical,
       marginBottom: rotate
@@ -254,42 +307,36 @@ export function plotChart(
         : 28,
       ...(grouped
         ? {
-            fx: { ...columnAxis, padding: 0.2 },
-            x: { axis: null, domain: data.series, padding: 0.1 },
+            fx: { ...columnAxis, padding: 0.2, ...exact },
+            x: { axis: null, domain: data.series, padding: 0.1, ...exact },
           }
-        : { x: { ...columnAxis, padding: 0.2 } }),
-      marks: [
-        {
-          mark: 'barY',
-          data: data.points,
-          options: {
-            ...(grouped ? { x: 'series', fx: 'label' } : { x: 'label' }),
-            y: 'value',
-            fill: 'series',
-            ...barEdges(data),
-            title: 'tip',
-            tip: CHART_TIP,
-          },
-        },
-        { mark: 'ruleY', data: [0], options: BASELINE },
-      ],
+        : { x: { ...columnAxis, padding: 0.2, ...exact } }),
+      marks: [columns, { mark: 'ruleY', data: [0], options: BASELINE }],
     };
   }
 
   const ticks = Math.max(2, Math.floor(plotWidth / POINT_LABEL_ROOM));
   const x: ScaleOptions = match(data.scale)
-    .with('category', () => ({
-      type: 'point' as const,
-      label: null,
-      domain: data.categories,
-      padding: 0.4,
-      ticks: spacedTicks(data.categories, plotWidth, POINT_LABEL_ROOM),
-      tickFormat: (label: string) =>
-        truncate(
-          label,
-          Math.max(4, Math.floor(plotWidth / ticks / CHARACTER_WIDTH))
-        ),
-    }))
+    .with('category', () => {
+      const limit = Math.max(
+        4,
+        Math.floor(plotWidth / ticks / CHARACTER_WIDTH)
+      );
+      const room = Math.min(
+        POINT_LABEL_ROOM,
+        Math.min(longest(data.categories), limit) * CHARACTER_WIDTH + LABEL_GAP
+      );
+      const spacing =
+        plotWidth / Math.max(1, data.categories.length - 1 + 2 * POINT_PADDING);
+      return {
+        type: 'point' as const,
+        label: null,
+        domain: data.categories,
+        padding: POINT_PADDING,
+        ticks: spacedTicks(data.categories, spacing, room),
+        tickFormat: (label: string) => truncate(label, limit),
+      };
+    })
     .with('number', () => ({
       label: null,
       nice: true,
@@ -306,7 +353,7 @@ export function plotChart(
       label: null,
       // Round to whole intervals so a few ticks still land inside the range.
       nice: true,
-      ticks,
+      ticks: dayTicks(data.points, ticks),
       tickFormat: dateFormat(data.points),
     }))
     .exhaustive();

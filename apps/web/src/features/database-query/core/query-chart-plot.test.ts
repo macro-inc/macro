@@ -500,8 +500,10 @@ describe('chart spec to Plot options', () => {
     const chart = plotChart(data, { width: 600, palette });
     const ticks = chart.x?.ticks;
     if (!Array.isArray(ticks)) throw new Error('Expected tick values');
-    expect(ticks.length).toBeLessThanOrEqual(6);
+    // "Hour 299" takes about 64px, and 300 points sit under 2px apart.
     expect(ticks[0]).toBe('Hour 0');
+    expect(ticks[1]).toBe('Hour 36');
+    expect(ticks.length).toBe(9);
   });
 
   it('labels every category that fits', () => {
@@ -510,5 +512,70 @@ describe('chart spec to Plot options', () => {
       { width: 600, palette }
     );
     expect(chart.x?.ticks).toEqual(['Todo', 'Done']);
+  });
+
+  it('labels short categories on a narrow line', () => {
+    const short: QueryAnswer = {
+      ...status,
+      rows: ['A', 'B'].map((name) => [
+        { type: 'text', value: name },
+        { type: 'number', value: 1 },
+        { type: 'number', value: 1 },
+      ]),
+    };
+    const chart = plotChart(
+      chartData(short, 'line', { x: 'Status', y: ['Count'] }),
+      { width: 220, palette }
+    );
+    expect(chart.x?.ticks).toEqual(['A', 'B']);
+  });
+
+  it('draws columns too crowded for a bar as rules, unrounded', () => {
+    const crowded: QueryAnswer = {
+      ...daily,
+      columns: [
+        { name: 'Day', kind: 'date' },
+        ...['A', 'B', 'C', 'D', 'E'].map((name) => ({
+          name,
+          kind: 'number' as const,
+        })),
+      ],
+      rows: Array.from({ length: 300 }, (_, day) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+        },
+        ...Array.from({ length: 5 }, (_, series) => ({
+          type: 'number' as const,
+          value: day + series,
+        })),
+      ]),
+    };
+    const data = chartData(crowded, 'bar', {
+      x: 'Day',
+      y: ['A', 'B', 'C', 'D', 'E'],
+    });
+    const chart = plotChart(data, { width: 800, palette });
+    expect(chart.fx).toMatchObject({ round: false });
+    expect(chart.x).toMatchObject({ round: false });
+    expect(chart.marks[0]).toEqual({
+      mark: 'ruleX',
+      data: data.points,
+      options: {
+        x: 'series',
+        fx: 'label',
+        y1: 0,
+        y2: 'value',
+        stroke: 'series',
+        title: 'tip',
+        tip: CHART_TIP,
+      },
+    });
+    const roomy = plotChart(
+      chartData(daily, 'bar', { x: 'Day', y: ['Signups', 'Churn'] }),
+      { width: 400, palette }
+    );
+    expect(roomy.marks[0].mark).toBe('barY');
+    expect(roomy.fx).not.toHaveProperty('round');
   });
 });
