@@ -77,10 +77,23 @@ fn quick_access_companies_compile_to_visible_companies_by_viewed_updated() {
 #[test]
 fn company_tabs_match_the_server_hidden_and_id_rules() {
     let mut ast = crm_only();
-    ast.crm_company_filter = Some(Arc::new(Expr::val(CrmCompanyLiteral::Hidden(true))));
+    ast.crm_company_filter = Some(Arc::new(Expr::val(CrmCompanyLiteral::Hidden(false))));
     assert_eq!(
         supported(&ast, request()).partitions[0].predicate,
-        hidden(true)
+        hidden(false)
+    );
+
+    // A nil ID beside a real one is still one ID list to the server.
+    ast.crm_company_filter = Some(Arc::new(Expr::and(
+        Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
+        Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(1))),
+    )));
+    assert_eq!(
+        supported(&ast, request()).partitions[0].predicate,
+        PredicateExpr::And(
+            Box::new(PredicateExpr::Or(Box::new(id(0)), Box::new(id(1)))),
+            Box::new(hidden(false)),
+        )
     );
 
     // IDs under And are one list with the hidden value, as the server reads them.
@@ -100,6 +113,12 @@ fn company_tabs_match_the_server_hidden_and_id_rules() {
     );
 
     for filter in [
+        // Hidden companies are listed only for team admins.
+        Expr::val(CrmCompanyLiteral::Hidden(true)),
+        Expr::and(
+            Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
+            Expr::val(CrmCompanyLiteral::Hidden(true)),
+        ),
         // The server lists no companies for these; stay on the network.
         Expr::is_not(Expr::val(CrmCompanyLiteral::Hidden(true))),
         Expr::and(
@@ -110,16 +129,28 @@ fn company_tabs_match_the_server_hidden_and_id_rules() {
             Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(1))),
             Expr::val(CrmCompanyLiteral::Hidden(false)),
         ),
-        Expr::or(
-            Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
-            Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
-        ),
     ] {
         ast.crm_company_filter = Some(Arc::new(filter));
         assert_eq!(
             unsupported(&ast, request()),
             UnsupportedReason::Literal("crmCompany")
         );
+    }
+
+    // Nil IDs alone are how the server reads "no companies".
+    for filter in [
+        Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
+        Expr::or(
+            Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
+            Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
+        ),
+        Expr::and(
+            Expr::val(CrmCompanyLiteral::Id(Uuid::nil())),
+            Expr::val(CrmCompanyLiteral::Hidden(false)),
+        ),
+    ] {
+        ast.crm_company_filter = Some(Arc::new(filter));
+        assert_eq!(crate::crm::compile(&ast, request()).unwrap(), None);
     }
 }
 
@@ -140,6 +171,14 @@ fn company_lists_need_a_descending_first_page_the_server_does_not_widen() {
         ),
         UnsupportedReason::Literal("crm_company_limit")
     );
+    // The server's upper clamp is the index's own limit.
+    assert!(matches!(
+        properties::compile_soup(
+            &ast,
+            sorted(SoupIndexSort::UpdatedAt, SortDirection::Desc, 501)
+        ),
+        Err(CompileError::Validation(ValidationError::Limit(501)))
+    ));
     assert_eq!(
         unsupported(
             &ast,
@@ -183,6 +222,16 @@ fn people_tab_compiles_visible_contacts_in_either_direction() {
         assert_eq!(query.partitions[0].predicate, hidden(false));
         assert_eq!(query.sort_attribute, vocabulary::created_at());
         assert_eq!(query.sort_direction, direction);
+    }
+    // The server clamps contact pages to 1..=500, the index's own bounds.
+    for limit in [0, 501] {
+        assert!(matches!(
+            properties::compile_soup(
+                &ast,
+                sorted(SoupIndexSort::CreatedAt, SortDirection::Desc, limit)
+            ),
+            Err(CompileError::Validation(ValidationError::Limit(found))) if found == limit
+        ));
     }
 
     let team = Uuid::from_u128(7);

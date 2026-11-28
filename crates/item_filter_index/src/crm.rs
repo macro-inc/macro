@@ -45,6 +45,8 @@ pub fn viewed_updated() -> Token {
 const MAX_IDS: usize = 512;
 
 /// The server returns at least this many companies whatever the request asks.
+/// Its upper clamp, 500, is the index's own `MAX_QUERY_LIMIT`, so validation
+/// already rejects a larger page.
 const MIN_COMPANY_LIMIT: u16 = 20;
 
 /// Compile a request whose only records are CRM companies or CRM contacts.
@@ -120,15 +122,20 @@ pub fn compile(
     )))
 }
 
-/// Companies are listed unless the filter proves there are none: an absent
-/// company filter lists the team's visible companies.
+/// Companies are listed unless the server skips them: an absent company filter
+/// lists the team's visible companies, and the server skips only a filter it
+/// reads as nil IDs alone without `hidden = true`. A filter it cannot read
+/// counts as listed, so it stays on the network path.
 fn companies_requested(ast: &EntityFilterAst) -> bool {
-    ast.crm_company_filter.as_deref().is_none_or(|expr| {
-        !proves_none(
-            expr,
-            |literal| matches!(literal, CrmCompanyLiteral::Id(id) if id.is_nil()),
-        )
-    })
+    let Some(expr) = ast.crm_company_filter.as_deref() else {
+        return true;
+    };
+    let mut ids = Vec::new();
+    let mut hidden_value = None;
+    if company_terms(expr, &mut ids, &mut hidden_value).is_none() {
+        return true;
+    }
+    hidden_value == Some(true) || ids.is_empty() || !ids.iter().all(Uuid::is_nil)
 }
 
 /// Contacts are opt-in: listed only through a filter that may match one.
@@ -209,14 +216,15 @@ fn any_id(ids: &[Uuid]) -> PredicateExpr {
 /// IDs anywhere under `And`, or under an `Or` of IDs alone, are one ID list,
 /// and a `Not` or conflicting `hidden` values make it list no companies. The
 /// result is those IDs, if any, with `hidden` equal to the value (false when
-/// absent). Shapes it reads as "no companies" stay on the network path.
+/// absent). Shapes it reads as "no companies" stay on the network path, and so
+/// do hidden companies, which the server lists only for team admins.
 fn company_predicate(expr: Option<&Expr<CrmCompanyLiteral>>) -> Option<PredicateExpr> {
     let mut ids = Vec::new();
     let mut hidden_value = None;
     if let Some(expr) = expr {
         company_terms(expr, &mut ids, &mut hidden_value)?;
     }
-    if ids.len() > MAX_IDS {
+    if ids.len() > MAX_IDS || hidden_value == Some(true) {
         return None;
     }
     let visibility = boolean(hidden(), hidden_value.unwrap_or(false));
