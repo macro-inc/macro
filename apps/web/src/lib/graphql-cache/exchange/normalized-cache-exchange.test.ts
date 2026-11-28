@@ -33,6 +33,7 @@ import {
   pipe,
   type Source,
   subscribe,
+  tap,
 } from 'wonka';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
 import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
@@ -76,6 +77,7 @@ import {
 import {
   executeOptimisticMutation,
   optimisticContextOf,
+  optimisticMutationContext,
   optimisticMutationDispositionOf,
 } from './optimistic';
 import { optimisticResolversExchange } from './optimistic-resolvers';
@@ -595,7 +597,11 @@ function makeMutationOp(key: number, optimisticResponse?: unknown): Operation {
   );
 }
 
-function makeRenameMutationOp(key: number, aliased = false): Operation {
+function makeRenameMutationOp(
+  key: number,
+  aliased = false,
+  optimisticResponse?: unknown
+): Operation {
   return makeOperation(
     'mutation',
     {
@@ -615,8 +621,35 @@ function makeRenameMutationOp(key: number, aliased = false): Operation {
       url: 'http://test',
       suspense: false,
       cacheSessionGeneration: cacheSessionGeneration.capture(),
+      ...(optimisticResponse === undefined
+        ? {}
+        : {
+            normalizedCacheOptimistic: {
+              uuid: crypto.randomUUID(),
+              optimisticResponse,
+            },
+          }),
     } as never
   );
+}
+
+// A rename whose renamed row could not be read back: the row is left out of
+// its effects, and its error sits under it.
+const RENAMED_WITHOUT_ROW = {
+  renameEntities: {
+    results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
+  },
+};
+function renamedRowUnreadable(response?: Response): CombinedError {
+  return new CombinedError({
+    graphQLErrors: [
+      {
+        message: 'A changed item could not be read back',
+        path: ['renameEntities', 'results', 0, 'effects', 0, 'item'],
+      },
+    ],
+    response,
+  });
 }
 
 /** Runs the exchange over a manual operation stream. */
@@ -1720,6 +1753,53 @@ describe('normalizedCacheExchange', () => {
       )
     ).toBe(false);
     h.ops.next(teardownOf(query));
+    h.ops.next(teardownOf(mutation));
+  });
+
+  it.each([
+    ['a clean reply', undefined],
+    ['a reply missing some rows', renamedRowUnreadable()],
+  ])(
+    'discards a read that predates a direct write with %s',
+    async (_case, error) => {
+      const h = controlledQueryHarness(host);
+      const query = makeOp(997, 'network-only');
+      h.ops.next(query);
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+      const earlierRead = h.forwarded[0];
+      const mutation = makeRenameMutationOp(998);
+      h.ops.next(mutation);
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(2));
+      h.network.next({
+        ...queryResult(h.forwarded[1], RENAMED_WITHOUT_ROW),
+        error,
+      });
+      await tick();
+      h.network.next(queryResult(earlierRead, { value: 'before-save' }));
+      await tick();
+      expect(
+        h.results.some((result) =>
+          JSON.stringify(result.data)?.includes('before-save')
+        )
+      ).toBe(false);
+      h.ops.next(teardownOf(query));
+      h.ops.next(teardownOf(mutation));
+    }
+  );
+
+  it('marks a write missing some rows as committed without a cache', async () => {
+    const h = controlledQueryHarness({ ...host, disabled: true });
+    const mutation = makeRenameMutationOp(996, false, RENAMED_WITHOUT_ROW);
+    h.ops.next(mutation);
+    await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+    h.network.next({
+      ...queryResult(h.forwarded[0], RENAMED_WITHOUT_ROW),
+      error: renamedRowUnreadable(),
+    });
+    await vi.waitFor(() => expect(h.results).toHaveLength(1));
+    expect(optimisticMutationDispositionOf(h.results[0])?.kind).toBe(
+      'committed'
+    );
     h.ops.next(teardownOf(mutation));
   });
 
@@ -6483,6 +6563,7 @@ describe('normalizedCacheExchange', () => {
               }
             },
             sent: (mode, sentParent) => sent.push({ mode, parent: sentParent }),
+            traceContext: () => undefined,
             finish: () => undefined,
           }),
         },
@@ -6639,6 +6720,9 @@ describe('normalizedCacheExchange', () => {
           'graphql.mutation.cache_write',
           'graphql.mutation.cache_effects',
         ]);
+        expect(normalizedCacheResultMetadata(results[0]!)).toMatchObject({
+          cacheEffectsApplied: true,
+        });
       });
 
       it('marks the phase when a cache write fails, and still answers', async () => {
@@ -6663,6 +6747,49 @@ describe('normalizedCacheExchange', () => {
           'cache.failure': expect.any(String),
         });
       });
+
+      it('tells the caller when the rows of a mutation did not reach the cache', async () => {
+        vi.spyOn(host, 'writeQuery').mockRejectedValue(new Error('engine'));
+        const { ops, results } = harness(host, (op) =>
+          op.kind === 'mutation' ? { data } : {}
+        );
+
+        ops.next(makeRenameMutationOp(23));
+        await tick();
+
+        expect(results[0]?.data).toBe(data);
+        expect(normalizedCacheResultMetadata(results[0]!)).toMatchObject({
+          source: 'live-network',
+          cacheEffectsApplied: false,
+        });
+      });
+
+      it.each([
+        ['applies the rows a write returned', undefined, 2],
+        ['applies nothing from an HTTP 5xx', 503, 0],
+      ])(
+        '%s when another could not be read back',
+        async (_case, status, actions) => {
+          const error = new CombinedError({
+            graphQLErrors: [
+              {
+                message: 'A changed item could not be read back',
+                path: ['renameEntities', 'results', 0, 'effects', 2, 'item'],
+              },
+            ],
+            response: status ? new Response(null, { status }) : undefined,
+          });
+          const { ops, results } = harness(host, (op) =>
+            op.kind === 'mutation' ? { data, error } : {}
+          );
+
+          ops.next(makeRenameMutationOp(24));
+          await tick();
+
+          expect(results[0]?.error).toBe(error);
+          expect(host.cacheActions).toHaveLength(actions);
+        }
+      );
 
       it('opens no span for a mutation whose caller named no trace', async () => {
         const { spans } = recordSpans();
@@ -6856,6 +6983,323 @@ describe('normalizedCacheExchange', () => {
       expect(vi.mocked(client.query).mock.calls[0]?.[2]).toEqual({
         requestPolicy: 'network-only',
       });
+    });
+
+    it('reads every mounted query in the write’s trace when it commits without its rows', async () => {
+      const traced: string[] = [];
+      const parent = {
+        run: <T>(work: () => T) => {
+          traced.push('write');
+          return work();
+        },
+      };
+      const { ops, client } = harness(host, (op) =>
+        op.kind === 'mutation'
+          ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
+          : {}
+      );
+      ops.next(makeOp(1, 'network-only'));
+      await tick();
+      const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
+      ops.next(
+        makeOperation(mutation.kind, mutation, {
+          ...mutation.context,
+          [TRACE_PARENT_CONTEXT_KEY]: parent,
+        })
+      );
+      await tick();
+
+      const reread = vi
+        .mocked(client.reexecuteOperation)
+        .mock.calls.map(([operation]) => operation)
+        .find((operation) => operation.key === 1);
+      expect(reread?.context.requestPolicy).toBe('network-only');
+      traced.length = 0;
+      reread?.context[TRACE_PARENT_CONTEXT_KEY]?.run(() => undefined);
+      reread?.context[TRACE_PARENT_CONTEXT_KEY]?.run(() => undefined);
+      // Only the reread's first request joins the write's trace.
+      expect(traced).toEqual(['write']);
+    });
+
+    it.each([
+      // The saved read sends the list instead of the full reread.
+      ['a network reader', 'network-only', 0],
+      // A cache-only reader still reads the cache again, which sends nothing.
+      ['a cache-only reader', 'cache-only', 1],
+    ] as const)(
+      'reads a saved list mounted by %s once, in the write’s trace, when the write commits without its rows',
+      async (_case, policy, mountedRereads) => {
+        const traced: string[] = [];
+        const parent = {
+          run: <T>(work: () => T) => {
+            traced.push('write');
+            return work();
+          },
+        };
+        const saved = (limit: number) => ({
+          query: stringifyDocument(QUERY),
+          operationName: 'Soup',
+          variablesJson: JSON.stringify({ input: { limit } }),
+        });
+        const commit = host.commitOptimisticWrite.bind(host);
+        host.commitOptimisticWrite = async (transactionId, claim, args) => ({
+          ...(await commit(transactionId, claim, args)),
+          // One saved list is mounted, the other is not.
+          revalidations: [saved(2), saved(3)],
+        });
+        const { ops, client } = harness(host, (op) =>
+          op.kind === 'mutation'
+            ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
+            : {}
+        );
+        const mountedVariables = { input: { limit: 2 } };
+        const mounted = makeOperation(
+          'query',
+          {
+            key: createRequest(QUERY, mountedVariables).key,
+            query: QUERY,
+            variables: mountedVariables,
+          },
+          makeOp(1, policy).context
+        );
+        ops.next(mounted);
+        await tick();
+        const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
+        ops.next(
+          makeOperation(mutation.kind, mutation, {
+            ...mutation.context,
+            [TRACE_PARENT_CONTEXT_KEY]: parent,
+          })
+        );
+        await tick();
+
+        expect(
+          vi
+            .mocked(client.reexecuteOperation)
+            .mock.calls.filter(([operation]) => operation.key === mounted.key)
+        ).toHaveLength(mountedRereads);
+        const sent = vi.mocked(client.query).mock.calls;
+        expect(sent.map(([, variables]) => variables)).toEqual([
+          { input: { limit: 2 } },
+          { input: { limit: 3 } },
+        ]);
+        traced.length = 0;
+        for (const [, , context] of sent)
+          context?.[TRACE_PARENT_CONTEXT_KEY]?.run(() => undefined);
+        expect(traced).toEqual(sent.map(() => 'write'));
+      }
+    );
+
+    it('leaves a saved list its coordinator owns to it, even when mounted', async () => {
+      const commit = host.commitOptimisticWrite.bind(host);
+      host.commitOptimisticWrite = async (transactionId, claim, args) => ({
+        ...(await commit(transactionId, claim, args)),
+        revalidations: [
+          {
+            query: stringifyDocument(QUERY),
+            operationName: 'Soup',
+            variablesJson: '{"input":{"limit":2}}',
+          },
+        ],
+      });
+      const delegateRevalidation = vi.fn(() => true);
+      const { ops, client } = harness(
+        host,
+        (op) =>
+          op.kind === 'mutation'
+            ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
+            : {},
+        { delegateRevalidation }
+      );
+      const variables = { input: { limit: 2 } };
+      const key = createRequest(QUERY, variables).key;
+      ops.next(
+        makeOperation(
+          'query',
+          { key, query: QUERY, variables },
+          makeOp(1, 'network-only').context
+        )
+      );
+      await tick();
+      ops.next(makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW));
+      await tick();
+
+      // Its retries survive a failed full reread, which does not read it too.
+      expect(delegateRevalidation).toHaveBeenCalledOnce();
+      expect(vi.mocked(client.query)).not.toHaveBeenCalled();
+      expect(
+        vi
+          .mocked(client.reexecuteOperation)
+          .mock.calls.filter(([operation]) => operation.key === key)
+      ).toEqual([]);
+    });
+
+    it.each([
+      ['its own read', false, undefined],
+      ['its own read', true, undefined],
+      ['its coordinator', false, true],
+    ] as const)(
+      'reads a mounted saved list once, through %s (reader in flight: %s), after a write commits without its rows',
+      async (_case, inFlight, delegated) => {
+        const variables = { input: { limit: 2 } };
+        const commit = host.commitOptimisticWrite.bind(host);
+        host.commitOptimisticWrite = async (...args) => ({
+          ...(await commit(...args)),
+          revalidations: [
+            {
+              query: stringifyDocument(QUERY),
+              operationName: 'Soup',
+              variablesJson: JSON.stringify(variables),
+            },
+          ],
+        });
+        const reads: Array<ReturnType<typeof deferred<Response>>> = [];
+        const sent: Operation[] = [];
+        const parent = { run: <T>(work: () => T) => work() };
+        const json = (body: unknown) =>
+          new Response(JSON.stringify(body), {
+            headers: { 'content-type': 'application/json' },
+          });
+        const client = createClient({
+          url: 'http://test/graphql',
+          preferGetMethod: false,
+          exchanges: [
+            normalizedCacheExchange(host, {
+              delegateRevalidation: delegated && (() => delegated),
+            }),
+            ({ forward }) =>
+              (operations) =>
+                forward(
+                  pipe(
+                    operations,
+                    tap((operation) => {
+                      if (operation.kind === 'query') sent.push(operation);
+                    })
+                  )
+                ),
+            fetchExchange,
+          ],
+          fetch: vi.fn(async (_input, init) => {
+            const body =
+              typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+            if (body.query?.includes('mutation'))
+              return json({
+                data: RENAMED_WITHOUT_ROW,
+                errors: renamedRowUnreadable().graphQLErrors,
+              });
+            const read = deferred<Response>();
+            reads.push(read);
+            return read.promise;
+          }),
+        });
+        const reader = client
+          .query(QUERY, variables, { requestPolicy: 'network-only' })
+          .subscribe(() => undefined);
+        try {
+          await vi.waitFor(() => expect(reads).toHaveLength(1));
+          const before = () =>
+            reads[0].resolve(
+              json({ data: { soup: { nextCursor: 'before' } } })
+            );
+          if (!inFlight) before();
+          await tick();
+          const write = client
+            .mutation(
+              RENAME_MUTATION,
+              {
+                inputs: [
+                  {
+                    entity: { type: 'DOCUMENT', id: 'document-1' },
+                    displayName: 'Renamed',
+                  },
+                ],
+              },
+              {
+                ...optimisticMutationContext(RENAMED_WITHOUT_ROW, {
+                  uuid: crypto.randomUUID(),
+                }),
+                [TRACE_PARENT_CONTEXT_KEY]: parent,
+              }
+            )
+            .toPromise();
+          await tick();
+          // urql keeps the reader's request instead of sending the saved
+          // read, so the reader sends again once its request answers.
+          if (inFlight) before();
+          await write;
+          await tick();
+          await tick();
+        } finally {
+          // The reader closes before the list's read answers.
+          reader.unsubscribe();
+        }
+        if (delegated) {
+          // The coordinator sends it; nothing else does.
+          expect(reads).toHaveLength(1);
+          return;
+        }
+        expect(reads).toHaveLength(2);
+        // The read after the write joins its trace.
+        expect(sent).toHaveLength(2);
+        expect(sent[1].context[TRACE_PARENT_CONTEXT_KEY]).toBeDefined();
+        reads[1].resolve(json({ data: { soup: { nextCursor: 'after' } } }));
+        await vi.waitFor(() =>
+          expect(host.writes.map((write) => write.data)).toContainEqual({
+            soup: { nextCursor: 'after' },
+          })
+        );
+        await tick();
+        expect(reads).toHaveLength(2);
+      }
+    );
+
+    it('reads a query that was in flight in the write’s trace once it answers', async () => {
+      const parent = { run: <T>(work: () => T) => work() };
+      const h = controlledQueryHarness(host);
+      const query = makeOp(1, 'network-only');
+      h.ops.next(query);
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+      const inFlight = h.forwarded[0];
+      // The client keeps the in-flight request instead of sending the reread,
+      // so the query is read again once that request answers.
+      vi.mocked(h.client.reexecuteOperation).mockImplementationOnce(
+        () => undefined
+      );
+      const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
+      h.ops.next(
+        makeOperation(mutation.kind, mutation, {
+          ...mutation.context,
+          [TRACE_PARENT_CONTEXT_KEY]: parent,
+        })
+      );
+      await vi.waitFor(() =>
+        expect(
+          h.forwarded.some((operation) => operation.kind === 'mutation')
+        ).toBe(true)
+      );
+      const sent = h.forwarded.find(
+        (operation) => operation.kind === 'mutation'
+      )!;
+      h.network.next({
+        ...queryResult(sent, RENAMED_WITHOUT_ROW),
+        error: renamedRowUnreadable(),
+      });
+      await vi.waitFor(() =>
+        expect(h.client.reexecuteOperation).toHaveBeenCalledWith(
+          expect.objectContaining({ key: 1 })
+        )
+      );
+      const reads = () =>
+        h.forwarded.filter(
+          (operation) => operation.kind === 'query' && operation.key === 1
+        );
+      h.network.next(queryResult(inFlight, { value: 'before-save' }));
+      await vi.waitFor(() => expect(reads()).toHaveLength(2));
+      await tick();
+      // One read follows the in-flight answer, in the write's trace.
+      expect(reads()).toHaveLength(2);
+      expect(reads()[1].context[TRACE_PARENT_CONTEXT_KEY]).toBeDefined();
+      h.ops.next(teardownOf(query));
     });
 
     it.each(['initial', 'continuation'] as const)(

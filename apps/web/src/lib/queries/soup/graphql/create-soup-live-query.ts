@@ -51,6 +51,7 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
+import { createPagedNetworkRevalidation } from '../../../urql-solid/paged-network-revalidation';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
@@ -110,6 +111,9 @@ export type SoupLiveQueryOptions = {
    * mounted within it reads the cached page and does not fetch it again.
    */
   staleTime?: number;
+  /** Runs as a write without the cache reads this list again, for state
+   * that read replaces. */
+  beforeNetworkRevalidation?: () => void;
 };
 
 /** Whether a list may take its cached first page, for one input and client. */
@@ -489,6 +493,16 @@ export function createSoupLiveQuery(
     )
   );
 
+  // Without the cache, a committed write reads this list again through its own
+  // cursor chain: re-sending each loaded page with its old cursor would repeat
+  // or drop the row at a boundary the write moved.
+  const networkRevalidation = createPagedNetworkRevalidation(() => query, {
+    client: getGraphqlSoupClient,
+    chain: inputKey,
+    reads: () => fetches() && !options().networkPaused,
+    before: () => options().beforeNetworkRevalidation?.(),
+  });
+
   const query = createUrqlInfiniteQuery<
     SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery,
     SoupQueryVariables,
@@ -510,6 +524,7 @@ export function createSoupLiveQuery(
       client,
       initialPageParam: null,
       context: {
+        networkRevalidation: networkRevalidation(),
         externalCacheWriteTypes: crmExternalWriteTypes(
           chain?.input.initial.filters
         ),
@@ -1506,6 +1521,9 @@ export function createSoupLiveQuery(
           const result = await query.refetch({
             requestPolicy: 'network-only',
             throwOnError: true,
+            // A read already in flight may predate the write that asked for
+            // this one: it starts once that settles instead of joining it.
+            fresh: true,
           });
           if (pagingGeneration !== paging) return 'cancelled';
           return result.data?.pageParams.length ?? 0;
