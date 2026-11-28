@@ -99,6 +99,11 @@ struct Args {
     /// idle point.
     #[arg(long)]
     no_idle_hook: bool,
+    /// Write an older cache's Mail attachment facts one batch before each op,
+    /// as a host whose engine goes idle between commands does, instead of all
+    /// of them before the first op after an open.
+    #[arg(long)]
+    attachment_batches_per_op: bool,
     /// Stage each hydrate before the op ahead of it and commit it at its own
     /// turn, as the browser host stages one between `prepareHydrate` and
     /// `commitHydrate` (a side built with STAGED_HYDRATE=1).
@@ -261,6 +266,7 @@ fn run(
     .map_err(|error| rootcause::report!("{error}"))?;
     exec.pause_ms = args.real_pause;
     exec.idle_hook = !args.no_idle_hook;
+    exec.attachment_batches_per_op = args.attachment_batches_per_op;
     exec.stage_hydrates = args.stage_hydrates;
     exec.concurrent_reads = args.concurrent_reads;
     exec.abandon_reads = args.abandon_reads;
