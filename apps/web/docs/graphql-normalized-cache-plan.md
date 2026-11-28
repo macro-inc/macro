@@ -1347,13 +1347,24 @@ next page asked for outside a loaded chain is skipped (`waiting`,
 cache's answer (`CACHE_READ_DEADLINE_MS` in `queries/cache-read.ts`; hidden
 time does not count), the read sends its whole request through the fetch-only
 client beside the cache path. That request admits nothing to the cache: it
-would queue behind the owner it bypassed, and the cache takes the records the
-next time the read resolves through it. If the cache answers first the direct
+would queue behind the owner it bypassed. If the cache answers first the direct
 read is dropped; a cache that fails or can't be reached decides nothing, so the
 direct read keeps running. If the direct read answers it keeps its chain, and
 its pages stay the read's baseline through cache resets and owner changes, until
 the scope or login changes. Its records stay in the list even when the cache
-lacks them: the caller's IDs decide a by-ID read's records. A cached copy of
+lacks them: the caller's IDs decide a by-ID read's records. Once the cache
+answers in the read's current round (each cache reset or owner change starts
+one), the records it shows no row for are read through the cache client,
+network-only, in a `cache_read.catch_up` span of the direct read's trace
+(`createByIdRead`, `read-through-cache.ts`): once per record per round,
+deferred while the tab is hidden, and failed after 30 s of visible time
+(`CATCH_UP_DEADLINE_MS`). A catch-up lands only once the cache acknowledges
+each page's write. Until the cache shows every record, the list is not
+cache-maintained, so a mutation still revalidates it (FE-58). A record the
+cache showed and then removed, or one a catch-up asked for and the server no
+longer returns, leaves the list for the rest of the read; a catch-up that stops
+at its page cap with a next cursor says nothing of the records it did not
+reach. A cached copy of
 one of its records shows only while it is at least as new as the server's, to
 the microsecond. Over a newer server copy, the cache still shows the fields it
 keeps apart from the record's time (unread and mention edges, viewed time,
@@ -1373,7 +1384,8 @@ the answer with hidden time included (`cache_read.elapsed_ms`). Each direct
 read has its own `cache_read.direct` span, a child of the flow while it loads
 and a trace of its own after: its requests run in it while it is in flight (a
 later refresh or page starts its own), it holds an event per outcome, and it
-ends with `cache_read.direct_outcome`.
+ends with `cache_read.direct_outcome`. The summary counts catch-ups too
+(`catch_up.started`, `landed`, `failed`).
 
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.
