@@ -26,9 +26,9 @@ links use `/app/reviews/pr/<foreignEntityId>`.
 ## Header and Details
 
 The lifecycle icon shows open, draft, merged, or closed and never shrinks beside
-truncated top-bar text. One full-width status gradient stays pinned to the page's
-scroll viewport, reflecting requested changes and failing checks without replacing
-the lifecycle icon. The main title wraps; the top-bar title and breadcrumbs truncate
+truncated top-bar text. Status tint lives only in the title/pills/tabs band and
+its pinned strip, reflecting requested changes and failing checks without replacing
+the lifecycle icon. The band fade reaches transparent at its bottom border. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
 checks-only dialog at its bounded 80dvh height, with a wider surface, 24px outer
 padding, and 36px desktop rows (44px on touch). Its header stays fixed. The list
@@ -41,6 +41,14 @@ link icon at narrow widths. When the base is the default branch, clicking the
 head-only branch pill copies its name and shows the standard copied feedback.
 For non-default bases, the pill opens the full head and base names with separate
 copy actions. All header-pill icons use equal end and vertical insets.
+Header pills use the accepted semantic control frame at Layer depth 2: 28px on
+desktop with 16px icons/avatars, and 36px on touch with 20px icons/avatars. Icon
+insets are concentric, text ends have 12px/14px breathing room, and internal gaps
+are 6px. Main values use ink, secondary values muted ink, and feedback uses overlays.
+Only a copy-only branch pill shows a copy icon; popover branches copy inside their
+popover. Touch keeps the same frame rather than a translucent fill.
+GitHub labels keep the standard label-pill styling. Compare states in the
+[PR component gallery](/app/debug/ui?ui=pr-page).
 Optional backend data stays hidden until available; missing dates or reviewers
 are never guessed.
 
@@ -52,15 +60,18 @@ Escape or the toggle closes it. Its transient open state is independent of
 the remembered docked-column choice. On phones, the Info island
 opens Details in a drawer. The drawer reuses the same checks, reviewer, stack,
 label, and linked-work lists with touch-size rows. Missing sections stay hidden.
-Details section headers use the shared collapsible section, with the caret beside
-the title. Pending-first checks show at most five rows; **View all checks** opens
-the checks dialog. Rows keep their text inset inside rounded hover shapes.
+Details section headers use unmodified sidebar spacing and caret behavior, with
+neutral CountBadge counts. Container inset variables align titles with row content.
+Pending-first checks
+show at most five rows; **View all checks** opens the dialog. Rows keep their text
+inset inside rounded hover shapes.
 
 Above 1440px of PR-pane width, the header and content use a centered 1376px
 container. Side rails begin below the band, as do the docked column edges.
 Boundaries over the gradient use translucent borders. The normal top bar stays
-untinted. The band, Overview, diff surroundings, and docked columns are transparent
-over the page gradient; opaque sticky chrome paints the matching gradient slice.
+untinted. The full-width band owns its fade; the pinned strip has its own tint
+and opaque base. Content below the band, diff surroundings, and docked columns
+share an opaque background.
 All breakpoints use the PR pane, not the browser window.
 
 ## Overview
@@ -95,18 +106,17 @@ opens in a popover. Search and filters belong to its header. Selecting a file
 reveals that file in the diff. Hiding the tree gives its width back to the diff.
 This PR-specific composition does not change the agent-session Changes pane.
 
-One bg-panel page scroller and viewport-pinned status gradient serve Overview and
-Changes. Diff surroundings stay transparent; only file cards and sticky file headers
-are solid. The title band scrolls naturally; the top bar stays visible and tabs pin.
+One bg-panel page scroller serves Overview and Changes. The content, complete
+diff region, file cards, and sticky headers are opaque below the header band. The title band scrolls naturally; the top bar stays visible and tabs pin.
 The diff toolbar, file headers, and docked tree stick to that same page
 scroller, not an inner diff scroller. The toolbar keeps Unified/Split visible,
 with Split disabled below 802px instead of hiding the control. At 400px and
 below, the shared Dropdown menu contains the layout choices and grouped
-collapse/expand-all and refresh actions. Below 802px, file cards reach both page
-edges while toolbar gutters remain. Each file header shows its name before
-its directory, status, addition/deletion totals, copy-path action, and stored
-review-comment count. Clicking non-interactive header space expands or collapses
-the file; buttons, checkboxes, and links keep their own actions. Folder rows use
+collapse/expand-all and refresh actions. At every width, file cards reach both
+edges of their available container, while toolbar gutters remain. Each file header
+shows its name before its directory, status, addition/deletion totals, copy-path
+action, and stored review-comment count. Clicking non-interactive header space
+expands or collapses the file; buttons, checkboxes, and links keep their own actions. Folder rows use
 one leading icon and a whole-row toggle, with a passive trailing caret showing
 expanded or collapsed state, never a second disclosure button.
 Sticky file headers are opaque; the file-tree header matches the toolbar
@@ -117,17 +127,23 @@ choices for that capture take precedence.
 The top bar does not auto-hide in either tab. After the title and pills scroll
 out, desktop's band tab row becomes option C's full-width status strip: lifecycle
 icon, PR number, checks-dialog trigger, optional stack pill, the same Tabs pill,
-and Merge. The row remains 48px tall with the matching page-gradient slice and
-translucent bottom hairline. It crossfades from the band over 150ms, already in its
-final right-aligned layout; no controls move or resize. Reduced motion disables
-the transition. The row switches at the measured title/pill boundary (typically about 86px), not on
-scroll direction. Details and the file tree always start below the strip.
+and Merge. The row remains 48px tall with its own tint, fully opaque background,
+and translucent bottom hairline, also present under the unscrolled band. The switch
+is instant: controls never animate, resize, or dim. Clicking the state icon/PR
+number button scrolls the page to the top smoothly, or instantly with reduced
+motion; checks and stack keep separate actions.
+The row switches at the measured title/pill boundary (typically about 86px), not
+on scroll direction. Details and the file tree always start below the strip.
 Under the persistent top bar, the strip sticks at 0px, the Changes toolbar and
 tree header at 48px, and file headers at 96px. Narrow desktop panes retain the
 strip; below 600px, tabs keep both labels but omit Changes totals. Tabs and Merge
 retain their band sizes. At 400px the toolbar menu rules also apply. Phones keep
 their islands and pinned touch tabs without a status strip. Each tab restores
 its own page scroll position, and phone diff content clears the bottom island.
+The left status cluster keeps native horizontal overflow in very narrow desktop
+panes so metadata cannot overlap the full-size Tabs and Merge controls. The GitHub
+pill uses the filled-circle mark, and Tabs retain only their shared keyboard
+focus-visible treatment.
 
 ## Unavailable review capabilities
 

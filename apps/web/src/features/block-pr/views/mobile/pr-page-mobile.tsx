@@ -6,7 +6,6 @@ import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import Chat from '@icon/system/regular/chat.svg';
-import Copy from '@icon/system/regular/copy.svg';
 import Info from '@icon/system/regular/info.svg';
 import { Button, CountBadge, cn } from '@ui';
 import { createSignal, Match, Show, Switch } from 'solid-js';
@@ -28,10 +27,10 @@ import {
   PrStackList,
 } from '../shared/pr-details';
 import {
-  PR_STATUS_SLICE_STYLE,
   PrBranchPill,
   PrMetadataPills,
   PrStackPill,
+  PrStatusFade,
   PrTitleRow,
 } from '../shared/pr-header';
 import { PrPageContent } from '../shared/pr-page-content';
@@ -125,7 +124,6 @@ export function PrPageMobile(props: PrPageViewProps) {
                             <PrBranchPill
                               page={current()}
                               onClick={() => setState('sheet', 'branch')}
-                              trailing={<Copy class="size-3.5 shrink-0" />}
                             />
                           </Match>
                         </Switch>
@@ -142,10 +140,17 @@ export function PrPageMobile(props: PrPageViewProps) {
         }
         tabs={(scrolled) => (
           <div
-            class={cn('px-3 pt-3 pb-2', scrolled() && 'bg-panel')}
-            style={scrolled() ? PR_STATUS_SLICE_STYLE : undefined}
+            class={cn(
+              'relative border-b border-edge-frame px-3 pt-3 pb-2',
+              scrolled() && 'bg-panel'
+            )}
           >
-            <PrTabs size="lg" fullWidth />
+            <Show when={scrolled()}>
+              <PrStatusFade page={page()} strip />
+            </Show>
+            <div class="relative">
+              <PrTabs size="lg" fullWidth />
+            </div>
           </div>
         )}
       >
@@ -237,7 +242,7 @@ export function PrPageMobile(props: PrPageViewProps) {
           <MobileDrawer.Overlay />
           <MobileDrawer.Content maxHeight={85} aria-label={t('prPage.details')}>
             <MobileDrawer.Handle />
-            <MobileDrawer.ScrollBody class="flex flex-col gap-3 px-3">
+            <MobileDrawer.ScrollBody class="flex flex-col gap-3 px-3 [--sidebar-item-inset:0px]">
               <Show when={page()}>
                 {(current) => (
                   <>

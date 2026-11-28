@@ -34,7 +34,6 @@ import {
   prFileCommentCounts,
 } from '../../primitives/pr-page-state';
 import { prPageDiffThreads } from '../../primitives/pr-page-timeline';
-import { PR_STATUS_SLICE_STYLE } from './pr-header';
 import { PrTimelineComment } from './pr-timeline';
 
 type PrTreeState = {
@@ -233,18 +232,7 @@ export function PrChangesView(props: {
     );
   const TreeBody = () => (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div
-        class="flex h-12 shrink-0 items-center gap-1 border-b border-edge-frame bg-panel px-3"
-        style={
-          docked()
-            ? {
-                ...PR_STATUS_SLICE_STYLE,
-                '--pr-status-gradient-offset':
-                  'var(--pr-toolbar-gradient-offset)',
-              }
-            : undefined
-        }
-      >
+      <div class="flex h-12 shrink-0 items-center gap-1 border-b border-edge-frame bg-panel px-3">
         <span class="flex-1 text-sm">
           {t('prPage.files')} {model.files().length}
         </span>
@@ -362,7 +350,7 @@ export function PrChangesView(props: {
   return (
     <div
       ref={setRoot}
-      class="relative flex min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] min-w-0 @container/pr-changes"
+      class="relative flex min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] min-w-0 bg-panel @container/pr-changes"
     >
       <DiffView.Root
         files={model.files()}
@@ -380,10 +368,7 @@ export function PrChangesView(props: {
           <div
             class="sticky z-10 flex h-12 shrink-0 items-center gap-2 border-b border-edge-frame bg-panel px-4 @min-[720px]/pr-changes:pl-[58px] @min-[720px]/pr-changes:pr-6"
             style={{
-              ...PR_STATUS_SLICE_STYLE,
               top: 'var(--pr-tabs-height, 0px)',
-              '--pr-status-gradient-offset':
-                'var(--pr-toolbar-gradient-offset)',
             }}
           >
             <div class="hidden @min-[401px]/pr-changes:block">
@@ -530,10 +515,7 @@ export function PrChangesView(props: {
               <DiffView.Stack
                 scrollElement={props.scroller}
                 stickyOffset="calc(var(--pr-tabs-height, 0px) + 3rem)"
-                contentClass={cn(
-                  'px-0 @min-[802px]/pr-changes:pl-[58px] @min-[802px]/pr-changes:pr-6',
-                  props.contentClass
-                )}
+                contentClass={cn('px-0', props.contentClass)}
                 headerClass="h-12 rounded-t-none border-edge-frame bg-panel"
                 fileClass="border-edge-frame bg-panel"
                 collapseOnHeaderClick
@@ -656,7 +638,7 @@ export function PrChangesView(props: {
         </div>
         <Show when={docked() && layout.treeOpen()}>
           <aside
-            class="sticky flex w-[360px] shrink-0 flex-col self-start border-l border-edge-frame"
+            class="sticky flex w-[360px] shrink-0 flex-col self-start border-l border-edge-frame bg-panel"
             style={{
               top: 'var(--pr-tabs-height, 0px)',
               height: 'calc(var(--pr-page-height) - var(--pr-tabs-height))',

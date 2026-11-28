@@ -45,7 +45,7 @@ export function PrPageTopBar(
           </Show>
         </HeaderActionGroup>
       </SidePanel.HeaderActions>
-      <ViewShell.TopBar navigation={props.changesVisible ? false : undefined}>
+      <ViewShell.TopBar>
         <div class="flex min-w-0 items-center gap-2" style={{ flex: '1 1 0%' }}>
           <ViewShell.TopBarTitle>
             <Switch>
@@ -53,12 +53,14 @@ export function PrPageTopBar(
                 <ViewBreadcrumbs.Outlet aria-label={t('prPage.location')} />
               </Match>
               <Match when={true}>
-                <PrStatusIcon
-                  status={prLifecycleStatus(props.page?.pullRequest)}
-                  class="shrink-0"
-                />
-                <span class="ph-no-capture truncate text-sm font-medium">
-                  {name()}
+                <span class="flex min-w-0 items-center gap-2">
+                  <PrStatusIcon
+                    status={prLifecycleStatus(props.page?.pullRequest)}
+                    class="shrink-0"
+                  />
+                  <span class="ph-no-capture truncate text-sm font-medium">
+                    {name()}
+                  </span>
                 </span>
               </Match>
             </Switch>

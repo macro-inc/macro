@@ -16,7 +16,7 @@ import Chat from '@icon/system/regular/chat.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import X from '@icon/system/regular/x.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { Button, Card, cn, Dialog, ToggleSwitch } from '@ui';
+import { Button, Card, CountBadge, cn, Dialog, ToggleSwitch } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -71,7 +71,7 @@ export function PrListRow(props: {
 
 export function PrDetailsSection(props: {
   title: string;
-  count?: number | string;
+  count?: number;
   children: JSX.Element;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -88,19 +88,16 @@ export function PrDetailsSection(props: {
       ref={(element: HTMLDivElement) => props.sectionRef?.(element)}
       open={open()}
       onOpenChange={setOpen}
-      class="group flex min-w-0 flex-col gap-2 py-3"
     >
-      <CollapsibleSection.Header class="min-h-[30px] touch:min-h-11">
-        <CollapsibleSection.Trigger class="min-h-[30px] flex-1 gap-2 px-0 py-0 text-sm font-normal touch:min-h-11">
+      <CollapsibleSection.Header>
+        <CollapsibleSection.Trigger>
           <span class="min-w-0 truncate">{props.title}</span>
-          <CollapsibleSection.Indicator class="opacity-100" />
+          <CollapsibleSection.Indicator />
           <span class="flex-1" />
-          <span class="text-xs">{props.count}</span>
+          <CountBadge count={props.count ?? 0} variant="neutral" />
         </CollapsibleSection.Trigger>
       </CollapsibleSection.Header>
-      <CollapsibleSection.Content class="pt-0">
-        {props.children}
-      </CollapsibleSection.Content>
+      <CollapsibleSection.Content>{props.children}</CollapsibleSection.Content>
     </CollapsibleSection.Root>
   );
 }
@@ -143,7 +140,10 @@ export function PrChecksList(props: {
     }
   );
   return (
-    <div ref={setList} class={cn('flex flex-col', props.spacious && 'gap-2')}>
+    <div
+      ref={setList}
+      class={cn('flex flex-col', props.spacious ? 'gap-2' : '-mx-2')}
+    >
       <For
         each={visible()}
         fallback={
@@ -166,7 +166,7 @@ export function PrChecksList(props: {
             <PrListRow
               density={props.density}
               class={cn(
-                'rounded-md px-2 not-touch:hover:bg-hover has-focus-visible:bg-hover focus-visible:bg-hover',
+                'rounded-lg px-2 not-touch:hover:bg-hover has-focus-visible:bg-hover focus-visible:bg-hover',
                 props.spacious && 'min-h-9 gap-3 px-3 touch:min-h-11'
               )}
             >
@@ -212,7 +212,7 @@ export function PrChecksList(props: {
           as="button"
           density={props.density}
           class={cn(
-            'justify-start rounded-md px-2 text-ink-muted not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
+            'justify-start rounded-lg px-2 text-ink-muted not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
             props.spacious && 'min-h-9 px-3 touch:min-h-11'
           )}
           aria-expanded={props.fitContainer ? expanded() : undefined}
@@ -479,7 +479,10 @@ export function PrDetailsColumn(props: {
 }) {
   const { model } = useChanges();
   return (
-    <div class="flex min-w-0 flex-col gap-2 px-4 py-2">
+    <div
+      class="flex min-w-0 flex-col gap-(--sidebar-section-gap) px-4 py-2"
+      style={{ '--sidebar-item-inset': '0px' }}
+    >
       <PrDetailsSection
         title={t('prPage.checks')}
         count={props.page.pullRequest.checks?.length ?? 0}

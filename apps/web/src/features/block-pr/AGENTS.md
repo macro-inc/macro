@@ -12,10 +12,11 @@ for reference; the routed page uses the redesigned composition.
 - `context/pr-page-read-model.ts` and `pr-page-actions.ts`: typed read and write contracts.
 - `queries/pr-page-source.ts`: production adapter and development-sample boundary.
 - `pr-page.tsx`: production entry and the single desktop/mobile switch.
-- `views/shared/pr-page-content.tsx`: shared page scroller, viewport-pinned status gradient, and sticky tabs.
+- `views/shared/pr-page-content.tsx`: shared page scroller, measured header-band fade, and sticky tabs.
 - `views/pr-page-top-bar.tsx`: always-visible desktop title/actions and anchored Details.
 - `views/pr-slim-bar.tsx`: option C's status strip and shared band tab row.
 - `primitives/create-pr-page-layout.ts`: measured docking mode and saved Details preference.
+- `views/shared/pr-page.docs.tsx`: isolated component-state examples in the UI gallery.
 - `data/queries.ts`: stored PR detail adapter.
 - `data/pr-changes.ts`: storage changeset and patch adapter.
 - `primitives/create-pr-actions.ts`: existing merge, draft, and state writes.
@@ -45,14 +46,15 @@ for reference; the routed page uses the redesigned composition.
 - Use one page scroller and background for Overview and Changes; keep toolbars, file headers, and the tree sticky against it.
 - Size title/actions with real DOM flex wrappers; desktop HeaderIsland returns a fragment and drops layout classes.
 - Keep checks-dialog rows 36px on desktop and 44px on touch, with a pinned header and only the list scrolling.
-- Render one full-width, viewport-pinned page fade; keep band/content/diff surroundings transparent and sample the same gradient behind opaque sticky chrome.
+- Confine status fades to the measured title/pills/tabs band and its opaque pinned strip; keep the top bar untinted and all content below opaque.
 - Start vertical rails below the band and use translucent edge-frame for boundaries over the tint; preserve solid diff-card surfaces.
 - Reuse SidePanel.HeaderActionsOutlet, ShareTrigger, and SidePanel.Toggle in the standard right-aligned header group; keep titles/icons single-line and non-shrinking respectively.
-- Keep band-sized Tabs and Merge in the 48px strip; crossfade fixed layouts over 150ms without moving controls, and skip motion when reduced motion is requested.
-- Center header-pill icons with equal end/vertical insets and copy head-only default-base branch pills directly with standard copied feedback.
+- Keep full-size mounted Tabs and Merge in the 48px strip and switch layouts instantly through visibility; scroll the owning page from the separate state/number button, respecting reduced motion.
+- Use the accepted FE-66 Layer-depth-2 chip frame at 28px desktop/36px touch with 16px/20px icons and concentric insets; show the pill copy icon only for copy-only branches.
 - Keep Discussion collapsible and show an avatar/name/excerpt context line above hidden-bot replies; expand the full root as an indented quote without nesting rails.
-- Keep Unified/Split visible with Split disabled below 802px; use grouped Dropdown controls at 400px and edge-to-edge diff cards below 802px.
+- Keep Unified/Split visible with Split disabled below 802px, use grouped Dropdown controls at 400px, and let diff cards span their full container at every width.
 - Opt PR file headers into whole-header collapse without intercepting nested actions; give folder rows one whole-row toggle and a passive trailing state caret, preserving shared defaults.
+- Use unmodified CollapsibleSection spacing/carets and row-aligned inset variables, with neutral CountBadge section counts; keep only shared keyboard focus-visible styling on Tabs.
 - Preserve GitHub Markdown normalization, image handling, thread grouping,
   notification reads, sharing, and existing action confirmations.
 

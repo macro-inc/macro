@@ -1,12 +1,12 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { GithubLabelPills } from '@entity/components/GithubLabelPill';
 import { CheckStateIcon } from '@entity/composed/list-entity/foreign';
+import GithubLogo from '@icon/mcp-github.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import Stack from '@icon/system/regular/stack.svg';
-import GithubLogo from '@phosphor/github-logo.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { Avatar, Button, cn } from '@ui';
+import { Avatar, Button, cn, Layer } from '@ui';
 import {
   createSignal,
   For,
@@ -19,31 +19,47 @@ import {
 import { PrPriorityIcon } from '../../component/PrLinks';
 import { PrStatusIcon } from '../../component/PrStatus';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
-import { prLifecycleStatus } from '../../primitives/pr-page-state';
+import {
+  prLifecycleStatus,
+  prStatusBand,
+  prStatusTint,
+} from '../../primitives/pr-page-state';
 import { githubAvatarUrl } from '../../util/githubMarkdown';
 import { prHtmlUrl } from '../../util/prKey';
 
-/** Opaque sticky surfaces sample the page gradient at their viewport offset. */
-export const PR_STATUS_SLICE_STYLE: JSX.CSSProperties = {
-  'background-image': 'var(--pr-status-gradient)',
-  'background-size': '100% var(--pr-status-gradient-height)',
-  'background-position': '0 var(--pr-status-gradient-offset, 0px)',
-  'background-repeat': 'no-repeat',
-};
-
-/** The page owns the tint variables; sticky surfaces reuse the same gradient image. */
-export function PrStatusFade() {
+/** Only the title band and its pinned replacement carry status tint. */
+export function PrStatusFade(props: {
+  page?: PrPageReadModel;
+  strip?: boolean;
+}) {
+  const tint = () =>
+    prStatusTint(
+      props.page
+        ? prStatusBand({
+            ...props.page.pullRequest,
+            reviewers: props.page.reviewers,
+          })
+        : 'draft'
+    );
   return (
     <div
-      data-pr-status-fade
+      data-pr-status-fade={props.strip ? 'strip' : 'band'}
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-0 top-0 h-(--pr-status-gradient-height)"
-      style={{ background: 'var(--pr-status-gradient)' }}
+      class="pointer-events-none absolute inset-x-0 top-0 h-full [--pr-tint:var(--pr-tint-light)] dark:[--pr-tint:var(--pr-tint-dark)] [--pr-tint-hold:0%] touch:[--pr-tint-hold:80%]"
+      style={{
+        height: props.strip ? undefined : 'var(--pr-band-height)',
+        '--pr-tint-light': tint().lightOpacity,
+        '--pr-tint-dark': tint().darkOpacity,
+        background: `linear-gradient(to bottom, rgb(from ${tint().color} r g b / var(--pr-tint)) var(--pr-tint-hold), transparent)`,
+      }}
     />
   );
 }
 
-export function PrGithubAvatar(props: { login: string; size?: 'sm' | 'md' }) {
+export function PrGithubAvatar(props: {
+  login: string;
+  size?: 'sm' | 'md' | 'fill';
+}) {
   return (
     <Avatar size={props.size ?? 'md'}>
       <Avatar.Image src={githubAvatarUrl(props.login)} alt="" />
@@ -55,6 +71,7 @@ export function PrGithubAvatar(props: { login: string; size?: 'sm' | 'md' }) {
 export function PrOpenedDate(props: {
   value?: string | null;
   opened?: boolean;
+  class?: string;
 }) {
   const date = () => {
     const parsed = Date.parse(props.value ?? '');
@@ -69,7 +86,7 @@ export function PrOpenedDate(props: {
             day: 'numeric',
           }).format(value());
         return (
-          <time datetime={props.value ?? undefined}>
+          <time datetime={props.value ?? undefined} class={props.class}>
             {props.opened ? t('prPage.openedOn', { date: label() }) : label()}
           </time>
         );
@@ -117,20 +134,22 @@ export function PrStackPill(
   return (
     <Show when={props.page.stack}>
       {(stack) => (
-        <button
-          {...rest}
-          type="button"
-          class={cn(
-            'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-hover pl-1.25 pr-3 text-xs text-ink-muted not-touch:hover:bg-active touch:h-9 touch:pl-2.75',
-            local.class
-          )}
-          aria-label={t('prPage.stack')}
-        >
-          <Stack class="size-3.5" />
-          <span>
-            {stack().position}/{stack().total}
-          </span>
-        </button>
+        <Layer depth={2}>
+          <button
+            {...rest}
+            type="button"
+            class={cn(
+              'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-edge-button bg-control not-touch:elevated pl-1.25 pr-2.75 text-xs text-ink not-touch:hover:overlay-hover active:overlay-active touch:h-9 touch:pl-1.75 touch:pr-3.25 touch:text-sm',
+              local.class
+            )}
+            aria-label={t('prPage.stack')}
+          >
+            <Stack class="size-4 touch:size-5" />
+            <span>
+              {stack().position}/{stack().total}
+            </span>
+          </button>
+        </Layer>
       )}
     </Show>
   );
@@ -182,29 +201,39 @@ export function PrBranchPill(
   return (
     <Show when={props.page.headBranch}>
       {(head) => (
-        <button
-          {...rest}
-          type="button"
-          class={cn(
-            'inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-hover px-1.25 text-xs text-ink-muted not-touch:hover:bg-active touch:h-9 touch:px-2.75',
-            local.class
-          )}
-          aria-label={t('prPage.branch')}
-        >
-          <GitBranch class="size-3.5 shrink-0" />
-          <PrMiddleBranch name={head()} class="max-w-[220px]" />
-          <Show
-            when={props.page.baseIsDefault === false && props.page.baseBranch}
-          >
-            {(base) => (
-              <>
-                <span aria-hidden="true">→</span>
-                <PrMiddleBranch name={base()} class="max-w-[160px]" />
-              </>
+        <Layer depth={2}>
+          <button
+            {...rest}
+            type="button"
+            class={cn(
+              'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-edge-button bg-control not-touch:elevated pl-1.25 text-xs text-ink not-touch:hover:overlay-hover active:overlay-active touch:h-9 touch:pl-1.75 touch:text-sm',
+              props.page.baseIsDefault
+                ? 'pr-1.25 touch:pr-1.75'
+                : 'pr-2.75 touch:pr-3.25',
+              local.class
             )}
-          </Show>
-          {props.trailing}
-        </button>
+            aria-label={t('prPage.branch')}
+          >
+            <GitBranch class="size-4 touch:size-5 shrink-0" />
+            <PrMiddleBranch name={head()} class="max-w-[220px]" />
+            <Show
+              when={props.page.baseIsDefault === false && props.page.baseBranch}
+            >
+              {(base) => (
+                <>
+                  <span aria-hidden="true" class="text-ink-muted">
+                    →
+                  </span>
+                  <PrMiddleBranch
+                    name={base()}
+                    class="max-w-[160px] text-ink-muted"
+                  />
+                </>
+              )}
+            </Show>
+            {props.trailing}
+          </button>
+        </Layer>
       )}
     </Show>
   );
@@ -220,16 +249,23 @@ export function PrMetadataPills(props: {
     <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-muted touch:text-sm">
       <Show when={props.page.pullRequest.authorLogin}>
         {(login) => (
-          <a
-            href={`https://github.com/${login()}`}
-            target="_blank"
-            rel="noreferrer"
-            class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-hover pl-1 pr-3 not-touch:hover:bg-active touch:h-9 touch:pl-2.5"
-          >
-            <PrGithubAvatar login={login()} size="sm" />
-            <span class="truncate">{login()}</span>
-            <PrOpenedDate value={props.page.githubCreatedAt} />
-          </a>
+          <Layer depth={2}>
+            <a
+              href={`https://github.com/${login()}`}
+              target="_blank"
+              rel="noreferrer"
+              class="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-edge-button bg-control not-touch:elevated pl-1.25 pr-2.75 text-ink not-touch:hover:overlay-hover active:overlay-active touch:h-9 touch:pl-1.75 touch:pr-3.25 touch:text-sm"
+            >
+              <span class="flex size-4 shrink-0 items-center justify-center touch:size-5">
+                <PrGithubAvatar login={login()} size="fill" />
+              </span>
+              <span class="truncate">{login()}</span>
+              <PrOpenedDate
+                value={props.page.githubCreatedAt}
+                class="text-ink-muted"
+              />
+            </a>
+          </Layer>
         )}
       </Show>
       <PrGithubLinkPill page={props.page} />
@@ -238,17 +274,19 @@ export function PrMetadataPills(props: {
       </span>
       <For each={props.page.links?.tasks}>
         {(task) => (
-          <button
-            type="button"
-            class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-hover pl-1.25 pr-3 not-touch:hover:bg-active touch:h-9 touch:pl-2.75"
-            onClick={(event) => props.onTask(task.id, event)}
-          >
-            <PrPriorityIcon
-              priority={task.priority}
-              class="size-3.5 shrink-0"
-            />
-            <span class="truncate">{task.name}</span>
-          </button>
+          <Layer depth={2}>
+            <button
+              type="button"
+              class="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-edge-button bg-control not-touch:elevated pl-1.25 pr-2.75 text-ink not-touch:hover:overlay-hover active:overlay-active touch:h-9 touch:pl-1.75 touch:pr-3.25 touch:text-sm"
+              onClick={(event) => props.onTask(task.id, event)}
+            >
+              <PrPriorityIcon
+                priority={task.priority}
+                class="size-4 touch:size-5 shrink-0"
+              />
+              <span class="truncate">{task.name}</span>
+            </button>
+          </Layer>
         )}
       </For>
       <GithubLabelPills
@@ -267,70 +305,75 @@ export function PrGithubLinkPill(props: { page: PrPageReadModel }) {
   const [full, setFull] = createSignal<HTMLSpanElement>();
   const [repo, setRepo] = createSignal<HTMLSpanElement>();
   const [mode, setMode] = createSignal<'full' | 'repo' | 'number'>('full');
+  // Layer's display-contents wrapper has no box; measure the actual pill row.
+  const parent = () =>
+    anchor()?.parentElement?.closest<HTMLElement>(':not([data-layer])');
   createResizeObserver(
     () =>
-      [anchor()?.parentElement, full(), repo()].filter(
+      [parent(), full(), repo()].filter(
         (element): element is HTMLElement => element != null
       ),
     () => {
-      const parent = anchor()?.parentElement;
+      const row = parent();
       const whole = full();
       const repository = repo();
-      if (!parent || !whole || !repository) return;
-      if (whole.getBoundingClientRect().width <= parent.clientWidth)
+      if (!row || !whole || !repository) return;
+      if (whole.getBoundingClientRect().width <= row.clientWidth)
         setMode('full');
-      else if (repository.getBoundingClientRect().width <= parent.clientWidth)
+      else if (repository.getBoundingClientRect().width <= row.clientWidth)
         setMode('repo');
       else setMode('number');
     }
   );
   return (
-    <a
-      ref={setAnchor}
-      href={props.page.pullRequest.url ?? prHtmlUrl(props.page.prRef)}
-      target="_blank"
-      rel="noreferrer"
-      aria-label={`${props.page.prRef.owner}/${props.page.prRef.repo}#${props.page.prRef.number}`}
-      class="relative inline-flex h-6 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-hover px-1.25 not-touch:hover:bg-active touch:h-9 touch:px-2.75"
-    >
-      <GithubLogo class="size-3.5 shrink-0" />
-      <span class="inline-flex min-w-0">
-        <Switch>
-          <Match when={mode() === 'full'}>
-            <span>
-              {props.page.prRef.owner}/{props.page.prRef.repo}
-            </span>
-          </Match>
-          <Match when={mode() === 'repo'}>
-            <span>{props.page.prRef.repo}</span>
-          </Match>
-        </Switch>
-        <span class="text-ink">#{props.page.prRef.number}</span>
-      </span>
-      <ArrowSquareOut class="size-3.5 shrink-0" />
-      <span
-        ref={setFull}
-        aria-hidden="true"
-        class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-1.25 touch:px-2.75"
+    <Layer depth={2}>
+      <a
+        ref={setAnchor}
+        href={props.page.pullRequest.url ?? prHtmlUrl(props.page.prRef)}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`${props.page.prRef.owner}/${props.page.prRef.repo}#${props.page.prRef.number}`}
+        class="relative inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-button bg-control not-touch:elevated px-1.25 text-ink not-touch:hover:overlay-hover active:overlay-active touch:h-9 touch:px-1.75"
       >
-        <GithubLogo class="size-3.5 shrink-0" />
-        <span>
-          {props.page.prRef.owner}/{props.page.prRef.repo}#
-          {props.page.prRef.number}
+        <GithubLogo class="size-4 touch:size-5 shrink-0" />
+        <span class="inline-flex min-w-0">
+          <Switch>
+            <Match when={mode() === 'full'}>
+              <span>
+                {props.page.prRef.owner}/{props.page.prRef.repo}
+              </span>
+            </Match>
+            <Match when={mode() === 'repo'}>
+              <span>{props.page.prRef.repo}</span>
+            </Match>
+          </Switch>
+          <span class="text-ink">#{props.page.prRef.number}</span>
         </span>
-        <ArrowSquareOut class="size-3.5 shrink-0" />
-      </span>
-      <span
-        ref={setRepo}
-        aria-hidden="true"
-        class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-1.25 touch:px-2.75"
-      >
-        <GithubLogo class="size-3.5 shrink-0" />
-        <span>
-          {props.page.prRef.repo}#{props.page.prRef.number}
+        <ArrowSquareOut class="size-4 touch:size-5 shrink-0" />
+        <span
+          ref={setFull}
+          aria-hidden="true"
+          class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-1.5 touch:px-2"
+        >
+          <GithubLogo class="size-4 touch:size-5 shrink-0" />
+          <span>
+            {props.page.prRef.owner}/{props.page.prRef.repo}#
+            {props.page.prRef.number}
+          </span>
+          <ArrowSquareOut class="size-4 touch:size-5 shrink-0" />
         </span>
-        <ArrowSquareOut class="size-3.5 shrink-0" />
-      </span>
-    </a>
+        <span
+          ref={setRepo}
+          aria-hidden="true"
+          class="pointer-events-none invisible fixed left-0 top-0 inline-flex w-max items-center gap-1.5 px-1.5 touch:px-2"
+        >
+          <GithubLogo class="size-4 touch:size-5 shrink-0" />
+          <span>
+            {props.page.prRef.repo}#{props.page.prRef.number}
+          </span>
+          <ArrowSquareOut class="size-4 touch:size-5 shrink-0" />
+        </span>
+      </a>
+    </Layer>
   );
 }

@@ -68,7 +68,7 @@ export function PrBranchCopyPill(props: { page: PrPageReadModel }) {
       }
       trailing={
         <CopyFeedback copied={copied()}>
-          <Copy class="size-3.5 shrink-0" />
+          <Copy class="size-4 shrink-0 touch:size-5" />
         </CopyFeedback>
       }
     />
@@ -82,11 +82,7 @@ export function PrBranchPopover(props: { page: PrPageReadModel }) {
       </Match>
       <Match when={!props.page.baseIsDefault}>
         <Popover.Root placement="bottom-start">
-          <Popover.Trigger
-            as={PrBranchPill}
-            page={props.page}
-            trailing={<Copy class="size-3.5 shrink-0" />}
-          />
+          <Popover.Trigger as={PrBranchPill} page={props.page} />
           <Popover.Portal>
             <Popover.Content
               class="menu-surface z-modal min-w-64 max-w-[min(480px,90vw)] rounded-xl"

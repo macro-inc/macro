@@ -86,6 +86,7 @@ export function PrPageView(props: PrPageViewProps) {
           >
             {(item) => (
               <ViewBreadcrumbs.Button
+                class="gap-2"
                 isActive={item.isActive()}
                 onClick={item.onSelect}
                 tooltip={name()}
@@ -158,18 +159,17 @@ export function PrPageView(props: PrPageViewProps) {
             </Show>
           </div>
         }
-        tabs={(scrolled) => (
+        tabs={(scrolled, onScrollToTop) => (
           <PrSlimBar
             page={page()}
             scrolled={scrolled()}
             compact={width() < 600}
             changesVisible={layout.changesVisible()}
             onChecks={openChecks}
+            onScrollToTop={onScrollToTop}
             stack={
               <Show when={page()}>
-                {(current) => (
-                  <PrStackPopover page={current()} class="h-6 py-0" />
-                )}
+                {(current) => <PrStackPopover page={current()} />}
               </Show>
             }
           />
@@ -220,7 +220,7 @@ export function PrPageView(props: PrPageViewProps) {
           <Show when={dockedDetails()}>
             <aside
               aria-label={t('prPage.details')}
-              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-y-auto border-l border-edge-frame"
+              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-y-auto border-l border-edge-frame bg-panel"
               style={{
                 top: 'var(--pr-tabs-height)',
                 'max-height':

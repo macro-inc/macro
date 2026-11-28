@@ -330,7 +330,7 @@ function PillOption<T extends string>(props: {
       )}
     >
       <KSegmentedControl.ItemInput
-        class="pointer-events-none absolute inset-0"
+        class="pointer-events-none absolute inset-0 outline-none"
         aria-description={props.option.tooltip}
       />
       <KSegmentedControl.ItemLabel

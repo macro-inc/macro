@@ -5,6 +5,7 @@ export default {
   pending: 'Pending',
   other: 'Other',
   overview: 'Overview',
+  scrollToTop: 'Scroll to top',
   changes: 'Changes',
   details: 'Details',
   checks: 'Checks',
