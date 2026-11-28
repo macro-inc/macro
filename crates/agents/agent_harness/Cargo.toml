@@ -29,7 +29,6 @@ documents = { workspace = true, features = [
   "ports",
 ] }
 entity_access = { workspace = true, default-features = true }
-entity_access_outbound = { workspace = true, default-features = true }
 anyhow = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
 base64 = { workspace = true }

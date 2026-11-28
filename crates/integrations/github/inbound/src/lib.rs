@@ -37,7 +37,7 @@ impl std::error::Error for GithubApiError {
 #[cfg(feature = "axum")]
 impl axum::response::IntoResponse for GithubApiError {
     fn into_response(self) -> axum::response::Response {
-        use axum::http::StatusCode;
+        use axum::{http::StatusCode, response::IntoResponse};
         use std::borrow::Cow;
         let (status_code, message): (StatusCode, Cow<'static, str>) = match self.0 {
             github_core::models::GithubError::Internal(_) => (
@@ -91,7 +91,9 @@ impl axum::response::IntoResponse for GithubApiError {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "too many pull requests requested".into(),
             ),
-            github_core::models::GithubError::Upstream(error) => return error.into_response(),
+            github_core::models::GithubError::Upstream(error) => {
+                return <upstream_error::UpstreamError as IntoResponse>::into_response(error);
+            }
         };
 
         (

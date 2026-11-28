@@ -64,7 +64,7 @@ index 300ea4c7b0f..1defacc3ca7 100644
 +[dev-dependencies]
 +agent_changes_core = { workspace = true, default-features = false, features = ["test-utils"] }
 diff --git a/crates/agents/agent_changes/core/Cargo.toml b/crates/agents/agent_changes/core/Cargo.toml
-index 4e6671fe32e..9f46ed08899 100644
+index 4e6671fe32e..9072f8f4e5b 100644
 --- a/crates/agents/agent_changes/core/Cargo.toml
 +++ b/crates/agents/agent_changes/core/Cargo.toml
 @@ -5,19 +5,17 @@ publish = false
@@ -91,12 +91,11 @@ index 4e6671fe32e..9f46ed08899 100644
  macro_uuid = { workspace = true }
  rootcause = { workspace = true }
  serde = { workspace = true }
-@@ -27,7 +25,8 @@ tokio = { workspace = true, features = ["rt", "sync"] }
+@@ -27,7 +25,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
  tracing = { workspace = true }
  
  [dev-dependencies]
 -agent_session = { workspace = true, features = ["test-utils"] }
-+agent_session_id = { workspace = true, features = ["test-utils"] }
 +agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
  anyhow = { workspace = true }
  macro_user_id = { workspace = true }
@@ -398,11 +397,24 @@ index 1f6ed0e6460..2e547795f08 100644
              )) => (StatusCode::FORBIDDEN, "forbidden").into_response(),
              Self::Domain(error) => {
                  tracing::error!(error = ?error, "agent session changes request failed");
+diff --git a/crates/agents/agent_changes/inbound/src/axum_router/test.rs b/crates/agents/agent_changes/inbound/src/axum_router/test.rs
+index 51992ff6485..23d01f038d0 100644
+--- a/crates/agents/agent_changes/inbound/src/axum_router/test.rs
++++ b/crates/agents/agent_changes/inbound/src/axum_router/test.rs
+@@ -20,7 +20,7 @@ fn the_changes_response_says_when_a_capture_is_running() {
+     let done: AgentSessionChangesResponse = SessionChanges {
+         changeset: Some(Changeset {
+             id: ChangesetId::new(),
+-            session: agent_changes_core::model::AgentSessionId::TEST_A,
++            session: agent_session_id::AgentSessionId::TEST_A,
+             source: ChangesetSource::GithubPullRequest,
+             range: ChangesetRange::default(),
+             files: vec![ChangedFile {
 diff --git a/crates/agents/agent_changes/outbound/Cargo.toml b/crates/agents/agent_changes/outbound/Cargo.toml
-index b6ccc70cf6f..f009bb2c1bb 100644
+index b6ccc70cf6f..c28deb14692 100644
 --- a/crates/agents/agent_changes/outbound/Cargo.toml
 +++ b/crates/agents/agent_changes/outbound/Cargo.toml
-@@ -4,16 +4,13 @@ name = "agent_changes_outbound"
+@@ -4,14 +4,10 @@ name = "agent_changes_outbound"
  publish = false
  version = "0.1.0"
  
@@ -417,11 +429,8 @@ index b6ccc70cf6f..f009bb2c1bb 100644
 +agent_session_id = { workspace = true }
  aws-sdk-s3 = { workspace = true }
  chrono = { workspace = true }
-+macro_user_id = { workspace = true, features = ["sqlx"] }
  macro_uuid = { workspace = true }
- rootcause = { workspace = true }
- serde_json = { workspace = true }
-@@ -21,5 +18,4 @@ sqlx = { workspace = true, features = ["json"] }
+@@ -21,5 +17,4 @@ sqlx = { workspace = true, features = ["json"] }
  tracing = { workspace = true }
  
  [dev-dependencies]

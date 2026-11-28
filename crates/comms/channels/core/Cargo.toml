@@ -76,7 +76,6 @@ uuid = { workspace = true }
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
 macro_event_broker = { workspace = true, default-features = true }
-messages = { workspace = true, features = ["test-utils"] }
 mockall = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }

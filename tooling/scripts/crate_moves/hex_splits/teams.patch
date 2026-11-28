@@ -55,10 +55,10 @@ index d674245d902..72e4724cd0e 100644
 +for its existing pure tests. Database/provider tests require the selected
 +isolated local services; source preservation is not evidence they ran.
 diff --git a/crates/accounts/teams/Cargo.toml b/crates/accounts/teams/Cargo.toml
-index 2d905066ea0..b4eb90f4b30 100644
+index 2d905066ea0..fbfffc26aff 100644
 --- a/crates/accounts/teams/Cargo.toml
 +++ b/crates/accounts/teams/Cargo.toml
-@@ -53,14 +53,11 @@ outbound = [
+@@ -53,16 +53,12 @@ outbound = [
    "dep:teams_outbound",
    "teams_outbound/outbound",
  ]
@@ -74,9 +74,11 @@ index 2d905066ea0..b4eb90f4b30 100644
 +stripe_sdk_types = { workspace = true }
 +macro_event_broker_core = { workspace = true, default-features = false }
  workspace-hack = { version = "0.1", path = "../../workspace-hack" }
- async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
+-async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
  entity_access = { workspace = true }
-@@ -71,8 +68,14 @@ roles_and_permissions = { workspace = true, features = ["ports"] }
+ macro_event_broker = { workspace = true }
+ model_user = { workspace = true }
+@@ -71,8 +67,14 @@ roles_and_permissions = { workspace = true, features = ["ports"] }
  teams_core = { workspace = true, default-features = false }
  teams_inbound = { workspace = true, default-features = false, optional = true }
  teams_outbound = { workspace = true, default-features = false, optional = true }
@@ -91,7 +93,7 @@ index 2d905066ea0..b4eb90f4b30 100644
 +[package.metadata.cargo-shear]
 +# Preserve the original direct dependency feature requests at the facade.
 +# Domain imports use defining core types; adapters retain their actual composition.
-+ignored = ["async-stripe", "entity_access", "macro_event_broker", "model_user", "notification", "roles_and_permissions", "tokio"]
++ignored = ["entity_access", "macro_event_broker", "model_user", "notification", "roles_and_permissions", "tokio"]
 diff --git a/crates/accounts/teams/core/AGENTS.md b/crates/accounts/teams/core/AGENTS.md
 index 9dad135d2f5..347c4bb683c 100644
 --- a/crates/accounts/teams/core/AGENTS.md
@@ -3161,19 +3163,21 @@ index 68b2d1cc9a6..52bdad93e14 100644
          .service
          .set_team_member_plan(access.entity_access_receipt, &member_user_id, req.plan)
 diff --git a/crates/accounts/teams/inbound/src/axum_router/premium_user.rs b/crates/accounts/teams/inbound/src/axum_router/premium_user.rs
-index 1301e5bed35..44b35a2043b 100644
+index 1301e5bed35..8501b1a9bd4 100644
 --- a/crates/accounts/teams/inbound/src/axum_router/premium_user.rs
 +++ b/crates/accounts/teams/inbound/src/axum_router/premium_user.rs
-@@ -16,7 +16,7 @@ use macro_authorization::{
+@@ -15,8 +15,9 @@ use macro_authorization::{
+ };
  use macro_user_id::user_id::MacroUserIdStr;
  use model_error_response::ErrorResponse;
++use teams_core::model::TeamError;
  
 -use teams_core::{model::TeamError, team_repo::TeamService};
-+use crate::sdk_domain::{model::TeamError, team_repo::TeamService};
++use crate::sdk_domain::team_repo::TeamService;
  
  use super::TeamRouterState;
  
-@@ -26,7 +26,8 @@ pub struct PremiumUserExtractor<Auth> {
+@@ -26,7 +27,8 @@ pub struct PremiumUserExtractor<Auth> {
      /// The authenticated premium user's id.
      pub macro_user_id: MacroUserIdStr<'static>,
      /// The authenticated premium user's active or trialing Stripe subscription id.
@@ -3183,7 +3187,7 @@ index 1301e5bed35..44b35a2043b 100644
      _authorization: PhantomData<fn() -> Auth>,
  }
  
-@@ -74,7 +75,7 @@ impl From<MacroAuthorizationRejection> for PremiumUserRejection {
+@@ -74,7 +76,7 @@ impl From<MacroAuthorizationRejection> for PremiumUserRejection {
  
  impl<T, Eas, Auth> FromRequestParts<TeamRouterState<T, Eas, Auth>> for PremiumUserExtractor<Auth>
  where

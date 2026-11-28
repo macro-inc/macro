@@ -11,6 +11,7 @@ mod channel_agents;
 
 use anyhow::Context;
 use channel_sender::ChannelSender;
+use channel_types::{ChannelType, ParticipantRole};
 #[cfg(feature = "attachment")]
 use channels_core::ports::ChannelAttachmentRepo;
 use channels_core::ports::{ChannelListRepo, ChannelListUserRepo};
@@ -19,10 +20,10 @@ use channels_core::{
         Activity, ActivityType, AttachmentChannelReference, AttachmentCommentReference,
         AttachmentEntityReference, AttachmentGenericReference, BotId, BotSenderProfile,
         ChannelAttachment, ChannelAttachmentType, ChannelInfo, ChannelListItem, ChannelMessage,
-        ChannelMetadata, ChannelParticipant, ChannelPreviewRow, ChannelType,
-        ChannelWithParticipants, CountedReaction, CreateChannelRequest, CreateEntityMentionOptions,
-        CreatedChannel, EntityMention, GetChannelsParams, GetThreadReplyRowsParams, LatestMessage,
-        MessageAttachment, NameLookup, ParticipantRole, PatchChannelRequest, RecentChannelMessage,
+        ChannelMetadata, ChannelParticipant, ChannelPreviewRow, ChannelWithParticipants,
+        CountedReaction, CreateChannelRequest, CreateEntityMentionOptions, CreatedChannel,
+        EntityMention, GetChannelsParams, GetThreadReplyRowsParams, LatestMessage,
+        MessageAttachment, NameLookup, PatchChannelRequest, RecentChannelMessage,
         ReferencedShareItemType, ThreadData, ThreadInfo, ThreadReply, ThreadReplyRow,
         TopLevelMessageRow, UserName, fallback_user_name,
     },

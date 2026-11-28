@@ -24,14 +24,12 @@ service = ["ports", "folder_core/service", "folder_inbound?/service", "folder_ou
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-anyhow = { workspace = true }
 folder_core = { workspace = true, default-features = false }
 folder_inbound = { workspace = true, default-features = false, optional = true }
 folder_outbound = { workspace = true, default-features = false, optional = true }
-macro_event_broker = { workspace = true }
-serde_json = { workspace = true }
 
 [dev-dependencies]
+anyhow = { workspace = true }
 kafka_util = { workspace = true }
 macro_env_var = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true }

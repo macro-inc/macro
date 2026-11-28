@@ -2638,10 +2638,18 @@ index 00000000000..cbbb339c09a
 +    }
 +}
 diff --git a/crates/integrations/connectors/inbound/Cargo.toml b/crates/integrations/connectors/inbound/Cargo.toml
-index c5c1729a732..2b634633f51 100644
+index c5c1729a732..c16257dc9e7 100644
 --- a/crates/integrations/connectors/inbound/Cargo.toml
 +++ b/crates/integrations/connectors/inbound/Cargo.toml
-@@ -24,7 +24,7 @@ tracing = { workspace = true }
+@@ -12,7 +12,6 @@ async-trait = { workspace = true }
+ axum = { workspace = true }
+ base64 = { workspace = true }
+ connectors_core = { workspace = true, default-features = false }
+-http = { workspace = true }
+ macro_authorization = { workspace = true, default-features = false, features = ["axum"] }
+ macro_user_id = { workspace = true }
+ model_error_response = { workspace = true }
+@@ -24,7 +23,7 @@ tracing = { workspace = true }
  utoipa = { workspace = true }
  
  [dev-dependencies]

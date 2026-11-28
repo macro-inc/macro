@@ -25,7 +25,6 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
-agent_session_id = { workspace = true, features = ["test-utils"] }
 agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
 anyhow = { workspace = true }
 macro_user_id = { workspace = true }

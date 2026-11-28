@@ -10,7 +10,6 @@ agent_changes_core = { workspace = true, default-features = false }
 agent_session_id = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 chrono = { workspace = true }
-macro_user_id = { workspace = true, features = ["sqlx"] }
 macro_uuid = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }

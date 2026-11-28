@@ -15,8 +15,9 @@ use macro_authorization::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
+use teams_core::model::TeamError;
 
-use crate::sdk_domain::{model::TeamError, team_repo::TeamService};
+use crate::sdk_domain::team_repo::TeamService;
 
 use super::TeamRouterState;
 

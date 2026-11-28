@@ -21,6 +21,7 @@ use macro_authorization::{
     MacroAuthorizationError, MacroAuthorizationServiceImpl, MacroAuthorizationState,
     ValidatedIdentity,
 };
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -920,7 +921,7 @@ async fn credential_failures_happen_before_permission_lookup() {
     }
 }
 
-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn contact_mutation_http_contract_covers_addresses_and_company_links(
     pool: sqlx::PgPool,
 ) -> anyhow::Result<()> {
@@ -1180,7 +1181,7 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
     Ok(())
 }
 
-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn contact_detail_http_contract_carries_the_company_summary(
     pool: sqlx::PgPool,
 ) -> anyhow::Result<()> {

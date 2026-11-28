@@ -32,7 +32,6 @@ macro_sha_count_client = { workspace = true }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
-project_id = { workspace = true }
 rootcause = { workspace = true }
 s3_key = { workspace = true }
 serde_json = { workspace = true }

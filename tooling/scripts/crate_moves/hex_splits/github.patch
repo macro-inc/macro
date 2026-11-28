@@ -880,7 +880,7 @@ index a59f5e6d84d..24313a4dee1 100644
      async fn from_request(
          req: Request,
 diff --git a/crates/integrations/github/inbound/src/lib.rs b/crates/integrations/github/inbound/src/lib.rs
-index 30b9a3c90a4..f47d6b8f29a 100644
+index 30b9a3c90a4..a33cd82f9ad 100644
 --- a/crates/integrations/github/inbound/src/lib.rs
 +++ b/crates/integrations/github/inbound/src/lib.rs
 @@ -9,11 +9,37 @@ pub mod github_sync_router;
@@ -916,14 +916,26 @@ index 30b9a3c90a4..f47d6b8f29a 100644
 +#[cfg(feature = "axum")]
 +impl axum::response::IntoResponse for GithubApiError {
      fn into_response(self) -> axum::response::Response {
-         use axum::http::StatusCode;
+-        use axum::http::StatusCode;
++        use axum::{http::StatusCode, response::IntoResponse};
          use std::borrow::Cow;
 -        let (status_code, message): (StatusCode, Cow<'static, str>) = match self {
 +        let (status_code, message): (StatusCode, Cow<'static, str>) = match self.0 {
              github_core::models::GithubError::Internal(_) => (
                  StatusCode::INTERNAL_SERVER_ERROR,
                  "internal server error occurred".into(),
-@@ -76,6 +102,9 @@ impl axum::response::IntoResponse for github_core::models::GithubError {
+@@ -65,7 +91,9 @@ impl axum::response::IntoResponse for github_core::models::GithubError {
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 "too many pull requests requested".into(),
+             ),
+-            github_core::models::GithubError::Upstream(error) => return error.into_response(),
++            github_core::models::GithubError::Upstream(error) => {
++                return <upstream_error::UpstreamError as IntoResponse>::into_response(error);
++            }
+         };
+ 
+         (
+@@ -76,6 +104,9 @@ impl axum::response::IntoResponse for github_core::models::GithubError {
      }
  }
  
@@ -1018,7 +1030,7 @@ index 05ef55b73b8..a7dd6a03f88 100644
 +frontend port on each request; keep the production, development, and local URL
 +behavior unchanged.
 diff --git a/crates/integrations/github/outbound/Cargo.toml b/crates/integrations/github/outbound/Cargo.toml
-index 13836f6e064..920f869101b 100644
+index 13836f6e064..e23e3df7176 100644
 --- a/crates/integrations/github/outbound/Cargo.toml
 +++ b/crates/integrations/github/outbound/Cargo.toml
 @@ -5,7 +5,7 @@ publish = false
@@ -1047,7 +1059,13 @@ index 13836f6e064..920f869101b 100644
  ]
  sync = [
    "dep:foreign_entity",
-@@ -49,6 +48,8 @@ foreign_entity = { workspace = true, features = ["ports"], optional = true }
+@@ -43,12 +42,13 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ chrono = { workspace = true }
+ connection_gateway_client = { workspace = true, optional = true }
+-cowlike = { workspace = true }
+ entity_kind = { workspace = true, optional = true }
+ foreign_entity = { workspace = true, features = ["ports"], optional = true }
  fusionauth = { workspace = true, optional = true }
  github_core = { workspace = true, default-features = false, features = ["ports"] }
  github_pull_requests = { workspace = true }

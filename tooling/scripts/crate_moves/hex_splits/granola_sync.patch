@@ -337,6 +337,18 @@ index 5590ab41905..3ffb7bd00c3 100644
 -
 -    assert!(service.granola.registered.lock().unwrap().is_empty());
 -}
+diff --git a/crates/integrations/granola_sync/inbound/Cargo.toml b/crates/integrations/granola_sync/inbound/Cargo.toml
+index fb69bb2cb4f..de9a52bc890 100644
+--- a/crates/integrations/granola_sync/inbound/Cargo.toml
++++ b/crates/integrations/granola_sync/inbound/Cargo.toml
+@@ -9,7 +9,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ axum = { workspace = true }
+ connectors = { workspace = true }
+ granola_sync_core = { workspace = true, default-features = false }
+-http = { workspace = true }
+ tokio = { workspace = true }
+ tracing = { workspace = true }
+ uuid = { workspace = true }
 diff --git a/crates/integrations/granola_sync/outbound/AGENTS.md b/crates/integrations/granola_sync/outbound/AGENTS.md
 index e94e1036635..8072969e492 100644
 --- a/crates/integrations/granola_sync/outbound/AGENTS.md

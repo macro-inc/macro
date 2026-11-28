@@ -9,7 +9,7 @@
 //!
 //! [`RegisteredEntityType`] is the table CHECK as a type. Use
 //! [`NewEntityRecord::try_new`] when the caller holds a wide
-//! [`entity_kind::EntityType`].
+//! `entity_kind::EntityType`.
 //!
 //! Domain models, ports, and the service implementation.
 

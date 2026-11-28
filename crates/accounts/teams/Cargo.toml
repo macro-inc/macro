@@ -59,7 +59,6 @@ ports = ["dep:notification", "dep:tokio", "teams_core/ports", "teams_inbound?/po
 stripe_sdk_types = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
 entity_access = { workspace = true }
 macro_event_broker = { workspace = true }
 model_user = { workspace = true }
@@ -78,4 +77,4 @@ roles_and_permissions = { workspace = true, features = ["outbound"] }
 [package.metadata.cargo-shear]
 # Preserve the original direct dependency feature requests at the facade.
 # Domain imports use defining core types; adapters retain their actual composition.
-ignored = ["async-stripe", "entity_access", "macro_event_broker", "model_user", "notification", "roles_and_permissions", "tokio"]
+ignored = ["entity_access", "macro_event_broker", "model_user", "notification", "roles_and_permissions", "tokio"]

@@ -42,7 +42,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true, optional = true }
-cowlike = { workspace = true }
 entity_kind = { workspace = true, optional = true }
 foreign_entity = { workspace = true, features = ["ports"], optional = true }
 fusionauth = { workspace = true, optional = true }

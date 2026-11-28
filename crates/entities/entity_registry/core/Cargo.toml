@@ -12,7 +12,6 @@ postgres = []
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 bot_id = { workspace = true }
 chrono = { workspace = true }
-entity_kind = { workspace = true }
 macro_authorization_core = { workspace = true, default-features = false }
 model_owner = { workspace = true }
 shared_entity_registry = { workspace = true }

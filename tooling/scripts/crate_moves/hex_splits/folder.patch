@@ -22,7 +22,7 @@ index 4cf350aecc7..b4e7662575a 100644
  ## Related
  
 diff --git a/crates/projects/folder/Cargo.toml b/crates/projects/folder/Cargo.toml
-index 2c94bebaf59..44c4baa909b 100644
+index 2c94bebaf59..c4636185e10 100644
 --- a/crates/projects/folder/Cargo.toml
 +++ b/crates/projects/folder/Cargo.toml
 @@ -5,14 +5,8 @@ publish = false
@@ -42,7 +42,7 @@ index 2c94bebaf59..44c4baa909b 100644
  default = [
    "axum",
    "inbound",
-@@ -23,28 +17,10 @@ default = [
+@@ -23,40 +17,19 @@ default = [
    "folder_inbound?/default",
    "folder_outbound?/default",
  ]
@@ -75,14 +75,19 @@ index 2c94bebaf59..44c4baa909b 100644
  
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-@@ -54,7 +30,6 @@ folder_inbound = { workspace = true, default-features = false, optional = true }
+-anyhow = { workspace = true }
+ folder_core = { workspace = true, default-features = false }
+ folder_inbound = { workspace = true, default-features = false, optional = true }
  folder_outbound = { workspace = true, default-features = false, optional = true }
- macro_event_broker = { workspace = true }
- serde_json = { workspace = true }
+-macro_event_broker = { workspace = true }
+-serde_json = { workspace = true }
 -tokio = { workspace = true, optional = true }
  
  [dev-dependencies]
++anyhow = { workspace = true }
  kafka_util = { workspace = true }
+ macro_env_var = { workspace = true }
+ macro_event_broker = { workspace = true, default-features = true }
 diff --git a/crates/projects/folder/core/AGENTS.md b/crates/projects/folder/core/AGENTS.md
 index ffa7f60d891..96e99ca7ac2 100644
 --- a/crates/projects/folder/core/AGENTS.md
@@ -701,7 +706,7 @@ index fd36feb869e..ff8a3cf39c9 100644
 +  coverage, including duplication through the public core service and ports.
 +  Fixtures live in `fixtures/`; SQLX_OFFLINE must be unset and MacroDB available.
 diff --git a/crates/projects/folder/outbound/Cargo.toml b/crates/projects/folder/outbound/Cargo.toml
-index 980343890a7..6493590beb2 100644
+index 980343890a7..ccae4be1a3f 100644
 --- a/crates/projects/folder/outbound/Cargo.toml
 +++ b/crates/projects/folder/outbound/Cargo.toml
 @@ -5,19 +5,8 @@ publish = false
@@ -735,7 +740,12 @@ index 980343890a7..6493590beb2 100644
  futures = { workspace = true }
  hex = { workspace = true }
  macro_aws_config = { workspace = true, features = ["s3"] }
-@@ -48,7 +37,7 @@ rootcause = { workspace = true }
+@@ -43,12 +32,11 @@ macro_sha_count_client = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_owner = { workspace = true }
+ permissions_types = { workspace = true }
+-project_id = { workspace = true }
+ rootcause = { workspace = true }
  s3_key = { workspace = true }
  serde_json = { workspace = true }
  share_permission_db_utils = { workspace = true }
@@ -744,7 +754,7 @@ index 980343890a7..6493590beb2 100644
  sqlx = { workspace = true }
  sqs_client = { workspace = true, features = ["document"] }
  system_properties = { workspace = true }
-@@ -56,10 +45,13 @@ tracing = { workspace = true }
+@@ -56,10 +44,13 @@ tracing = { workspace = true }
  uuid = { workspace = true }
  
  [dev-dependencies]

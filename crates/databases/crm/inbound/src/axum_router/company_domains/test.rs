@@ -10,6 +10,7 @@ use entity_access::domain::models::AccessLevel;
 use macro_authorization::{
     InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState,
 };
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -96,7 +97,7 @@ async fn send(router: &Router, request: Request<Body>) -> anyhow::Result<(Status
     Ok((status, body))
 }
 
-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn company_domain_routes_need_edit_access_and_name_the_company_holding_a_domain(
     pool: sqlx::PgPool,
 ) -> anyhow::Result<()> {

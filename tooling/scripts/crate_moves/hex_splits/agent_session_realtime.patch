@@ -23,7 +23,7 @@ index b2ae9a7a48a..196f157b521 100644
  ## Related
  
 diff --git a/crates/agents/agent_session_realtime/core/Cargo.toml b/crates/agents/agent_session_realtime/core/Cargo.toml
-index d07263301cf..a941bc7f66a 100644
+index d07263301cf..836e1be4686 100644
 --- a/crates/agents/agent_session_realtime/core/Cargo.toml
 +++ b/crates/agents/agent_session_realtime/core/Cargo.toml
 @@ -6,7 +6,7 @@ version = "0.1.0"
@@ -35,13 +35,12 @@ index d07263301cf..a941bc7f66a 100644
  broadcast = { workspace = true }
  rootcause = { workspace = true }
  tokio = { workspace = true, features = ["sync", "time"] }
-@@ -15,7 +15,8 @@ tracing = { workspace = true }
+@@ -15,7 +15,7 @@ tracing = { workspace = true }
  
  [dev-dependencies]
  agent_runtime_protocol = { workspace = true, default-features = true }
 -agent_session = { workspace = true, features = ["test-utils"] }
 +agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
-+agent_session_id = { workspace = true, features = ["test-utils"] }
  chrono = { workspace = true }
  macro_uuid = { workspace = true }
  tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
@@ -89,7 +88,7 @@ index da2ed1f5e12..075f8fd00ca 100644
  use rootcause::Report;
  
 diff --git a/crates/agents/agent_session_realtime/outbound/Cargo.toml b/crates/agents/agent_session_realtime/outbound/Cargo.toml
-index 64a95005e8a..3a994d3033d 100644
+index 64a95005e8a..dc5254c3c67 100644
 --- a/crates/agents/agent_session_realtime/outbound/Cargo.toml
 +++ b/crates/agents/agent_session_realtime/outbound/Cargo.toml
 @@ -6,7 +6,7 @@ version = "0.1.0"
@@ -101,13 +100,12 @@ index 64a95005e8a..3a994d3033d 100644
  agent_session_realtime_core = { workspace = true, default-features = false }
  chrono = { workspace = true }
  macro_uuid = { workspace = true }
-@@ -19,7 +19,8 @@ tracing = { workspace = true }
+@@ -19,7 +19,7 @@ tracing = { workspace = true }
  [dev-dependencies]
  agent-client-protocol = { workspace = true }
  agent_runtime_protocol = { workspace = true, default-features = true }
 -agent_session = { workspace = true, features = ["test-utils"] }
 +agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
-+agent_session_id = { workspace = true, features = ["test-utils"] }
  chrono = { workspace = true }
  macro_env_var = { workspace = true }
  macro_uuid = { workspace = true }

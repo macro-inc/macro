@@ -906,6 +906,24 @@ index 36e3cccdccd..d6433bfcd87 100644
 -            receipt: CrmContactReceipt::new(receipt, team_id, team_role),
 +            receipt,
              _marker: PhantomData,
+diff --git a/crates/databases/crm/inbound/src/axum_extractors/test.rs b/crates/databases/crm/inbound/src/axum_extractors/test.rs
+index c5a4b832a67..ecc11479ab8 100644
+--- a/crates/databases/crm/inbound/src/axum_extractors/test.rs
++++ b/crates/databases/crm/inbound/src/axum_extractors/test.rs
+@@ -23,2 +23,3 @@ use macro_authorization::{
+ };
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::{
+@@ -922,3 +923,3 @@ async fn credential_failures_happen_before_permission_lookup() {
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
+@@ -1182,3 +1183,3 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn contact_detail_http_contract_carries_the_company_summary(
 diff --git a/crates/databases/crm/inbound/src/axum_router.rs b/crates/databases/crm/inbound/src/axum_router.rs
 index bcfc6510d99..c136f81afa4 100644
 --- a/crates/databases/crm/inbound/src/axum_router.rs
@@ -981,6 +999,19 @@ index 82df69d0db8..4add1d84693 100644
 -) -> Result<Json<CrmCompanyResponse>, CrmError> {
 +) -> Result<Json<CrmCompanyResponse>, CrmHttpError> {
      let company = state
+diff --git a/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs b/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs
+index 5486463e8c4..5bebdbc1e8e 100644
+--- a/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs
++++ b/crates/databases/crm/inbound/src/axum_router/company_domains/test.rs
+@@ -12,2 +12,3 @@ use macro_authorization::{
+ };
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use serde_json::{Value, json};
+@@ -98,3 +99,3 @@ async fn send(router: &Router, request: Request<Body>) -> anyhow::Result<(Status
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn company_domain_routes_need_edit_access_and_name_the_company_holding_a_domain(
 diff --git a/crates/databases/crm/inbound/src/axum_router/contact_emails.rs b/crates/databases/crm/inbound/src/axum_router/contact_emails.rs
 index fc19f6ad1be..429cf20f195 100644
 --- a/crates/databases/crm/inbound/src/axum_router/contact_emails.rs

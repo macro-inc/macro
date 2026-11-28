@@ -9,7 +9,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 connectors = { workspace = true }
 granola_sync_core = { workspace = true, default-features = false }
-http = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }

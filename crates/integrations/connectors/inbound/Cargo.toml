@@ -12,7 +12,6 @@ async-trait = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
 connectors_core = { workspace = true, default-features = false }
-http = { workspace = true }
 macro_authorization = { workspace = true, default-features = false, features = ["axum"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }

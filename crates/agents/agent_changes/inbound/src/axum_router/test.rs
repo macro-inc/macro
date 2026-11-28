@@ -20,7 +20,7 @@ fn the_changes_response_says_when_a_capture_is_running() {
     let done: AgentSessionChangesResponse = SessionChanges {
         changeset: Some(Changeset {
             id: ChangesetId::new(),
-            session: agent_changes_core::model::AgentSessionId::TEST_A,
+            session: agent_session_id::AgentSessionId::TEST_A,
             source: ChangesetSource::GithubPullRequest,
             range: ChangesetRange::default(),
             files: vec![ChangedFile {
