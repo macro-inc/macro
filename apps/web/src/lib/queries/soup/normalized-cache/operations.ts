@@ -837,11 +837,17 @@ export async function refetchSoupEntity(
   }
 }
 
-/** Whether any REST Soup list is cached, mounted or not. */
+/** Whether any REST Soup list holds pages, mounted or not. A list that never
+ * loaded (a GraphQL list keeps a disabled REST query) has nothing a REST
+ * insert could land in. */
 function cachedRestLists(): boolean {
   const cache = queryClient.getQueryCache();
   return [soupKeys.astItems._def, soupKeys.items._def].some(
-    (queryKey) => cache.findAll({ queryKey }).length > 0
+    (queryKey) =>
+      cache.findAll({
+        queryKey,
+        predicate: (query) => query.state.data !== undefined,
+      }).length > 0
   );
 }
 

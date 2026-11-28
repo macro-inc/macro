@@ -412,6 +412,22 @@ describe('refetchSoupEntity', () => {
       expect(where({ params: { sort_method: 'updated_at' } })).toBe(true);
     });
 
+    it('reads no REST row for an own-touch write when the only REST list never loaded', async () => {
+      // A GraphQL list keeps its REST query mounted and disabled.
+      const unmount = new QueryObserver(testQueryClient, {
+        queryKey: soupSeedKey,
+        queryFn: () => mockSoupCache([[mockDocumentItem('d-1')]]),
+        enabled: false,
+      }).subscribe(() => {});
+      try {
+        await refetchSoupEntity('doc-new', 'document', { ownTouch: true });
+
+        expect(getSoupItemsMock).not.toHaveBeenCalled();
+      } finally {
+        unmount();
+      }
+    });
+
     it('still inserts own-touch creations into REST lists', async () => {
       seedSoupQuery(mockSoupCache([[mockDocumentItem('d-1')]]));
 
