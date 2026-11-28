@@ -675,7 +675,9 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
 
 describe('a direct refresh that shares its request or outlives a stop', () => {
   /** A direct read that landed its first page, with a next page to read. */
-  const landWithNext = async (options: Parameters<typeof mountById>[1] = {}) => {
+  const landWithNext = async (
+    options: Parameters<typeof mountById>[1] = {}
+  ) => {
     const gate = deferred<void>();
     const read = mountById(async () => {
       await gate.promise;

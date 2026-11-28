@@ -839,9 +839,7 @@ export function createByIdRead({
             ? writtenBy(caught, read, round, current.revision)
             : [];
           const matched = new Set(current?.keys);
-          const goneSince = new Set(
-            written.filter((key) => !matched.has(key))
-          );
+          const goneSince = new Set(written.filter((key) => !matched.has(key)));
           const seen = seenInAnswer(
             {
               shown: sameRound ? previous.shown : NO_KEYS,
