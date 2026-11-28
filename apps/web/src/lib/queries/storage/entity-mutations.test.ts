@@ -82,16 +82,19 @@ const trashed = (effects: unknown) => ({
   toPromise: async () => ({
     data: {
       trashEntities: {
-        results: [{ __typename: 'GraphqlMutationSuccess', effects }],
+        results: [
+          { __typename: 'GraphqlMutationSuccess', effects: effects ?? [] },
+        ],
       },
     },
+    // Null: the trashed row could not be read back, so it is left out.
     error:
       effects === null
         ? new CombinedError({
             graphQLErrors: [
               {
                 message: 'effects',
-                path: ['trashEntities', 'results', 0, 'effects'],
+                path: ['trashEntities', 'results', 0, 'effects', 0, 'item'],
               },
             ],
           })
@@ -226,7 +229,7 @@ it('shows the restored rows the server returned when another could not be read b
         graphQLErrors: [
           {
             message: 'A changed item could not be read back',
-            path: ['restoreEntities', 'results', 0, 'effects'],
+            path: ['restoreEntities', 'results', 0, 'effects', 1, 'item'],
           },
         ],
       }),

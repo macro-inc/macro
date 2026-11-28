@@ -24,6 +24,11 @@ import { withOptimisticMutationDisposition } from './optimistic';
 const LIST = gql`query List { items { id tags } }`;
 const DETAIL = gql`query Detail { item { id tags } }`;
 const SAVE = gql`mutation Save { save { id tags } }`;
+// A write that returns the rows it changed.
+const SAVE_ROWS = gql`mutation SaveRows { save { results { effects { item { id } } } } }`;
+// The one changed row could not be read back: it is left out, its error under it.
+const SAVED_WITHOUT_ROW = { save: { results: [{ effects: [] }] } };
+const ROW_PATH = ['save', 'results', 0, 'effects', 0, 'item'];
 
 async function observeSettlement<T>(
   result: Promise<T>,
@@ -341,16 +346,13 @@ describe('networkRevalidationExchange', () => {
     const { client, respond, flush } = setup();
     const list = client.query(LIST, {}).subscribe(() => {});
     respond(0);
-    const saved = client.mutation(SAVE, {}).toPromise();
+    const saved = client.mutation(SAVE_ROWS, {}).toPromise();
     const error = new CombinedError({
       graphQLErrors: [
-        {
-          message: 'A changed item could not be read back',
-          path: ['save', 'results', 0, 'effects'],
-        },
+        { message: 'A changed item could not be read back', path: ROW_PATH },
       ],
     });
-    respond(1, { data: { save: { results: [] } }, error });
+    respond(1, { data: SAVED_WITHOUT_ROW, error });
     await flush();
     respond(2);
     const result = await saved;
@@ -360,20 +362,21 @@ describe('networkRevalidationExchange', () => {
   });
 
   it.each([
-    ['an error outside its rows', ['save'], undefined],
-    ['an HTTP 5xx', ['save', 'results', 0, 'effects'], 503],
+    // An error outside the rows nulls the field it is on.
+    ['an error outside its rows', ['save'], undefined, { save: null }],
+    ['an HTTP 5xx', ROW_PATH, 503, SAVED_WITHOUT_ROW],
   ])(
     'does not read queries again for a write with %s',
-    async (_case, path, status) => {
+    async (_case, path, status, data) => {
       const { client, requests, respond, flush } = setup();
       const list = client.query(LIST, {}).subscribe(() => {});
       respond(0);
-      const saved = client.mutation(SAVE, {}).toPromise();
+      const saved = client.mutation(SAVE_ROWS, {}).toPromise();
       const error = new CombinedError({
         graphQLErrors: [{ message: 'failed', path }],
         response: status ? new Response(null, { status }) : undefined,
       });
-      respond(1, { data: { save: { results: [] } }, error });
+      respond(1, { data, error });
       const result = await saved;
       await flush();
       expect(result.error).toBe(error);

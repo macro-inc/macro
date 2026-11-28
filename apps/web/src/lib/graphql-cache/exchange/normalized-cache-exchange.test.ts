@@ -595,7 +595,11 @@ function makeMutationOp(key: number, optimisticResponse?: unknown): Operation {
   );
 }
 
-function makeRenameMutationOp(key: number, aliased = false): Operation {
+function makeRenameMutationOp(
+  key: number,
+  aliased = false,
+  optimisticResponse?: unknown
+): Operation {
   return makeOperation(
     'mutation',
     {
@@ -615,8 +619,35 @@ function makeRenameMutationOp(key: number, aliased = false): Operation {
       url: 'http://test',
       suspense: false,
       cacheSessionGeneration: cacheSessionGeneration.capture(),
+      ...(optimisticResponse === undefined
+        ? {}
+        : {
+            normalizedCacheOptimistic: {
+              uuid: crypto.randomUUID(),
+              optimisticResponse,
+            },
+          }),
     } as never
   );
+}
+
+// A rename whose renamed row could not be read back: the row is left out of
+// its effects, and its error sits under it.
+const RENAMED_WITHOUT_ROW = {
+  renameEntities: {
+    results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
+  },
+};
+function renamedRowUnreadable(response?: Response): CombinedError {
+  return new CombinedError({
+    graphQLErrors: [
+      {
+        message: 'A changed item could not be read back',
+        path: ['renameEntities', 'results', 0, 'effects', 0, 'item'],
+      },
+    ],
+    response,
+  });
 }
 
 /** Runs the exchange over a manual operation stream. */
@@ -1725,17 +1756,7 @@ describe('normalizedCacheExchange', () => {
 
   it.each([
     ['a clean reply', undefined],
-    [
-      'a reply missing some rows',
-      new CombinedError({
-        graphQLErrors: [
-          {
-            message: 'A changed item could not be read back',
-            path: ['setEntityProperty', 'effects'],
-          },
-        ],
-      }),
-    ],
+    ['a reply missing some rows', renamedRowUnreadable()],
   ])(
     'discards a read that predates a direct write with %s',
     async (_case, error) => {
@@ -1744,11 +1765,11 @@ describe('normalizedCacheExchange', () => {
       h.ops.next(query);
       await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
       const earlierRead = h.forwarded[0];
-      const mutation = makeMutationOp(998);
+      const mutation = makeRenameMutationOp(998);
       h.ops.next(mutation);
       await vi.waitFor(() => expect(h.forwarded).toHaveLength(2));
       h.network.next({
-        ...queryResult(h.forwarded[1], { saved: true }),
+        ...queryResult(h.forwarded[1], RENAMED_WITHOUT_ROW),
         error,
       });
       await tick();
@@ -1766,19 +1787,12 @@ describe('normalizedCacheExchange', () => {
 
   it('marks a write missing some rows as committed without a cache', async () => {
     const h = controlledQueryHarness({ ...host, disabled: true });
-    const mutation = makeMutationOp(996, { saved: true });
+    const mutation = makeRenameMutationOp(996, false, RENAMED_WITHOUT_ROW);
     h.ops.next(mutation);
     await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
     h.network.next({
-      ...queryResult(h.forwarded[0], { saved: true }),
-      error: new CombinedError({
-        graphQLErrors: [
-          {
-            message: 'A changed item could not be read back',
-            path: ['setEntityProperty', 'effects'],
-          },
-        ],
-      }),
+      ...queryResult(h.forwarded[0], RENAMED_WITHOUT_ROW),
+      error: renamedRowUnreadable(),
     });
     await vi.waitFor(() => expect(h.results).toHaveLength(1));
     expect(optimisticMutationDispositionOf(h.results[0])?.kind).toBe(
@@ -6757,7 +6771,7 @@ describe('normalizedCacheExchange', () => {
             graphQLErrors: [
               {
                 message: 'A changed item could not be read back',
-                path: ['renameEntities', 'results', 0, 'effects'],
+                path: ['renameEntities', 'results', 0, 'effects', 2, 'item'],
               },
             ],
             response: status ? new Response(null, { status }) : undefined,
@@ -6978,22 +6992,12 @@ describe('normalizedCacheExchange', () => {
       };
       const { ops, client } = harness(host, (op) =>
         op.kind === 'mutation'
-          ? {
-              data: optimistic,
-              error: new CombinedError({
-                graphQLErrors: [
-                  {
-                    message: 'A changed item could not be read back',
-                    path: ['setEntityProperty', 'effects'],
-                  },
-                ],
-              }),
-            }
+          ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
           : {}
       );
       ops.next(makeOp(1, 'network-only'));
       await tick();
-      const mutation = makeMutationOp(2, optimistic);
+      const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
       ops.next(
         makeOperation(mutation.kind, mutation, {
           ...mutation.context,
@@ -7026,7 +7030,7 @@ describe('normalizedCacheExchange', () => {
       vi.mocked(h.client.reexecuteOperation).mockImplementationOnce(
         () => undefined
       );
-      const mutation = makeMutationOp(2, optimistic);
+      const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
       h.ops.next(
         makeOperation(mutation.kind, mutation, {
           ...mutation.context,
@@ -7042,15 +7046,8 @@ describe('normalizedCacheExchange', () => {
         (operation) => operation.kind === 'mutation'
       )!;
       h.network.next({
-        ...queryResult(sent, optimistic),
-        error: new CombinedError({
-          graphQLErrors: [
-            {
-              message: 'A changed item could not be read back',
-              path: ['setEntityProperty', 'effects'],
-            },
-          ],
-        }),
+        ...queryResult(sent, RENAMED_WITHOUT_ROW),
+        error: renamedRowUnreadable(),
       });
       await vi.waitFor(() =>
         expect(h.client.reexecuteOperation).toHaveBeenCalledWith(

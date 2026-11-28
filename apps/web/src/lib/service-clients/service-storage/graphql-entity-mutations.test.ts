@@ -143,11 +143,12 @@ describe('moveGraphqlEntity', () => {
           ],
         },
       },
+      // The second changed row could not be read back and is left out.
       error: new CombinedError({
         graphQLErrors: [
           {
             message: 'A changed item could not be read back',
-            path: ['moveEntities', 'results', 0, 'effects'],
+            path: ['moveEntities', 'results', 0, 'effects', 1, 'item'],
           },
         ],
       }),
@@ -167,11 +168,8 @@ describe('moveGraphqlEntity', () => {
       operation,
       stale: false,
       hasNext: false,
-      data: {
-        moveEntities: {
-          results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
-        },
-      },
+      // An error outside the rows nulls the whole non-null payload.
+      data: null,
       error: new CombinedError({
         graphQLErrors: [{ message: 'boom', path: ['moveEntities'] }],
       }),
@@ -185,7 +183,7 @@ describe('moveGraphqlEntity', () => {
       graphQLErrors: [
         {
           message: 'A changed item could not be read back',
-          path: ['moveEntities', 'results', 0, 'effects'],
+          path: ['moveEntities', 'results', 0, 'effects', 0, 'item'],
         },
       ],
       response: new Response(null, { status: 503 }),
