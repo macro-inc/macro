@@ -1,4 +1,5 @@
 import { throwOnErr } from '@core/util/result';
+import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
@@ -129,11 +130,18 @@ async function fetchRestViewport(
   signal: AbortSignal
 ): Promise<CalendarOccurrencesData> {
   const startedAt = performance.now();
-  const data = await fetchCalendarOccurrences(range, signal);
+  const visible = visibleStopwatch();
+  let data: CalendarOccurrencesData;
+  try {
+    data = await fetchCalendarOccurrences(range, signal);
+  } finally {
+    visible.stop();
+  }
   cacheReadSummary.record('calendar', {
     kind: 'ready',
     source: 'no-cache',
-    waitedMs: performance.now() - startedAt,
+    waitedMs: visible.elapsedMs(),
+    elapsedMs: performance.now() - startedAt,
   });
   // The cache taking over later seeds from this answer.
   recordCalendarRestAnswer();

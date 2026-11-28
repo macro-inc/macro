@@ -54,6 +54,7 @@ it('counts every read by surface, source, reason and wait, and reports them toge
     source: 'direct',
     reason: 'not-ready',
     waitedMs: 1_050,
+    elapsedMs: 4_200,
   });
   expect(report).not.toHaveBeenCalled();
 
@@ -156,6 +157,7 @@ it('puts a ready read on its span, and a direct read outcome as an event', () =>
     source: 'cache-error',
     reason: 'fetch-error',
     waitedMs: 12.6,
+    elapsedMs: 40.2,
   });
   recordCacheRead(span, 'calendar', { kind: 'direct', event: 'cache-won' });
 
@@ -163,6 +165,7 @@ it('puts a ready read on its span, and a direct read outcome as an event', () =>
     ['cache_read.surface', 'calendar'],
     ['cache_read.source', 'cache-error'],
     ['cache_read.waited_ms', 13],
+    ['cache_read.elapsed_ms', 40],
     ['cache_read.reason', 'fetch-error'],
   ]);
   expect(span.event).toHaveBeenCalledExactlyOnceWith(

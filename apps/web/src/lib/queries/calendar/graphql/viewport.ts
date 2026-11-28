@@ -7,6 +7,7 @@ import {
   type CacheErrorCode,
   classifyCacheError,
 } from '@graphql-cache/telemetry';
+import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { type Result, ResultAsync } from 'neverthrow';
@@ -133,6 +134,8 @@ function directSource(fallback: CalendarCacheFallback): ReadSource {
 /** One viewport read: when it began, and where its outcomes go. */
 class ViewportRead {
   private readonly startedAt = performance.now();
+  /** Visible time since the read began, which the deadline counts. */
+  private readonly visible = visibleStopwatch();
 
   constructor(private readonly span: TraceSpan) {}
 
@@ -144,7 +147,8 @@ class ViewportRead {
     this.record({
       kind: 'ready',
       source,
-      waitedMs: performance.now() - this.startedAt,
+      waitedMs: this.visible.elapsedMs(),
+      elapsedMs: performance.now() - this.startedAt,
       ...(reason ? { reason } : {}),
     });
   }
@@ -169,6 +173,11 @@ class ViewportRead {
   ): CalendarViewportRead {
     this.ready(directSource(fallback), fallback);
     return { source: 'direct', data, fallback };
+  }
+
+  /** Stops counting visible time, answered or not. */
+  end(): void {
+    this.visible.stop();
   }
 
   directStarted(): void {
@@ -345,6 +354,24 @@ export async function readCalendarViewport(
 ): Promise<CalendarViewportRead> {
   const { span, signal } = options;
   const read = new ViewportRead(span);
+  try {
+    return await readThroughCache(host, range, options, read);
+  } finally {
+    read.end();
+  }
+}
+
+/** The viewport read itself, from the cache within the deadline or the server. */
+async function readThroughCache(
+  host: Pick<
+    CacheHost,
+    'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+  >,
+  range: CalendarOccurrenceQueryRange,
+  options: Parameters<typeof readCalendarViewport>[2],
+  read: ViewportRead
+): Promise<CalendarViewportRead> {
+  const { span, signal } = options;
   const cache = ResultAsync.fromPromise(
     readCalendarRange(host, range, {
       signal,
