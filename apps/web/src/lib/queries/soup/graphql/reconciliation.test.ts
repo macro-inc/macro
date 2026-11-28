@@ -185,6 +185,22 @@ describe('a direct read meeting the cache', () => {
     });
   });
 
+  it('keeps a field the cache wrote after a later write puts back its first value', () => {
+    const choose = createDirectRecordChoice<GraphqlSoupItem>();
+    const server = channel({
+      channelName: 'server name',
+      isFavorited: true,
+      updatedAt: '2026-01-02T00:00:00Z',
+    });
+    expect(choose(channel({ isFavorited: false }), server)).toBe(server);
+    // Favorited here, then unfavorited: both writes keep the record's time.
+    expect(choose(channel({ isFavorited: true }), server)).toBe(server);
+    expect(choose(channel({ isFavorited: false }), server)).toEqual({
+      ...server,
+      isFavorited: false,
+    });
+  });
+
   it('shows a copy a pending write shaped and never compares later copies to it', () => {
     const choose = createDirectRecordChoice<GraphqlSoupItem>();
     const server = channel({

@@ -127,27 +127,35 @@ function withLaterTimes<Item extends SoupRecord>(
  * the two views. A newer server copy shows its record fields and the cache's
  * copy of the fields it keeps itself (`CACHE_KEPT_FIELDS`). Any other field
  * the cache changed while the record's time stayed put is its own write too,
- * and shows; a change that moved the time came from an older server copy (a
- * lagging replica, an older replacement cache) and does not. Cache rows
- * update in place, so the copy at each time is kept as a clone.
+ * and shows, even once a later write puts back the first value; a change that
+ * moved the time came from an older server copy (a lagging replica, an older
+ * replacement cache) and does not. Cache rows update in place, so the first
+ * copy at each time is kept as a clone.
  */
 export function createDirectRecordChoice<
   Item extends SoupRecord,
 >(): DirectRecordChoice<Item> {
-  const copiesAtTime = new Map<string, Item>();
+  const copiesAtTime = new Map<
+    string,
+    { first: Item; written: Set<keyof Item & string> }
+  >();
   return (cached, server, pending = false) => {
     const current = unwrap(cached);
     // A pending write's copy is not one to compare later copies against.
     if (pending || !(updatedAtMicros(server) > updatedAtMicros(current)))
       return withLaterTimes(cached, server);
     const key = soupItemKey(current);
-    const previous = copiesAtTime.get(key);
-    const sameTime =
-      previous !== undefined &&
-      updatedAtMicros(previous) === updatedAtMicros(current)
-        ? previous
-        : undefined;
-    if (!sameTime) copiesAtTime.set(key, structuredClone(current));
+    let atTime = copiesAtTime.get(key);
+    if (
+      atTime === undefined ||
+      updatedAtMicros(atTime.first) !== updatedAtMicros(current)
+    ) {
+      atTime = { first: structuredClone(current), written: new Set() };
+      copiesAtTime.set(key, atTime);
+    }
+    for (const field of Object.keys(current) as (keyof Item & string)[])
+      if (!deepEqual(current[field], atTime.first[field]))
+        atTime.written.add(field);
     let chosen = server;
     for (const field of Object.keys(current) as (keyof Item & string)[]) {
       if (LATEST_TIME_FIELDS.has(field)) {
@@ -158,8 +166,7 @@ export function createDirectRecordChoice<
         continue;
       }
       const cacheWrote =
-        CACHE_KEPT_FIELDS.has(field) ||
-        (sameTime !== undefined && !deepEqual(current[field], sameTime[field]));
+        CACHE_KEPT_FIELDS.has(field) || atTime.written.has(field);
       if (!cacheWrote || deepEqual(current[field], server[field])) continue;
       if (chosen === server) chosen = { ...server };
       chosen[field] = current[field];
@@ -184,12 +191,13 @@ export function materializeReconciledSoup<Item extends SoupRecord>(
   const records = new Map(
     baseline.map((record) => [soupItemKey(record), record])
   );
-  for (const { recordKey, record, identity } of selected) {
+  for (const row of selected) {
+    const { recordKey, record } = row;
     const server = records.get(recordKey);
-    records.set(
-      recordKey,
-      server ? choose(record, server, identity?.pending) : record
-    );
+    // Unwrapped: the caller rereads the rows whenever the cache answers, and
+    // a tracked read would hold a signal per row.
+    const pending = server ? unwrap(row).identity?.pending : undefined;
+    records.set(recordKey, server ? choose(record, server, pending) : record);
   }
   return [...new Set(keys)].flatMap((key) => {
     const record = records.get(key);
