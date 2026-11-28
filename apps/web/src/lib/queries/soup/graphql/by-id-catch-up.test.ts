@@ -375,9 +375,21 @@ describe('a landed direct read whose records the cache lacks', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
       expect(read.query.cacheMaintained()).toBe(true);
+      // A new owner decides it again: the catch-up asks the server once, and
+      // the record stays out meanwhile.
       await changeOwner(read);
       expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
-      expect(read.wrapped.executions).toHaveLength(1);
+      expect(read.wrapped.executions).toHaveLength(2);
+      expect(read.query.cacheMaintained()).toBe(false);
+      read.wrapped.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
+      expect(read.query.cacheMaintained()).toBe(true);
+      // Once per round.
+      await changeCache(read);
+      expect(read.wrapped.executions).toHaveLength(2);
     } finally {
       read.dispose();
       vi.useRealTimers();
@@ -615,8 +627,16 @@ describe('a landed direct read whose records the cache lacks', () => {
       expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
       handoff.resolve();
       await vi.advanceTimersByTimeAsync(0);
+      // The new owner may never have heard of the removal: the server decides,
+      // and the record stays out until it does.
       expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
-      expect(read.wrapped.executions).toHaveLength(0);
+      expect(read.wrapped.executions).toHaveLength(1);
+      expect(read.query.cacheMaintained()).toBe(false);
+      read.wrapped.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.data()?.map(({ id }) => id)).toEqual(['cached']);
       expect(read.query.cacheMaintained()).toBe(true);
     } finally {
       read.dispose();

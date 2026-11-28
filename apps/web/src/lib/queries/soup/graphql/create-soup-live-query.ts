@@ -1155,7 +1155,8 @@ export function createSoupLiveQuery(
   // An overlay covers only the server rows that existed when it was evaluated.
   // New server pages must render immediately, even if the next evaluation stalls
   // or fails. Preserve covered decisions and local additions, then append new
-  // rows in server-page order until a successful reconciliation orders the union.
+  // rows in server-page order until a successful reconciliation orders the union;
+  // never a direct copy a landed direct read hides.
   const displayData = createMemo((): GraphqlSoupItem[] | undefined => {
     const local = displayLocalProjection();
     if (networkIsAuthoritative()) {
@@ -1175,7 +1176,7 @@ export function createSoupLiveQuery(
     // it here would bypass membership decisions and the local cursor order.
     if (local.mail) return local.records;
     const additions = unreconciledServerRecords(
-      serverRecords(),
+      withoutHidden(serverRecords()) ?? [],
       local.baselineKeys,
       local.displayedKeys
     );

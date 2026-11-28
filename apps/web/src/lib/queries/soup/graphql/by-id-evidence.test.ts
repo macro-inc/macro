@@ -542,6 +542,299 @@ describe('records a landed direct read hides, as its pages and the cache move', 
   });
 });
 
+/**
+ * A by-ID read of one record per page whose cache first held only
+ * `direct-only`, then dropped it from its window before Load More brought it.
+ * The cache's evaluation of the page with it waits for `answer`: the cache
+ * leaves it out (`displaced`), matches it without a row (`retained`), or
+ * fails.
+ */
+async function landDisplacedNextPage() {
+  const first = deferred<void>();
+  const evaluation = deferred<void>();
+  let stage: 'original' | 'displaced' | 'retained' | 'failed' = 'original';
+  let revision = REVISION_1;
+  const read = mountById(
+    async (args) => {
+      await first.promise;
+      if (stage === 'original') return holding([directKey]);
+      if (!args.baseline?.some(({ key }) => key === directKey))
+        return holding([cacheKey], revision);
+      await evaluation.promise;
+      if (stage === 'failed') throw new Error('predicate unavailable');
+      if (stage === 'displaced') return holding([cacheKey], revision);
+      return {
+        ...holding([cacheKey], revision),
+        keys: [cacheKey, directKey],
+        retainedKeys: [directKey],
+      };
+    },
+    { limit: 1 }
+  );
+  await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+  read.network.executions[0].nextFromNetwork(
+    graphqlSoupPage({ items: [newer], next_cursor: 'next' })
+  );
+  first.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(ids(read)).toEqual(['direct-only', 'cached']);
+  // Another tab's change: the record left the cache's window.
+  stage = 'displaced';
+  await changeCache(read);
+  expect(ids(read)).toEqual(['cached']);
+  const paging = read.query.fetchNextPage();
+  read.network.executions[1].nextFromNetwork(
+    graphqlSoupPage({ items: [directOnly], next_cursor: null })
+  );
+  await paging;
+  await vi.advanceTimersByTimeAsync(0);
+  return {
+    read,
+    answer: async (next: 'displaced' | 'retained' | 'failed') => {
+      stage = next;
+      evaluation.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    },
+    /** The cache leaves the record out again, at a later revision. */
+    leaveOut: async () => {
+      stage = 'displaced';
+      revision = '2';
+      for (const update of [...read.revisions]) update(revision);
+      await vi.advanceTimersByTimeAsync(0);
+    },
+    release: () => evaluation.resolve(),
+  };
+}
+
+describe('records a landed direct read hides, across a Load More and a new round', () => {
+  it('keeps a hidden record of a Load More page out while the cache evaluates the page', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, answer, release } = await landDisplacedNextPage();
+    try {
+      expect(ids(read)).toEqual(['cached']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(ids(read)).toEqual(['cached']);
+      await answer('displaced');
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      release();
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a hidden record of a Load More page out when the cache fails to evaluate it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, answer, release } = await landDisplacedNextPage();
+    try {
+      await answer('failed');
+      expect(read.query.cacheStatus()).toBe('error');
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      release();
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a record the old cache hid once a new owner matches it, and asks for it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, answer, release } = await landDisplacedNextPage();
+    try {
+      // The new owner may hold what the old one dropped.
+      await changeOwner(read);
+      await answer('retained');
+      expect(read.query.cacheStatus()).toBe('ready');
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      expect(
+        read.wrapped.executions.some(({ variables }) =>
+          JSON.stringify(variables).includes('direct-only')
+        )
+      ).toBe(true);
+    } finally {
+      release();
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps out a record the cache dropped again while a refresh was out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, answer, leaveOut, release } = await landDisplacedNextPage();
+    try {
+      await answer('retained');
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      const refresh = read.query.refresh();
+      expect(read.network.executions).toHaveLength(3);
+      // Learned while the refresh is out: its answer does not supersede it,
+      // though the record entered the read's evidence before it went out.
+      await leaveOut();
+      expect(ids(read)).toEqual(['cached']);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: 'next' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      read.network.executions[3].nextFromNetwork(
+        graphqlSoupPage({ items: [directOnly], next_cursor: null })
+      );
+      await expect(refresh).resolves.toBe('answered');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.cacheStatus()).toBe('ready');
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      release();
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  const heldRevisions = { old: REVISION_1, restored: '2', written: '3' };
+
+  it('asks a new owner for a record a catch-up found gone while the cache restored it, and shows it once the server returns it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    const written = deferred<string | undefined>();
+    const restored = {
+      ...directOnly,
+      channelName: 'restored',
+      updatedAt: '2026-01-04T00:00:00Z',
+    };
+    let stage: 'missing' | 'old' | 'restored' | 'new-owner' | 'written' =
+      'missing';
+    const read = mountById(async () => {
+      await first.promise;
+      if (stage === 'missing') return holding([cacheKey]);
+      if (stage === 'new-owner') return holding([cacheKey], '2');
+      const answer = holding([cacheKey, directKey], heldRevisions[stage]);
+      if (stage === 'old') return answer;
+      return {
+        ...answer,
+        upserts: answer.upserts.map((row) =>
+          row.recordKey === directKey ? { ...row, record: restored } : row
+        ),
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      const catchUp = read.wrapped.executions[0];
+      stage = 'old';
+      await changeCache(read);
+      // The server leaves the record out; before the cache acknowledges that
+      // write, it shows a newer row of it.
+      catchUp.next(graphqlSoupPage({ items: [], next_cursor: null }), {
+        source: 'live-network',
+        persistence: written.promise,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      stage = 'restored';
+      for (const update of [...read.revisions]) update('2');
+      await vi.advanceTimersByTimeAsync(0);
+      written.resolve('2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(
+        read.query.data()?.find(({ id }) => id === 'direct-only')
+      ).toMatchObject({ channelName: 'restored' });
+      // A new owner without the record: the server decides it again, and it
+      // stays out until it does.
+      stage = 'new-owner';
+      await changeOwner(read);
+      expect(ids(read)).toEqual(['cached']);
+      expect(read.wrapped.executions).toHaveLength(2);
+      read.wrapped.executions[1].next(
+        graphqlSoupPage({ items: [restored], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      stage = 'written';
+      for (const update of [...read.revisions]) update('3');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      expect(read.query.cacheMaintained()).toBe(true);
+    } finally {
+      written.resolve(undefined);
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('records a second removal of a record a newer row brought back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const first = deferred<void>();
+    let held = false;
+    let revision = 0;
+    const read = mountById(async () => {
+      await first.promise;
+      const answer = holding(
+        held ? [cacheKey, directKey] : [cacheKey],
+        String(revision)
+      );
+      return {
+        ...answer,
+        upserts: answer.upserts.map((row) =>
+          row.recordKey === directKey
+            ? {
+                ...row,
+                record: {
+                  ...directOnly,
+                  updatedAt: `2026-01-0${revision + 2}T00:00:00Z`,
+                },
+              }
+            : row
+        ),
+      };
+    });
+    // The cache answers again, with or without a row a day newer.
+    const cacheAnswers = async (withRow: boolean) => {
+      held = withRow;
+      revision += 1;
+      for (const update of [...read.revisions]) update(String(revision));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const serverLeavesOut = async (catchUp: number) => {
+      read.wrapped.executions[catchUp].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // Gone on the server while the cache still had a row: pending.
+      await cacheAnswers(true);
+      await serverLeavesOut(0);
+      expect(ids(read)).toContain('direct-only');
+      // A newer row ends it; a new owner without the record asks again.
+      await cacheAnswers(true);
+      held = false;
+      await changeOwner(read);
+      expect(ids(read)).toContain('direct-only');
+      expect(read.wrapped.executions).toHaveLength(2);
+      // Gone again: the same record's second removal counts.
+      await cacheAnswers(true);
+      await serverLeavesOut(1);
+      held = false;
+      await changeOwner(read);
+      expect(ids(read)).toEqual(['cached']);
+      // The new owner rechecks it once, and the server's answer holds.
+      expect(read.wrapped.executions).toHaveLength(3);
+      await serverLeavesOut(2);
+      expect(ids(read)).toEqual(['cached']);
+      expect(read.query.cacheMaintained()).toBe(true);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('records a landed direct read hides, through a paused refresh', () => {
   it('keeps a removed record out after a refresh paused after its first page', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -972,6 +1265,77 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       expect(deletion.keys()).toEqual([]);
     } finally {
       untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('settles unanswered when a fully cached reader’s scope goes away, and releases the guard while it stays away', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [limit, setLimit] = createSignal<number | undefined>(2);
+    const read = mountById(async () => holding([cacheKey, directKey]), {
+      limit,
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const refresh = read.query.refresh();
+      expect(read.wrapped.executions).toHaveLength(1);
+      setLimit(undefined);
+      await expect(refresh).resolves.toBe('unanswered');
+      expect(read.wrapped.executions[0].ended).toBe(true);
+      expect(read.query.isEnabled()).toBe(false);
+      // Not enabled, so a strict pass does not wait for it.
+      const untrackReader = registerActiveGraphqlSoupQuery({
+        isEnabled: read.query.isEnabled,
+        refresh: read.query.refresh,
+      });
+      const deletion = createGraphqlSoupDeletion([directKey]);
+      deletion.settle([directKey]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([]);
+      untrackReader();
+      deletion.release();
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard if a reader whose scope went away reads again before the pass ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [limit, setLimit] = createSignal<number | undefined>(2);
+    const read = mountById(async () => holding([cacheKey, directKey]), {
+      limit,
+    });
+    const other = deferred<void>();
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    // Another reader holds the strict pass open.
+    const untrackOther = registerActiveGraphqlSoupQuery({
+      isEnabled: () => true,
+      refresh: () => other.promise,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      deletion.settle([directKey]);
+      expect(read.wrapped.executions).toHaveLength(1);
+      setLimit(undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions[0].ended).toBe(true);
+      setLimit(3);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.isEnabled()).toBe(true);
+      other.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+    } finally {
+      untrackOther();
+      untrackReader();
+      other.resolve();
       read.dispose();
       deletion.release();
       vi.useRealTimers();

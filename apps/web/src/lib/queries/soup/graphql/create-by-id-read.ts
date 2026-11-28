@@ -199,14 +199,34 @@ type CacheEvidence = DirectPages & {
   pending: ReadonlySet<string>;
   /** The time, in microseconds, of each `pending` key's row when it was found. */
   pendingAt: ReadonlyMap<string, number>;
-  /** The refresh tick at which each of `hidden`, `pending`, `left` and `arrived` was found. */
+  /**
+   * Keys of `hidden` and `pending` carried into this round from an earlier
+   * one, which this round has not confirmed: its cache may never have heard
+   * of what hid them, or heard of more. Each follows the cache's answer as an
+   * arrival does, and is lacking without a row, so the catch-up asks the
+   * server once; its answer decides.
+   */
+  unproven: ReadonlySet<string>;
+  /**
+   * The refresh tick at which each of `hidden`, `pending`, `left` and
+   * `arrived` was found: when it last became hidden or pending, or else
+   * when it entered evidence.
+   */
   hiddenAt: ReadonlyMap<string, number>;
-  /** How many of `GoneKeys.keys` for these pages `hidden` has taken in. */
+  /** The last `GoneKeys.found` for these pages that `hidden` has taken in. */
   goneTaken: number;
 };
 
-/** Records of a landed direct read that a catch-up found the server no longer returns, in the order found. */
-type GoneKeys = DirectPages & { keys: readonly string[] };
+/**
+ * Records of a landed direct read that a catch-up found the server no longer
+ * returns. `found` counts the catch-ups that found any; each key holds the
+ * count when it was last found, so one found again (gone, back, gone) is new
+ * evidence, and the record holds each key once.
+ */
+type GoneKeys = DirectPages & {
+  found: number;
+  keys: Readonly<Record<string, number>>;
+};
 
 /** Why a catch-up read failed, without the server's own words. */
 type CatchUpFailure =
@@ -252,7 +272,13 @@ const answeredAll = (answered: ReadonlySet<number>, pages: number) =>
 
 type FoundEvidence = Pick<
   CacheEvidence,
-  'hidden' | 'pending' | 'pendingAt' | 'left' | 'arrived' | 'hiddenAt'
+  | 'hidden'
+  | 'pending'
+  | 'pendingAt'
+  | 'left'
+  | 'arrived'
+  | 'unproven'
+  | 'hiddenAt'
 >;
 
 /** The evidence a round of the cache's answers keeps only while it lasts. */
@@ -264,6 +290,7 @@ const NO_EVIDENCE: FoundEvidence = {
   pendingAt: NO_VERSIONS,
   left: NO_KEYS,
   arrived: NO_KEYS,
+  unproven: NO_KEYS,
   hiddenAt: NO_TICKS,
 };
 
@@ -285,7 +312,69 @@ const hiddenSince = (evidence: CacheEvidence, since: number): FoundEvidence => {
     ),
     left: keep(evidence.left),
     arrived: keep(evidence.arrived),
+    unproven: keep(evidence.unproven),
     hiddenAt: kept,
+  };
+};
+
+/**
+ * What a new round starts unproven: every key hidden or pending so far. Its
+ * cache, and the server, decide each again.
+ */
+const unprovenFrom = ({
+  hidden,
+  pending,
+}: Pick<FoundEvidence, 'hidden' | 'pending'>): ReadonlySet<string> =>
+  hidden.size || pending.size ? new Set([...hidden, ...pending]) : NO_KEYS;
+
+/**
+ * What an evidence step starts from: what it carries of `previous` for
+ * `read` (all of it for the same pages; for the same landed pages, what a
+ * refresh whose request went out at `sentAt` does not supersede), and this
+ * round's part, which a new round starts with the unproven keys as arrivals.
+ */
+const carriedEvidence = (
+  previous: CacheEvidence,
+  read: DirectPages,
+  round: number,
+  sentAt: () => number
+): { carried: FoundEvidence; thisRound: RoundEvidence; cacheRound: boolean } => {
+  const sameLanded =
+    read.landed !== undefined && read.landed === previous.landed;
+  // Only this round's cache tells a record it dropped from one that left its
+  // window.
+  const cacheRound = sameLanded && previous.round === round;
+  const kept = samePages(previous, read)
+    ? previous
+    : sameLanded
+      ? hiddenSince(previous, sentAt())
+      : NO_EVIDENCE;
+  if (cacheRound)
+    return {
+      carried: kept,
+      thisRound: { left: kept.left, arrived: kept.arrived },
+      cacheRound,
+    };
+  const unproven = unprovenFrom(kept);
+  return {
+    carried: { ...kept, unproven },
+    thisRound: { left: NO_KEYS, arrived: unproven },
+    cacheRound,
+  };
+};
+
+/** The keys a catch-up found gone for `read` since the find `taken`. */
+const goneSince = (
+  gone: GoneKeys | undefined,
+  read: DirectPages,
+  taken: number
+): { found: readonly string[]; taken: number } => {
+  if (!gone || !samePages(gone, read)) return { found: [], taken };
+  return {
+    found: Object.entries(gone.keys).flatMap(([key, at]) =>
+      at > taken ? [key] : []
+    ),
+    taken: gone.found,
   };
 };
 
@@ -374,8 +463,11 @@ const sortArrived = (
 /**
  * Sorts what is known to be gone by whether the cache still holds its row:
  * `hidden` without one, `pending` with one; `left` keys wait for the read to
- * have them, and `arrived` ones follow whether the cache matches them. Each
- * key keeps the tick it was found at, or takes `tick`.
+ * have them, and `arrived` ones follow whether the cache matches them.
+ * `unproven` keys stay until the cache holds their row or a catch-up finds
+ * them gone. Each key keeps the tick it was found at, or takes `tick` when it
+ * is new to evidence or has just become hidden or pending: what hides it now
+ * was learned now.
  */
 const sortFound = (
   carried: FoundEvidence,
@@ -396,7 +488,7 @@ const sortFound = (
     round.arrived,
     seen.leaving.filter((key) => direct.has(key)),
     seen.matched,
-    (key) => hidden.has(key),
+    (key) => hidden.has(key) || carried.pending.has(key),
     (key) => unheld(key) && !found.has(key)
   );
   const nextHidden = new Set([
@@ -409,11 +501,17 @@ const sortFound = (
     [...pending, ...seen.found].filter((key) => !unheld(key))
   );
   const nextLeft = new Set(seen.leaving.filter((key) => !direct.has(key)));
+  const nextUnproven = new Set(
+    [...carried.unproven].filter(
+      (key) => !found.has(key) && (unheld(key) || nextPending.has(key))
+    )
+  );
   const same = {
     hidden: sameKeys(nextHidden, hidden),
     pending: sameKeys(nextPending, carried.pending),
     left: sameKeys(nextLeft, round.left),
     arrived: sameKeys(arrival.arrived, round.arrived),
+    unproven: sameKeys(nextUnproven, carried.unproven),
   };
   const sameRound = round.left === carried.left && same.left;
   // A round that starts drops the keys that left the last one, and their ticks.
@@ -422,6 +520,7 @@ const sortFound = (
     same.pending &&
     sameRound &&
     same.arrived &&
+    same.unproven &&
     round.arrived === carried.arrived
   )
     return {
@@ -429,8 +528,12 @@ const sortFound = (
       hidden,
       pending: carried.pending,
       pendingAt: carried.pendingAt,
+      unproven: carried.unproven,
       hiddenAt: carried.hiddenAt,
     };
+  const newlyHidden = (key: string) =>
+    (nextHidden.has(key) && !hidden.has(key)) ||
+    (nextPending.has(key) && !carried.pending.has(key));
   return {
     hidden: same.hidden ? hidden : nextHidden,
     pending: same.pending ? carried.pending : nextPending,
@@ -447,9 +550,13 @@ const sortFound = (
         ),
     left: same.left ? round.left : nextLeft,
     arrived: same.arrived ? round.arrived : arrival.arrived,
+    unproven: same.unproven ? carried.unproven : nextUnproven,
     hiddenAt: new Map(
       [...nextHidden, ...nextPending, ...nextLeft, ...arrival.arrived].map(
-        (key) => [key, carried.hiddenAt.get(key) ?? tick]
+        (key) => {
+          const at = newlyHidden(key) ? undefined : carried.hiddenAt.get(key);
+          return [key, at ?? tick];
+        }
       )
     ),
   };
@@ -472,6 +579,7 @@ const sameEvidence = (previous: CacheEvidence, next: CacheEvidence) =>
       'pendingAt',
       'left',
       'arrived',
+      'unproven',
     ] as const
   ).every((field) => previous[field] === next[field]) &&
   previous.goneTaken === next.goneTaken;
@@ -654,21 +762,23 @@ export function createByIdRead({
   };
   /**
    * How a refresh of `input` ends once the read has left it: `answered` if
-   * the read ended or reads nothing, which no caller waits for; `replaced` if
-   * it reads another scope, which the refresh then reads; undefined while it
+   * the read ended, which no caller waits for; `unanswered` if it reads
+   * nothing now, as a reader that stopped (it is not enabled then, and one
+   * that reads again before a strict pass ends fails it); `replaced` if it
+   * reads another scope, which the refresh then reads; undefined while it
    * still reads `input`.
    */
   const leftScope = (input: FirstPageInput): RefreshStep | undefined => {
     if (ended) return 'answered';
     const current = scope();
     if (current === input) return;
-    return current === undefined ? 'answered' : 'replaced';
+    return current === undefined ? 'unanswered' : 'replaced';
   };
   /**
    * Waits for the reader's read of `input` along `through` to settle.
-   * `answered` once it has, or the reader ended or reads nothing;
-   * `unanswered` if the reader stopped reading first, which cancelled the
-   * request; `replaced` if a reset replaced the chain or the reader moved to
+   * `answered` once it has, or the reader ended; `unanswered` if the
+   * reader stopped reading first, which cancelled the request, or now reads
+   * nothing; `replaced` if a reset replaced the chain or the reader moved to
    * another scope. A reader that stops and resumes reads again, and its
    * answer is the one a caller waiting for the server (a deletion guard)
    * needs.
@@ -841,8 +951,9 @@ export function createByIdRead({
      */
     async refresh(query: RefreshQuery): Promise<GraphqlSoupRefreshOutcome> {
       for (let attempt = 1; attempt <= REFRESH_ATTEMPTS; attempt += 1) {
+        if (ended) return 'answered';
         const input = scope();
-        if (ended || input === undefined) return 'answered';
+        if (input === undefined) return 'unanswered';
         const chain = readChain();
         const step =
           byId() && !chain
@@ -939,13 +1050,19 @@ export function createByIdRead({
         const kept = new Set(returned);
         const missing = asked.filter((key) => !kept.has(key));
         if (!missing.length) return;
-        setGone((previous) => ({
-          ...read,
-          keys: [
-            ...(previous && samePages(previous, read) ? previous.keys : []),
-            ...missing,
-          ],
-        }));
+        setGone((previous) => {
+          const earlier =
+            previous && samePages(previous, read) ? previous : undefined;
+          const found = (earlier?.found ?? 0) + 1;
+          return {
+            ...read,
+            found,
+            keys: {
+              ...earlier?.keys,
+              ...Object.fromEntries(missing.map((key) => [key, found])),
+            },
+          };
+        });
       };
       const answerRound = roundOf(view.answer);
       const answer = () =>
@@ -978,34 +1095,29 @@ export function createByIdRead({
       // page brought it is hidden too while the cache leaves it out: once
       // the read has it the cache matches it as the read's own, and shows it
       // if it only left the window, its row or, without one, the direct copy.
+      // A new round (a reset or owner change) decides each record hidden so
+      // far again: it shows while the new cache matches it, as an arrival
+      // does, and the catch-up asks the server for it once.
       const evidence = createMemo(
         (previous: CacheEvidence): CacheEvidence => {
           const read = pages();
           const round = resets();
           const sameRead = samePages(previous, read);
           const sameRound = sameRead && previous.round === round;
-          const sameLanded =
-            read.landed !== undefined && read.landed === previous.landed;
-          // Only this round's cache tells a record it dropped from one that
-          // left its window.
-          const cacheRound = sameLanded && previous.round === round;
           const direct = view.directKeys();
           // A refresh supersedes what was known when its request went out;
           // a removal learned while it was out still holds.
-          const carried = sameRead
-            ? previous
-            : sameLanded
-              ? hiddenSince(previous, untrack(rereads).sentAt)
-              : NO_EVIDENCE;
-          const thisRound: RoundEvidence = cacheRound
-            ? { left: carried.left, arrived: carried.arrived }
-            : { left: NO_KEYS, arrived: NO_KEYS };
-          const taken = sameRead ? previous.goneTaken : 0;
-          const omitted = gone();
-          const found =
-            omitted && samePages(omitted, read)
-              ? omitted.keys.slice(taken)
-              : [];
+          const { carried, thisRound, cacheRound } = carriedEvidence(
+            previous,
+            read,
+            round,
+            () => untrack(rereads).sentAt
+          );
+          const { found, taken } = goneSince(
+            gone(),
+            read,
+            sameRead ? previous.goneTaken : 0
+          );
           const held = rows();
           const current = held ? answer() : undefined;
           const seen = seenInAnswer(
@@ -1030,7 +1142,7 @@ export function createByIdRead({
               direct,
               refreshTick
             ),
-            goneTaken: taken + found.length,
+            goneTaken: taken,
           };
           return sameRound && sameEvidence(previous, next) ? previous : next;
         },
@@ -1052,14 +1164,22 @@ export function createByIdRead({
         NO_KEYS,
         { equals: sameKeys }
       );
+      // Hidden keys a new round has yet to decide, which the catch-up asks for.
+      const unproven = createMemo(
+        (): ReadonlySet<string> =>
+          landedDirect() ? evidence().unproven : NO_KEYS,
+        NO_KEYS,
+        { equals: sameKeys }
+      );
       const lacking = createMemo(
         (): ReadonlySet<string> | undefined => {
           if (!landedDirect()) return NO_KEYS;
           const held = rows();
           if (!held) return;
           const excluded = hidden();
+          const asked = unproven();
           const keys = [...view.directKeys()].filter(
-            (key) => !held.has(key) && !excluded.has(key)
+            (key) => !held.has(key) && (!excluded.has(key) || asked.has(key))
           );
           return keys.length ? new Set(keys) : NO_KEYS;
         },
@@ -1067,12 +1187,12 @@ export function createByIdRead({
         { equals: sameKeys }
       );
       // The direct copies to show beside the cache's records: those it lacks,
-      // or until it answers in this round, every one not hidden.
+      // or until it answers in this round, every one; none hidden.
       const directOnly = (): readonly string[] => {
-        const missing = lacking();
-        if (missing) return [...missing];
         const excluded = hidden();
-        return [...view.directKeys()].filter((key) => !excluded.has(key));
+        return [...(lacking() ?? view.directKeys())].filter(
+          (key) => !excluded.has(key)
+        );
       };
       // One round per landed read's pages, scope and generation: the cache's
       // answer going stale and coming back within it reads nothing again.
