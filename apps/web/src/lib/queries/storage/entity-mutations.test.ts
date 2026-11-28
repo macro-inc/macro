@@ -211,40 +211,48 @@ it.each([
   }
 );
 
-it('retains the server copy identity when the cache rejected its row', async () => {
-  mocks.mutation.mockReturnValue({
-    toPromise: async () => ({
-      data: {
-        duplicateEntities: {
-          results: [
-            {
-              __typename: 'GraphqlMutationSuccess',
-              effects: [
-                {
-                  __typename: 'SoupUpdated',
-                  item: { __typename: 'GraphqlSoupDocument', id: 'copy' },
-                },
-              ],
-            },
-          ],
+it.each([
+  ['DOCUMENT', 'GraphqlSoupDocument'],
+  ['PROJECT', 'GraphqlSoupProject'],
+] as const)(
+  'retains the %s copy identity when the cache rejected its row',
+  async (type, __typename) => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          duplicateEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationSuccess',
+                effects: [
+                  {
+                    __typename: 'SoupUpdated',
+                    item: { __typename, id: 'copy' },
+                  },
+                ],
+              },
+            ],
+          },
         },
-      },
-      extensions: {
-        __macroNormalizedCache: {
-          source: 'live-network',
-          cacheEffectsApplied: false,
+        extensions: {
+          __macroNormalizedCache: {
+            source: 'live-network',
+            cacheEffectsApplied: false,
+          },
         },
-      },
-    }),
-  });
+      }),
+    });
 
-  await expect(
-    duplicateEntities([{ entity: { type: 'DOCUMENT', id: 'source' } }])
-  ).resolves.toMatchObject({ copies: [{ copyId: 'copy' }] });
-  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ unmaintainedOnly: false })
-  );
-});
+    const entity = { type, id: 'source' };
+    await expect(duplicateEntities([{ entity }])).resolves.toMatchObject({
+      copies: [{ copyId: 'copy' }],
+    });
+    expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ unmaintainedOnly: false })
+    );
+    await expect(duplicateEntity(entity)).resolves.toBe('copy');
+  }
+);
 
 it('preserves a committed copy and its healthy sibling when an effect failed', async () => {
   mocks.mutation.mockReturnValue({

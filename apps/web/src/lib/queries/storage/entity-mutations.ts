@@ -165,7 +165,7 @@ export async function duplicateEntity(
   const copyId = duplicatedEntityId(
     entity,
     result.effects,
-    result.effectsResolved
+    result.effectsIncomplete
   );
   if (copyId) return copyId;
   throw new Error(
@@ -181,10 +181,10 @@ type EntityMutationEffects = Extract<
 function duplicatedEntityId(
   entity: EntityRefInput,
   effects: EntityMutationEffects,
-  effectsResolved: boolean
+  effectsIncomplete: boolean | undefined
 ) {
   // When a folder effect failed, the first returned folder can be a descendant.
-  if (entity.type === 'PROJECT' && !effectsResolved) return;
+  if (entity.type === 'PROJECT' && effectsIncomplete) return;
   for (const effect of effects) {
     if (effect.__typename !== 'SoupUpdated' || effect.item.id === entity.id)
       continue;
@@ -216,7 +216,7 @@ export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
     const copyId = duplicatedEntityId(
       entity,
       outcome.effects,
-      result.effectsResolved
+      result.effectsIncomplete
     );
     if (entity.type !== 'DATABASE' && copyId === undefined)
       effectsResolved = false;

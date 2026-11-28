@@ -29,7 +29,8 @@ import { getEntityGraphqlClient } from './graphql-soup';
  * operations have no resolver and wait for the server's result. A result whose
  * effects failed to resolve, or whose rows or deletions the cache failed to
  * apply, says so (`effectsResolved: false`): the write committed, but its rows
- * never reached the cache. `queued` says the cache queued the write with its
+ * did not all reach the cache. `effectsIncomplete` identifies a partial server
+ * reply. `queued` says the cache queued the write with its
  * revalidations, which it reads once the write commits. `listsReadAgain` says the
  * client's exchange read every mounted list again, each successfully, before
  * the write settled (no live cache).
@@ -159,6 +160,7 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
           ? { ...outcome, effects: [] }
           : outcome
       ),
+      effectsIncomplete: true as const,
       effectsResolved: false,
       queued: false,
       listsReadAgain,
