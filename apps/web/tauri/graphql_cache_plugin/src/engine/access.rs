@@ -189,9 +189,12 @@ impl<T> EngineAccess<T> {
             return self.lock().await;
         }
         let wait = AcquisitionWait::new();
+        // Taken before the count, so a read dropped while it waits counts
+        // no release.
+        let value = wake_if_dropped(&self.available, self.value.lock()).await;
         AccessGuard {
             _count: self.release_count(),
-            value: wake_if_dropped(&self.available, self.value.lock()).await,
+            value,
             _turn: None,
             _lane: None,
             _release: self.release_notice(),
@@ -1000,6 +1003,28 @@ mod test {
             });
             assert_eq!(seen, before + 1, "round {round}");
         }
+    }
+
+    /// A read dropped while it waits for the engine never held it, so it
+    /// counts no release: idle work keeps the quiet it has waited for.
+    #[test]
+    fn a_cancelled_read_counts_no_release() {
+        pollster::block_on(async {
+            let access = EngineAccess::new(0);
+            let held = access.lock().await;
+            let before = access.quiet_releases();
+            {
+                let mut read = std::pin::pin!(access.read());
+                poll_fn(|cx| {
+                    assert!(read.as_mut().poll(cx).is_pending());
+                    Poll::Ready(())
+                })
+                .await;
+            }
+            assert_eq!(access.quiet_releases(), before);
+            drop(held);
+            assert_eq!(access.quiet_releases(), before + 1);
+        });
     }
 
     #[test]
