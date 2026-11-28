@@ -8,7 +8,9 @@ use models_grouping::{GroupByField, GroupingConfig};
 /// Caller-defined property date-range inputs.
 mod date_ranges;
 use date_ranges::GraphqlPropertyBucketing;
-use models_pagination::{Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod};
+use models_pagination::{
+    Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod, TouchedByMe,
+};
 use soup::domain::models::{
     DynamicSort, GroupedSortRequest, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
 };
@@ -382,6 +384,9 @@ impl SoupContinuationInput {
             SoupContinuationCursor::Notified(cursor) => {
                 (cursor.limit, SoupQuery::new_cursor_notified(cursor))
             }
+            SoupContinuationCursor::Touched(cursor) => {
+                (cursor.limit, SoupQuery::new_cursor_touched(cursor))
+            }
         };
         let limit = u16::try_from(limit).unwrap_or(500).min(500);
 
@@ -397,7 +402,9 @@ impl SoupContinuationInput {
     }
 }
 
-/// Decode ordinary timestamp, notification, and property position cursors.
+/// Decode ordinary timestamp, notification, touched, and property position cursors.
+/// Variant order matters: touched cursors carry a `null` sort marker, which only
+/// the touched arm accepts, and notified cursors carry `"notified_at"`.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum SoupContinuationCursor {
@@ -405,13 +412,16 @@ enum SoupContinuationCursor {
     Simple(CursorWithValAndFilter<Uuid, SimpleSortMethod, EntityFilterAst>),
     /// A notification continuation, including channel-thread string identifiers.
     Notified(CursorWithValAndFilter<String, NotifiedAt, EntityFilterAst>),
+    /// A touched-by-me continuation; entity ids stay raw strings, as the keyset
+    /// compares them byte-for-byte.
+    Touched(CursorWithValAndFilter<String, TouchedByMe, EntityFilterAst>),
     /// Selected-property position through the ordinary query.
     Property(CursorWithValAndFilter<Uuid, DynamicSort, EntityFilterAst>),
 }
 
 /// Convert the optional GraphQL sort direction into the domain representation.
-/// Notified pages are keyset-ordered newest first, so ascending is rejected
-/// rather than silently ignored.
+/// Notified and touched pages are keyset-ordered newest first, so ascending is
+/// rejected rather than silently ignored.
 fn sort_direction(
     cursor: &SoupQuery<EntityFilterAst>,
     direction: Option<GraphqlSortDirection>,
@@ -419,10 +429,20 @@ fn sort_direction(
     let direction = direction
         .map(GraphqlSortDirection::into_model)
         .unwrap_or_default();
-    if direction == SoupSortDirection::Asc && matches!(cursor, SoupQuery::Notified(_)) {
-        return Err(async_graphql::Error::new(
-            "sortDirection ASC is not supported with NOTIFIED_AT",
-        ));
+    if direction == SoupSortDirection::Asc {
+        match cursor {
+            SoupQuery::Notified(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with NOTIFIED_AT",
+                ));
+            }
+            SoupQuery::Touched(_) => {
+                return Err(async_graphql::Error::new(
+                    "sortDirection ASC is not supported with TOUCHED_BY_ME",
+                ));
+            }
+            SoupQuery::Simple(_) | SoupQuery::Frecency(_) | SoupQuery::Property(_) => {}
+        }
     }
     Ok(direction)
 }
@@ -497,6 +517,11 @@ pub enum GraphqlSimpleSortMethod {
     /// Only entities the caller holds a live notification for, most recently
     /// notified first. Descending `soup` only; not supported by `groupSoup`.
     NotifiedAt,
+    /// Only entities the caller has changed, most recently changed first, from
+    /// the caller's own activity log. Descending `soup` only; not supported by
+    /// `groupSoup`. Email and channel filters are rejected: the touched
+    /// candidate query cannot apply them.
+    TouchedByMe,
     /// Sort by the selected property key, missing last, then newest update and ID.
     /// Missing definitions and unsupported types use update-time ordering.
     /// Email, channels, calls, companies, and agent sessions never appear.
@@ -528,13 +553,20 @@ impl GraphqlSimpleSortMethod {
                     "NOTIFIED_AT is only supported by soup",
                 ));
             }
+            Self::TouchedByMe => {
+                return Err(async_graphql::Error::new(
+                    "TOUCHED_BY_ME is only supported by soup",
+                ));
+            }
         })
     }
 
-    /// Build an ordinary timestamp or notification query.
+    /// Build an ordinary timestamp, notification, or touched query.
     fn into_query<T>(self, filters: T) -> async_graphql::Result<SoupQuery<T>> {
-        if matches!(self, Self::NotifiedAt) {
-            return Ok(SoupQuery::new_sort_notified(filters));
+        match self {
+            Self::NotifiedAt => return Ok(SoupQuery::new_sort_notified(filters)),
+            Self::TouchedByMe => return Ok(SoupQuery::new_sort_touched(filters)),
+            _ => {}
         }
         Ok(SoupQuery::new_sort_simple(self.into_model()?, filters))
     }

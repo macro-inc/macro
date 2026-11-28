@@ -2283,6 +2283,13 @@ export type GraphqlSimpleSortMethod =
    * Email, channels, calls, companies, and agent sessions never appear.
    */
   | 'PROPERTY'
+  /**
+   * Only entities the caller has changed, most recently changed first, from
+   * the caller's own activity log. Descending `soup` only; not supported by
+   * `groupSoup`. Email and channel filters are rejected: the touched
+   * candidate query cannot apply them.
+   */
+  | 'TOUCHED_BY_ME'
   /** Sort by update timestamp. */
   | 'UPDATED_AT'
   /** Sort by most recently viewed. */
