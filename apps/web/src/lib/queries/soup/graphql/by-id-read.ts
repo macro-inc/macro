@@ -98,7 +98,7 @@ export function hydrationSource(
       .with('error', () => 'cache-error')
       // The cache could not decide.
       .with('idle', 'loading', 'unsupported', () => 'no-cache')
-      .exhaustive()
+      .exhaustive(() => 'no-cache')
   );
 }
 
