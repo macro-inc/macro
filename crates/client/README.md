@@ -564,7 +564,7 @@ it did before. The open only reads where they stand; the host then writes them a
 batch at a time while the engine is idle (`TursoStorage::write_attachment_facts`,
 called by the browser worker's and the native plugin's idle work before the WAL
 copy below), each batch in its own transaction: first the Mail documents of queued
-writes, then 256 authoritative and then 256 optimistic Mail documents per batch.
+writes, then 64 authoritative and then 64 optimistic Mail documents per batch.
 Until the last batch the storage reports the attribute as backfilling
 (`PredicateIndexStorage::backfilling`), and a Mail list filter that reads it is
 answered from the server, as by a build without the facts

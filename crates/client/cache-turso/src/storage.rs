@@ -1086,7 +1086,7 @@ impl TursoStorage {
 
     /// Writes the next batch of the Mail attachment facts a cache stored
     /// before it had them (`storage/mail_attachments.rs`), in a transaction of
-    /// its own: at most 256 threads' documents, or the queued writes' Mail
+    /// its own: at most 64 threads' documents, or the queued writes' Mail
     /// documents. Run it between requests, never inside one, until it reports
     /// [`AttachmentFactsStep::done`]; until then the storage reports the
     /// attribute as backfilling ([`PredicateIndexStorage::backfilling`]), so

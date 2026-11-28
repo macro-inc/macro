@@ -34,8 +34,10 @@ use derived_sorts::{AUTHORITATIVE, OPTIMISTIC, Tables};
 use item_filter_index::mail;
 use predicate_index::{ExactFact, IndexDocument, OptimisticProjectionMutation};
 
-/// Threads read per batch.
-const BATCH_SIZE: usize = 256;
+/// Threads read per batch. Each batch holds the engine while it runs: on the
+/// bench p90 cache the slowest batch took 170 to 214 ms at 256 threads and
+/// 71 to 82 ms at 64, for about 5% more time in all.
+pub(super) const BATCH_SIZE: usize = 64;
 /// Attachment records decoded at a time; only their types are kept.
 const ATTACHMENT_BATCH_SIZE: usize = 512;
 /// Facts written per statement.

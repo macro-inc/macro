@@ -1,5 +1,5 @@
 use super::*;
-use crate::storage::mail_attachments::Position;
+use crate::storage::mail_attachments::{BATCH_SIZE, Position};
 use cache_core::value::CacheValue;
 use item_filter_index::mail::{
     ATTACHMENT_ATTRIBUTE, AttachmentKind, DOCUMENT_PROFILES, attachment_kinds, attachment_value,
@@ -226,7 +226,10 @@ fn finish(storage: &TursoStorage) -> usize {
     let mut batches = 0;
     while storage.attachment_facts_pending() {
         let step = storage.write_attachment_facts().unwrap();
-        assert!(step.documents <= 256, "a batch reads at most 256 threads");
+        assert!(
+            step.documents <= BATCH_SIZE as u64,
+            "a batch reads at most BATCH_SIZE threads"
+        );
         batches += 1;
         assert!(batches < 100_000);
     }
@@ -420,14 +423,14 @@ fn an_open_resumes_the_batches_where_the_last_stopped() {
 
         let storage = database.open("mail-attachments-resume").unwrap();
         assert_eq!(attachment_entry(&storage), None);
-        // The queue, the first profile's (empty), then 256 threads.
+        // The queue, the first profile's (empty), then a batch of threads.
         for _ in 0..3 {
             assert!(!storage.write_attachment_facts().unwrap().done);
         }
-        assert_eq!(facts(&storage, "exact_facts").len(), 256);
+        assert_eq!(facts(&storage, "exact_facts").len(), BATCH_SIZE);
         assert_eq!(
-            attachment_entry(&storage).as_deref(),
-            Some("mail-attachment-facts:1@a.1.256")
+            attachment_entry(&storage),
+            Some(format!("mail-attachment-facts:1@a.1.{BATCH_SIZE}"))
         );
         storage.try_close().unwrap();
 
@@ -435,8 +438,8 @@ fn an_open_resumes_the_batches_where_the_last_stopped() {
         assert!(backfilling(&storage));
         assert_eq!(
             storage.write_attachment_facts().unwrap().documents,
-            256,
-            "the next 256, not the first again"
+            BATCH_SIZE as u64,
+            "the next batch, not the first again"
         );
         finish(&storage);
         assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
@@ -469,7 +472,7 @@ fn a_build_without_the_facts_opening_between_batches_starts_them_over() {
         for _ in 0..2 {
             storage.write_attachment_facts().unwrap();
         }
-        assert_eq!(facts(&storage, "exact_facts").len(), 256);
+        assert_eq!(facts(&storage, "exact_facts").len(), BATCH_SIZE);
         forget_version(&storage);
         raw_execute(
             &storage,
@@ -587,7 +590,12 @@ fn open_cost_at_n_and_2n() {
         for row in driver::query(
             &storage.connection(),
             "EXPLAIN QUERY PLAN SELECT id, record_key FROM index_documents WHERE profile = ?1 AND partition = ?2 AND state = 0 AND id > ?3 ORDER BY id LIMIT ?4",
-            vec![text(DOCUMENT_PROFILES[1]), text("email"), Value::from_i64(0), Value::from_i64(256)],
+            vec![
+                text(DOCUMENT_PROFILES[1]),
+                text("email"),
+                Value::from_i64(0),
+                Value::from_i64(BATCH_SIZE as i64),
+            ],
         )
         .unwrap()
         {
