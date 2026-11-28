@@ -63,7 +63,7 @@ const input = {
   ],
 } satisfies Parameters<typeof saveCreatedEntityTags>[0];
 
-it('queues only the list the cache cannot keep current', async () => {
+it('queues maintained and unmaintained lists for a notification-free reply', async () => {
   const cached = { input: { initial: { limit: 3 } } };
   const uncached = { input: { initial: { limit: 4 } } };
   const committedQuery = vi.fn();
@@ -107,7 +107,7 @@ it('queues only the list the cache cannot keep current', async () => {
 
   await saveCreatedEntityTags(input);
 
-  expect(committedQuery).toHaveBeenCalledExactlyOnceWith([uncached]);
+  expect(committedQuery).toHaveBeenCalledExactlyOnceWith([cached, uncached]);
   expect(mocks.invalidateLegacy).not.toHaveBeenCalled();
 });
 

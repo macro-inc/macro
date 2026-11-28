@@ -107,12 +107,13 @@ lists again. Do not reintroduce lazy nullable item lookup inside the update.
 
 The document and folder composers use `updateSoupEntityPropertyOptions`.
 It applies the same permission-checked option deltas as the property picker
-and hydrates the full parent on the primary so Soup can admit a newly tagged
-entity to a maintained list. Composer batches accept up to 100 distinct
-properties and 500 option IDs per property, counting additions and removals
-together. If parent lookup fails after commit, the mutation returns
-`effect: null` with an error at the `effect` path. The client recovers the
-committed assignments by reading its mounted lists.
+and hydrates the parent on the primary. The composer selects the preview
+fields without a notification snapshot. The client reads mounted Soup pages
+after commit because the cache cannot admit an unseen row from that reply.
+Composer batches accept up to 100 distinct properties and 500 option IDs per
+property, counting additions and removals together. If parent lookup fails
+after commit, the mutation returns `effect: null` with an error at the `effect`
+path so the client still recovers its mounted lists.
 
 ## Regenerating the SDL
 

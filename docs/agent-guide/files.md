@@ -300,10 +300,9 @@ the name and tags fields; the upload area and file/folder picker buttons are hid
 Expanding into a split keeps the draft. Creation preserves the current location
 and offers an **Open** toast action when finished. On failure, the toast’s **Retry**
 action restores the draft, retaining any created folder and only unsuccessful
-uploads. Keep a relevant tag-filtered list open to verify that the returned
-folder appears once its tags commit. A tag save queued after the folder is
-created finishes when connectivity returns. If the write commits without the
-folder row, the client reads its open lists again to show the saved tags.
+uploads. Keep a relevant tag-filtered list open to verify that it reads again
+after the tags commit and shows the folder. A tag save queued after the folder
+is created finishes when connectivity returns.
 Close an unused draft without submitting when verifying against hosted dev data. In a folder
 opened in its own split or an inline preview, drop files from the computer onto
 the empty state or file list, then reopen the folder to verify membership.

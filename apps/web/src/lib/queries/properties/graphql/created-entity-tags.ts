@@ -7,7 +7,7 @@ import {
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { invalidateSoupEntity } from '@queries/soup/cache';
-import { getUnmaintainedGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
+import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import {
   type UpdateEntityPropertyOptionsInput,
   UpdateSoupEntityPropertyOptionsDocument,
@@ -21,8 +21,7 @@ type CreatedEntityTagsInput = UpdateEntityPropertyOptionsInput & {
   entityType: 'DOCUMENT' | 'PROJECT';
 };
 
-/** The parent's returned row admits it to a filtered list even if the cache has
- * never seen it. The queue preserves the option additions and list descriptors. */
+/** The queue preserves the option additions and the Soup pages to reconcile. */
 export async function saveCreatedEntityTags(input: CreatedEntityTagsInput) {
   const generation = cacheSessionGeneration.capture();
   await Telemetry.span('entity.set_creation_tags', async (span) => {
@@ -40,8 +39,10 @@ export async function saveCreatedEntityTags(input: CreatedEntityTagsInput) {
             {
               uuid: crypto.randomUUID(),
               authorizationEpoch: generation,
+              // The preview effect lacks the notification snapshot required to
+              // admit an unseen row, even for a normally maintained page.
               revalidations: getGraphqlCacheHost()
-                ? getUnmaintainedGraphqlSoupRevalidations()
+                ? getActiveGraphqlSoupRevalidations(client)
                 : undefined,
             }
           ),
