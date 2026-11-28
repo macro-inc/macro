@@ -148,7 +148,7 @@ fn attribute_growth_beyond_budget_is_incomplete_not_an_enqueue_failure() {
 /// Each prefix is composed as the whole queue is: a layer past the
 /// attribute limit leaves its prefix incomplete, a later layer that brings
 /// the document back under it gives a complete one, and the last prefix is
-/// the whole queue's composition.
+/// the whole queue's composition. A prefix rejected stops the composition.
 #[test]
 fn queue_prefixes_compose_as_the_whole_queue() {
     let attribute = |name: &str| ExactFact {
@@ -187,8 +187,17 @@ fn queue_prefixes_compose_as_the_whole_queue() {
         },
     ];
     let authority = ProjectionState::Complete(doc.clone());
-    let prefixes =
-        compose_effective_optimistic_prefixes(&doc.record_key, Some(&authority), &layers).unwrap();
+    let mut prefixes = Vec::new();
+    let last = compose_effective_optimistic_prefixes(
+        &doc.record_key,
+        Some(&authority),
+        &layers,
+        |prefix| {
+            prefixes.push(prefix.clone());
+            true
+        },
+    )
+    .unwrap();
     assert_eq!(
         prefixes
             .iter()
@@ -207,12 +216,21 @@ fn queue_prefixes_compose_as_the_whole_queue() {
         prefixes[1].state,
         OptimisticProjectionState::Complete(_)
     ));
+    assert_eq!(last.as_ref(), Some(&prefixes[1]));
     assert_eq!(
-        Some(&prefixes[1]),
+        last,
         compose_effective_optimistic_projection(&doc.record_key, Some(&authority), &layers)
             .unwrap()
-            .as_ref()
     );
+
+    let mut seen = 0;
+    let rejected =
+        compose_effective_optimistic_prefixes(&doc.record_key, Some(&authority), &layers, |_| {
+            seen += 1;
+            false
+        })
+        .unwrap();
+    assert_eq!((rejected, seen), (None, 1));
 }
 
 mod derived_sort_facts {

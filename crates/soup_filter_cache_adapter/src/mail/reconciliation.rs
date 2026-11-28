@@ -502,15 +502,16 @@ fn replay(
     stored: &ProjectionState,
     touching: &[(MutationId, Vec<OptimisticProjectionMutation>)],
 ) -> Option<EffectiveOptimisticProjection> {
-    let mut prefixes =
-        compose_effective_optimistic_prefixes(key, Some(stored), &layers(touching)).ok()?;
-    let listed = prefixes.iter().all(|prefix| match &prefix.state {
-        OptimisticProjectionState::Complete(document) => {
-            prefix.uncertainty.is_empty() && in_window(bounded, document)
+    compose_effective_optimistic_prefixes(key, Some(stored), &layers(touching), |prefix| {
+        match &prefix.state {
+            OptimisticProjectionState::Complete(document) => {
+                prefix.uncertainty.is_empty() && in_window(bounded, document)
+            }
+            _ => false,
         }
-        _ => false,
-    });
-    if listed { prefixes.pop() } else { None }
+    })
+    .ok()
+    .flatten()
 }
 
 /// The queue layers of a row's writes.

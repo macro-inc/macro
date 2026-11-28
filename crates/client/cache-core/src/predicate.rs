@@ -256,19 +256,23 @@ pub fn compose_effective_optimistic_projection(
 }
 
 /// Compose one key from authority and each prefix of the active queue layers
-/// that ends with a layer touching it, as
-/// [`compose_effective_optimistic_projection`] composes the whole queue: the
-/// last is its result. Each prefix is checked as a whole, so a layer past the
+/// that ends with a layer touching it, in queue order, as
+/// [`compose_effective_optimistic_projection`] composes the whole queue, and
+/// pass each to `keep`. Each prefix is checked as a whole, so a layer past the
 /// attribute limit that a later layer undoes leaves only its own prefix
-/// incomplete. Layers must be supplied in ascending queue order.
+/// incomplete. Returns the last prefix, the whole queue's composition, when
+/// `keep` keeps every one; `None` when no layer touches the key or at the
+/// first prefix `keep` rejects, composing no further. Layers must be supplied
+/// in ascending queue order.
 pub fn compose_effective_optimistic_prefixes(
     record_key: &RecordKey,
     authoritative: Option<&ProjectionState>,
     layers: &[ProjectionMutationLayer<'_>],
-) -> Result<Vec<EffectiveOptimisticProjection>, ProjectionCompositionError> {
+    mut keep: impl FnMut(&EffectiveOptimisticProjection) -> bool,
+) -> Result<Option<EffectiveOptimisticProjection>, ProjectionCompositionError> {
     let (mut state, mut uncertainty) = initial_composition(record_key, authoritative, None)?;
     let mut previous_owner = None;
-    let mut prefixes = Vec::new();
+    let mut last = None;
     for layer in layers {
         if layer.owner == 0 || previous_owner.is_some_and(|previous| previous >= layer.owner) {
             return Err(ProjectionCompositionError::LayerOrder);
@@ -301,9 +305,12 @@ pub fn compose_effective_optimistic_prefixes(
             uncertainty: derived,
         };
         projection.validate()?;
-        prefixes.push(projection);
+        if !keep(&projection) {
+            return Ok(None);
+        }
+        last = Some(projection);
     }
-    Ok(prefixes)
+    Ok(last)
 }
 
 /// Apply one newly enqueued layer to the current effective shadow or authority.
