@@ -162,10 +162,18 @@ function revalidationQuery(
   client: Client,
   document: DocumentNode,
   variables: Record<string, unknown>,
-  linkRepairAffectedOps: Set<string> | undefined
+  linkRepairAffectedOps: Set<string> | undefined,
+  parent: TraceContext | undefined
 ) {
+  // The read joins the write's trace (or a replay's attempt) when it has one.
+  const traced = parent
+    ? { [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(parent) }
+    : {};
   if (!linkRepairAffectedOps) {
-    return client.query(document, variables, { requestPolicy: 'network-only' });
+    return client.query(document, variables, {
+      requestPolicy: 'network-only',
+      ...traced,
+    });
   }
   lastLinkRepairKey -= 1;
   return client.executeRequestOperation(
@@ -175,6 +183,7 @@ function revalidationQuery(
       {
         requestPolicy: 'network-only',
         [LINK_REPAIR_AFFECTED_OPS_CONTEXT_KEY]: linkRepairAffectedOps,
+        ...traced,
       }
     )
   );
@@ -1083,9 +1092,10 @@ export function normalizedCacheExchange(
         affectedOps?: readonly string[],
         refetchAll = false
       ): Promise<void> {
-        // The reads join the write's trace when its caller named one.
-        if (refetchAll)
-          refetchActiveQueries(mutation && mutationTraceParentOf(mutation));
+        // The reads join the write's trace when its caller named one, or the
+        // replayed attempt's after a reload.
+        const parent = mutation && mutationTraceParentOf(mutation);
+        if (refetchAll) refetchActiveQueries(parent);
         const reportError = (error: unknown, operation = mutation) => {
           // Diagnostics cannot turn a durably settled attempt back into a retry.
           if (!operation) return;
@@ -1113,6 +1123,16 @@ export function normalizedCacheExchange(
               revalidation.query,
               revalidation.operationName
             );
+            // The full reread above already reads a mounted reader once.
+            if (
+              refetchAll &&
+              !revalidation.onlyOnLinkFailure &&
+              activeOps.has(
+                createRequest(document, variables as Record<string, unknown>)
+                  .key
+              )
+            )
+              return;
             if (
               options.delegateRevalidation?.(client, {
                 document,
@@ -1124,7 +1144,8 @@ export function normalizedCacheExchange(
               client,
               document,
               variables as Record<string, unknown>,
-              revalidation.onlyOnLinkFailure ? repairedOps : undefined
+              revalidation.onlyOnLinkFailure ? repairedOps : undefined,
+              parent
             ).toPromise();
             if (result.error)
               reportError(result.error, mutation ?? result.operation);

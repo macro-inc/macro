@@ -7019,6 +7019,65 @@ describe('normalizedCacheExchange', () => {
       expect(traced).toEqual(['write']);
     });
 
+    it('reads a saved list once, in the write’s trace, when the write commits without its rows', async () => {
+      const traced: string[] = [];
+      const parent = {
+        run: <T>(work: () => T) => {
+          traced.push('write');
+          return work();
+        },
+      };
+      const saved = (limit: number) => ({
+        query: stringifyDocument(QUERY),
+        operationName: 'Soup',
+        variablesJson: JSON.stringify({ input: { limit } }),
+      });
+      const commit = host.commitOptimisticWrite.bind(host);
+      host.commitOptimisticWrite = async (transactionId, claim, args) => ({
+        ...(await commit(transactionId, claim, args)),
+        // One saved list is mounted, the other is not.
+        revalidations: [saved(2), saved(3)],
+      });
+      const { ops, client } = harness(host, (op) =>
+        op.kind === 'mutation'
+          ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
+          : {}
+      );
+      const mountedVariables = { input: { limit: 2 } };
+      const mounted = makeOperation(
+        'query',
+        {
+          key: createRequest(QUERY, mountedVariables).key,
+          query: QUERY,
+          variables: mountedVariables,
+        },
+        makeOp(1, 'network-only').context
+      );
+      ops.next(mounted);
+      await tick();
+      const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
+      ops.next(
+        makeOperation(mutation.kind, mutation, {
+          ...mutation.context,
+          [TRACE_PARENT_CONTEXT_KEY]: parent,
+        })
+      );
+      await tick();
+
+      // The mounted list is read once, by the full reread.
+      expect(
+        vi
+          .mocked(client.reexecuteOperation)
+          .mock.calls.filter(([operation]) => operation.key === mounted.key)
+      ).toHaveLength(1);
+      expect(vi.mocked(client.query)).toHaveBeenCalledOnce();
+      const [, variables, context] = vi.mocked(client.query).mock.calls[0]!;
+      expect(variables).toEqual({ input: { limit: 3 } });
+      traced.length = 0;
+      context?.[TRACE_PARENT_CONTEXT_KEY]?.run(() => undefined);
+      expect(traced).toEqual(['write']);
+    });
+
     it('reads a query that was in flight in the write’s trace once it answers', async () => {
       const parent = { run: <T>(work: () => T) => work() };
       const h = controlledQueryHarness(host);
