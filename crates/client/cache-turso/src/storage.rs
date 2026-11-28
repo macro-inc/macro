@@ -1093,8 +1093,12 @@ impl TursoStorage {
     /// evidence ([`PredicateIndexStorage::finish_backfill`]), until it reports
     /// [`AttachmentFactsStep::done`]; until then the storage reports the
     /// attribute as backfilling ([`PredicateIndexStorage::backfilling`]), so
-    /// hosts answer the lists that read it from the server. Later calls do
-    /// nothing. A failed batch writes nothing, and the next call tries it again.
+    /// hosts answer the lists that read it from the server, and after it while
+    /// a shadow the last batch marked is left
+    /// ([`PredicateIndexStorage::doubted_shadows`]). Later calls write nothing,
+    /// unless they find no marked shadow left: then they record the facts
+    /// written. A failed batch writes nothing, and the next call tries it
+    /// again.
     pub fn write_attachment_facts(&self) -> Result<AttachmentFactsStep, TursoStorageError> {
         self.require_healthy()?;
         let mut position = self
@@ -1107,15 +1111,28 @@ impl TursoStorage {
                 done: true,
             });
         };
-        let step = self.latch_result(driver::write_transaction(&self.connection, || {
-            let step = mail_attachments::step(&self.connection, at)?;
-            derived_sorts::save_attachment_position(&self.connection, step.next)?;
-            Ok(step)
-        }))?;
+        let step = if at == mail_attachments::Position::Doubted
+            && !self
+                .latch_result(mail_attachments::doubted(&self.connection))?
+                .is_empty()
+        {
+            mail_attachments::Step {
+                next: Some(at),
+                documents: 0,
+            }
+        } else {
+            self.latch_result(driver::write_transaction(&self.connection, || {
+                let step = mail_attachments::step(&self.connection, at)?;
+                derived_sorts::save_attachment_position(&self.connection, step.next)?;
+                Ok(step)
+            }))?
+        };
         *position = step.next;
         Ok(AttachmentFactsStep {
             documents: step.documents,
-            done: step.next.is_none(),
+            done: step
+                .next
+                .is_none_or(|next| next == mail_attachments::Position::Doubted),
         })
     }
 
@@ -1124,7 +1141,7 @@ impl TursoStorage {
         self.attachment_facts
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_some()
+            .is_some_and(|at| at != mail_attachments::Position::Doubted)
     }
 
     /// The end of the WAL. A caller that computed something from storage
@@ -2057,6 +2074,27 @@ impl PredicateIndexStorage for TursoStorage {
             batches += 1;
         }
         Ok(batches)
+    }
+
+    fn doubted_shadows(&self, attribute: &Token) -> Result<Vec<PredicateRecordKey>, Self::Error> {
+        if attribute.as_str() != item_filter_index::mail::ATTACHMENT_ATTRIBUTE {
+            return Ok(Vec::new());
+        }
+        let mut position = self
+            .attachment_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *position != Some(mail_attachments::Position::Doubted) {
+            return Ok(Vec::new());
+        }
+        self.require_healthy()?;
+        let doubted = self.latch_result(mail_attachments::doubted(&self.connection))?;
+        // Only the last batch marks shadows, so once none is left none will
+        // be; the next open records it.
+        if doubted.is_empty() {
+            *position = None;
+        }
+        Ok(doubted)
     }
 
     async fn reconcile_predicate_index(
@@ -3847,9 +3885,10 @@ struct Initialized {
 /// What one call of [`TursoStorage::write_attachment_facts`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AttachmentFactsStep {
-    /// The Mail documents its batch read.
+    /// The Mail documents its batch read, or the Mail shadows it marked.
     pub documents: u64,
-    /// Whether every document has its facts now.
+    /// Whether no batch is left to write. Shadows the last one marked may be
+    /// left ([`PredicateIndexStorage::doubted_shadows`]).
     pub done: bool,
 }
 

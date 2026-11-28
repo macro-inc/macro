@@ -865,4 +865,15 @@ pub trait PredicateIndexStorage: Storage {
     fn finish_backfill(&self, _attribute: &Token) -> Result<u64, Self::Error> {
         Ok(0)
     }
+
+    /// The shadows composed before the backfill of `attribute` ended that are
+    /// still uncertain of it: they may lack its facts or hold stale ones until
+    /// their next composition. A query that reads `attribute` leaves them out
+    /// as uncertain, so hosts answer it from the server while any is left, and
+    /// a first page decides their records from their stored documents. Storage
+    /// that writes every fact with its document has none; any storage has
+    /// none once it reports none.
+    fn doubted_shadows(&self, _attribute: &Token) -> Result<Vec<RecordKey>, Self::Error> {
+        Ok(Vec::new())
+    }
 }

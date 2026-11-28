@@ -587,9 +587,13 @@ written meanwhile has the facts from its projection. The last batch marks the ki
 of every complete Mail shadow uncertain and writes no fact: a shadow composed before
 then may have been composed over a document without its kinds, and which composition
 wrote it last is not stored (a push composes without the aliases settled creates
-left, a settlement with them). A list filtered by kind reads the server while such
-a shadow is in its scope, and reconciliation keeps the server's row for its thread,
-until the thread's next composition replaces the shadow. A shadow composed from a
+left, a settlement with them). The thread's next composition replaces the shadow
+and its uncertainty. Until no marked shadow is left (`mail-attachment-facts:1@d`,
+`PredicateIndexStorage::doubted_shadows`), a list filtered by kind is still
+answered from the server, and reconciliation of its first page decides a marked
+thread from its stored document: the page is evidence about it, and the queue
+replay that decides any thread with queued writes compares its result with the
+shadow but for the kinds. A shadow composed from a
 queued document keeps that document's kinds until the write settles. Documents past the
 attribute limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
 the storage version stay. An attachment record the cache does not hold gives no kind

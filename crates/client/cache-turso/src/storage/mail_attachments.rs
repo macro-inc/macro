@@ -22,7 +22,10 @@
 //! batches need only reach the ones stored before, whose ids do not change.
 //! Last, every complete Mail shadow has its kinds marked uncertain
 //! ([`doubt_mail_shadow_kinds`]): one composed before then may lack them or
-//! hold stale ones, and its next composition gives it the right ones.
+//! hold stale ones, and its next composition gives it the right ones. Until
+//! no marked shadow is left ([`Position::Doubted`]), the lists that read the
+//! kinds still read the server, and a first page decides a marked shadow's
+//! thread from its stored document.
 //!
 //! A batch gives an authoritative document the kinds its thread record names
 //! in place of any it held. A build without the facts stores a thread's new
@@ -66,12 +69,16 @@ pub(super) enum Position {
     Documents { profile: usize, after: i64 },
     /// The Mail shadows, whose kinds become uncertain.
     Shadows,
+    /// Every batch written, while a Mail shadow the last one marked is left:
+    /// the thread's next composition replaces it ([`doubted`]).
+    Doubted,
 }
 
 /// Where the batches stand once the open has read it
 /// (`derived_sorts::ensure_version`) and written the queued writes' batch.
 /// That batch goes in the open, before an engine loads the queue, so no
-/// engine holds a queued layer a batch rewrites.
+/// engine holds a queued layer a batch rewrites. An open that finds no
+/// marked shadow left records the facts written.
 pub(super) fn open(connection: &Db) -> Result<Option<Position>, TursoStorageError> {
     match derived_sorts::ensure_version(connection)? {
         Some(Position::Queue) => driver::write_transaction(connection, || {
@@ -79,25 +86,35 @@ pub(super) fn open(connection: &Db) -> Result<Option<Position>, TursoStorageErro
             derived_sorts::save_attachment_position(connection, step.next)?;
             Ok(step.next)
         }),
+        Some(Position::Doubted) if doubted(connection)?.is_empty() => {
+            driver::write_transaction(connection, || {
+                derived_sorts::save_attachment_position(connection, None)
+            })?;
+            Ok(None)
+        }
         position => Ok(position),
     }
 }
 
 impl Position {
-    /// `a`, the profile's index and the id, dot-separated, or `s` for the
-    /// shadows; the queue is never recorded, since the backfill starts there.
+    /// `a`, the profile's index and the id, dot-separated, `s` for the
+    /// shadows, or `d` while shadows they marked are left; the queue is never
+    /// recorded, since the backfill starts there.
     pub(super) fn encode(self) -> String {
         match self {
             Self::Queue => String::new(),
             Self::Documents { profile, after } => format!("a.{profile}.{after}"),
             Self::Shadows => "s".to_owned(),
+            Self::Doubted => "d".to_owned(),
         }
     }
 
     /// The position [`Self::encode`] wrote, or `None` for anything else.
     pub(super) fn decode(encoded: &str) -> Option<Self> {
-        if encoded == "s" {
-            return Some(Self::Shadows);
+        match encoded {
+            "s" => return Some(Self::Shadows),
+            "d" => return Some(Self::Doubted),
+            _ => {}
         }
         let mut parts = encoded.split('.');
         if parts.next()? != "a" {
@@ -113,7 +130,8 @@ impl Position {
 /// What one batch did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Step {
-    /// The batch after it, `None` when it was the last.
+    /// The batch after it: `None` once the facts are written, or
+    /// [`Position::Doubted`] while shadows the last batch marked are left.
     pub(super) next: Option<Position>,
     /// The Mail documents it read, or the Mail shadows it marked.
     pub(super) documents: u64,
@@ -124,7 +142,9 @@ pub(super) struct Step {
 /// [`BATCH_SIZE`] complete authoritative Mail documents of one profile, or
 /// the Mail shadows. A document's facts, from its thread record, replace its
 /// own; one they take past the attribute limit becomes incomplete. The
-/// shadows go last, and only their kinds' certainty changes.
+/// shadows go last, and only their kinds' certainty changes. At
+/// [`Position::Doubted`] it writes nothing, and reports whether a shadow it
+/// marked is left.
 pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoStorageError> {
     let (profile, after) = match position {
         Position::Queue => {
@@ -138,9 +158,16 @@ pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoSto
             });
         }
         Position::Shadows => {
+            let marked = doubt_mail_shadow_kinds(connection)?;
             return Ok(Step {
-                next: None,
-                documents: doubt_mail_shadow_kinds(connection)?,
+                next: (marked > 0).then_some(Position::Doubted),
+                documents: marked,
+            });
+        }
+        Position::Doubted => {
+            return Ok(Step {
+                next: (!doubted(connection)?.is_empty()).then_some(Position::Doubted),
+                documents: 0,
             });
         }
         Position::Documents { profile, after } => (profile, after),
@@ -235,12 +262,12 @@ fn conform_queue(connection: &Db) -> Result<(), TursoStorageError> {
 /// composition wrote it last is not stored: a push composes a shadow without
 /// the aliases settled creates left, a settlement with them, and the two can
 /// give it different kinds. So the batch writes no kinds and changes no other
-/// fact. A list filtered by kind then reads the server while such a shadow is
-/// in its scope, as before the facts existed, and a page's reconciliation
-/// keeps the server's row for its thread, until the thread's next
-/// composition, over documents that have their kinds, replaces the shadow and
-/// its uncertainty. Shadows exist only for keys queued writes name, so the
-/// queue bounds them.
+/// fact. The thread's next composition, over documents that have their kinds,
+/// replaces the shadow and its uncertainty. Until none is left ([`doubted`]),
+/// the lists filtered by kind read the server, as before the facts existed,
+/// and a first page decides the thread from its stored document
+/// (`soup_filter_cache_adapter`'s Mail reconciliation). Shadows exist only
+/// for keys queued writes name, so the queue bounds them.
 fn doubt_mail_shadow_kinds(connection: &Db) -> Result<u64, TursoStorageError> {
     let mut parameters = vec![
         text(mail::PARTITION),
@@ -287,6 +314,41 @@ fn doubt_mail_shadow_kinds(connection: &Db) -> Result<u64, TursoStorageError> {
         )?;
     }
     u64::try_from(shadows.len()).map_err(|_| invariant())
+}
+
+/// The keys of the complete Mail shadows uncertain of their kinds: those
+/// [`doubt_mail_shadow_kinds`] marked that no composition has replaced since,
+/// and any a composition left so. The queue bounds them, as it does the
+/// shadows.
+pub(super) fn doubted(connection: &Db) -> Result<Vec<PredicateRecordKey>, TursoStorageError> {
+    let mut parameters = vec![
+        text(mail::PARTITION),
+        Value::from_i64(OptimisticIndexDocumentState::Complete as i64),
+    ];
+    parameters.extend(mail::DOCUMENT_PROFILES.iter().map(|profile| text(profile)));
+    let rows = driver::query(
+        connection,
+        &format!(
+            "SELECT d.id, d.record_key, u.attribute FROM optimistic_index_documents AS d JOIN optimistic_uncertain_attributes AS u ON u.document_id = d.id WHERE d.partition = ?1 AND d.state = ?2 AND d.profile IN ({}) ORDER BY d.id",
+            derived_sorts::placeholders(3, mail::DOCUMENT_PROFILES.len())
+        ),
+        parameters,
+    )?;
+    let mut shadows: BTreeMap<i64, (String, Vec<String>)> = BTreeMap::new();
+    for row in &rows {
+        let (_, attributes) = shadows
+            .entry(required_i64(row, 0)?)
+            .or_insert((required_text(row, 1)?, Vec::new()));
+        attributes.push(required_text(row, 2)?);
+    }
+    let kinds = Token::new(mail::ATTACHMENT_ATTRIBUTE).map_err(|_| invariant())?;
+    let mut doubted = Vec::new();
+    for (key, attributes) in shadows.into_values() {
+        if parse_optimistic_uncertainty(attributes)?.affects(&kinds) {
+            doubted.push(PredicateRecordKey::new(key).map_err(|_| invariant())?);
+        }
+    }
+    Ok(doubted)
 }
 
 /// The thread record `document` names, through the aliases a settled create

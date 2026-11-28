@@ -246,6 +246,12 @@ fn backfilling(storage: &TursoStorage) -> bool {
     storage.backfilling(&Token::new(ATTACHMENT_ATTRIBUTE).unwrap())
 }
 
+fn doubted(storage: &TursoStorage) -> Vec<predicate_index::RecordKey> {
+    storage
+        .doubted_shadows(&Token::new(ATTACHMENT_ATTRIBUTE).unwrap())
+        .unwrap()
+}
+
 /// The derived-sort rule list's attachment entry.
 fn attachment_entry(storage: &TursoStorage) -> Option<String> {
     let list = driver::query(
@@ -638,6 +644,8 @@ fn a_shadow_keeps_its_queued_kinds_through_a_push() {
 /// has a shadow composed over the server document as it was then, without
 /// kinds. The last batch leaves its facts and marks its kinds uncertain, and
 /// the next push composes it over the document the batches gave its kinds.
+/// Until then no batch is left, but storage reports the shadow doubted, after
+/// a reopen too; an open after records the facts written.
 #[test]
 fn a_shadow_composed_before_the_batches_takes_its_kinds_from_the_next_push() {
     block_on(async {
@@ -688,6 +696,14 @@ fn a_shadow_composed_before_the_batches_takes_its_kinds_from_the_next_push() {
             )))
         );
         assert!(kinds_uncertain(&storage, &key).await);
+        assert!(!backfilling(&storage));
+        assert_eq!(doubted(&storage), vec![key.clone()]);
+        assert_eq!(
+            attachment_entry(&storage).as_deref(),
+            Some("mail-attachment-facts:1@d")
+        );
+        assert_eq!(reopen(&storage), Some(Position::Doubted));
+        assert_eq!(doubted(&storage), vec![key.clone()]);
         let patched = mail_document("patched", &[AttachmentKind::Pdf]);
         storage
             .put_batch_with_projections(
@@ -704,6 +720,12 @@ fn a_shadow_composed_before_the_batches_takes_its_kinds_from_the_next_push() {
             Some(OptimisticProjectionState::Complete(patched))
         );
         assert!(!kinds_uncertain(&storage, &key).await);
+        assert_eq!(doubted(&storage), Vec::new());
+        assert_eq!(reopen(&storage), None);
+        assert_eq!(
+            attachment_entry(&storage).as_deref(),
+            Some("mail-attachment-facts:1")
+        );
     });
 }
 
