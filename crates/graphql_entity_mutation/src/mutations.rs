@@ -402,6 +402,8 @@ fn has_soup_record(entity_type: EntityType) -> bool {
 pub struct GraphqlMutationSuccess<E> {
     /// Ordered domain effects rendered through the shared Soup patch contract.
     effects: Vec<EntityMutationEffect>,
+    /// Report missing rows so clients can recover and identify copies.
+    require_effect_rows: bool,
     /// Associates the result with the composed Soup edge object.
     edges: PhantomData<E>,
 }
@@ -515,14 +517,19 @@ impl<E: SoupEntityEdges> GraphqlMutationSuccess<E> {
         .await;
         let mut rendered = Vec::new();
         for patch in patches {
-            match patch {
-                Ok(patch) => rendered.extend(patch),
-                // These reads happen after the write has committed. Report
-                // the missing effect without nulling the mutation outcomes.
-                Err(error) => {
-                    ctx.add_error(ctx.set_error_path(error.into_server_error(ctx.item.pos)))
+            let error = match patch {
+                Ok(Some(patch)) => {
+                    rendered.push(patch);
+                    continue;
                 }
-            }
+                Ok(None) if self.require_effect_rows => {
+                    async_graphql::Error::new("A changed entity could not be read back")
+                }
+                Ok(None) => continue,
+                Err(error) => error,
+            };
+            // Preserve the committed outcome and every readable sibling.
+            ctx.add_error(ctx.set_error_path(error.into_server_error(ctx.item.pos)));
         }
         Ok(CommittedEffects(rendered))
     }
@@ -573,6 +580,7 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
     pub fn from_updated_entity(entity: Entity<'static>) -> Self {
         Self::Success(GraphqlMutationSuccess {
             effects: vec![EntityMutationEffect::updated(entity)],
+            require_effect_rows: false,
             edges: PhantomData,
         })
     }
@@ -583,10 +591,14 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
     }
 
     /// Convert a borrowed domain mutation outcome into its GraphQL union variant.
-    fn new(x: Result<&EntityMutationSuccess, &EntityMutationErrorCode>) -> Self {
+    fn new(
+        x: Result<&EntityMutationSuccess, &EntityMutationErrorCode>,
+        require_effect_rows: bool,
+    ) -> Self {
         match x {
             Ok(result) => Self::Success(GraphqlMutationSuccess {
                 effects: result.effects.clone(),
+                require_effect_rows,
                 edges: PhantomData,
             }),
             Err(error) => Self::Error(GraphqlMutationError(*error)),
@@ -599,6 +611,8 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
 pub struct EntityMutationPayload<E> {
     /// Per-input mutation outcomes.
     results: Vec<MutateEntitiesResult>,
+    /// Missing move and copy rows trigger cache recovery.
+    require_effect_rows: bool,
     /// Associates the payload with the composed Soup edge object.
     edges: PhantomData<E>,
 }
@@ -622,8 +636,14 @@ impl<E> EntityMutationPayload<E> {
         }
         EntityMutationPayload {
             results,
+            require_effect_rows: false,
             edges: PhantomData,
         }
+    }
+
+    fn with_required_effect_rows(mut self) -> Self {
+        self.require_effect_rows = true;
+        self
     }
 }
 
@@ -635,7 +655,7 @@ impl<E: SoupEntityEdges> EntityMutationPayload<E> {
         self.results
             .iter()
             .map(Result::as_ref)
-            .map(GraphqlEntityMutationResult::new)
+            .map(|result| GraphqlEntityMutationResult::new(result, self.require_effect_rows))
             .collect()
     }
 }
@@ -715,7 +735,8 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
                         .collect::<async_graphql::Result<_>>()?,
                 )
                 .await,
-        ))
+        )
+        .with_required_effect_rows())
     }
 
     /// Update link, explicit team, and channel share policies across supported entity kinds.
@@ -889,6 +910,7 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
                         .collect::<async_graphql::Result<_>>()?,
                 )
                 .await,
-        ))
+        )
+        .with_required_effect_rows())
     }
 }
