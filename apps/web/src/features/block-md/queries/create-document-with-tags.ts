@@ -3,8 +3,6 @@ import { createMarkdownFile } from '@core/util/create';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { PropertyApiValues } from '@property/types';
 import { saveCreatedEntityTags } from '@queries/properties/graphql/created-entity-tags';
-import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
-import type { PropertyDefinitionDetailResponse } from '@service-properties/generated/schemas/propertyDefinitionDetailResponse';
 
 /**
  * Make a markdown document and apply any composer tags afterwards.
@@ -14,10 +12,7 @@ export async function createDocumentWithTags(
   documentTitle: string,
   documentContent: string,
   properties: Array<[string, PropertyApiValues]>,
-  definitions: Map<
-    string,
-    PropertyDefinition | PropertyDefinitionDetailResponse
-  >,
+  definitions: ReadonlyMap<string, { isMultiSelect: boolean }>,
   upsertToHistory: (params: { itemId: string; itemType: 'document' }) => void,
   options?: {
     onMutate?: () => void;
@@ -52,12 +47,7 @@ export async function createDocumentWithTags(
     ) {
       return [];
     }
-    const definition = definitions.get(id);
-    const isMultiSelect = definition
-      ? 'is_multi_select' in definition
-        ? definition.is_multi_select
-        : definition.isMultiSelect
-      : true;
+    const isMultiSelect = definitions.get(id)?.isMultiSelect ?? true;
     return [
       {
         propertyDefinitionId: id,

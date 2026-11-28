@@ -298,9 +298,10 @@ An empty title uses **New Note** when expanding.
 **Create → Document** continues to open a document directly.
 
 To verify initial tags, keep a list filtered to one of the selected tags open
-while creating the document. The new document should appear when its tags
-commit. If connectivity drops after the document is created, the tag save can
-queue and finish when connectivity returns.
+while creating the document. The returned document appears when its tags
+commit. If connectivity drops after creation, the tag save can queue and finish
+when connectivity returns. If the write commits without the document row, a
+later Soup read shows the saved tags.
 
 ## Create a task from a Markdown selection
 

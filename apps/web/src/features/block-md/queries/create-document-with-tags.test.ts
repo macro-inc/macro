@@ -68,10 +68,10 @@ describe('slash document creation', () => {
           'personal',
           { valueType: 'SELECT_STRING', values: ['tag-1', 'tag-2'] },
         ],
-        ['team', { valueType: 'SELECT_STRING', values: ['tag-3'] }],
+        ['team', { valueType: 'SELECT_STRING', values: ['tag-3', 'tag-4'] }],
         ['empty', { valueType: 'SELECT_STRING', values: [] }],
       ],
-      new Map(),
+      new Map([['team', { isMultiSelect: false }]]),
       vi.fn()
     );
     expect(mocks.updateTags).toHaveBeenCalledWith({

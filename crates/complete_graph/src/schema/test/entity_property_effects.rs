@@ -1,4 +1,4 @@
-use async_graphql::{EmptySubscription, Object, Request, Schema};
+use async_graphql::{EmptySubscription, Object, Request, Schema, Variables};
 use graphql_properties::{EntityPropertyOptionDelta, PropertyCatalogWriter};
 use graphql_soup::PrimarySoupItemLoader;
 use model_entity::Entity;
@@ -119,5 +119,61 @@ async fn composer_tag_write_hydrates_the_committed_parent_from_the_primary() {
             serde_json::json!({ "__typename": typename, "id": id.to_string() })
         );
         assert_eq!(primary.raw_calls.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn composer_tag_write_rejects_unbounded_or_duplicate_deltas_before_access() {
+    let schema = Schema::new(
+        TestQuery,
+        EntityPropertyEffectsRoot::<Writer, TestEdges>::default(),
+        EmptySubscription,
+    );
+    let delta = |id, add: Vec<Uuid>, remove: Vec<Uuid>| {
+        serde_json::json!({
+            "propertyDefinitionId": Uuid::from_u128(id),
+            "addOptionIds": add,
+            "removeOptionIds": remove,
+        })
+    };
+    let option = Uuid::from_u128(3);
+    let cases = [
+        (
+            (1..=101)
+                .map(|id| delta(id, vec![], vec![]))
+                .collect::<Vec<_>>(),
+            "Cannot update more than 100 properties at once",
+        ),
+        (
+            vec![delta(2, vec![option; 500], vec![option])],
+            "Cannot change more than 500 options for a property at once",
+        ),
+        (
+            vec![delta(2, vec![], vec![]), delta(2, vec![], vec![])],
+            "Duplicate property id in request",
+        ),
+    ];
+    for (properties, message) in cases {
+        let response = schema
+            .execute(
+                Request::new(
+                    "mutation Save($input: UpdateEntityPropertyOptionsInput!) {
+                        updateSoupEntityPropertyOptions(input: $input) {
+                            effect { __typename }
+                        }
+                    }",
+                )
+                .variables(Variables::from_json(serde_json::json!({
+                    "input": {
+                        "entityType": "DOCUMENT",
+                        "entityId": Uuid::from_u128(1),
+                        "properties": properties,
+                    }
+                })))
+                .data(MacroUserIdStr::parse_from_str(VALID_USER_ID).expect("test user")),
+            )
+            .await;
+        assert_eq!(response.errors.len(), 1);
+        assert_eq!(response.errors[0].message, message);
     }
 }
