@@ -225,7 +225,7 @@ class ViewportRead {
 
   /** Why the server is read; a later reason replaces an earlier one. */
   fellBack(fallback: CalendarCacheFallback, error?: unknown): void {
-    this.span.setAttr('calendar.read.source', 'rest');
+    this.span.setAttr('calendar.read.source', 'direct');
     this.span.setAttr('calendar.read.fallback_reason', fallback);
     if (
       fallback !== 'cache-error' &&

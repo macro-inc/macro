@@ -12,7 +12,7 @@ import {
 } from '@service-storage/graphql/generated/graphql';
 import { ResultAsync } from 'neverthrow';
 import { fetchCached } from './network';
-import { calendarCacheAnswered, calendarRestAnswers } from './readiness';
+import { calendarCacheAnswered, calendarDirectAnswers } from './readiness';
 
 export type CalendarChangesPage =
   CalendarChangesQuery['user']['calendarChanges'];
@@ -58,7 +58,7 @@ export const MAX_DELTA_RETRIES = 3;
  * running one was joined, and brought the cache forward. `retried`: as
  * `held`, with a retry of a failed delta. `behind`: the cache could not be
  * brought forward (the delta failed or stopped short, or a failed one's retry
- * is backing off or used up), so it may be older than what REST showed or
+ * is backing off or used up), so it may be older than what the server showed or
  * than a change it was told of.
  */
 export type CalendarCatchUp = 'current' | 'held' | 'retried' | 'behind';
@@ -96,10 +96,10 @@ export const refetchCalendarList = () =>
  * resets once it lists a link. A link the stored watermark lacks is never
  * adopted from a page, so the delta leaves it out and the server resets.
  *
- * A covered week is only as current as the last run, while a viewport REST
- * answered shows the server as it is, and a change notice (a poke, a write
- * settling) says the server holds something the cache may not. Reads
- * therefore ask `catchUp` before answering from the cache: after a REST
+ * A covered week is only as current as the last run, while a viewport the
+ * server answered directly shows it as it is, and a change notice (a poke, a
+ * write settling) says the server holds something the cache may not. Reads
+ * therefore ask `catchUp` before answering from the cache: after a direct
  * answer or a notice, a run that read the server after it has to finish
  * first. A failed run is retried on its own a few times with backoff.
  */
@@ -108,7 +108,7 @@ export class CalendarSyncController {
   private rerun = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
-  // Change notices this tab received; with the page's REST answers, the
+  // Change notices this tab received; with the page's direct answers, the
   // reasons the cache may be older than the server.
   private changeNotices = 0;
   // Those reasons counted before the last complete run read the server, and
@@ -155,7 +155,7 @@ export class CalendarSyncController {
    * Records that the server changed something the cache may not hold yet,
    * such as an event deleted in another browser. Until a run that read the
    * server afterwards completes, reads bring the cache forward first, and go
-   * to REST when it cannot be.
+   * to the server when it cannot be.
    */
   noticeChange(): void {
     this.changeNotices += 1;
@@ -164,7 +164,7 @@ export class CalendarSyncController {
   /**
    * Whether the cache holds at least what any viewport already showed and
    * every change it was told of: the last complete run read the server after
-   * every REST answer and notice. A cache that neither has overtaken is
+   * every direct answer and notice. A cache that neither has overtaken is
    * current, even when a run failed.
    */
   caughtUp(): boolean {
@@ -174,7 +174,7 @@ export class CalendarSyncController {
   /**
    * Whether a read now could answer from the cache: it is caught up, a delta
    * is running, or one may start. False while a failed delta backs off or has
-   * used its retries, when the read would go to REST.
+   * used its retries, when the read would go to the server.
    */
   canCatchUp(): boolean {
     return (
@@ -188,7 +188,7 @@ export class CalendarSyncController {
   /**
    * Brings the cache forward before a read answers from it, when it may be
    * older than what is on screen. A running pass is joined, and run again
-   * only if it read the server before the latest REST answer or notice.
+   * only if it read the server before the latest direct answer or notice.
    * After a failed run, a new one starts only once its backoff has passed
    * and retries remain; otherwise the read is `behind`.
    */
@@ -265,7 +265,7 @@ export class CalendarSyncController {
   }
 
   private notices(): number {
-    return calendarRestAnswers() + this.changeNotices;
+    return calendarDirectAnswers() + this.changeNotices;
   }
 
   private retryDue(): boolean {
@@ -299,7 +299,7 @@ export class CalendarSyncController {
   }
 
   /**
-   * Returns the REST answers and notices counted before this pass read the
+   * Returns the direct answers and notices counted before this pass read the
    * server, or `undefined` when it stopped before the end of the change log.
    */
   private applyChanges(): Promise<number | undefined> {

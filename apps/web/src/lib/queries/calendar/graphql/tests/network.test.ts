@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchCached } from '../network';
+import { make } from 'wonka';
+import { fetchCached, fetchUncached } from '../network';
 
 const query = vi.fn();
+const networkQuery = vi.fn();
 const metadata = vi.fn();
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query }),
+  getGraphqlSoupNetworkClient: () => ({ query: networkQuery }),
 }));
 
 vi.mock('@graphql-cache/exchange/normalized-cache-exchange', () => ({
@@ -61,5 +64,62 @@ describe('fetchCached', () => {
     respond({ error });
     await expect(fetchCached({} as never, {})).rejects.toBe(error);
     expect(metadata).not.toHaveBeenCalled();
+  });
+});
+
+describe('fetchUncached', () => {
+  let answer: (result: object) => void;
+  let endings: number;
+
+  beforeEach(() => {
+    networkQuery.mockReset();
+    answer = () => {};
+    endings = 0;
+    networkQuery.mockImplementation(() =>
+      make((observer) => {
+        answer = (result) => observer.next(result);
+        return () => {
+          endings += 1;
+        };
+      })
+    );
+  });
+
+  it('resolves the first settled answer and ends the request', async () => {
+    const reading = fetchUncached({} as never, {});
+    answer({ data: { stale: true }, stale: true });
+    answer({ data: { partial: true }, hasNext: true });
+    answer({ data: { ok: true } });
+    await expect(reading).resolves.toEqual({ ok: true });
+    expect(networkQuery.mock.calls[0]?.[2]).toEqual({
+      requestPolicy: 'network-only',
+    });
+    expect(endings).toBe(1);
+  });
+
+  it('rejects the error the server answered', async () => {
+    const error = new Error('offline');
+    const reading = fetchUncached({} as never, {});
+    answer({ error });
+    await expect(reading).rejects.toBe(error);
+  });
+
+  it('ends the request and rejects with the reason once aborted', async () => {
+    const controller = new AbortController();
+    const reading = fetchUncached({} as never, {}, controller.signal);
+    const reason = new Error('closed');
+    controller.abort(reason);
+    await expect(reading).rejects.toBe(reason);
+    expect(endings).toBe(1);
+  });
+
+  it('sends nothing when the signal is already aborted', async () => {
+    const controller = new AbortController();
+    const reason = new Error('closed');
+    controller.abort(reason);
+    await expect(
+      fetchUncached({} as never, {}, controller.signal)
+    ).rejects.toBe(reason);
+    expect(networkQuery).not.toHaveBeenCalled();
   });
 });

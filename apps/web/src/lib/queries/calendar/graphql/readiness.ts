@@ -11,16 +11,17 @@ export function calendarCacheAnswered(host: object): boolean {
   return answeredHosts.has(host);
 }
 
-// Viewports REST has answered on this page. Each one shows the server's state
-// at that moment, which a week the cache covered earlier can predate.
-let restAnswers = 0;
+// Viewports the server has answered without the cache on this page. Each one
+// shows the server's state at that moment, which a week the cache covered
+// earlier can predate.
+let directAnswers = 0;
 
-/** Records a viewport answered from REST rather than the cache. */
-export function recordCalendarRestAnswer(): void {
-  restAnswers += 1;
+/** Records a viewport the server answered rather than the cache. */
+export function recordCalendarDirectAnswer(): void {
+  directAnswers += 1;
 }
 
-/** How many viewports REST has answered on this page so far. */
-export function calendarRestAnswers(): number {
-  return restAnswers;
+/** How many viewports the server has answered without the cache so far. */
+export function calendarDirectAnswers(): number {
+  return directAnswers;
 }

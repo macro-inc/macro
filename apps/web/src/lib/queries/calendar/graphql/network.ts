@@ -1,9 +1,14 @@
+import { firstOrAborted } from '@core/util/abort-signal';
 import {
   HYDRATE_ONLY_CONTEXT_KEY,
   normalizedCacheResultMetadata,
 } from '@graphql-cache/exchange/normalized-cache-exchange';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlSoupClient,
+  getGraphqlSoupNetworkClient,
+} from '@service-storage/graphql-soup';
 import type { AnyVariables, DocumentInput } from '@urql/core';
+import { filter, pipe } from 'wonka';
 
 /**
  * Runs a network query and resolves only once its response is in the cache,
@@ -37,4 +42,36 @@ export async function fetchCached<Data, Variables extends AnyVariables>(
     throw new Error('Calendar query response could not be cached');
   }
   return result.data;
+}
+
+/**
+ * Runs a network query outside the cache: the fetch-only client writes
+ * nothing, so a read the cache could not answer never changes what it holds.
+ * Aborting the signal tears the request down, which cancels its fetch; urql
+ * replaces a `fetchOptions` signal with its own, so passing one there would
+ * not.
+ */
+export async function fetchUncached<Data, Variables extends AnyVariables>(
+  document: DocumentInput<Data, Variables>,
+  variables: Variables,
+  signal?: AbortSignal
+): Promise<Data> {
+  signal?.throwIfAborted();
+  const settled = await firstOrAborted(
+    pipe(
+      getGraphqlSoupNetworkClient().query(document, variables, {
+        requestPolicy: 'network-only',
+      }),
+      filter((result) => !result.stale && !result.hasNext)
+    ),
+    signal
+  );
+  if (settled.kind !== 'value') {
+    signal?.throwIfAborted();
+    throw new Error('Calendar query ended without an answer');
+  }
+  const { error, data } = settled.value;
+  if (error) throw error;
+  if (!data) throw new Error('Calendar query returned no data');
+  return data;
 }

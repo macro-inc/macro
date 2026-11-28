@@ -2,6 +2,7 @@ import type {
   CalendarEventFieldsFragment,
   CalendarOccurrenceItemFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
+import type { CalendarOccurrencePage } from '../range';
 
 export const attendee = (
   email: string,
@@ -126,6 +127,21 @@ export function graphqlOccurrence(
     overrideStatus: null,
     overrideAttendees: null,
     event: graphqlEvent(),
+    ...overrides,
+  };
+}
+
+/** The last `calendarOccurrences` page, holding these occurrences. */
+export function graphqlOccurrencePage(
+  nodes: CalendarOccurrenceItemFieldsFragment[],
+  overrides: Partial<CalendarOccurrencePage> = {}
+): CalendarOccurrencePage {
+  return {
+    nodes,
+    hasNextPage: false,
+    endCursor: null,
+    syncStatus: 'READY',
+    watermark: [],
     ...overrides,
   };
 }
