@@ -294,8 +294,10 @@ is on (PostHog in production, on by default in dev; set `VITE_ENABLE_GRAPHQL_CAL
 without the cache). A viewport read without the cache (the flag off, no cache host,
 an older native engine, or a direct read past the deadline) asks the server's
 GraphQL `CalendarOccurrences` through the fetch-only client, which writes nothing
-to the cache (`fetchUncached` in `calendar/graphql/network.ts`); the REST
-occurrences route is no longer read for viewports. A range the cache has covered renders with no occurrence request, and a far
+to the cache (`fetchUncached` in `calendar/graphql/network.ts`). The web app
+no longer reads the REST occurrences route (`GET /calendar-events`): the first-sync
+check asks the same GraphQL query for one occurrence. The server route stays for
+clients that still call it. A range the cache has covered renders with no occurrence request, and a far
 jump fetches only the uncovered weeks. Cached records survive deploys, so an
 occurrence cached by an older build can lack a field the current one selects;
 a covered range with such occurrences refetches once instead of rendering
