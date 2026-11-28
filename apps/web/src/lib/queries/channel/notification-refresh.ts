@@ -411,6 +411,7 @@ export class ChannelNotificationRefresh {
         error instanceof Error &&
         (isTransientRequestError(error) || isGraphqlServerFault(error))
       ) {
+        job.trace ??= trace;
         this.settle(job, generation, error);
         job.retryAt =
           Date.now() +

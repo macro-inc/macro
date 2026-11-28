@@ -81,24 +81,41 @@ function deferred() {
 }
 
 describe('shared channel notification refresh', () => {
-  it('retains the trace of a delegated recovery through the scheduled read', async () => {
-    const f = setup();
-    f.register();
-    f.queue.onPatch(patch(), false);
-    const trace = { run: <T>(work: () => T) => work() };
-    expect(
-      delegateChannelNotificationRefresh(f.client, descriptor(), trace)
-    ).toBe(true);
-    await tick();
-    expect(f.query).toHaveBeenCalledExactlyOnceWith(
-      document,
-      { id: 'a' },
-      {
-        requestPolicy: 'network-only',
-        [TRACE_PARENT_CONTEXT_KEY]: trace,
-      }
-    );
-  });
+  it.each([false, true])(
+    'retains the recovery trace through a delegated read retry (newer trace: %s)',
+    async (newerTrace) => {
+      const f = setup();
+      f.register();
+      const pending = Promise.withResolvers<{ error: CombinedError }>();
+      f.request.mockReturnValueOnce(pending.promise);
+      f.queue.onPatch(patch(), false);
+      const trace = { run: <T>(work: () => T) => work() };
+      expect(
+        delegateChannelNotificationRefresh(f.client, descriptor(), trace)
+      ).toBe(true);
+      await tick();
+      expect(f.query.mock.calls[0]?.[2]?.[TRACE_PARENT_CONTEXT_KEY]).toBe(
+        trace
+      );
+
+      const retryTrace = newerTrace
+        ? { run: <T>(work: () => T) => work() }
+        : trace;
+      if (newerTrace)
+        expect(
+          delegateChannelNotificationRefresh(f.client, descriptor(), retryTrace)
+        ).toBe(true);
+      pending.resolve({
+        error: new CombinedError({ networkError: new Error('offline') }),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(f.query).toHaveBeenCalledTimes(2);
+      expect(f.query.mock.calls[1]?.[2]?.[TRACE_PARENT_CONTEXT_KEY]).toBe(
+        retryTrace
+      );
+    }
+  );
 
   it('shares one operation across readers and batches websocket + committed mutations', async () => {
     const f = setup();
