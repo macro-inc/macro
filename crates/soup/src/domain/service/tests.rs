@@ -2805,7 +2805,9 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
             })
         });
 
-    let page = SoupImpl::new(
+    // GraphQL holds the service in an `Arc`, so read through its forwarding
+    // impl: without it the unstamped default would answer.
+    let service = Arc::new(SoupImpl::new(
         soup_mock,
         FrecencyQueryServiceImpl::new(MockFrecencyStorage::new()),
         NoopEmailPreviewService,
@@ -2813,8 +2815,9 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
         NoopCallRecordQueryService,
         NoOpCrmService,
         NoopPullRequestListing,
-    )
-    .get_user_soup_with_stamps_and_projection(
+    ));
+    let page = <Arc<_> as SoupService>::get_user_soup_with_stamps_and_projection(
+        &service,
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(

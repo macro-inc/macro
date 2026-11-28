@@ -61,8 +61,7 @@ viewer pattern), which apply to every type defined here.
   requests, not simple sorts: `soup` accepts them descending only and
   `groupSoup` rejects them. Their continuation cursors carry their own sort tag
   and string identifiers, separate from timestamp and selected-property
-  cursors; keep the touched arm after the notified arm in
-  `SoupContinuationCursor`.
+  cursors; keep the Simple arm before Property in `SoupContinuationCursor`.
 - `SoupPage.stamps` carries the touched or notified time each item was ordered
   on, keyed by type name and id. Keep it off the entity types: it belongs to
   the page's ordering, and an entity field would be overwritten by every other

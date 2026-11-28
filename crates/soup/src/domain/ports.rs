@@ -296,7 +296,8 @@ pub trait SoupService: Send + Sync + 'static {
     /// without frecency.
     ///
     /// Implementations without stamps return every item unstamped. The
-    /// production service overrides this method.
+    /// production service overrides this method, and a wrapper must forward
+    /// it, or pages lose their stamps.
     fn get_user_soup_with_stamps_and_projection<T>(
         &self,
         req: SoupRequest<T>,

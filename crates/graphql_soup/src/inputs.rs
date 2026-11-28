@@ -403,8 +403,9 @@ impl SoupContinuationInput {
 }
 
 /// Decode ordinary timestamp, notification, touched, and property position cursors.
-/// Variant order matters: touched cursors carry a `null` sort marker, which only
-/// the touched arm accepts, and notified cursors carry `"notified_at"`.
+/// Simple must stay before Property: a timestamp property position would also
+/// decode as a simple cursor. Notified (`"notified_at"`) and touched (`null`)
+/// sort markers decode only as their own kind.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum SoupContinuationCursor {
