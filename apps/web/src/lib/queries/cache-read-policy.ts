@@ -115,10 +115,19 @@ export function createCacheReadPolicy<Scope>(options: {
     span: Pick<Span, 'setAttr' | 'event'> = flow.span
   ) => recordCacheRead(span, untrack(options.surface), outcome);
   // A direct read ends once it lands, fails, or is dropped; its span with it.
+  // A failure ends it before its status says so (see `directFailed`), so a
+  // read still `reading` can have ended.
+  const ended = new WeakSet<DirectRead<Scope>>();
   const finish = (read: DirectRead<Scope>, outcome: DirectOutcome) => {
+    if (ended.has(read)) return;
+    ended.add(read);
     read.span.setAttr('cache_read.direct_outcome', outcome);
     read.span.end();
   };
+  const inFlight = (
+    read: DirectRead<Scope> | undefined
+  ): read is DirectRead<Scope> =>
+    read?.status === 'reading' && !ended.has(read);
   // The scope waiting for the cache, before any direct read for it.
   const waitingScope = createMemo(() => {
     const scope = options.scope();
@@ -180,7 +189,7 @@ export function createCacheReadPolicy<Scope>(options: {
       if (read?.status !== 'reading') return;
       onCleanup(
         visibleTimeout(() => {
-          if (untrack(directRead) !== read) return;
+          if (untrack(directRead) !== read || ended.has(read)) return;
           record({ kind: 'direct', event: 'timed-out' }, read.span);
           finish(read, 'timed-out');
           setDirectRead({ ...read, status: 'failed' });
@@ -195,7 +204,7 @@ export function createCacheReadPolicy<Scope>(options: {
       (session) => {
         const read = untrack(directRead);
         if (!read || read.session === session) return;
-        if (read.status !== 'failed')
+        if (read.status !== 'failed' && !ended.has(read))
           record({ kind: 'direct', event: 'account-changed' }, read.span);
         if (read.status === 'reading') finish(read, 'account-changed');
         setDirectRead(undefined);
@@ -208,7 +217,7 @@ export function createCacheReadPolicy<Scope>(options: {
     direct,
     cacheAnswered(scope, via) {
       const read = untrack(direct);
-      if (read?.status === 'reading') {
+      if (inFlight(read)) {
         if (via !== 'cache') return false;
         record({ kind: 'direct', event: 'cache-won' }, read.span);
         finish(read, 'cache-won');
@@ -218,7 +227,7 @@ export function createCacheReadPolicy<Scope>(options: {
       return true;
     },
     directFailed(read) {
-      if (untrack(directRead) !== read) return;
+      if (untrack(directRead) !== read || ended.has(read)) return;
       record({ kind: 'direct', event: 'failed' }, read.span);
       finish(read, 'failed');
       queueMicrotask(() => {
@@ -227,7 +236,7 @@ export function createCacheReadPolicy<Scope>(options: {
       });
     },
     directLanded(read) {
-      if (untrack(directRead) !== read) return;
+      if (untrack(directRead) !== read || ended.has(read)) return;
       setDirectRead({ ...read, status: 'landed' });
       const outcome: ReadOutcome = {
         kind: 'ready',
