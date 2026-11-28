@@ -1,6 +1,6 @@
 use crate::metadata::{ChannelMentionMetadata, ChannelMessageSendMetadata, ChannelReplyMetadata};
-use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use entity_kind::EntityType;
+use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use notification::domain::models::{NotificationExtIos, apple::PushNotificationData};
 use serde_json::json;
 use uuid::Uuid;

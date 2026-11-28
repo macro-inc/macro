@@ -800,10 +800,9 @@ async fn database_dependencies_are_separate_deduplicated_and_keep_fallbacks() {
     .await
     .unwrap();
     assert!(selected.data_sources.is_empty());
-    let discovered =
-        crate::databases::discover_database_dependencies(&workspace, &selected)
-            .await
-            .unwrap();
+    let discovered = crate::databases::discover_database_dependencies(&workspace, &selected)
+        .await
+        .unwrap();
     assert_eq!(discovered.dependencies.len(), 1);
     assert_eq!(discovered.dependencies[0].source, source);
     assert_eq!(discovered.dependencies[0].referenced_by, vec![page]);
@@ -823,9 +822,7 @@ async fn database_dependencies_are_separate_deduplicated_and_keep_fallbacks() {
 
 #[tokio::test]
 async fn database_occurrences_keep_all_sources_and_report_partial_resolution() {
-    use crate::databases::{
-        DatabaseLoss, ReadFailure, SourceOwnership, read_page_databases,
-    };
+    use crate::databases::{DatabaseLoss, ReadFailure, SourceOwnership, read_page_databases};
 
     let page = NotionId::parse("598337872cf94fdf8782e53db20768a5").unwrap();
     let container = NotionId::parse("d9824bdc84454327be8b5b47500af6ce").unwrap();

@@ -6,7 +6,6 @@
 use std::{collections::BTreeSet, sync::LazyLock};
 
 use anyhow::bail;
-use search_cursor_types::SearchCursorOption;
 use opensearch::{DeleteByQueryParts, OpenSearch};
 use opensearch_client::{
     OpensearchClient,
@@ -18,6 +17,7 @@ use opensearch_client::{
     },
     upsert::{email::UpsertEmailArgs, properties::IndexedProperty},
 };
+use search_cursor_types::SearchCursorOption;
 use uuid::Uuid;
 
 use crate::{OTHER, SEARCH_INDICES, VIEWER, count_documents, refresh, test_clients};

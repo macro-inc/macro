@@ -1,8 +1,8 @@
 //! Reserve destinations, columns and saved presets before any body conversion.
 
+use databases_types::views::ViewId;
 use import_notion::domain::macro_cells::{MAX_NAME, date_range_properties};
 use import_notion::domain::views::{self, ViewLossKind, ViewScope, ViewType};
-use databases_types::views::ViewId;
 
 use super::super::super::databases::{ViewTab, read_failure, read_views};
 use super::*;

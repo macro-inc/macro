@@ -26,7 +26,9 @@ use std::sync::Arc;
 use agent_loop::{
     AgentError, AgentLoop, PromptSection, ReadToolResult, StreamPart, SystemPrompt, ToolResultLimit,
 };
-use agent_tools::user_tool_review::{ReviewError, UserToolAuthorizer, authorized_user_tool_finisher};
+use agent_tools::user_tool_review::{
+    ReviewError, UserToolAuthorizer, authorized_user_tool_finisher,
+};
 use agent_tools::{DeferredToolSet, ToolServiceContext};
 use ai_toolset::{AsyncToolCollection, ToolSet as AiToolSet};
 use axum::extract::FromRef;

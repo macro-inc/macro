@@ -6,7 +6,9 @@ use crate::model::NotionId;
 
 #[test]
 fn the_shared_database_fixture_keeps_inline_and_self_closing_ordinals() {
-    let parsed = occurrences(include_str!("../../../../outbound/fixtures/database_occurrences.md"));
+    let parsed = occurrences(include_str!(
+        "../../../../outbound/fixtures/database_occurrences.md"
+    ));
     assert_eq!(parsed.len(), 7);
     let linked: Vec<_> = parsed
         .iter()

@@ -3,8 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use import_hubspot::domain::{CompanyLink, Deal, Inventory, ObjectType, RecordId};
 use databases_types::MAX_OPTION_LABEL_LEN;
+use import_hubspot::domain::{CompanyLink, Deal, Inventory, ObjectType, RecordId};
 
 use super::{DealPlan, HubspotMeta, HubspotObject, PlanSummary};
 use crate::domain::models::{

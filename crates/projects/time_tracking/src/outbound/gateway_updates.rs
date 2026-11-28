@@ -5,8 +5,8 @@
 //! each session reads them again.
 
 use connection_gateway_client::client::ConnectionGatewayClient;
-use macro_user_id::user_id::MacroUserIdStr;
 use entity_kind::EntityType;
+use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;

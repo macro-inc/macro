@@ -298,11 +298,12 @@ fn rebuilt_state(
     // The session resumes on this model, so its settings carry over to it.
     let model = current_model(&facts.model);
     let restored_effort = replay_reasoning_effort(&frames);
-    let reasoning_effort = if agent_loop::ReasoningEffort::supported(model).contains(&restored_effort) {
-        restored_effort
-    } else {
-        agent_loop::ReasoningEffort::default()
-    };
+    let reasoning_effort =
+        if agent_loop::ReasoningEffort::supported(model).contains(&restored_effort) {
+            restored_effort
+        } else {
+            agent_loop::ReasoningEffort::default()
+        };
     let restored_speed = replay_speed(&frames);
     let speed = if restored_speed.supported(model) {
         restored_speed
@@ -333,7 +334,10 @@ fn model_history(history: &[HistoryEntry]) -> Vec<HistoryEntry> {
                     parts
                         .iter()
                         .filter(|part| {
-                            !matches!(part, agent_loop::types::AssistantMessagePart::Thinking { .. })
+                            !matches!(
+                                part,
+                                agent_loop::types::AssistantMessagePart::Thinking { .. }
+                            )
                         })
                         .cloned()
                         .collect(),

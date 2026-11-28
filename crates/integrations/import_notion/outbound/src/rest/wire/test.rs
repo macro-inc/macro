@@ -224,8 +224,7 @@ fn a_data_source_outside_a_database_is_unreadable() {
 
 #[test]
 fn option_identity_survives_the_documented_page_response() {
-    let page: WirePage =
-        serde_json::from_str(include_str!("../../../fixtures/page.json")).unwrap();
+    let page: WirePage = serde_json::from_str(include_str!("../../../fixtures/page.json")).unwrap();
     let page = page.into_page();
     let priority = serde_json::to_value(&page.properties["Priority"]).unwrap();
     assert_eq!(priority["value"]["id"], "o1");

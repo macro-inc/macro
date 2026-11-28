@@ -1,6 +1,6 @@
 use chrono::TimeDelta;
-use macro_uuid::Uuid;
 use entity_kind::EntityType;
+use macro_uuid::Uuid;
 
 use super::*;
 use crate::domain::model::{
