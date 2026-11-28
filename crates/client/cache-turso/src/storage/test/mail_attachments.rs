@@ -1,5 +1,5 @@
 use super::*;
-use crate::storage::mail_attachments::{BATCH_SIZE, Position};
+use crate::storage::mail_attachments::{BATCH_SIZE, Position, delete_sql};
 use cache_core::value::CacheValue;
 use item_filter_index::mail::{
     ATTACHMENT_ATTRIBUTE, AttachmentKind, DOCUMENT_PROFILES, attachment_kinds, attachment_value,
@@ -566,6 +566,36 @@ fn the_batches_drop_kinds_a_build_without_the_facts_left_behind() {
             ]
         );
     }
+}
+
+/// A batch drops its documents' kinds through the primary key. On the lookup
+/// index the delete read every attachment fact the batches before it had
+/// written, so each batch took longer than the last: 10 s of batches at
+/// 30,000 threads instead of 0.8.
+#[test]
+fn a_batch_drops_kinds_through_the_primary_key() {
+    let storage = TursoStorage::open_in_memory("mail-attachments-delete-plan").unwrap();
+    let mut parameters = vec![text(ATTACHMENT_ATTRIBUTE)];
+    parameters.extend((1..=i64::try_from(BATCH_SIZE).unwrap()).map(Value::from_i64));
+    let details = driver::query(
+        &storage.connection(),
+        &format!(
+            "EXPLAIN QUERY PLAN {}",
+            delete_sql(
+                crate::storage::derived_sorts::AUTHORITATIVE.exact,
+                BATCH_SIZE
+            )
+        ),
+        parameters,
+    )
+    .unwrap()
+    .iter()
+    .map(|row| required_text(row, 3).unwrap())
+    .collect::<Vec<_>>();
+    assert_eq!(
+        details,
+        ["SEARCH exact_facts USING INDEX sqlite_autoindex_exact_facts_1 (document_id=?)"]
+    );
 }
 
 /// A write queued before a rollback holds the PDF its thread had then, and an

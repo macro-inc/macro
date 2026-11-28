@@ -498,16 +498,20 @@ fn delete(connection: &Db, exact: &str, documents: &[i64]) -> Result<(), TursoSt
     let mut parameters = Vec::with_capacity(documents.len() + 1);
     parameters.push(text(mail::ATTACHMENT_ATTRIBUTE));
     parameters.extend(documents.iter().copied().map(Value::from_i64));
-    // The primary key (document_id, attribute, value) finds each row.
-    driver::execute(
-        connection,
-        &format!(
-            "DELETE FROM {exact} WHERE attribute = ?1 AND document_id IN ({})",
-            derived_sorts::placeholders(2, documents.len())
-        ),
-        parameters,
-    )?;
+    driver::execute(connection, &delete_sql(exact, documents.len()), parameters)?;
     Ok(())
+}
+
+/// Drops the attachment facts of `count` documents. The primary key
+/// (document_id, attribute, value) finds each row; `+attribute` keeps the
+/// planner off the lookup index (attribute, value, document_id), on which it
+/// read every attachment fact written so far, so each batch took longer than
+/// the last.
+pub(super) fn delete_sql(exact: &str, count: usize) -> String {
+    format!(
+        "DELETE FROM {exact} WHERE +attribute = ?1 AND document_id IN ({})",
+        derived_sorts::placeholders(2, count)
+    )
 }
 
 /// Writes `facts`, a statement per [`INSERT_BATCH_SIZE`] of them.
