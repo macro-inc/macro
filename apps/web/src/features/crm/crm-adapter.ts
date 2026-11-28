@@ -3,6 +3,7 @@ import { useCreateContext } from '@app/features/command/context/create-context';
 import {
   useCrmCompanyPickerSearch,
   useQuickAccessCrmCompaniesQuery,
+  useQuickAccessCrmContactsQuery,
 } from '@app/features/crm/crm-search';
 import { composeEmail } from '@app/features/email-view/compose-email';
 import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
@@ -118,10 +119,7 @@ import {
   useResetCrmStagesMutation,
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
-import {
-  useCrmContactSearch,
-  useQuickAccessCrmContactsQuery,
-} from './record-adapter';
+import { useCrmContactSearch } from './record-adapter';
 import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 

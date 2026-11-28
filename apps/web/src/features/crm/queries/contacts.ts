@@ -176,6 +176,9 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
               queryKey: crmKeys.companyContacts(companyId).queryKey,
             }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+          // The rename writes no Soup row and the cache dropped the contact,
+          // so the lists that held it read it again.
+          refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrmContacts }),
         ]);
       },
     }),
