@@ -63,6 +63,8 @@ type CacheFailure = {
   error?: unknown;
   /** What an older cache holds, for when the server cannot answer either. */
   older?: CalendarOccurrencesData;
+  /** A starting host's read once it answers, for when the server cannot. */
+  later?: () => Promise<CalendarRangeRead>;
 };
 
 type CacheAnswer =
@@ -135,7 +137,11 @@ function cacheAnswer(outcome: CacheOutcome): CacheAnswer {
     )
     .with(
       { kind: 'not-ready' },
-      (): CacheAnswer => ({ answered: false, fallback: 'not-ready' })
+      ({ later }): CacheAnswer => ({
+        answered: false,
+        fallback: 'not-ready',
+        later,
+      })
     )
     .exhaustive(
       (): CacheAnswer => ({ answered: false, fallback: 'cache-error' })
@@ -259,8 +265,7 @@ function cacheUntilAborted(
  * after `DIRECT_READ_DEADLINE_MS` of visible time: a request that never answers
  * must not hold the viewport, or its span, open.
  */
-function startDirectRead(
-  read: ViewportRead,
+export function startDirectRead(
   direct: CalendarDirectRead,
   range: CalendarOccurrenceQueryRange,
   signal?: AbortSignal
@@ -273,7 +278,6 @@ function startDirectRead(
     timedOut = true;
     controller.abort(new DirectReadTimeout());
   }, DIRECT_READ_DEADLINE_MS);
-  read.directStarted();
   const answer = async () => {
     try {
       return await direct(range, controller.signal);
@@ -292,19 +296,69 @@ function startDirectRead(
   };
 }
 
+/** The server read beside the cache path, recorded as started. */
+function serverRead(
+  read: ViewportRead,
+  direct: CalendarDirectRead,
+  range: CalendarOccurrenceQueryRange,
+  signal?: AbortSignal
+) {
+  read.directStarted();
+  return startDirectRead(direct, range, signal);
+}
+
+/** A cache path past an expired startup, followed to the host's answer. */
+async function pastStartup(
+  cache: PromiseLike<CacheOutcome>
+): Promise<CacheOutcome> {
+  const outcome = await cache;
+  if (outcome.isErr() || outcome.value.kind !== 'not-ready') return outcome;
+  return ResultAsync.fromPromise(outcome.value.later(), (error) => error);
+}
+
+/**
+ * The cache path's answer after the server read failed (offline), when it
+ * gives one within `CACHE_AFTER_DIRECT_FAILURE_MS` of visible time.
+ */
+async function lateCacheAnswer(
+  read: ViewportRead,
+  cache: PromiseLike<CacheOutcome>,
+  signal?: AbortSignal
+): Promise<CalendarViewportRead | undefined> {
+  const late = await withinReadDeadline(
+    cacheUntilAborted(pastStartup(cache), signal),
+    CACHE_AFTER_DIRECT_FAILURE_MS
+  );
+  if (late === 'deadline') return undefined;
+  const answer = cacheAnswer(late);
+  if (answer.answered) return read.fromCache(answer.data);
+  if (answer.older) return read.fromOlderCache(answer.older);
+  return undefined;
+}
+
 /** The server's answer to a read the cache answered that it cannot serve. */
-function serverInstead(
+async function serverInstead(
   read: ViewportRead,
   failure: CacheFailure,
   direct: {
     result: Result<CalendarOccurrencesData, unknown>;
     timedOut: boolean;
-  }
-): CalendarViewportRead {
+  },
+  signal?: AbortSignal
+): Promise<CalendarViewportRead> {
   const { result } = direct;
   if (result.isOk()) return read.fromServer(result.value, failure.fallback);
   read.directFailed(direct.timedOut);
   if (failure.older) return read.fromOlderCache(failure.older);
+  if (failure.later && !signal?.aborted) {
+    const { later } = failure;
+    const answer = await lateCacheAnswer(
+      read,
+      ResultAsync.fromPromise(later(), (error) => error),
+      signal
+    );
+    if (answer) return answer;
+  }
   throw result.error;
 }
 
@@ -327,7 +381,7 @@ async function raceCacheWithServer(
 ): Promise<CalendarViewportRead> {
   const { signal } = options;
   if (signal?.aborted) throw signal.reason;
-  const direct = startDirectRead(read, options.direct, range, signal);
+  const direct = serverRead(read, options.direct, range, signal);
   try {
     const first = await Promise.race<Contender>([
       (async (): Promise<Contender> => ({
@@ -349,10 +403,12 @@ async function raceCacheWithServer(
       // The cache gave up after all: its own reason explains the server read.
       read.fellBack(answer.fallback, answer.error);
       const result = await direct.result;
-      return serverInstead(read, answer, {
-        result,
-        timedOut: direct.timedOut(),
-      });
+      return await serverInstead(
+        read,
+        answer,
+        { result, timedOut: direct.timedOut() },
+        signal
+      );
     }
     if (first.result.isOk()) {
       read.fellBack(options.fallback);
@@ -360,15 +416,8 @@ async function raceCacheWithServer(
     }
     if (signal?.aborted) throw first.result.error;
     read.directFailed(direct.timedOut());
-    const late = await withinReadDeadline(
-      cacheUntilAborted(cache, signal),
-      CACHE_AFTER_DIRECT_FAILURE_MS
-    );
-    if (late !== 'deadline') {
-      const answer = cacheAnswer(late);
-      if (answer.answered) return read.fromCache(answer.data);
-      if (answer.older) return read.fromOlderCache(answer.older);
-    }
+    const late = await lateCacheAnswer(read, cache, signal);
+    if (late) return late;
     read.fellBack(options.fallback);
     throw first.result.error;
   } finally {
@@ -446,14 +495,16 @@ async function readThroughCache(
   if (answer.answered) return read.fromCache(answer.data);
   if (signal?.aborted) throw answer.error ?? signal.reason;
   read.fellBack(answer.fallback, answer.error);
-  const direct = startDirectRead(read, options.direct, range, signal);
+  const direct = serverRead(read, options.direct, range, signal);
   try {
     const result = await direct.result;
     if (signal?.aborted) throw signal.reason;
-    return serverInstead(read, answer, {
-      result,
-      timedOut: direct.timedOut(),
-    });
+    return await serverInstead(
+      read,
+      answer,
+      { result, timedOut: direct.timedOut() },
+      signal
+    );
   } finally {
     direct.release();
   }

@@ -313,7 +313,8 @@ apps whose engine lacks the calendar cache commands keep the REST path. Until th
 cache answers its first calendar read, concurrent viewports share a single startup
 read, bounded by the one-second read deadline (visible time). Each then reads its own range
 from the ready cache; after that shared read expires, unanswered viewports read REST
-immediately (fallback `not-ready`). A first read the cache refuses fails every
+immediately (fallback `not-ready`), and one whose REST read fails still takes its own
+range from the cache if the cache answers within the ten seconds below. A first read the cache refuses fails every
 viewport waiting on it with its error (`cache-error`), and an engine without
 calendar ranges answers all of them `unsupported`. Writes use REST, so a
 cache that is slow to start or fails ("Local cache unavailable") never leaves the
