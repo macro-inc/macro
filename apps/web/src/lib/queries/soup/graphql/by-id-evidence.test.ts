@@ -1,0 +1,166 @@
+// What a landed direct read keeps hidden as the cache's answers, its
+// catch-ups and its owner change, and an explicit refresh whose reader ends
+// while it waits.
+import type { OperationResult } from '@urql/core';
+import { createSignal } from 'solid-js';
+import { describe, expect, it, vi } from 'vitest';
+
+const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
+const getGraphqlSoupNetworkClientMock = vi.hoisted(() => vi.fn());
+const getGraphqlSoupCacheHostMock = vi.hoisted(() => vi.fn());
+const readRecordsByKeysMock = vi.hoisted(() => vi.fn());
+const mapGraphqlSoupItemMock = vi.hoisted(() => vi.fn((item) => item));
+const mapSoupPageToEntityListMock = vi.hoisted(() =>
+  vi.fn(
+    (page, _options?: { showSupportedForeignEntities?: boolean }) => page.items
+  )
+);
+const makeGraphqlSoupInputMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../graphql-cache/exchange/record-selection', () => ({
+  selectRecords: vi.fn((document) => ({ document })),
+  readRecordsByKeys: readRecordsByKeysMock,
+}));
+
+vi.mock('../../../graphql-cache/exchange/normalized-cache-exchange', () => ({
+  normalizedCacheResultMetadata: (result: OperationResult) =>
+    result.extensions?.__macroNormalizedCache,
+}));
+
+vi.mock('@service-storage/graphql-soup', () => ({
+  emailThreadSortTs: (record: {
+    latestInboundMessageTs?: string;
+    updatedAt: string;
+  }) => record.latestInboundMessageTs ?? record.updatedAt,
+  getGraphqlSoupClient: getGraphqlSoupClientMock,
+  getGraphqlSoupNetworkClient: getGraphqlSoupNetworkClientMock,
+  getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
+  hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
+  graphqlSoupProjectionSupported: () => true,
+  mapGraphqlSoupItem: mapGraphqlSoupItemMock,
+}));
+
+vi.mock('./ast', () => ({
+  makeGraphqlSoupInput: makeGraphqlSoupInputMock,
+}));
+
+vi.mock('../transform-utils', () => ({
+  mapApiSoupItemToEntity: vi.fn((item) => item),
+  mapSoupPageToEntityList: mapSoupPageToEntityListMock,
+}));
+
+vi.mock('@queries/client', async () => {
+  const { QueryClient } = await import('@tanstack/solid-query');
+  return { queryClient: new QueryClient() };
+});
+
+import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
+import {
+  cacheKey,
+  changeCache,
+  deferred,
+  directKey,
+  directOnly,
+  graphqlSoupPage,
+  holding,
+  mountById,
+  newer,
+  REVISION_0,
+  REVISION_1,
+} from './by-id-read.test-helpers';
+
+const ids = (read: ReturnType<typeof mountById>) =>
+  read.query.data()?.map(({ id }) => id);
+
+describe('records a landed direct read hides', () => {
+  it('keeps a removed record out after a refresh its reader cancelled', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const first = deferred<void>();
+    const held = { keys: [cacheKey, directKey], revision: REVISION_0 };
+    const read = mountById(
+      async () => {
+        await first.promise;
+        return holding(held.keys, held.revision);
+      },
+      { enabled }
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      first.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      // Deleted in another tab.
+      held.keys = [cacheKey];
+      held.revision = REVISION_1;
+      await changeCache(read);
+      expect(ids(read)).toEqual(['cached']);
+      const refreshing = read.query.refresh();
+      const request = read.network.executions.at(-1);
+      expect(request?.ended).toBe(false);
+      // Disabling the reader cancels the refresh before the server answers.
+      setEnabled(false);
+      await refreshing;
+      expect(request?.ended).toBe(true);
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('an explicit refresh whose reader ends while it waits', () => {
+  const settledFlag = (refreshing: Promise<void>) => {
+    const state = { settled: false };
+    const settle = () => {
+      state.settled = true;
+    };
+    refreshing.then(settle, settle);
+    return state;
+  };
+
+  it('settles when a fully cached read ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = mountById(async () => holding([cacheKey, directKey]));
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const state = settledFlag(read.query.refresh());
+      expect(read.wrapped.executions).toHaveLength(1);
+      read.dispose();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.settled).toBe(true);
+      expect(read.wrapped.executions[0]?.ended).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('settles when an owner change and the read’s end come together', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const replacement = deferred<void>();
+    let replaced = false;
+    const read = mountById(async () => {
+      if (replaced) await replacement.promise;
+      return holding([cacheKey, directKey]);
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const state = settledFlag(read.query.refresh());
+      expect(read.wrapped.executions).toHaveLength(1);
+      replaced = true;
+      for (const changed of [...read.generations])
+        if (read.generations.has(changed)) changed();
+      read.dispose();
+      replacement.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

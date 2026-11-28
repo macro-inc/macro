@@ -1460,6 +1460,7 @@ export function createSoupLiveQuery(
           !query.isFetching &&
           (query.isSuccess || activeQueryError() !== undefined),
         error: activeQueryError,
+        enabled: fetches,
       }),
   };
 }

@@ -226,6 +226,14 @@ export function createByIdRead({
   // Advanced by each refresh that read a landed direct read's pages again:
   // what the cache and the catch-up showed of the old pages is superseded.
   const [rereads, setRereads] = createSignal(0);
+  // Pages the direct client answered: a refresh the reader cancelled before
+  // an answer read nothing again.
+  let directAnswers = 0;
+  // A refresh waiting when the read ends returns: nothing shows its answer.
+  let ended = false;
+  onCleanup(() => {
+    ended = true;
+  });
   // The round in which one of the cache's values last changed. A reset can
   // reach this read before the cache drops its previous answer, which says
   // nothing of the new generation; generation listeners all run in one
@@ -305,7 +313,9 @@ export function createByIdRead({
       result: OperationResult,
       pageIndex: number
     ) {
-      if (pageIndex !== 0 || !chain?.direct) return;
+      if (!chain?.direct) return;
+      if (result.data && !result.error) directAnswers += 1;
+      if (pageIndex !== 0) return;
       const direct = untrack(readPolicy.direct);
       if (direct?.status !== 'reading' || direct.scope !== chain.input) return;
       if (result.error) readPolicy.directFailed(direct);
@@ -324,10 +334,13 @@ export function createByIdRead({
       /** The read's pages have settled, loaded or failed. */
       settled: () => boolean;
       error: () => Error | undefined;
+      /** The reader still reads its pages. */
+      enabled: () => boolean;
     }): Promise<void> {
       const input = scope();
       if (input === undefined) return;
       for (let attempt = 1; ; attempt += 1) {
+        if (ended) return;
         const chain = readChain();
         if (byId() && !chain) {
           // A fully cached lookup still participates in explicit refreshes.
@@ -339,14 +352,22 @@ export function createByIdRead({
             via: hydrated()?.via ?? 'no-cache',
           });
           const through = readChain();
-          await runWithOwner(owner, () =>
-            until(
-              () =>
-                scope() !== input || readChain() !== through || query.settled()
-            )
-          );
+          try {
+            await runWithOwner(owner, () =>
+              until(
+                () =>
+                  scope() !== input ||
+                  readChain() !== through ||
+                  query.settled()
+              )
+            );
+          } catch (error) {
+            // The wait ends with the read's owner.
+            if (ended) return;
+            throw error;
+          }
           // A new scope is not the one this refresh was asked for.
-          if (scope() !== input) return;
+          if (ended || scope() !== input) return;
           if (readChain() === through) {
             const error = query.error();
             if (error) throw error;
@@ -355,10 +376,14 @@ export function createByIdRead({
         } else {
           // An explicit list refresh rebuilds the cursor chain in order. The
           // notification queue observes isFetching and waits for this to finish.
+          const answered = directAnswers;
           await query.refetch();
-          if (scope() !== input) return;
+          if (ended || scope() !== input) return;
           if (!byId() || readChain() === chain) {
-            if (chain?.direct) setRereads((count) => count + 1);
+            // Only pages the server answered again supersede what the cache
+            // and the catch-up showed of the old ones.
+            if (chain?.direct && directAnswers !== answered && query.enabled())
+              setRereads((count) => count + 1);
             return;
           }
         }
