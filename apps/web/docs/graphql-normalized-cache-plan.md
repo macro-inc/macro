@@ -1218,8 +1218,8 @@ denial, unfinished cleanup and mismatching accounts override it. Only a separate
 proof dispatched after reading the owner generation can commit durable policy.
 This successful missing-mirror launch makes two permission reads, versus one on
 a normal returning launch with a valid mirror. Native uses neither early UI
-path: CRM email-list REST pages can restore independently from IndexedDB before
-the owner finishes interrupted cleanup. A ready allowed local owner still opens
+path: CRM email lists can restore independently from native Soup persistence
+before the owner finishes interrupted cleanup. A ready allowed local owner still opens
 native CRM without waiting for a network proof.
 
 The shared owner persists the new policy and generation before selective
