@@ -169,21 +169,34 @@ fn a_first_page_reading_the_facts_marks_nothing_until_they_are_written() {
     pollster::block_on(marks_nothing_until_the_facts_are_written());
 }
 
-async fn marks_nothing_until_the_facts_are_written() {
-    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-page.db");
-    let vars = json!({"input":{"initial":{
-        "filters":with_tree(json!({"not":kind("PDF")})), "sortMethod":"UPDATED_AT",
+/// The first page of a filter on Mail threads in the view, sorted as
+/// reconciliation reads it.
+fn filtered_vars(tree: Value) -> Map<String, Value> {
+    json!({"input":{"initial":{
+        "filters":with_tree(tree), "sortMethod":"UPDATED_AT",
         "sortDirection":"DESC", "emailView":"ALL", "limit":100
     }}})
     .as_object()
     .unwrap()
-    .clone();
-    // Every thread the view shows, newest first by key as the fixture's
-    // equal timestamps order them.
-    let all = (1..=70).rev().filter(|n| *n != 7).collect::<Vec<_>>();
-    let mut engine = Engine::new(database.open("attachment-backfill-page").unwrap());
+    .clone()
+}
+
+/// Every thread the view shows, newest first by key as the fixture's equal
+/// timestamps order them.
+fn every_thread() -> Vec<u128> {
+    (1..=70).rev().filter(|n| *n != 7).collect()
+}
+
+/// A cache holding every thread, as a build without the attachment facts
+/// left it, opened by this build.
+async fn stored_without_facts(
+    database: &cache_turso::TursoMemoryDatabase,
+    name: &str,
+) -> cache_turso::TursoStorage {
+    let vars = filtered_vars(json!({"not":kind("PDF")}));
+    let mut engine = Engine::new(database.open(name).unwrap());
     let (query, data, projections) =
-        first_page(engine.storage(), "SoupMailBackfill", &vars, &all).await;
+        first_page(engine.storage(), "SoupMailBackfill", &vars, &every_thread()).await;
     engine
         .write_query_with_registration_and_projections(
             None,
@@ -202,12 +215,52 @@ async fn marks_nothing_until_the_facts_are_written() {
     let mut storage = engine.into_storage();
     cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
     storage.try_close().unwrap();
+    database.open(name).unwrap()
+}
 
-    let storage = database.open("attachment-backfill-page").unwrap();
+/// A positive filter's first page stays evidence: a thread without the fact
+/// only leaves its window, so an empty PDF page marks the PDF threads the
+/// batches so far gave the kind, and no other. A NOT PDF page meanwhile
+/// still marks nothing.
+#[test]
+fn a_positive_first_page_marks_the_threads_already_written() {
+    pollster::block_on(positive_page_marks_the_threads_already_written());
+}
+
+async fn positive_page_marks_the_threads_already_written() {
+    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-positive.db");
+    let storage = stored_without_facts(&database, "attachment-backfill-positive").await;
+    let pdf = filtered_vars(kind("PDF"));
+    assert_eq!(first_page_marks(&storage, &pdf, &[]).await, 0);
+    let mut marks = 0;
+    while marks == 0 {
+        assert!(!storage.write_attachment_facts().unwrap().done);
+        marks = first_page_marks(&storage, &pdf, &[]).await;
+    }
+    assert!(storage.attachment_facts_pending());
+    let with_pdf = every_thread()
+        .into_iter()
+        .filter(|n| n.is_multiple_of(5))
+        .count();
+    assert!(marks < with_pdf, "{marks} of {with_pdf}");
+    let not_pdf = every_thread()
+        .into_iter()
+        .filter(|n| !n.is_multiple_of(5))
+        .collect::<Vec<_>>();
+    let negated = filtered_vars(json!({"not":kind("PDF")}));
+    assert_eq!(first_page_marks(&storage, &negated, &not_pdf[1..]).await, 0);
+
+    while !storage.write_attachment_facts().unwrap().done {}
+    assert_eq!(first_page_marks(&storage, &pdf, &[]).await, with_pdf);
+}
+
+async fn marks_nothing_until_the_facts_are_written() {
+    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-page.db");
+    let vars = filtered_vars(json!({"not":kind("PDF")}));
+    let storage = stored_without_facts(&database, "attachment-backfill-page").await;
     // What the server lists: those without a PDF.
-    let not_pdf = all
-        .iter()
-        .copied()
+    let not_pdf = every_thread()
+        .into_iter()
         .filter(|n| !n.is_multiple_of(5))
         .collect::<Vec<_>>();
     assert_eq!(first_page_marks(&storage, &vars, &not_pdf).await, 0);

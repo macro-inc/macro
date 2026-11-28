@@ -116,11 +116,11 @@ pub(crate) async fn first_page_updates<S: DurableRead>(
         return Ok(vec![]);
     };
     // While storage still writes a fact the filter reads into the threads it
-    // stored before it had it, the local window is wrong about those threads:
-    // one a negated filter would drop sits in it, one the filter would keep
-    // is missing. The page is then no evidence about them, as on a build
-    // without the fact, where such a filter never compiled.
-    if crate::awaits_backfill(storage.storage(), &query) {
+    // stored before it had it, a thread without it is missing from a positive
+    // filter's window, which leaves it unmarked, but sits in a negated one's.
+    // Such a page is no evidence about those threads, as on a build without
+    // the fact, where the filter never compiled.
+    if crate::backfill_voids_evidence(storage.storage(), &query) {
         return Ok(vec![]);
     }
     let documents: HashMap<_, _> = incoming

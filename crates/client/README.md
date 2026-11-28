@@ -568,7 +568,9 @@ writes, then 64 authoritative and then 64 optimistic Mail documents per batch.
 Until the last batch the storage reports the attribute as backfilling
 (`PredicateIndexStorage::backfilling`), and a Mail list filter that reads it is
 answered from the server, as by a build without the facts
-(`soup_filter_cache_adapter::mail::page`); its first page marks nothing. The
+(`soup_filter_cache_adapter::mail::page`). Its first page marks nothing when the
+filter reads the attribute under a `Not`, which a thread still without the facts
+would match; a positive filter's page marks as on any list. The
 derived sort list (meta `sort_fact_derivations`) records them as
 `mail-attachment-facts:1` once written, and while the batches run the next one
 (`mail-attachment-facts:1@a.0.512`),

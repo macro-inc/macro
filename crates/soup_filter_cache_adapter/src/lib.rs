@@ -14,8 +14,8 @@ use item_filter_index::{
     LocalCompileOutcome, SoupFlatRequest, SoupIndexSort, compile_soup_flat_v4, vocabulary,
 };
 use predicate_index::{
-    ExactAttributePatch, ExactValue, IndexDocument, OptimisticProjectionMutation, RecordKey,
-    SortDirection, Token, ValidatedIndexQuery,
+    ExactAttributePatch, ExactValue, IndexDocument, OptimisticProjectionMutation, PredicateExpr,
+    RecordKey, SortDirection, Token, ValidatedIndexQuery,
 };
 use soup_filter_projection::{
     DirectProjectionInput, DirectProjectionPatchInput, DocumentSubType,
@@ -72,9 +72,9 @@ pub fn compile_filter_request(
 /// it stored before it had the fact
 /// ([`cache_core::predicate::PredicateIndexStorage::backfilling`]). A local
 /// answer would leave those documents out, so such a Mail page is answered
-/// from the server, as before the fact existed, and its first page marks
-/// nothing (`mail::reconciliation`). The Soup compile never reads Mail facts:
-/// it leaves the email partition to the server unless it is empty.
+/// from the server, as before the fact existed, and what its first page marks
+/// is limited ([`backfill_voids_evidence`]). The Soup compile never reads Mail
+/// facts: it leaves the email partition to the server unless it is empty.
 pub(crate) fn awaits_backfill<S: cache_core::predicate::PredicateIndexStorage>(
     storage: &S,
     query: &ValidatedIndexQuery,
@@ -85,6 +85,47 @@ pub(crate) fn awaits_backfill<S: cache_core::predicate::PredicateIndexStorage>(
             .iter()
             .any(|attribute| storage.backfilling(attribute))
     })
+}
+
+/// Whether a first page of `query` is no evidence about the documents
+/// `storage` has not yet written a fact it reads into (`mail::reconciliation`).
+/// Such a document fails every literal reading the fact, so under a `Not` it
+/// joins the local window, and a page that leaves it out would mark it; an
+/// unwritten sort fact misplaces it. Without `Not` a missing fact only takes a
+/// document out of the window, so the page still marks only documents the
+/// server leaves out, one holding a kind its thread has lost among them.
+pub(crate) fn backfill_voids_evidence<S: cache_core::predicate::PredicateIndexStorage>(
+    storage: &S,
+    query: &ValidatedIndexQuery,
+) -> bool {
+    let query = query.as_query();
+    if storage.backfilling(&query.sort_attribute) {
+        return true;
+    }
+    let mut stack = query
+        .partitions
+        .iter()
+        .map(|partition| (&partition.predicate, false))
+        .collect::<Vec<_>>();
+    while let Some((expression, negated)) = stack.pop() {
+        match expression {
+            PredicateExpr::All | PredicateExpr::None => {}
+            PredicateExpr::Exact { attribute, .. }
+            | PredicateExpr::I64Range { attribute, .. }
+            | PredicateExpr::ExactExists { attribute }
+            | PredicateExpr::After { attribute, .. } => {
+                if negated && storage.backfilling(attribute) {
+                    return true;
+                }
+            }
+            PredicateExpr::And(left, right) | PredicateExpr::Or(left, right) => {
+                stack.push((left, negated));
+                stack.push((right, negated));
+            }
+            PredicateExpr::Not(inner) => stack.push((inner, !negated)),
+        }
+    }
+    false
 }
 
 /// Compile the property-aware profile used by current browser and native hosts.
