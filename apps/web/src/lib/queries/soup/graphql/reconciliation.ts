@@ -7,23 +7,53 @@ type SoupRecord = { __typename: string; id: string };
 export const soupItemKey = (item: SoupRecord): string =>
   `${item.__typename}:${item.id}`;
 
-/** The sorts the local cache can order a list by; any other reads the network only. */
+/** A sort the local index can order a Soup list by. */
+export type LocalSoupSort = 'CREATED_AT' | 'UPDATED_AT' | 'VIEWED_UPDATED';
+
+/** The sorts the local cache can order a list by; any other reads the network only.
+ * Only CRM records carry `VIEWED_UPDATED` evidence (see `soupSortTimestamp`). */
 export const isLocallySortable = (
   sortMethod: string | null | undefined
-): sortMethod is 'CREATED_AT' | 'UPDATED_AT' =>
-  sortMethod === 'CREATED_AT' || sortMethod === 'UPDATED_AT';
+): sortMethod is LocalSoupSort =>
+  sortMethod === 'CREATED_AT' ||
+  sortMethod === 'UPDATED_AT' ||
+  sortMethod === 'VIEWED_UPDATED';
+
+/** The server sorts contacts by interaction, not by record lifecycle times. */
+const SORT_FIELDS: Readonly<Record<string, readonly [string, string]>> = {
+  GraphqlSoupCrmCompany: ['createdAt', 'updatedAt'],
+  GraphqlSoupCrmContact: ['firstInteraction', 'lastInteraction'],
+};
+
+/** The server's sort key of `record`, as the local index stores it. */
+function soupSortTimestamp(
+  record: SoupRecord,
+  sortMethod: LocalSoupSort
+): string | undefined {
+  const fields: Record<string, unknown> = record;
+  const text = (field: string) => {
+    const value = fields[field];
+    return typeof value === 'string' ? value : undefined;
+  };
+  const [created, updated] = SORT_FIELDS[record.__typename] ?? [
+    'createdAt',
+    'updatedAt',
+  ];
+  if (sortMethod === 'CREATED_AT') return text(created);
+  if (sortMethod === 'UPDATED_AT') return text(updated);
+  // The viewer's last view, else the update key; only CRM lists index it.
+  if (!(record.__typename in SORT_FIELDS) || !('viewedAt' in fields)) return;
+  return text('viewedAt') ?? text(updated);
+}
 
 /** Same-query server membership and sort evidence; filtering stays in Rust. */
 export function soupReconciliationBaseline(
   records: readonly SoupRecord[],
-  sortMethod: 'CREATED_AT' | 'UPDATED_AT'
+  sortMethod: LocalSoupSort
 ): Array<{ key: string; sortTimestamp: string }> | undefined {
   const entries = new Map<string, { key: string; sortTimestamp: string }>();
   for (const record of records) {
-    const sortTimestamp =
-      sortMethod === 'CREATED_AT'
-        ? 'createdAt' in record && record.createdAt
-        : 'updatedAt' in record && record.updatedAt;
+    const sortTimestamp = soupSortTimestamp(record, sortMethod);
     // Do not silently drop baseline rows whose sort evidence is unavailable.
     if (typeof sortTimestamp !== 'string') return undefined;
     const key = soupItemKey(record);

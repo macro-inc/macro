@@ -689,6 +689,12 @@ export function createSoupLiveQuery(
       return;
     const initial = input.initial;
     if (!isLocallySortable(initial.sortMethod)) return;
+    // Only CRM records carry view evidence; other lists keep the network.
+    if (
+      initial.sortMethod === 'VIEWED_UPDATED' &&
+      !crmExternalWriteTypes(initial.filters).length
+    )
+      return;
     const withoutEmail = queryOptions.localReconciliation === 'without-email';
     const mailView =
       !withoutEmail && isCachedMailView(initial.emailView)
