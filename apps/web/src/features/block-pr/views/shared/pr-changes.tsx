@@ -11,7 +11,9 @@ import { useFlow } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import ArrowsIn from '@icon/system/regular/arrows-in.svg';
+import ArrowsOut from '@icon/system/regular/arrows-out.svg';
 import Chat from '@icon/system/regular/chat.svg';
+import Check from '@icon/system/regular/check.svg';
 import Copy from '@icon/system/regular/copy.svg';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import File from '@icon/system/regular/file.svg';
@@ -53,6 +55,12 @@ export function PrChangesView(props: {
   const [width, setWidth] = createSignal(0);
   createResizeObserver(root, (entries) => setWidth(entries.width));
   const docked = () => width() >= 1162;
+  const canSplit = () => width() >= 802;
+  const effectiveDiffStyle = () => (canSplit() ? diffStyle() : 'unified');
+  const selectDiffStyle = (value: string) => {
+    if (value === 'unified') setDiffStyle(value);
+    if (value === 'split' && canSplit()) setDiffStyle(value);
+  };
   const [tree, setTree] = createStore<PrTreeState>({
     query: '',
     searchOpen: false,
@@ -301,6 +309,7 @@ export function PrChangesView(props: {
           selected={review.active()}
           closedPaths={tree.closedFolders}
           onClosedPathsChange={(paths) => setTree('closedFolders', paths)}
+          showDirectoryDisclosure={false}
           onSelect={(file) => {
             review.activate(file.path);
             setTree('popover', false);
@@ -346,7 +355,7 @@ export function PrChangesView(props: {
       <DiffView.Root
         files={model.files()}
         patch={model.patch() ?? ''}
-        diffStyle={width() >= 802 ? diffStyle() : 'unified'}
+        diffStyle={effectiveDiffStyle()}
         active={review.active()}
         collapse={{
           isCollapsed: review.isCollapsed,
@@ -360,12 +369,13 @@ export function PrChangesView(props: {
             class="sticky z-10 flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted bg-panel px-4 @min-[720px]/pr-changes:pl-[58px] @min-[720px]/pr-changes:pr-6"
             style={{ top: 'var(--pr-tabs-height, 0px)' }}
           >
-            <Show when={width() >= 802}>
+            <div class="hidden @min-[401px]/pr-changes:block">
               <DiffView.StyleToggle
-                value={diffStyle()}
-                onChange={setDiffStyle}
+                value={effectiveDiffStyle()}
+                onChange={selectDiffStyle}
+                splitDisabled={!canSplit()}
               />
-            </Show>
+            </div>
             <span class="flex-1" />
             <div class="hidden items-center gap-1 @min-[401px]/pr-changes:flex">
               <DiffView.CollapseAll iconOnly />
@@ -390,12 +400,50 @@ export function PrChangesView(props: {
                   <DotsThree class="size-4" />
                 </Dropdown.Trigger>
                 <Dropdown.Content>
-                  <Dropdown.Item onSelect={review.toggleAllCollapsed}>
-                    {t('prPage.collapseAll')}
-                  </Dropdown.Item>
-                  <Dropdown.Item onSelect={refresh}>
-                    {t('prPage.refresh')}
-                  </Dropdown.Item>
+                  <Dropdown.Group>
+                    <Dropdown.GroupLabel>
+                      {t('prPage.diffLayout')}
+                    </Dropdown.GroupLabel>
+                    <Dropdown.RadioGroup
+                      value={effectiveDiffStyle()}
+                      onChange={selectDiffStyle}
+                    >
+                      <Dropdown.RadioItem value="unified">
+                        <span class="flex-1">{t('prPage.unified')}</span>
+                        <Dropdown.ItemIndicator>
+                          <Check class="size-3.5" />
+                        </Dropdown.ItemIndicator>
+                      </Dropdown.RadioItem>
+                      <Dropdown.RadioItem value="split" disabled={!canSplit()}>
+                        <span class="flex-1">{t('prPage.split')}</span>
+                        <Dropdown.ItemIndicator>
+                          <Check class="size-3.5" />
+                        </Dropdown.ItemIndicator>
+                      </Dropdown.RadioItem>
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Group>
+                  <Dropdown.Group>
+                    <Dropdown.Item onSelect={review.toggleAllCollapsed}>
+                      <Switch>
+                        <Match when={review.anyExpanded()}>
+                          <ArrowsIn class="size-4" />
+                        </Match>
+                        <Match when={!review.anyExpanded()}>
+                          <ArrowsOut class="size-4" />
+                        </Match>
+                      </Switch>
+                      {review.anyExpanded()
+                        ? t('prPage.collapseAll')
+                        : t('prPage.expandAll')}
+                    </Dropdown.Item>
+                    <Dropdown.Item
+                      disabled={model.refreshing()}
+                      onSelect={refresh}
+                    >
+                      <ArrowsClockwise class="size-4" />
+                      {t('prPage.refresh')}
+                    </Dropdown.Item>
+                  </Dropdown.Group>
                 </Dropdown.Content>
               </Dropdown>
             </div>
@@ -466,10 +514,11 @@ export function PrChangesView(props: {
                 scrollElement={props.scroller}
                 stickyOffset="calc(var(--pr-tabs-height, 0px) + 3rem)"
                 contentClass={cn(
-                  'px-4 @min-[720px]/pr-changes:pl-[58px] @min-[720px]/pr-changes:pr-6',
+                  'px-0 @min-[802px]/pr-changes:pl-[58px] @min-[802px]/pr-changes:pr-6',
                   props.contentClass
                 )}
                 headerClass="h-12 rounded-t-none bg-panel"
+                collapseOnHeaderClick
                 hunkSeparators="metadata"
                 unsafeCSS="[data-separator] { background: rgb(from var(--color-accent) r g b / 0.1); color: var(--color-ink); }"
                 footer={(entry) => (

@@ -16,9 +16,10 @@ session's PR chip open the pull request on GitHub, not this view: a new tab on
 the web, the system browser in the desktop app. Reviews still opens it here.
 
 Macro-linked GitHub pull requests open inside the Reviews shell. The docked app
-sidebar keeps its normal collapse and expand behavior. The PR page has **Overview**
-and **Changes** tabs, with GitHub addition/deletion totals on Changes. Switching
-tabs replaces the content in the same pane; it does not open a nested split.
+sidebar keeps its normal collapse and expand behavior. The PR page has text-only
+**Overview** and **Changes** tabs, with GitHub addition/deletion totals on Changes
+when space allows and no Overview count. Switching tabs replaces the content
+in the same pane; it does not open a nested split.
 Old `/app/pr/<foreignEntityId>` links still redirect into Reviews, and copied
 links use `/app/reviews/pr/<foreignEntityId>`.
 
@@ -26,15 +27,19 @@ links use `/app/reviews/pr/<foreignEntityId>`.
 
 The lifecycle icon shows open, draft, merged, or closed. The header's top fade
 also reflects requested changes and failing checks, without replacing the
-lifecycle icon. The title wraps rather than truncates. Its checks icon summarizes
-stored check runs; activating it opens a checks-only dialog with a wider surface,
-24px outer padding and section spacing, and 36px desktop rows (44px on touch).
-Its header stays fixed while only the list scrolls. Phones retain a drawer.
+lifecycle icon. The main title wraps; the top-bar title and breadcrumbs truncate
+on one line. Its checks icon summarizes stored check runs; activating it opens a
+checks-only dialog at its bounded 80dvh height, with a wider surface, 24px outer
+padding, and 36px desktop rows (44px on touch). Its header stays fixed. The list
+fits as many rows as its available height permits, with **Show more/less** for
+additional rows. Phones retain a drawer.
 
 The pills show the author, opened date when known, a GitHub link, branch names,
 linked tasks, and GitHub labels. The GitHub link retains its number and external
-link icon at narrow widths. The branch pill opens the full head and base names
-with separate copy actions. The default base branch is omitted only when known.
+link icon at narrow widths. When the base is the default branch, clicking the
+head-only branch pill copies its name and shows the standard copied feedback.
+For non-default bases, the pill opens the full head and base names with separate
+copy actions. All header-pill icons use equal end and vertical insets.
 Optional backend data stays hidden until available; missing dates or reviewers
 are never guessed.
 
@@ -56,13 +61,14 @@ not the browser window, so split panes and the app sidebar remain supported.
 
 ## Overview
 
-Overview shows the GitHub Markdown description, then Discussion and the merge
-box. Long bodies collapse behind **Show more**. GitHub-hosted description and
-comment images use the shared Markdown image handling. **Hide bots** removes bot
-comments rather than replacing them with a collapsed bot row. Submitted reviews
-show their available state, including compact body-free events. Stored review
-comments retain their thread grouping and file reference. Suggested-change fences
-render as display-only suggestion blocks.
+Overview shows the GitHub Markdown description, then collapsible **Discussion**
+and the merge box. Long bodies collapse behind **Show more**. GitHub-hosted
+description and comment images use the shared Markdown image handling. **Hide
+bots** removes bot comments while preserving human replies. A human reply from
+a bot-rooted thread has an expandable reply-context line that reveals the root
+bot message. Submitted reviews show their available state, including compact
+body-free events. Stored review comments retain their thread grouping and file
+reference. Suggested-change fences render as display-only suggestion blocks.
 
 The merge box summarizes checks. Lists order pending checks first, show up to
 five rows initially, and offer **Show all checks** for the rest. Each row shows
@@ -72,8 +78,8 @@ An author's pending reviewers appear when reviewer data is available. Existing
 merge, draft, close, and reopen actions keep GitHub's permission and branch
 protection checks. Merge asks for confirmation, and refusals use the existing
 toast feedback. **Ask Macro**, sharing, and the title menu retain their existing
-app actions. Ask Macro, labeled Share, and Details sit at the top bar's right
-end. Phone title menus also include Ask Macro and existing lifecycle actions.
+app actions. Ask Macro, the shared Share action, and Details sit at the top bar's
+right end. Phone title menus also include Ask Macro and existing lifecycle actions.
 PRs remain separate from Tasks and cannot be favorited.
 
 ## Changes
@@ -88,13 +94,17 @@ One main-content background and page scroller serve Overview and Changes. The
 whole diff region has its own background. The title band scrolls naturally;
 the top bar stays visible, and the existing tabs pin at the page's top edge.
 The diff toolbar, file headers, and docked tree stick to that same page
-scroller, not an inner diff scroller. The toolbar offers Unified/Split when the
-diff has enough width, collapse/expand all, refresh, and the tree toggle. Below
-720px the diff is unified only; the narrowest toolbar folds secondary controls
-into a menu. Each file header shows its name before its directory, status,
-addition/deletion totals, copy-path action, and stored review-comment count.
-Sticky file headers are opaque; the file-tree header matches the toolbar background.
-Changes does not add a back button.
+scroller, not an inner diff scroller. The toolbar keeps Unified/Split visible,
+with Split disabled below 802px instead of hiding the control. At 400px and
+below, the shared Dropdown menu contains the layout choices and grouped
+collapse/expand-all and refresh actions. Below 802px, file cards reach both page
+edges while toolbar gutters remain. Each file header shows its name before
+its directory, status, addition/deletion totals, copy-path action, and stored
+review-comment count. Clicking non-interactive header space expands or collapses
+the file; buttons, checkboxes, and links keep their own actions. Folder rows use
+one leading icon and a whole-row toggle, without a trailing disclosure button.
+Sticky file headers are opaque; the file-tree header matches the toolbar
+background. Changes does not add a back button.
 New captures expand files with at most 40 changed lines; explicit collapse
 choices for that capture take precedence.
 
@@ -106,8 +116,8 @@ It switches at the measured title/pill boundary (typically about 86px), not on
 scroll direction. Details and the file tree always start below the strip.
 Under the persistent top bar, the strip sticks at 0px, the Changes toolbar and
 tree header at 48px, and file headers at 96px. Narrow desktop panes retain the
-strip; below 600px, tabs and Merge use their existing icon variants before
-labels can clip. At 400px the existing toolbar menu rules also apply. Phones keep
+strip; below 600px, tabs keep both labels but omit Changes totals, while Merge
+uses its compact icon variant. At 400px the toolbar menu rules also apply. Phones keep
 their islands and pinned touch tabs without a status strip. Each tab restores
 its own page scroll position, and phone diff content clears the bottom island.
 
