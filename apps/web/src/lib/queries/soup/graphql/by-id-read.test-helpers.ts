@@ -167,11 +167,13 @@ export function mountById(
     enabled = () => true,
     networkPaused = () => false,
   }: {
-    limit?: number;
+    /** The page size, or an accessor for one a test changes: a new scope. */
+    limit?: number | (() => number);
     enabled?: () => boolean;
     networkPaused?: () => boolean;
   } = {}
 ) {
+  const pageSize = typeof limit === 'function' ? limit : () => limit;
   const network = makeFakeClient();
   const wrapped = makeFakeClient();
   const generations = new Set<() => void>();
@@ -203,7 +205,7 @@ export function mountById(
   const mounted = createRoot((dispose) => ({
     dispose,
     query: createSoupLiveQuery(
-      () => ({ sortMethod: 'CREATED_AT', limit }),
+      () => ({ sortMethod: 'CREATED_AT', limit: pageSize() }),
       () => ({
         enabled: enabled(),
         networkPaused: networkPaused(),

@@ -55,7 +55,7 @@ export function unreconciledServerRecords<Item extends SoupRecord>(
 }
 
 // The server sends microseconds; two writes in one millisecond still order.
-const updatedAtMicros = (record: SoupRecord): number =>
+export const updatedAtMicros = (record: SoupRecord): number =>
   'updatedAt' in record && typeof record.updatedAt === 'string'
     ? instantMicros(record.updatedAt)
     : Number.NaN;

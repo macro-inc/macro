@@ -1462,10 +1462,14 @@ export function createSoupLiveQuery(
     refresh: () =>
       byId.refresh({
         refetch: async () => {
+          // A pagination reset cancels a refetch, which then settles at once
+          // on the pages it kept, before or after its request went out.
+          const paging = pagingGeneration;
           const result = await query.refetch({
             requestPolicy: 'network-only',
             throwOnError: true,
           });
+          if (pagingGeneration !== paging) return 'cancelled';
           return result.data?.pageParams.length ?? 0;
         },
         paging: () => query.isFetchingNextPage,
