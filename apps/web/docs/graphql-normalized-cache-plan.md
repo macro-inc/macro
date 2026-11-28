@@ -1363,17 +1363,21 @@ each page's write. Until the cache shows every record, the list is not
 cache-maintained, so a mutation still revalidates it (FE-58). A record counts
 as held only while the cache's current answer has a row for it: a key the cache
 keeps without a row it can select is read again. A record of the read the
-cache showed and then removed, one a catch-up asked for and the server no
-longer returns (also while the cache still has an older row for it), or one
-that left the cache's answer before a later page of the read brought it, leaves
-the list, also through later resets and owner changes and while a new owner has
-not answered yet, until the cache shows its row again or a refresh the server
-answered reads its pages again (a refresh starts a new round; one the reader
-cancels first changes nothing, a page the read asked for before the refresh is
-not the refresh's, refreshes sharing one request count once, only a whole
-answer counts, never one still streaming or stale, and a removal the cache
-learned before the refresh's request went out still holds; a refresh that waits
-behind a Load More goes out when that answers). On a host without live
+cache showed and then removed, or one a catch-up asked for and the server no
+longer returns (once the cache drops the older row it still had, unless it
+showed a newer row first), leaves the list, also through later resets and owner
+changes and while a new owner has not answered yet, until the cache shows its
+row again or a refresh the server answered reads its pages again (a refresh
+starts a new round; one the reader cancels first changes nothing, a page the
+read asked for before the refresh is not the refresh's, refreshes sharing one
+request count once, only a whole answer counts, never one still streaming or
+stale, and it supersedes a removal the cache learned before its request went
+out, while one learned while the request was out still holds; a refresh that
+waits behind a Load More goes out when that answers). One that left the cache's
+answer before a later page of the read brought it leaves the list while the
+cache, which then matches it as the read's own, leaves it out, and shows while
+the cache matches it, its row or, without one, the direct copy; a round that
+starts with it left out keeps it out as above. On a host without live
 queries the page evaluates through the older path, which has no answer to
 compare the next one with: there the record shows while the cache selects its
 row and leaves again when the cache drops it, until the read's pages are read
@@ -1402,11 +1406,14 @@ at ten seconds; a cache failure after it then reads the records through the
 cache path. A new login ends a direct read; only one still in flight counts as
 `account-changed`. An explicit `refresh()` on a by-ID
 read waits for the server's answer: when a reset replaces the chain it was
-reading, it reads again, at most three reads, then fails; it returns once the
-read ends, and waits again for a reader that stops and resumes. A reader that
-stops and stays stopped returns `unanswered`, which a strict
-`refreshActiveGraphqlSoupQueries` does not count as refreshed, so a deletion
-guard reads again rather than releasing its keys. A direct read's requests stay out of mutation
+reading, a pagination reset cancels it (also while it waits behind a Load
+More), or the reader moves to another scope, it reads again, at most three
+reads, then fails; it returns once the read ends or reads nothing, and waits
+again for a reader that stops and resumes. A reader that stops and stays
+stopped returns `unanswered`, which a strict
+`refreshActiveGraphqlSoupQueries` does not count as refreshed: if the reader
+reads again by the end of the pass, the pass fails and a deletion guard reads
+again rather than releasing its keys; one still stopped then is not waited for. A direct read's requests stay out of mutation
 revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
