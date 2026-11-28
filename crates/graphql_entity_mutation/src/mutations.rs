@@ -402,6 +402,8 @@ fn has_soup_record(entity_type: EntityType) -> bool {
 pub struct GraphqlMutationSuccess<E> {
     /// Ordered domain effects rendered through the shared Soup patch contract.
     effects: Vec<EntityMutationEffect>,
+    /// A copy must identify all of its new rows or request list recovery.
+    require_complete_effects: bool,
     /// Associates the result with the composed Soup edge object.
     edges: PhantomData<E>,
 }
@@ -515,14 +517,19 @@ impl<E: SoupEntityEdges> GraphqlMutationSuccess<E> {
         .await;
         let mut rendered = Vec::new();
         for patch in patches {
-            match patch {
-                Ok(patch) => rendered.extend(patch),
-                // These reads happen after the write has committed. Report
-                // the missing effect without nulling the mutation outcomes.
-                Err(error) => {
-                    ctx.add_error(ctx.set_error_path(error.into_server_error(ctx.item.pos)))
+            let error = match patch {
+                Ok(Some(patch)) => {
+                    rendered.push(patch);
+                    continue;
                 }
-            }
+                Ok(None) if self.require_complete_effects => async_graphql::Error::new(
+                    "Committed copy returned an incomplete set of effects",
+                ),
+                Ok(None) => continue,
+                Err(error) => error,
+            };
+            // Report effects errors without nulling the committed outcomes.
+            ctx.add_error(ctx.set_error_path(error.into_server_error(ctx.item.pos)));
         }
         Ok(CommittedEffects(rendered))
     }
@@ -573,6 +580,7 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
     pub fn from_updated_entity(entity: Entity<'static>) -> Self {
         Self::Success(GraphqlMutationSuccess {
             effects: vec![EntityMutationEffect::updated(entity)],
+            require_complete_effects: false,
             edges: PhantomData,
         })
     }
@@ -583,10 +591,14 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
     }
 
     /// Convert a borrowed domain mutation outcome into its GraphQL union variant.
-    fn new(x: Result<&EntityMutationSuccess, &EntityMutationErrorCode>) -> Self {
+    fn new(
+        x: Result<&EntityMutationSuccess, &EntityMutationErrorCode>,
+        require_complete_effects: bool,
+    ) -> Self {
         match x {
             Ok(result) => Self::Success(GraphqlMutationSuccess {
                 effects: result.effects.clone(),
+                require_complete_effects,
                 edges: PhantomData,
             }),
             Err(error) => Self::Error(GraphqlMutationError(*error)),
@@ -599,6 +611,8 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
 pub struct EntityMutationPayload<E> {
     /// Per-input mutation outcomes.
     results: Vec<MutateEntitiesResult>,
+    /// Missing copied rows require recovery even when other rows hydrate.
+    require_complete_effects: bool,
     /// Associates the payload with the composed Soup edge object.
     edges: PhantomData<E>,
 }
@@ -622,6 +636,7 @@ impl<E> EntityMutationPayload<E> {
         }
         EntityMutationPayload {
             results,
+            require_complete_effects: false,
             edges: PhantomData,
         }
     }
@@ -635,7 +650,7 @@ impl<E: SoupEntityEdges> EntityMutationPayload<E> {
         self.results
             .iter()
             .map(Result::as_ref)
-            .map(GraphqlEntityMutationResult::new)
+            .map(|result| GraphqlEntityMutationResult::new(result, self.require_complete_effects))
             .collect()
     }
 }
@@ -873,11 +888,13 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
                     .data_opt::<FolderCopyBudget>()
                     .is_some_and(|budget| budget.0.swap(true, Ordering::Relaxed)))
         {
-            return Err(invalid_request(
-                "duplicateEntities accepts at most one folder per request",
-            ));
+            // Other fields in this operation may already have committed.
+            // Preserve their results by returning typed rejections for this field.
+            let message = "duplicateEntities accepts at most one folder per request";
+            let error = EntityMutationErrorCode::invalid(rootcause::report!(message));
+            return Ok(EntityMutationPayload::new(vec![Err(error); inputs.len()]));
         }
-        Ok(EntityMutationPayload::new(
+        let mut response = EntityMutationPayload::new(
             mutation_service::<S>(ctx)?
                 .duplicate_entities(
                     mutation_actor(ctx)?,
@@ -887,6 +904,8 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
                         .collect::<async_graphql::Result<_>>()?,
                 )
                 .await,
-        ))
+        );
+        response.require_complete_effects = true;
+        Ok(response)
     }
 }

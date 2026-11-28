@@ -175,6 +175,7 @@ impl QueryRoot {
             effects: vec![EntityMutationEffect::deleted(
                 EntityType::User.with_entity_string("user-1".to_string()),
             )],
+            require_complete_effects: false,
             edges: std::marker::PhantomData,
         }
     }
@@ -187,6 +188,21 @@ impl QueryRoot {
             ),
             super::GraphqlEntityMutationResult::Success(super::GraphqlMutationSuccess {
                 effects: Vec::new(),
+                require_complete_effects: true,
+                edges: std::marker::PhantomData,
+            }),
+            // A successful effect hydration can omit a row. In a copy the
+            // missing row must be reported even if other effects resolved.
+            super::GraphqlEntityMutationResult::Success(super::GraphqlMutationSuccess {
+                effects: vec![
+                    EntityMutationEffect::updated(
+                        EntityType::User.with_entity_string("missing".into()),
+                    ),
+                    EntityMutationEffect::deleted(
+                        EntityType::Document.with_entity_string("other-effect".into()),
+                    ),
+                ],
+                require_complete_effects: true,
                 edges: std::marker::PhantomData,
             }),
         ]
@@ -213,6 +229,7 @@ impl QueryRoot {
                     EntityType::Form.with_entity_string("form-1".to_string()),
                 ),
             ],
+            require_complete_effects: true,
             edges: std::marker::PhantomData,
         }
     }
@@ -313,7 +330,7 @@ async fn an_effect_error_preserves_committed_batch_outcomes() {
         )
         .await;
 
-    assert_eq!(response.errors.len(), 1);
+    assert_eq!(response.errors.len(), 2);
     assert_eq!(
         response.errors[0].path,
         [
@@ -323,11 +340,20 @@ async fn an_effect_error_preserves_committed_batch_outcomes() {
         ],
     );
     assert_eq!(
+        response.errors[1].path,
+        [
+            async_graphql::PathSegment::Field("committedCopies".into()),
+            async_graphql::PathSegment::Index(2),
+            async_graphql::PathSegment::Field("effects".into()),
+        ],
+    );
+    assert_eq!(
         response.data,
         value!({
             "committedCopies": [
                 { "__typename": "GraphqlMutationSuccess", "effects": [] },
                 { "__typename": "GraphqlMutationSuccess", "effects": [] },
+                { "__typename": "GraphqlMutationSuccess", "effects": [{"__typename": "GraphqlCacheDeletion"}] },
             ],
         }),
     );
@@ -351,8 +377,13 @@ async fn duplicate_rejects_two_folder_roots_before_dispatched_writes() {
     )
     .await;
 
-    assert_eq!(response.errors.len(), 1);
-    assert!(response.errors[0].message.contains("at most one folder"));
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({"duplicateEntities": {"results": [
+            {"__typename": "GraphqlMutationError"}, {"__typename": "GraphqlMutationError"},
+        ]}})
+    );
 }
 
 #[tokio::test]
@@ -373,18 +404,20 @@ async fn duplicate_caps_folder_roots_across_aliases() {
     .execute(
         r#"mutation {
             a: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "a" } }])
-                { results { __typename } }
+                { results { ... on GraphqlMutationError { errorCode } } }
             b: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "b" } }])
-                { results { __typename } }
+                { results { ... on GraphqlMutationError { errorCode } } }
         }"#,
     )
     .await;
 
-    assert_eq!(response.errors.len(), 1);
-    assert!(response.errors[0].message.contains("at most one folder"));
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
     assert_eq!(
-        response.errors[0].path,
-        [async_graphql::PathSegment::Field("b".into())]
+        response.data,
+        value!({
+            "a": { "results": [{"errorCode": "UNSUPPORTED_OPERATION"}] },
+            "b": { "results": [{"errorCode": "INVALID_INPUT"}] },
+        }),
     );
 }
 
