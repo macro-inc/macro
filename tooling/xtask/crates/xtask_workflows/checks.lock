@@ -61,6 +61,7 @@ check	ci-gate-label.yml	check	Check the label can start PR CI
 check	ci-gate-reminder.yml	remind	CI not run yet
 check	cla.yml	cla	CLA
 check	cleanup_preview.yml	cleanup	cleanup
+check	code_check_analytics_proxy.yml	test	Test
 check	code_check_cloud_storage.yml	path-check	path-check
 check	code_check_cloud_storage.yml	check	check
 check	code_check_cloud_storage.yml	doppler-config	doppler-config
@@ -168,6 +169,7 @@ check	pr-ci.yml	web-app/browser	Web App / Browser Tests
 check	pr-ci.yml	web-app/cycles	Web App / Cycles Import Check
 check	pr-ci.yml	web-app/build	Web App / Build
 check	pr-ci.yml	web-app/ios-native-check	Web App / iOS Native Check
+check	pr-ci.yml	analytics-proxy/test	Analytics Proxy / Test
 check	pr-ci.yml	infra/biome-check	Infra / Biome Check
 check	pr-ci.yml	infra/check	Infra / check
 check	pr-ci.yml	conventions/ast-grep	Conventions / ast-grep Conventions

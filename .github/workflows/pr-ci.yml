@@ -18,6 +18,7 @@ jobs:
       pull-requests: write
       statuses: write
     outputs:
+      analytics_proxy: ${{ steps.filter.outputs.analytics_proxy }}
       infra: ${{ steps.filter.outputs.infra }}
       conventions: ${{ steps.filter.outputs.conventions }}
       cargo_deny: ${{ steps.filter.outputs.cargo_deny }}
@@ -485,6 +486,9 @@ jobs:
         uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590
         with:
           filters: |
+            analytics_proxy:
+              - 'services/analytics-proxy/**'
+              - '.github/workflows/code_check_analytics_proxy.yml'
             infra:
               - 'infra/**'
               - 'flake.nix'
@@ -647,6 +651,13 @@ jobs:
     name: Web App
     uses: ./.github/workflows/web-app-check-main.yml
     secrets: inherit
+  analytics-proxy:
+    needs:
+      - start
+    if: needs.start.outputs.analytics_proxy == 'true'
+    name: Analytics Proxy
+    uses: ./.github/workflows/code_check_analytics_proxy.yml
+    secrets: inherit
   infra:
     needs:
       - start
@@ -757,6 +768,7 @@ jobs:
       - start
       - cloud-storage
       - web-app
+      - analytics-proxy
       - infra
       - conventions
       - cargo-deny

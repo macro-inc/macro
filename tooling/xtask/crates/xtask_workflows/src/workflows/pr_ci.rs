@@ -34,15 +34,16 @@ use xtask_paths::RepoGlob;
 use crate::workflows::actions::{
     CallCargoDeny, CallCargoWorkspaceDependencyCheck, CallCheckDeployNixSources,
     CallCheckGenerated, CallCheckNodeModulesNix, CallCheckTauriLockfiles,
-    CallCodeCheckCloudStorage, CallCodeCheckConventions, CallCodeCheckInfra, CallDesktopCheck,
-    CallDesktopWindows, CallObservabilityAws, CallObservabilityCluster, CallObservabilityImage,
-    CallSdkCheck, CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
+    CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage, CallCodeCheckConventions,
+    CallCodeCheckInfra, CallDesktopCheck, CallDesktopWindows, CallObservabilityAws,
+    CallObservabilityCluster, CallObservabilityImage, CallSdkCheck, CallTestMacrodUpdate,
+    CallWebAppCheckMain, DornyPathsFilter,
 };
 use crate::workflows::{
     cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources, check_generated,
-    check_node_modules_nix, check_tauri_lockfiles, code_check_conventions, code_check_infra,
-    desktop_check, desktop_windows, observability_aws, observability_cluster, observability_image,
-    runners, sdk_check, steps, test_macrod_update,
+    check_node_modules_nix, check_tauri_lockfiles, code_check_analytics_proxy,
+    code_check_conventions, code_check_infra, desktop_check, desktop_windows, observability_aws,
+    observability_cluster, observability_image, runners, sdk_check, steps, test_macrod_update,
 };
 
 #[cfg(test)]
@@ -103,6 +104,13 @@ const CALLS: &[Call] = &[
         name: "Web App",
         workflow: || CallWebAppCheckMain::new().job(),
         paths: None,
+        gating: true,
+    },
+    Call {
+        id: "analytics-proxy",
+        name: "Analytics Proxy",
+        workflow: || CallCodeCheckAnalyticsProxy::new().job(),
+        paths: Some(code_check_analytics_proxy::PATHS),
         gating: true,
     },
     Call {
