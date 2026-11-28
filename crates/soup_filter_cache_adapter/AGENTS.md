@@ -24,7 +24,9 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   the field that decides it leaves the record dirty. Optimism only patches, so
   a create enters a list from its authoritative mutation result. CRM documents
   carry no property or notification facts. `first_page_updates` marks dirty
-  the cached records a CRM-only first page left out of its range, as Mail does.
+  the cached records a CRM-only first page (`Soup` or Quick Access's
+  `SoupPreviewPage`) left out of its range, as Mail does, except contacts
+  sorted after a listed one with their email.
 - `src/channels.rs`, `src/database_rows.rs`, `src/mail.rs`, `src/properties.rs`:
   per-entity-kind projection/patch logic.
 - `src/mail/reconciliation.rs`: invalidate contradicted Mail facts during an
