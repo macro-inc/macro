@@ -63,6 +63,7 @@ import {
   holding,
   mountById,
   newer,
+  REVISION_0,
   REVISION_1,
 } from './by-id-read.test-helpers';
 
@@ -70,6 +71,47 @@ const ids = (read: ReturnType<typeof mountById>) =>
   read.query.data()?.map(({ id }) => id);
 
 const lastPage = () => graphqlSoupPage({ items: [], next_cursor: null });
+const page = (...items: unknown[]) =>
+  graphqlSoupPage({ items, next_cursor: null });
+const directPage = () => page(newer, directOnly);
+/** The server's copy of the record, newer than the direct read's. */
+const restored = {
+  ...directOnly,
+  channelName: 'restored',
+  updatedAt: '2026-01-04T00:00:00Z',
+};
+const directRecord = (read: ReturnType<typeof mountById>) =>
+  read.query.data()?.find(({ id }) => id === 'direct-only');
+
+/**
+ * A by-ID read that went direct and landed `[newer, directOnly]` beside a
+ * cache that answers what `cache` holds at its revision: `cached` only, until
+ * a test changes it.
+ */
+async function landBesideCache() {
+  const gate = deferred<void>();
+  const cache = { keys: [cacheKey], revision: REVISION_0, failed: false };
+  const read = mountById(async () => {
+    await gate.promise;
+    if (cache.failed) throw new Error('predicate unavailable');
+    return holding(cache.keys, cache.revision);
+  });
+  await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+  read.network.executions[0].nextFromNetwork(directPage());
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read.wrapped.executions).toHaveLength(1);
+  return {
+    read,
+    cache,
+    request: read.wrapped.executions[0],
+    revise: async (revision: string) => {
+      cache.revision = revision;
+      for (const changed of [...read.revisions]) changed(revision);
+      await vi.advanceTimersByTimeAsync(0);
+    },
+  };
+}
 const offline = () => new CombinedError({ networkError: new Error('offline') });
 
 /**
@@ -323,6 +365,143 @@ describe('records a landed direct read hides, until the server answers for them'
       expect(
         read.query.data()?.find(({ id }) => id === 'direct-only')
       ).toMatchObject({ channelName: 'restored' });
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the copy a recheck returns while the ready cache still lacks its row', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, owner } = await landServerOmission();
+    try {
+      const recheck = await owner('missing');
+      expect(ids(read)).toEqual(['cached']);
+      recheck.next(page(restored));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recheck.ended).toBe(true);
+      expect(read.query.cacheStatus()).toBe('ready');
+      expect(directRecord(read)).toMatchObject({ channelName: 'restored' });
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps an equally timed cache row, and its later viewed time, over a returned copy while the cache fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const gate = deferred<void>();
+    const cache = { held: false, failed: false };
+    const local = {
+      ...directOnly,
+      channelName: 'local edit',
+      viewedAt: '2026-01-05T00:00:00Z',
+    };
+    const returned = {
+      ...directOnly,
+      channelName: 'server copy',
+      viewedAt: '2026-01-03T00:00:00Z',
+    };
+    const read = mountById(async () => {
+      await gate.promise;
+      if (cache.failed) throw new Error('predicate unavailable');
+      const answer = cache.held
+        ? holding([cacheKey, directKey], REVISION_1)
+        : holding([cacheKey], REVISION_0);
+      return {
+        ...answer,
+        upserts: answer.upserts.map((row) =>
+          row.recordKey === directKey ? { ...row, record: local } : row
+        ),
+      };
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      read.network.executions[0].nextFromNetwork(directPage());
+      gate.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      const request = read.wrapped.executions[0];
+      cache.held = true;
+      await changeCache(read);
+      expect(directRecord(read)).toMatchObject(local);
+      request.next(page(returned));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(directRecord(read)).toMatchObject(local);
+      cache.failed = true;
+      for (const changed of [...read.revisions]) changed('2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.cacheStatus()).toBe('error');
+      expect(directRecord(read)).toMatchObject(local);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not let a recheck whose write is acknowledged late bring back a record a later cache revision removed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, cache, request, revise } = await landBesideCache();
+    const persisted = deferred<string | undefined>();
+    try {
+      cache.keys = [cacheKey, directKey];
+      await revise(REVISION_1);
+      expect(ids(read)).toContain('direct-only');
+      request.next(page(restored), {
+        source: 'live-network',
+        persistence: persisted.promise,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      // Deleted in another tab after the recheck's write.
+      cache.keys = [cacheKey];
+      await revise('2');
+      expect(ids(read)).toEqual(['cached']);
+      persisted.resolve(REVISION_1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(request.ended).toBe(true);
+      expect(read.query.cacheStatus()).toBe('ready');
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      persisted.resolve(undefined);
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not show a returned copy once a later cache revision drops the row it wrote', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, cache, request, revise } = await landBesideCache();
+    try {
+      request.next(page(restored));
+      await vi.advanceTimersByTimeAsync(0);
+      cache.keys = [cacheKey, directKey];
+      await revise(REVISION_1);
+      expect(ids(read)).toContain('direct-only');
+      cache.keys = [cacheKey];
+      await revise('2');
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a returned copy from the list kept while the cache fails once a direct refresh leaves it out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { read, owner, update } = await landServerOmission();
+    try {
+      const recheck = await owner('missing');
+      await update('failed');
+      expect(read.query.cacheStatus()).toBe('error');
+      recheck.next(page(restored));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(directRecord(read)).toMatchObject({ channelName: 'restored' });
+      const refresh = read.query.refresh();
+      expect(read.network.executions).toHaveLength(2);
+      read.network.executions[1].nextFromNetwork(page(newer));
+      await expect(refresh).resolves.toBe('answered');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.cacheStatus()).toBe('error');
+      expect(ids(read)).toEqual(['cached']);
     } finally {
       read.dispose();
       vi.useRealTimers();

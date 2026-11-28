@@ -20,6 +20,7 @@ import {
 import { unwrap } from 'solid-js/store';
 import { anyAbortSignal } from '../../../core/util/abort-signal';
 import { visibleTimeout } from '../../../graphql-cache/host/visible-timeout';
+import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { type ReadSurface, recordCacheRead } from '../../cache-read';
 import {
@@ -43,6 +44,7 @@ import {
   samePages,
   seenInAnswer,
   sortFound,
+  writtenBy,
 } from './by-id-evidence';
 import {
   type EntityHydration,
@@ -58,9 +60,10 @@ import {
   type SoupEntityRef,
   soupEntityRefKey,
 } from './entity-input';
-import type { CatchUpReadFailure } from './read-through-cache';
+import type { CatchUpLanding, CatchUpReadFailure } from './read-through-cache';
 import {
   createDirectRecordChoice,
+  type DirectRecordChoice,
   soupItemKey,
   updatedAtMicros,
 } from './reconciliation';
@@ -94,10 +97,12 @@ type CatchUpView = {
   status: Accessor<PredicateQueryStatus>;
   /**
    * The cache's answer: the keys it matches, and the rows it can show, which
-   * leave out a key whose record it lacks or cannot select.
+   * leave out a key whose record it lacks or cannot select, at the revision
+   * it read them at.
    */
   answer: Accessor<
     | {
+        revision: CacheRevision;
         keys: readonly string[];
         records: readonly { recordKey: string; record: HeldRecord }[];
       }
@@ -116,7 +121,7 @@ type CatchUpView = {
     pages: number,
     signal: AbortSignal,
     trace: TraceContext
-  ) => ResultAsync<readonly GraphqlSoupItem[] | undefined, CatchUpReadFailure>;
+  ) => ResultAsync<CatchUpLanding | undefined, CatchUpReadFailure>;
 };
 
 /**
@@ -227,9 +232,9 @@ const watchStops = (query: RefreshQuery) =>
 
 /**
  * Reads the records a landed direct read showed that the cache lacks, through
- * the cache, in a span of the direct read's trace, and resolves with the keys
- * of those the server still returns, or undefined if it did not land or did
- * not read them all. An abort, from a newer round or the read's end, is not a
+ * the cache, in a span of the direct read's trace, and resolves with those
+ * the server still returns and the revision the cache kept them at, or
+ * undefined if it did not land or did not read them all. An abort, from a newer round or the read's end, is not a
  * failure; the deadline is.
  */
 async function readLacking({
@@ -248,7 +253,7 @@ async function readLacking({
   pages: number;
   signal: AbortSignal;
   read: CatchUpView['read'];
-}): Promise<readonly GraphqlSoupItem[] | undefined> {
+}): Promise<CatchUpLanding | undefined> {
   const span = parent.span('cache_read.catch_up');
   const deadline = new AbortController();
   let cancelDeadline = () => {};
@@ -284,7 +289,7 @@ async function readLacking({
     }
     outcome = 'landed';
     if (returned.value)
-      span.setAttr('cache_read.returned', returned.value.length);
+      span.setAttr('cache_read.returned', returned.value.records.length);
     return returned.value;
   } finally {
     cancelDeadline();
@@ -296,6 +301,10 @@ async function readLacking({
     span.end();
   }
 }
+
+/** Of two server copies of a record, the later, or `record` if `copy` is older. */
+const laterCopy = (record: GraphqlSoupItem, copy: GraphqlSoupItem) =>
+  updatedAtMicros(copy) < updatedAtMicros(record) ? record : copy;
 
 /**
  * Which chain of server pages a Soup read follows. A list read always has its
@@ -654,13 +663,15 @@ export function createByIdRead({
         rows?: readonly { recordKey: string }[]
       ) => readonly string[];
       /**
-       * The direct read's records as this read shows them: without those
-       * that must not show, and as the server's later copy of one a
-       * catch-up asked for and the server returned, unless that copy is
-       * older.
+       * `records` as this read shows them: without those that must not
+       * show, and with the server's copy of one a catch-up asked for and
+       * the server returned in place of an older one. `choose` picks
+       * between a record and its copy; for the cache's own rows it is the
+       * read's `directChoice`, so the cache keeps its own edits.
        */
       shownRecords: (
-        records: GraphqlSoupItem[] | undefined
+        records: GraphqlSoupItem[] | undefined,
+        choose?: DirectRecordChoice<GraphqlSoupItem>
       ) => GraphqlSoupItem[] | undefined;
       /**
        * The server's copies of the records a catch-up asked for and the
@@ -679,8 +690,9 @@ export function createByIdRead({
       // server returns it. One the server returned is not hidden.
       const [answers, setAnswers] = createSignal<CatchUpAnswers>();
       const recordAnswer = async (
-        reading: Promise<readonly GraphqlSoupItem[] | undefined>,
+        reading: Promise<CatchUpLanding | undefined>,
         read: DirectPages,
+        round: number,
         asked: readonly string[],
         signal: AbortSignal
       ) => {
@@ -688,8 +700,9 @@ export function createByIdRead({
         // A newer round, or the read's end, retired this one after it landed.
         if (!returned || signal.aborted) return;
         const copies = new Map(
-          returned.map((record) => [soupItemKey(record), record])
+          returned.records.map((record) => [soupItemKey(record), record])
         );
+        const written = { round, revision: returned.revision };
         setAnswers((previous) => {
           const earlier =
             previous && samePages(previous, read) ? previous : undefined;
@@ -700,7 +713,13 @@ export function createByIdRead({
             keys: {
               ...earlier?.keys,
               ...Object.fromEntries(
-                asked.map((key) => [key, { at: count, copy: copies.get(key) }])
+                asked.map((key) => {
+                  const copy = copies.get(key);
+                  return [
+                    key,
+                    copy ? { at: count, copy, written } : { at: count },
+                  ];
+                })
               ),
             },
           };
@@ -755,13 +774,25 @@ export function createByIdRead({
             round,
             () => untrack(rereads).sentAt
           );
+          const caught = answers();
           const { taken, ...answered } = answeredSince(
-            answers(),
+            caught,
             read,
             sameRead ? previous.answersTaken : 0
           );
           const held = rows();
           const current = held ? answer() : undefined;
+          // A record a catch-up wrote is one the cache's answers from that
+          // write on have heard of, as if they had shown it: one they leave
+          // out was removed since, whatever the catch-up returned. A known
+          // removal is not learned again.
+          const written = current
+            ? writtenBy(caught, read, round, current.revision)
+            : [];
+          const matched = new Set(current?.keys);
+          const goneSince = new Set(
+            written.filter((key) => !matched.has(key))
+          );
           const seen = seenInAnswer(
             {
               shown: sameRound ? previous.shown : NO_KEYS,
@@ -769,7 +800,10 @@ export function createByIdRead({
               left: thisRound.left,
             },
             held && current ? { held, matched: current.keys } : undefined,
-            direct
+            direct,
+            written.filter(
+              (key) => !carried.hidden.has(key) && !carried.pending.has(key)
+            )
           );
           const next: CacheEvidence = {
             ...read,
@@ -779,7 +813,13 @@ export function createByIdRead({
             ...sortFound(
               carried,
               thisRound,
-              { ...seen, ...answered },
+              {
+                ...seen,
+                ...answered,
+                returned: answered.returned.filter(
+                  (key) => !goneSince.has(key)
+                ),
+              },
               held,
               direct,
               refreshTick
@@ -933,6 +973,7 @@ export function createByIdRead({
                   }
                 })(),
                 { landed: current.landed, reread: current.reread },
+                current.round,
                 keys,
                 controller.signal
               ),
@@ -965,7 +1006,7 @@ export function createByIdRead({
             excluded.has(key) ? [] : [copy]
           );
         },
-        shownRecords(records) {
+        shownRecords(records, choose = laterCopy) {
           if (!records || !landedDirect()) return records;
           const excluded = hidden();
           const copies = returnedCopies();
@@ -974,9 +1015,7 @@ export function createByIdRead({
             const key = soupItemKey(record);
             if (excluded.has(key)) return [];
             const copy = copies.get(key);
-            return copy && !(updatedAtMicros(copy) < updatedAtMicros(record))
-              ? [copy]
-              : [record];
+            return [copy ? choose(record, copy) : record];
           });
         },
       };

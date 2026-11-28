@@ -2,6 +2,7 @@
 // cache's answers and its catch-ups: which the cache shows, which are gone,
 // which wait for the cache to drop a row, and which a new round must decide
 // again. Pure: `createByIdRead` feeds it each answer and catch-up.
+import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { updatedAtMicros } from './reconciliation';
 
@@ -97,13 +98,20 @@ export type CacheEvidence = DirectPages & {
 /**
  * What the catch-ups of a landed direct read's pages found of the records
  * they asked for. `count` counts the catch-ups that landed; each key holds
- * the count of the last one that answered for it, and the server's copy if
- * it still returned the record, so one found again (gone, back, gone) is new
- * evidence, and the record holds each key once.
+ * the count of the last one that answered for it, and, if it still returned
+ * the record, the server's copy and the round and revision the cache kept it
+ * at. A record found again (gone, back, gone) is new evidence, and the
+ * record holds each key once.
  */
 export type CatchUpAnswers = DirectPages & {
   count: number;
-  keys: Readonly<Record<string, { at: number; copy?: GraphqlSoupItem }>>;
+  keys: Readonly<Record<string, CatchUpAnswer>>;
+};
+
+type CatchUpAnswer = {
+  at: number;
+  copy?: GraphqlSoupItem;
+  written?: { round: number; revision: CacheRevision };
 };
 
 type FoundEvidence = Pick<
@@ -242,6 +250,25 @@ export const answeredSince = (
   return { found, returned, taken: answers.count };
 };
 
+/**
+ * The keys of `answers` the server returned and the cache kept in `round`
+ * at `revision` or before: an answer of the cache's at `revision` has heard
+ * of each of them, so one it leaves out was removed since, as if it had
+ * shown it. Revisions compare only within one round's cache.
+ */
+export const writtenBy = (
+  answers: CatchUpAnswers | undefined,
+  read: DirectPages,
+  round: number,
+  revision: CacheRevision
+): readonly string[] => {
+  if (!answers || !samePages(answers, read)) return [];
+  const at = BigInt(revision);
+  return Object.entries(answers.keys).flatMap(([key, { written }]) =>
+    written?.round === round && BigInt(written.revision) <= at ? [key] : []
+  );
+};
+
 /** What the cache's current answer shows of a direct read's records. */
 type CacheSeen = Pick<CacheEvidence, 'shown' | 'windowed'> & {
   /** Keys it showed before and leaves out now: removed. */
@@ -254,12 +281,14 @@ type CacheSeen = Pick<CacheEvidence, 'shown' | 'windowed'> & {
 
 /**
  * Compares the cache's answer, when it has one (`held` rows of `matched`
- * keys), with what it showed before; `direct` is what the read has.
+ * keys), with what it showed before, and with `written`, the records it has
+ * heard of from a catch-up since; `direct` is what the read has.
  */
 export const seenInAnswer = (
   before: Pick<CacheEvidence, 'shown' | 'windowed' | 'left'>,
   answer: { held: HeldRows; matched: readonly string[] } | undefined,
-  direct: ReadonlySet<string>
+  direct: ReadonlySet<string>,
+  written: readonly string[] = []
 ): CacheSeen => {
   const { shown, windowed, left } = before;
   if (!answer)
@@ -272,15 +301,19 @@ export const seenInAnswer = (
     };
   const matched = new Set(answer.matched);
   const heldKeys = [...answer.held.keys()];
+  const heard = new Set([
+    ...shown,
+    ...written.filter((key) => direct.has(key)),
+  ]);
   const nextShown = new Set([
-    ...[...shown].filter((key) => matched.has(key)),
+    ...[...heard].filter((key) => matched.has(key)),
     ...heldKeys.filter((key) => direct.has(key)),
   ]);
   const nextWindowed = new Set(heldKeys.filter((key) => !direct.has(key)));
   return {
     shown: sameKeys(nextShown, shown) ? shown : nextShown,
     windowed: sameKeys(nextWindowed, windowed) ? windowed : nextWindowed,
-    dropped: [...shown].filter((key) => !matched.has(key)),
+    dropped: [...heard].filter((key) => !matched.has(key)),
     leaving: [...left, ...windowed].filter((key) => !matched.has(key)),
     matched,
   };

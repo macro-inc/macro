@@ -228,6 +228,12 @@ export function createSoupLiveQuery(
     displayedKeys: ReadonlySet<string>;
     withoutEmail: boolean;
     records: GraphqlSoupItem[];
+    /**
+     * The keys of the server copies a projection kept while the cache can't
+     * answer appended: the next one takes them out again, so only copies
+     * the read still returns stay.
+     */
+    appended?: ReadonlySet<string>;
     mail?: {
       nextCursor: string | null;
       revision: CacheRevision;
@@ -798,7 +804,9 @@ export function createSoupLiveQuery(
     () => {
       const snapshot = live.data();
       if (!snapshot) return [];
-      const server = serverRecords();
+      // The direct copies a record the cache lacks shows, a catch-up's later
+      // copy among them.
+      const server = shownRecords(serverRecords()) ?? [];
       return materializeReconciledSoup(
         withDirectKeys(snapshot.keys, snapshot.records),
         snapshot.records,
@@ -815,9 +823,16 @@ export function createSoupLiveQuery(
   // A projection kept while the cache can't answer still follows what the
   // by-ID read learns: a direct copy a catch-up found gone leaves it, and a
   // record the server returned shows as the server's later copy, appended
-  // when the projection left it out, as a server page's additions are.
+  // when the projection left it out, as a server page's additions are, for
+  // as long as the read still returns it.
   const keptProjection = (previous: LocalProjection): LocalProjection => {
-    const shown = shownRecords(previous.records) ?? [];
+    const appended = previous.appended;
+    const kept = appended?.size
+      ? previous.records.filter((record) => !appended.has(soupItemKey(record)))
+      : previous.records;
+    // These are the cache's rows: a returned copy replaces one only as a
+    // direct copy would, keeping the cache's own edits and later views.
+    const shown = shownRecords(kept, directChoice()) ?? [];
     const shownKeys = new Set(shown.map(soupItemKey));
     const returned = returnedRecords().filter(
       (record) => !shownKeys.has(soupItemKey(record))
@@ -828,6 +843,9 @@ export function createSoupLiveQuery(
       ...previous,
       records,
       displayedKeys: new Set(records.map(soupItemKey)),
+      appended: returned.length
+        ? new Set(returned.map(soupItemKey))
+        : undefined,
     };
   };
   maintainedProjection = createMemo<LocalProjection | undefined>((previous) => {
