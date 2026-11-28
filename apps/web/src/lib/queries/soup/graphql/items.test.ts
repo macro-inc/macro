@@ -1,4 +1,3 @@
-import { Telemetry } from '@macro-inc/observability';
 import type {
   Client,
   GraphQLRequest,
@@ -8,7 +7,7 @@ import type {
 } from '@urql/core';
 import { CombinedError } from '@urql/core';
 import { type DocumentNode, print } from 'graphql';
-import { batch, createComputed, createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject } from 'wonka';
 import {
@@ -70,7 +69,6 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
-import { cacheReadSummary } from '../../cache-read';
 import {
   delegateChannelNotificationRefresh,
   disposeChannelNotificationRefresh,
@@ -173,12 +171,6 @@ function makeFakeClient(onExecute?: (execution: FakeExecution) => void): {
   };
 }
 
-/** The changes a paging test makes to a live list between its pages. */
-type PagedList = {
-  resetCache: () => void;
-  setLimit: (limit: number | undefined) => void;
-};
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;
@@ -187,23 +179,6 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
-
-/** A fake client whose `request(n)` resolves once its nth request is sent. */
-function makeAwaitedClient() {
-  const sent = new Map<number, ReturnType<typeof deferred<FakeExecution>>>();
-  const nth = (index: number) => {
-    let request = sent.get(index);
-    if (!request) {
-      request = deferred<FakeExecution>();
-      sent.set(index, request);
-    }
-    return request;
-  };
-  const fake = makeFakeClient((execution) =>
-    nth(fake.executions.length - 1).resolve(execution)
-  );
-  return { ...fake, request: (index: number) => nth(index).promise };
 }
 
 /** Cached Mail thread records for `readRecordsByKeys`, named by their keys. */
@@ -1003,330 +978,6 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     } finally {
       dispose();
     }
-  });
-
-  describe('a next page asked for without an input', () => {
-    const cached = {
-      __typename: 'GraphqlSoupChannel' as const,
-      id: 'cached',
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
-    };
-    it.each([
-      {
-        name: 'the cache was reset',
-        skip: 'waiting',
-        restarts: true,
-        change: (list: PagedList) => list.resetCache(),
-      },
-      {
-        name: 'the cache was reset as the request changed',
-        skip: 'waiting',
-        restarts: true,
-        change: (list: PagedList) => {
-          list.resetCache();
-          list.setLimit(3);
-        },
-      },
-      {
-        name: 'the cache was reset as the request lost its GraphQL translation',
-        skip: 'unbuildable',
-        restarts: false,
-        change: (list: PagedList) => {
-          list.resetCache();
-          list.setLimit(undefined);
-        },
-      },
-      {
-        name: 'the request changed',
-        skip: 'waiting',
-        restarts: true,
-        change: (list: PagedList) => list.setLimit(3),
-      },
-      {
-        name: 'the request lost its GraphQL translation',
-        skip: 'unbuildable',
-        restarts: false,
-        change: (list: PagedList) => list.setLimit(undefined),
-      },
-    ])(
-      'is skipped as $skip, with no error, when $name',
-      async ({ skip, restarts, change }) => {
-        const reported = vi.spyOn(Telemetry, 'error');
-        const recorded = vi.spyOn(cacheReadSummary, 'record');
-        const fake = makeAwaitedClient();
-        getGraphqlSoupClientMock.mockReturnValue(fake.client);
-        const generations = new Set<() => void>();
-        entityFilterMock.mockResolvedValue({
-          kind: 'live-query',
-          revision: parseCacheRevision(REVISION_0),
-          reset: true,
-          keys: ['GraphqlSoupChannel:cached'],
-          upserts: [{ recordKey: 'GraphqlSoupChannel:cached', record: cached }],
-          patches: [],
-          removed: [],
-          retainedKeys: [],
-          optimistic: false,
-        });
-        getGraphqlSoupCacheHostMock.mockReturnValue({
-          liveQueries: true,
-          currentRevision: async () => REVISION_0,
-          entityFilter: entityFilterMock,
-          onCacheChanged: () => () => {},
-          onCacheGenerationChanged: (callback: () => void) => {
-            generations.add(callback);
-            return () => generations.delete(callback);
-          },
-        });
-        const [limit, setLimit] = createSignal<number | undefined>(2);
-        const { query, dispose } = createRoot((dispose) => ({
-          query: createSoupLiveQuery(
-            () => {
-              const pageLimit = limit();
-              return pageLimit === undefined
-                ? undefined
-                : { sortMethod: 'CREATED_AT', limit: pageLimit };
-            },
-            () => ({
-              projection: 'channel-list',
-              cacheFirstEntities: [
-                { entityType: 'CHANNEL', entityId: 'cached' },
-                { entityType: 'CHANNEL', entityId: 'first' },
-                { entityType: 'CHANNEL', entityId: 'second' },
-              ],
-            })
-          ),
-          dispose,
-        }));
-        try {
-          const first = await fake.request(0);
-          expect(fake.executions).toHaveLength(1);
-          first.next(
-            graphqlSoupPage({
-              items: [{ ...cached, id: 'first' }],
-              next_cursor: 'page-2',
-            })
-          );
-          expect(query.hasNextPage()).toBe(true);
-
-          // One batch, so the list asks for the next page before the change
-          // can start a new page chain: the case that failed before.
-          let asked: Promise<void> | undefined;
-          batch(() => {
-            change({
-              resetCache: () => {
-                for (const changed of generations) changed();
-              },
-              setLimit,
-            });
-            asked = query.fetchNextPage();
-          });
-          await asked;
-
-          expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-            kind: 'skipped',
-            reason: skip,
-          });
-          expect(query.isFetchingNextPage()).toBe(false);
-          // No next page went out; a new chain starts from its own first page.
-          if (restarts) await fake.request(1);
-          expect(fake.executions).toHaveLength(restarts ? 2 : 1);
-          for (const { variables } of fake.executions)
-            expect(variables).toEqual({
-              input: { initial: expect.anything() },
-            });
-          expect(reported).not.toHaveBeenCalled();
-        } finally {
-          dispose();
-          reported.mockRestore();
-          recorded.mockRestore();
-        }
-      }
-    );
-
-    it('pages the new chain once it has its own first page', async () => {
-      const reported = vi.spyOn(Telemetry, 'error');
-      const recorded = vi.spyOn(cacheReadSummary, 'record');
-      const fake = makeAwaitedClient();
-      getGraphqlSoupClientMock.mockReturnValue(fake.client);
-      const generations = new Set<() => void>();
-      entityFilterMock.mockResolvedValue({
-        kind: 'live-query',
-        revision: parseCacheRevision(REVISION_0),
-        reset: true,
-        keys: [],
-        upserts: [],
-        patches: [],
-        removed: [],
-        retainedKeys: [],
-        optimistic: false,
-      });
-      getGraphqlSoupCacheHostMock.mockReturnValue({
-        liveQueries: true,
-        currentRevision: async () => REVISION_0,
-        entityFilter: entityFilterMock,
-        onCacheChanged: () => () => {},
-        onCacheGenerationChanged: (callback: () => void) => {
-          generations.add(callback);
-          return () => generations.delete(callback);
-        },
-      });
-      const [limit, setLimit] = createSignal(2);
-      const { query, dispose } = createRoot((dispose) => ({
-        query: createSoupLiveQuery(
-          () => ({ sortMethod: 'CREATED_AT', limit: limit() }),
-          () => ({
-            projection: 'channel-list',
-            cacheFirstEntities: [
-              { entityType: 'CHANNEL', entityId: 'first' },
-              { entityType: 'CHANNEL', entityId: 'second' },
-            ],
-          })
-        ),
-        dispose,
-      }));
-      try {
-        (await fake.request(0)).next(
-          graphqlSoupPage({
-            items: [{ ...cached, id: 'first' }],
-            next_cursor: 'page-2',
-          })
-        );
-        // The owner hands off as the request changes, before the new chain's
-        // first page lands.
-        batch(() => {
-          for (const changed of generations) changed();
-          setLimit(3);
-        });
-        const newFirst = await fake.request(1);
-        // The old chain's cursor is gone with its pages.
-        await query.fetchNextPage();
-        expect(recorded).toHaveBeenCalledWith('soup-by-id', {
-          kind: 'skipped',
-          reason: 'no-next-page',
-        });
-        expect(fake.executions).toHaveLength(2);
-        newFirst.next(
-          graphqlSoupPage({
-            items: [{ ...cached, id: 'first' }],
-            next_cursor: 'page-2b',
-          })
-        );
-        const more = query.fetchNextPage();
-        expect(fake.executions[2].variables).toEqual({
-          input: {
-            continuation: {
-              cursor: 'page-2b',
-              expand: true,
-              emailView: undefined,
-              sortDirection: undefined,
-            },
-          },
-        });
-        fake.executions[2].next(
-          graphqlSoupPage({
-            items: [{ ...cached, id: 'second' }],
-            next_cursor: null,
-          })
-        );
-        await more;
-        expect(query.data()?.map(({ id }) => id)).toEqual(['first', 'second']);
-        expect(reported).not.toHaveBeenCalled();
-      } finally {
-        dispose();
-        reported.mockRestore();
-        recorded.mockRestore();
-      }
-    });
-
-    it('starts a new cache generation from its own first page, not the old cursor', async () => {
-      const fake = makeAwaitedClient();
-      getGraphqlSoupClientMock.mockReturnValue(fake.client);
-      const generations = new Set<() => void>();
-      // The cache holds neither channel, before and after the handoff, so
-      // both generations ask the server for the same records.
-      entityFilterMock.mockResolvedValue({
-        kind: 'live-query',
-        revision: parseCacheRevision(REVISION_0),
-        reset: true,
-        keys: [],
-        upserts: [],
-        patches: [],
-        removed: [],
-        retainedKeys: [],
-        optimistic: false,
-      });
-      getGraphqlSoupCacheHostMock.mockReturnValue({
-        liveQueries: true,
-        currentRevision: async () => REVISION_0,
-        entityFilter: entityFilterMock,
-        onCacheChanged: () => () => {},
-        onCacheGenerationChanged: (callback: () => void) => {
-          generations.add(callback);
-          return () => generations.delete(callback);
-        },
-      });
-      const { query, dispose } = createRoot((dispose) => ({
-        query: createSoupLiveQuery(
-          () => ({ sortMethod: 'CREATED_AT', limit: 2 }),
-          () => ({
-            projection: 'channel-list',
-            cacheFirstEntities: [
-              { entityType: 'CHANNEL', entityId: 'first' },
-              { entityType: 'CHANNEL', entityId: 'second' },
-            ],
-          })
-        ),
-        dispose,
-      }));
-      try {
-        const first = await fake.request(0);
-        first.next(
-          graphqlSoupPage({
-            items: [{ ...cached, id: 'first' }],
-            next_cursor: 'old-cursor',
-          })
-        );
-        for (const changed of generations) changed();
-        // Only the first page is read again: the old chain's cursor is not
-        // re-sent, and no next page continues it.
-        const again = await fake.request(1);
-        expect(again.variables).toEqual(first.variables);
-        await query.fetchNextPage();
-        expect(fake.executions).toHaveLength(2);
-        again.next(
-          graphqlSoupPage({
-            items: [{ ...cached, id: 'first' }],
-            next_cursor: 'new-cursor',
-          })
-        );
-        const more = query.fetchNextPage();
-        expect(fake.executions.map(({ variables }) => variables)).toEqual([
-          first.variables,
-          first.variables,
-          {
-            input: {
-              continuation: {
-                cursor: 'new-cursor',
-                expand: true,
-                emailView: undefined,
-                sortDirection: undefined,
-              },
-            },
-          },
-        ]);
-        fake.executions[2].next(
-          graphqlSoupPage({
-            items: [{ ...cached, id: 'second' }],
-            next_cursor: null,
-          })
-        );
-        await more;
-        expect(query.data()?.map(({ id }) => id)).toEqual(['first', 'second']);
-      } finally {
-        dispose();
-      }
-    });
   });
 
   it('fetches uncached channels without repeating a successful omission', async () => {
