@@ -759,7 +759,8 @@ export function createSoupLiveQuery(
   const {
     lacking: directLacking,
     withDirectKeys,
-    withoutHidden,
+    shownRecords,
+    returnedRecords,
   } = byId.catchUp({
     status: live.status,
     answer: live.data,
@@ -792,7 +793,7 @@ export function createSoupLiveQuery(
   };
   // While the cache has not answered, after a reset, the server's records
   // are all there is on screen.
-  const fetchedRecords = () => withoutHidden(query.data?.records());
+  const fetchedRecords = () => shownRecords(query.data?.records());
   const liveRecords = createMemo(
     () => {
       const snapshot = live.data();
@@ -811,6 +812,24 @@ export function createSoupLiveQuery(
   const maintainedDisplayedKeys = createMemo(
     () => new Set(liveRecords().map(soupItemKey))
   );
+  // A projection kept while the cache can't answer still follows what the
+  // by-ID read learns: a direct copy a catch-up found gone leaves it, and a
+  // record the server returned shows as the server's later copy, appended
+  // when the projection left it out, as a server page's additions are.
+  const keptProjection = (previous: LocalProjection): LocalProjection => {
+    const shown = shownRecords(previous.records) ?? [];
+    const shownKeys = new Set(shown.map(soupItemKey));
+    const returned = returnedRecords().filter(
+      (record) => !shownKeys.has(soupItemKey(record))
+    );
+    const records = returned.length ? [...shown, ...returned] : shown;
+    if (arrayEquals(records, previous.records)) return previous;
+    return {
+      ...previous,
+      records,
+      displayedKeys: new Set(records.map(soupItemKey)),
+    };
+  };
   maintainedProjection = createMemo<LocalProjection | undefined>((previous) => {
     const snapshot = live.data();
     const input = firstPageInput();
@@ -822,7 +841,7 @@ export function createSoupLiveQuery(
         previous?.input === input &&
         previous?.generation === cacheGeneration
       )
-        return previous;
+        return keptProjection(previous);
       return;
     }
     const withoutEmail = options().localReconciliation === 'without-email';
@@ -1176,7 +1195,7 @@ export function createSoupLiveQuery(
     // it here would bypass membership decisions and the local cursor order.
     if (local.mail) return local.records;
     const additions = unreconciledServerRecords(
-      withoutHidden(serverRecords()) ?? [],
+      shownRecords(serverRecords()) ?? [],
       local.baselineKeys,
       local.displayedKeys
     );

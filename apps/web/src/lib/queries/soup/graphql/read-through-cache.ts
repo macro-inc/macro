@@ -13,11 +13,13 @@ import type {
   SoupQuery,
   SoupQueryVariables,
 } from '../../../service-clients/service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '../../../service-clients/service-storage/graphql-soup';
+import {
+  type GraphqlSoupItem,
+  getGraphqlSoupClient,
+} from '../../../service-clients/service-storage/graphql-soup';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import { type FirstPageInput, inputForCursor } from './by-id-read';
 import { crmExternalWriteTypes } from './external-write-scope';
-import { soupItemKey } from './reconciliation';
 
 type SoupPageQuery = SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery;
 
@@ -55,31 +57,34 @@ type NetworkAnswerMetadata = Extract<
 >;
 
 /** One page's records, and the cursor to the next page, if any. */
-type CatchUpPage = { keys: readonly string[]; cursor: string | null };
+type CatchUpPage = {
+  records: readonly GraphqlSoupItem[];
+  cursor: string | null;
+};
 
 /**
  * Reads up to `pages` pages of `input` through the cache client, in `trace`,
- * and lands once the cache has written every page it read: with the keys of
- * the records the server returned, or undefined if the server had more pages
- * than that, so its records say nothing of the ones it left out. It fails
- * with why a page did not land, an abort included.
+ * and lands once the cache has written every page it read: with the records
+ * the server returned, or undefined if the server had more pages than that,
+ * so its records say nothing of the ones it left out. It fails with why a
+ * page did not land, an abort included.
  */
 export function readPagesThroughCache(
   read: CatchUpRead
-): ResultAsync<readonly string[] | undefined, CatchUpReadFailure> {
+): ResultAsync<readonly GraphqlSoupItem[] | undefined, CatchUpReadFailure> {
   return new ResultAsync(readPages(read));
 }
 
 async function readPages(
   read: CatchUpRead
-): Promise<Result<readonly string[] | undefined, CatchUpReadFailure>> {
+): Promise<Result<readonly GraphqlSoupItem[] | undefined, CatchUpReadFailure>> {
   const client = getGraphqlSoupClient();
-  const returned: string[] = [];
+  const returned: GraphqlSoupItem[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < read.pages; page += 1) {
     const landed = await readPage(client, read, cursor);
     if (landed.isErr()) return err(landed.error);
-    returned.push(...landed.value.keys);
+    returned.push(...landed.value.records);
     cursor = landed.value.cursor;
     if (cursor === null) return ok(returned);
   }
@@ -139,7 +144,7 @@ async function readPage(
   if (signal.aborted) return err({ kind: 'aborted' });
   if (revision.value === undefined) return err({ kind: 'not-written' });
   return ok({
-    keys: (data?.user?.soup?.items ?? []).map(soupItemKey),
+    records: data?.user?.soup?.items ?? [],
     cursor: data?.user?.soup?.nextCursor ?? null,
   });
 }
