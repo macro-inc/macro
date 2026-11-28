@@ -200,6 +200,26 @@ describe('networkRevalidationExchange', () => {
     list.unsubscribe();
   });
 
+  it('leaves queries that skip revalidation out of a mutation', async () => {
+    const { client, requests, respond, flush } = setup();
+    const list = client
+      .query(LIST, {}, { skipNetworkRevalidation: true })
+      .subscribe(() => {});
+    const detail = client.query(DETAIL, {}).subscribe(() => {});
+    respond(0);
+    respond(1);
+    const saved = client.mutation(SAVE, {}).toPromise();
+    respond(2);
+    await flush();
+    expect(requests.slice(3).map(({ operation }) => operation.query)).toEqual([
+      DETAIL,
+    ]);
+    respond(3);
+    expect((await saved).error).toBeUndefined();
+    list.unsubscribe();
+    detail.unsubscribe();
+  });
+
   it('lets unmounting a query release the confirmed mutation', async () => {
     const { client, respond, flush } = setup();
     const list = client.query(LIST, {}).subscribe(() => {});

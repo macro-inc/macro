@@ -14,6 +14,17 @@ import { optimisticMutationDispositionOf } from './optimistic';
 const REQUEST_CONTEXT_KEY = '__macroNetworkRevalidationRequest';
 const REVALIDATION_WAIT_MS = 15_000;
 
+declare module '@urql/core' {
+  interface OperationContext {
+    /**
+     * Leaves the query out of mutation revalidation: a read whose answers the
+     * cache reconciles itself (a by-ID read gone direct), which a mutation
+     * would otherwise send again and wait for.
+     */
+    skipNetworkRevalidation?: boolean;
+  }
+}
+
 /**
  * Keeps mounted queries current when the normalized cache is unavailable.
  * Successful mutations wait for fresh query results before settling, so UI
@@ -38,6 +49,10 @@ export function networkRevalidationExchange(
         finish(operation.key);
       }
       if (operation.kind !== 'query') return operation;
+      if (operation.context.skipNetworkRevalidation) {
+        queries.delete(operation.key);
+        return operation;
+      }
       const authorization = operation.context.queryAuthorization;
       const id = ++requestId;
       const tagged = makeOperation('query', operation, {
