@@ -6,12 +6,20 @@ import {
 import {
   CombinedError,
   createClient,
+  createRequest,
   gql,
   type Operation,
   type OperationResult,
 } from '@urql/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { empty, makeSubject, mergeMap, pipe, type Subject } from 'wonka';
+import {
+  empty,
+  makeSubject,
+  mergeMap,
+  pipe,
+  type Subject,
+  subscribe,
+} from 'wonka';
 import { createQueryAuthorization } from '../../queries/authorization';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../urql-solid/trace-parent-exchange';
 import {
@@ -276,6 +284,54 @@ describe('networkRevalidationExchange', () => {
     expect((await saved).error).toBeUndefined();
     list.unsubscribe();
     detail.unsubscribe();
+  });
+
+  it('delivers a skipped query’s answer though a tracked send of its key followed it', () => {
+    // urql holds back a second send of a key in flight, but a re-executed
+    // operation it queued goes out anyway: drive the exchange directly.
+    const client = createClient({ url: 'http://test/graphql', exchanges: [] });
+    const operations = makeSubject<Operation>();
+    const sent: Array<{
+      operation: Operation;
+      response: Subject<OperationResult>;
+    }> = [];
+    const delivered: Operation[] = [];
+    const exchange = networkRevalidationExchange()({
+      client,
+      dispatchDebug: () => {},
+      forward: (operations$) =>
+        pipe(
+          operations$,
+          mergeMap((operation) => {
+            if (operation.kind === 'teardown') return empty;
+            const response = makeSubject<OperationResult>();
+            sent.push({ operation, response });
+            return response.source;
+          })
+        ),
+    });
+    const results = pipe(
+      exchange(operations.source),
+      subscribe(({ operation }) => delivered.push(operation))
+    );
+    const request = createRequest(LIST, {});
+    operations.next(
+      client.createRequestOperation('query', request, {
+        skipNetworkRevalidation: true,
+      })
+    );
+    operations.next(client.createRequestOperation('query', request));
+    expect(sent).toHaveLength(2);
+    sent[0].response.next({
+      operation: sent[0].operation,
+      data: { tags: ['saved'] },
+      stale: false,
+      hasNext: false,
+    });
+    expect(
+      delivered.map(({ context }) => context.skipNetworkRevalidation)
+    ).toEqual([true]);
+    results.unsubscribe();
   });
 
   it('lets unmounting a query release the confirmed mutation', async () => {

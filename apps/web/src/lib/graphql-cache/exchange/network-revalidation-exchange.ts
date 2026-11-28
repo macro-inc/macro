@@ -175,7 +175,9 @@ export function networkRevalidationExchange(
       }
       if (operation.kind !== 'query') return operation;
       if (operation.context.skipNetworkRevalidation) {
+        // An earlier send of the key is no longer the one its reader shows.
         queries.delete(operation.key);
+        owners.delete(operation.key);
         return operation;
       }
       inFlight.add(operation.key);
@@ -296,10 +298,13 @@ export function networkRevalidationExchange(
         mergeMap((result) => {
           const { operation } = result;
           if (operation.kind === 'query') {
+            const sent = operation.context[REQUEST_CONTEXT_KEY];
+            // Only a send the exchange tagged can be older than its key's
+            // latest: a skipped query's answer always reaches its reader.
             if (
               enabled() &&
-              queries.get(operation.key)?.requestId !==
-                operation.context[REQUEST_CONTEXT_KEY]
+              sent !== undefined &&
+              queries.get(operation.key)?.requestId !== sent
             ) {
               return empty;
             }
