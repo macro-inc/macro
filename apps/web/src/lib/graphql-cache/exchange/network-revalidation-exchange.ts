@@ -298,13 +298,14 @@ export function networkRevalidationExchange(
         mergeMap((result) => {
           const { operation } = result;
           if (operation.kind === 'query') {
-            const sent = operation.context[REQUEST_CONTEXT_KEY];
-            // Only a send the exchange tagged can be older than its key's
-            // latest: a skipped query's answer always reaches its reader.
+            // A skipped query's answer always reaches its reader, and is no
+            // answer to a tracked send of its key that a write waits for.
+            if (operation.context.skipNetworkRevalidation)
+              return fromValue(result);
             if (
               enabled() &&
-              sent !== undefined &&
-              queries.get(operation.key)?.requestId !== sent
+              queries.get(operation.key)?.requestId !==
+                operation.context[REQUEST_CONTEXT_KEY]
             ) {
               return empty;
             }
