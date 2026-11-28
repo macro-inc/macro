@@ -15,4 +15,5 @@ Part of `teams` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapte
 
 `TeamHttpError` owns the HTTP projection of core errors. Authorization
 extractors, program refusal, status codes and JSON mappings remain here.
-The concrete SDK aliases bind core traits without moving provider calls here.
+Use core contracts directly. HTTP signatures that need concrete Stripe IDs
+resolve them through the existing SDK type binding.

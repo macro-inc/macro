@@ -2377,17 +2377,18 @@ index 554ba9cc484..2dc252df467 100644
          JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome, ManageTeamInviteLinkError,
          TeamInviteLinkTeam, TeamInviteLinkToken,
 diff --git a/crates/accounts/teams/inbound/AGENTS.md b/crates/accounts/teams/inbound/AGENTS.md
-index aa5cdc159e6..584fb7ea1cf 100644
+index aa5cdc159e6..bdd5a428745 100644
 --- a/crates/accounts/teams/inbound/AGENTS.md
 +++ b/crates/accounts/teams/inbound/AGENTS.md
-@@ -12,3 +12,7 @@ Part of `teams` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapte
+@@ -12,3 +12,8 @@ Part of `teams` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapte
  ## Checks
  
  - `cargo check -p teams_inbound --all-features --tests`
 +
 +`TeamHttpError` owns the HTTP projection of core errors. Authorization
 +extractors, program refusal, status codes and JSON mappings remain here.
-+The concrete SDK aliases bind core traits without moving provider calls here.
++Use core contracts directly. HTTP signatures that need concrete Stripe IDs
++resolve them through the existing SDK type binding.
 diff --git a/crates/accounts/teams/inbound/Cargo.toml b/crates/accounts/teams/inbound/Cargo.toml
 index 518fd680aa4..714266ff3aa 100644
 --- a/crates/accounts/teams/inbound/Cargo.toml
@@ -3573,7 +3574,7 @@ index 83b48c3d8b0..5d96250e597 100644
      team_service::invite_reminders::{INVITE_REMINDER_BATCH, InviteReminderReport},
  };
 diff --git a/crates/accounts/teams/inbound/src/lib.rs b/crates/accounts/teams/inbound/src/lib.rs
-index 5d356370f56..b91b70c1010 100644
+index 5d356370f56..99ddaad6f9d 100644
 --- a/crates/accounts/teams/inbound/src/lib.rs
 +++ b/crates/accounts/teams/inbound/src/lib.rs
 @@ -11,3 +11,6 @@ pub mod invite_reminder_worker;
@@ -3581,8 +3582,8 @@ index 5d356370f56..b91b70c1010 100644
  #[cfg(feature = "ai_tools")]
  pub mod toolset;
 +
-+#[path = "../../src/sdk_domain.rs"]
-+pub(crate) mod sdk_domain;
++#[cfg(any(feature = "axum", feature = "ports", feature = "ai_tools"))]
++pub(crate) use teams_core as sdk_domain;
 diff --git a/crates/accounts/teams/inbound/src/toolset.rs b/crates/accounts/teams/inbound/src/toolset.rs
 index ef29a3a6f67..9ef8c54d4d4 100644
 --- a/crates/accounts/teams/inbound/src/toolset.rs
@@ -3938,16 +3939,45 @@ index 85c0a0b1853..2de424c1cf8 100644
  };
  
 diff --git a/crates/accounts/teams/outbound/src/lib.rs b/crates/accounts/teams/outbound/src/lib.rs
-index eaef4670a09..efa5285ad67 100644
+index eaef4670a09..0fa2a46242d 100644
 --- a/crates/accounts/teams/outbound/src/lib.rs
 +++ b/crates/accounts/teams/outbound/src/lib.rs
-@@ -11,3 +11,6 @@ pub mod join_announcement_repo;
+@@ -11,3 +11,5 @@ pub mod join_announcement_repo;
  pub mod team_analytics;
  pub mod team_crm_settings_repo;
  pub mod team_repo;
 +
-+#[path = "../../src/sdk_domain.rs"]
 +pub(crate) mod sdk_domain;
+diff --git a/crates/accounts/teams/outbound/src/sdk_domain.rs b/crates/accounts/teams/outbound/src/sdk_domain.rs
+new file mode 100644
+index 00000000000..4f3214ac139
+--- /dev/null
++++ b/crates/accounts/teams/outbound/src/sdk_domain.rs
+@@ -0,0 +1,24 @@
++//! Concrete SDK model bindings used by the outbound adapter.
++
++pub use teams_core::*;
++
++/// Team models with the existing SDK identifier types.
++pub mod model {
++    pub use teams_core::model::*;
++    /// The concrete SDK binding for [`teams_core::model::PlanPrices`].
++    #[cfg(test)]
++    pub type PlanPrices = teams_core::model::PlanPrices<stripe_sdk_types::StripeSdk>;
++    /// The existing concrete SDK binding for [`teams_core::model::SeatPrices`].
++    pub type SeatPrices = teams_core::model::SeatPrices<stripe_sdk_types::StripeSdk>;
++    /// The existing concrete SDK binding for [`teams_core::model::ItemQuantityChange`].
++    pub type ItemQuantityChange =
++        teams_core::model::ItemQuantityChange<stripe_sdk_types::StripeSdk>;
++    /// The existing concrete SDK binding for [`teams_core::model::SubscriptionItemView`].
++    pub type SubscriptionItemView =
++        teams_core::model::SubscriptionItemView<stripe_sdk_types::StripeSdk>;
++    /// The existing concrete SDK binding for [`teams_core::model::ComputerPurchaseCredit`].
++    pub type ComputerPurchaseCredit =
++        teams_core::model::ComputerPurchaseCredit<stripe_sdk_types::StripeSdk>;
++    /// The existing concrete SDK binding for [`teams_core::model::ProratedCharge`].
++    pub type ProratedCharge = teams_core::model::ProratedCharge<stripe_sdk_types::StripeSdk>;
++}
 diff --git a/crates/accounts/teams/outbound/src/team_analytics.rs b/crates/accounts/teams/outbound/src/team_analytics.rs
 index c9a5b737906..3e91ad9b3a4 100644
 --- a/crates/accounts/teams/outbound/src/team_analytics.rs

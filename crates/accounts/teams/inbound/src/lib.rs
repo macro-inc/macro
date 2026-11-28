@@ -12,5 +12,5 @@ pub mod invite_reminder_worker;
 #[cfg(feature = "ai_tools")]
 pub mod toolset;
 
-#[path = "../../src/sdk_domain.rs"]
-pub(crate) mod sdk_domain;
+#[cfg(any(feature = "axum", feature = "ports", feature = "ai_tools"))]
+pub(crate) use teams_core as sdk_domain;
