@@ -72,6 +72,10 @@ pub const MIN_AGENT_SESSION_IDLE_TIMEOUT_SECS: u64 = 30;
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
+    /// PKCS#8 Ed25519 PEM signing key for macrod operational log assertions.
+    pub macrod_telemetry_signing_key: Option<String>,
+    /// The Worker key ID that verifies macrod operational log assertions.
+    pub macrod_telemetry_signing_key_id: Option<String>,
     /// Optional TypeSafe key for Command K classification and for routing
     /// unmentioned thread replies to agents.
     pub typesafe_api_key: jev::outbound::TypesafeApiKey,

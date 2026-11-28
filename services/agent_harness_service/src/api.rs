@@ -95,6 +95,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     code_executions: Router,
     activity: Router,
     notifications: Router,
+    operational_telemetry: Router,
     changes: AgentChangesRouterState<Changes, Access, Auth>,
 }
 
@@ -107,6 +108,11 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
         state: agent_correlation::inbound::CorrelationState,
     ) -> Self {
         self.correlation = Some(state);
+        self
+    }
+
+    pub(crate) fn with_operational_telemetry(mut self, router: Router) -> Self {
+        self.operational_telemetry = router;
         self
     }
 
@@ -153,6 +159,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             code_executions: Router::new(),
             activity: Router::new(),
             notifications: Router::new(),
+            operational_telemetry: Router::new(),
             changes,
         }
     }
@@ -471,6 +478,7 @@ where
         .merge(states.conversations)
         .nest("/universal_input", states.universal_input)
         .nest("/runtime", runtime_gateway_router(states.gateway))
+        .merge(states.operational_telemetry)
 }
 
 async fn health(State(ready): State<tokio::sync::watch::Receiver<bool>>) -> StatusCode {
