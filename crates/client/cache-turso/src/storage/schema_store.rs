@@ -623,7 +623,7 @@ fn count(connection: &Db, sql: &str, parameters: Vec<Value>) -> Result<u64, Turs
 /// Settling a write that created a record stores an alias from the local key
 /// later queued writes name to the key the server gave it, and moves their
 /// shadows to that key.
-fn queue_aliases(
+pub(super) fn queue_aliases(
     connection: &Db,
     decode: record_batch::RecordDecoder,
 ) -> Result<IdentityMap, TursoStorageError> {
@@ -944,7 +944,7 @@ fn conform_queue(
 /// Composes the index shadow of each of `keys` again, from the queued
 /// projections left, moved through `aliases`, over the stored projections
 /// left.
-fn recompose_queued_shadows(
+pub(super) fn recompose_queued_shadows(
     connection: &Db,
     keys: BTreeSet<PredicateRecordKey>,
     aliases: &IdentityMap,

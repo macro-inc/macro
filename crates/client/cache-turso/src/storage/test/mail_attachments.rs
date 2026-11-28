@@ -270,20 +270,15 @@ proptest! {
     fn stored_threads_get_the_attachment_facts_the_projection_writes(
         shapes in prop::collection::vec(shape(), 0..24),
     ) {
-        block_on(async {
-            let mut storage = TursoStorage::open_in_memory("mail-attachments").unwrap();
-            let owner = storage.enqueue_mutation(queued("Owner")).await.unwrap();
-            store(&storage, &shapes, None);
-            store(&storage, &shapes, Some(mutation_id_to_sql(owner).unwrap()));
-            forget_version(&storage);
-            ensure(&storage);
-            assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
-            assert_eq!(facts(&storage, "optimistic_exact_facts"), expected(&shapes));
-            // Once recorded, a reopen changes nothing.
-            raw_execute(&storage, "DELETE FROM exact_facts WHERE attribute = ?1", vec![text(ATTACHMENT_ATTRIBUTE)]);
-            ensure(&storage);
-            assert_eq!(facts(&storage, "exact_facts"), vec![]);
-        });
+        let storage = TursoStorage::open_in_memory("mail-attachments").unwrap();
+        store(&storage, &shapes, None);
+        forget_version(&storage);
+        ensure(&storage);
+        assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
+        // Once recorded, a reopen changes nothing.
+        raw_execute(&storage, "DELETE FROM exact_facts WHERE attribute = ?1", vec![text(ATTACHMENT_ATTRIBUTE)]);
+        ensure(&storage);
+        assert_eq!(facts(&storage, "exact_facts"), vec![]);
     }
 }
 
@@ -342,8 +337,8 @@ fn reopening_an_older_cache_leaves_the_facts_to_the_batches_and_keeps_queued_wri
         assert!(!storage.backfilling(&Token::new("mail-read").unwrap()));
         assert_eq!(
             finish(&storage),
-            5,
-            "the queue, then both profiles of each layer"
+            4,
+            "the queue, both profiles, then the shadows"
         );
         assert!(!backfilling(&storage));
         assert_eq!(
@@ -489,8 +484,7 @@ fn a_build_without_the_facts_opening_between_batches_starts_them_over() {
 /// rewriting its kinds, so after a rollback a document can hold kinds its
 /// thread no longer has. The next batches give each authoritative document
 /// its thread record's kinds; one whose record the cache does not hold keeps
-/// its own. Optimistic documents only gain kinds, as the queued writes their
-/// shadows are composed from keep theirs.
+/// its own.
 #[test]
 fn the_batches_drop_kinds_a_build_without_the_facts_left_behind() {
     let shapes = (0..3)
@@ -501,11 +495,9 @@ fn the_batches_drop_kinds_a_build_without_the_facts_left_behind() {
             attachments: vec![Some(Some("application/pdf"))],
         })
         .collect::<Vec<_>>();
-    block_on(async {
-        let mut storage = TursoStorage::open_in_memory("mail-attachments-stale").unwrap();
-        let owner = storage.enqueue_mutation(queued("Owner")).await.unwrap();
+    {
+        let storage = TursoStorage::open_in_memory("mail-attachments-stale").unwrap();
         store(&storage, &shapes, None);
-        store(&storage, &shapes, Some(mutation_id_to_sql(owner).unwrap()));
         forget_version(&storage);
         ensure(&storage);
         assert_eq!(facts(&storage, "exact_facts"), expected(&shapes));
@@ -546,23 +538,14 @@ fn the_batches_drop_kinds_a_build_without_the_facts_left_behind() {
                 (3, value(AttachmentKind::Pdf))
             ]
         );
-        assert_eq!(
-            facts(&storage, "optimistic_exact_facts"),
-            vec![
-                (1, value(AttachmentKind::Pdf)),
-                (1, value(AttachmentKind::Image)),
-                (2, value(AttachmentKind::Pdf)),
-                (3, value(AttachmentKind::Pdf)),
-            ]
-        );
-    });
+    }
 }
 
 /// A write queued before a rollback holds the PDF its thread had then, and an
-/// older build has since stored the thread without it. The batches drop the
-/// PDF from the authoritative document, but the shadow keeps it, as every
-/// push composes the shadow from the queued document again: before and after
-/// a push the shadow reads the same.
+/// older build has since stored the thread with a PNG in its place. The
+/// batches give the authoritative document the PNG, and the shadow stays the
+/// queued document, as every push composes it from that document again:
+/// before and after a push the shadow reads the same.
 #[test]
 fn a_shadow_keeps_its_queued_kinds_through_a_push() {
     block_on(async {
@@ -586,18 +569,36 @@ fn a_shadow_keeps_its_queued_kinds_through_a_push() {
             Some(OptimisticProjectionState::Complete(queued.clone()))
         );
 
-        // An older build stores the thread without its attachment.
+        // An older build stores the thread with a PNG for its PDF.
         forget_version(&storage);
+        put_record(
+            &storage,
+            &attachment_key(0, 1),
+            vec![("mimeType", CacheValue::String("image/png".into()))],
+        );
         put_record(
             &storage,
             &EntityKey::entity(THREAD, &["t-0"]),
             vec![
                 ("__typename", CacheValue::String(THREAD.into())),
-                ("attachments", CacheValue::List(vec![])),
+                (
+                    "attachments",
+                    CacheValue::List(vec![CacheValue::Ref(attachment_key(0, 1))]),
+                ),
             ],
         );
         ensure(&storage);
-        assert_eq!(facts(&storage, "exact_facts"), Vec::new());
+        let document = raw_scalar(
+            &storage,
+            "SELECT id FROM index_documents WHERE record_key = 'GraphqlSoupEmailThread:t-0'",
+        );
+        assert_eq!(
+            facts(&storage, "exact_facts"),
+            vec![(
+                document,
+                attachment_value(AttachmentKind::Image).as_bytes().to_vec()
+            )]
+        );
         assert_eq!(
             shadow_state(&storage, &key).await,
             Some(OptimisticProjectionState::Complete(queued.clone()))
@@ -606,6 +607,74 @@ fn a_shadow_keeps_its_queued_kinds_through_a_push() {
         assert_eq!(
             shadow_state(&storage, &key).await,
             Some(OptimisticProjectionState::Complete(queued))
+        );
+    });
+}
+
+/// A write queued before the facts that patches another field of the thread
+/// has a shadow composed over the server document as it was then, without
+/// kinds. The last batch composes it again over the document the batches
+/// gave its kinds, as the next push does.
+#[test]
+fn a_shadow_composed_before_the_batches_gets_its_document_s_kinds() {
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("mail-attachments-patched").unwrap();
+        let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();
+        store(
+            &storage,
+            &[Shape {
+                profile: DOCUMENT_PROFILES[1],
+                complete: true,
+                record: true,
+                attachments: vec![Some(Some("application/pdf"))],
+            }],
+            None,
+        );
+        let server = mail_document("server", &[]);
+        queue(
+            &mut storage,
+            vec![predicate_index::OptimisticProjectionMutation::Patch {
+                record_key: key.clone(),
+                profile: server.profile.clone(),
+                partition: server.partition.clone(),
+                exact: vec![predicate_index::ExactAttributePatch {
+                    attribute: Token::new("owner").unwrap(),
+                    values: vec![predicate_index::ExactValue::utf8("patched").unwrap()],
+                }],
+                integers: Vec::new(),
+                sorts: Vec::new(),
+            }],
+        )
+        .await;
+        push_server_document(&mut storage).await;
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(mail_document(
+                "patched",
+                &[]
+            )))
+        );
+
+        forget_version(&storage);
+        ensure(&storage);
+        let patched = mail_document("patched", &[AttachmentKind::Pdf]);
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(patched.clone()))
+        );
+        storage
+            .put_batch_with_projections(
+                Vec::new(),
+                vec![ProjectionMutation::Replace(mail_document(
+                    "server",
+                    &[AttachmentKind::Pdf],
+                ))],
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(patched))
         );
     });
 }
@@ -633,33 +702,26 @@ fn a_document_at_the_attribute_limit_becomes_incomplete() {
         attachments: vec![Some(Some("application/pdf"))],
     };
     block_on(async {
-        let mut storage = TursoStorage::open_in_memory("mail-attachments-limit").unwrap();
-        let owner = storage.enqueue_mutation(queued("Owner")).await.unwrap();
+        let storage = TursoStorage::open_in_memory("mail-attachments-limit").unwrap();
         let shapes = [shape.clone(), shape];
         store(&storage, &shapes, None);
-        store(&storage, &shapes, Some(mutation_id_to_sql(owner).unwrap()));
         // One attribute of its own: document 1 reaches the limit, 2 stays one
         // below it.
         let limit = predicate_index::MAX_ATTRIBUTES_PER_DOCUMENT;
         for (document_id, extra) in [(1, limit - 1), (2, limit - 2)] {
             for index in 0..extra {
-                for table in ["exact_facts", "optimistic_exact_facts"] {
-                    raw_execute(
-                        &storage,
-                        &format!(
-                            "INSERT INTO {table} (document_id, attribute, value) VALUES (?1, ?2, X'01')"
-                        ),
-                        vec![Value::from_i64(document_id), text(&format!("prop-{index}"))],
-                    );
-                }
+                raw_execute(
+                    &storage,
+                    "INSERT INTO exact_facts (document_id, attribute, value) VALUES (?1, ?2, X'01')",
+                    vec![Value::from_i64(document_id), text(&format!("prop-{index}"))],
+                );
             }
         }
         forget_version(&storage);
         ensure(&storage);
 
         let pdf = attachment_value(AttachmentKind::Pdf).as_bytes().to_vec();
-        assert_eq!(facts(&storage, "exact_facts"), vec![(2, pdf.clone())]);
-        assert_eq!(facts(&storage, "optimistic_exact_facts"), vec![(2, pdf)]);
+        assert_eq!(facts(&storage, "exact_facts"), vec![(2, pdf)]);
         let keys = [0, 1]
             .map(|index| predicate_index::RecordKey::new(format!("{THREAD}:t-{index}")).unwrap());
         let states = storage.load_projection_states(&keys).await.unwrap();
@@ -671,18 +733,6 @@ fn a_document_at_the_attribute_limit_becomes_incomplete() {
             })
         ));
         assert!(matches!(states[1], Some(ProjectionState::Complete(_))));
-        let shadows = storage.load_optimistic_projections(&keys).await.unwrap();
-        assert!(matches!(
-            shadows[0].as_ref().map(|shadow| &shadow.state),
-            Some(OptimisticProjectionState::Incomplete {
-                kind: ProjectionIncompleteKind::Dirty,
-                ..
-            })
-        ));
-        assert!(matches!(
-            shadows[1].as_ref().map(|shadow| &shadow.state),
-            Some(OptimisticProjectionState::Complete(_))
-        ));
     });
 }
 
@@ -887,6 +937,23 @@ async fn queue_and_open(
     storage: &mut TursoStorage,
     documents: Vec<predicate_index::IndexDocument>,
 ) {
+    queue(
+        storage,
+        documents
+            .into_iter()
+            .map(predicate_index::OptimisticProjectionMutation::Replace)
+            .collect(),
+    )
+    .await;
+    forget_version(storage);
+    ensure(storage);
+}
+
+/// Queues one write with these projection mutations.
+async fn queue(
+    storage: &mut TursoStorage,
+    projection_mutations: Vec<predicate_index::OptimisticProjectionMutation>,
+) {
     let mut mutation = queued("Draft");
     mutation.optimistic.optimistic_data_json =
         cache_core::queue::encode_optimistic_source(&cache_core::queue::OptimisticSource {
@@ -895,15 +962,10 @@ async fn queue_and_open(
             mutation_data: serde_json::json!({}),
             link_patches: Vec::new(),
             revalidations: Vec::new(),
-            projection_mutations: documents
-                .into_iter()
-                .map(predicate_index::OptimisticProjectionMutation::Replace)
-                .collect(),
+            projection_mutations,
             uncertain_calendar_event_keys: Vec::new(),
         });
     storage.enqueue_mutation(mutation).await.unwrap();
-    forget_version(storage);
-    ensure(storage);
 }
 
 /// A later save of a created draft can still name the thread's local key,

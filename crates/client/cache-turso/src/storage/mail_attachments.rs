@@ -15,22 +15,20 @@
 //!
 //! The batches go in this order. The queued writes' Mail documents come first,
 //! since each later push for a thread composes its shadow from them again.
-//! Then the authoritative documents, then the optimistic ones, which are
-//! composed from both: a shadow composed before then may lack the kinds, one
-//! composed after holds them. A document the projection writes meanwhile has
-//! its facts already, so the batches need only reach the ones stored before,
-//! whose ids do not change.
+//! Then the authoritative documents. A document the projection writes
+//! meanwhile has its facts already, so these batches need only reach the ones
+//! stored before, whose ids do not change. Last, every Mail shadow is composed
+//! again from the queued writes over those documents, as a push composes it:
+//! one composed before then may lack kinds or hold stale ones.
 //!
 //! A batch gives an authoritative document the kinds its thread record names
 //! in place of any it held. A build without the facts stores a thread's new
 //! attachments without rewriting its kinds, so after a rollback a document can
 //! hold kinds its thread no longer has. One whose record the cache does not
-//! hold, or holds without its attachments, keeps what it has. An optimistic
-//! document only gains kinds: each push composes its shadow from the queued
-//! writes again, and a queued document keeps the kinds it was written with
-//! (one may hold kinds of a draft's own attachments), so a kind dropped from
-//! the shadow alone would come back on the next push. A stale kind there
-//! lasts until the write settles, as any field of a pending write does.
+//! hold, or holds without its attachments, keeps what it has. A shadow takes
+//! the kinds of what it is composed from: a queued document keeps the kinds
+//! it was written with (one may hold kinds of a draft's own attachments) until
+//! the write settles, as any field of a pending write does.
 //!
 //! The rule is the projection's (`soup_filter_cache_adapter`'s Mail module): a
 //! thread's `attachments` field names its attachment records, and each record's
@@ -41,7 +39,7 @@ use super::*;
 use cache_core::identity;
 use cache_core::queue::{decode_optimistic_source, encode_optimistic_source};
 use cache_core::value::CacheValue;
-use derived_sorts::{AUTHORITATIVE, OPTIMISTIC, Tables};
+use derived_sorts::AUTHORITATIVE;
 use item_filter_index::mail;
 use predicate_index::{ExactFact, IndexDocument, OptimisticProjectionMutation};
 
@@ -59,46 +57,37 @@ const INSERT_BATCH_SIZE: usize = 128;
 pub(super) enum Position {
     /// The Mail documents queued writes hold.
     Queue,
-    /// Complete documents of `mail::DOCUMENT_PROFILES[profile]` with ids
-    /// after `after`, authoritative or optimistic.
-    Documents {
-        optimistic: bool,
-        profile: usize,
-        after: i64,
-    },
+    /// Complete authoritative documents of `mail::DOCUMENT_PROFILES[profile]`
+    /// with ids after `after`.
+    Documents { profile: usize, after: i64 },
+    /// The Mail shadows, composed again.
+    Shadows,
 }
 
 impl Position {
-    /// `a` or `o`, the profile's index and the id, dot-separated; the queue
-    /// is never recorded, since the backfill starts there.
+    /// `a`, the profile's index and the id, dot-separated, or `s` for the
+    /// shadows; the queue is never recorded, since the backfill starts there.
     pub(super) fn encode(self) -> String {
         match self {
             Self::Queue => String::new(),
-            Self::Documents {
-                optimistic,
-                profile,
-                after,
-            } => format!("{}.{profile}.{after}", if optimistic { 'o' } else { 'a' }),
+            Self::Documents { profile, after } => format!("a.{profile}.{after}"),
+            Self::Shadows => "s".to_owned(),
         }
     }
 
     /// The position [`Self::encode`] wrote, or `None` for anything else.
     pub(super) fn decode(encoded: &str) -> Option<Self> {
+        if encoded == "s" {
+            return Some(Self::Shadows);
+        }
         let mut parts = encoded.split('.');
-        let optimistic = match parts.next()? {
-            "a" => false,
-            "o" => true,
-            _ => return None,
-        };
+        if parts.next()? != "a" {
+            return None;
+        }
         let profile = parts.next()?.parse().ok()?;
         let after = parts.next()?.parse().ok()?;
-        (parts.next().is_none() && profile < mail::DOCUMENT_PROFILES.len() && after >= 0).then_some(
-            Self::Documents {
-                optimistic,
-                profile,
-                after,
-            },
-        )
+        (parts.next().is_none() && profile < mail::DOCUMENT_PROFILES.len() && after >= 0)
+            .then_some(Self::Documents { profile, after })
     }
 }
 
@@ -107,61 +96,48 @@ impl Position {
 pub(super) struct Step {
     /// The batch after it, `None` when it was the last.
     pub(super) next: Option<Position>,
-    /// The Mail documents it read.
+    /// The Mail documents it read, or the Mail shadows it composed.
     pub(super) documents: u64,
 }
 
 /// Writes one batch at `position`, inside the caller's write transaction:
-/// the queued writes' Mail documents, or up to [`BATCH_SIZE`] complete Mail
-/// documents of one profile and layer. A document takes its facts from the
-/// authoritative thread record, an optimistic one too: no queued Mail write
-/// changes a thread's attachments, and its reply re-projects the thread. An
-/// authoritative document's facts replace its own; an optimistic document's
-/// are added to its own. A document the facts take past the attribute limit
-/// becomes incomplete.
+/// the queued writes' Mail documents, up to [`BATCH_SIZE`] complete
+/// authoritative Mail documents of one profile, or the Mail shadows. A
+/// document's facts, from its thread record, replace its own; one they take
+/// past the attribute limit becomes incomplete. The shadows go last, composed
+/// again over the documents the batches wrote.
 pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoStorageError> {
-    let (optimistic, profile, after) = match position {
+    let (profile, after) = match position {
         Position::Queue => {
             conform_queue(connection)?;
             return Ok(Step {
                 next: Some(Position::Documents {
-                    optimistic: false,
                     profile: 0,
                     after: 0,
                 }),
                 documents: 0,
             });
         }
-        Position::Documents {
-            optimistic,
-            profile,
-            after,
-        } => (optimistic, profile, after),
-    };
-    let tables = if optimistic {
-        OPTIMISTIC
-    } else {
-        AUTHORITATIVE
+        Position::Shadows => {
+            return Ok(Step {
+                next: None,
+                documents: recompose_mail_shadows(connection)?,
+            });
+        }
+        Position::Documents { profile, after } => (profile, after),
     };
     let name = mail::DOCUMENT_PROFILES.get(profile).ok_or_else(invariant)?;
-    let (documents, last) = backfill_batch(connection, &tables, name, after, !optimistic)?;
+    let (documents, last) = backfill_batch(connection, name, after)?;
     let next = match last {
         Some(last) if documents == BATCH_SIZE => Some(Position::Documents {
-            optimistic,
             profile,
             after: last,
         }),
         _ if profile + 1 < mail::DOCUMENT_PROFILES.len() => Some(Position::Documents {
-            optimistic,
             profile: profile + 1,
             after: 0,
         }),
-        _ if !optimistic => Some(Position::Documents {
-            optimistic: true,
-            profile: 0,
-            after: 0,
-        }),
-        _ => None,
+        _ => Some(Position::Shadows),
     };
     Ok(Step {
         next,
@@ -234,6 +210,34 @@ fn conform_queue(connection: &Db) -> Result<(), TursoStorageError> {
     Ok(())
 }
 
+/// Composes each Mail shadow again from the queued writes, moved through the
+/// aliases settled creates left, over the stored documents, as the schema
+/// tiers' open does; returns how many there were. A push composes a thread's
+/// shadow the same way, so the shadow reads the same before and after one.
+/// Shadows exist only for keys queued writes name, so the queue bounds them,
+/// and it is read whole, as [`conform_queue`] and every push read it.
+fn recompose_mail_shadows(connection: &Db) -> Result<u64, TursoStorageError> {
+    let mut parameters = vec![text(mail::PARTITION)];
+    parameters.extend(mail::DOCUMENT_PROFILES.iter().map(|profile| text(profile)));
+    let keys = driver::query(
+        connection,
+        &format!(
+            "SELECT record_key FROM optimistic_index_documents WHERE partition = ?1 AND profile IN ({})",
+            derived_sorts::placeholders(2, mail::DOCUMENT_PROFILES.len())
+        ),
+        parameters,
+    )?
+    .iter()
+    .map(|row| PredicateRecordKey::new(required_text(row, 0)?).map_err(|_| invariant()))
+    .collect::<Result<BTreeSet<_>, _>>()?;
+    let shadows = u64::try_from(keys.len()).map_err(|_| invariant())?;
+    if !keys.is_empty() {
+        let aliases = schema_store::queue_aliases(connection, decode_record)?;
+        schema_store::recompose_queued_shadows(connection, keys, &aliases)?;
+    }
+    Ok(shadows)
+}
+
 /// The thread record `document` names, through the aliases a settled create
 /// leaves at the local key later writes may still name; none when the cache
 /// does not hold it.
@@ -285,20 +289,17 @@ fn kinds_of(
         .collect())
 }
 
-/// Writes the facts of up to [`BATCH_SIZE`] complete `profile` documents
-/// with ids after `after`, with `replace` in place of those of each whose
-/// thread record names its attachments, and returns how many it read and the
-/// last id.
+/// Writes the facts of up to [`BATCH_SIZE`] complete authoritative
+/// `profile` documents with ids after `after`, in place of those of each
+/// whose thread record names its attachments, and returns how many it read
+/// and the last id.
 fn backfill_batch(
     connection: &Db,
-    tables: &Tables,
     profile: &str,
     after: i64,
-    replace: bool,
 ) -> Result<(usize, Option<i64>), TursoStorageError> {
-    let Tables {
-        documents, exact, ..
-    } = tables;
+    let tables = &AUTHORITATIVE;
+    let (documents, exact) = (tables.documents, tables.exact);
     // Seeks the scope index (profile, partition, state, id). The thread
     // records are then read by their primary key: joining them in this
     // statement let the planner scan every thread record for each batch.
@@ -322,15 +323,13 @@ fn backfill_batch(
         thread_keys.push(RecordKey::from_entity(&key)?);
     }
     let threads = record_batch::read(connection, &thread_keys)?;
-    if replace {
-        let rewritten = document_ids
-            .iter()
-            .zip(&threads)
-            .filter(|(_, thread)| thread.as_ref().is_some_and(names_attachments))
-            .map(|(document_id, _)| *document_id)
-            .collect::<Vec<_>>();
-        delete(connection, exact, &rewritten)?;
-    }
+    let rewritten = document_ids
+        .iter()
+        .zip(&threads)
+        .filter(|(_, thread)| thread.as_ref().is_some_and(names_attachments))
+        .map(|(document_id, _)| *document_id)
+        .collect::<Vec<_>>();
+    delete(connection, exact, &rewritten)?;
     let kinds = kinds_of(connection, &threads)?;
     let facts = document_ids
         .iter()

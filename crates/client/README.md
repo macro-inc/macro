@@ -564,7 +564,7 @@ it did before. The open only reads where they stand; the host then writes them a
 batch at a time while the engine is idle (`TursoStorage::write_attachment_facts`,
 called by the browser worker's and the native plugin's idle work before the WAL
 copy below), each batch in its own transaction: first the Mail documents of queued
-writes, then 64 authoritative and then 64 optimistic Mail documents per batch.
+writes, then 64 authoritative Mail documents per batch, then the Mail shadows.
 Until the last batch the storage reports the attribute as backfilling
 (`PredicateIndexStorage::backfilling`), and a Mail list filter that reads it is
 answered from the server, as by a build without the facts
@@ -578,12 +578,13 @@ so the next open goes on from there. Every storage-13 build rewrites that list w
 its own entries on open, so after an older build had the cache (a rollback) the next
 open starts the batches over. A batch gives each authoritative document the kinds
 its thread record names in place of any it held, so ones an older build left stale
-(it stores a thread's new attachments without rewriting them) go too; an optimistic
-document only gains kinds, since each push composes its shadow again from the
-queued write, which keeps its own until it settles. A document written
-meanwhile has the facts from its projection, and optimistic documents come last, so
-a shadow composed before its batch is read in it. Documents past the attribute
-limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
+(it stores a thread's new attachments without rewriting them) go too. A document
+written meanwhile has the facts from its projection. The last batch composes every
+Mail shadow again from the queued writes over those documents, as a push does
+(`schema_store::recompose_queued_shadows`, which the schema tiers use), so a shadow
+composed before then gets its document's kinds, and one composed from a queued
+document keeps that document's own until the write settles. Documents past the
+attribute limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
 the storage version stay. An attachment record the cache does not hold gives no kind
 until a response names it with its type. The first batch gives the Mail documents of
 queued writes their threads' kinds: a push composes a thread's shadow from its queued
