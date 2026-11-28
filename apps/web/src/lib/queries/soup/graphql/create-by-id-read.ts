@@ -88,11 +88,13 @@ type PendingRefresh = {
 
 /**
  * One read of a chain's refresh, while it reads: for each page, by index,
- * the order (`send-order.ts`) of the latest whole answer it got to a
- * request sent after `since`, the latest send when the refresh was asked
- * for. An answer to a request already out then, its own or another
+ * the order (`send-order.ts`) of the request whose whole answer the page
+ * shows now, 0 for one no observer sent. The page is answered once that
+ * request went out after `since`, the latest send when the refresh was
+ * asked for. An answer to a request already out then, its own or another
  * reader's of the same key, which urql hands this read too, counts for
- * nothing. Each stop cancels every request in flight, so the count starts
+ * nothing, and arriving after a newer one it takes that page's answer
+ * away. Each stop cancels every request in flight, so the count starts
  * again from nothing, from the latest send at the stop. A resumed reader
  * sends all of its pages at once, so they can answer in any order.
  */
@@ -329,13 +331,10 @@ export function createByIdRead({
   };
   /**
    * Page `pageIndex` of the read was answered in full, to the request sent
-   * `order`th: that answer is what the page shows now.
+   * `order`th: that answer is what the page shows now, an older one too.
    */
   const countAnswer = (pageIndex: number, order: number | undefined) => {
-    if (order === undefined) return;
-    for (const reread of rereading) {
-      if (order > reread.since) reread.answered.set(pageIndex, order);
-    }
+    for (const reread of rereading) reread.answered.set(pageIndex, order ?? 0);
   };
   /**
    * Reads the chain's pages again. A reset that replaces a by-ID chain or the
