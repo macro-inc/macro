@@ -93,8 +93,11 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   out to the threads it checks. Every prefix of their replay applies the
   queued writes as the server does, a write under a local key reaching the
   thread its settled create named (the alias records, as the engine loads its
-  queue); its end, or that of the queue's replay as stored (a push composes
-  without the aliases), must match the shadow but for the doubted facts.
+  queue); its end, or the whole queue as stored composed as a push composes
+  it (without the aliases), must match the shadow but for the doubted facts.
+  Each prefix is composed as storage composes a shadow
+  (`compose_effective_optimistic_prefixes`), so a write past the attribute
+  limit that a later one undoes does not end the replay.
 
 - Get an operation's parsed form from `parsed_document`, never
   `Document::parse`: one cache write passes the same text through the

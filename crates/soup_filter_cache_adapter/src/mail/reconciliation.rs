@@ -3,7 +3,10 @@
 
 use super::*;
 use cache_core::identity::{self, IdentityMap};
-use cache_core::predicate::compose_pending_optimistic_projection;
+use cache_core::predicate::{
+    ProjectionMutationLayer, compose_effective_optimistic_prefixes,
+    compose_effective_optimistic_projection,
+};
 use cache_core::queue::{MutationId, OptimisticSource, decode_optimistic_source};
 use cache_core::store::DurableRead;
 use item_filter_index::properties::{compile_mail, mail_profile};
@@ -330,8 +333,9 @@ async fn contradicted_writes<S: DurableRead>(
     // them: one queued under a local key its settled create replaced reaches
     // the thread the server named, and the facts the comparison leaves out
     // would hide what it did. Its shadow was composed from those writes (by
-    // a settlement) or from the queue as stored (by a push), so either replay
-    // ending at it shows what the writes were composed over.
+    // an enqueue or a settlement) or from the whole queue as stored (by a
+    // push), so either composition ending at it shows what the writes were
+    // composed over.
     let settled = if checked.iter().any(|key| is_doubted(key)) {
         settled_writes(storage, &sources).await?.map(|writes| {
             by_key(
@@ -349,7 +353,7 @@ async fn contradicted_writes<S: DurableRead>(
         .filter(|(key, shadow, stored)| {
             let literal = touching(&literal, key);
             if !is_doubted(key) {
-                return replay(Some(bounded), key, stored, literal).is_some_and(|replayed| {
+                return replay(bounded, key, stored, literal).is_some_and(|replayed| {
                     replayed.state == shadow.state && replayed.uncertainty == shadow.uncertainty
                 });
             }
@@ -357,10 +361,12 @@ async fn contradicted_writes<S: DurableRead>(
                 return false;
             };
             let attributes = &doubted.attributes;
-            replay(Some(bounded), key, stored, touching(settled, key)).is_some_and(|replayed| {
+            replay(bounded, key, stored, touching(settled, key)).is_some_and(|replayed| {
                 agree_but(attributes, &replayed, shadow)
-                    || replay(None, key, stored, literal)
-                        .is_some_and(|replayed| agree_but(attributes, &replayed, shadow))
+                    || compose_effective_optimistic_projection(key, Some(stored), &layers(literal))
+                        .ok()
+                        .flatten()
+                        .is_some_and(|pushed| agree_but(attributes, &pushed, shadow))
             })
         })
         .map(|(key, ..)| key.clone())
@@ -482,44 +488,42 @@ async fn settled_writes<S: DurableRead>(
     ))
 }
 
-/// Replays the queued writes that touch the row over its stored facts, as
-/// storage composes the shadow, and returns where it ends. Storage builds the
-/// shadow from the same writes, so the replay ends at it; if it does not, the
-/// replay proves nothing and the row keeps its protection. A shadow storage
-/// doubts facts of was composed before it had them, over a document without
-/// them, so the replay ends at it but for those. `None` when a write does not
-/// compose, none touches the row, or, with `bounded`, a prefix leaves it out
-/// of the window.
+/// Replays the queued writes that touch the row over its stored facts, each
+/// prefix as storage composes a shadow from the queue, and returns where it
+/// ends if every prefix lists the row in `bounded`. Storage builds the shadow
+/// from the same writes, so the replay ends at it; if it does not, the replay
+/// proves nothing and the row keeps its protection. A shadow storage doubts
+/// facts of was composed before it had them, over a document without them, so
+/// the replay ends at it but for those. `None` when a write does not compose,
+/// none touches the row, or a prefix leaves it out of the window.
 fn replay(
-    bounded: Option<&ValidatedIndexQuery>,
+    bounded: &ValidatedIndexQuery,
     key: &RecordKey,
     stored: &ProjectionState,
     touching: &[(MutationId, Vec<OptimisticProjectionMutation>)],
 ) -> Option<EffectiveOptimisticProjection> {
-    let mut current: Option<EffectiveOptimisticProjection> = None;
-    for (owner, mutations) in touching {
-        let next =
-            compose_pending_optimistic_projection(key, Some(stored), current.as_ref(), mutations)
-                .ok()?;
-        let Some(next) = next else { continue };
-        if let Some(bounded) = bounded {
-            let listed = match &next.state {
-                OptimisticProjectionState::Complete(document) => {
-                    next.uncertainty.is_empty() && in_window(bounded, document)
-                }
-                _ => false,
-            };
-            if !listed {
-                return None;
-            }
+    let mut prefixes =
+        compose_effective_optimistic_prefixes(key, Some(stored), &layers(touching)).ok()?;
+    let listed = prefixes.iter().all(|prefix| match &prefix.state {
+        OptimisticProjectionState::Complete(document) => {
+            prefix.uncertainty.is_empty() && in_window(bounded, document)
         }
-        current = Some(EffectiveOptimisticProjection {
+        _ => false,
+    });
+    if listed { prefixes.pop() } else { None }
+}
+
+/// The queue layers of a row's writes.
+fn layers(
+    touching: &[(MutationId, Vec<OptimisticProjectionMutation>)],
+) -> Vec<ProjectionMutationLayer<'_>> {
+    touching
+        .iter()
+        .map(|(owner, mutations)| ProjectionMutationLayer {
             owner: *owner,
-            state: next.state,
-            uncertainty: next.uncertainty,
-        });
-    }
-    current
+            mutations,
+        })
+        .collect()
 }
 
 /// Whether `replayed` and `shadow` agree on all but the facts of `attributes`

@@ -596,7 +596,8 @@ replay that decides any thread with queued writes compares its result with the
 shadow but for the kinds. Every prefix of that replay reads each write as the server
 applies it, one queued under a local key reaching the thread its settled create named,
 because the masked kinds would hide an edit made under that key; its end may match the
-shadow, or the replay of the queue as stored may (a push's composition). A shadow composed from a
+shadow, or the whole queue as stored may, composed as a push composes it. Each prefix is
+composed as storage composes a shadow, the attribute limit checked on its result. A shadow composed from a
 queued document keeps that document's kinds until the write settles. Documents past the
 attribute limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
 the storage version stay. An attachment record the cache does not hold gives no kind
