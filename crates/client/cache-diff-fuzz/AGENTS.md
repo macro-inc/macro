@@ -83,8 +83,9 @@ mutation's answers report and what a mode below masks on purpose (it says what).
   open (`TursoStorage::write_attachment_facts`, `cfg(attachment_batches)`), the fuzzer
   writes all of them before the first op after each open, so a side answers as one that
   wrote them in the open did. `--attachment-batches-per-op` writes one batch before
-  each op instead, as an idle host between commands does: until the last, attachment
-  filters answer `unsupported`, which differs from a side that has them by design.
+  each op instead, as an idle host between commands does, and the rest after the last
+  op, so the stored rows of both ways compare: until the last batch, attachment filters
+  answer `unsupported`, which differs from a side that has them by design.
   Stats count `attachment-facts.batch`.
 - When the cache core splits a hydrate into a stage and a commit (`Engine::stage_hydrate`),
   build the side with `STAGED_HYDRATE=1` and give it `--stage-hydrates`: each hydrate is

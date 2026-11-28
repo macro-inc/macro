@@ -101,7 +101,7 @@ struct Args {
     no_idle_hook: bool,
     /// Write an older cache's Mail attachment facts one batch before each op,
     /// as a host whose engine goes idle between commands does, instead of all
-    /// of them before the first op after an open.
+    /// of them before the first op after an open; the rest after the last op.
     #[arg(long)]
     attachment_batches_per_op: bool,
     /// Stage each hydrate before the op ahead of it and commit it at its own

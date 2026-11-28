@@ -57,6 +57,7 @@ pub struct Exec<'a> {
     pub idle_hook: bool,
     /// Whether an older cache's Mail attachment facts are written a batch
     /// before each op, rather than all before the first op after an open.
+    /// Either way the rest are written after the last op.
     pub attachment_batches_per_op: bool,
     /// Whether each hydrate is staged ahead of the op before it (see `stage_ahead`).
     pub stage_hydrates: bool,
@@ -380,9 +381,8 @@ impl<'a> Exec<'a> {
             }
             stepped?;
         }
-        if !self.attachment_batches_per_op {
-            self.attachment_facts(true).await?;
-        }
+        // Both ways end with every batch written, so what they stored compares.
+        self.attachment_facts(true).await?;
         Ok(())
     }
 
