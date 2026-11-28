@@ -471,6 +471,7 @@ impl Receiver {
                                 "macrod operational logs dropped"
                             );
                             total_reported = dropped_total;
+                            reports.reset();
                         }
                     }
                 }

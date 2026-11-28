@@ -302,46 +302,7 @@ async fn failed_work_is_returned() {
     let event = Event::new(mention("fix it"));
     let event_id = event.event_id;
 
-    use opentelemetry::trace::TracerProvider as _;
-    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
-    use tracing::instrument::WithSubscriber as _;
-    use tracing_subscriber::layer::{Layer as _, SubscriberExt as _};
-
-    let exporter = InMemorySpanExporter::default();
-    let provider = SdkTracerProvider::builder()
-        .with_simple_exporter(exporter.clone())
-        .build();
-    let captured = crate::telemetry::CapturedLogs::default();
-    let writer = captured.clone();
-    let subscriber = tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::fmt::layer()
-                .without_time()
-                .with_ansi(false)
-                .with_writer(move || writer.clone()),
-        )
-        .with(
-            tracing_opentelemetry::layer()
-                .with_tracer(provider.tracer("test"))
-                .with_filter(tracing_subscriber::filter::filter_fn(
-                    crate::telemetry::exported_span,
-                )),
-        );
-    assert!(
-        handle_event(event, &executor, &logs)
-            .with_subscriber(subscriber)
-            .await
-            .is_err()
-    );
-    let spans = exporter.get_finished_spans().unwrap();
-    assert!(
-        spans
-            .iter()
-            .any(|span| span.name == "macrod.trigger.handle")
-    );
-    assert!(spans.iter().all(|span| span.events.is_empty()));
-    assert!(!format!("{spans:?}").contains("synthetic-secret"));
-    assert!(captured.text().contains("synthetic-secret"));
+    assert!(handle_event(event, &executor, &logs).await.is_err());
 
     let record = next().expect("one terminal record");
     assert_eq!(record["event_id"], event_id.to_string());
@@ -606,7 +567,7 @@ async fn the_exported_handle_span_keeps_only_safe_dispatch_error_fields() {
     };
     use std::sync::Arc;
     use tracing::instrument::WithSubscriber as _;
-    use tracing_subscriber::layer::SubscriberExt as _;
+    use tracing_subscriber::layer::{Layer as _, SubscriberExt as _};
 
     #[derive(Debug)]
     struct Collector(Arc<Mutex<Vec<SpanData>>>);
@@ -620,8 +581,22 @@ async fn the_exported_handle_span_keeps_only_safe_dispatch_error_fields() {
     let provider = SdkTracerProvider::builder()
         .with_simple_exporter(Collector(emitted.clone()))
         .build();
+    let local = crate::telemetry::CapturedLogs::default();
+    let writer = local.clone();
     let subscriber = tracing_subscriber::registry()
-        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+        .with(
+            tracing_subscriber::fmt::layer()
+                .without_time()
+                .with_ansi(false)
+                .with_writer(move || writer.clone()),
+        )
+        .with(
+            tracing_opentelemetry::layer()
+                .with_tracer(provider.tracer("test"))
+                .with_filter(tracing_subscriber::filter::filter_fn(
+                    crate::telemetry::exported_span,
+                )),
+        );
     let executor = Arc::new(RecordingExecutor {
         fail: true,
         ..Default::default()
@@ -653,4 +628,7 @@ async fn the_exported_handle_span_keeps_only_safe_dispatch_error_fields() {
         assert!(!captured.contains(denied));
     }
     assert!(captured.contains("api_refused"));
+    assert!(span.events.is_empty());
+    assert!(local.text().contains("synthetic-secret"));
+    assert!(local.text().contains("/private/test"));
 }
