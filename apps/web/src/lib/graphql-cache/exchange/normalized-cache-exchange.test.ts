@@ -7507,10 +7507,14 @@ describe('normalizedCacheExchange', () => {
         });
         ops.next(makeMutationOp(1, optimistic));
         await tick();
-        expect(delegateRevalidation).toHaveBeenCalledWith(client, {
-          document: expect.any(Object),
-          variables: { input: { limit: 2 } },
-        });
+        expect(delegateRevalidation).toHaveBeenCalledWith(
+          client,
+          {
+            document: expect.any(Object),
+            variables: { input: { limit: 2 } },
+          },
+          undefined
+        );
         expect(vi.mocked(client.query)).toHaveBeenCalledTimes(handled ? 0 : 1);
         expect(results[0]?.error).toBeUndefined();
         expect(host.commits).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
 import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import { type Client, CombinedError, gql } from '@urql/core';
@@ -80,6 +81,25 @@ function deferred() {
 }
 
 describe('shared channel notification refresh', () => {
+  it('retains the trace of a delegated recovery through the scheduled read', async () => {
+    const f = setup();
+    f.register();
+    f.queue.onPatch(patch(), false);
+    const trace = { run: <T>(work: () => T) => work() };
+    expect(
+      delegateChannelNotificationRefresh(f.client, descriptor(), trace)
+    ).toBe(true);
+    await tick();
+    expect(f.query).toHaveBeenCalledExactlyOnceWith(
+      document,
+      { id: 'a' },
+      {
+        requestPolicy: 'network-only',
+        [TRACE_PARENT_CONTEXT_KEY]: trace,
+      }
+    );
+  });
+
   it('shares one operation across readers and batches websocket + committed mutations', async () => {
     const f = setup();
     f.register();

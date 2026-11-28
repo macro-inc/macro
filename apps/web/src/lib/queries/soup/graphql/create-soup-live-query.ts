@@ -1,5 +1,8 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
-import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import {
+  firstRequestIn,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '@app/lib/urql-solid/trace-parent-exchange';
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
@@ -168,6 +171,7 @@ export function createSoupLiveQuery(
     generation: number;
     entities: readonly SoupEntityRef[];
     input: GraphqlSoupInput | undefined;
+    trace?: TraceContext;
   };
   const [entityHydration, setEntityHydration] = createSignal<EntityHydration>();
   const cacheFirstEntities = () => options().cacheFirstEntities !== undefined;
@@ -508,12 +512,20 @@ export function createSoupLiveQuery(
     const firstInputKey = inputKey();
     const queryOptions = options();
     const client = getGraphqlSoupClient();
+    const hydration = entityHydration();
+    const trace =
+      hydration &&
+      hydration.scope === firstInput &&
+      hydration.generation === cacheGeneration
+        ? hydration.trace
+        : undefined;
 
     return {
       query: queryDocument(),
       client,
       initialPageParam: null,
       context: {
+        ...(trace ? { [TRACE_PARENT_CONTEXT_KEY]: trace } : {}),
         networkRevalidation: networkRevalidation(),
         externalCacheWriteTypes: crmExternalWriteTypes(
           networkInput()?.initial?.filters
@@ -1440,6 +1452,7 @@ export function createSoupLiveQuery(
           generation: cacheGeneration,
           entities: options().cacheFirstEntities ?? [],
           input,
+          trace: trace ? firstRequestIn(trace) : undefined,
         });
         await runWithOwner(owner, () =>
           until(

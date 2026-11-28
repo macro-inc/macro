@@ -502,7 +502,11 @@ export interface NormalizedCacheExchangeOptions {
   deletedRecordKeys?: (result: OperationResult) => string[];
   /** Return true to transfer a committed query refresh to an active reader's queue.
    * Persisted descriptors without an owner retain the normal network fallback. */
-  delegateRevalidation?: (client: Client, query: QueryRevalidation) => boolean;
+  delegateRevalidation?: (
+    client: Client,
+    query: QueryRevalidation,
+    trace?: TraceContext
+  ) => boolean;
   /** Recover membership dependencies for imperative or durably replayed queries. */
   externalWriteTypes?: (operation: Operation) => readonly string[] | undefined;
   /** Schema-typed singular entity relations derived from field arguments. */
@@ -1121,10 +1125,13 @@ export function normalizedCacheExchange(
               ),
               variables: variables as Record<string, unknown>,
             };
-            // A coordinator that owns this read keeps its own retries; it
-            // coalesces reads from many writes, so they start their own trace.
+            // Delegated recovery keeps the attempt's trace through its retry.
             const delegated =
-              options.delegateRevalidation?.(client, query) === true;
+              options.delegateRevalidation?.(
+                client,
+                query,
+                refetchAll ? parent : undefined
+              ) === true;
             return [{ revalidation, ...query, delegated }];
           } catch (error) {
             reportError(error);

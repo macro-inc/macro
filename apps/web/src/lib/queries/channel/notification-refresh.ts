@@ -1,9 +1,11 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   isGraphqlServerFault,
   isTransientRequestError,
 } from '@core/util/request-error';
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import type { TraceContext } from '@macro-inc/observability';
 import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import { type Client, createRequest } from '@urql/core';
 
@@ -40,6 +42,7 @@ type Job = {
   blocked: boolean;
   waiters: Waiter[];
   awaited: Map<string, AwaitedChannel>;
+  trace?: TraceContext;
 };
 
 /**
@@ -95,9 +98,10 @@ export function disposeChannelNotificationRefresh(client: QueryClient) {
 /** Durable replay falls back to the exchange when no matching reader exists. */
 export function delegateChannelNotificationRefresh(
   client: QueryClient,
-  query: QueryRevalidation
+  query: QueryRevalidation,
+  trace?: TraceContext
 ): boolean {
-  return coordinators.get(client)?.invalidateQuery(query) ?? false;
+  return coordinators.get(client)?.invalidateQuery(query, trace) ?? false;
 }
 
 export class ChannelNotificationRefresh {
@@ -160,12 +164,13 @@ export class ChannelNotificationRefresh {
     this.schedule();
   };
 
-  invalidateQuery(query: QueryRevalidation): boolean {
+  invalidateQuery(query: QueryRevalidation, trace?: TraceContext): boolean {
     const job = this.jobs.get(
       createRequest(query.document, query.variables).key
     );
     // Decline work we cannot run so committed writes retain their network fallback.
     if (!job || !this.enabled(job) || job.blocked) return false;
+    job.trace ??= trace;
     this.invalidate(job);
     this.schedule();
     return true;
@@ -231,6 +236,7 @@ export class ChannelNotificationRefresh {
       job.retryAt = 0;
       job.blocked = false;
       job.awaited.clear();
+      job.trace = undefined;
     }
     this.reconnect();
   }
@@ -378,12 +384,15 @@ export class ChannelNotificationRefresh {
   private async run(key: number, job: Job) {
     const generation = job.generation;
     const epoch = this.epoch;
+    const trace = job.trace;
+    job.trace = undefined;
     job.running = true;
     this.active += 1;
     try {
       const result = await this.client
         .query(job.query.document, job.query.variables, {
           requestPolicy: 'network-only',
+          ...(trace ? { [TRACE_PARENT_CONTEXT_KEY]: trace } : {}),
         })
         .toPromise();
       if (this.disposed || epoch !== this.epoch || !job.readers.size) return;

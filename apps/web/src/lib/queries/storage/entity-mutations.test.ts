@@ -173,10 +173,19 @@ it.each([
 ])(
   'revalidates a cached move batch based on queue admission and effects ($queued, $cacheRejected)',
   async ({ queued, cacheRejected, expected }) => {
-    const results = [
-      { __typename: 'GraphqlMutationSuccess', effects: [] },
-      { __typename: 'GraphqlMutationSuccess', effects: [] },
-    ];
+    const results = ['first', 'second'].map((id) => ({
+      __typename: 'GraphqlMutationSuccess',
+      effects: [
+        {
+          __typename: 'SoupUpdated',
+          item: {
+            __typename: 'GraphqlSoupDocument',
+            entityType: 'DOCUMENT',
+            id,
+          },
+        },
+      ],
+    }));
     const prediction = queued ? queuedMove() : undefined;
     mocks.mutation.mockReturnValue({
       toPromise: async () => ({
@@ -286,6 +295,7 @@ it('preserves a committed copy and its healthy sibling when an effect failed', a
 it('publishes committed folder effects without needing a successful exchange read', async () => {
   const folder = {
     __typename: 'GraphqlSoupProject',
+    entityType: 'PROJECT',
     id: 'folder',
     parentId: 'destination',
   };
@@ -365,6 +375,44 @@ it.each(['root-only', 'missing', 'descendants-only'] as const)(
   }
 );
 
+it('does not mistake copied subfolders for the root when the server reports incomplete effects', async () => {
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      data: {
+        duplicateEntities: {
+          results: [
+            {
+              __typename: 'GraphqlMutationSuccess',
+              effects: ['nested-a', 'nested-b'].map((id) => ({
+                __typename: 'SoupUpdated',
+                item: { __typename: 'GraphqlSoupProject', id },
+              })),
+            },
+          ],
+        },
+      },
+      error: new CombinedError({
+        graphQLErrors: [
+          {
+            message: 'Committed copy returned incomplete effects',
+            path: ['duplicateEntities', 'results', 0, 'effects'],
+          },
+        ],
+      }),
+    }),
+  });
+  const result = await duplicateEntities([
+    { entity: { type: 'PROJECT', id: 'source' } },
+  ]);
+  expect(result.copies).toEqual([
+    { __typename: 'GraphqlMutationSuccess', effects: [], copyId: undefined },
+  ]);
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ unmaintainedOnly: false })
+  );
+  expect(mocks.refreshFolders).toHaveBeenCalledOnce();
+});
+
 it('repairs the catalog when a committed folder move has no effect', async () => {
   mocks.mutation.mockReturnValue({
     toPromise: async () => ({
@@ -382,6 +430,39 @@ it('repairs the catalog when a committed folder move has no effect', async () =>
     expect.objectContaining({ unmaintainedOnly: false })
   );
   expect(mocks.refreshFolders).toHaveBeenCalledOnce();
+});
+
+it('repairs maintained Soup when a document move returns only a parent effect', async () => {
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      data: {
+        moveEntities: {
+          results: [
+            {
+              __typename: 'GraphqlMutationSuccess',
+              effects: [
+                {
+                  __typename: 'SoupUpdated',
+                  item: {
+                    __typename: 'GraphqlSoupProject',
+                    entityType: 'PROJECT',
+                    id: 'parent',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    }),
+  });
+  await moveEntities([
+    { entity: { type: 'DOCUMENT', id: 'document' }, projectId: null },
+  ]);
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ unmaintainedOnly: false })
+  );
+  expect(mocks.refreshFolders).not.toHaveBeenCalled();
 });
 
 it('keeps direct-only moves out of the Soup fallback', async () => {

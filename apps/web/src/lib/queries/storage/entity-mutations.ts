@@ -101,28 +101,34 @@ export async function moveEntities(
     session === queryAccountSession() &&
     cacheSessionGeneration.isCurrent(generation)
   ) {
-    const missingFolder = result.results.some(
-      (outcome, index) =>
-        inputs[index].entity.type === 'PROJECT' &&
+    const missing = result.results.flatMap((outcome, index) => {
+      const { entity } = inputs[index];
+      return soupEntityKey(entity) &&
         outcome.__typename === 'GraphqlMutationSuccess' &&
         (!result.effectsResolved ||
           !outcome.effects.some(
             (effect) =>
               effect.__typename === 'SoupUpdated' &&
-              effect.item.id === inputs[index].entity.id
+              effect.item.id === entity.id &&
+              effect.item.entityType === entity.type
           ))
-    );
+        ? [entity]
+        : [];
+    });
     if (!result.queued || !result.effectsResolved)
       refreshAfterWrite(
         {
-          effectsResolved: result.effectsResolved && !missingFolder,
+          effectsResolved: result.effectsResolved && missing.length === 0,
           listsReadAgain: result.listsReadAgain,
         },
         trace
       );
     if (!result.queued) {
       publishFolderEffects(result.results, generation);
-      if (missingFolder && !result.listsReadAgain)
+      if (
+        missing.some(({ type }) => type === 'PROJECT') &&
+        !result.listsReadAgain
+      )
         fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-move');
     }
   }
