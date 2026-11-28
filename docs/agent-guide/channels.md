@@ -1437,24 +1437,17 @@ The sidebar shows available channel rows immediately. One shared by-ID query
 per batch supplies cached channel data and fetches only missing records using
 Soup's generic explicit-entity hydration. When the cache has not answered after
 one second of visible time (an owner handoff, a slow start), the batch reads
-all of its records from the server instead. Those rows stay through owner
-handoffs, even ones the new cache lacks, until the cache has read those itself,
-and the cache's later answers merge into them without replacing newer server
-fields; unread state and mentions come from the cache, and a row shows the
-later of the two viewed times. A channel removed in another tab, or one the
-server no longer returns, stays out of the batch through handoffs, also when
-it is removed while a Load More is out, until the cache shows it again, the
-server returns it, or a refresh sent after the removal reads it from the
-server; after a handoff the batch asks the server once for each such channel
-the new cache holds no row of, since the new cache may not know of the
-removal, and shows the server's copy of one it returns, even while the cache
-has no row of it or cannot answer, until a later cache answer that has heard
-of that copy leaves it out. On an older native app whose cache has no
-live queries it shows while the cache holds its row. Channel
-batching and unread refreshes stay in the channel query layer; the sidebar does
-not coordinate separate cache and network queries. Reading a channel notification retains already-resolved
-section members while their unread state refreshes. Only unresolved members show
-loading feedback, and changing membership or accounts starts a fresh lookup.
+all of its records from the server instead. Those rows show, also through owner
+handoffs, until the cache answers; the cache's answer then replaces them whole,
+so the batch never shows a mix of the two. A channel that answer has no row for
+leaves the batch until the cache has read it from the server, and a row the
+server had newer shows the cache's copy until the cache hears of the change. A
+cache that fails or cannot be reached keeps the server's rows. Channel batching
+and unread refreshes stay in the channel query layer; the sidebar does not
+coordinate separate cache and network queries. Reading a channel notification
+retains already-resolved section members while their unread state refreshes.
+Only unresolved members show loading feedback, and changing membership or
+accounts starts a fresh lookup.
 Each expanded section appends skeleton rows while its remaining channels load,
 using the same row indentation and icon/text columns as loaded channels.
 A failed fetch keeps available rows and replaces that section's loading feedback

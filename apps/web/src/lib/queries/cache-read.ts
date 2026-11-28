@@ -82,13 +82,13 @@ export type ReadOutcome =
         /** The cache resolved first, so the direct read was dropped. */
         | 'cache-won'
         /** The account changed while it was in flight; its page is dropped. */
-        | 'account-changed';
-    }
-  /**
-   * After a direct read landed, the cache read the records it showed that
-   * the cache lacked, so the cache keeps them current.
-   */
-  | { kind: 'catch-up'; event: 'started' | 'landed' | 'failed' };
+        | 'account-changed'
+        /**
+         * The cache answered after the direct read landed, and its answer
+         * replaced the direct pages.
+         */
+        | 'replaced';
+    };
 
 const SUMMARY_INTERVAL_MS = 5 * 60_000;
 
@@ -120,10 +120,6 @@ function counterKey(surface: ReadSurface, outcome: ReadOutcome): string {
       ({ reason }) => `${prefix}.next_page_skipped.${snake(reason)}`
     )
     .with({ kind: 'direct' }, ({ event }) => `${prefix}.direct.${snake(event)}`)
-    .with(
-      { kind: 'catch-up' },
-      ({ event }) => `${prefix}.catch_up.${snake(event)}`
-    )
     .exhaustive(() => `${prefix}.unknown`);
 }
 
@@ -138,9 +134,9 @@ function onPageHidden(callback: () => void): void {
 
 /**
  * Counts every cache read of this tab, unsampled: when it became ready, from
- * which source and how long it waited, each direct read and the cache's
- * catch-up after one, and each next page that was not requested. It sends one log with the counts since the last one
- * on the first read five minutes after that, and whenever the page is hidden,
+ * which source and how long it waited, each direct read's outcome, and each
+ * next page that was not requested. It sends one log with the counts since
+ * the last one on the first read five minutes after that, and whenever the page is hidden,
  * so a tab that closes keeps its last counts. No ids, inputs or query text are
  * kept.
  */
@@ -218,11 +214,6 @@ export function recordCacheRead(
     })
     .with({ kind: 'direct' }, ({ event }) =>
       span.event(`cache_read.direct.${event}`, {
-        'cache_read.surface': surface,
-      })
-    )
-    .with({ kind: 'catch-up' }, ({ event }) =>
-      span.event(`cache_read.catch_up.${event}`, {
         'cache_read.surface': surface,
       })
     )

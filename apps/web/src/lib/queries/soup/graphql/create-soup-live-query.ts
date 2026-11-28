@@ -77,7 +77,6 @@ import {
   withoutPendingSoupEntities,
 } from './optimistic-deletions';
 import { readSoupPage } from './read-soup-page';
-import { readPagesThroughCache } from './read-through-cache';
 import {
   isLocallySortable,
   materializeReconciledSoup,
@@ -181,10 +180,12 @@ export function createSoupLiveQuery(
     },
     generation: () => cacheGeneration,
   });
-  const { readChain, landedDirect, directChoice } = byId;
+  const { readChain, landedDirect } = byId;
   // Whether the server pages belong to the current cache generation. A landed
   // direct read's pages never came from the cache, so a cache reset or owner
-  // change leaves them current.
+  // change leaves them current until the cache's own answer replaces them: a
+  // by-ID read shows one source's whole answer at a time, and that answer
+  // moves the read to another chain, whose pages replace the direct ones.
   const baselineCurrent = () =>
     baselineGeneration() === cacheGeneration || landedDirect() !== undefined;
   const isSupported = () => firstPageInput() !== undefined;
@@ -232,12 +233,6 @@ export function createSoupLiveQuery(
     displayedKeys: ReadonlySet<string>;
     withoutEmail: boolean;
     records: GraphqlSoupItem[];
-    /**
-     * The keys of the server copies a projection kept while the cache can't
-     * answer appended: the next one takes them out again, so only copies
-     * the read still returns stay.
-     */
-    appended?: ReadonlySet<string>;
     mail?: {
       nextCursor: string | null;
       revision: CacheRevision;
@@ -774,27 +769,6 @@ export function createSoupLiveQuery(
     live.status() !== 'idle' &&
     live.status() !== 'unsupported' &&
     live.status() !== 'error';
-  // The records a landed direct read shows that the cache does not hold (a
-  // baseline record the cache lacks is never a match), which the cache then
-  // reads itself.
-  const {
-    lacking: directLacking,
-    withDirectKeys,
-    shownRecords,
-    returnedRecords,
-  } = byId.catchUp({
-    status: live.status,
-    answer: live.data,
-    directKeys: serverRecordKeys,
-    read: (input, pages, signal, trace) =>
-      readPagesThroughCache({
-        document: untrack(queryDocument),
-        input,
-        pages,
-        signal,
-        trace,
-      }),
-  });
   // Whether a write that updates the cache also updates this list: a local
   // Mail page that evaluates, or a maintained predicate query. Other lists
   // (unsupported filters, a cold cache) still read the server after writes.
@@ -804,30 +778,22 @@ export function createSoupLiveQuery(
       return localMailCurrent() && displayLocalProjection() !== undefined;
     // A folder list keeps its email rows from the server, and a maintained
     // query still loading leaves the server page on screen.
-    // Records only a direct read showed are not in the cache, so its writes
-    // don't reach them until the cache has read them too.
     return (
       options().localReconciliation !== 'without-email' &&
-      live.status() === 'ready' &&
-      directLacking()?.size === 0
+      live.status() === 'ready'
     );
   };
-  // While the cache has not answered, after a reset, the server's records
-  // are all there is on screen.
-  const fetchedRecords = () => shownRecords(query.data?.records());
+  const fetchedRecords = () => query.data?.records();
   const liveRecords = createMemo(
     () => {
       const snapshot = live.data();
-      if (!snapshot) return [];
-      // The direct copies a record the cache lacks shows, a catch-up's later
-      // copy among them.
-      const server = shownRecords(serverRecords()) ?? [];
-      return materializeReconciledSoup(
-        withDirectKeys(snapshot.keys, snapshot.records),
-        snapshot.records,
-        server,
-        directChoice()
-      );
+      return snapshot
+        ? materializeReconciledSoup(
+            snapshot.keys,
+            snapshot.records,
+            serverRecords()
+          )
+        : [];
     },
     undefined,
     { equals: arrayEquals }
@@ -835,34 +801,6 @@ export function createSoupLiveQuery(
   const maintainedDisplayedKeys = createMemo(
     () => new Set(liveRecords().map(soupItemKey))
   );
-  // A projection kept while the cache can't answer still follows what the
-  // by-ID read learns: a direct copy a catch-up found gone leaves it, and a
-  // record the server returned shows as the server's later copy, appended
-  // when the projection left it out, as a server page's additions are, for
-  // as long as the read still returns it.
-  const keptProjection = (previous: LocalProjection): LocalProjection => {
-    const appended = previous.appended;
-    const kept = appended?.size
-      ? previous.records.filter((record) => !appended.has(soupItemKey(record)))
-      : previous.records;
-    // These are the cache's rows: a returned copy replaces one only as a
-    // direct copy would, keeping the cache's own edits and later views.
-    const shown = shownRecords(kept, directChoice()) ?? [];
-    const shownKeys = new Set(shown.map(soupItemKey));
-    const returned = returnedRecords().filter(
-      (record) => !shownKeys.has(soupItemKey(record))
-    );
-    const records = returned.length ? [...shown, ...returned] : shown;
-    if (arrayEquals(records, previous.records)) return previous;
-    return {
-      ...previous,
-      records,
-      displayedKeys: new Set(records.map(soupItemKey)),
-      appended: returned.length
-        ? new Set(returned.map(soupItemKey))
-        : undefined,
-    };
-  };
   maintainedProjection = createMemo<LocalProjection | undefined>((previous) => {
     const snapshot = live.data();
     const input = firstPageInput();
@@ -874,7 +812,7 @@ export function createSoupLiveQuery(
         previous?.input === input &&
         previous?.generation === cacheGeneration
       )
-        return keptProjection(previous);
+        return previous;
       return;
     }
     const withoutEmail = options().localReconciliation === 'without-email';
@@ -915,6 +853,8 @@ export function createSoupLiveQuery(
       new Set(
         (displayLocalProjection()?.records ?? liveRecords()).map(soupItemKey)
       ),
+    held: () =>
+      new Set((live.data()?.records ?? []).map((row) => row.recordKey)),
   });
 
   createEffect(() => {
@@ -956,6 +896,9 @@ export function createSoupLiveQuery(
       !definition ||
       !host ||
       revision === undefined ||
+      // A direct read's pages show alone until the cache answers, and a host
+      // without live queries never does: its rows would mix the two sources.
+      (cacheFirstEntities() && readChain()?.direct) ||
       (!definition.mailView &&
         (maintainedQueryAvailable() ||
           (networkAuthorityInput === input &&
@@ -1071,15 +1014,6 @@ export function createSoupLiveQuery(
                   : definition.select,
               baseline: records,
               mailView,
-              ...(mailView
-                ? {}
-                : {
-                    // A hidden record whose row the cache selects again
-                    // shows again, as it does from a live answer.
-                    keys: (rows) =>
-                      untrack(() => withDirectKeys(result.keys, rows)),
-                  }),
-              choose: untrack(directChoice),
             });
             if (requestId !== localRequest) {
               discarded = true;
@@ -1207,8 +1141,7 @@ export function createSoupLiveQuery(
   // An overlay covers only the server rows that existed when it was evaluated.
   // New server pages must render immediately, even if the next evaluation stalls
   // or fails. Preserve covered decisions and local additions, then append new
-  // rows in server-page order until a successful reconciliation orders the union;
-  // never a direct copy a landed direct read hides.
+  // rows in server-page order until a successful reconciliation orders the union.
   const displayData = createMemo((): GraphqlSoupItem[] | undefined => {
     const local = displayLocalProjection();
     if (networkIsAuthoritative()) {
@@ -1228,7 +1161,7 @@ export function createSoupLiveQuery(
     // it here would bypass membership decisions and the local cursor order.
     if (local.mail) return local.records;
     const additions = unreconciledServerRecords(
-      shownRecords(serverRecords()) ?? [],
+      serverRecords(),
       local.baselineKeys,
       local.displayedKeys
     );
@@ -1528,13 +1461,12 @@ export function createSoupLiveQuery(
           if (pagingGeneration !== paging) return 'cancelled';
           return result.data?.pageParams.length ?? 0;
         },
-        paging: () => query.isFetchingNextPage,
         settled: () =>
           !query.isFetching &&
           (query.isSuccess || activeQueryError() !== undefined),
-        pages: () => query.data?.pageParams.length ?? 0,
         error: activeQueryError,
         enabled: observerEnabled,
+        pages: () => query.data?.pageParams.length ?? 0,
       }),
   };
 }
