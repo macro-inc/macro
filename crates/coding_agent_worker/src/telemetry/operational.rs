@@ -458,13 +458,23 @@ impl Receiver {
             let send_at = tokio::time::sleep(delay);
             tokio::pin!(send_at);
             loop {
+                let can_replace_flush = flush.as_ref().is_none_or(oneshot::Sender::is_closed);
                 tokio::select! {
                     () = &mut send_at => break,
-                    Some(request) = self.flush_requests.recv(), if flush.is_none() => {
+                    Some(request) = self.flush_requests.recv(), if can_replace_flush => {
                         if !request.is_closed() {
                             flush = Some(request);
                             break;
                         }
+                    },
+                    () = async {
+                        if let Some(reply) = &mut flush {
+                            reply.closed().await;
+                        }
+                    }, if !can_replace_flush => {
+                        // A select guard is evaluated when the wait starts.
+                        // Wake when the caller times out so a new flush can interrupt backoff.
+                        flush = None;
                     },
                     _ = reports.tick() => {
                         let dropped_total = self.drops.load(Ordering::Relaxed);
