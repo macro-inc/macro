@@ -10,34 +10,34 @@ use super::*;
 
 /// CRM company partition of the current Soup profile.
 pub fn company_partition() -> Token {
-    Token::new("crm_company").expect("static CRM partition is valid")
+    vocabulary::token("crm_company")
 }
 
 /// CRM contact partition of the current Soup profile.
 pub fn contact_partition() -> Token {
-    Token::new("crm_contact").expect("static CRM partition is valid")
+    vocabulary::token("crm_contact")
 }
 
 /// Effective visibility: a company's own `hidden`, and for a contact whether it
 /// or its company is hidden.
 pub fn hidden() -> Token {
-    Token::new("crm-hidden").expect("static CRM attribute is valid")
+    vocabulary::token("crm-hidden")
 }
 
 /// Team that owns a contact.
 pub fn team_id() -> Token {
-    Token::new("crm-team-id").expect("static CRM attribute is valid")
+    vocabulary::token("crm-team-id")
 }
 
 /// Company a contact belongs to. Unfiled contacts have no fact.
 pub fn company_id() -> Token {
-    Token::new("crm-company-id").expect("static CRM attribute is valid")
+    vocabulary::token("crm-company-id")
 }
 
 /// `VIEWED_UPDATED` sort key: the viewer's last view, else the record's update
 /// sort key.
 pub fn viewed_updated() -> Token {
-    Token::new("viewed-updated").expect("static sort attribute is valid")
+    vocabulary::token("viewed-updated")
 }
 
 /// Most record IDs one local CRM list compiles. Larger ID lists stay on the
@@ -104,11 +104,11 @@ pub fn compile(
         if request.sort != SoupIndexSort::UpdatedAt || request.direction != SortDirection::Desc {
             return unsupported(UnsupportedReason::Sort);
         }
-        let expr = ast
+        match ast
             .crm_contact_filter
             .as_deref()
-            .expect("contacts are requested only through a filter");
-        match contact_predicate(expr) {
+            .and_then(contact_predicate)
+        {
             Some(predicate) => (contact_partition(), predicate),
             None => return unsupported(UnsupportedReason::Literal("crmContact")),
         }
@@ -199,12 +199,12 @@ fn other_partitions_unsupported(
     })
 }
 
-fn boolean(attribute: Token, value: bool) -> PredicateExpr {
-    PredicateExpr::Exact {
+/// A Boolean fact; `None` (never for one byte) keeps the list on the network.
+fn boolean(attribute: Token, value: bool) -> Option<PredicateExpr> {
+    Some(PredicateExpr::Exact {
         attribute,
-        value: ExactValue::new([u8::from(value)])
-            .expect("canonical Boolean exact value is bounded"),
-    }
+        value: ExactValue::new([u8::from(value)]).ok()?,
+    })
 }
 
 /// Balanced `Or` over record IDs, so a long list stays within the depth limit.
@@ -234,7 +234,7 @@ fn company_predicate(expr: Option<&Expr<CrmCompanyLiteral>>) -> Option<Predicate
     if ids.len() > MAX_IDS || hidden_value == Some(true) {
         return None;
     }
-    let visibility = boolean(hidden(), hidden_value.unwrap_or(false));
+    let visibility = boolean(hidden(), hidden_value.unwrap_or(false))?;
     if ids.is_empty() {
         return Some(visibility);
     }
@@ -300,7 +300,7 @@ fn contact_predicate(expr: &Expr<CrmContactLiteral>) -> Option<PredicateExpr> {
     }
     Some(PredicateExpr::And(
         Box::new(predicate),
-        Box::new(boolean(hidden(), false)),
+        Box::new(boolean(hidden(), false)?),
     ))
 }
 
@@ -355,7 +355,7 @@ fn contact_expr(expr: &Expr<CrmContactLiteral>) -> Option<PredicateExpr> {
             CrmContactLiteral::Id(id) => exact_uuid(vocabulary::id(), id),
             CrmContactLiteral::CompanyId(id) => exact_uuid(company_id(), id),
             CrmContactLiteral::TeamId(id) => exact_uuid(team_id(), id),
-            CrmContactLiteral::Hidden(value) => boolean(hidden(), *value),
+            CrmContactLiteral::Hidden(value) => boolean(hidden(), *value)?,
             CrmContactLiteral::Email(_) | CrmContactLiteral::Search(_) => return None,
         },
         Expr::And(left, right) => PredicateExpr::And(

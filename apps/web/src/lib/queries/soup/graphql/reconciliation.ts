@@ -1,4 +1,5 @@
 import { MAX_RECONCILIATION_BASELINE } from '@app/lib/graphql-cache/protocol';
+import { match } from 'ts-pattern';
 
 /** What reconciliation reads of a Soup record, whichever selection it came from. */
 type SoupRecord = { __typename: string; id: string };
@@ -39,11 +40,16 @@ function soupSortTimestamp(
     'createdAt',
     'updatedAt',
   ];
-  if (sortMethod === 'CREATED_AT') return text(created);
-  if (sortMethod === 'UPDATED_AT') return text(updated);
-  // The viewer's last view, else the update key; only CRM lists index it.
-  if (!(record.__typename in SORT_FIELDS) || !('viewedAt' in fields)) return;
-  return text('viewedAt') ?? text(updated);
+  return match(sortMethod)
+    .with('CREATED_AT', () => text(created))
+    .with('UPDATED_AT', () => text(updated))
+    .with('VIEWED_UPDATED', () =>
+      // The viewer's last view, else the update key; only CRM lists index it.
+      record.__typename in SORT_FIELDS && 'viewedAt' in fields
+        ? (text('viewedAt') ?? text(updated))
+        : undefined
+    )
+    .exhaustive(() => undefined);
 }
 
 /** Same-query server membership and sort evidence; filtering stays in Rust. */

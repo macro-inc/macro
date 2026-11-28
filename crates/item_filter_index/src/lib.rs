@@ -62,7 +62,7 @@ pub mod vocabulary {
 
     use crate::{SOUP_FLAT_V1, SOUP_FLAT_V2, SOUP_FLAT_V3};
 
-    fn token(value: &str) -> Token {
+    pub(crate) fn token(value: &str) -> Token {
         Token::new(value).expect("static item-filter-index token is valid")
     }
 
