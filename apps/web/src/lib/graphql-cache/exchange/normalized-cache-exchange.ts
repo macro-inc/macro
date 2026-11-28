@@ -1095,7 +1095,6 @@ export function normalizedCacheExchange(
         // The reads join the write's trace when its caller named one, or the
         // replayed attempt's after a reload.
         const parent = mutation && mutationTraceParentOf(mutation);
-        if (refetchAll) refetchActiveQueries(parent);
         const reportError = (error: unknown, operation = mutation) => {
           // Diagnostics cannot turn a durably settled attempt back into a retry.
           if (!operation) return;
@@ -1105,11 +1104,7 @@ export function normalizedCacheExchange(
             // The settlement is already final.
           }
         };
-        const repairs: Promise<void>[] = [];
-        // A failed link leaves its parent's readers out of the operations the
-        // commit changed. The repair's own write is what names them.
-        const repairedOps = new Set<string>();
-        async function refresh(revalidation: QueryRevalidationWire) {
+        const reads = revalidations.flatMap((revalidation) => {
           try {
             const variables: unknown = JSON.parse(revalidation.variablesJson);
             if (
@@ -1119,36 +1114,64 @@ export function normalizedCacheExchange(
             ) {
               throw new Error('cache revalidation variables are not an object');
             }
-            const document = replayDocument(
-              revalidation.query,
-              revalidation.operationName
-            );
+            const query = {
+              document: replayDocument(
+                revalidation.query,
+                revalidation.operationName
+              ),
+              variables: variables as Record<string, unknown>,
+            };
             // A coordinator that owns this read keeps its own retries; it
             // coalesces reads from many writes, so they start their own trace.
-            if (
-              options.delegateRevalidation?.(client, {
-                document,
-                variables: variables as Record<string, unknown>,
-              })
+            const delegated =
+              options.delegateRevalidation?.(client, query) === true;
+            return [{ revalidation, ...query, delegated }];
+          } catch (error) {
+            reportError(error);
+            return [];
+          }
+        });
+        // A saved list has one sender: its coordinator, or its own read below,
+        // which still answers when its mounted reader closes first. The full
+        // reread leaves the list to that sender.
+        if (refetchAll)
+          refetchActiveQueries(
+            parent,
+            new Set(
+              reads
+                .filter(({ revalidation }) => !revalidation.onlyOnLinkFailure)
+                .map(
+                  ({ document, variables }) =>
+                    createRequest(document, variables).key
+                )
             )
-              return;
-            // The full reread above already sends a mounted network reader
-            // once; a cache-only one sends nothing, so the saved read stays.
-            const mounted =
-              refetchAll && !revalidation.onlyOnLinkFailure
-                ? activeOps.get(
-                    createRequest(
-                      document,
-                      variables as Record<string, unknown>
-                    ).key
-                  )
-                : undefined;
-            if (mounted && mounted.context.requestPolicy !== 'cache-only')
-              return;
+          );
+        const repairs: Promise<void>[] = [];
+        // A failed link leaves its parent's readers out of the operations the
+        // commit changed. The repair's own write is what names them.
+        const repairedOps = new Set<string>();
+        async function refresh({
+          revalidation,
+          document,
+          variables,
+        }: (typeof reads)[number]) {
+          try {
+            if (refetchAll && !revalidation.onlyOnLinkFailure) {
+              // While the reader's own request is in flight, urql keeps it
+              // instead of this read; the reader sends again once it answers
+              // (stale), and that send joins the write's trace.
+              const mounted = activeOps.get(
+                createRequest(document, variables).key
+              );
+              if (mounted && mounted.context.requestPolicy !== 'cache-only') {
+                const owed = withTraceParent(mounted, parent);
+                owedRefetches.set(owed.key, owed);
+              }
+            }
             const result = await revalidationQuery(
               client,
               document,
-              variables as Record<string, unknown>,
+              variables,
               revalidation.onlyOnLinkFailure ? repairedOps : undefined,
               parent
             ).toPromise();
@@ -1160,10 +1183,11 @@ export function normalizedCacheExchange(
             reportError(error);
           }
         }
-        for (const revalidation of revalidations) {
-          const pending = refresh(revalidation);
+        for (const read of reads) {
+          if (read.delegated) continue;
+          const pending = refresh(read);
           // Ordinary membership refreshes continue in the background.
-          if (revalidation.onlyOnLinkFailure) repairs.push(pending);
+          if (read.revalidation.onlyOnLinkFailure) repairs.push(pending);
         }
         // A committed write names the observers it changed, and each awaited
         // link repair adds the ones its write changed. An unrelated held
@@ -1793,20 +1817,29 @@ export function normalizedCacheExchange(
         );
       }
 
-      function refetchActiveQueries(parent?: TraceContext) {
+      /** `readElsewhere` names network reads another sender owns. */
+      function refetchActiveQueries(
+        parent?: TraceContext,
+        readElsewhere?: ReadonlySet<number>
+      ) {
         for (const active of activeOps.values()) {
-          // A query already in flight sends again once it answers (owed), so
-          // the owed send carries the trace too; only one send joins it.
-          const operation = parent
-            ? makeOperation(active.kind, active, {
-                ...active.context,
-                [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(parent),
-              })
-            : active;
-          if (operation.context.requestPolicy !== 'cache-only')
-            owedRefetches.set(operation.key, operation);
+          const network = active.context.requestPolicy !== 'cache-only';
+          if (network && readElsewhere?.has(active.key)) continue;
+          const operation = withTraceParent(active, parent);
+          // A query already in flight sends again once it answers.
+          if (network) owedRefetches.set(operation.key, operation);
           refetchActiveQuery(operation);
         }
+      }
+
+      /** An owed send carries the trace too; only one send joins it. */
+      function withTraceParent(operation: Operation, parent?: TraceContext) {
+        return parent
+          ? makeOperation(operation.kind, operation, {
+              ...operation.context,
+              [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(parent),
+            })
+          : operation;
       }
 
       function refetchActiveQuery(operation: Operation) {

@@ -150,9 +150,12 @@ entire cache in browser memory. With 10s of thousands of cached objects
     out, with no error). It settles as committed, not as a failure,
     and reads every mounted query again (`mutation_queue.rows_missing`), in the
     write's trace when its caller named one. A write replayed after a reload has
-    no caller left, so those reads join the replayed attempt's span. The write's
-    saved reads join the same trace, and one a mounted network reader already
-    rereads is not sent again; a coordinator that owns a saved read keeps it.
+    no caller left, so those reads join the replayed attempt's span. Each of the
+    write's saved lists is read once, by its own read in the same trace, which
+    still lands when its mounted reader closes first, and the full reread skips
+    it. A coordinator that owns a saved list reads it instead, with its own
+    retries; it coalesces reads from many writes, so its reads start their own
+    trace.
     An HTTP 5xx response is a server failure even when its only errors are
     there, and the retry callback decides it like any other GraphQL error: the
     Soup client's policy (`graphql-mutation-retry.ts`) retries none, so a
