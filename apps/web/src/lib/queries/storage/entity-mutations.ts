@@ -206,7 +206,11 @@ export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
     copied = true;
     const { entity } = inputs[index];
     // The batch UI only needs the outcome; a database has no Soup identity.
-    const copyId = duplicatedEntityId(entity, outcome.effects);
+    // When a folder effect failed, the first returned folder can be a descendant.
+    const copyId =
+      entity.type === 'PROJECT' && !result.effectsResolved
+        ? undefined
+        : duplicatedEntityId(entity, outcome.effects);
     if (entity.type !== 'DATABASE' && copyId === undefined)
       effectsResolved = false;
     // Older servers return just the root, the same shape as an empty folder.
@@ -231,9 +235,11 @@ export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
       },
       trace
     );
-    publishFolderEffects(result.results, generation);
-    if (missingFolder && !result.listsReadAgain)
-      fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-copy');
+    if (!result.listsReadAgain) {
+      publishFolderEffects(result.results, generation);
+      if (missingFolder)
+        fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-copy');
+    }
   }
   return { copies, listsReadAgain: result.listsReadAgain };
 }

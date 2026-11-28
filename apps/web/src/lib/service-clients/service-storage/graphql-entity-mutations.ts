@@ -10,7 +10,6 @@ import {
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { AnyVariables, OperationContext } from '@urql/core';
-import type { GraphQLError } from 'graphql';
 import {
   DeleteEntitiesPermanentlyDocument,
   DuplicateEntitiesDocument,
@@ -25,10 +24,6 @@ import {
   type UpdateEntitySharePolicyInput,
 } from './graphql/generated/graphql';
 import { getEntityGraphqlClient } from './graphql-soup';
-
-/** An error resolving `<mutation>.results[n].effects`. */
-const isEffectsError = (error: GraphQLError) =>
-  error.path?.[1] === 'results' && error.path[3] === 'effects';
 
 /** Moves resolve with their cache prediction once durably queued; the other
  * operations have no resolver and wait for the server's result. A result whose
@@ -120,23 +115,24 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
     .toPromise();
   // A result's effects are its cache patches, resolved after the write
   // committed: failing to render them does not undo the mutation.
-  const graphQLErrors = result.error?.graphQLErrors ?? [];
-  const effectErrors = graphQLErrors.filter(isEffectsError);
-  // An HTTP 5xx is a failed write even when its only errors are effects.
-  if (
-    result.error &&
-    (effectErrors.length < graphQLErrors.length ||
-      !committedWithMissingRows(result))
-  )
-    throw result.error;
   // An older server can null the entire payload while resolving a committed
   // copy's effects. A singleton's effects resolver could only have run after
   // its sole write succeeded.
+  const error = result.error;
   const committedSingletonCopy =
+    result.data == null &&
     operation === 'duplicate' &&
     count === 1 &&
-    effectErrors.length > 0 &&
-    effectErrors.every((error) => error.path?.[2] === 0);
+    error &&
+    !error.networkError &&
+    (error.response?.status ?? 0) < 500 &&
+    error.graphQLErrors.length > 0 &&
+    error.graphQLErrors.every(
+      ({ path }) =>
+        path?.[1] === 'results' && path[2] === 0 && path[3] === 'effects'
+    );
+  if (error && !committedWithMissingRows(result) && !committedSingletonCopy)
+    throw error;
   const results: EntityMutationOutcome[] = result.data
     ? payload(result.data).results
     : committedSingletonCopy
@@ -153,12 +149,16 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
     span.error(`Entity ${operation} failed`);
   }
   const listsReadAgain = networkRevalidated(result);
-  if (effectErrors.length > 0) {
+  if (result.error) {
     // The server returns the rows it could render and reports the others; the
     // caller keeps the returned rows and reads its lists again for the rest.
-    span.setAttr('entity.effects_error', effectErrors[0]?.message ?? '');
+    span.setAttr('entity.effects_error', result.error.graphQLErrors[0].message);
     return {
-      results,
+      results: results.map((outcome) =>
+        outcome.__typename === 'GraphqlMutationSuccess' && !outcome.effects
+          ? { ...outcome, effects: [] }
+          : outcome
+      ),
       effectsResolved: false,
       queued: false,
       listsReadAgain,

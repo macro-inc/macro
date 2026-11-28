@@ -375,42 +375,69 @@ it.each(['root-only', 'missing', 'descendants-only'] as const)(
   }
 );
 
-it('does not mistake copied subfolders for the root when the server reports incomplete effects', async () => {
-  mocks.mutation.mockReturnValue({
-    toPromise: async () => ({
-      data: {
-        duplicateEntities: {
-          results: [
+it.each([false, true])(
+  'keeps copied subfolders without assigning one as the root, exchange reread %s',
+  async (listsReadAgain) => {
+    const folders = ['nested-a', 'nested-b'].map((id) => ({
+      __typename: 'GraphqlSoupProject',
+      id,
+    }));
+    const effects = folders.map((item) => ({
+      __typename: 'SoupUpdated',
+      item,
+    }));
+    mocks.readAgain.mockReturnValue(listsReadAgain);
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          duplicateEntities: {
+            results: [{ __typename: 'GraphqlMutationSuccess', effects }],
+          },
+        },
+        error: new CombinedError({
+          graphQLErrors: [
             {
-              __typename: 'GraphqlMutationSuccess',
-              effects: ['nested-a', 'nested-b'].map((id) => ({
-                __typename: 'SoupUpdated',
-                item: { __typename: 'GraphqlSoupProject', id },
-              })),
+              message: 'Committed copy returned incomplete effects',
+              path: ['duplicateEntities', 'results', 0, 'effects'],
             },
           ],
-        },
-      },
-      error: new CombinedError({
-        graphQLErrors: [
-          {
-            message: 'Committed copy returned incomplete effects',
-            path: ['duplicateEntities', 'results', 0, 'effects'],
-          },
-        ],
+        }),
       }),
-    }),
+    });
+    const result = await duplicateEntities([
+      { entity: { type: 'PROJECT', id: 'source' } },
+    ]);
+    expect(result.copies).toEqual([
+      { __typename: 'GraphqlMutationSuccess', effects, copyId: undefined },
+    ]);
+    expect(mocks.refresh.mock.calls).toMatchObject(
+      listsReadAgain ? [] : [[{ unmaintainedOnly: false }]]
+    );
+    expect(mocks.refreshFolders).toHaveBeenCalledTimes(listsReadAgain ? 0 : 1);
+    expect(mocks.publishFolders.mock.calls).toEqual(
+      listsReadAgain ? [] : [[folders, expect.any(String)]]
+    );
+  }
+);
+
+it('preserves HTTP 5xx failure for a copy with an effects-only error', async () => {
+  const error = new CombinedError({
+    response: new Response(null, { status: 503 }),
+    graphQLErrors: [
+      {
+        message: 'effects failure',
+        path: ['duplicateEntities', 'results', 0, 'effects'],
+      },
+    ],
   });
-  const result = await duplicateEntities([
-    { entity: { type: 'PROJECT', id: 'source' } },
-  ]);
-  expect(result.copies).toEqual([
-    { __typename: 'GraphqlMutationSuccess', effects: [], copyId: undefined },
-  ]);
-  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ unmaintainedOnly: false })
-  );
-  expect(mocks.refreshFolders).toHaveBeenCalledOnce();
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({ data: null, error }),
+  });
+  await expect(
+    duplicateEntities([{ entity: { type: 'PROJECT', id: 'source' } }])
+  ).rejects.toBe(error);
+  expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(mocks.refreshFolders).not.toHaveBeenCalled();
 });
 
 it('repairs the catalog when a committed folder move has no effect', async () => {
