@@ -1086,8 +1086,10 @@ impl TursoStorage {
 
     /// Writes the next batch of the Mail attachment facts a cache stored
     /// before it had them (`storage/mail_attachments.rs`), in a transaction of
-    /// its own: at most 64 threads' documents, or the queued writes' Mail
-    /// documents. Run it between requests, never inside one, until it reports
+    /// its own: at most 64 threads' documents, or the Mail shadows composed
+    /// again (the open writes the queued writes' Mail documents). Run it
+    /// between requests, or before reading a page that reads the facts as
+    /// evidence ([`PredicateIndexStorage::finish_backfill`]), until it reports
     /// [`AttachmentFactsStep::done`]; until then the storage reports the
     /// attribute as backfilling ([`PredicateIndexStorage::backfilling`]), so
     /// hosts answer the lists that read it from the server. Later calls do
@@ -2045,6 +2047,15 @@ impl PredicateIndexStorage for TursoStorage {
     fn backfilling(&self, attribute: &Token) -> bool {
         attribute.as_str() == item_filter_index::mail::ATTACHMENT_ATTRIBUTE
             && self.attachment_facts_pending()
+    }
+
+    fn finish_backfill(&self, attribute: &Token) -> Result<u64, Self::Error> {
+        let mut batches = 0;
+        while self.backfilling(attribute) {
+            self.write_attachment_facts()?;
+            batches += 1;
+        }
+        Ok(batches)
     }
 
     async fn reconcile_predicate_index(

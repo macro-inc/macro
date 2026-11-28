@@ -359,6 +359,10 @@ impl PredicateIndexStorage for BrowserStorage {
     fn backfilling(&self, attribute: &predicate_index::Token) -> bool {
         self.inner.backfilling(attribute)
     }
+
+    fn finish_backfill(&self, attribute: &predicate_index::Token) -> Result<u64, Self::Error> {
+        self.inner.finish_backfill(attribute)
+    }
 }
 
 impl CalendarRangeStorage for BrowserStorage {

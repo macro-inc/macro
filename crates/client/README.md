@@ -558,19 +558,23 @@ projection version do not scan the corpus.
 Mail attachment kind facts (`mail-attachment`, one exact value per kind) come from
 a thread's `attachments` and each attachment record's `mimeType`, by the MIME
 prefixes the server's thread attachment flags use (`AttachmentKind::mime_prefixes`).
-A cache written before the projection carried them gets them after it opens
-(`storage/mail_attachments.rs`), from the records it holds, so the open costs what
-it did before. The open only reads where they stand; the host then writes them a
-batch at a time while the engine is idle (`TursoStorage::write_attachment_facts`,
-called by the browser worker's and the native plugin's idle work before the WAL
-copy below), each batch in its own transaction: first the Mail documents of queued
-writes, then 64 authoritative Mail documents per batch, then the Mail shadows.
-Until the last batch the storage reports the attribute as backfilling
+A cache written before the projection carried them gets them mostly after it
+opens (`storage/mail_attachments.rs`), from the records it holds, so the open costs
+what it did before. The open gives the Mail documents of queued writes their
+threads' kinds, before an engine loads the queue (a push composes a thread's shadow
+from its queued document again, and one queued by an older build holds none); it
+is bounded by the queue. The host then writes the rest a batch at a time while the
+engine is idle (`TursoStorage::write_attachment_facts`, called by the browser
+worker's and the native plugin's idle work before the WAL copy below), each batch
+in its own transaction: 64 authoritative Mail documents per batch, then the Mail
+shadows. Until the last batch the storage reports the attribute as backfilling
 (`PredicateIndexStorage::backfilling`), and a Mail list filter that reads it is
 answered from the server, as by a build without the facts
-(`soup_filter_cache_adapter::mail::page`). Its first page marks nothing when the
-filter reads the attribute under a `Not`, which a thread still without the facts
-would match; a positive filter's page marks as on any list. The
+(`soup_filter_cache_adapter::mail::page`). When its first page comes back, the write
+passes write the batches left before reconciliation reads the page
+(`PredicateIndexStorage::finish_backfill`): the page is evidence of what every
+thread in its window holds, so each must hold its facts first. That costs at most
+the backfill once, for a filter that reads them in the seconds after the open. The
 derived sort list (meta `sort_fact_derivations`) records them as
 `mail-attachment-facts:1` once written, and while the batches run the next one
 (`mail-attachment-facts:1@a.0.512`),
@@ -586,9 +590,7 @@ composed before then gets its document's kinds, and one composed from a queued
 document keeps that document's own until the write settles. Documents past the
 attribute limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
 the storage version stay. An attachment record the cache does not hold gives no kind
-until a response names it with its type. The first batch gives the Mail documents of
-queued writes their threads' kinds: a push composes a thread's shadow from its queued
-document again, and one queued by an older build holds none.
+until a response names it with its type.
 
 ## Local filter execution
 

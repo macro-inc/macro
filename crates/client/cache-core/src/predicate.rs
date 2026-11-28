@@ -857,4 +857,12 @@ pub trait PredicateIndexStorage: Storage {
     fn backfilling(&self, _attribute: &Token) -> bool {
         false
     }
+
+    /// Writes every `attribute` fact [`Self::backfilling`] still reports
+    /// missing, now, so a server page read next as evidence of what the
+    /// documents hold finds each of them. Returns how many batches it wrote:
+    /// none from storage that is not backfilling `attribute`.
+    fn finish_backfill(&self, _attribute: &Token) -> Result<u64, Self::Error> {
+        Ok(0)
+    }
 }

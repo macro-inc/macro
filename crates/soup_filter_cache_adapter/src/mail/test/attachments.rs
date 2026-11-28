@@ -160,13 +160,14 @@ async fn reads_the_server_until_the_facts_are_written() {
     );
 }
 
-/// Nor is a first page of such a list evidence about the threads stored
-/// before: a NOT PDF page leaves out PDF threads that, without the fact yet,
-/// still match it locally, and marking them would keep them out of the
-/// batches and of every list until they are read again.
+/// Nor is a first page of such a list evidence about a thread stored before
+/// until it holds its facts, so the write passes of one write them first.
+/// An empty PDF page then marks every PDF thread, a thread the server moved
+/// out of the view among them, which would otherwise list locally once the
+/// batches gave it the kind, even after the next open.
 #[test]
-fn a_first_page_reading_the_facts_marks_nothing_until_they_are_written() {
-    pollster::block_on(marks_nothing_until_the_facts_are_written());
+fn a_first_page_reading_the_facts_writes_them_before_it_marks() {
+    pollster::block_on(first_page_writes_the_facts_before_it_marks());
 }
 
 /// The first page of a filter on Mail threads in the view, sorted as
@@ -218,81 +219,121 @@ async fn stored_without_facts(
     database.open(name).unwrap()
 }
 
-/// A positive filter's first page stays evidence: a thread without the fact
-/// only leaves its window, so an empty PDF page marks the PDF threads the
-/// batches so far gave the kind, and no other. A NOT PDF page meanwhile
-/// still marks nothing.
-#[test]
-fn a_positive_first_page_marks_the_threads_already_written() {
-    pollster::block_on(positive_page_marks_the_threads_already_written());
-}
-
-async fn positive_page_marks_the_threads_already_written() {
-    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-positive.db");
-    let storage = stored_without_facts(&database, "attachment-backfill-positive").await;
-    let pdf = filtered_vars(kind("PDF"));
-    assert_eq!(first_page_marks(&storage, &pdf, &[]).await, 0);
-    let mut marks = 0;
-    while marks == 0 {
-        assert!(!storage.write_attachment_facts().unwrap().done);
-        marks = first_page_marks(&storage, &pdf, &[]).await;
-    }
-    assert!(storage.attachment_facts_pending());
+async fn first_page_writes_the_facts_before_it_marks() {
+    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-page.db");
+    let storage = stored_without_facts(&database, "attachment-backfill-page").await;
+    assert!(!storage.write_attachment_facts().unwrap().done);
+    let mut engine = Engine::new(storage);
     let with_pdf = every_thread()
         .into_iter()
         .filter(|n| n.is_multiple_of(5))
         .count();
-    assert!(marks < with_pdf, "{marks} of {with_pdf}");
-    let not_pdf = every_thread()
-        .into_iter()
-        .filter(|n| !n.is_multiple_of(5))
-        .collect::<Vec<_>>();
-    let negated = filtered_vars(json!({"not":kind("PDF")}));
-    assert_eq!(first_page_marks(&storage, &negated, &not_pdf[1..]).await, 0);
+    let pdf = filtered_vars(kind("PDF"));
+    assert_eq!(write_first_page(&mut engine, &pdf, &[]).await, with_pdf);
+    assert!(!engine.storage().attachment_facts_pending());
+    engine.into_storage().try_close().unwrap();
 
-    while !storage.write_attachment_facts().unwrap().done {}
-    assert_eq!(first_page_marks(&storage, &pdf, &[]).await, with_pdf);
+    let mut engine = Engine::new(database.open("attachment-backfill-page").unwrap());
+    if let PageResult::MailPage { keys, .. } =
+        read(&mut engine, with_tree(kind("PDF")), "ALL", None).await
+    {
+        assert_eq!(keys, Vec::<String>::new());
+    }
 }
 
-async fn marks_nothing_until_the_facts_are_written() {
-    let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-page.db");
-    let vars = filtered_vars(json!({"not":kind("PDF")}));
-    let storage = stored_without_facts(&database, "attachment-backfill-page").await;
-    // What the server lists: those without a PDF.
-    let not_pdf = every_thread()
-        .into_iter()
-        .filter(|n| !n.is_multiple_of(5))
-        .collect::<Vec<_>>();
-    assert_eq!(first_page_marks(&storage, &vars, &not_pdf).await, 0);
-
-    while !storage.write_attachment_facts().unwrap().done {}
-    assert_eq!(first_page_marks(&storage, &vars, &not_pdf).await, 0);
-    // Once they are, a thread the page leaves out is marked as on any list.
-    assert_eq!(first_page_marks(&storage, &vars, &not_pdf[1..]).await, 1);
+/// A NOT PDF page marks only the thread it leaves out: without the facts,
+/// every PDF thread would sit in its window, and the page would mark them.
+#[test]
+fn a_negated_first_page_marks_only_what_it_leaves_out() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-negated.db");
+        let storage = stored_without_facts(&database, "attachment-backfill-negated").await;
+        let mut engine = Engine::new(storage);
+        let not_pdf = every_thread()
+            .into_iter()
+            .filter(|n| !n.is_multiple_of(5))
+            .collect::<Vec<_>>();
+        let negated = filtered_vars(json!({"not":kind("PDF")}));
+        assert_eq!(
+            write_first_page(&mut engine, &negated, &not_pdf[1..]).await,
+            1
+        );
+        assert!(!engine.storage().attachment_facts_pending());
+    });
 }
 
-/// How many threads a complete `Soup` first page listing `numbers` marks.
-async fn first_page_marks<S: PredicateIndexStorage>(
-    storage: &S,
+/// Reconciliation refuses such a page while the facts are missing, so a
+/// write that skipped the passes fails instead of marking by them.
+#[test]
+fn reconciliation_refuses_a_page_reading_missing_facts() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("attachment-backfill-refused.db");
+        let storage = stored_without_facts(&database, "attachment-backfill-refused").await;
+        let vars = filtered_vars(kind("PDF"));
+        let (query, data) = soup_page("Soup", &[]);
+        let schema = cache_core::meta::bundled_schema_ref();
+        let projections = projection_updates(schema, &storage, &query, Some("Soup"), &vars, &data)
+            .await
+            .unwrap();
+        let refused = crate::properties::augment_authoritative(
+            schema,
+            &storage,
+            &query,
+            Some("Soup"),
+            &vars,
+            &data,
+            true,
+            projections,
+        )
+        .await;
+        assert!(refused.is_err());
+        assert!(storage.attachment_facts_pending());
+    });
+}
+
+/// Writes a complete `Soup` first page listing `numbers` as a host does,
+/// through the write passes, and returns how many threads it marks.
+async fn write_first_page(
+    engine: &mut Engine<cache_turso::TursoStorage>,
     vars: &Map<String, Value>,
     numbers: &[u128],
 ) -> usize {
-    first_page(storage, "Soup", vars, numbers)
+    let (query, data) = soup_page("Soup", numbers);
+    let response = WriteResponse::new(
+        cache_core::meta::bundled_schema_ref(),
+        &query,
+        Some("Soup"),
+        vars,
+        &data,
+    );
+    let projections = crate::write_passes(engine, &response, true, Vec::new())
         .await
-        .2
+        .unwrap();
+    let marks = projections
         .iter()
         .filter(|mutation| matches!(mutation, ProjectionMutation::MarkIncomplete { .. }))
-        .count()
+        .count();
+    engine
+        .write_query_with_registration_and_projections(
+            None,
+            None,
+            NetworkWrite {
+                query: &query,
+                operation_name: Some("Soup"),
+                variables: vars,
+                data: &data,
+                identity: Some(VIEWER),
+            },
+            projections,
+        )
+        .await
+        .unwrap();
+    marks
 }
 
-/// The query, data and projections of a complete `operation` page listing
-/// `numbers` with their attachments, as current hosts project it.
-async fn first_page<S: PredicateIndexStorage>(
-    storage: &S,
-    operation: &str,
-    vars: &Map<String, Value>,
-    numbers: &[u128],
-) -> (String, Value, Vec<ProjectionMutation>) {
+/// The query and data of a complete `operation` page listing `numbers` with
+/// their attachments.
+fn soup_page(operation: &str, numbers: &[u128]) -> (String, Value) {
     let query = include_str!("reconciliation.graphql")
         .replace("query Soup(", &format!("query {operation}("))
         .replace(
@@ -312,6 +353,18 @@ async fn first_page<S: PredicateIndexStorage>(
             .collect::<Vec<_>>(),
         "nextCursor": null,
     });
+    (query, data)
+}
+
+/// The query, data and projections of a complete `operation` page listing
+/// `numbers` with their attachments, as current hosts project it.
+async fn first_page<S: PredicateIndexStorage>(
+    storage: &S,
+    operation: &str,
+    vars: &Map<String, Value>,
+    numbers: &[u128],
+) -> (String, Value, Vec<ProjectionMutation>) {
+    let (query, data) = soup_page(operation, numbers);
     let schema = cache_core::meta::bundled_schema_ref();
     let projections = projection_updates(schema, storage, &query, Some(operation), vars, &data)
         .await

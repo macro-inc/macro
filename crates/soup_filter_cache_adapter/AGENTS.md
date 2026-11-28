@@ -82,9 +82,10 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   writes a fact into documents it stored before it had it
   (`PredicateIndexStorage::backfilling`), a query reading it is answered from the
   server: `mail::page` answers a query that `awaits_backfill` as unsupported,
-  and reconciliation takes nothing from its first page when the fact is read
-  under a `Not` or sorts it (`backfill_voids_evidence`): a document without
-  the fact would join that window. A positive filter's page still marks.
+  and the write passes of its first page write the facts first
+  (`write_passes::write_awaited_facts`), since reconciliation reads the page as
+  evidence of what every document in its window holds. Reconciliation refuses
+  a page that reaches it while they are missing.
 
 - Get an operation's parsed form from `parsed_document`, never
   `Document::parse`: one cache write passes the same text through the

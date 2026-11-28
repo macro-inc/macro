@@ -21,107 +21,22 @@ pub(crate) async fn first_page_updates<S: DurableRead>(
     data: &Value,
     incoming: &[ProjectionMutation],
 ) -> Result<Vec<ProjectionMutation>, ProjectionError<S::Error>> {
-    let Some(initial) = variables
-        .get("input")
-        .and_then(|input| input.get("initial"))
+    let Some(FirstPage {
+        query,
+        keys,
+        exhausted,
+    }) = first_page(storage, variables, data).await?
     else {
         return Ok(vec![]);
     };
-    // Canonical Mail order is view-specific activity time, not created/viewed time.
-    if initial.get("sortMethod").and_then(Value::as_str) != Some("UPDATED_AT") {
-        return Ok(vec![]);
-    }
-    let Some(view) = initial.get("emailView").and_then(Value::as_str) else {
-        return Ok(vec![]);
-    };
-    let direction = match initial.get("sortDirection").and_then(Value::as_str) {
-        Some("ASC") => SortDirection::Asc,
-        Some("DESC") | None => SortDirection::Desc,
-        _ => return Ok(vec![]),
-    };
-    let Some(user) = data.get("user") else {
-        return Ok(vec![]);
-    };
-    let Some(viewer) = user.get("id").and_then(Value::as_str) else {
-        return Ok(vec![]);
-    };
-    let Some(soup) = user.get("soup") else {
-        return Ok(vec![]);
-    };
-    let Some(items) = soup.get("items").and_then(Value::as_array) else {
-        return Ok(vec![]);
-    };
-    let exhausted = match soup.get("nextCursor") {
-        Some(Value::Null) => true,
-        Some(Value::String(_)) if !items.is_empty() => false,
-        _ => return Ok(vec![]),
-    };
-    let Some(keys) = items
-        .iter()
-        .map(|item| {
-            if item.get("__typename").and_then(Value::as_str) != Some(TYPE)
-                || !FIELDS.iter().all(|field| item.get(*field).is_some())
-            {
-                return None;
-            }
-            let id = uuid::Uuid::parse_str(item.get("id")?.as_str()?).ok()?;
-            RecordKey::new(format!("{TYPE}:{id}")).ok()
-        })
-        .collect::<Option<Vec<_>>>()
-    else {
-        return Ok(vec![]);
-    };
-    let records = storage
-        .read_records(&[EntityKey::entity("GraphqlUser", &[viewer])])
-        .await
-        .map_err(ProjectionError::Storage)?;
-    let Some(Some(user)) = records.first() else {
-        return Ok(vec![]);
-    };
-    let Some(CacheValue::List(links)) = user.fields.get("emailLinks") else {
-        return Ok(vec![]);
-    };
-    let Some(links) = links
-        .iter()
-        .map(|link| match link {
-            CacheValue::Ref(key) => {
-                uuid::Uuid::parse_str(key.as_ref().strip_prefix("GraphqlEmailLink:")?).ok()
-            }
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()
-    else {
-        return Ok(vec![]);
-    };
-    let Ok(ast) = materialize_graphql_filter(
-        initial
-            .get("filters")
-            .cloned()
-            .unwrap_or_else(|| Value::Object(Map::new())),
-    ) else {
-        return Ok(vec![]);
-    };
-    let Ok(LocalCompileOutcome::Supported(query)) = compile_mail(
-        &ast,
-        SoupFlatRequest {
-            sort: SoupIndexSort::UpdatedAt,
-            direction,
-            limit: predicate_index::MAX_QUERY_LIMIT,
-            has_cursor: false,
-        },
-        view,
-        &links,
-        viewer,
-    ) else {
-        return Ok(vec![]);
-    };
-    // While storage still writes a fact the filter reads into the threads it
-    // stored before it had it, a thread without it is missing from a positive
-    // filter's window, which leaves it unmarked, but sits in a negated one's.
-    // Such a page is no evidence about those threads, as on a build without
-    // the fact, where the filter never compiled.
-    if crate::backfill_voids_evidence(storage.storage(), &query) {
-        return Ok(vec![]);
+    // A page is evidence only about the facts storage holds, so the passes
+    // write the facts it is still writing before they reach here
+    // (`crate::write_passes`).
+    if crate::awaits_backfill(storage.storage(), &query) {
+        return Err(error(
+            "a Mail first page reached reconciliation before the facts its filter reads",
+        )
+        .into());
     }
     let documents: HashMap<_, _> = incoming
         .iter()
@@ -206,6 +121,134 @@ pub(crate) async fn first_page_updates<S: DurableRead>(
             kind: ProjectionIncompleteKind::Dirty,
         })
         .collect())
+}
+
+/// A canonical Mail first page: its query, the threads it lists in order, and
+/// whether the server has no more.
+struct FirstPage {
+    query: ValidatedIndexQuery,
+    keys: Vec<RecordKey>,
+    exhausted: bool,
+}
+
+/// Whether `data` is a canonical Mail first page whose filter reads a fact
+/// storage is still writing ([`crate::awaits_backfill`]).
+pub(crate) async fn first_page_awaits_backfill<S: DurableRead>(
+    storage: &S,
+    variables: &Map<String, Value>,
+    data: &Value,
+) -> Result<bool, ProjectionError<S::Error>> {
+    Ok(first_page(storage, variables, data)
+        .await?
+        .is_some_and(|page| crate::awaits_backfill(storage.storage(), &page.query)))
+}
+
+/// The canonical Mail first page `data` holds for `variables`, its filter
+/// compiled as a local read compiles it.
+async fn first_page<S: DurableRead>(
+    storage: &S,
+    variables: &Map<String, Value>,
+    data: &Value,
+) -> Result<Option<FirstPage>, ProjectionError<S::Error>> {
+    let Some(initial) = variables
+        .get("input")
+        .and_then(|input| input.get("initial"))
+    else {
+        return Ok(None);
+    };
+    // Canonical Mail order is view-specific activity time, not created/viewed time.
+    if initial.get("sortMethod").and_then(Value::as_str) != Some("UPDATED_AT") {
+        return Ok(None);
+    }
+    let Some(view) = initial.get("emailView").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    let direction = match initial.get("sortDirection").and_then(Value::as_str) {
+        Some("ASC") => SortDirection::Asc,
+        Some("DESC") | None => SortDirection::Desc,
+        _ => return Ok(None),
+    };
+    let Some(user) = data.get("user") else {
+        return Ok(None);
+    };
+    let Some(viewer) = user.get("id").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    let Some(soup) = user.get("soup") else {
+        return Ok(None);
+    };
+    let Some(items) = soup.get("items").and_then(Value::as_array) else {
+        return Ok(None);
+    };
+    let exhausted = match soup.get("nextCursor") {
+        Some(Value::Null) => true,
+        Some(Value::String(_)) if !items.is_empty() => false,
+        _ => return Ok(None),
+    };
+    let Some(keys) = items
+        .iter()
+        .map(|item| {
+            if item.get("__typename").and_then(Value::as_str) != Some(TYPE)
+                || !FIELDS.iter().all(|field| item.get(*field).is_some())
+            {
+                return None;
+            }
+            let id = uuid::Uuid::parse_str(item.get("id")?.as_str()?).ok()?;
+            RecordKey::new(format!("{TYPE}:{id}")).ok()
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Ok(None);
+    };
+    let records = storage
+        .read_records(&[EntityKey::entity("GraphqlUser", &[viewer])])
+        .await
+        .map_err(ProjectionError::Storage)?;
+    let Some(Some(user)) = records.first() else {
+        return Ok(None);
+    };
+    let Some(CacheValue::List(links)) = user.fields.get("emailLinks") else {
+        return Ok(None);
+    };
+    let Some(links) = links
+        .iter()
+        .map(|link| match link {
+            CacheValue::Ref(key) => {
+                uuid::Uuid::parse_str(key.as_ref().strip_prefix("GraphqlEmailLink:")?).ok()
+            }
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Ok(None);
+    };
+    let Ok(ast) = materialize_graphql_filter(
+        initial
+            .get("filters")
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new())),
+    ) else {
+        return Ok(None);
+    };
+    let Ok(LocalCompileOutcome::Supported(query)) = compile_mail(
+        &ast,
+        SoupFlatRequest {
+            sort: SoupIndexSort::UpdatedAt,
+            direction,
+            limit: predicate_index::MAX_QUERY_LIMIT,
+            has_cursor: false,
+        },
+        view,
+        &links,
+        viewer,
+    ) else {
+        return Ok(None);
+    };
+    Ok(Some(FirstPage {
+        query,
+        keys,
+        exhausted,
+    }))
 }
 
 /// Rows with queued writes that the page still contradicts.
