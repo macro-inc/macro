@@ -66,6 +66,10 @@ const BASELINE: RuleXOptions & RuleYOptions = { stroke: 'var(--color-edge)' };
 const CHARACTER_WIDTH = 6.5;
 const MARGIN_RIGHT = 16;
 const VERTICAL_HEIGHT = 240;
+/** Room between column labels turned 35 degrees, so their lines stay apart. */
+const ROTATED_LABEL_ROOM = 24;
+/** Room for each label along a line's category axis. */
+const POINT_LABEL_ROOM = 90;
 /** Beyond this many points per series, line markers become noise. */
 const MAX_MARKED_POINTS = 40;
 const COMPACT_FROM = 10_000;
@@ -76,6 +80,23 @@ function truncate(label: string, limit: number): string {
 
 function longest(labels: readonly string[]): number {
   return Math.max(0, ...labels.map((label) => label.length));
+}
+
+/**
+ * Every nth category, so labels that each need `room` pixels along an axis
+ * `length` pixels long never overlap. An ordinal axis otherwise labels every
+ * category, and a few hundred of them print over each other.
+ */
+function spacedTicks(
+  categories: readonly string[],
+  length: number,
+  room: number
+): string[] {
+  const step = Math.max(
+    1,
+    Math.ceil((categories.length * room) / Math.max(length, room))
+  );
+  return categories.filter((_, index) => index % step === 0);
 }
 
 /** Axis numbers read as the grid prints them; large ones shorten to 25K. */
@@ -219,7 +240,12 @@ export function plotChart(
       domain: data.categories,
       tickSize: 0,
       tickFormat: (label: string) => truncate(label, limit),
-      ...(rotate ? { tickRotate: -35 } : {}),
+      ...(rotate
+        ? {
+            tickRotate: -35,
+            ticks: spacedTicks(data.categories, plotWidth, ROTATED_LABEL_ROOM),
+          }
+        : {}),
     };
     return {
       ...vertical,
@@ -250,13 +276,14 @@ export function plotChart(
     };
   }
 
-  const ticks = Math.max(2, Math.floor(plotWidth / 90));
+  const ticks = Math.max(2, Math.floor(plotWidth / POINT_LABEL_ROOM));
   const x: ScaleOptions = match(data.scale)
     .with('category', () => ({
       type: 'point' as const,
       label: null,
       domain: data.categories,
       padding: 0.4,
+      ticks: spacedTicks(data.categories, plotWidth, POINT_LABEL_ROOM),
       tickFormat: (label: string) =>
         truncate(
           label,

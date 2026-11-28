@@ -460,4 +460,55 @@ describe('chart spec to Plot options', () => {
     expect(chart.x).toMatchObject({ tickRotate: -35 });
     expect(chart.marginBottom).toBe(60);
   });
+
+  it('labels every nth column when even turned labels would collide', () => {
+    const crowded: QueryAnswer = {
+      ...daily,
+      rows: Array.from({ length: 60 }, (_, day) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 2, day + 1)).toISOString(),
+        },
+        { type: 'number', value: day },
+        { type: 'number', value: 1 },
+      ]),
+    };
+    const data = chartData(crowded, 'bar', { x: 'Day', y: ['Signups'] });
+    const chart = plotChart(data, { width: 400, palette });
+    const ticks = chart.x?.ticks;
+    if (!Array.isArray(ticks)) throw new Error('Expected tick values');
+    // 60 columns turned 35 degrees need 24px each; 400px holds about 15.
+    expect(ticks.length).toBeLessThanOrEqual(15);
+    const step = data.categories.indexOf(ticks[1]);
+    expect(step).toBeGreaterThan(1);
+    expect(ticks).toEqual(
+      data.categories.filter((_, index) => index % step === 0)
+    );
+  });
+
+  it('labels every nth point along a line over many categories', () => {
+    const hourly: QueryAnswer = {
+      ...status,
+      rows: Array.from({ length: 300 }, (_, hour) => [
+        { type: 'text', value: `Hour ${hour}` },
+        { type: 'number', value: hour % 3 },
+        { type: 'number', value: 1 },
+      ]),
+    };
+    const data = chartData(hourly, 'line', { x: 'Status', y: ['Count'] });
+    expect(data.scale).toBe('category');
+    const chart = plotChart(data, { width: 600, palette });
+    const ticks = chart.x?.ticks;
+    if (!Array.isArray(ticks)) throw new Error('Expected tick values');
+    expect(ticks.length).toBeLessThanOrEqual(6);
+    expect(ticks[0]).toBe('Hour 0');
+  });
+
+  it('labels every category that fits', () => {
+    const chart = plotChart(
+      chartData(status, 'line', { x: 'Status', y: ['Count'] }),
+      { width: 600, palette }
+    );
+    expect(chart.x?.ticks).toEqual(['Todo', 'Done']);
+  });
 });
