@@ -173,7 +173,9 @@ export async function bulkDelete(
 }
 
 /** Whether an item type can be duplicated; folders copy with their contents. */
-export function canDuplicateItemType(itemType: ItemType): boolean {
+export function canDuplicateItemType(
+  itemType: string
+): itemType is 'document' | 'database' | 'project' {
   return (
     itemType === 'document' || itemType === 'database' || itemType === 'project'
   );

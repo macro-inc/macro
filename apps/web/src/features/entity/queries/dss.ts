@@ -1,11 +1,18 @@
-import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import {
+  type Span,
+  Telemetry,
+  type TraceContext,
+} from '@macro-inc/observability';
 /** Document-storage mutations used by entity surfaces. */
 
 import { databaseEntityMessage } from '@app/features/database/core/write-failure';
 import { scheduledActionKeys } from '@app/features/routines/queries/keys';
 import { analytics } from '@app/lib/analytics';
 import { trashDatabase } from '@block-database/queries/trash-database';
-import { deleteItem } from '@core/component/FileList/itemOperations';
+import {
+  canDuplicateItemType,
+  deleteItem,
+} from '@core/component/FileList/itemOperations';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
@@ -38,10 +45,10 @@ import {
 } from '@queries/soup/graphql/optimistic-deletions';
 import { soupKeys } from '@queries/soup/keys';
 import { ownTouchStamp } from '@queries/soup/normalized-cache/own-touch';
+import { duplicateDatabase } from '@queries/storage/databases';
 import {
   duplicateEntities,
   moveEntities,
-  moveEntity,
   permanentlyDeleteEntity,
 } from '@queries/storage/entity-mutations';
 import { databasesKeys, formsKeys } from '@queries/storage/keys';
@@ -336,25 +343,84 @@ const ENTITY_MUTATION_BATCH_SIZE = 100;
 async function runEntityBatches<T>(
   entities: readonly T[],
   write: (chunk: T[]) => Promise<boolean>,
-  parent = Telemetry.captureContext()
+  action: DssAction,
+  chunkSize = ENTITY_MUTATION_BATCH_SIZE
 ): Promise<boolean> {
-  const session = queryAccountSession();
   let succeeded = true;
-  for (
-    let offset = 0;
-    offset < entities.length;
-    offset += ENTITY_MUTATION_BATCH_SIZE
-  ) {
-    if (session !== queryAccountSession()) throw new QueryAccountChangedError();
+  for (let offset = 0; offset < entities.length; offset += chunkSize) {
+    assertDssAction(action);
     try {
-      const chunk = entities.slice(offset, offset + ENTITY_MUTATION_BATCH_SIZE);
-      if (!(await parent.run(() => write(chunk)))) succeeded = false;
+      const chunk = entities.slice(offset, offset + chunkSize);
+      if (!(await action.span.run(() => write(chunk)))) succeeded = false;
     } catch (error) {
+      if (error instanceof QueryAccountChangedError) throw error;
       console.error('Entity mutation batch failed', error);
       succeeded = false;
     }
   }
+  assertDssAction(action);
   return succeeded;
+}
+
+type DssAction = { session: number; span: Span };
+
+function startDssAction(
+  name: string,
+  entities: readonly EntityData[],
+  parent?: TraceContext
+): DssAction {
+  const session = queryAccountSession();
+  const span = (parent ?? Telemetry.captureContext()).run(() =>
+    Telemetry.span(name)
+  );
+  span.setAttr('entity.count', entities.length);
+  if (entities.length === 1) span.setAttr('entity.id', entities[0].id);
+  return { session, span };
+}
+
+function assertDssAction(
+  action: DssAction | undefined
+): asserts action is DssAction {
+  if (!action || action.session !== queryAccountSession())
+    throw new QueryAccountChangedError();
+}
+
+type DssMoveAction = DssAction & {
+  moved: EntityData[];
+  previous?: Promise<void>;
+  finish: () => void;
+};
+
+let lastDssMove: { session: number; done: Promise<void> } | undefined;
+
+function startDssMove(
+  entities: EntityData[],
+  projectId: string | null,
+  parent?: TraceContext
+): DssMoveAction {
+  const action = startDssAction(
+    projectId === null ? 'drive.remove_from_folder' : 'drive.move_to_folder',
+    entities,
+    parent
+  );
+  const previous =
+    lastDssMove?.session === action.session ? lastDssMove.done : undefined;
+  let release: (() => void) | undefined;
+  const done = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = { session: action.session, done };
+  lastDssMove = tail;
+  return {
+    ...action,
+    previous,
+    moved: [],
+    finish() {
+      if (lastDssMove === tail) lastDssMove = undefined;
+      action.span.end();
+      release?.();
+    },
+  };
 }
 
 function trackMove(
@@ -371,19 +437,19 @@ function trackMove(
 
 async function moveDssEntities(
   entities: EntityData[],
-  projectId: string | null
+  projectId: string | null,
+  action: DssMoveAction
 ) {
   if (!entities.every(isFolderMovable)) {
     throw new Error('Unsupported entity type provided');
   }
 
-  // Keep moves with a Soup prediction queueable in mixed Drive selections.
-  const soup = entities.filter((entity) => soupEntityKey(entity));
+  const soup = entities.filter(
+    (entity) => entity.type !== 'project' && soupEntityKey(entity)
+  );
+  const folders = entities.filter(({ type }) => type === 'project');
   const listed = entities.filter((entity) => !soupEntityKey(entity));
-  const session = queryAccountSession();
-  const parent = Telemetry.captureContext();
-  let movedSoupEntity = false;
-  const move = (chunk: typeof entities) =>
+  const move = (chunk: typeof entities, chunkSize?: number) =>
     runEntityBatches(
       chunk,
       async (items) => {
@@ -391,42 +457,46 @@ async function moveDssEntities(
           items.map(({ id, type }) => ({
             entity: { id, type: FOLDER_ENTITY_TYPES[type] },
             projectId,
-          }))
+          })),
+          action.span.traceparent()
         );
+        assertDssAction(action);
         for (const [index, result] of results.entries()) {
           if (result.__typename === 'GraphqlMutationSuccess') {
             const entity = items[index];
+            action.moved.push(entity);
             trackMove(entity, projectId);
-            if (soupEntityKey(entity)) movedSoupEntity = true;
           }
         }
         return results.every(
           (result) => result.__typename === 'GraphqlMutationSuccess'
         );
       },
-      parent
+      action,
+      chunkSize
     );
 
-  const movedSoup = await move(soup);
-  const moveListed = () => {
-    if (session !== queryAccountSession()) throw new QueryAccountChangedError();
-    return move(listed);
+  const write = async () => {
+    const movedSoup = await move(soup);
+    // A folder move locks its sharing subtree. Keep one root per request,
+    // as before batching, while batching leaf moves.
+    const movedFolders = await move(folders, 1);
+    const movedListed = await move(listed);
+    assertDssAction(action);
+    if (action.moved.some((entity) => soupEntityKey(entity)))
+      action.span.run(() => refetchResources({ refreshFolders: false }));
+    if (!movedSoup || !movedFolders || !movedListed)
+      throw new Error('One or more DSS items failed to move');
+    return { success: true };
   };
-  // These writes have no cache prediction. Preserve TanStack's offline pause
-  // for them even when the outer mutation handed the Soup rows to the queue.
-  const movedListed =
-    listed.length === 0 ||
-    (onlineManager.isOnline()
-      ? await moveListed()
-      : await queryClient
-          .getMutationCache()
-          .build(queryClient, { mutationFn: moveListed, networkMode: 'online' })
-          .execute(undefined));
-  if (movedSoupEntity) refetchResources({ refreshFolders: false });
-  if (!movedSoup || !movedListed) {
-    throw new Error('One or more DSS items failed to move');
-  }
-  return { success: true };
+  // A mixed offline selection has to wait together: listed rows have no
+  // cache prediction and would otherwise disappear on reload.
+  if (listed.length > 0 && !onlineManager.isOnline())
+    return queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: write, networkMode: 'online' })
+      .execute(undefined);
+  return write();
 }
 
 /**
@@ -519,122 +589,150 @@ function invalidateAfterMove(
   }
 }
 
-export function createMoveToProjectDssEntityMutation() {
+function optimisticFolderMove(
+  entities: EntityData[],
+  projectId: string | null,
+  sourceProjectIds: string[]
+) {
+  const txns = entities.flatMap((entity) => {
+    if (
+      entity.type !== 'document' &&
+      entity.type !== 'chat' &&
+      entity.type !== 'email'
+    )
+      return [];
+    const current = getSoupEntityById(entity.id);
+    return [
+      optimisticUpdateSoupEntity({
+        tag: entity.type === 'email' ? 'emailThread' : entity.type,
+        data: { id: entity.id, projectId },
+        frecency_score: current?.frecency_score ?? 0,
+        touched_at: ownTouchStamp(entity.id),
+      }),
+    ];
+  });
+  if (projectId === null)
+    txns.push(
+      removeSoupEntitiesFromQueriesReferencing(
+        new Set(entities.map((entity) => entity.id)),
+        sourceProjectIds
+      )
+    );
+  txns.push(refileListedEntities(entities, projectId));
+  return txns;
+}
+
+function useDssFolderMove<Variables extends object>(
+  describe: (variables: Variables) => {
+    entities: EntityData[];
+    projectId: string | null;
+    parentSpan?: TraceContext;
+  }
+) {
+  const admissions = new WeakMap<Variables, DssMoveAction>();
   return useMutation(() => ({
     networkMode: getGraphqlCacheHost() ? 'always' : 'online',
-    mutationFn: async ({
-      entity: { id, type },
-      project: { id: projectId },
-    }: {
-      entity: EntityData & { type: 'document' | 'chat' | 'project' };
-      project: { id: string };
-    }) => {
-      await moveEntity({ id, type: FOLDER_ENTITY_TYPES[type] }, projectId);
-      trackMove({ id, type }, projectId);
-      refetchResources({ refreshFolders: false });
-      return { success: true };
+    mutationFn: (variables: Variables) => {
+      const action = admissions.get(variables);
+      assertDssAction(action);
+      const { entities, projectId } = describe(variables);
+      return moveDssEntities(entities, projectId, action);
     },
-    onMutate: async ({
-      entity: { id, type },
-      project: { id: projectId },
-    }: {
-      entity: EntityData & { type: 'document' | 'chat' | 'project' };
-      project: { id: string };
-    }) => {
-      if (type !== 'project') {
-        const current = getSoupEntityById(id);
-        return optimisticUpdateSoupEntity({
-          tag: type,
-          data: { id, projectId },
-          frecency_score: current?.frecency_score ?? 0,
+    onMutate: async (variables: Variables) => {
+      const { entities, projectId, parentSpan } = describe(variables);
+      const action = startDssMove(entities, projectId, parentSpan);
+      admissions.set(variables, action);
+      if (action.previous) await action.previous;
+      assertDssAction(action);
+      const sourceProjectIds =
+        projectId === null
+          ? [
+              ...new Set(
+                entities.flatMap((entity) => {
+                  const source =
+                    getEntityProjectId(entity) ||
+                    getSoupEntityProjectId(entity.id);
+                  return source ? [source] : [];
+                })
+              ),
+            ]
+          : [];
+      const txns = optimisticFolderMove(entities, projectId, sourceProjectIds);
+      return { txns, sourceProjectIds };
+    },
+    onSettled: (data, error, variables, context) => {
+      const action = admissions.get(variables);
+      try {
+        if (action?.session !== queryAccountSession()) return;
+        const { entities, projectId } = describe(variables);
+        const failed = data?.success === false || !!error;
+        if (failed) {
+          batch(() => {
+            // A successful sibling is already committed (or durably queued).
+            // Restore the original legacy snapshots, then apply those rows again.
+            context?.txns.toReversed().forEach((txn) => txn.rollback());
+            if (action.moved.length)
+              optimisticFolderMove(
+                action.moved,
+                projectId,
+                context?.sourceProjectIds ?? []
+              );
+          });
+          action.span.error(error);
+          console.error('Failed to move DSS items', error);
+        }
+        action.span.run(() => {
+          invalidateListedEntities(entities);
+          const ids = entities.map(({ id }) => id);
+          const hasProjects = entities.some(({ type }) => type === 'project');
+          if (projectId !== null)
+            return invalidateAfterMove(ids, projectId, hasProjects, failed);
+          if (failed) toast.failure('Failed to remove items from folder');
+          for (const id of ids) invalidateSoupEntity(id);
+          invalidateSoupQueriesReferencing(context?.sourceProjectIds ?? []);
+          queryClient.invalidateQueries({ queryKey: ['entity'] });
+          if (hasProjects)
+            queryClient.invalidateQueries({ queryKey: ['project'] });
         });
+      } finally {
+        admissions.delete(variables);
+        action?.finish();
       }
-    },
-    onSettled: (data, error, { entity: { id, type }, project }, context) => {
-      const failed = data?.success === false || !!error;
-      if (failed) {
-        context?.rollback();
-        console.error(`Failed to move dss item ${id}`, data, error);
-      }
-
-      return invalidateAfterMove([id], project.id, type === 'project', failed);
     },
   }));
 }
 
+export function createMoveToProjectDssEntityMutation() {
+  return useDssFolderMove(
+    ({
+      entity,
+      project,
+    }: {
+      entity: EntityData & { type: 'document' | 'chat' | 'project' };
+      project: { id: string };
+    }) => ({ entities: [entity], projectId: project.id })
+  );
+}
+
 export function createBulkRemoveFromProjectDssEntityMutation() {
-  return useMutation(() => ({
-    networkMode: getGraphqlCacheHost() ? 'always' : 'online',
-    mutationFn: ({ entities }: { entities: EntityData[] }) =>
-      moveDssEntities(entities, null),
-
-    onMutate: async ({ entities }: { entities: EntityData[] }) => {
-      const moveableEntities = entities.filter(
-        (e): e is typeof e & { type: 'document' | 'chat' | 'email' } =>
-          e.type === 'document' || e.type === 'chat' || e.type === 'email'
-      );
-      const txns = moveableEntities.map((e) => {
-        const current = getSoupEntityById(e.id);
-        const tag = e.type === 'email' ? 'emailThread' : e.type;
-        return optimisticUpdateSoupEntity({
-          tag,
-          data: { id: e.id, projectId: null },
-          frecency_score: current?.frecency_score ?? 0,
-          // A move is an Edited activity, i.e. a touch (own-touch.ts).
-          touched_at: ownTouchStamp(e.id),
-        });
-      });
-
-      // Drop the rows from the source folders' views right away; other views
-      // keep the entities
-      const sourceProjectIds = [
-        ...new Set(
-          entities.flatMap((e) => {
-            const projectId =
-              getEntityProjectId(e) || getSoupEntityProjectId(e.id);
-            return projectId ? [projectId] : [];
-          })
-        ),
-      ];
-      txns.push(
-        removeSoupEntitiesFromQueriesReferencing(
-          new Set(entities.map((e) => e.id)),
-          sourceProjectIds
-        ),
-        refileListedEntities(entities, null)
-      );
-
-      return { txns, sourceProjectIds };
-    },
-
-    onSettled: (data, error, { entities }, context) => {
-      const failed = data?.success === false || !!error;
-      if (failed) {
-        // Reverse order: each txn's snapshot captures the previous txns' writes
-        context?.txns.toReversed().forEach((txn) => txn.rollback());
-        console.error(
-          `Failed to remove dss items from folder`,
-          entities,
-          error
-        );
-        toast.failure('Failed to remove items from folder');
-      }
-      invalidateListedEntities(entities);
-
-      // Queries still containing the entities
-      for (const entity of entities) {
-        invalidateSoupEntity(entity.id);
-      }
-      // The source folders' views no longer contain the entities after the
-      // optimistic removal, so match them by project id in the key
-      invalidateSoupQueriesReferencing(context?.sourceProjectIds ?? []);
-      queryClient.invalidateQueries({ queryKey: ['entity'] });
-      // Removed projects' breadcrumbs (and nested projects') change too
-      if (entities.some((e) => e.type === 'project')) {
-        queryClient.invalidateQueries({ queryKey: ['project'] });
-      }
-    },
+  return useDssFolderMove(({ entities }: { entities: EntityData[] }) => ({
+    entities,
+    projectId: null,
   }));
+}
+
+export function createBulkMoveToProjectDssEntityMutation() {
+  return useDssFolderMove(
+    ({
+      entities,
+      project,
+      parentSpan,
+    }: {
+      entities: (EntityData & { name: string })[];
+      project: { id: string; name: string };
+      parentSpan?: TraceContext;
+    }) => ({ entities, projectId: project.id, parentSpan })
+  );
 }
 
 /** Source project of a soup-cached entity ('project' items nest it as parentId). */
@@ -646,42 +744,38 @@ function getSoupEntityProjectId(entityId: string): string | undefined {
   return undefined;
 }
 
-function canCopyDssEntity(entity: EntityData) {
-  return (
-    entity.type === 'document' ||
-    entity.type === 'project' ||
-    entity.type === 'database'
-  );
-}
+type DssCopyVariables = {
+  entities: (EntityData & { name: string })[];
+  name: string | ((oldName: string) => string);
+};
 
 export function createBulkCopyDssEntityMutation() {
+  const admissions = new WeakMap<DssCopyVariables, DssAction>();
   return useMutation(() => ({
-    mutationFn: async ({
-      entities,
-      name,
-    }: {
-      entities: (EntityData & { name: string })[];
-      name: string | ((oldName: string) => string);
-    }) => {
-      if (!entities.every(canCopyDssEntity)) {
-        throw new Error(`Unsupported entity type provided`);
-      }
+    // Copies have server-assigned identities and the base waits in this tab.
+    networkMode: 'online',
+    mutationFn: async (variables: DssCopyVariables) => {
+      const action = admissions.get(variables);
+      assertDssAction(action);
+      const { entities, name } = variables;
+      if (!entities.every((entity) => canDuplicateItemType(entity.type)))
+        throw new Error('Unsupported entity type provided');
 
+      const displayName = (original: string) =>
+        `${typeof name === 'function' ? name(original) : name} copy`;
       let copied = false;
-      let refreshFolders = false;
-      const success = await runEntityBatches(entities, async (items) => {
-        const { copies, listsReadAgain } = await duplicateEntities(
-          items.map(({ id, type, name: originalName }) => ({
-            entity: { id, type: FOLDER_ENTITY_TYPES[type] },
-            displayName: `${typeof name === 'function' ? name(originalName) : name} copy`,
+      const copy = async (items: typeof entities) => {
+        const { copies } = await duplicateEntities(
+          items.map(({ id, type, name: original }) => ({
+            entity: { id, type: type === 'project' ? 'PROJECT' : 'DOCUMENT' },
+            displayName: displayName(original),
           }))
         );
+        assertDssAction(action);
         for (const [index, result] of copies.entries()) {
           if (result.__typename !== 'GraphqlMutationSuccess') continue;
           const source = items[index];
           copied = true;
-          if (source.type === 'project' && !listsReadAgain)
-            refreshFolders = true;
           analytics.track('create_entity', {
             entityType: source.type,
             entityId: result.copyId,
@@ -692,111 +786,70 @@ export function createBulkCopyDssEntityMutation() {
         return copies.every(
           (result) => result.__typename === 'GraphqlMutationSuccess'
         );
-      });
+      };
 
-      // Folder copies return the root as a Soup effect. Drive's existing
-      // catalog invalidation also discovers the duplicated descendants.
-      if (copied) refetchResources({ refreshFolders });
-      if (!success) {
-        throw new Error(`One or more DSS items failed to copy`);
-      }
-
+      const documents = entities.filter(({ type }) => type === 'document');
+      const folders = entities.filter(({ type }) => type === 'project');
+      const databases = entities.filter(({ type }) => type === 'database');
+      const copiedDocuments = await runEntityBatches(documents, copy, action);
+      // A folder can create 100 descendants. Keep their mutation response
+      // bounded to one root and its descendants per request.
+      const copiedFolders = await runEntityBatches(folders, copy, action, 1);
+      // The legacy database route returns its copy ID and updates its own
+      // REST-backed list. Soup has no database row.
+      const copiedDatabases = await runEntityBatches(
+        databases,
+        async ([source]) => {
+          const result = await duplicateDatabase({
+            id: source.id,
+            name: displayName(source.name),
+          });
+          assertDssAction(action);
+          if (result.isErr()) return false;
+          copied = true;
+          analytics.track('create_entity', {
+            entityType: source.type,
+            entityId: result.value,
+            via: 'duplicate',
+            sourceEntityId: source.id,
+          });
+          return true;
+        },
+        action,
+        1
+      );
+      if (copied)
+        action.span.run(() => refetchResources({ refreshFolders: false }));
+      if (!copiedDocuments || !copiedFolders || !copiedDatabases)
+        throw new Error('One or more DSS items failed to copy');
       return { success: true };
     },
 
-    onMutate: async () => {
-      // For copy, no optimistic update — new IDs unknown until server
-      await queryClient.cancelQueries({
-        queryKey: soupKeys.items._def,
-      });
-      await queryClient.cancelQueries({
-        queryKey: soupKeys.astItems._def,
-      });
+    onMutate: async (variables: DssCopyVariables) => {
+      admissions.set(
+        variables,
+        startDssAction('drive.copy_items', variables.entities)
+      );
+      // No optimistic row: the IDs are assigned by the server.
+      await queryClient.cancelQueries({ queryKey: soupKeys.items._def });
+      await queryClient.cancelQueries({ queryKey: soupKeys.astItems._def });
     },
 
-    onSettled: (data, error, { entities }) => {
-      if (error) {
-        // The copy action shows the failure, with the folder-size hint.
-        console.error(`Failed bulk copy`, entities, data, error);
+    onSettled: (_data, error, variables) => {
+      const action = admissions.get(variables);
+      try {
+        if (action?.session !== queryAccountSession()) return;
+        if (error) {
+          action.span.error(error);
+          console.error('Failed bulk copy', error);
+        }
+        queryClient.invalidateQueries({ queryKey: soupKeys.items._def });
+        queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
+        queryClient.invalidateQueries({ queryKey: ['entity'] });
+      } finally {
+        admissions.delete(variables);
+        action?.span.end();
       }
-
-      // Trigger refetch so new items appear
-      queryClient.invalidateQueries({
-        queryKey: soupKeys.items._def,
-      });
-      queryClient.invalidateQueries({
-        queryKey: soupKeys.astItems._def,
-      });
-      queryClient.invalidateQueries({ queryKey: ['entity'] });
-      if (entities.some((e) => e.type === 'database'))
-        queryClient.invalidateQueries({
-          queryKey: databasesKeys.list.queryKey,
-        });
-    },
-  }));
-}
-
-export function createBulkMoveToProjectDssEntityMutation() {
-  return useMutation(() => ({
-    networkMode: getGraphqlCacheHost() ? 'always' : 'online',
-    mutationFn: async ({
-      entities,
-      project,
-      parentSpan,
-    }: {
-      entities: (EntityData & { name: string })[];
-      project: { id: string; name: string };
-      parentSpan?: TraceContext;
-    }) => {
-      return (parentSpan ?? Telemetry.captureContext()).run(() =>
-        moveDssEntities(entities, project.id)
-      );
-    },
-
-    onMutate: async ({
-      entities,
-      project,
-    }: {
-      entities: (EntityData & { name: string })[];
-      project: { id: string; name: string };
-      parentSpan?: TraceContext;
-    }) => {
-      const moveableEntities = entities.filter(
-        (e): e is typeof e & { type: 'document' | 'chat' | 'email' } =>
-          e.type === 'document' || e.type === 'chat' || e.type === 'email'
-      );
-      return [
-        ...moveableEntities.map((e) => {
-          const current = getSoupEntityById(e.id);
-          const tag = e.type === 'email' ? 'emailThread' : e.type;
-          return optimisticUpdateSoupEntity({
-            tag,
-            data: { id: e.id, projectId: project.id },
-            frecency_score: current?.frecency_score ?? 0,
-            // A move is an Edited activity, i.e. a touch (own-touch.ts).
-            touched_at: ownTouchStamp(e.id),
-          });
-        }),
-        refileListedEntities(entities, project.id),
-      ];
-    },
-
-    onSettled: (data, error, { entities, project, parentSpan }, context) => {
-      const failed = data?.success === false || !!error;
-      if (failed) {
-        context?.toReversed().forEach((txn) => txn.rollback());
-        console.error(`Failed to bulk move dss items`, entities, data, error);
-      }
-      invalidateListedEntities(entities);
-
-      return (parentSpan ?? Telemetry.captureContext()).run(() =>
-        invalidateAfterMove(
-          entities.map((e) => e.id),
-          project.id,
-          entities.some((e) => e.type === 'project'),
-          failed
-        )
-      );
     },
   }));
 }

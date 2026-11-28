@@ -13,9 +13,12 @@ when adding context; movement targets own any selection clearing.
 ## Folder writes
 
 Use `moveEntity` or the bounded `moveEntities` and `duplicateEntities` requests
-for folder actions. Their effects update maintained Soup lists. Keep direct
-database and form moves in their own batch so other moves can enter the durable
-queue. Copy waits for the server to assign an ID.
+for folder actions. Their effects update maintained Soup lists and supply the
+folders for the mounted Drive catalog. A folder copy sends one root per request,
+with at most 100 descendants. Pure Soup moves can enter the durable queue.
+Mixed moves wait together for connectivity when selected offline because
+database and form moves have no Soup prediction. Copy waits in the current tab
+for the server to assign an ID. Database duplication uses the database route.
 
 ## Checks
 
