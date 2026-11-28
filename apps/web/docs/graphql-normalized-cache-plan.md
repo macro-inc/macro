@@ -1095,8 +1095,13 @@ stale, so a list that mounts after it reads the server again. So does the cache
 serving again after an outage, since it stored none of the answers given
 meanwhile. A
 `graphqlCacheFirstEntities` lookup reads the cache only with a sort the cache
-can order (`created_at` or `updated_at`, `isLocallySortable`); any other sort
-goes to the network.
+can order (`created_at` or `updated_at`, and `viewed_updated` for CRM-only
+lists, `isLocallySortable`); any other sort goes to the network.
+
+CRM-only flat lists (Quick Access companies, the People tab) compile locally (`item_filter_index` `crm.rs`), so a CRM
+create whose answer carries the new record enters them from the cache with no
+Soup read. Grouped CRM lists (the Companies stage board) still read again:
+grouped reconciliation admits no new members.
 
 A write whose answer carries no Soup row (CRM contact creates, company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that
