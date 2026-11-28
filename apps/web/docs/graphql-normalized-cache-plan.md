@@ -1360,20 +1360,32 @@ network-only, in a `cache_read.catch_up` span of the direct read's trace
 deferred while the tab is hidden, and failed after 30 s of visible time
 (`CATCH_UP_DEADLINE_MS`). A catch-up lands only once the cache acknowledges
 each page's write. Until the cache shows every record, the list is not
-cache-maintained, so a mutation still revalidates it (FE-58). A record the
-cache showed and then removed, or one a catch-up asked for and the server no
-longer returns, leaves the list for the rest of the read; a catch-up that stops
-at its page cap with a next cursor says nothing of the records it did not
-reach. A cached copy of
+cache-maintained, so a mutation still revalidates it (FE-58). A record counts
+as held only while the cache's current answer has a row for it: a key the cache
+keeps without a row it can select is read again. A record the cache showed and
+then removed, or one a catch-up asked for and the server no longer returns,
+leaves the list, also through later resets and owner changes and while a new
+owner has not answered yet, until a refresh reads the server's pages again (a
+refresh starts a new round) or the cache shows the record again. A catch-up
+that stops at its page cap with a next cursor says nothing of the records it
+did not reach, and one that a reset, owner change or login change interrupts,
+even after its last write, says nothing at all: the next round asks again. A
+failed catch-up records only a bounded reason (`cache_read.catch_up_failure`),
+never the server's message. A cached copy of
 one of its records shows only while it is at least as new as the server's, to
 the microsecond. Over a newer server copy, the cache still shows the fields it
-keeps apart from the record's time (unread and mention edges, viewed time,
-appearance, visibility) and any field it changed while the record's time stayed
-put; a cached change that moved the time came from an older server copy and does
-not show (`createDirectRecordChoice`, used by the live and the older host
-paths). If it fails the read waits for the cache's answer, which the host bounds
+keeps apart from the record's time (unread and mention edges, appearance,
+visibility) and any field it changed while the record's time stayed put, even
+once a later write puts back the first value; a cached change that moved the
+time came from an older server copy and does not show. Whichever copy shows
+carries the later of the two viewed times (`createDirectRecordChoice`, used by
+the live and the older host paths). A direct read that has not answered after
+30 s of visible time (`DIRECT_READ_DEADLINE_MS`) is ended and counts as failed
+(`timed-out`). If it fails the read waits for the cache's answer, which the host bounds
 at ten seconds; a cache failure after it then reads the records through the
-cache path. A new login ends a direct read. A direct read's requests stay out of mutation
+cache path. A new login ends a direct read. An explicit `refresh()` on a by-ID
+read waits for the server's answer: when a reset replaces the chain it was
+reading, it reads again, at most three reads, then fails. A direct read's requests stay out of mutation
 revalidation (`skipNetworkRevalidation`): the cache reconciles its records. Each
 tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait

@@ -1440,7 +1440,10 @@ one second of visible time (an owner handoff, a slow start), the batch reads
 all of its records from the server instead. Those rows stay through owner
 handoffs, even ones the new cache lacks, until the cache has read those itself,
 and the cache's later answers merge into them without replacing newer server
-fields; unread state, mentions and viewed times come from the cache. Channel
+fields; unread state and mentions come from the cache, and a row shows the
+later of the two viewed times. A channel removed in another tab, or one the
+server no longer returns, stays out of the batch through handoffs until a
+refresh. Channel
 batching and unread refreshes stay in the channel query layer; the sidebar does
 not coordinate separate cache and network queries. Reading a channel notification retains already-resolved
 section members while their unread state refreshes. Only unresolved members show
