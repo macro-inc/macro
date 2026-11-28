@@ -1367,17 +1367,23 @@ cache showed and then removed, or one a catch-up asked for and the server no
 longer returns, leaves the list, also through later resets and owner changes
 and while a new owner has not answered yet, until the cache shows its row again
 or a refresh the server answered reads its pages again (a refresh starts a new
-round; one the reader cancels first changes nothing). Only the read's own
+round; one the reader cancels first changes nothing). On a host without live
+queries the page evaluates through the older path, which has no answer to
+compare the next one with: there the record shows while the cache selects its
+row and leaves again when the cache drops it, until the read's pages are read
+again. Only the read's own
 records count: the cache matches each of them by itself, so one leaves its
 answer only when it no longer matches, while any other record can leave a
 bounded window without being removed. A catch-up
 that stops at its page cap with a next cursor says nothing of the records it
 did not reach, and one that a reset, owner change or login change interrupts,
 even after its last write, says nothing at all: the next round asks again. A
-failed catch-up records only a bounded reason (`cache_read.catch_up_failure`),
-never the server's message. A cached copy of
+failed catch-up records only a bounded reason (`cache_read.catch_up_failure`:
+`timed-out`, `ended`, `not-cached`, `request`, or `not-written` when the cache
+could not save a page), never the server's message. A cached copy of
 one of its records shows only while it is at least as new as the server's, to
-the microsecond. Over a newer server copy, the cache still shows the fields it
+the microsecond, or while a pending write shaped it, until that write settles.
+Over a newer server copy, the cache still shows the fields it
 keeps apart from the record's time (unread and mention edges, appearance,
 visibility) and any field it changed while the record's time stayed put, even
 once a later write puts back the first value; a cached change that moved the
@@ -1387,7 +1393,8 @@ the live and the older host paths). A direct read that has not answered after
 30 s of visible time (`DIRECT_READ_DEADLINE_MS`) is ended and counts as failed
 (`timed-out`). If it fails the read waits for the cache's answer, which the host bounds
 at ten seconds; a cache failure after it then reads the records through the
-cache path. A new login ends a direct read. An explicit `refresh()` on a by-ID
+cache path. A new login ends a direct read; only one still in flight counts as
+`account-changed`. An explicit `refresh()` on a by-ID
 read waits for the server's answer: when a reset replaces the chain it was
 reading, it reads again, at most three reads, then fails; it returns once the
 read ends. A direct read's requests stay out of mutation
@@ -1400,8 +1407,9 @@ visible wait (`cache_read.waited_ms`, which the buckets count) and its time to
 the answer with hidden time included (`cache_read.elapsed_ms`). Each direct
 read has its own `cache_read.direct` span, a child of the flow while it loads
 and a trace of its own after: its requests run in it while it is in flight (a
-later refresh or page starts its own), it holds an event per outcome, and it
-ends with `cache_read.direct_outcome`. The summary counts catch-ups too
+later refresh or page starts its own), it holds an event when it starts, fails,
+times out, loses to the cache or is ended by a login change, and it ends with
+`cache_read.direct_outcome`, which alone records that it landed or was dropped. The summary counts catch-ups too
 (`catch_up.started`, `landed`, `failed`).
 
 A predicate that still trails the observed cache revision after three consecutive
