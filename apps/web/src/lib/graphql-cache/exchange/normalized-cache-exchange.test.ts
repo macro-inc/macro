@@ -6561,6 +6561,7 @@ describe('normalizedCacheExchange', () => {
               }
             },
             sent: (mode, sentParent) => sent.push({ mode, parent: sentParent }),
+            traceContext: () => undefined,
             finish: () => undefined,
           }),
         },

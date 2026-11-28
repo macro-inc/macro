@@ -1074,7 +1074,7 @@ it("reads every list again in a replayed attempt's trace", async () => {
   expect(revalidate).toHaveBeenCalledOnce();
   const [, reread, , refetchAll] = revalidate.mock.lastCall ?? [];
   expect(refetchAll).toBe(true);
-  expect(mutationTraceParentOf(reread)).toBe(attemptTrace);
+  expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
 });
 
 it('leaves a live write with nothing to render to its caller', async () => {
