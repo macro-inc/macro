@@ -1367,7 +1367,13 @@ cache showed and then removed, or one a catch-up asked for and the server no
 longer returns (once the cache drops the older row it still had, unless it
 showed a newer row first), leaves the list, also through later resets and owner
 changes and while a new owner has not answered yet, until the cache shows its
-row again or a refresh the server answered reads its pages again (a refresh
+row again, the server returns it, or a refresh the server answered reads its
+pages again. Each new round decides such a record again, since its cache may
+never have heard of the removal or may have heard of more: it shows while the
+new cache matches it (its row or, without one, the direct copy) and stays out
+while the cache leaves it out, and without a row the round's catch-up asks the
+server for it once, whose answer decides; a batch with removed records costs
+one such catch-up per reset or owner change (a refresh
 starts a new round; one the reader cancels first changes nothing, a page the
 read asked for before the refresh is not the refresh's, refreshes sharing one
 request count once, only a whole answer counts, never one still streaming or
@@ -1376,8 +1382,9 @@ out, while one learned while the request was out still holds; a refresh that
 waits behind a Load More goes out when that answers). One that left the cache's
 answer before a later page of the read brought it leaves the list while the
 cache, which then matches it as the read's own, leaves it out, and shows while
-the cache matches it, its row or, without one, the direct copy; a round that
-starts with it left out keeps it out as above. On a host without live
+the cache matches it, its row or, without one, the direct copy; a new round
+decides it again as above. A Load More page's records show before the cache
+has evaluated the page, except those the read keeps out. On a host without live
 queries the page evaluates through the older path, which has no answer to
 compare the next one with: there the record shows while the cache selects its
 row and leaves again when the cache drops it, until the read's pages are read
@@ -1408,9 +1415,9 @@ cache path. A new login ends a direct read; only one still in flight counts as
 read waits for the server's answer: when a reset replaces the chain it was
 reading, a pagination reset cancels it (also while it waits behind a Load
 More), or the reader moves to another scope, it reads again, at most three
-reads, then fails; it returns once the read ends or reads nothing, and waits
-again for a reader that stops and resumes. A reader that stops and stays
-stopped returns `unanswered`, which a strict
+reads, then fails; it returns once the read ends, and waits again for a reader
+that stops and resumes. A reader that stops and stays stopped, or now reads
+nothing (no input, which leaves it disabled), returns `unanswered`, which a strict
 `refreshActiveGraphqlSoupQueries` does not count as refreshed: if the reader
 reads again by the end of the pass, the pass fails and a deletion guard reads
 again rather than releasing its keys; one still stopped then is not waited for. A direct read's requests stay out of mutation
