@@ -96,6 +96,7 @@ async fn a_pending_batch_retries_unchanged_after_intake_recovery() {
             assertion_url: format!("{}/assertion", server.uri()),
             harness_token: zeroize::Zeroizing::new("mhns_fixture".to_owned()),
             assertion: None,
+            auth_rejections: 0,
         },
         Platform::current().unwrap(),
     ));
@@ -211,4 +212,246 @@ fn sampled_successes_do_not_consume_failure_capacity_and_failures_are_selected_f
             ..
         }
     ));
+}
+
+#[test]
+fn timestamps_recover_after_the_clock_moves_back() {
+    let last = AtomicU64::new(0);
+    assert_eq!(next_timestamp(&last, 1_000_000), 1_000_000);
+    assert_eq!(next_timestamp(&last, 1_000_000), 1_000_001);
+    assert_eq!(next_timestamp(&last, 500_000), 500_000);
+}
+
+fn mock_delivery(server: &wiremock::MockServer) -> Delivery {
+    Delivery {
+        client: reqwest::Client::new(),
+        endpoint: format!("{}/logs", server.uri()).parse().unwrap(),
+        assertion_url: format!("{}/assertion", server.uri()),
+        harness_token: zeroize::Zeroizing::new("mhns_fixture".to_owned()),
+        assertion: None,
+        auth_rejections: 0,
+    }
+}
+
+fn mock_assertion() -> wiremock::ResponseTemplate {
+    wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        "token": "fixture.assertion.jwt",
+        "expires_in": 900,
+    }))
+}
+
+#[tokio::test]
+async fn flush_interrupts_backoff_and_drains_through_restart_failure() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    let (requests, mut received) = mpsc::unbounded_channel();
+    let attempts = AtomicU64::new(0);
+    Mock::given(path("/logs"))
+        .respond_with(move |request: &Request| {
+            requests.send(request.body.clone()).unwrap();
+            ResponseTemplate::new(if attempts.fetch_add(1, Ordering::Relaxed) == 0 {
+                502
+            } else {
+                204
+            })
+        })
+        .expect(3)
+        .mount(&server)
+        .await;
+    Mock::given(path("/assertion"))
+        .respond_with(mock_assertion())
+        .mount(&server)
+        .await;
+    let (senders, receiver) = OperationalLogs::channel();
+    let logs = OperationalLogs(Some(senders));
+    for _ in 0..=BATCH_SIZE {
+        logs.record(trigger(EventOutcome::ApiConflict));
+    }
+    #[cfg(unix)]
+    logs.record(Record::UpdateApply {
+        from: None,
+        to: ReleaseTag::parse("v2026.1.1.1").unwrap(),
+        method: OperationalApplyMethod::ExecveHandoff,
+        active_prompts: 0,
+        result: UpdateResult::RestartFailed,
+    });
+
+    let worker = tokio::spawn(receiver.run(mock_delivery(&server), Platform::current().unwrap()));
+    let failed = received.recv().await.unwrap();
+    tokio::time::timeout(Duration::from_millis(900), logs.flush())
+        .await
+        .expect("flush should skip the retry and inter-batch waits");
+    assert_eq!(failed, received.try_recv().unwrap());
+    let tail: serde_json::Value = serde_json::from_slice(&received.try_recv().unwrap()).unwrap();
+    #[cfg(unix)]
+    assert_eq!(tail["records"][1]["result"], "restart_failed");
+    #[cfg(not(unix))]
+    assert_eq!(tail["records"][0]["outcome"], "api_conflict");
+    worker.abort();
+}
+
+#[tokio::test]
+async fn assertion_refreshes_on_rejection_or_either_clock_and_caps_auth_retries() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(path("/assertion"))
+        .respond_with(mock_assertion())
+        .expect(5)
+        .mount(&server)
+        .await;
+    let attempts = AtomicU64::new(0);
+    Mock::given(path("/logs"))
+        .respond_with(move |_: &wiremock::Request| {
+            ResponseTemplate::new(if attempts.fetch_add(1, Ordering::Relaxed) == 0 {
+                401
+            } else {
+                403
+            })
+        })
+        .expect(3)
+        .mount(&server)
+        .await;
+    let mut delivery = mock_delivery(&server);
+    assert_eq!(delivery.assertion().await.unwrap(), "fixture.assertion.jwt");
+    delivery.assertion.as_mut().unwrap().wall_refresh_at = SystemTime::now();
+    assert!(delivery.assertion().await.is_ok());
+    delivery.assertion.as_mut().unwrap().refresh_at = tokio::time::Instant::now();
+    assert!(delivery.assertion().await.is_ok());
+
+    let platform = Platform::current().unwrap();
+    let batch = Batch {
+        version: BuildVersion::running(),
+        os: platform.os,
+        arch: platform.arch,
+        records: &[],
+    };
+    assert_eq!(delivery.send(&batch).await, DeliveryOutcome::Retry);
+    assert!(delivery.assertion.is_none());
+    assert_eq!(delivery.send(&batch).await, DeliveryOutcome::Retry);
+    assert!(delivery.assertion.is_none());
+    assert_eq!(delivery.send(&batch).await, DeliveryOutcome::Rejected);
+    assert!(delivery.assertion.is_none());
+}
+
+#[tokio::test]
+async fn disabled_exporter_makes_no_http_requests() {
+    let server = wiremock::MockServer::start().await;
+    let api = MacroApi {
+        api_url: server.uri(),
+        ..MacroApi::default()
+    };
+    let credentials = HarnessCredentials {
+        harness_id: harness_id::HarnessId::TEST_A,
+        token: "mhns_fixture".to_owned(),
+        pairing_id: None,
+    };
+    let logs = OperationalLogs::start_with_endpoint(None, &api, &credentials);
+    logs.record(trigger(EventOutcome::ApiConflict));
+    logs.flush().await;
+    tokio::time::sleep(SEND_INTERVAL + Duration::from_millis(100)).await;
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn operational_warnings_are_scrubbed_and_drop_reports_are_throttled() {
+    use tracing::instrument::WithSubscriber as _;
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let captured = crate::telemetry::CapturedLogs::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    async {
+        let server = MockServer::start().await;
+        let credentials = HarnessCredentials {
+            harness_id: harness_id::HarnessId::TEST_A,
+            token: "mhns_fixture".to_owned(),
+            pairing_id: None,
+        };
+        let api = MacroApi {
+            api_url: server.uri(),
+            ..MacroApi::default()
+        };
+        let disabled = OperationalLogs::start_with_endpoint(
+            Some("https://fixture-user:fixture-password@example.invalid/logs"),
+            &api,
+            &credentials,
+        );
+        assert!(!disabled.enabled());
+        let assertion_calls = Arc::new(AtomicU64::new(0));
+        let calls = assertion_calls.clone();
+        Mock::given(path("/assertion"))
+            .respond_with(move |_: &wiremock::Request| {
+                if calls.fetch_add(1, Ordering::Relaxed) == 0 {
+                    ResponseTemplate::new(500).set_body_string("fixture-response-body")
+                } else {
+                    mock_assertion()
+                }
+            })
+            .mount(&server)
+            .await;
+        let logs_calls = Arc::new(AtomicU64::new(0));
+        let calls = logs_calls.clone();
+        Mock::given(path("/logs"))
+            .respond_with(move |_: &wiremock::Request| {
+                ResponseTemplate::new(match calls.fetch_add(1, Ordering::Relaxed) {
+                    0 => 401,
+                    1 => 500,
+                    _ => 204,
+                })
+                .set_body_string("fixture-response-body")
+            })
+            .mount(&server)
+            .await;
+        let (senders, receiver) = OperationalLogs::channel();
+        let drops = senders.drops.clone();
+        let logs = OperationalLogs(Some(senders));
+        logs.record(trigger(EventOutcome::ApiConflict));
+        drops.store(1, Ordering::Relaxed);
+        let worker = tokio::spawn(
+            receiver
+                .run(mock_delivery(&server), Platform::current().unwrap())
+                .with_current_subscriber(),
+        );
+        for _ in 0..40 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if logs_calls.load(Ordering::Relaxed) >= 3 {
+                break;
+            }
+        }
+        assert!(assertion_calls.load(Ordering::Relaxed) >= 3);
+        assert!(logs_calls.load(Ordering::Relaxed) >= 3);
+        drops.store(2, Ordering::Relaxed);
+        tokio::task::yield_now().await;
+        assert_eq!(
+            captured.text().matches("operational logs dropped").count(),
+            1
+        );
+        tokio::time::sleep(DROP_REPORT_INTERVAL).await;
+        tokio::task::yield_now().await;
+        worker.abort();
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let output = captured.text();
+    assert_eq!(output.matches("operational logs dropped").count(), 2);
+    assert!(output.contains("invalid macrod operational logs intake"));
+    for sentinel in [
+        "mhns_fixture",
+        "fixture.assertion.jwt",
+        "fixture-user",
+        "fixture-password",
+        "fixture-response-body",
+    ] {
+        assert!(!output.contains(sentinel), "{output}");
+    }
 }

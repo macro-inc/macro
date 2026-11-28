@@ -42,11 +42,11 @@ pub mod swagger;
 mod test;
 
 /// Path prefixes the shared gateway ALB forwards unmodified.
-const GATEWAY_PATH_PREFIX: &str = "/agent-harness";
+pub(crate) const GATEWAY_PATH_PREFIX: &str = "/agent-harness";
 const EGRESS_GATEWAY_PATH_PREFIX: &str = "/agent-harness-egress";
 
 // Keep root mounts for direct health checks, local ingress, and cutover.
-fn mount_at_root_and_prefix(inner: Router, prefix: &str) -> Router {
+pub(crate) fn mount_at_root_and_prefix(inner: Router, prefix: &str) -> Router {
     Router::new().merge(inner.clone()).nest(prefix, inner)
 }
 

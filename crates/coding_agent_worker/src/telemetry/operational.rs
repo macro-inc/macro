@@ -28,6 +28,7 @@ macro_env_var::maybe_env_vars! {
 const FAILURE_CAPACITY: usize = 256;
 const SUCCESS_CAPACITY: usize = 64;
 const BATCH_SIZE: usize = 32;
+const MAX_AUTH_REJECTIONS: u8 = 3;
 const SEND_INTERVAL: Duration = Duration::from_secs(1);
 const DROP_REPORT_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -300,6 +301,7 @@ impl OperationalLogs {
             assertion_url,
             harness_token: zeroize::Zeroizing::new(credentials.token.clone()),
             assertion: None,
+            auth_rejections: 0,
         };
         let task = tokio::spawn(receiver.run(delivery, platform));
         senders._task = Some(Arc::new(AbortOnDropHandle::new(task)));
@@ -353,9 +355,12 @@ impl OperationalLogs {
     pub async fn flush(&self) {
         let Some(senders) = &self.0 else { return };
         let (reply, done) = oneshot::channel();
-        if senders.flushes.try_send(reply).is_ok() {
-            let _ = tokio::time::timeout(Duration::from_secs(2), done).await;
-        }
+        let _ = tokio::time::timeout(Duration::from_secs(2), async {
+            if senders.flushes.send(reply).await.is_ok() {
+                let _ = done.await;
+            }
+        })
+        .await;
     }
 
     pub fn enabled(&self) -> bool {
@@ -386,24 +391,28 @@ impl OperationalLogs {
             .map_or(0, |elapsed| {
                 u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
             });
-        let mut previous = senders.last_time_ms.load(Ordering::Relaxed);
-        loop {
-            let next = time_unix_ms.max(previous.saturating_add(1));
-            match senders.last_time_ms.compare_exchange_weak(
-                previous,
-                next,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            ) {
-                Ok(_) => break,
-                Err(current) => previous = current,
-            }
-        }
-        let time_unix_ms = time_unix_ms.max(previous.saturating_add(1));
+        let time_unix_ms = next_timestamp(&senders.last_time_ms, time_unix_ms);
         slot.send(Entry {
             time_unix_ms,
             record,
         });
+    }
+}
+
+// Keep related records ordered within one millisecond, but reset after a wall
+// clock rollback so the Worker does not reject the new records as future-dated.
+fn next_timestamp(last: &AtomicU64, now: u64) -> u64 {
+    let mut previous = last.load(Ordering::Relaxed);
+    loop {
+        let next = if previous.saturating_sub(now) <= 1_000 {
+            now.max(previous.saturating_add(1))
+        } else {
+            now
+        };
+        match last.compare_exchange_weak(previous, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return next,
+            Err(current) => previous = current,
+        }
     }
 }
 
@@ -438,14 +447,20 @@ impl Receiver {
         let mut flush = None::<oneshot::Sender<()>>;
 
         loop {
+            if flush.as_ref().is_some_and(oneshot::Sender::is_closed) {
+                flush = None;
+                delay = delay.max(SEND_INTERVAL);
+            }
             let send_at = tokio::time::sleep(delay);
             tokio::pin!(send_at);
             loop {
                 tokio::select! {
                     () = &mut send_at => break,
-                    Some(request) = self.flush_requests.recv(), if flush.is_none() && pending.is_empty() => {
-                        flush = Some(request);
-                        break;
+                    Some(request) = self.flush_requests.recv(), if flush.is_none() => {
+                        if !request.is_closed() {
+                            flush = Some(request);
+                            break;
+                        }
                     },
                     _ = reports.tick() => {
                         let dropped_total = self.drops.load(Ordering::Relaxed);
@@ -487,13 +502,17 @@ impl Receiver {
             }
             if pending.is_empty() {
                 delays.reset();
-                delay = SEND_INTERVAL;
                 if self.failures.is_empty()
                     && self.successes.is_empty()
                     && let Some(reply) = flush.take()
                 {
                     let _ = reply.send(());
                 }
+                delay = if flush.is_some() {
+                    Duration::ZERO
+                } else {
+                    SEND_INTERVAL
+                };
             } else {
                 delay = delays.next_delay().max(SEND_INTERVAL);
             }
@@ -506,15 +525,23 @@ struct Delivery {
     endpoint: reqwest::Url,
     assertion_url: String,
     harness_token: zeroize::Zeroizing<String>,
-    assertion: Option<(zeroize::Zeroizing<String>, tokio::time::Instant)>,
+    assertion: Option<CachedAssertion>,
+    auth_rejections: u8,
+}
+
+struct CachedAssertion {
+    token: zeroize::Zeroizing<String>,
+    refresh_at: tokio::time::Instant,
+    wall_refresh_at: SystemTime,
 }
 
 #[derive(serde::Deserialize)]
 struct Assertion {
-    token: String,
+    token: zeroize::Zeroizing<String>,
     expires_in: u64,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 enum DeliveryOutcome {
     Accepted,
     Rejected,
@@ -522,51 +549,77 @@ enum DeliveryOutcome {
 }
 
 impl Delivery {
-    async fn assertion(&mut self) -> Option<&str> {
+    fn rejected_auth(&mut self) -> DeliveryOutcome {
+        self.assertion = None;
+        self.auth_rejections += 1;
+        if self.auth_rejections == MAX_AUTH_REJECTIONS {
+            self.auth_rejections = 0;
+            DeliveryOutcome::Rejected
+        } else {
+            DeliveryOutcome::Retry
+        }
+    }
+
+    async fn assertion(&mut self) -> Result<&str, DeliveryOutcome> {
         let now = tokio::time::Instant::now();
+        let wall_now = SystemTime::now();
         if self
             .assertion
             .as_ref()
-            .is_none_or(|(_, refresh)| now >= *refresh)
+            .is_some_and(|cached| now < cached.refresh_at && wall_now < cached.wall_refresh_at)
         {
-            let mut token =
-                reqwest::header::HeaderValue::from_str(self.harness_token.as_str()).ok()?;
-            token.set_sensitive(true);
-            let response = self
-                .client
-                .post(&self.assertion_url)
-                .header("x-macro-harness-token", token)
-                .send()
-                .await
-                .ok()?
-                .error_for_status()
-                .ok()?;
-            let Assertion { token, expires_in } = response.json().await.ok()?;
-            if !(30..=900).contains(&expires_in) || token.is_empty() {
-                return None;
-            }
-            self.assertion = Some((
-                zeroize::Zeroizing::new(token),
-                now + Duration::from_secs(expires_in - 30),
-            ));
+            return Ok(self
+                .assertion
+                .as_ref()
+                .expect("cached assertion")
+                .token
+                .as_str());
         }
-        self.assertion.as_ref().map(|(token, _)| token.as_str())
+        let mut token = reqwest::header::HeaderValue::from_str(self.harness_token.as_str())
+            .map_err(|_| DeliveryOutcome::Rejected)?;
+        token.set_sensitive(true);
+        let response = self
+            .client
+            .post(&self.assertion_url)
+            .header("x-macro-harness-token", token)
+            .send()
+            .await
+            .map_err(|_| DeliveryOutcome::Retry)?;
+        match response.status().as_u16() {
+            401 | 403 => return Err(self.rejected_auth()),
+            200..=299 => {}
+            _ => return Err(DeliveryOutcome::Retry),
+        }
+        let Assertion { token, expires_in } =
+            response.json().await.map_err(|_| DeliveryOutcome::Retry)?;
+        if !(30..=900).contains(&expires_in) || token.is_empty() {
+            return Err(DeliveryOutcome::Retry);
+        }
+        let refresh_after = Duration::from_secs(expires_in - 30);
+        let cached = self.assertion.insert(CachedAssertion {
+            token,
+            refresh_at: now + refresh_after,
+            wall_refresh_at: wall_now + refresh_after,
+        });
+        Ok(cached.token.as_str())
     }
 
     async fn send(&mut self, batch: &Batch<'_>) -> DeliveryOutcome {
         let request = self.client.post(self.endpoint.clone()).json(batch);
-        let Some(assertion) = self.assertion().await else {
-            return DeliveryOutcome::Retry;
+        let assertion = match self.assertion().await {
+            Ok(assertion) => assertion,
+            Err(outcome) => return outcome,
         };
         let Ok(response) = request.bearer_auth(assertion).send().await else {
             return DeliveryOutcome::Retry;
         };
-        match response.status().as_u16() {
+        let status = response.status().as_u16();
+        if matches!(status, 401 | 403) {
+            return self.rejected_auth();
+        }
+        self.auth_rejections = 0;
+        match status {
             200..=299 => DeliveryOutcome::Accepted,
-            401 | 403 => {
-                self.assertion = None;
-                DeliveryOutcome::Retry
-            }
             408 | 429 | 500..=599 => DeliveryOutcome::Retry,
             _ => DeliveryOutcome::Rejected,
         }

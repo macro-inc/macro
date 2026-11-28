@@ -184,7 +184,7 @@ macro_env_var::maybe_env_var! {
 }
 
 #[cfg(unix)]
-const APPLY_RECEIPT_FD: &str = "MACROD_APPLY_RECEIPT_FD";
+pub(crate) const APPLY_RECEIPT_FD: &str = "MACROD_APPLY_RECEIPT_FD";
 
 use super::ReleaseTag;
 use crate::telemetry::operational::{
@@ -201,6 +201,7 @@ pub(crate) struct RestartReceipt {
     to: ReleaseTag,
     method: OperationalApplyMethod,
     active_prompts: u16,
+    expected_handoff: bool,
 }
 
 impl RestartReceipt {
@@ -209,6 +210,7 @@ impl RestartReceipt {
         tag: &str,
         method: OperationalApplyMethod,
         active_prompts: usize,
+        expected_handoff: bool,
     ) -> Option<Self> {
         Some(Self {
             harness_id: logs.harness_id()?,
@@ -216,6 +218,7 @@ impl RestartReceipt {
             to: ReleaseTag::parse(tag)?,
             method,
             active_prompts: u16::try_from(active_prompts.min(10_000)).unwrap_or_default(),
+            expected_handoff,
         })
     }
 
@@ -240,7 +243,7 @@ impl RestartReceipt {
         #[cfg(unix)]
         let mut receipt = self;
         #[cfg(unix)]
-        if !from_handoff && matches!(receipt.method, OperationalApplyMethod::ExecveHandoff) {
+        if receipt.expected_handoff && !from_handoff {
             receipt.method = OperationalApplyMethod::FreshAgentFallback;
         }
         #[cfg(windows)]
@@ -376,12 +379,13 @@ pub async fn relaunch(
     let receipt = RestartReceipt::new(
         logs,
         tag,
-        if method == ApplyMethod::ExecveHandoff {
+        if method == ApplyMethod::ExecveHandoff || agent.is_none() {
             OperationalApplyMethod::ExecveHandoff
         } else {
             OperationalApplyMethod::FreshAgentFallback
         },
         active_prompts,
+        agent_state.is_some(),
     );
     let receipt_fd = receipt.as_ref().and_then(|receipt| {
         let value = serde_json::to_vec(receipt).ok()?;

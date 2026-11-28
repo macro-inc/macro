@@ -74,7 +74,7 @@ uuid = { workspace = true }
 webbrowser = { workspace = true }
 webhook = { path = "../webhook", default-features = false }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
-zeroize = { workspace = true }
+zeroize = { workspace = true, features = ["serde"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }
@@ -106,6 +106,7 @@ channel_sender = { path = "../channel_sender" }
 channels = { path = "../channels", default-features = false }
 chrono = { workspace = true }
 harness_id = { path = "../harness_id", features = ["test-utils"] }
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
 wiremock = { workspace = true }

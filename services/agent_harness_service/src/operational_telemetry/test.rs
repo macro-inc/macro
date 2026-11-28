@@ -16,6 +16,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use tower::ServiceExt as _;
 
 const HOSTED: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(1));
+const REPO_FAILURE: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(4));
 const PAIRED: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(0x4a125a));
 const PATH: &str = "/runtime/telemetry-assertion";
 const KEY_ID: &str = "fixture-key";
@@ -32,6 +33,7 @@ impl HarnessAuthorizer for FixtureAuthorizer {
         let harness_id = match token {
             "mhns_local_hosted" => HOSTED,
             "mhns_local_paired" | "mhns_e2e" => PAIRED,
+            "mhns_fixture_lookup" => REPO_FAILURE,
             "mhns_local_deleted" => HarnessId::new_from_uuid(uuid::Uuid::from_u128(3)),
             _ => {
                 return Err(rootcause::Report::new(
@@ -57,34 +59,41 @@ impl HarnessAuthorizer for FixtureAuthorizer {
     }
 }
 
+fn fixture_harness(id: HarnessId) -> Harness {
+    let computer_id =
+        (id == HOSTED).then(|| "00000000-0000-0000-0000-000000000011".parse().unwrap());
+    Harness {
+        allow_permission_bypass: false,
+        id,
+        kind: "macrod".to_owned(),
+        name: "fixture".to_owned(),
+        owner: HarnessOwner::User {
+            user_id: "macro|fixture@example.com".to_owned(),
+        },
+        access: Default::default(),
+        shared_team_ids: Vec::new(),
+        created_by: "macro|fixture@example.com".to_owned(),
+        created_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+        connected: true,
+        last_connected_at: None,
+        computer_id,
+        team_agent_user_id: None,
+        claude_mode: Default::default(),
+    }
+}
+
 fn fixture_router(pem: Option<&str>) -> Router {
     let mut harnesses = MockHarnessRepo::new();
     harnesses.expect_get_harness().returning(|id| {
         Box::pin(async move {
+            if id == REPO_FAILURE {
+                anyhow::bail!("fixture-private-repository-error");
+            }
             if !matches!(id, HOSTED | PAIRED) {
                 return Ok(None);
             }
-            let computer_id =
-                (id == HOSTED).then(|| "00000000-0000-0000-0000-000000000011".parse().unwrap());
-            Ok(Some(Harness {
-                allow_permission_bypass: false,
-                id,
-                kind: "macrod".to_owned(),
-                name: "fixture".to_owned(),
-                owner: HarnessOwner::User {
-                    user_id: "macro|fixture@example.com".to_owned(),
-                },
-                access: Default::default(),
-                shared_team_ids: Vec::new(),
-                created_by: "macro|fixture@example.com".to_owned(),
-                created_at: chrono::Utc::now(),
-                updated_at: chrono::Utc::now(),
-                connected: true,
-                last_connected_at: None,
-                computer_id,
-                team_agent_user_id: None,
-                claude_mode: Default::default(),
-            }))
+            Ok(Some(fixture_harness(id)))
         })
     });
     let auth = MacroAuthorizationServiceImpl::new(
@@ -122,11 +131,21 @@ fn request(token: Option<&str>) -> Request<Body> {
 #[tokio::test]
 async fn an_unconfigured_issuer_exposes_no_route() {
     for config in [None, Some("   ")] {
-        let response = fixture_router(config)
-            .oneshot(request(Some("mhns_local_paired")))
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let app = crate::api::mount_at_root_and_prefix(
+            fixture_router(config),
+            crate::api::GATEWAY_PATH_PREFIX,
+        );
+        for path in [
+            PATH.to_owned(),
+            format!("{}{PATH}", crate::api::GATEWAY_PATH_PREFIX),
+        ] {
+            let mut request = request(Some("mhns_local_paired"));
+            *request.uri_mut() = path.parse().unwrap();
+            assert_eq!(
+                app.clone().oneshot(request).await.unwrap().status(),
+                StatusCode::NOT_FOUND
+            );
+        }
     }
 }
 
@@ -156,7 +175,24 @@ async fn signed_claims_come_from_the_harness_and_verified_binding() {
     validation.set_audience(&[AUDIENCE]);
     validation.set_issuer(&[ISSUER]);
     validation.validate_nbf = true;
-    let app = fixture_router(Some(&std::fs::read_to_string(private_key).unwrap()));
+    let pem = std::fs::read_to_string(private_key).unwrap();
+    let app = fixture_router(Some(&pem));
+    let captured = CapturedLogs::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _capture = tracing::subscriber::set_default(subscriber);
+    let response = app
+        .clone()
+        .oneshot(request(Some("mhns_fixture_lookup")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(captured.text().contains("harness_lookup"));
+    assert!(!captured.text().contains("fixture-private-repository-error"));
 
     for token in [None, Some("mhns_wrong"), Some("mhns_local_deleted")] {
         assert_eq!(
@@ -209,6 +245,89 @@ async fn signed_claims_come_from_the_harness_and_verified_binding() {
         );
         assert!(!claims.to_string().contains("fixture@example.com"));
         assert!(!String::from_utf8_lossy(&bytes).contains(token));
+        let output = captured.text();
+        for secret in [
+            token,
+            "mhns_fixture_lookup",
+            body["token"].as_str().unwrap(),
+            &pem,
+        ] {
+            assert!(!output.contains(secret), "issuer tracing contains a secret");
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct CapturedLogs(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl CapturedLogs {
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+impl std::io::Write for CapturedLogs {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn signing_failures_log_only_the_error_class() {
+    use crate::config::MacrodTelemetrySigningKey;
+
+    let captured = CapturedLogs::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _capture = tracing::subscriber::set_default(subscriber);
+    const MALFORMED: &str = concat!(
+        "-----BEGIN ",
+        "PRIVATE KEY-----\n",
+        "fixture-private-pem\n",
+        "-----END ",
+        "PRIVATE KEY-----"
+    );
+    assert!(Signer::new(MALFORMED, KEY_ID, Environment::Local).is_err());
+    let key = MacrodTelemetrySigningKey::new_testing(MALFORMED);
+    assert_eq!(format!("{key:?}"), "[REDACTED]");
+    assert!(captured.text().contains("invalid_signing_key"));
+
+    let signer = Signer {
+        key: EncodingKey::from_secret(b"fixture-invalid-signing-key"),
+        header: Header::new(Algorithm::EdDSA),
+        environment: Environment::Local,
+    };
+    let mut harnesses = MockHarnessRepo::new();
+    // Use the actual issue path; the repository lookup already has coverage
+    // independently of the chosen key.
+    harnesses
+        .expect_get_harness()
+        .returning(|id| Box::pin(async move { Ok(Some(fixture_harness(id))) }));
+    let issuer = Issuer { signer, harnesses };
+    assert!(matches!(
+        issuer.issue(PAIRED).await,
+        Err(IssueError::Unavailable)
+    ));
+    let output = captured.text();
+    assert!(output.contains("signing"));
+    assert!(output.contains("macrod telemetry assertion unavailable"));
+    for secret in [
+        "PRIVATE KEY",
+        "fixture-private-pem",
+        "fixture-invalid-signing-key",
+    ] {
+        assert!(
+            !output.contains(secret),
+            "issuer tracing contains signing material"
+        );
     }
 }
 
@@ -249,6 +368,7 @@ async fn serve_local_replay_issuer() {
     )
     .unwrap();
 
+    let app = crate::api::mount_at_root_and_prefix(app, crate::api::GATEWAY_PATH_PREFIX);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("http://{}{}", listener.local_addr().unwrap(), PATH);
     axum::serve(listener, app).await.unwrap();

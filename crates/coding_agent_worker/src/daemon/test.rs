@@ -534,3 +534,61 @@ async fn serve_storage_with_second_refresh(
         }
     }
 }
+
+#[tokio::test]
+async fn stream_reconnect_exports_classes_and_backoff_without_error_details() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(path("/harnesses/me"))
+        .respond_with(ResponseTemplate::new(401).set_body_string("synthetic-stream-body"))
+        .mount(&server)
+        .await;
+    let credentials = HarnessCredentials {
+        harness_id: harness_id::HarnessId::TEST_A,
+        token: "mhns_synthetic-stream-token".to_owned(),
+        pairing_id: None,
+    };
+    let api = crate::config::MacroApi {
+        storage_url: server.uri(),
+        ..Default::default()
+    };
+    let refused = EventStreamClient::new(&api, &credentials)
+        .service_reports_connected()
+        .await
+        .unwrap_err();
+    let errors = [
+        (
+            rootcause::report!(StreamStartTimeout)
+                .attach("synthetic-stream")
+                .into(),
+            "start_timeout",
+        ),
+        (
+            rootcause::report!(StreamStalled)
+                .attach("synthetic-stream")
+                .into(),
+            "stalled",
+        ),
+        (refused, "credentials_refused"),
+        (
+            rootcause::report!("synthetic-stream-disconnect"),
+            "disconnected",
+        ),
+    ];
+    let (logs, mut next) = OperationalLogs::capture();
+    for (index, (error, expected)) in errors.into_iter().enumerate() {
+        let attempt = u32::try_from(index + 1).unwrap();
+        logs.record(stream_reconnect(
+            &error,
+            attempt,
+            Duration::from_millis(123),
+        ));
+        let record = next().unwrap();
+        assert_eq!(record["reason"], expected);
+        assert_eq!(record["attempt"], attempt);
+        assert_eq!(record["backoff_ms"], 123);
+        assert!(!record.to_string().contains("synthetic-stream"));
+    }
+}
