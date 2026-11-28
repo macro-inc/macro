@@ -2083,11 +2083,17 @@ Shared view admits it. The hits outside the viewer's links are checked in one
 `entityFilter` Mail page per search page, view `ALL`, `shared: ONLY` AND an `or`
 of their thread ids (`sharedThreadsFilters`), so it costs one cache read when
 some hit is outside the links and none when every hit is the viewer's own. A
-page answers at most 499 rows, so later outside hits stay out; a single id is
+page answers at most 499 rows, so the outside hits are checked in the search's
+order, the order Quick Access ranks them in, and those past the first 499 stay
+out; a single id is
 paired with the nil id, because the cache looks a set of ids up by index but
 scans Mail in sort order for one. A missing or revoked share, an invalidated
 row, an `incomplete` or `unsupported` answer and a failed read all keep the
-thread out (`quick_access.shared_mail` span). Before the links load it lists no
+thread out (`quick_access.shared_mail` span). A revoked share is known only
+once the thread's record is rewritten without it or the Shared backfill's full
+scan invalidates it, which `shared_threads` in
+`crates/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
+check that each evaluation asks again. Before the links load it lists no
 cached thread, and a change of links replays the search. Both checks stay in
 the materializer, which every Quick Access list goes through, and use only the
 existing `entityFilter`, so native binaries already released get them with the

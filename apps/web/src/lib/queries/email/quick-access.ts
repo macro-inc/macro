@@ -51,14 +51,19 @@ export async function materializeCachedEmailItems(
     selectRecords(EmailQuickAccessFieldsFragmentDoc),
     [...emails.keys()]
   );
-  const threads = records.records.flatMap(({ recordKey, record }) => {
-    const document = emails.get(recordKey);
-    if (!document || record.__typename !== 'GraphqlSoupEmailThread') return [];
+  const byKey = new Map(
+    records.records.map(({ recordKey, record }) => [recordKey, record])
+  );
+  // In the search's order, which is the order Quick Access ranks them in.
+  const threads = [...emails].flatMap(([recordKey, document]) => {
+    const record = byKey.get(recordKey);
+    if (record?.__typename !== 'GraphqlSoupEmailThread') return [];
     return [{ recordKey, record, document }];
   });
 
   // Threads outside the viewer's inboxes list only when shared with them,
-  // which the cache answers for all of them in one read.
+  // which the cache answers for all of them in one read. Past one page the
+  // best-ranked are checked, so the cap drops the lowest-ranked hits.
   const outsideIds = threads
     .filter(({ record }) => !viewerLinks.has(record.linkId))
     .map(({ record }) => record.id);
@@ -103,7 +108,9 @@ export async function materializeCachedEmailItems(
  * Record keys of the threads among `threadIds` that the cache's Mail Shared
  * view admits now, from one page of its index. A thread the cache cannot
  * answer for (no share fact, an incomplete projection, a failed or
- * unsupported read, past the page) is not shared.
+ * unsupported read, past the page) is not shared. A share revoked on the
+ * server is admitted until the cache learns of it: the thread's record is
+ * rewritten without it, or the Shared backfill's full scan invalidates it.
  */
 async function sharedThreadKeys(
   host: Pick<CacheHost, 'entityFilter'>,

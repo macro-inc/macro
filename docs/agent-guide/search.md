@@ -159,9 +159,13 @@ inboxes Mail lists): automatic backfill includes 90 days of signal mail and 30
 days of noise mail, plus other cached threads from those inboxes. A cached
 thread from another member's inbox (a CRM record's email list caches them)
 shows, in results and recents, only while the cache holds it as shared with the
-viewer, as Mail's Shared tab lists it; one never shared, or whose share was
-revoked, stays out. No cached thread shows until the viewer's inboxes have
-loaded. Use full-text search
+viewer, as Mail's Shared tab lists it; one never shared stays out. A revoked
+share drops out once the cache learns of it: when the thread's record is
+rewritten without the share, or when the Shared backfill's next full scan no
+longer returns it and invalidates it; until then the thread keeps showing.
+When more than 499 hits come from other members' inboxes, the best-ranked 499
+are checked and the rest stay out. No cached thread shows until the viewer's
+inboxes have loaded. Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).

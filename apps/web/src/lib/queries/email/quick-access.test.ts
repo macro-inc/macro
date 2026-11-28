@@ -254,14 +254,18 @@ describe('cached threads shared with the viewer', () => {
     expect(items.map((item) => item.id)).toEqual(['thread']);
   });
 
-  it('drops a thread from the next evaluation once its share is revoked', async () => {
+  // Only the web half of a revoked share: each evaluation asks the cache
+  // again and lists what it answers then, so a swapped answer drops the
+  // thread. When the cache stops admitting it (its record rewritten without
+  // the share, or invalidated by the Shared backfill) is the Rust test
+  // `shared_threads` in soup_filter_cache_adapter's mail tests.
+  it('asks the cache for shares on every evaluation and lists only what it admits then', async () => {
     const read = vi
       .fn<CacheHost['readRecordsByKeys']>()
       .mockResolvedValue(records);
     const shares = vi
       .fn<CacheHost['entityFilter']>()
       .mockResolvedValueOnce(sharedPage([sharedHit.recordKey]))
-      // The backfill invalidated it, or its new projection says unshared.
       .mockResolvedValueOnce(sharedPage([]));
     const host = { readRecordsByKeys: read, entityFilter: shares };
     const before = await materializeCachedEmailItems(
@@ -363,5 +367,52 @@ describe('cached threads shared with the viewer', () => {
     const own = await materializeCachedEmailItems(host, [hit], ['inbox']);
     expect(own.map((item) => item.id)).toEqual(['thread']);
     expect(shares).not.toHaveBeenCalled();
+  });
+
+  it('checks the best-ranked hits when more lie outside the viewer inboxes than one page holds', async () => {
+    const teammateHits: SearchDocumentWire[] = Array.from(
+      { length: 600 },
+      (_, index) => ({
+        ...sharedHit,
+        recordKey: `GraphqlSoupEmailThread:teammate-${index}`,
+        sourceHash: `teammate-${index}`,
+      })
+    );
+    // The record read answers in its own order, not the search's.
+    const read = vi.fn<CacheHost['readRecordsByKeys']>().mockResolvedValue({
+      revision: INITIAL_CACHE_REVISION,
+      records: teammateHits
+        .map((teammateHit, index) => ({
+          recordKey: teammateHit.recordKey,
+          record: {
+            ...sharedThread,
+            id: `teammate-${index}`,
+            linkId: 'teammate-inbox',
+          },
+        }))
+        .reverse(),
+    });
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockResolvedValue(
+        sharedPage([
+          'GraphqlSoupEmailThread:teammate-498',
+          'GraphqlSoupEmailThread:teammate-0',
+        ])
+      );
+
+    const items = await materializeCachedEmailItems(
+      { readRecordsByKeys: read, entityFilter: shares },
+      teammateHits,
+      ['inbox']
+    );
+
+    const checked = JSON.stringify(
+      shares.mock.calls[0][0].filters.emailFilter
+    ).match(/teammate-\d+/g);
+    expect(checked).toEqual(
+      Array.from({ length: 499 }, (_, index) => `teammate-${index}`)
+    );
+    expect(items.map((item) => item.id)).toEqual(['teammate-0', 'teammate-498']);
   });
 });
