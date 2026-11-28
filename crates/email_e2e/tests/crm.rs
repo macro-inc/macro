@@ -194,6 +194,13 @@ async fn company_page_lists_each_team_conversation_once(provider: Provider) -> R
         "Unrelated",
         "Not a company of ours.",
     ))?;
+    // A teammate's mail outside the scope: the scope's tree restricts every
+    // member's mailbox, not only the viewer's.
+    bob_primary.deliver(&Mail::new(
+        "Dave <dave@other.test>",
+        "Elsewhere",
+        "Not a company of ours either.",
+    ))?;
     ada_other.deliver(&Mail::new(
         &format!("Carol <carol@{COMPANY}>"),
         "Private",
@@ -204,6 +211,7 @@ async fn company_page_lists_each_team_conversation_once(provider: Provider) -> R
     bob_primary.wait_for_preview("inbox", "Invoice").await?;
     ada_other.wait_for_preview("inbox", "Private").await?;
     ada_primary.wait_for_preview("inbox", "Unrelated").await?;
+    bob_primary.wait_for_preview("inbox", "Elsewhere").await?;
 
     let (status, threads) = company_threads(&ada, COMPANY).await?;
     assert_eq!(status, 200);
@@ -320,8 +328,15 @@ async fn a_contacts_page_lists_the_mail_exchanged_with_them(
         "Invoice",
         "Attached.",
     ))?;
+    // A teammate's mail with someone else must stay off the contact's page.
+    bob_primary.deliver(&Mail::new(
+        "Erin <erin@other.test>",
+        "Elsewhere",
+        "Not this contact.",
+    ))?;
     ada_primary.wait_for_preview("inbox", "Renewal").await?;
     ada_primary.wait_for_preview("inbox", "Invoice").await?;
+    bob_primary.wait_for_preview("inbox", "Elsewhere").await?;
     // A page exists for an address once the CRM knows it as a contact.
     wait_for_contact(&ada, &carol).await?;
     wait_for_contact(&ada, &dave).await?;

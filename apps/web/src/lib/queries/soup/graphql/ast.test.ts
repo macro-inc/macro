@@ -649,8 +649,8 @@ describe('makeGraphqlSoupInput', () => {
       ).toThrow('CRM domains and addresses together');
     });
 
-    // The server's contract test reads these files and checks them against
-    // its REST expansion; a translator change must regenerate them.
+    // The server's contract test reads these hand-kept files and checks them
+    // against its REST expansion; a translator change updates them by hand.
     it.each([
       [
         'web-crm-domains-email-filter.json',
@@ -665,7 +665,7 @@ describe('makeGraphqlSoupInput', () => {
         { eca: ['Person@Example.com'], emailView: 'all' },
       ],
     ])(
-      'writes the filters the server contract test reads (%s)',
+      'matches the filters the server contract test reads (%s)',
       (file, body) => {
         const fixture = readFileSync(
           resolve(
