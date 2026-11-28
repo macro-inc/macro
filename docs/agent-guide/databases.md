@@ -766,7 +766,9 @@ series into colored groups by a column, or stack bars and areas into a total. Th
 answer's display menu offers the formats supported by its data; **View data** opens
 the underlying result table. Hovering a bar, point, or slice shows a tip with its
 label and value. Categories draw as horizontal bars, and dates draw on a time axis;
-rows without a date are left off that axis with a note saying how many. Missing
+rows without a date are left off that axis with a note saying how many. When
+column or line-category labels would print over each other, the axis labels every
+nth one, and the tip still names each point. Missing
 values remain empty, and an unavailable chart falls back to the table with an
 explanation. Charts copied
 into documents stay live: only their query and chart settings are saved, never a
