@@ -28,6 +28,7 @@ import {
   HISTORY_SEARCH_BUCKETS,
   loadHistoryViewItem,
   readCachedGraphqlHistoryItems,
+  stampCachedCrmView,
   stampCachedHistoryView,
 } from './graphql';
 import { historyKeys } from './keys';
@@ -225,6 +226,14 @@ async function listViewInCachedHistory(
 ): Promise<void> {
   const cacheHost = getGraphqlSoupCacheHost();
   if (!cacheHost || cacheHost.disabled) return;
+  // CRM records are not in history, but CRM lists order by the view.
+  if (
+    await stampCachedCrmView(cacheHost, {
+      ...params,
+      viewedAt: new Date().toISOString(),
+    })
+  )
+    return;
   const viewed = await stampCachedHistoryView(
     cacheHost,
     { ...params, viewedAt: new Date().toISOString() },
