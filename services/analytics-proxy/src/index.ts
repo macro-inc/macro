@@ -76,6 +76,7 @@ async function handleProxy(
   return await fetch(originRequest);
 }
 
+// Public OTLP and authenticated macrod mirrors share this per-isolate cap.
 // Each mirror can retain 8 MiB of chunks plus its assembled request body.
 // Reserve before cloning so concurrent requests cannot accumulate extra copies.
 const maximumConcurrentTelemetryCopies = 2;

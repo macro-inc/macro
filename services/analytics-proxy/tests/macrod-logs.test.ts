@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, expect, spyOn, test } from 'bun:test';
 import { exportSPKI, generateKeyPair, SignJWT } from 'jose';
 import app from '../src/index';
 
@@ -13,12 +13,13 @@ const nil = '00000000-0000-0000-0000-000000000000';
 const target = 'http://localhost/i/macrod/v1/logs';
 const forwarded: { request: Request; body: unknown }[] = [];
 let responseStatus = 200;
+let responseBody: unknown = {};
 const sink = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
   async fetch(request) {
     forwarded.push({ request, body: await request.json() });
-    return Response.json({}, { status: responseStatus });
+    return Response.json(responseBody, { status: responseStatus });
   },
 });
 afterAll(() => sink.stop(true));
@@ -69,10 +70,17 @@ async function assertion(
     future = 0,
     jti = crypto.randomUUID(),
     alg = 'EdDSA',
+    extraClaims = {},
   } = {}
 ) {
   const now = Math.floor(Date.now() / 1000) + future;
-  return new SignJWT({ harness_id, computer_id, env, jti: jti || undefined })
+  return new SignJWT({
+    harness_id,
+    computer_id,
+    env,
+    jti: jti || undefined,
+    ...extraClaims,
+  })
     .setProtectedHeader({ alg, typ: 'JWT', kid })
     .setIssuer(iss)
     .setAudience(aud)
@@ -85,14 +93,15 @@ async function assertion(
 function post(
   token: string | undefined,
   body: unknown = batch,
-  bindings: Env = env
+  bindings: Env = env,
+  contentType = 'application/json'
 ) {
   return app.request(
     target,
     {
       method: 'POST',
       headers: {
-        'content-type': 'application/json',
+        'content-type': contentType,
         'x-macro-computer-id': computerA,
         'x-macro-harness-token': 'synthetic-fixture-harness-token',
         ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -163,6 +172,9 @@ test('rejects unsigned, forged, wrongly scoped, invalid and expired assertions',
     await assertion(harnessA, undefined, { iss: 'other-service' }),
     await assertion(harnessA, undefined, { aud: 'other-audience' }),
     await assertion(harnessA, undefined, { jti: '' }),
+    await assertion(harnessA, undefined, {
+      extraClaims: { unknown_claim: true },
+    }),
     'a'.repeat(2048),
   ]) {
     expect((await post(token)).status).toBe(401);
@@ -271,6 +283,33 @@ test('validates every record before forwarding and stamps only verified identity
       })
     ).status
   ).toBe(400);
+  const now = Date.now();
+  for (const records of [
+    Array(33).fill(trigger),
+    [
+      {
+        kind: 'update_apply',
+        time_unix_ms: now,
+        from: null,
+        to: 'v2026.1.1.1',
+        method: 'execve_handoff',
+        active_prompts: 10_001,
+        result: 'restarted',
+      },
+    ],
+    [
+      {
+        kind: 'stream_reconnect',
+        time_unix_ms: now,
+        reason: 'stalled',
+        attempt: 1,
+        backoff_ms: 3_600_001,
+      },
+    ],
+  ]) {
+    expect((await post(paired, { ...batch, records })).status).toBe(400);
+  }
+  expect((await post(paired, batch, env, 'text/plain')).status).toBe(415);
   expect(
     (await post(paired, { ...batch, padding: 'a'.repeat(24 * 1024) })).status
   ).toBe(413);
@@ -338,5 +377,34 @@ test('mirrors only rebuilt logs using the Grafana credential', async () => {
     expect(await refused.text()).toBe('Log intake unavailable');
   } finally {
     responseStatus = 200;
+  }
+});
+
+test('acknowledges OTLP partial success and logs only the rejected count', async () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => {});
+  responseBody = {
+    partialSuccess: {
+      rejectedLogRecords: '1',
+      errorMessage: 'synthetic-private-sink-detail',
+    },
+  };
+  try {
+    const before = forwarded.length;
+    const response = await post(await assertion(harnessA), {
+      ...batch,
+      records: [trigger, trigger],
+    });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+    expect(forwarded).toHaveLength(before + 1);
+    expect(warn.mock.calls).toEqual([
+      [
+        'macrod telemetry records partially rejected',
+        { rejected_log_records: 1 },
+      ],
+    ]);
+  } finally {
+    responseBody = {};
+    warn.mockRestore();
   }
 });

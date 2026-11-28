@@ -304,7 +304,11 @@ async function verifyAssertion(
   }
 }
 
-async function forward(body: string, env: Env): Promise<boolean> {
+async function forward(
+  body: string,
+  env: Env,
+  recordCount: number
+): Promise<boolean> {
   const headers = new Headers({ 'content-type': 'application/json' });
   if (env.DD_API_KEY) headers.set('dd-api-key', env.DD_API_KEY);
   try {
@@ -322,7 +326,18 @@ async function forward(body: string, env: Env): Promise<boolean> {
     const result = (await upstream.text()).trim();
     if (result === '') return true;
     const response = JSON.parse(result);
-    return Number(response?.partialSuccess?.rejectedLogRecords ?? 0) === 0;
+    const reported = response?.partialSuccess?.rejectedLogRecords;
+    const rejected =
+      typeof reported === 'number' || typeof reported === 'string'
+        ? Number(reported)
+        : 0;
+    if (Number.isSafeInteger(rejected) && rejected > 0) {
+      console.warn('macrod telemetry records partially rejected', {
+        rejected_log_records: Math.min(rejected, recordCount),
+      });
+    }
+    // OTLP partial success must not retry the records the sink accepted.
+    return true;
   } catch {
     return false;
   }
@@ -385,7 +400,7 @@ export function macrodLogs(mirror: Mirror) {
       if (!data.success || !validBatch(data.data, now))
         return c.text('Invalid macrod log batch', 400);
       const body = JSON.stringify(otlp(data.data, c.get('identity'), now));
-      if (!(await forward(body, c.env)))
+      if (!(await forward(body, c.env, data.data.records.length)))
         return c.text('Log intake unavailable', 502);
 
       const { GRAFANA_OTLP_ENDPOINT: endpoint, GRAFANA_OTLP_TOKEN: token } =
