@@ -765,12 +765,14 @@ export class InfiniteQueryObserver<
     refetchOptions: UrqlQueryRefetchOptions,
     signal: AbortSignal
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
-    // Every send of this run, the pages it reads again and their
-    // replacements, comes after this one.
-    this.refetchFrom = latestSendOnPage();
+    // A run cancelled before it starts sends nothing: it leaves the floor
+    // to the refetch that did start, perhaps one already out after it.
     if (signal.aborted || this.destroyed || !this.state.enabled) {
       return this.actionResult();
     }
+    // Every send of this run, the pages it reads again and their
+    // replacements, comes after this one.
+    this.refetchFrom = latestSendOnPage();
 
     const targetPageCount = Math.max(1, this.pages.length);
 
