@@ -1054,6 +1054,22 @@ meanwhile. A
 can order (`created_at` or `updated_at`, `isLocallySortable`); any other sort
 goes to the network.
 
+The `notified_at` and `touched_by_me` feeds are sorted by the server, so the
+cache cannot add a row to them. A new-notification push, and the viewer's own
+create (`refetchSoupEntity` with `ownTouch`), instead insert the entity at the
+top of each mounted flat feed of that sort that does not hold it
+(`soup/graphql/feed-inserts.ts`): the entity is read once by id into the cache,
+or found there, and never by reading a feed again. An insert keeps only the
+row's key and the lists that lacked it; each list reads the row live through
+the cache against its own filters (`feed-insert-rows.ts`), so a rename shows
+and a row that is deleted, marked done or outside the list's facets goes. A
+list that mounts later, a grouped list, or a list whose filters the cache
+cannot evaluate takes no inserts and shows the row from its next page. Inserts
+expire after five minutes and are dropped at sign-in and sign-out. An own
+create that inserts does not read `touched_by_me` feeds again; one that
+cannot (an entity kind with no by-id read, or no cache host) reads every
+mounted list again as before.
+
 A write whose answer carries no Soup row (CRM contact creates, company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that
 can show it, narrowed by `where` (`features/crm/queries/list-refresh.ts`). A
