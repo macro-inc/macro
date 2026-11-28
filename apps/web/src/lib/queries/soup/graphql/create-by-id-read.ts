@@ -154,7 +154,7 @@ type Reread = {
    * (a Load More the refresh queued behind) is not the refresh's.
    */
   pages: Set<number>;
-  /** Which first-page answer it read, shared by the refreshes that joined it. */
+  /** Which first-page answer it read, shared by the refreshes that share it. */
   answer?: number;
 };
 
@@ -186,6 +186,15 @@ type CatchUpFailure =
  */
 const REFRESH_ATTEMPTS = 3;
 
+/** Waits for a refresh to end, however it ends: its failure is its caller's. */
+const stepEnded = async (step: Promise<unknown> | undefined) => {
+  try {
+    await step;
+  } catch {
+    // The refresh that waits reads again whatever this one's outcome.
+  }
+};
+
 /**
  * How one read of an explicit refresh ended: `replaced` if a reset replaced
  * its chain or its pages, or the reader moved to another scope; the refresh
@@ -193,10 +202,12 @@ const REFRESH_ATTEMPTS = 3;
  */
 type RefreshStep = GraphqlSoupRefreshOutcome | 'replaced';
 
-/** A refresh of a chain whose request is still out, and how it ends. */
+/** The latest refresh of a chain that has not ended, and how it ends. */
 type PendingRefresh = {
   input: FirstPageInput;
   chain: ReadChain | undefined;
+  /** The last refresh asked for when it started: those share its read. */
+  startedAt: number;
   step?: Promise<RefreshStep>;
 };
 
@@ -345,12 +356,12 @@ export function createByIdRead({
   // learned while a refresh's request was out.
   let refreshTick = 0;
   // Counts a direct chain's first-page answers; `counted` is the last one a
-  // refresh counted, so the refreshes that joined one request count it once.
+  // refresh counted, so the refreshes that share one read count it once.
   let firstPageAnswers = 0;
   let counted = 0;
-  // The refresh whose request is out: the query joins a refetch asked
-  // meanwhile to it, so the refresh that asked it does too, and takes its
-  // outcome.
+  // Counts the refreshes asked for, and the latest chain refresh that has
+  // not ended: one asked before it started waits for it, then reads again.
+  let refreshAsks = 0;
   let pendingRefresh: PendingRefresh | undefined;
   // A refresh waiting when the read ends returns: nothing shows its answer.
   let ended = false;
@@ -505,36 +516,45 @@ export function createByIdRead({
     }
   };
   /**
+   * A refresh asked for while an earlier one is out reads after it, as the
+   * query's fresh refetch does: the earlier read may predate the write that
+   * asked for this one.
+   */
+  const startedBefore = (askedAt: number) =>
+    pendingRefresh !== undefined && pendingRefresh.startedAt < askedAt;
+  const refreshesBefore = async (askedAt: number) => {
+    while (startedBefore(askedAt)) await stepEnded(pendingRefresh?.step);
+  };
+  /**
    * An explicit list refresh rebuilds the cursor chain in order; the
    * notification queue observes isFetching and waits for this to finish.
-   * A refresh asked while another of the same chain is out joins it, as the
-   * query joins their refetches, and ends as it does.
+   * The refreshes asked for while an earlier one was out share the one read
+   * that starts after it, and end as it does.
    */
   const refreshChain = (
     input: FirstPageInput,
     chain: ReadChain | undefined,
     query: RefreshQuery
   ): Promise<RefreshStep> => {
-    const joined = pendingRefresh;
-    if (joined?.step && joined.input === input && joined.chain === chain)
-      return joined.step;
-    const pending: PendingRefresh = { input, chain };
+    const started = pendingRefresh;
+    // `refreshesBefore` waited out the ones started before this was asked.
+    if (started?.step && started.input === input && started.chain === chain)
+      return started.step;
+    const pending: PendingRefresh = { input, chain, startedAt: refreshAsks };
     pendingRefresh = pending;
-    pending.step = rereadChain(input, chain, query, () => {
-      if (pendingRefresh === pending) pendingRefresh = undefined;
-    });
+    pending.step = rereadChain(input, chain, query, pending);
     return pending.step;
   };
   /**
-   * Reads the chain's pages again; `sent` runs once the request has settled.
-   * A reset that replaces a by-ID chain or the read's pages while it reads,
-   * or a move to another scope, replaces the step, which then reads again.
+   * Reads the chain's pages again, as `pending`. A reset that replaces a
+   * by-ID chain or the read's pages while it reads, or a move to another
+   * scope, replaces the step, which then reads again.
    */
   const rereadChain = async (
     input: FirstPageInput,
     chain: ReadChain | undefined,
     query: RefreshQuery,
-    sent: () => void
+    pending: PendingRefresh
   ): Promise<RefreshStep> => {
     refreshTick += 1;
     const reread: Reread = {
@@ -549,7 +569,6 @@ export function createByIdRead({
       try {
         pages = await query.refetch();
       } finally {
-        sent();
         stops.dispose();
       }
       const left = leftScope(input);
@@ -586,6 +605,7 @@ export function createByIdRead({
       return 'answered';
     } finally {
       rereading.delete(reread);
+      if (pendingRefresh === pending) pendingRefresh = undefined;
     }
   };
 
@@ -636,7 +656,11 @@ export function createByIdRead({
      * deletion guard) must not be released before it.
      */
     async refresh(query: RefreshQuery): Promise<GraphqlSoupRefreshOutcome> {
+      refreshAsks += 1;
+      const askedAt = refreshAsks;
       for (let attempt = 1; attempt <= REFRESH_ATTEMPTS; attempt += 1) {
+        // Only a wait yields: a refresh with none sends its request at once.
+        if (startedBefore(askedAt)) await refreshesBefore(askedAt);
         if (ended) return 'answered';
         const input = scope();
         if (input === undefined) return 'unanswered';

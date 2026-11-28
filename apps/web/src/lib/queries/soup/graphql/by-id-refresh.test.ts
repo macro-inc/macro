@@ -391,9 +391,13 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       await vi.advanceTimersByTimeAsync(0);
       deletion.settle([directKey]);
       expect(read.network.executions).toHaveLength(2);
+      // Asked while the guard's refresh is out: it reads after that one.
       const refresh = read.query.refresh();
       // The request ends with no result: the read keeps its old pages.
       read.network.executions[1].complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].complete();
       await expect(refresh).resolves.toBe('unanswered');
       await vi.advanceTimersByTimeAsync(0);
       expect(read.query.isEnabled()).toBe(true);
@@ -673,7 +677,7 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
   });
 });
 
-describe('a direct refresh that shares its request or outlives a stop', () => {
+describe('a direct refresh asked while another is out, or outliving a stop', () => {
   /** A direct read that landed its first page, with a next page to read. */
   const landWithNext = async (
     options: Parameters<typeof mountById>[1] = {}
@@ -692,7 +696,7 @@ describe('a direct refresh that shares its request or outlives a stop', () => {
     return read;
   };
 
-  it('answers a refresh that joins another after its first page', async () => {
+  it('reads a refresh asked while another is out after that one, once for all asked meanwhile', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const read = await landWithNext();
     try {
@@ -707,14 +711,28 @@ describe('a direct refresh that shares its request or outlives a stop', () => {
       );
       await vi.advanceTimersByTimeAsync(0);
       expect(read.network.executions).toHaveLength(4);
-      // Asked while the refresh reads its second page: the query joins it.
+      // Asked while the first reads its second page, which may predate the
+      // writes that asked for these: they wait for it, then share one read.
       const second = read.query.refresh();
+      const third = read.query.refresh();
       expect(read.network.executions).toHaveLength(4);
       read.network.executions[3].nextFromNetwork(
         graphqlSoupPage({ items: [], next_cursor: null })
       );
       await expect(first).resolves.toBe('answered');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(5);
+      read.network.executions[4].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(6);
+      read.network.executions[5].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
       await expect(second).resolves.toBe('answered');
+      await expect(third).resolves.toBe('answered');
+      expect(read.network.executions).toHaveLength(6);
     } finally {
       read.dispose();
       vi.useRealTimers();

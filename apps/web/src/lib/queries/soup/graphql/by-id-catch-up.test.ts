@@ -664,21 +664,31 @@ describe('a landed direct read whose records the cache lacks', () => {
     }
   });
 
-  it('asks once for the records when refreshes join one request', async () => {
+  it('asks once a round for the records when refreshes share one read', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const read = await landWithCacheHolding({ keys: [cacheKey] });
     try {
       expect(read.wrapped.executions).toHaveLength(1);
       const first = read.query.refresh();
-      const joined = read.query.refresh();
+      // Asked while the first is out: they share the one read after it.
+      const second = read.query.refresh();
+      const third = read.query.refresh();
       expect(read.network.executions).toHaveLength(2);
       read.network.executions[1].nextFromNetwork(
         graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
       );
-      await Promise.all([first, joined]);
+      await first;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(2);
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      await Promise.all([second, third]);
       await vi.advanceTimersByTimeAsync(0);
       // One answer is one new round, whoever asked for it.
-      expect(read.wrapped.executions).toHaveLength(2);
+      expect(read.network.executions).toHaveLength(3);
+      expect(read.wrapped.executions).toHaveLength(3);
     } finally {
       read.dispose();
       vi.useRealTimers();
