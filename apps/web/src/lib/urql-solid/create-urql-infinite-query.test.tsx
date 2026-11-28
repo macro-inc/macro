@@ -17,7 +17,7 @@ import {
   type OperationContext,
   type OperationResult,
 } from '@urql/core';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
@@ -597,6 +597,48 @@ describe('createUrqlInfiniteQuery', () => {
     await refetch;
     expect(query.data).toEqual(['first-refreshed']);
     expect(fake.executions).toHaveLength(4);
+  });
+
+  it('sends nothing when a consumer disposes the query as its refetch starts', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    fake.executions[0]?.next({ values: ['first'], nextCursor: null });
+    // The consumer drops the list while it hears the refetch start.
+    disposals.push(
+      createRoot((stop) => {
+        createComputed(() => {
+          if (query.isRefetching) dispose();
+        });
+        return stop;
+      })
+    );
+
+    const refetching = query.refetch();
+    // A page sent anyway would hold the refetch open until it is answered.
+    const orphan = fake.executions[1];
+    orphan?.next({ values: ['first'], nextCursor: null });
+    await refetching;
+
+    expect({
+      sends: fake.executions.length,
+      subscribed: orphan !== undefined && !orphan.unsubscribed,
+    }).toEqual({ sends: 1, subscribed: false });
   });
 
   it('numbers each send, and says the latest', async () => {

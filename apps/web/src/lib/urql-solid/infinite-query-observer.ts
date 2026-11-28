@@ -785,6 +785,11 @@ export class InfiniteQueryObserver<
     this.emit();
 
     try {
+      // A consumer can dispose or disable the query as it hears the
+      // refetch start: it then sends nothing.
+      if (signal.aborted || this.destroyed || !this.state.enabled) {
+        return this.actionResult();
+      }
       if (this.pages.length === 0) {
         const firstPage = this.appendPage(
           this.options.initialPageParam,
