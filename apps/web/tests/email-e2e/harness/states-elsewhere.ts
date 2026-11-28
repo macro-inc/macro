@@ -44,9 +44,12 @@ export async function turnCalendarOff(mailbox: Mailbox): Promise<void> {
   );
 }
 
-/** The calendar's grid, which the setup status lies over. */
-export function calendarPeriods(page: Page) {
-  return page.getByRole('region', { name: 'Calendar periods' });
+/** The setup status sits immediately above the calendar period grid. */
+export function calendarSetup(page: Page) {
+  return page
+    .getByRole('region', { name: 'Calendar periods' })
+    .locator('xpath=preceding-sibling::*[1]')
+    .getByRole('status');
 }
 
 /**

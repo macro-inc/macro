@@ -11,7 +11,7 @@ import { expect, test } from './harness/linking';
 import { anInbox, PROVIDERS } from './harness/providers';
 import { notice } from './harness/send';
 import {
-  calendarPeriods,
+  calendarSetup,
   holdDraftSaves,
   openPhoneSearch,
   phoneSearchField,
@@ -81,16 +81,16 @@ for (const provider of PROVIDERS) {
       page,
       mailbox,
     }) => {
-      const grid = calendarPeriods(page);
+      const setup = calendarSetup(page);
       for (const state of SETUP_STATES[provider]) {
         await state.arrange(mailbox);
         await mailbox.open('/app/calendar');
         await expect(
-          grid.getByText(state.title, { exact: true })
+          setup.getByText(state.title, { exact: true })
         ).toBeVisible();
-        await expect(grid.getByText(state.description)).toBeVisible();
+        await expect(setup.getByText(state.description)).toBeVisible();
         await expect(
-          grid.getByRole('button', { name: state.action, exact: true })
+          setup.getByRole('button', { name: state.action, exact: true })
         ).toBeVisible();
         saw('STX-316');
       }
