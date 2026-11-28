@@ -252,15 +252,23 @@ where
     {
         return Ok(());
     }
-    let span = tracing::info_span!(
-        "graphql_cache.attachment_facts.finish",
-        graphql_cache.attachment_facts.batches = tracing::field::Empty,
-    );
-    let _entered = span.enter();
-    let batches = engine
-        .storage()
-        .finish_backfill(&attribute)
-        .map_err(|error| WritePassError::Projection(ProjectionError::Storage(error)))?;
-    span.record("graphql_cache.attachment_facts.batches", batches);
+    finish_backfill(engine.storage(), &attribute)
+        .map_err(|error| WritePassError::Projection(ProjectionError::Storage(error)))
+}
+
+/// Writes every batch of `attribute` left, in a span that records how many
+/// there were, or the error.
+#[tracing::instrument(
+    name = "graphql_cache.attachment_facts.finish",
+    skip_all,
+    fields(graphql_cache.attachment_facts.batches = tracing::field::Empty),
+    err
+)]
+fn finish_backfill<S: PredicateIndexStorage>(
+    storage: &S,
+    attribute: &Token,
+) -> Result<(), S::Error> {
+    let batches = storage.finish_backfill(attribute)?;
+    tracing::Span::current().record("graphql_cache.attachment_facts.batches", batches);
     Ok(())
 }
