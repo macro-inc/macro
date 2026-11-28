@@ -25,6 +25,28 @@ describe('stamp floors', () => {
     });
   });
 
+  it('maps no reader of another entity again when a floor rises', () => {
+    const floors = createStampFloors({ retainForMs: 60_000 });
+    createRoot((dispose) => {
+      let runs = 0;
+      const other = createMemo(() => {
+        runs += 1;
+        return floors.resolve('e-2', '2026-09-01T00:00:00Z');
+      });
+      expect(other()).toBe('2026-09-01T00:00:00Z');
+
+      floors.raise('e-1', '2026-09-02T00:00:00Z');
+      expect(other()).toBe('2026-09-01T00:00:00Z');
+      expect(floors.has('e-1')).toBe(true);
+      expect(runs).toBe(1);
+
+      floors.raise('e-2', '2026-09-03T00:00:00Z');
+      expect(other()).toBe('2026-09-03T00:00:00Z');
+      expect(runs).toBe(2);
+      dispose();
+    });
+  });
+
   it('raises inside a computation without depending on its own write', () => {
     const floors = createStampFloors();
     createRoot((dispose) => {

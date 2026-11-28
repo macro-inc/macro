@@ -1,4 +1,7 @@
-import { createSignal } from 'solid-js';
+import { ReactiveMap } from '@solid-primitives/map';
+import { batch, untrack } from 'solid-js';
+
+type Floor = { stamp: string; expiresAt?: number };
 
 /**
  * Optimistic timestamp floors keyed by entity id.
@@ -12,10 +15,10 @@ import { createSignal } from 'solid-js';
  * Consumers that also map optimistic snapshots can retain floors briefly:
  * seeing the local stamp is not proof that an older refetch cannot arrive.
  *
- * Reads are reactive: a GraphQL list maps its rows inside a computation and
- * keeps the same record when only the floor moves, so raising a floor has to
- * map them again. Clearing a floor the server caught up with changes no
- * read, so it does not.
+ * Reads are reactive per entity: a GraphQL list maps each row in its own
+ * computation and keeps the same record when only the floor moves, so
+ * raising an entity's floor maps again the rows that read that entity, and
+ * no other row.
  *
  * Free of app imports on purpose: floors sit below the normalized cache, the
  * entity mappers, and the list-view gates, which would otherwise form an
@@ -23,18 +26,11 @@ import { createSignal } from 'solid-js';
  */
 export function createStampFloors(options: { retainForMs?: number } = {}) {
   const maxRetainedFloors = 200;
-  const floors = new Map<string, { stamp: string; expiresAt?: number }>();
+  const floors = new ReactiveMap<string, Floor>();
   const { retainForMs } = options;
-  const [version, setVersion] = createSignal(0);
 
-  // Reads track the version; a raise must not, or raising a floor inside a
-  // computation would make it depend on its own write.
+  // Tracks only `entityId` when read in a computation.
   function readFloor(entityId: string) {
-    version();
-    return getFloor(entityId);
-  }
-
-  function getFloor(entityId: string) {
     const floor = floors.get(entityId);
     if (floor?.expiresAt !== undefined && floor.expiresAt <= Date.now()) {
       floors.delete(entityId);
@@ -46,24 +42,30 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
   return {
     /** Record `stamp` as the entity's floor unless a newer one is held. */
     raise(entityId: string, stamp: string): void {
-      const current = getFloor(entityId);
-      if (
-        current === undefined ||
-        new Date(stamp).getTime() > new Date(current.stamp).getTime()
-      ) {
-        floors.delete(entityId);
-        floors.set(entityId, {
-          stamp,
-          expiresAt:
-            retainForMs === undefined ? undefined : Date.now() + retainForMs,
+      // A raise must not track, or raising a floor inside a computation would
+      // make it depend on its own write.
+      untrack(() => {
+        const current = readFloor(entityId);
+        if (
+          current !== undefined &&
+          new Date(stamp).getTime() <= new Date(current.stamp).getTime()
+        )
+          return;
+        batch(() => {
+          // Re-insert, so the map's order is raise order for the cap below.
+          floors.delete(entityId);
+          floors.set(entityId, {
+            stamp,
+            expiresAt:
+              retainForMs === undefined ? undefined : Date.now() + retainForMs,
+          });
+          // Retained floors do not clear on reads, so cap their session state.
+          if (retainForMs !== undefined && floors.size > maxRetainedFloors) {
+            const oldest = floors.keys().next().value;
+            if (oldest !== undefined) floors.delete(oldest);
+          }
         });
-        // Retained floors do not clear on reads, so cap their session state.
-        if (retainForMs !== undefined && floors.size > maxRetainedFloors) {
-          const oldest = floors.keys().next().value;
-          if (oldest !== undefined) floors.delete(oldest);
-        }
-        setVersion((current) => current + 1);
-      }
+      });
     },
 
     /**
@@ -93,7 +95,6 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
     /** Test-only: reset all floors between cases. */
     clear(): void {
       floors.clear();
-      setVersion((current) => current + 1);
     },
   };
 }
