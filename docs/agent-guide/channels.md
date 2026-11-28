@@ -1442,9 +1442,9 @@ handoffs, even ones the new cache lacks, until the cache has read those itself,
 and the cache's later answers merge into them without replacing newer server
 fields; unread state and mentions come from the cache, and a row shows the
 later of the two viewed times. A channel removed in another tab, or one the
-server no longer returns, stays out of the batch through handoffs until the
-cache shows it again or a refresh sent after the removal reads it from the
-server; on an older native app whose cache has no live queries it shows while
+server no longer returns, stays out of the batch through handoffs, also when
+it is removed while a Load More is out, until the cache shows it again or a
+refresh sent after the removal reads it from the server; on an older native app whose cache has no live queries it shows while
 the cache holds its row. Channel
 batching and unread refreshes stay in the channel query layer; the sidebar does
 not coordinate separate cache and network queries. Reading a channel notification retains already-resolved
