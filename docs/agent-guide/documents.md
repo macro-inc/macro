@@ -300,8 +300,8 @@ An empty title uses **New Note** when expanding.
 To verify initial tags, keep a list filtered to one of the selected tags open
 while creating the document. The returned document appears when its tags
 commit. If connectivity drops after creation, the tag save can queue and finish
-when connectivity returns. If the write commits without the document row, a
-later Soup read shows the saved tags.
+when connectivity returns. If the write commits without the document row,
+the client reads its open lists again to show the saved tags.
 
 ## Create a task from a Markdown selection
 

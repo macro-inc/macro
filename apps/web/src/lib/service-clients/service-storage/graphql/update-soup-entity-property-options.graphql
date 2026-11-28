@@ -1,7 +1,12 @@
 mutation UpdateSoupEntityPropertyOptions($input: UpdateEntityPropertyOptionsInput!) {
   updateSoupEntityPropertyOptions(input: $input) {
     effect {
-      ...SoupPatchFields
+      __typename
+      ... on SoupUpdated {
+        item {
+          ...SoupItemPreviewFields
+        }
+      }
     }
   }
 }

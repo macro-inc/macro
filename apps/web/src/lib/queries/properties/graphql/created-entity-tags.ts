@@ -1,6 +1,5 @@
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { networkRevalidated } from '@graphql-cache/exchange/network-revalidation-exchange';
-import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
 import {
   optimisticMutationContext,
   optimisticMutationDispositionOf,
@@ -59,20 +58,11 @@ export async function saveCreatedEntityTags(input: CreatedEntityTagsInput) {
 
     const payload = result.data?.updateSoupEntityPropertyOptions;
     if (!payload) throw new Error('The tag update returned no result');
-    const metadata = normalizedCacheResultMetadata(result);
-    const cacheRejected =
-      metadata?.source === 'live-network' &&
-      metadata.cacheEffectsApplied === false;
-    // A durable commit owns its recorded revalidations. When no queue took
-    // the write, apply the same recovery as the other direct entity mutations.
-    if (
-      !payload.effect ||
-      metadata?.source === 'live-network' ||
-      !disposition
-    ) {
+    // Only an immediate queued commit with an empty effect can leave its
+    // mounted readers to this caller. The exchanges own the other cases.
+    if (disposition?.kind === 'committed' && payload.effect === null) {
       refreshAfterWrite({
-        effectsResolved:
-          payload.effect?.__typename === 'SoupUpdated' && !cacheRejected,
+        effectsResolved: false,
         listsReadAgain: networkRevalidated(result),
       });
     }

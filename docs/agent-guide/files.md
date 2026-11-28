@@ -303,8 +303,8 @@ action restores the draft, retaining any created folder and only unsuccessful
 uploads. Keep a relevant tag-filtered list open to verify that the returned
 folder appears once its tags commit. A tag save queued after the folder is
 created finishes when connectivity returns. If the write commits without the
-folder row, a later Soup read shows the saved tags. Close an unused draft
-without submitting when verifying against hosted dev data. In a folder
+folder row, the client reads its open lists again to show the saved tags.
+Close an unused draft without submitting when verifying against hosted dev data. In a folder
 opened in its own split or an inline preview, drop files from the computer onto
 the empty state or file list, then reopen the folder to verify membership.
 Check both one file and multiple files; the nested list drop target must retain

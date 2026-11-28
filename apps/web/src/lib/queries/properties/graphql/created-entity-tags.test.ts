@@ -1,16 +1,37 @@
 import { mutationTraceParentOf } from '@app/lib/urql-solid/trace-parent-exchange';
+import {
+  createMutationQueueRunner,
+  type MutationQueueRunner,
+  queueAttemptOf,
+} from '@graphql-cache/exchange/mutation-queue-runner';
 import { networkRevalidationExchange } from '@graphql-cache/exchange/network-revalidation-exchange';
 import {
   optimisticContextOf,
   withOptimisticMutationDisposition,
 } from '@graphql-cache/exchange/optimistic';
+import type { CacheHost } from '@graphql-cache/host/types';
+import {
+  type ClaimedMutation,
+  INITIAL_CACHE_REVISION,
+} from '@graphql-cache/protocol';
 import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
 } from '@queries/soup/graphql/active-queries';
-import { createClient, type Exchange, gql } from '@urql/core';
+import { UpdateSoupEntityPropertyOptionsDocument } from '@service-storage/graphql/generated/graphql';
+import {
+  CombinedError,
+  createClient,
+  createRequest,
+  type Exchange,
+  gql,
+  makeOperation,
+  type Operation,
+  type OperationResult,
+  stringifyDocument,
+} from '@urql/core';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { filter, map, pipe } from 'wonka';
+import { filter, makeSubject, map, mergeMap, pipe } from 'wonka';
 import { saveCreatedEntityTags } from './created-entity-tags';
 
 const mocks = vi.hoisted(() => ({
@@ -143,3 +164,147 @@ it('lets the no-cache exchange read a mounted list once', async () => {
   expect(reads).toBe(2);
   expect(refresh).not.toHaveBeenCalled();
 });
+
+it.each(['replay', 'live'] as const)(
+  'recovers mounted lists after the composer write commits without its row (%s)',
+  async (mode) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const operation = makeOperation(
+      'mutation',
+      createRequest(UpdateSoupEntityPropertyOptionsDocument, { input }),
+      { url: 'http://localhost/graphql', requestPolicy: 'cache-first' }
+    );
+    const claim: ClaimedMutation = {
+      transactionId: '1',
+      uuid: crypto.randomUUID(),
+      query: stringifyDocument(operation.query),
+      operationName: 'UpdateSoupEntityPropertyOptions',
+      variables: operation.variables,
+      leaseGeneration: '1',
+      attemptCount: 1,
+      serverFailureCount: 0,
+      superseded: false,
+      requiresConfirmation: false,
+    };
+    const commit = vi.fn<CacheHost['commitOptimisticWrite']>(async () => ({
+      kind: 'committed',
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: true,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+    }));
+    const rollback = vi.fn<CacheHost['rollbackOptimisticWrite']>(async () => ({
+      kind: 'rolled-back',
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: true,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+    }));
+    const host = {
+      commitOptimisticWrite: commit,
+      rollbackOptimisticWrite: rollback,
+      currentRevision: async () => INITIAL_CACHE_REVISION,
+      claimNextMutation: vi.fn().mockResolvedValueOnce(claim),
+    } as unknown as CacheHost;
+    const forwarded: Operation[] = [];
+    const revalidate = vi.fn(async () => {});
+    let runner: MutationQueueRunner;
+    runner = createMutationQueueRunner({
+      host,
+      client: createClient({
+        url: 'http://localhost/graphql',
+        exchanges: [
+          () => (operations) =>
+            pipe(
+              operations,
+              filter((op) => op.kind === 'mutation'),
+              mergeMap((op) => {
+                forwarded.push(op);
+                return makeSubject<OperationResult>().source;
+              })
+            ),
+        ],
+      }),
+      options: {},
+      owner: {
+        claimOwner: () => 'owner',
+        holds: () => true,
+        departed: () => undefined,
+        dispose: () => {},
+      },
+      forward: (op) => forwarded.push(op),
+      writeThrough: (result) =>
+        runner.settle(result, queueAttemptOf(result.operation)!),
+      cacheDocument: (op) => ({
+        query: stringifyDocument(op.query),
+        operationName: claim.operationName,
+        variables: op.variables ?? {},
+      }),
+      deleteReportedRecords: async () => ({ attempted: false }),
+      replayExplicitEffects: () => undefined,
+      revalidate,
+    });
+    onTestFinished(() => runner.dispose());
+    if (mode === 'replay') {
+      runner.start();
+      await vi.advanceTimersByTimeAsync(0);
+    } else {
+      await runner.admit(
+        operation,
+        {
+          transactionId: claim.transactionId,
+          revision: INITIAL_CACHE_REVISION,
+          revisionAdvanced: true,
+          changed: [],
+          affectedOps: [],
+          reset: false,
+          upsertKind: { kind: 'inserted' },
+          initialClaim: { kind: 'claimed', mutation: claim },
+        },
+        runner.epoch()
+      );
+    }
+
+    expect(forwarded).toHaveLength(1);
+    const sent = forwarded[0]!;
+    const settled = await runner.settle(
+      {
+        operation: sent,
+        data: { updateSoupEntityPropertyOptions: { effect: null } },
+        error:
+          mode === 'live'
+            ? new CombinedError({
+                graphQLErrors: [
+                  {
+                    message: 'Properties temporarily unavailable',
+                    path: [
+                      'updateSoupEntityPropertyOptions',
+                      'effect',
+                      'item',
+                      'properties',
+                    ],
+                  },
+                ],
+              })
+            : undefined,
+        stale: false,
+        hasNext: false,
+      },
+      queueAttemptOf(sent)!
+    );
+    expect(settled.error).toBeUndefined();
+    expect(commit).toHaveBeenCalledOnce();
+    expect(rollback).not.toHaveBeenCalled();
+    expect(revalidate).toHaveBeenCalledExactlyOnceWith(
+      [],
+      expect.anything(),
+      [],
+      true
+    );
+  }
+);
