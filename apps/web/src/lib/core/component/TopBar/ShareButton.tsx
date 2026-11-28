@@ -1902,6 +1902,7 @@ export function ShareTrigger(props: {
   size?: 'sm' | 'md';
   /** Compact mobile headers keep Copy link in the title drawer. */
   showCopyLink?: boolean;
+  disabled?: boolean;
 }) {
   const isAuthenticated = useIsAuthenticated();
   const inBlock = isInBlock();
@@ -1940,7 +1941,7 @@ export function ShareTrigger(props: {
   // Hovering or focusing Share loads what the dialog shows first, so a click
   // opens it with its roster instead of waiting on the network.
   const warmShareDialog = () => {
-    if (!isAuthenticated() || itemType() === 'email') return;
+    if (props.disabled || !isAuthenticated() || itemType() === 'email') return;
     if (inBlock) {
       const result = permissionsBlockResource[0].latest;
       fireAndForget(
@@ -1959,9 +1960,15 @@ export function ShareTrigger(props: {
 
   const panel = useSplitPanel();
   const requests = useShareRequestTrigger({
-    entity: () => shareEntity(itemType(), blockId()),
-    active: () => !panel?.isInlinePreview && (panel?.isPanelActive() ?? false),
-    open: () => props.onClick(),
+    entity: () =>
+      props.disabled ? undefined : shareEntity(itemType(), blockId()),
+    active: () =>
+      !props.disabled &&
+      !panel?.isInlinePreview &&
+      (panel?.isPanelActive() ?? false),
+    open: () => {
+      if (!props.disabled) props.onClick();
+    },
   });
 
   onMount(() => {
@@ -1971,6 +1978,7 @@ export function ShareTrigger(props: {
 
     const registration = registerHotkey({
       keyDownHandler: () => {
+        if (props.disabled) return false;
         if (!isAuthenticated()) {
           openLoginModal();
         } else {
@@ -1991,6 +1999,7 @@ export function ShareTrigger(props: {
   const copyEntityLink = useCopyLink();
 
   const copyLink = createCallback(() => {
+    if (props.disabled) return false;
     if (props.copyLink) return props.copyLink();
     const result = copyEntityLink(shareUrl(blockType(), blockId()), {
       subtext:
@@ -2051,11 +2060,13 @@ export function ShareTrigger(props: {
           grouped
           size={isTouchDevice() ? undefined : props.size}
           label="Share"
+          disabled={props.disabled}
           tooltip={tooltip()}
           count={requests.count()}
           countLabel={pendingRequestsLabel(requests.count())}
           icon={<IconShared class="size-4" />}
           onClick={() => {
+            if (props.disabled) return;
             if (!isAuthenticated()) {
               openLoginModal();
             } else {
@@ -2070,6 +2081,7 @@ export function ShareTrigger(props: {
             as={ButtonGroup.Button}
             variant="ghost"
             aria-label="Copy Share Link"
+            disabled={props.disabled}
             tooltip="Copy Share Link"
             size={iconSize()}
             onClick={ShareLinkAction().action}

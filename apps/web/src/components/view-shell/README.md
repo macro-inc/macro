@@ -98,6 +98,10 @@ follows the keyboard into a preview can wait for Enter instead.
 with a title control while retaining parent navigation. `EntityDetailTopBar`
 uses this slot for its title menu; appending the title as outlet children would
 render the same entity twice.
+Keep top-bar title groups and breadcrumb outlets shrinkable with `min-w-0`.
+`TopBarTitle` owns a real single-line wrapper even when desktop islands render
+as fragments. Put text in a `truncate` span beside non-shrinking icons so long
+titles ellipsize without pushing trailing actions out of the bar.
 Workspace layouts share a 720px container breakpoint. Desktop navigation docks
 above it and overlays below it, in every split: only that breakpoint hides it
 automatically. A split other than the first starts with navigation shown and

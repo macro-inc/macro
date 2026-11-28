@@ -792,6 +792,24 @@ describe('agent session sharing', () => {
     );
   });
 
+  it('blocks sharing, copy, and permission warmup while disabled', () => {
+    mocks.inBlock = false;
+    const open = vi.fn();
+    render(() => (
+      <ShareTrigger onClick={open} id="disabled-item" blockType="md" disabled />
+    ));
+    const share = screen.getByRole('button', { name: 'Share' });
+    const copy = screen.getByRole('button', { name: 'Copy Share Link' });
+    expect(share).toHaveProperty('disabled', true);
+    expect(copy).toHaveProperty('disabled', true);
+    fireEvent.focusIn(share);
+    fireEvent.pointerEnter(share.parentElement!);
+    fireEvent.click(share);
+    fireEvent.click(copy);
+    expect(open).not.toHaveBeenCalled();
+    expect(mocks.copyLink).not.toHaveBeenCalled();
+    expect(mocks.getDocumentPermissions).not.toHaveBeenCalled();
+  });
   it('uses explicit identity outside a block', () => {
     mocks.inBlock = false;
     render(() => (

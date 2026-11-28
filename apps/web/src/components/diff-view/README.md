@@ -30,10 +30,11 @@ Each file is an outlined `@ui` `Card` with a 40px sticky header: a ghost
 disclosure button, the status letter and `text-xs` path (directory in
 `text-ink-subtle`), and `text-xs` counts. Both default and custom headers use
 an opaque `bg-surface` with `hover:overlay-hover`, so diff text never shows through
-the sticky row on hover. Hovering the header highlights the row but does not toggle
-it; only the disclosure and path controls toggle collapse. Toolbar parts use
-standard `Button` and `Tabs` sizes, and backgrounds come from the
-card's depth.
+the sticky row on hover. By default, only the disclosure and path controls toggle
+collapse. Hosts can opt into `collapseOnHeaderClick`; non-interactive header space
+then toggles the file while buttons, links, form controls, and composite control
+groups keep their own actions. Toolbar parts use standard `Button` and `Tabs`
+sizes, and backgrounds come from the card's depth.
 The disclosure caret keeps `aria-expanded` and rotates with the diff state, but
 an expanded diff does not give its Button a selected fill. Open popup triggers
 and genuine `aria-pressed` action toggles keep their separate active styling.
@@ -58,6 +59,8 @@ The host composes the rest:
   gating, file/line anchoring, and user-input release bind to that element;
   `stickyOffset` accounts for host tabs/toolbars in headers and file jumps.
   Omit both props to retain the standalone agent-session scroller and offsets.
+- Optional `StyleToggle.splitDisabled` keeps the Split choice visible but inactive
+  when the host cannot fit side-by-side diffs; the default remains enabled.
 - Collapse state that persists, by passing `collapse`; the default lives in memory.
   Files with at most 40 additions + deletions start expanded; larger files start
   collapsed. Individual toggles and Collapse all / Expand all override defaults.

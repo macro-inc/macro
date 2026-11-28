@@ -143,6 +143,8 @@ type DiffListProps = {
   footer?: (entry: DiffEntry) => JSX.Element;
   contentClass?: string;
   headerClass?: string;
+  /** Toggle a file from non-interactive header space; defaults keep disclosure-only behavior. */
+  collapseOnHeaderClick?: boolean;
   class?: string;
   /** Use the host page for vertical scrolling; omitted keeps the standalone stack scroller. */
   scrollElement?: HTMLElement;
@@ -371,6 +373,22 @@ function Stack(props: DiffListProps) {
                   data-path={path()}
                 >
                   <header
+                    onClick={(event) => {
+                      if (
+                        !props.collapseOnHeaderClick ||
+                        event.defaultPrevented
+                      )
+                        return;
+                      const target = event.target;
+                      if (
+                        target instanceof Element &&
+                        target.closest(
+                          'a, button, input, select, textarea, label, [role="button"], [role="checkbox"], [role="switch"], [role="group"], [contenteditable="true"], [tabindex]'
+                        )
+                      )
+                        return;
+                      view.collapse.toggle(path());
+                    }}
                     style={
                       props.stickyOffset
                         ? { top: props.stickyOffset }
@@ -537,6 +555,7 @@ function StyleToggle(props: {
   value: DiffStyle;
   onChange: (style: DiffStyle) => void;
   class?: string;
+  splitDisabled?: boolean;
 }) {
   return (
     <Tabs
@@ -546,7 +565,7 @@ function StyleToggle(props: {
       value={props.value}
       options={[
         { value: 'unified', label: 'Unified' },
-        { value: 'split', label: 'Split' },
+        { value: 'split', label: 'Split', disabled: props.splitDisabled },
       ]}
       onChange={props.onChange}
       class={props.class}

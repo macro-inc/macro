@@ -1,5 +1,6 @@
 import type * as Pierre from '@pierre/diffs';
 import type { FileDiffOptions } from '@pierre/diffs';
+import { Checkbox } from '@ui';
 import {
   createComponent,
   createContext,
@@ -294,6 +295,192 @@ describe('diff scroll owner', () => {
     } finally {
       dispose();
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('diff header collapse', () => {
+  it('toggles the opted-in header without stealing nested actions', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const container = document.createElement('div');
+    document.body.append(container);
+    const copy = vi.fn();
+    const navigate = vi.fn();
+    const markViewed = vi.fn();
+    const dispose = render(
+      () =>
+        createComponent(DiffView.Root, {
+          files: [file({})],
+          patch: '',
+          diffStyle: 'unified',
+          get children() {
+            return createComponent(DiffView.Stack, {
+              collapseOnHeaderClick: true,
+              header: () => {
+                const title = document.createElement('span');
+                title.textContent = 'a.ts';
+                title.dataset.fileTitle = '';
+                const action = document.createElement('button');
+                const icon = document.createElement('span');
+                action.append(icon);
+                action.addEventListener('click', copy);
+                const link = document.createElement('a');
+                link.href = '#file';
+                link.addEventListener('click', (event) => {
+                  event.preventDefault();
+                  navigate();
+                });
+                return [
+                  createComponent(DiffView.CollapseButton, {}),
+                  title,
+                  action,
+                  link,
+                  createComponent(Checkbox, {
+                    'aria-label': 'Viewed',
+                    onChange: markViewed,
+                    get children() {
+                      return createComponent(Checkbox.Control, {});
+                    },
+                  }),
+                ];
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(20);
+      const header = container.querySelector('header');
+      const disclosure = header?.querySelector('button[aria-expanded]');
+      const title = header?.querySelector('[data-file-title]');
+      const copyIcon = header?.querySelector(
+        'button:not([aria-expanded]) span'
+      );
+      const link = header?.querySelector('a');
+      const checkboxControl = header?.querySelector('[role="group"] > div');
+      if (
+        !(header instanceof HTMLElement) ||
+        !(disclosure instanceof HTMLButtonElement) ||
+        !(title instanceof HTMLElement) ||
+        !(copyIcon instanceof HTMLElement) ||
+        !(link instanceof HTMLAnchorElement) ||
+        !(checkboxControl instanceof HTMLElement)
+      )
+        throw new Error('Missing header controls');
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      title.click();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+      header.click();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      copyIcon.click();
+      expect(copy).toHaveBeenCalledOnce();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      link.click();
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      checkboxControl.click();
+      expect(markViewed).toHaveBeenCalledWith(true);
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      disclosure.click();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      dispose();
+      container.remove();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps disclosure-only behavior for existing hosts', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const container = document.createElement('div');
+    document.body.append(container);
+    const dispose = render(
+      () =>
+        createComponent(DiffView.Root, {
+          files: [file({})],
+          patch: '',
+          diffStyle: 'unified',
+          get children() {
+            return createComponent(DiffView.Stack, {});
+          },
+        }),
+      container
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(20);
+      const header = container.querySelector('header');
+      const disclosure = header?.querySelector('button');
+      if (!(header instanceof HTMLElement) || !disclosure)
+        throw new Error('Missing default header');
+      header.click();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+      disclosure.click();
+      expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      dispose();
+      container.remove();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('diff style availability', () => {
+  it('keeps Split disabled until the host has enough width', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const [disabled, setDisabled] = createSignal(true);
+    const [style, setStyle] = createSignal<'unified' | 'split'>('unified');
+    const dispose = render(
+      () =>
+        createComponent(DiffView.StyleToggle, {
+          get value() {
+            return style();
+          },
+          get splitDisabled() {
+            return disabled();
+          },
+          onChange: setStyle,
+        }),
+      container
+    );
+    try {
+      const split = container.querySelector<HTMLInputElement>(
+        'input[value="split"]'
+      );
+      if (!split) throw new Error('Missing Split option');
+      expect(split.disabled).toBe(true);
+      split.click();
+      expect(style()).toBe('unified');
+      setDisabled(false);
+      const enabledSplit = container.querySelector<HTMLInputElement>(
+        'input[value="split"]'
+      );
+      if (!enabledSplit) throw new Error('Missing enabled Split option');
+      expect(enabledSplit.disabled).toBe(false);
+      enabledSplit.click();
+      expect(style()).toBe('split');
+    } finally {
+      dispose();
+      container.remove();
     }
   });
 });

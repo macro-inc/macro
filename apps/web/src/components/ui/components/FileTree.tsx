@@ -10,6 +10,7 @@
  * arrow keys also move between rows, and Left/Right close and open a
  * directory. Supply `closedPaths` and `onClosedPathsChange` when the host
  * keeps folder state across dock and popover mounts or collapses all folders.
+ * Set `showDirectoryDisclosure={false}` for whole-row-only folder toggles.
  */
 
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -21,6 +22,7 @@ import {
   createSignal,
   For,
   type JSX,
+  Show,
   splitProps,
   useContext,
 } from 'solid-js';
@@ -93,6 +95,8 @@ type FileTreeRootProps<T> = {
   children: (file: FileTreeFile<T>) => JSX.Element;
   /** What a directory's row shows; defaults to a folder and its name. */
   directory?: (directory: FileTreeDirectory<T>) => JSX.Element;
+  /** Hide the secondary disclosure when the host uses only the whole-row toggle. */
+  showDirectoryDisclosure?: boolean;
   'aria-label': string;
   class?: string;
 };
@@ -170,7 +174,14 @@ function Root<T>(props: FileTreeRootProps<T>) {
       <li class="min-w-0" data-file-tree-path={path()}>
         <NodeContext.Provider value={row.directory}>
           <div class="relative min-w-0">
-            <Row class="pr-9" title={path()} onClick={() => toggle(path())}>
+            <Row
+              class={
+                props.showDirectoryDisclosure !== false ? 'pr-9' : undefined
+              }
+              title={path()}
+              aria-expanded={open()}
+              onClick={() => toggle(path())}
+            >
               {props.directory ? (
                 props.directory(row.directory)
               ) : (
@@ -180,24 +191,26 @@ function Root<T>(props: FileTreeRootProps<T>) {
                 </>
               )}
             </Row>
-            <span class="absolute top-1/2 right-1.5 flex -translate-y-1/2">
-              <Button
-                aria-label={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
-                tooltip={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
-                variant="ghost"
-                size="icon-sm"
-                class="size-6 shrink-0 rounded-lg touch:size-9"
-                aria-expanded={open()}
-                onClick={() => toggle(path())}
-              >
-                <CaretDownIcon
-                  class={cn(
-                    'size-3 -rotate-90 transition-transform',
-                    open() && 'rotate-0'
-                  )}
-                />
-              </Button>
-            </span>
+            <Show when={props.showDirectoryDisclosure !== false}>
+              <span class="absolute top-1/2 right-1.5 flex -translate-y-1/2">
+                <Button
+                  aria-label={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
+                  tooltip={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
+                  variant="ghost"
+                  size="icon-sm"
+                  class="size-6 shrink-0 rounded-lg touch:size-9"
+                  aria-expanded={open()}
+                  onClick={() => toggle(path())}
+                >
+                  <CaretDownIcon
+                    class={cn(
+                      'size-3 -rotate-90 transition-transform',
+                      open() && 'rotate-0'
+                    )}
+                  />
+                </Button>
+              </span>
+            </Show>
           </div>
         </NodeContext.Provider>
         <CollapseTransition open={open()}>
