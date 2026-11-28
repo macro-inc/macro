@@ -14,12 +14,16 @@ const target = 'http://localhost/i/macrod/v1/logs';
 const forwarded: { request: Request; body: unknown }[] = [];
 let responseStatus = 200;
 let responseBody: unknown = {};
+let responseOverride: Response | undefined;
 const sink = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
   async fetch(request) {
     forwarded.push({ request, body: await request.json() });
-    return Response.json(responseBody, { status: responseStatus });
+    return (
+      responseOverride ??
+      Response.json(responseBody, { status: responseStatus })
+    );
   },
 });
 afterAll(() => sink.stop(true));
@@ -406,6 +410,25 @@ test('acknowledges OTLP partial success and logs only the rejected count', async
   } finally {
     responseBody = {};
     warn.mockRestore();
+  }
+});
+
+test('acknowledges successful intake responses with non-JSON or empty bodies', async () => {
+  const token = await assertion(harnessA);
+  const before = forwarded.length;
+  try {
+    for (const response of [
+      new Response('Logs accepted', { status: 202 }),
+      new Response(null, { status: 204 }),
+    ]) {
+      responseOverride = response;
+      const result = await post(token);
+      expect(result.status).toBe(204);
+      expect(await result.text()).toBe('');
+    }
+    expect(forwarded).toHaveLength(before + 2);
+  } finally {
+    responseOverride = undefined;
   }
 });
 

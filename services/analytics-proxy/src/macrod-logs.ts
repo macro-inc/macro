@@ -323,9 +323,10 @@ async function forward(
       await upstream.body?.cancel();
       return false;
     }
-    const result = (await upstream.text()).trim();
-    if (result === '') return true;
-    const response = JSON.parse(result);
+    // A 2xx acknowledges the batch. Read partial-success details when available.
+    const response = await upstream
+      .json<{ partialSuccess?: { rejectedLogRecords?: unknown } }>()
+      .catch(() => undefined);
     const reported = response?.partialSuccess?.rejectedLogRecords;
     const rejected =
       typeof reported === 'number' || typeof reported === 'string'
