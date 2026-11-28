@@ -21,11 +21,16 @@
 //! its facts already, so the batches need only reach the ones stored before,
 //! whose ids do not change.
 //!
-//! A batch gives a document the kinds its thread record names in place of
-//! any it held. A build without the facts stores a thread's new attachments
-//! without rewriting its kinds, so after a rollback a document can hold kinds
-//! its thread no longer has. One whose record the cache does not hold, or
-//! holds without its attachments, keeps what it has.
+//! A batch gives an authoritative document the kinds its thread record names
+//! in place of any it held. A build without the facts stores a thread's new
+//! attachments without rewriting its kinds, so after a rollback a document can
+//! hold kinds its thread no longer has. One whose record the cache does not
+//! hold, or holds without its attachments, keeps what it has. An optimistic
+//! document only gains kinds: each push composes its shadow from the queued
+//! writes again, and a queued document keeps the kinds it was written with
+//! (one may hold kinds of a draft's own attachments), so a kind dropped from
+//! the shadow alone would come back on the next push. A stale kind there
+//! lasts until the write settles, as any field of a pending write does.
 //!
 //! The rule is the projection's (`soup_filter_cache_adapter`'s Mail module): a
 //! thread's `attachments` field names its attachment records, and each record's
@@ -109,10 +114,11 @@ pub(super) struct Step {
 /// Writes one batch at `position`, inside the caller's write transaction:
 /// the queued writes' Mail documents, or up to [`BATCH_SIZE`] complete Mail
 /// documents of one profile and layer. A document takes its facts from the
-/// authoritative thread record, in place of any it held, an optimistic one
-/// too: no queued Mail write changes a thread's attachments, and its reply
-/// re-projects the thread. A document the facts take past the attribute
-/// limit becomes incomplete.
+/// authoritative thread record, an optimistic one too: no queued Mail write
+/// changes a thread's attachments, and its reply re-projects the thread. An
+/// authoritative document's facts replace its own; an optimistic document's
+/// are added to its own. A document the facts take past the attribute limit
+/// becomes incomplete.
 pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoStorageError> {
     let (optimistic, profile, after) = match position {
         Position::Queue => {
@@ -138,7 +144,7 @@ pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoSto
         AUTHORITATIVE
     };
     let name = mail::DOCUMENT_PROFILES.get(profile).ok_or_else(invariant)?;
-    let (documents, last) = backfill_batch(connection, &tables, name, after)?;
+    let (documents, last) = backfill_batch(connection, &tables, name, after, !optimistic)?;
     let next = match last {
         Some(last) if documents == BATCH_SIZE => Some(Position::Documents {
             optimistic,
@@ -280,13 +286,15 @@ fn kinds_of(
 }
 
 /// Writes the facts of up to [`BATCH_SIZE`] complete `profile` documents
-/// with ids after `after`, replacing those of each whose thread record names
-/// its attachments, and returns how many it read and the last id.
+/// with ids after `after`, with `replace` in place of those of each whose
+/// thread record names its attachments, and returns how many it read and the
+/// last id.
 fn backfill_batch(
     connection: &Db,
     tables: &Tables,
     profile: &str,
     after: i64,
+    replace: bool,
 ) -> Result<(usize, Option<i64>), TursoStorageError> {
     let Tables {
         documents, exact, ..
@@ -314,13 +322,15 @@ fn backfill_batch(
         thread_keys.push(RecordKey::from_entity(&key)?);
     }
     let threads = record_batch::read(connection, &thread_keys)?;
-    let rewritten = document_ids
-        .iter()
-        .zip(&threads)
-        .filter(|(_, thread)| thread.as_ref().is_some_and(names_attachments))
-        .map(|(document_id, _)| *document_id)
-        .collect::<Vec<_>>();
-    delete(connection, exact, &rewritten)?;
+    if replace {
+        let rewritten = document_ids
+            .iter()
+            .zip(&threads)
+            .filter(|(_, thread)| thread.as_ref().is_some_and(names_attachments))
+            .map(|(document_id, _)| *document_id)
+            .collect::<Vec<_>>();
+        delete(connection, exact, &rewritten)?;
+    }
     let kinds = kinds_of(connection, &threads)?;
     let facts = document_ids
         .iter()

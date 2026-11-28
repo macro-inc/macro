@@ -487,8 +487,10 @@ fn a_build_without_the_facts_opening_between_batches_starts_them_over() {
 
 /// A build without the facts stores a thread's new attachments without
 /// rewriting its kinds, so after a rollback a document can hold kinds its
-/// thread no longer has. The next batches give each document its thread
-/// record's kinds; one whose record the cache does not hold keeps its own.
+/// thread no longer has. The next batches give each authoritative document
+/// its thread record's kinds; one whose record the cache does not hold keeps
+/// its own. Optimistic documents only gain kinds, as the queued writes their
+/// shadows are composed from keep theirs.
 #[test]
 fn the_batches_drop_kinds_a_build_without_the_facts_left_behind() {
     let shapes = (0..3)
@@ -536,16 +538,87 @@ fn the_batches_drop_kinds_a_build_without_the_facts_left_behind() {
             vec![text(THREAD)],
         );
         ensure(&storage);
-        let kinds = vec![
-            (
-                1,
-                attachment_value(AttachmentKind::Image).as_bytes().to_vec(),
-            ),
-            (3, attachment_value(AttachmentKind::Pdf).as_bytes().to_vec()),
-        ];
-        assert_eq!(facts(&storage, "exact_facts"), kinds);
-        assert_eq!(facts(&storage, "optimistic_exact_facts"), kinds);
+        let value = |kind| attachment_value(kind).as_bytes().to_vec();
+        assert_eq!(
+            facts(&storage, "exact_facts"),
+            vec![
+                (1, value(AttachmentKind::Image)),
+                (3, value(AttachmentKind::Pdf))
+            ]
+        );
+        assert_eq!(
+            facts(&storage, "optimistic_exact_facts"),
+            vec![
+                (1, value(AttachmentKind::Pdf)),
+                (1, value(AttachmentKind::Image)),
+                (2, value(AttachmentKind::Pdf)),
+                (3, value(AttachmentKind::Pdf)),
+            ]
+        );
     });
+}
+
+/// A write queued before a rollback holds the PDF its thread had then, and an
+/// older build has since stored the thread without it. The batches drop the
+/// PDF from the authoritative document, but the shadow keeps it, as every
+/// push composes the shadow from the queued document again: before and after
+/// a push the shadow reads the same.
+#[test]
+fn a_shadow_keeps_its_queued_kinds_through_a_push() {
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("mail-attachments-queued-stale").unwrap();
+        let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();
+        store(
+            &storage,
+            &[Shape {
+                profile: DOCUMENT_PROFILES[1],
+                complete: true,
+                record: true,
+                attachments: vec![Some(Some("application/pdf"))],
+            }],
+            None,
+        );
+        let queued = mail_document("queued", &[AttachmentKind::Pdf]);
+        queue_and_open(&mut storage, vec![queued.clone()]).await;
+        push_server_document(&mut storage).await;
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(queued.clone()))
+        );
+
+        // An older build stores the thread without its attachment.
+        forget_version(&storage);
+        put_record(
+            &storage,
+            &EntityKey::entity(THREAD, &["t-0"]),
+            vec![
+                ("__typename", CacheValue::String(THREAD.into())),
+                ("attachments", CacheValue::List(vec![])),
+            ],
+        );
+        ensure(&storage);
+        assert_eq!(facts(&storage, "exact_facts"), Vec::new());
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(queued.clone()))
+        );
+        push_server_document(&mut storage).await;
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(queued))
+        );
+    });
+}
+
+/// A push of thread 0's server document, without attachment kinds.
+async fn push_server_document(storage: &mut TursoStorage) {
+    storage
+        .put_batch_with_projections(
+            Vec::new(),
+            vec![ProjectionMutation::Replace(mail_document("server", &[]))],
+        )
+        .await
+        .unwrap();
 }
 
 /// A document already holding the most distinct attributes a document may

@@ -574,9 +574,11 @@ derived sort list (meta `sort_fact_derivations`) records them as
 (`mail-attachment-facts:1@a.0.512`),
 so the next open goes on from there. Every storage-13 build rewrites that list with
 its own entries on open, so after an older build had the cache (a rollback) the next
-open starts the batches over. A batch gives each document the kinds its thread
-record names in place of any it held, so ones an older build left stale (it stores a
-thread's new attachments without rewriting them) go too. A document written
+open starts the batches over. A batch gives each authoritative document the kinds
+its thread record names in place of any it held, so ones an older build left stale
+(it stores a thread's new attachments without rewriting them) go too; an optimistic
+document only gains kinds, since each push composes its shadow again from the
+queued write, which keeps its own until it settles. A document written
 meanwhile has the facts from its projection, and optimistic documents come last, so
 a shadow composed before its batch is read in it. Documents past the attribute
 limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
