@@ -10,6 +10,7 @@ import type {
   GraphqlCrmAssociation,
   GraphqlCrmCompanyLiteral as GraphqlCrmCompanyLiteralInput,
   GraphqlCrmContactLiteral,
+  GraphqlCrmScope,
   GraphqlDateLiteral as GraphqlDateLiteralInput,
   GraphqlDocumentLiteral as GraphqlDocumentLiteralInput,
   GraphqlEmailLiteral as GraphqlEmailLiteralInput,
@@ -75,7 +76,8 @@ type TargetAstKey =
 type AstBody = Partial<Record<TargetAstKey, RestAst>> & {
   favorites_only?: SoupAstBody['favorites_only'];
   crma?: SoupAstBody['crma'];
-  /** CRM-address and CRM-domain filters are REST-only today. */
+  /** A CRM contact's addresses or a company's domains: the mail exchanged with
+   * them, from every teammate's contributed mailbox. */
   eca?: string[];
   ecd?: string[];
   emailView?: 'inbox' | 'drafts' | 'sent' | 'all';
@@ -853,21 +855,53 @@ function mapEmailView(
   }
 }
 
-function assertGraphqlCompatibleBody(body: AstBody): void {
-  if (body.eca !== undefined) {
-    unsupported(
-      'CRM-scoped email address filters are not supported by GraphQL Soup yet'
-    );
-  }
-  if (body.ecd !== undefined) {
-    unsupported(
-      'CRM-scoped email domain filters are not supported by GraphQL Soup yet'
-    );
+function assertNoCrmScope(body: AstBody): void {
+  if (body.eca !== undefined || body.ecd !== undefined) {
+    unsupported('CRM-scoped email filters are not supported by grouped Soup');
   }
 }
 
+/** Mail in any direction with `value`, shaped as the server's
+ * `any_direction`. */
+function anyDirection(value: Record<string, string>): RestAst {
+  const leaf = (direction: string): RestAst => ({ l: { [direction]: value } });
+  return {
+    '|': [
+      { '|': [leaf('Sender'), leaf('Cc')] },
+      { '|': [leaf('Bcc'), leaf('Recipient')] },
+    ],
+  };
+}
+
+/**
+ * The CRM scope of `eca`/`ecd` and the tree that restricts mail to it, built
+ * as the server's `expand_crm_scope` builds them for REST: lowercased, one
+ * any-direction tree per value, ORed left to right, then ANDed after `ef`.
+ * The scope tag widens the read to the team's contributed mailboxes and the
+ * tree keeps it to the scope's records, so the two are always sent together.
+ */
+function crmScopedEmail(
+  body: AstBody
+): { crmScope: GraphqlCrmScope; tree: RestAst } | undefined {
+  const domains = body.ecd?.length ? body.ecd : undefined;
+  const addresses = body.eca?.length ? body.eca : undefined;
+  if (domains && addresses) {
+    unsupported('CRM domains and addresses together');
+  }
+  const values = (domains ?? addresses)?.map((value) => value.toLowerCase());
+  if (!values) return undefined;
+  const tree = values
+    .map((value) =>
+      anyDirection(domains ? { Domain: value } : { Complete: value })
+    )
+    .reduce((left, right) => ({ '|': [left, right] }));
+  return {
+    crmScope: domains ? { domains: values } : { addresses: values },
+    tree: body.ef ? { '&': [body.ef, tree] } : tree,
+  };
+}
+
 function makeGraphqlFilters(body: AstBody): GraphqlEntityFilterAstInput {
-  assertGraphqlCompatibleBody(body);
   const filters: GraphqlEntityFilterAstInput = {};
   if (body.favorites_only !== undefined)
     filters.favoritesOnly = body.favorites_only;
@@ -885,8 +919,15 @@ function makeGraphqlFilters(body: AstBody): GraphqlEntityFilterAstInput {
   if (body.if)
     filters.initiativeFilter = compileExpr(body.if, mapInitiativeLiteral);
   if (body.cf) filters.chatFilter = compileExpr(body.cf, mapChatLiteral);
-  if (body.ef)
+  const crmScoped = crmScopedEmail(body);
+  if (crmScoped) {
+    filters.emailFilter = {
+      crmScope: crmScoped.crmScope,
+      tree: compileExpr(crmScoped.tree, mapEmailLiteral),
+    };
+  } else if (body.ef) {
     filters.emailFilter = { tree: compileExpr(body.ef, mapEmailLiteral) };
+  }
   if (body.chanf)
     filters.channelFilter = compileExpr(body.chanf, mapChannelLiteral);
   if (body.cthf) {
@@ -949,7 +990,6 @@ export function makeGraphqlSoupInput(args: {
   cursor?: string | null;
 }): GraphqlSoupInput {
   const body = args.body as AstBody;
-  assertGraphqlCompatibleBody(body);
   const emailView = mapEmailView(body.emailView);
 
   // The cursor does not carry the direction, so the continuation has to
@@ -1009,7 +1049,7 @@ export function makeGraphqlGroupedSoupInput(args: {
   groupBy: GroupByField;
 }): GraphqlGroupedSoupInput {
   const body = args.body as AstBody;
-  assertGraphqlCompatibleBody(body);
+  assertNoCrmScope(body);
   if (body.emailView !== undefined) {
     unsupported('email views are not supported by grouped GraphQL Soup yet');
   }

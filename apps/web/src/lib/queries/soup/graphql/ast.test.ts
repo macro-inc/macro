@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   compileToAst,
   queryStateFrom,
@@ -559,20 +562,128 @@ describe('makeGraphqlSoupInput', () => {
     ).toMatchObject({ initial: { filters: { favoritesOnly: true } } });
   });
 
-  it('throws for REST-only top-level filters instead of silently widening the query', () => {
-    for (const body of [
-      { eca: ['person@example.com'] },
-      { ecd: ['example.com'] },
-    ]) {
-      expect(() =>
-        makeGraphqlSoupInput({
-          params: { limit: 100, sort_method: 'updated_at' },
-          body: body as never,
-        })
-      ).toThrow('Unsupported GraphQL Soup AST');
-    }
-  });
+  describe('CRM-scoped email', () => {
+    const anyDirection = (
+      value: { domain: string } | { complete: string }
+    ) => ({
+      or: {
+        left: {
+          or: {
+            left: { literal: { sender: value } },
+            right: { literal: { cc: value } },
+          },
+        },
+        right: {
+          or: {
+            left: { literal: { bcc: value } },
+            right: { literal: { recipient: value } },
+          },
+        },
+      },
+    });
+    const emailFilter = (body: Record<string, unknown>) =>
+      makeGraphqlSoupInput({
+        params: { limit: 100, sort_method: 'updated_at' },
+        body: body as never,
+      }).initial?.filters?.emailFilter;
 
+    it('sends the domain scope with the tree the server builds for it', () => {
+      expect(
+        emailFilter({ ecd: ['Acme.example.com', 'acme.example.org'] })
+      ).toEqual({
+        crmScope: { domains: ['acme.example.com', 'acme.example.org'] },
+        tree: {
+          or: {
+            left: anyDirection({ domain: 'acme.example.com' }),
+            right: anyDirection({ domain: 'acme.example.org' }),
+          },
+        },
+      });
+    });
+
+    it('sends the address scope with its tree', () => {
+      expect(emailFilter({ eca: ['Person@Example.com'] })).toEqual({
+        crmScope: { addresses: ['person@example.com'] },
+        tree: anyDirection({ complete: 'person@example.com' }),
+      });
+    });
+
+    it("ANDs the scope tree after the caller's email filter", () => {
+      expect(
+        emailFilter({ ecd: ['example.com'], ef: { l: { Importance: true } } })
+      ).toEqual({
+        crmScope: { domains: ['example.com'] },
+        tree: {
+          and: {
+            left: { literal: { importance: true } },
+            right: anyDirection({ domain: 'example.com' }),
+          },
+        },
+      });
+    });
+
+    it('never sends the scope without its tree', () => {
+      for (const body of [
+        { ecd: ['example.com'] },
+        { eca: ['person@example.com'] },
+        { ecd: ['example.com'], ef: { l: { Read: false } } },
+      ]) {
+        const filter = emailFilter(body);
+        expect(filter?.crmScope).toBeDefined();
+        expect(JSON.stringify(filter?.tree)).toMatch(
+          /"recipient":\{"(domain|complete)"/
+        );
+      }
+    });
+
+    it('treats an empty scope list as no scope, as REST does', () => {
+      expect(emailFilter({ ecd: [], ef: { l: { Read: false } } })).toEqual({
+        tree: { literal: { read: false } },
+      });
+      expect(emailFilter({ eca: [] })).toBeUndefined();
+    });
+
+    it('rejects domains and addresses together, which REST rejects too', () => {
+      expect(() =>
+        emailFilter({ ecd: ['example.com'], eca: ['person@example.com'] })
+      ).toThrow('CRM domains and addresses together');
+    });
+
+    // The server's contract test reads these files and checks them against
+    // its REST expansion; a translator change must regenerate them.
+    it.each([
+      [
+        'web-crm-domains-email-filter.json',
+        {
+          ecd: ['Acme.example.com', 'acme.example.org'],
+          ef: { l: { Importance: true } },
+          emailView: 'all',
+        },
+      ],
+      [
+        'web-crm-addresses-email-filter.json',
+        { eca: ['Person@Example.com'], emailView: 'all' },
+      ],
+    ])(
+      'writes the filters the server contract test reads (%s)',
+      (file, body) => {
+        const fixture = readFileSync(
+          resolve(
+            dirname(fileURLToPath(import.meta.url)),
+            '../../../../../../../crates/graphql_soup_filter_input/fixtures',
+            file
+          ),
+          'utf8'
+        );
+        expect(
+          makeGraphqlSoupInput({
+            params: { limit: 100, sort_method: 'updated_at' },
+            body: body as never,
+          }).initial?.filters
+        ).toEqual(JSON.parse(fixture));
+      }
+    );
+  });
   it('rejects REST-only top-level filters for grouped queries too', () => {
     expect(() =>
       makeGraphqlGroupedSoupInput({

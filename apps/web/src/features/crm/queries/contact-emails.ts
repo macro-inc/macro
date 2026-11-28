@@ -7,14 +7,14 @@ export type EmailView = 'team' | 'me';
 export type EmailSignalView = 'signal' | 'all';
 
 /**
- * Email threads involving any address of a single CRM contact, fetched via
- * the `/soup/ast` endpoint.
+ * Email threads involving any address of a single CRM contact, read over GraphQL
+ * Soup.
  *
  * - `team` (default): widens visibility to every teammate's mailbox via
  *   the CRM-scoped address filter (`eca`).
  * - `me`: retains CRM consent/exclusions and narrows to the caller's mailbox.
- * - `signal`: ANDs an Importance leaf into `ef` (the server AND-merges
- *   `ef` with the CRM scope tree, so it composes with `eca` too).
+ * - `signal`: ANDs an Importance leaf into `ef` (the translator ANDs
+ *   the CRM scope tree after `ef`, as REST does, so it composes with `eca`).
  */
 export function useContactEmailsQuery(
   createQuery: typeof useSoupAstItemsQuery,
