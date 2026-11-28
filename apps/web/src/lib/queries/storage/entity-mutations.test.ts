@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   host: vi.fn(),
   unmaintained: vi.fn(),
   readAgain: vi.fn(),
+  publishFolders: vi.fn(),
 }));
 vi.mock('@graphql-cache/exchange/network-revalidation-exchange', () => ({
   networkRevalidated: mocks.readAgain,
@@ -19,6 +20,9 @@ vi.mock('@service-storage/graphql-soup', () => ({
 vi.mock('../soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: mocks.refresh,
   getUnmaintainedGraphqlSoupRevalidations: mocks.unmaintained,
+}));
+vi.mock('./graphql-folders', () => ({
+  publishGraphqlFolderEffects: mocks.publishFolders,
 }));
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
@@ -228,6 +232,94 @@ it('retains the server copy identity when the cache rejected its row', async () 
   expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
     unmaintainedOnly: false,
   });
+});
+
+it('preserves a committed copy and its healthy sibling when an effect failed', async () => {
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      data: {
+        duplicateEntities: {
+          results: [
+            { __typename: 'GraphqlMutationSuccess', effects: [] },
+            {
+              __typename: 'GraphqlMutationSuccess',
+              effects: [
+                {
+                  __typename: 'SoupUpdated',
+                  item: { __typename: 'GraphqlSoupDocument', id: 'copied' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      error: new CombinedError({
+        graphQLErrors: [
+          {
+            message: 'post-commit hydration',
+            path: ['duplicateEntities', 'results', 0, 'effects'],
+          },
+        ],
+      }),
+    }),
+  });
+  await expect(
+    duplicateEntities([
+      { entity: { type: 'DOCUMENT', id: 'first' } },
+      { entity: { type: 'DOCUMENT', id: 'second' } },
+    ])
+  ).resolves.toMatchObject({
+    copies: [
+      { __typename: 'GraphqlMutationSuccess' },
+      { __typename: 'GraphqlMutationSuccess', copyId: 'copied' },
+    ],
+  });
+  expect(mocks.mutation).toHaveBeenCalledOnce();
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith({
+    unmaintainedOnly: false,
+  });
+});
+
+it('publishes committed folder effects without needing a successful exchange read', async () => {
+  const folder = {
+    __typename: 'GraphqlSoupProject',
+    id: 'folder',
+    parentId: 'destination',
+  };
+  const effect = { __typename: 'SoupUpdated', item: folder };
+  mocks.host.mockReturnValue(undefined);
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      data: {
+        moveEntities: {
+          results: [
+            { __typename: 'GraphqlMutationSuccess', effects: [effect] },
+          ],
+        },
+      },
+    }),
+  });
+  await moveEntities([
+    { entity: { type: 'PROJECT', id: 'folder' }, projectId: 'destination' },
+  ]);
+  expect(mocks.publishFolders).toHaveBeenCalledExactlyOnceWith([folder]);
+});
+
+it('keeps direct-only moves out of the Soup fallback', async () => {
+  mocks.mutation.mockReturnValue({
+    toPromise: async () => ({
+      data: {
+        moveEntities: {
+          results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
+        },
+      },
+    }),
+  });
+  await moveEntities([
+    { entity: { type: 'DATABASE', id: 'database' }, projectId: null },
+  ]);
+  expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(mocks.unmaintained).not.toHaveBeenCalled();
 });
 
 it.each([true, false])(

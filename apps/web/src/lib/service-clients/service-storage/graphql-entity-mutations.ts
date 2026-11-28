@@ -182,7 +182,8 @@ export const moveGraphqlEntity = (
 
 export const moveGraphqlEntities = (
   inputs: MoveEntityInput[],
-  revalidations: readonly QueryRevalidation[]
+  revalidations: readonly QueryRevalidation[],
+  admissionTraceparent?: string
 ) =>
   mutateEntities(
     'move',
@@ -190,7 +191,14 @@ export const moveGraphqlEntities = (
     MoveEntitiesDocument,
     { inputs },
     (data) => data.moveEntities,
-    { optimisticMutation: { revalidations } }
+    {
+      optimisticMutation: {
+        revalidations,
+        clientMetadata: admissionTraceparent
+          ? { admissionTraceparent }
+          : undefined,
+      },
+    }
   );
 
 export const trashGraphqlEntity = (entity: EntityRefInput) =>

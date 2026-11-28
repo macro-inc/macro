@@ -43,6 +43,7 @@
 
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import {
   type Client,
   CombinedError,
@@ -679,7 +680,13 @@ export function createMutationQueueRunner(
       );
     } else {
       let replayOperation: Operation | undefined;
-      attemptTelemetry.sent('replay');
+      const admission = claimed.clientMetadata?.admissionTraceparent;
+      attemptTelemetry.sent(
+        'replay',
+        typeof admission === 'string'
+          ? Telemetry.remoteContext(admission)
+          : undefined
+      );
       // No caller is left to name a trace, so the reads the reply starts
       // join this attempt's.
       const parent = attemptTelemetry.traceContext();

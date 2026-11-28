@@ -1,5 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
+import { queryAccountSession } from '@queries/auth/account-scope';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { UpdateSharePermissionRequestV2 } from '@service-storage/generated/schemas/updateSharePermissionRequestV2';
 import type {
@@ -30,6 +31,7 @@ import {
 import { soupEntityKey } from '../soup/graphql/entity-input';
 import { prepareGraphqlSoupRestore } from '../soup/graphql/optimistic-deletions';
 import { soupItemKey } from '../soup/graphql/reconciliation';
+import { publishGraphqlFolderEffects } from './graphql-folders';
 
 /** Reads again the lists a committed write left stale. Without a live cache
  * the client's exchange reads every mounted list before the write settles;
@@ -67,15 +69,25 @@ export async function moveEntity(
   refreshAfterWrite(result);
 }
 
-export async function moveEntities(inputs: MoveEntityInput[]) {
+export async function moveEntities(
+  inputs: MoveEntityInput[],
+  admissionTraceparent?: string
+) {
   // Database and form metadata lives outside Soup. The GraphQL resolver
   // applies their moves directly, so there is no queue to revalidate readers.
-  const direct = inputs.some(({ entity }) => !soupEntityKey(entity));
+  const soupCount = inputs.filter(({ entity }) => soupEntityKey(entity)).length;
+  const session = queryAccountSession();
   const result = await moveGraphqlEntities(
     inputs,
-    direct ? [] : getUnmaintainedGraphqlSoupRevalidations()
+    soupCount === inputs.length
+      ? getUnmaintainedGraphqlSoupRevalidations()
+      : [],
+    admissionTraceparent
   );
-  if (!result.queued || !result.effectsResolved) refreshAfterWrite(result);
+  if (soupCount > 0 && session === queryAccountSession()) {
+    if (!result.queued || !result.effectsResolved) refreshAfterWrite(result);
+    if (!result.queued) publishFolderEffects(result.results);
+  }
   return result.results;
 }
 
@@ -138,6 +150,7 @@ function duplicatedEntityId(
 }
 
 export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
+  const session = queryAccountSession();
   const result = await duplicateGraphqlEntities(inputs);
   let effectsResolved = result.effectsResolved;
   let copied = false;
@@ -151,12 +164,31 @@ export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
       effectsResolved = false;
     return { ...outcome, copyId };
   });
-  if (copied)
+  if (copied && session === queryAccountSession()) {
     refreshAfterWrite({
       effectsResolved,
       listsReadAgain: result.listsReadAgain,
     });
+    publishFolderEffects(result.results);
+  }
   return { copies, listsReadAgain: result.listsReadAgain };
+}
+
+function publishFolderEffects(
+  results: readonly EntityMutationResultFieldsFragment[]
+) {
+  publishGraphqlFolderEffects(
+    results.flatMap((result) =>
+      result.__typename === 'GraphqlMutationSuccess'
+        ? result.effects.flatMap((effect) =>
+            effect.__typename === 'SoupUpdated' &&
+            effect.item.__typename === 'GraphqlSoupProject'
+              ? [effect.item]
+              : []
+          )
+        : []
+    )
+  );
 }
 
 function shareEntityType(itemType: string) {
