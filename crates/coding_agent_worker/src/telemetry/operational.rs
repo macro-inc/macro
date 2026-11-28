@@ -425,6 +425,10 @@ struct Receiver {
 
 impl Receiver {
     fn fill(&mut self, pending: &mut Vec<Entry>) {
+        // Once a POST was attempted, retries keep its body unchanged.
+        if !pending.is_empty() {
+            return;
+        }
         while pending.len() < BATCH_SIZE {
             match self
                 .failures
@@ -476,8 +480,7 @@ impl Receiver {
                     }
                 }
             }
-            self.fill(&mut pending);
-            if pending.is_empty() {
+            if pending.is_empty() && self.failures.is_empty() && self.successes.is_empty() {
                 if let Some(reply) = flush.take() {
                     let _ = reply.send(());
                 }
@@ -486,37 +489,47 @@ impl Receiver {
                 }
                 continue;
             }
-            let batch = Batch {
-                version: BuildVersion::running(),
-                os: platform.os,
-                arch: platform.arch,
-                records: &pending,
+
+            // Leave both queues intact during an issuer outage so a failure
+            // arriving in backoff can lead the first batch once auth recovers.
+            let assertion = delivery.prepare_assertion().await;
+            if assertion != Err(DeliveryOutcome::Retry) {
+                self.fill(&mut pending);
+            }
+            let outcome = match assertion {
+                Ok(()) => {
+                    delivery
+                        .send(&Batch {
+                            version: BuildVersion::running(),
+                            os: platform.os,
+                            arch: platform.arch,
+                            records: &pending,
+                        })
+                        .await
+                }
+                Err(outcome) => outcome,
             };
-            match delivery.send(&batch).await {
-                DeliveryOutcome::Accepted => pending.clear(),
-                DeliveryOutcome::Rejected => {
-                    self.drops
-                        .fetch_add(pending.len() as u64, Ordering::Relaxed);
-                    pending.clear();
-                }
-                DeliveryOutcome::Retry => {}
-            }
-            if pending.is_empty() {
-                delays.reset();
-                if self.failures.is_empty()
-                    && self.successes.is_empty()
-                    && let Some(reply) = flush.take()
-                {
-                    let _ = reply.send(());
-                }
-                delay = if flush.is_some() {
-                    Duration::ZERO
-                } else {
-                    SEND_INTERVAL
-                };
-            } else {
+            if outcome == DeliveryOutcome::Retry {
                 delay = delays.next_delay().max(SEND_INTERVAL);
+                continue;
             }
+            if outcome == DeliveryOutcome::Rejected {
+                self.drops
+                    .fetch_add(pending.len() as u64, Ordering::Relaxed);
+            }
+            pending.clear();
+            delays.reset();
+            if self.failures.is_empty()
+                && self.successes.is_empty()
+                && let Some(reply) = flush.take()
+            {
+                let _ = reply.send(());
+            }
+            delay = if flush.is_some() {
+                Duration::ZERO
+            } else {
+                SEND_INTERVAL
+            };
         }
     }
 }
@@ -561,7 +574,7 @@ impl Delivery {
         }
     }
 
-    async fn assertion(&mut self) -> Result<&str, DeliveryOutcome> {
+    async fn prepare_assertion(&mut self) -> Result<(), DeliveryOutcome> {
         let now = tokio::time::Instant::now();
         let wall_now = SystemTime::now();
         if self
@@ -569,12 +582,7 @@ impl Delivery {
             .as_ref()
             .is_some_and(|cached| now < cached.refresh_at && wall_now < cached.wall_refresh_at)
         {
-            return Ok(self
-                .assertion
-                .as_ref()
-                .expect("cached assertion")
-                .token
-                .as_str());
+            return Ok(());
         }
         let mut token = reqwest::header::HeaderValue::from_str(self.harness_token.as_str())
             .map_err(|_| DeliveryOutcome::Rejected)?;
@@ -597,21 +605,26 @@ impl Delivery {
             return Err(DeliveryOutcome::Retry);
         }
         let refresh_after = Duration::from_secs(expires_in - 30);
-        let cached = self.assertion.insert(CachedAssertion {
+        self.assertion = Some(CachedAssertion {
             token,
             refresh_at: now + refresh_after,
             wall_refresh_at: wall_now + refresh_after,
         });
-        Ok(cached.token.as_str())
+        Ok(())
     }
 
     async fn send(&mut self, batch: &Batch<'_>) -> DeliveryOutcome {
-        let request = self.client.post(self.endpoint.clone()).json(batch);
-        let assertion = match self.assertion().await {
-            Ok(assertion) => assertion,
-            Err(outcome) => return outcome,
+        let Some(assertion) = &self.assertion else {
+            return DeliveryOutcome::Retry;
         };
-        let Ok(response) = request.bearer_auth(assertion).send().await else {
+        let Ok(response) = self
+            .client
+            .post(self.endpoint.clone())
+            .json(batch)
+            .bearer_auth(assertion.token.as_str())
+            .send()
+            .await
+        else {
             return DeliveryOutcome::Retry;
         };
         let status = response.status().as_u16();

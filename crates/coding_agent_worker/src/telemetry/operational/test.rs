@@ -233,6 +233,13 @@ fn mock_delivery(server: &wiremock::MockServer) -> Delivery {
     }
 }
 
+async fn send_with_assertion(delivery: &mut Delivery, batch: &Batch<'_>) -> DeliveryOutcome {
+    match delivery.prepare_assertion().await {
+        Ok(()) => delivery.send(batch).await,
+        Err(outcome) => outcome,
+    }
+}
+
 fn mock_assertion() -> wiremock::ResponseTemplate {
     wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
         "token": "fixture.assertion.jwt",
@@ -316,11 +323,15 @@ async fn assertion_refreshes_on_rejection_or_either_clock_and_caps_auth_retries(
         .mount(&server)
         .await;
     let mut delivery = mock_delivery(&server);
-    assert_eq!(delivery.assertion().await.unwrap(), "fixture.assertion.jwt");
+    delivery.prepare_assertion().await.unwrap();
+    assert_eq!(
+        delivery.assertion.as_ref().unwrap().token.as_str(),
+        "fixture.assertion.jwt"
+    );
     delivery.assertion.as_mut().unwrap().wall_refresh_at = SystemTime::now();
-    assert!(delivery.assertion().await.is_ok());
+    assert!(delivery.prepare_assertion().await.is_ok());
     delivery.assertion.as_mut().unwrap().refresh_at = tokio::time::Instant::now();
-    assert!(delivery.assertion().await.is_ok());
+    assert!(delivery.prepare_assertion().await.is_ok());
 
     let platform = Platform::current().unwrap();
     let batch = Batch {
@@ -329,11 +340,20 @@ async fn assertion_refreshes_on_rejection_or_either_clock_and_caps_auth_retries(
         arch: platform.arch,
         records: &[],
     };
-    assert_eq!(delivery.send(&batch).await, DeliveryOutcome::Retry);
+    assert_eq!(
+        send_with_assertion(&mut delivery, &batch).await,
+        DeliveryOutcome::Retry
+    );
     assert!(delivery.assertion.is_none());
-    assert_eq!(delivery.send(&batch).await, DeliveryOutcome::Retry);
+    assert_eq!(
+        send_with_assertion(&mut delivery, &batch).await,
+        DeliveryOutcome::Retry
+    );
     assert!(delivery.assertion.is_none());
-    assert_eq!(delivery.send(&batch).await, DeliveryOutcome::Rejected);
+    assert_eq!(
+        send_with_assertion(&mut delivery, &batch).await,
+        DeliveryOutcome::Rejected
+    );
     assert!(delivery.assertion.is_none());
 }
 
@@ -425,7 +445,7 @@ async fn retries_and_invalid_endpoint_never_trace_credentials_or_bodies() {
             DeliveryOutcome::Retry,
             DeliveryOutcome::Accepted,
         ] {
-            assert_eq!(delivery.send(&batch).await, expected);
+            assert_eq!(send_with_assertion(&mut delivery, &batch).await, expected);
         }
     }
     .with_subscriber(subscriber)
@@ -487,4 +507,59 @@ async fn drop_warnings_report_only_counts_and_wait_sixty_seconds() {
     assert!(!output.contains("fixture-private"));
     assert!(!output.contains("mhns_fixture"));
     drop(senders);
+}
+
+#[tokio::test]
+async fn failures_lead_the_first_batch_when_the_issuer_recovers() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    let (attempts, mut attempted) = mpsc::unbounded_channel();
+    let count = AtomicU64::new(0);
+    Mock::given(path("/assertion"))
+        .respond_with(move |_: &Request| {
+            attempts.send(()).unwrap();
+            if count.fetch_add(1, Ordering::Relaxed) == 0 {
+                ResponseTemplate::new(503)
+            } else {
+                mock_assertion()
+            }
+        })
+        .expect(2)
+        .mount(&server)
+        .await;
+    let (requests, mut received) = mpsc::unbounded_channel();
+    Mock::given(path("/logs"))
+        .respond_with(move |request: &Request| {
+            requests.send(request.body.clone()).unwrap();
+            ResponseTemplate::new(204)
+        })
+        .expect(2)
+        .mount(&server)
+        .await;
+    let (senders, receiver) = OperationalLogs::channel();
+    let logs = OperationalLogs(Some(senders));
+    for index in 0..BATCH_SIZE {
+        let mut success = trigger(EventOutcome::Ok);
+        if let Record::Trigger { event_id, .. } = &mut success {
+            *event_id = macro_uuid::Uuid::from_u128(((index as u128) << 8) | 1);
+        }
+        logs.record(success);
+    }
+
+    let worker = tokio::spawn(receiver.run(mock_delivery(&server), Platform::current().unwrap()));
+    tokio::time::timeout(Duration::from_secs(5), attempted.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    logs.record(trigger(EventOutcome::ApiConflict));
+    logs.flush().await;
+    let first: serde_json::Value = serde_json::from_slice(&received.try_recv().unwrap()).unwrap();
+    let second: serde_json::Value = serde_json::from_slice(&received.try_recv().unwrap()).unwrap();
+    assert_eq!(first["records"].as_array().unwrap().len(), BATCH_SIZE);
+    assert_eq!(first["records"][0]["outcome"], "api_conflict");
+    assert_eq!(second["records"].as_array().unwrap().len(), 1);
+    assert_eq!(second["records"][0]["outcome"], "ok");
+    worker.abort();
 }
