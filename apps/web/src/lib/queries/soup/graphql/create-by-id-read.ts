@@ -88,15 +88,15 @@ type PendingRefresh = {
 
 /**
  * One read of a chain's refresh, while it reads: for each page, by index,
- * the order (`send-order.ts`) of the request whose whole answer the page
- * shows now, 0 for one no observer sent. The page is answered once that
- * request went out after `since`, the latest send when the refresh was
- * asked for. An answer to a request already out then, its own or another
- * reader's of the same key, which urql hands this read too, counts for
- * nothing, and arriving after a newer one it takes that page's answer
- * away. Each stop cancels every request in flight, so the count starts
- * again from nothing, from the latest send at the stop. A resumed reader
- * sends all of its pages at once, so they can answer in any order.
+ * the order (`send-order.ts`) of the request whose answer the page shows
+ * now, 0 for one no observer sent or one with errors. The page is
+ * answered once that request went out after `since`, the latest send when
+ * the refresh was asked for. An answer to a request already out then, its
+ * own or another reader's of the same key, which urql hands this read too,
+ * counts for nothing, and arriving after a newer one it takes that page's
+ * answer away. Each stop cancels every request in flight, so the count
+ * starts again from nothing, from the latest send at the stop. A resumed
+ * reader sends all of its pages at once, so they can answer in any order.
  */
 type Reread = { since: number; answered: Map<number, number> };
 
@@ -330,8 +330,9 @@ export function createByIdRead({
     return true;
   };
   /**
-   * Page `pageIndex` of the read was answered in full, to the request sent
-   * `order`th: that answer is what the page shows now, an older one too.
+   * Page `pageIndex` of the read shows the answer to the request sent
+   * `order`th, an older one too, or 0: one with errors, which is no whole
+   * answer.
    */
   const countAnswer = (pageIndex: number, order: number | undefined) => {
     for (const reread of rereading) reread.answered.set(pageIndex, order ?? 0);
@@ -462,16 +463,19 @@ export function createByIdRead({
       if (!chain) return;
       // Only a page's whole answer to its request: urql can emit a stale or
       // partial result first, a refresh cancelled after one read nothing
-      // again, and the cache rereads a page a write changed.
+      // again, and the cache rereads a page a write changed. An answer with
+      // errors that carries data is what the page shows now, and no answer.
       if (
         result.data &&
-        !result.error &&
         !result.stale &&
         !result.hasNext &&
         normalizedCacheResultMetadata(result)?.source !==
           'affected-cache-reread'
       )
-        countAnswer(pageIndex, sendOrderOf(result.operation));
+        countAnswer(
+          pageIndex,
+          result.error ? 0 : sendOrderOf(result.operation)
+        );
       if (!chain.direct || pageIndex !== 0) return;
       const direct = untrack(readPolicy.direct);
       if (direct?.status !== 'reading' || direct.scope !== chain.input) return;

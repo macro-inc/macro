@@ -1465,7 +1465,9 @@ already out: urql hands every result of a query to all of its readers, so a
 request another reader of the same key sent earlier answers this one too,
 and settles its refetch, which is then `unanswered`. Each page counts the
 answer it shows now: such an earlier answer arriving after the refresh's own
-replaces it on the page, and takes that page's answer away. A
+replaces it on the page, and takes that page's answer away, also when it
+carries errors with its rows, since the page shows those rows and the answer
+is not whole. A
 fully cached lookup's refresh reads its records through the cache and ends
 with that request. A reader that stops and stays stopped, or now reads
 nothing (no input, which leaves it disabled), returns `unanswered`, as does a
