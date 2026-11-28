@@ -496,6 +496,12 @@ it.each([
       url: 'http://test.invalid',
       exchanges: [exchange],
     });
+    // A direct write with missing rows reads the mounted lists again itself.
+    const refresh = vi.fn(async () => {});
+    const unregister = registerActiveGraphqlSoupQuery({
+      isEnabled: () => true,
+      refresh,
+    });
     let mutation!: ReturnType<typeof createRenameDssEntityMutation>;
     dispose = render(
       () => (
@@ -515,6 +521,10 @@ it.each([
     await expect(renamed).resolves.toEqual({
       success: outcome === 'committed',
     });
+    await vi.waitFor(() =>
+      expect(refresh).toHaveBeenCalledTimes(outcome === 'committed' ? 1 : 0)
+    );
+    unregister();
     vi.restoreAllMocks();
   }
 );

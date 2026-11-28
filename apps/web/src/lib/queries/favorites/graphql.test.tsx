@@ -287,6 +287,44 @@ describe('GraphQL favorites queries', () => {
     expect(mutation.isPending).toBe(false);
   });
 
+  it('runs the success lifecycle for a toggle that committed without some rows', async () => {
+    const error = new CombinedError({
+      graphQLErrors: [
+        {
+          message: 'A changed item could not be read back',
+          path: ['setFavorite', 'result', 'effects', 0, 'item'],
+        },
+      ],
+    });
+    executeMutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          setFavorite: {
+            __typename: 'SetFavoritePayload' as const,
+            result: { __typename: 'GraphqlMutationSuccess' as const },
+            favorite: null,
+          },
+        },
+        error,
+      }),
+    });
+    const onError = vi.fn();
+    const onSuccess = vi.fn();
+    const mutation = renderHook(() =>
+      createGraphqlRemoveFavoriteMutation({ onError, onSuccess })
+    );
+    const input = { entityType: 'document' as const, entityId: 'document-1' };
+    await expect(mutation.mutateAsync(input)).resolves.toEqual({
+      kind: 'committed',
+    });
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSuccess).toHaveBeenCalledWith(
+      { kind: 'committed' },
+      input,
+      undefined
+    );
+  });
+
   it('reports queued reorder identically to callbacks and mutateAsync', async () => {
     executeMutation.mockReturnValue({
       toPromise: async () => ({

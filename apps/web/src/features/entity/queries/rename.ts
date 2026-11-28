@@ -3,7 +3,10 @@ import { renameDatabase } from '@block-database/queries/rename-database';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { committedWithMissingRows } from '@graphql-cache/exchange/effect-errors';
-import { networkRevalidationIncomplete } from '@graphql-cache/exchange/network-revalidation-exchange';
+import {
+  networkRevalidated,
+  networkRevalidationIncomplete,
+} from '@graphql-cache/exchange/network-revalidation-exchange';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { renameAgentSession } from '@queries/agent-session/entity-mutations';
@@ -226,7 +229,12 @@ async function sendGraphqlRenames(
         { optimisticMutation: { uuid }, [TRACE_PARENT_CONTEXT_KEY]: span }
       )
       .toPromise();
-    if (networkRevalidationIncomplete(result)) {
+    // A reread that failed, or a write the queue did not own that committed
+    // without some rows and that no exchange read the lists again for.
+    if (
+      networkRevalidationIncomplete(result) ||
+      (committedWithMissingRows(result) && !networkRevalidated(result))
+    ) {
       // The registry's reads start their own traces; this span says it fell back.
       span.setAttr('revalidation.fallback', true);
       fireAndForget(readAgainAfterFailedReread(operations), 'entity-rename');
