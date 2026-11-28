@@ -110,6 +110,16 @@ impl<T> EngineAccess<T> {
         Some(guard)
     }
 
+    /// Arms the idle task again while it holds the engine through
+    /// [`Self::try_idle`], unless a release since that call already started
+    /// the next one, and returns whether it did. Armed, the task can let the
+    /// engine go between two steps of its work: a command that takes it
+    /// meanwhile starts no other task, and the task sees that command in
+    /// [`Self::quiet_releases`] and waits for quiet again.
+    pub(super) fn keep_armed(&self) -> bool {
+        !self.quiet.armed.swap(true, Ordering::SeqCst)
+    }
+
     /// Stops idle work for good, before the engine is closed.
     pub(super) fn close_quiet(&self) {
         self.quiet.closed.store(true, Ordering::SeqCst);
@@ -888,6 +898,41 @@ mod test {
                 2,
                 "nothing starts after close"
             );
+        });
+    }
+
+    /// Idle work that lets the engine go between two steps stays armed, so
+    /// a command in between starts no second task and shows in the release
+    /// count the task checks before its next step.
+    #[test]
+    fn idle_work_kept_armed_between_steps_starts_no_second_task() {
+        pollster::block_on(async {
+            let access = EngineAccess::new(0);
+            let starts = Arc::new(AtomicU64::new(0));
+            let counted = Arc::clone(&starts);
+            access.on_quiet(move |_, _| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            });
+            drop(access.lock().await);
+            let seen = access.quiet_releases();
+
+            let idle = access.try_idle().expect("quiet engine");
+            assert!(access.keep_armed(), "no release while idle work held it");
+            drop(idle);
+            drop(access.lock().await);
+            assert_eq!(starts.load(Ordering::SeqCst), 1, "no second task");
+            let idle = access.try_idle().expect("quiet engine");
+            assert_eq!(access.quiet_releases(), seen + 1, "the next step sees it");
+            assert!(access.keep_armed());
+            drop(idle);
+
+            // Disarmed by a refused try, the task's place goes to the task
+            // the holder's release starts.
+            let held = access.lock().await;
+            assert!(access.try_idle().is_none());
+            drop(held);
+            assert_eq!(starts.load(Ordering::SeqCst), 2);
+            assert!(!access.keep_armed(), "the next task is already armed");
         });
     }
 
