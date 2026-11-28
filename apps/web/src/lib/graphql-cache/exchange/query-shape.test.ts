@@ -39,3 +39,12 @@ it('never shares a value that is not a plain object', () => {
   const next = { at: new Date(2) };
   expect((shareQueryValue(next, previous) as typeof next).at).toBe(next.at);
 });
+
+it('takes a field set to undefined when there is no source', () => {
+  const previous = { name: 'old', id: '1' };
+  expect(shareQueryValue({ name: undefined, id: '1' }, previous)).toEqual({
+    name: undefined,
+    id: '1',
+  });
+  expect(shareQueryValue(undefined, previous)).toBeUndefined();
+});

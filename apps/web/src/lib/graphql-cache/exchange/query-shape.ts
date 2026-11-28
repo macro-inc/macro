@@ -257,7 +257,10 @@ export function shareQueryValue(
   shape?: QueryShape,
   previousSource?: unknown
 ): unknown {
-  if (Object.is(next, previous) || Object.is(next, previousSource))
+  if (
+    Object.is(next, previous) ||
+    (previousSource !== undefined && Object.is(next, previousSource))
+  )
     return previous;
   if (
     next === null ||
