@@ -532,3 +532,273 @@ fn a_field_no_input_names_never_changes_a_crm_document() {
     }
     assert!(checked > 100, "{checked}");
 }
+
+/// A first page; `Soup` and `SoupPreviewPage` both make it evidence.
+const FIRST_PAGE: &str = r#"query OPERATION($input: SoupInput!) { user { id soup(input: $input) {
+    items {
+        __typename id cacheProjection isFavorited
+        ... on GraphqlSoupCrmCompany {
+            crmTeamId: teamId crmCompanyName: name hidden createdAt updatedAt viewedAt
+        }
+        ... on GraphqlSoupCrmContact {
+            contactTeamId: teamId contactCompanyId: parentCompanyId contactEmail: emailAddress
+            hidden firstInteraction lastInteraction createdAt updatedAt viewedAt
+        }
+    }
+    nextCursor
+} } }"#;
+
+async fn write_first_page<S: PredicateIndexStorage>(
+    engine: &mut Engine<S>,
+    operation: &str,
+    filters: Value,
+    sort: &str,
+    items: Vec<Value>,
+    next: Value,
+) {
+    let variables = json!({ "input": { "initial": {
+        "filters": filters, "sortMethod": sort, "sortDirection": "DESC", "limit": 100,
+    } } })
+    .as_object()
+    .unwrap()
+    .clone();
+    let data = json!({ "user": { "id": VIEWER, "soup": { "items": items, "nextCursor": next } } });
+    let schema = cache_core::meta::bundled_schema_ref();
+    let query = FIRST_PAGE.replace("OPERATION", operation);
+    let core =
+        crate::authoritative_projection_mutations(schema, &query, Some(operation), &data).unwrap();
+    let projections = augment_authoritative(
+        schema,
+        engine.storage(),
+        &query,
+        Some(operation),
+        &variables,
+        &data,
+        true,
+        core,
+    )
+    .await
+    .unwrap();
+    engine
+        .write_query_with_registration_and_projections(
+            None,
+            None,
+            NetworkWrite {
+                query: &query,
+                operation_name: Some(operation),
+                variables: &variables,
+                data: &data,
+                identity: Some(VIEWER),
+            },
+            projections,
+        )
+        .await
+        .unwrap();
+}
+
+#[test]
+fn a_first_page_drops_cached_records_the_server_left_out_of_its_range() {
+    pollster::block_on(async {
+        let mut engine = engine();
+        let at = |day: u32| format!("2026-03-{day:02}T00:00:00Z");
+        // Contact 13 is newest, 10 oldest; 12 later became hidden elsewhere,
+        // or lost its email to another contact.
+        write(
+            &mut engine,
+            PAGE,
+            &page(
+                (10..=13)
+                    .map(|n| contact(n, None, &at(1), &at(n as u32 - 9)))
+                    .collect(),
+            ),
+        )
+        .await;
+        assert_eq!(
+            local(&mut engine, people(), "UPDATED_AT", "DESC").await,
+            contacts(&[13, 12, 11, 10])
+        );
+
+        // A page that ends at 11 says nothing about 10, after it.
+        write_first_page(
+            &mut engine,
+            "Soup",
+            people(),
+            "UPDATED_AT",
+            vec![
+                contact(13, None, &at(1), &at(4)),
+                contact(11, None, &at(1), &at(2)),
+            ],
+            json!("next"),
+        )
+        .await;
+        assert_eq!(
+            local(&mut engine, people(), "UPDATED_AT", "DESC").await,
+            contacts(&[13, 11, 10])
+        );
+
+        // Listed again, the contact is back.
+        write(
+            &mut engine,
+            PAGE,
+            &page(vec![contact(12, None, &at(1), &at(3))]),
+        )
+        .await;
+        assert_eq!(
+            local(&mut engine, people(), "UPDATED_AT", "DESC").await,
+            contacts(&[13, 12, 11, 10])
+        );
+    });
+}
+
+#[test]
+fn an_exhausted_first_page_drops_every_omitted_company() {
+    pollster::block_on(async {
+        let mut engine = engine();
+        write(
+            &mut engine,
+            PAGE,
+            &page(vec![
+                company(1, false, "2026-02-01T00:00:00Z", None),
+                company(2, false, "2026-01-01T00:00:00Z", None),
+            ]),
+        )
+        .await;
+        write_first_page(
+            &mut engine,
+            "SoupPreviewPage",
+            quick_access(),
+            "VIEWED_UPDATED",
+            vec![company(1, false, "2026-02-01T00:00:00Z", None)],
+            Value::Null,
+        )
+        .await;
+        assert_eq!(
+            local(&mut engine, quick_access(), "VIEWED_UPDATED", "DESC").await,
+            companies(&[1])
+        );
+    });
+}
+
+#[test]
+fn a_page_that_is_not_a_crm_list_is_no_evidence() {
+    pollster::block_on(async {
+        let mut engine = engine();
+        write(
+            &mut engine,
+            PAGE,
+            &page(vec![
+                company(1, false, "2026-02-01T00:00:00Z", None),
+                company(2, false, "2026-01-01T00:00:00Z", None),
+            ]),
+        )
+        .await;
+        // A general Soup list also lists documents, so it is not CRM-only.
+        write_first_page(
+            &mut engine,
+            "Soup",
+            json!({}),
+            "UPDATED_AT",
+            vec![company(1, false, "2026-02-01T00:00:00Z", None)],
+            Value::Null,
+        )
+        .await;
+        assert_eq!(
+            local(&mut engine, quick_access(), "VIEWED_UPDATED", "DESC").await,
+            companies(&[1, 2])
+        );
+    });
+}
+
+#[test]
+fn a_first_page_keeps_contacts_hidden_behind_a_listed_email() {
+    pollster::block_on(async {
+        let mut engine = engine();
+        let with_email = |n: u128, last: &str, email: &str| {
+            let mut record = contact(n, None, "2026-01-01T00:00:00Z", last);
+            record["contactEmail"] = json!(email);
+            record
+        };
+        write(
+            &mut engine,
+            PAGE,
+            &page(vec![
+                with_email(20, "2026-03-02T00:00:00Z", "same@example.com"),
+                with_email(21, "2026-03-01T00:00:00Z", " Same@Example.com"),
+            ]),
+        )
+        .await;
+        write_first_page(
+            &mut engine,
+            "Soup",
+            people(),
+            "UPDATED_AT",
+            vec![with_email(20, "2026-03-02T00:00:00Z", "same@example.com")],
+            Value::Null,
+        )
+        .await;
+        // Contact 21 stays indexed: it enters once contact 20 leaves.
+        assert_eq!(
+            local(&mut engine, people(), "UPDATED_AT", "DESC").await,
+            contacts(&[20, 21])
+        );
+    });
+}
+
+#[test]
+fn a_first_page_drops_a_same_email_contact_that_would_outrank_the_listed_one() {
+    pollster::block_on(async {
+        let mut engine = engine();
+        let with_email = |n: u128, last: &str| {
+            let mut record = contact(n, None, "2026-01-01T00:00:00Z", last);
+            record["contactEmail"] = json!("same@example.com");
+            record
+        };
+        write(
+            &mut engine,
+            PAGE,
+            &page(vec![
+                with_email(20, "2026-03-02T00:00:00Z"),
+                with_email(21, "2026-03-01T00:00:00Z"),
+            ]),
+        )
+        .await;
+        // Contact 20 was hidden elsewhere, so the server keeps 21 instead.
+        write_first_page(
+            &mut engine,
+            "Soup",
+            people(),
+            "UPDATED_AT",
+            vec![with_email(21, "2026-03-01T00:00:00Z")],
+            Value::Null,
+        )
+        .await;
+        assert_eq!(
+            local(&mut engine, people(), "UPDATED_AT", "DESC").await,
+            contacts(&[21])
+        );
+    });
+}
+
+#[test]
+fn an_exhausted_first_page_drops_more_omitted_records_than_one_index_page() {
+    pollster::block_on(async {
+        let mut engine = engine();
+        let stale: Vec<_> = (1..=600)
+            .map(|n| company(n, false, "2026-01-01T00:00:00Z", None))
+            .collect();
+        write(&mut engine, PAGE, &page(stale)).await;
+        write_first_page(
+            &mut engine,
+            "SoupPreviewPage",
+            quick_access(),
+            "VIEWED_UPDATED",
+            vec![],
+            Value::Null,
+        )
+        .await;
+        assert_eq!(
+            local(&mut engine, quick_access(), "VIEWED_UPDATED", "DESC").await,
+            companies(&[])
+        );
+    });
+}

@@ -23,7 +23,8 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   patches the facts it carries, and one that changes `VIEWED_UPDATED` without
   the field that decides it leaves the record dirty. Optimism only patches, so
   a create enters a list from its authoritative mutation result. CRM documents
-  carry no property or notification facts.
+  carry no property or notification facts. `first_page_updates` marks dirty
+  the cached records a CRM-only first page left out of its range, as Mail does.
 - `src/channels.rs`, `src/database_rows.rs`, `src/mail.rs`, `src/properties.rs`:
   per-entity-kind projection/patch logic.
 - `src/mail/reconciliation.rs`: invalidate contradicted Mail facts during an

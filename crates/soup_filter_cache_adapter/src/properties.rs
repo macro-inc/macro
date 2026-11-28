@@ -217,6 +217,10 @@ pub async fn augment_authoritative_response<S: DurableRead>(
                 .await?,
         );
     }
+    // Quick Access reads its companies with the preview page.
+    if reuse_stored_identity && matches!(operation, Some("Soup" | "SoupPreviewPage")) {
+        result.extend(crate::crm::first_page_updates(storage, variables, data, &result).await?);
+    }
     Ok(result)
 }
 
