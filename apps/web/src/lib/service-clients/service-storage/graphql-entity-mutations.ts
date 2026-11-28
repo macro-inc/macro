@@ -9,7 +9,7 @@ import {
 } from '@graphql-cache/exchange/optimistic';
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import type { AnyVariables, OperationContext } from '@urql/core';
+import type { AnyVariables, CombinedError, OperationContext } from '@urql/core';
 import {
   DeleteEntitiesPermanentlyDocument,
   DuplicateEntitiesDocument,
@@ -98,6 +98,18 @@ async function mutateEntity<Data, Variables extends AnyVariables>(
   return { ...requireEntityMutationSuccess(results[0]), ...status };
 }
 
+function isLegacySingletonCopyEffectsError(error: CombinedError): boolean {
+  return (
+    !error.networkError &&
+    (error.response?.status ?? 0) < 500 &&
+    error.graphQLErrors.length > 0 &&
+    error.graphQLErrors.every(
+      ({ path }) =>
+        path?.[1] === 'results' && path[2] === 0 && path[3] === 'effects'
+    )
+  );
+}
+
 async function sendEntityMutations<Data, Variables extends AnyVariables>(
   span: Span,
   operation: string,
@@ -124,14 +136,8 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
     result.data == null &&
     operation === 'duplicate' &&
     count === 1 &&
-    error &&
-    !error.networkError &&
-    (error.response?.status ?? 0) < 500 &&
-    error.graphQLErrors.length > 0 &&
-    error.graphQLErrors.every(
-      ({ path }) =>
-        path?.[1] === 'results' && path[2] === 0 && path[3] === 'effects'
-    );
+    error !== undefined &&
+    isLegacySingletonCopyEffectsError(error);
   if (error && !committedWithMissingRows(result) && !committedSingletonCopy)
     throw error;
   const results: EntityMutationOutcome[] = result.data

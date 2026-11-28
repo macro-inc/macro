@@ -959,13 +959,7 @@ it('settles a write whose only errors are in its returned rows, reading every li
   });
   expect(commit).toHaveBeenCalledOnce();
   expect(host.rollbackOptimisticWrite).not.toHaveBeenCalled();
-  expect(revalidate).toHaveBeenCalledWith(
-    [],
-    expect.anything(),
-    [],
-    true,
-    expect.objectContaining({ run: expect.any(Function) })
-  );
+  expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], true);
 });
 
 it('fails a write with an error outside its returned rows', async () => {
@@ -1051,11 +1045,6 @@ it.each([
     );
     expect(revalidate).toHaveBeenCalledOnce();
     expect(revalidate.mock.lastCall?.[3]).toBe(refetchAll);
-    expect(revalidate.mock.lastCall?.[4]).toEqual(
-      refetchAll
-        ? expect.objectContaining({ run: expect.any(Function) })
-        : undefined
-    );
   }
 );
 
@@ -1102,7 +1091,7 @@ it('leaves a live write with nothing to render to its caller', async () => {
 });
 
 it('reads every list again when a kept response without its rows commits later', async () => {
-  const { telemetry, run } = recordingTelemetry();
+  const { telemetry, run, attemptTrace } = recordingTelemetry();
   const { runner, forwarded, commit, host, revalidate } = fixture({
     mutationQueueTelemetry: telemetry,
   });
@@ -1138,11 +1127,7 @@ it('reads every list again when a kept response without its rows commits later',
     expect.any(Function),
     expect.objectContaining({ run: expect.any(Function) })
   );
-  expect(revalidate).toHaveBeenCalledWith(
-    [],
-    expect.anything(),
-    [],
-    true,
-    expect.objectContaining({ run: expect.any(Function) })
-  );
+  expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], true);
+  const [, reread] = revalidate.mock.lastCall ?? [];
+  expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
 });

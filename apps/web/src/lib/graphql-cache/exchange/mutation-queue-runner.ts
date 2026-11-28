@@ -173,11 +173,13 @@ export function queueAttemptOf(op: Operation): QueueAttemptContext | undefined {
 
 function withQueueAttempt(
   op: Operation,
-  attempt: QueueAttemptContext
+  attempt: QueueAttemptContext,
+  trace?: TraceContext
 ): Operation {
   return makeOperation(op.kind, op, {
     ...op.context,
     [QUEUE_ATTEMPT_CONTEXT_KEY]: attempt,
+    ...(trace && { [TRACE_PARENT_CONTEXT_KEY]: trace }),
   });
 }
 
@@ -385,8 +387,7 @@ export type MutationQueueRunnerDeps = {
     revalidations: QueryRevalidationWire[],
     mutation?: Operation,
     affectedOps?: readonly string[],
-    refetchAll?: boolean,
-    trace?: TraceContext
+    refetchAll?: boolean
   ) => Promise<void>;
 };
 
@@ -583,7 +584,11 @@ export function createMutationQueueRunner(
       const settle = () =>
         writeThrough({
           ...confirmed.result,
-          operation: withQueueAttempt(confirmed.result.operation, attempt),
+          operation: withQueueAttempt(
+            confirmed.result.operation,
+            attempt,
+            attemptTelemetry.traceContext()
+          ),
         });
       await (admissionTrace
         ? attemptTelemetry.run(settle, admissionTrace)
@@ -1388,10 +1393,7 @@ export function createMutationQueueRunner(
                 committed.revalidations ?? [],
                 op,
                 deleted.attempted || replay ? undefined : committed.affectedOps,
-                rowsMissing,
-                ...(rowsMissing
-                  ? [attemptTelemetry.run(Telemetry.captureContext)]
-                  : [])
+                rowsMissing
               );
           }
         }
