@@ -1368,22 +1368,27 @@ longer returns (once the cache drops the older row it still had, unless it
 showed a newer row first), leaves the list, also through later resets and owner
 changes and while a new owner has not answered yet, until the cache shows its
 row again, the server returns it, or a refresh the server answered reads its
-pages again. Each new round decides such a record again, since its cache may
-never have heard of the removal or may have heard of more: it shows while the
-new cache matches it (its row or, without one, the direct copy) and stays out
-while the cache leaves it out, and without a row the round's catch-up asks the
-server for it once, whose answer decides; a batch with removed records costs
-one such catch-up per reset or owner change (a refresh
+pages again. A new cache that matches such a record without a row does not
+bring it back: each new round's catch-up asks the server for it once (pausing
+and resuming the reader asks nothing again, but a request a pause cancelled
+before it answered is sent again), and the server's answer decides. A record
+the server returns shows that copy in place of an older one, also in the list
+kept while the cache cannot answer, which gains it if it lacked it; one the
+server leaves out stays out. A batch with removed records costs one such
+catch-up per reset or owner change (a refresh
 starts a new round; one the reader cancels first changes nothing, a page the
 read asked for before the refresh is not the refresh's, refreshes sharing one
 request count once, only a whole answer counts, never one still streaming or
-stale, and it supersedes a removal the cache learned before its request went
-out, while one learned while the request was out still holds; a refresh that
+stale, and it supersedes a removal learned before its request went out, by the
+cache or a catch-up, even one the record only leaves the list for once a later
+owner lacks the row the old cache still had, while one learned while the
+request was out still holds; a refresh that
 waits behind a Load More goes out when that answers). One that left the cache's
 answer before a later page of the read brought it leaves the list while the
 cache, which then matches it as the read's own, leaves it out, and shows while
-the cache matches it, its row or, without one, the direct copy; a new round
-decides it again as above. A Load More page's records show before the cache
+the cache matches it, its row or, without one, the direct copy; each new round
+decides it again the same way, since a new cache may hold what the old one
+dropped. A Load More page's records show before the cache
 has evaluated the page, except those the read keeps out. On a host without live
 queries the page evaluates through the older path, which has no answer to
 compare the next one with: there the record shows while the cache selects its
