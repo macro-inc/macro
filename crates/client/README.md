@@ -709,10 +709,10 @@ points:
 
 Before the idle copy, an engine still writing Mail attachment facts into an older
 cache (see the Mail attachment kind facts above) writes one batch per idle turn,
-and the next right after it while no request has arrived. On the web the batches
-are reported, once the last is done, as one `graphql_cache.attachment_facts` event
-(`cache.count` threads read, `cache.duration_ms` spent in batches); on native hosts
-each batch is a `graphql_cache.native.attachment_facts` span.
+and the next right after it while no request has arrived. On the web each batch is
+a `graphql_cache.attachment_facts` event (`cache.count` threads read,
+`cache.duration_ms` the batch took); on native hosts each is a
+`graphql_cache.native.attachment_facts` span.
 
 Each of these is a passive checkpoint followed by a restart checkpoint with
 nothing left to copy. The restart starts the log over and keeps the

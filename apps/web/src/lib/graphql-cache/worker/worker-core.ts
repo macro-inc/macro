@@ -309,8 +309,6 @@ export class CacheWorkerCore {
   private checkpointPending = false;
   /** The engine may hold Mail attachment facts still to write. */
   private attachmentFactsPending = false;
-  /** What this engine's attachment-fact batches did, recorded when done. */
-  private attachmentFacts = { documents: 0, durationMs: 0 };
   private cancelIdleCheckpoint: (() => void) | undefined;
   private readonly afterArrivedMessages: (resume: () => void) => void;
   private readonly afterQuiet: (run: () => void) => () => void;
@@ -730,8 +728,10 @@ export class CacheWorkerCore {
   /**
    * Writes one batch of the Mail attachment facts, then, once the messages
    * already delivered have joined the queue, the next one if nothing waits;
-   * a request that does runs first and re-arms the idle wait. A failed batch
-   * stops them for this engine: the next open resumes where they stood.
+   * a request that does runs first and re-arms the idle wait. Each batch is
+   * recorded, as the desktop host spans each, except the report of a cache
+   * that has its facts. A failed batch stops them for this engine: the next
+   * open resumes where they stood.
    */
   private async runIdleAttachmentFacts(
     engine: CacheEngine,
@@ -741,23 +741,19 @@ export class CacheWorkerCore {
     let more = false;
     try {
       const step = await writeAttachmentFacts();
-      this.attachmentFacts.documents += step.documents;
-      this.attachmentFacts.durationMs += this.now() - startedAt;
       // A batch commits, so the WAL may be due for a copy afterwards.
       this.checkpointPending = true;
       more = !step.done;
-      if (step.done) {
-        this.attachmentFactsPending = false;
-        if (this.attachmentFacts.documents > 0) {
-          this.telemetry.record({
-            name: 'graphql_cache.attachment_facts',
-            operationCategory: 'storage',
-            outcome: 'success',
-            errorCode: 'none',
-            durationMs: this.attachmentFacts.durationMs,
-            count: this.attachmentFacts.documents,
-          });
-        }
+      if (step.done) this.attachmentFactsPending = false;
+      if (step.documents > 0 || !step.done) {
+        this.telemetry.record({
+          name: 'graphql_cache.attachment_facts',
+          operationCategory: 'storage',
+          outcome: 'success',
+          errorCode: 'none',
+          durationMs: this.now() - startedAt,
+          count: step.documents,
+        });
       }
     } catch (error) {
       this.attachmentFactsPending = false;
@@ -1896,7 +1892,6 @@ export class CacheWorkerCore {
         // first batch of a cache that has them reports that it is done.
         this.attachmentFactsPending =
           this.engine?.writeAttachmentFacts !== undefined;
-        this.attachmentFacts = { documents: 0, durationMs: 0 };
       } catch (error) {
         this.telemetry.record({
           name: 'graphql_cache.schema_init',

@@ -4059,13 +4059,22 @@ describe('CacheWorkerCore', () => {
     expect(writeAttachmentFacts).not.toHaveBeenCalled();
     quiet.elapse();
     await vi.waitFor(() => expect(order).toEqual(['facts', 'facts', 'facts']));
-    expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'graphql_cache.attachment_facts',
+    // One event per batch, so a drain between two loses none.
+    expect(
+      record.mock.calls
+        .map(([observation]) => observation)
+        .filter(({ name }) => name === 'graphql_cache.attachment_facts')
+        .map(({ operationCategory, outcome, count }) => ({
+          operationCategory,
+          outcome,
+          count,
+        }))
+    ).toEqual(
+      [256, 256, 10].map((count) => ({
         operationCategory: 'storage',
         outcome: 'success',
-        count: 522,
-      })
+        count,
+      }))
     );
     // The batches committed: the WAL copy follows the next quiet period.
     await new Promise<void>((resolve) => setImmediate(resolve));
