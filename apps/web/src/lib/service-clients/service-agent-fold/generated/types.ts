@@ -303,7 +303,10 @@ export type ChartKind = 'bar' | 'line';
 
 export type ChartSeries = {
   name: string;
-  /**  One number per label, in the labels' order. */
+  /**
+   *  One number per label, in the labels' order, rounded to the digits a
+   *  reader needs.
+   */
   values: (number | null)[];
 };
 

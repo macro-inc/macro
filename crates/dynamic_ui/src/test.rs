@@ -247,11 +247,11 @@ fn a_chart_that_cannot_be_drawn_says_what_to_change() {
     let cases = [
         (
             chart(json!(many), one(json!(vec![1.0; 301]))),
-            "view.widgets[1] should have one to 300 labels; group the points into fewer, wider buckets",
+            "view.widgets[1] should have at most 300 labels; group the points into fewer, wider buckets",
         ),
         (
             chart(json!([]), one(json!([]))),
-            "view.widgets[1] should have one to 300 labels; group the points into fewer, wider buckets",
+            "view.widgets[1] should have at least one label",
         ),
         (
             chart(json!(["Mon", "Mon"]), one(json!([1, 2]))),

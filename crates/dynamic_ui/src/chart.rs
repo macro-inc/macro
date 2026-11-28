@@ -21,7 +21,8 @@ pub enum ChartKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 pub struct ChartSeries {
     pub name: String,
-    /// One number per label, in the labels' order.
+    /// One number per label, in the labels' order, rounded to the digits a
+    /// reader needs.
     #[schemars(with = "Vec<f64>")]
     #[specta(type = Vec<f64>)]
     pub values: Vec<ChartValue>,
@@ -39,10 +40,12 @@ pub struct ChartValue(f64);
 /// no label or value.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub(crate) enum ChartProblem {
+    #[error("should have at least one label")]
+    NoLabels,
     #[error(
-        "should have one to {MAX_CHART_LABELS} labels; group the points into fewer, wider buckets"
+        "should have at most {MAX_CHART_LABELS} labels; group the points into fewer, wider buckets"
     )]
-    Labels,
+    TooManyLabels,
     #[error("should have distinct labels")]
     RepeatedLabel,
     #[error("should have one to {MAX_CHART_SERIES} series")]
@@ -56,8 +59,11 @@ pub(crate) enum ChartProblem {
 /// Why a chart of these labels and series cannot be drawn, if it cannot.
 /// Its parts decode on their own; this checks them against each other.
 pub(crate) fn chart_problem(labels: &[String], series: &[ChartSeries]) -> Option<ChartProblem> {
-    if labels.is_empty() || labels.len() > MAX_CHART_LABELS {
-        return Some(ChartProblem::Labels);
+    if labels.is_empty() {
+        return Some(ChartProblem::NoLabels);
+    }
+    if labels.len() > MAX_CHART_LABELS {
+        return Some(ChartProblem::TooManyLabels);
     }
     if labels.iter().collect::<HashSet<_>>().len() != labels.len() {
         return Some(ChartProblem::RepeatedLabel);

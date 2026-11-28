@@ -136,7 +136,7 @@ expression: schema
           "type": "string"
         },
         "values": {
-          "description": "One number per label, in the labels' order.",
+          "description": "One number per label, in the labels' order, rounded to the digits a\nreader needs.",
           "items": {
             "format": "double",
             "type": "number"
