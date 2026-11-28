@@ -1463,7 +1463,9 @@ while it is out, kept or not. Every observer send carries a number from one page
 its results, so the refresh tells its own answers from those to a request
 already out: urql hands every result of a query to all of its readers, so a
 request another reader of the same key sent earlier answers this one too,
-and settles its refetch, which is then `unanswered`. A
+and settles its refetch, which is then `unanswered`. Each page counts the
+answer it shows now: such an earlier answer arriving after the refresh's own
+replaces it on the page, and takes that page's answer away. A
 fully cached lookup's refresh reads its records through the cache and ends
 with that request. A reader that stops and stays stopped, or now reads
 nothing (no input, which leaves it disabled), returns `unanswered`, as does a

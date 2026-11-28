@@ -1027,6 +1027,89 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
     }
   });
 
+  it('keeps the deletion guard when an earlier read another reader of its key sent replaces a page the refresh had answered', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const sends: Array<{
+      operation: Operation;
+      answer: Subject<OperationResult>;
+    }> = [];
+    const client = createClient({
+      url: 'http://test/graphql',
+      exchanges: [
+        networkRevalidationExchange(),
+        () => (operations$) =>
+          pipe(
+            operations$,
+            mergeMap((operation) => {
+              if (operation.kind === 'teardown') return empty;
+              const answer = makeSubject<OperationResult>();
+              sends.push({ operation, answer });
+              return answer.source;
+            })
+          ),
+      ],
+    });
+    const respond = (index: number, data: unknown) =>
+      sends[index].answer.next({
+        operation: sends[index].operation,
+        data,
+        stale: false,
+        hasNext: false,
+      });
+    const firstPage = (...items: unknown[]) =>
+      graphqlSoupPage({ items, next_cursor: 'next' });
+    const lastPage = (...items: unknown[]) =>
+      graphqlSoupPage({ items, next_cursor: null });
+    const read = mountById(() => new Promise(() => {}));
+    getGraphqlSoupNetworkClientMock.mockReturnValue(client);
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    let other: { unsubscribe(): void } | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      respond(0, firstPage(newer, directOnly));
+      await vi.advanceTimersByTimeAsync(0);
+      const paging = read.query.fetchNextPage();
+      respond(1, lastPage());
+      await paging;
+      expect(ids(read)).toEqual(['cached', 'direct-only']);
+      // Another reader of the first page's key reads it again.
+      const { operation } = sends[0];
+      other = client
+        .executeQuery(createRequest(operation.query, operation.variables), {
+          ...operation.context,
+          requestPolicy: 'network-only',
+        })
+        .subscribe(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(3);
+      deletion.settle([directKey]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(4);
+      respond(3, firstPage(newer));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(5);
+      // The other reader's earlier read answers after the refresh's own, and
+      // urql hands it to this reader too: the first page shows the deleted
+      // channel again, so the refresh's answer to it no longer stands.
+      respond(2, firstPage(newer, directOnly));
+      await vi.advanceTimersByTimeAsync(0);
+      respond(4, lastPage());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+      expect(ids(read)).toEqual(['cached']);
+    } finally {
+      other?.unsubscribe();
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the deletion guard when the read a resumed reader sends ends without the server’s answer', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const [enabled, setEnabled] = createSignal(true);
