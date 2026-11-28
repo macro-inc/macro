@@ -809,6 +809,102 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
     }
   });
 
+  it('keeps the deletion guard when a page shows only an earlier reread’s answer, and the refresh’s own read of it ends with nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithNext();
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      const paging = read.query.fetchNextPage();
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await paging;
+      // A write's reread of the list goes out before the delete commits.
+      const owner = read.network.executions[0].context.networkRevalidation;
+      const rereading = owner?.revalidate({ run: (work) => work() });
+      expect(read.network.executions).toHaveLength(3);
+      deletion.settle([directKey]);
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      // The reread's second page goes out after the delete committed.
+      expect(read.network.executions).toHaveLength(4);
+      read.network.executions[3].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await rereading;
+      await vi.advanceTimersByTimeAsync(0);
+      // The refresh reads after it. Its first page now leads elsewhere, and
+      // the read of where it leads ends with nothing, so the second page
+      // still shows the reread's answer, not one the refresh read.
+      expect(read.network.executions).toHaveLength(5);
+      read.network.executions[4].nextFromNetwork(
+        graphqlSoupPage({ items: [newer], next_cursor: 'moved' })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(6);
+      expect(read.network.executions[5].variables).toMatchObject({
+        input: { continuation: { cursor: 'moved' } },
+      });
+      read.network.executions[5].complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the deletion guard when an earlier reread behind Load More answers, and the refresh’s own request ends with nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const read = await landWithNext();
+    const untrackReader = registerActiveGraphqlSoupQuery({
+      isEnabled: read.query.isEnabled,
+      refresh: read.query.refresh,
+    });
+    const deletion = createGraphqlSoupDeletion([directKey]);
+    try {
+      const paging = read.query.fetchNextPage();
+      // A write's reread of the list, asked before the delete commits,
+      // waits for Load More, and so goes out after it.
+      const owner = read.network.executions[0].context.networkRevalidation;
+      const rereading = owner?.revalidate({ run: (work) => work() });
+      expect(read.network.executions).toHaveLength(2);
+      deletion.settle([directKey]);
+      expect(read.network.executions).toHaveLength(2);
+      read.network.executions[1].nextFromNetwork(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await paging;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.network.executions).toHaveLength(3);
+      read.network.executions[2].nextFromNetwork(
+        graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
+      );
+      await rereading;
+      await vi.advanceTimersByTimeAsync(0);
+      // The refresh reads after the reread, and its request ends with no
+      // answer: the reread's is not the refresh's.
+      expect(read.network.executions).toHaveLength(4);
+      read.network.executions[3].complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deletion.keys()).toEqual([directKey]);
+    } finally {
+      untrackReader();
+      read.dispose();
+      deletion.release();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the deletion guard when a page answered only before a stop', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const [enabled, setEnabled] = createSignal(true);

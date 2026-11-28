@@ -1476,7 +1476,10 @@ export function createSoupLiveQuery(
             fresh: true,
           });
           if (pagingGeneration !== paging) return 'cancelled';
-          return result.data?.pageParams.length ?? 0;
+          return {
+            pages: result.data?.pageParams.length ?? 0,
+            from: result.refetchFrom,
+          };
         },
         settled: () =>
           !query.isFetching &&

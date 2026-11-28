@@ -1450,10 +1450,15 @@ reset cancels it (also while it waits behind a Load More), or the reader moves
 to another scope, it reads again, at most three reads, then fails; it returns
 once the read ends, and waits again for a reader that stops and resumes, which
 sends its pages at once. A chain's refresh answers only once each page the
-read holds was answered in full, in any order, to a request sent after the
-refresh was asked for, and again only after a stop, which cancels every
-request in flight (on the cache path a reread that a write caused is no
-answer). Every observer send carries a number from one page-wide counter
+read holds shows a whole answer, in any order, to a request sent after the
+refresh was asked for and after its own refetch began (`refetchFrom`), and
+again only after a stop, which cancels every request in flight (on the cache
+path a reread that a write caused is no answer). A refetch it waited for, such
+as another write's reread, goes out after it was asked, but its pages can be
+ones the refresh's own read then moves away from (a first page that now leads
+to another cursor, whose page answers nothing), so only the refresh's own run
+counts. A page fetched apart to replace one counts among the query's sends
+while it is out, kept or not. Every observer send carries a number from one page-wide counter
 (`urql-solid/send-order.ts`), which urql keeps on the operation of each of
 its results, so the refresh tells its own answers from those to a request
 already out: urql hands every result of a query to all of its readers, so a
@@ -1470,8 +1475,10 @@ than releasing its keys; one still stopped then is not waited for. A direct
 read's requests stay out of mutation revalidation (`skipNetworkRevalidation`),
 and their answers always reach the read without settling a write's wait for a
 tracked send of the same query: a write made while its pages show appears once
-the cache's answer replaces them. The tracked send the write waits for still
-settles it when it answers after such a send took its key. A cache host that is present but
+the cache's answer replaces them. Only the tracked send the write waits for
+settles it, also when it answers after such a send took its key, and when the
+cache came back while it waited: an older answer of the key is no answer to
+it. A cache host that is present but
 disabled never answers, so there the list's revalidation owner, registered with
 the cached client, still reads its pages again after a write. Each tab counts
 these outcomes unsampled and sends them as `graphql_cache.read.summary` (reads

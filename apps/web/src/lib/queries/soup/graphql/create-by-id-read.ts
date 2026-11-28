@@ -87,25 +87,29 @@ type PendingRefresh = {
 };
 
 /**
- * One read of a chain's refresh, while it reads: the pages, by index, that
- * were answered in full to requests sent after `since`, the latest send when
- * it was asked for (`send-order.ts`). An answer to a request already out
- * then, its own or another reader's of the same key, which urql hands this
- * read too, counts for nothing. Each stop cancels every request in flight,
- * so the count starts again from nothing, from the latest send at the stop.
- * A resumed reader sends all of its pages at once, so they can answer in
- * any order.
+ * One read of a chain's refresh, while it reads: for each page, by index,
+ * the order (`send-order.ts`) of the latest whole answer it got to a
+ * request sent after `since`, the latest send when the refresh was asked
+ * for. An answer to a request already out then, its own or another
+ * reader's of the same key, which urql hands this read too, counts for
+ * nothing. Each stop cancels every request in flight, so the count starts
+ * again from nothing, from the latest send at the stop. A resumed reader
+ * sends all of its pages at once, so they can answer in any order.
  */
-type Reread = { since: number; answered: Set<number> };
+type Reread = { since: number; answered: Map<number, number> };
+
+/** Pages the read holds after a refetch, and the latest send as it began. */
+type Refetched = { pages: number; from: number };
 
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
   /**
-   * Reads the pages again; resolves with how many pages the read holds, or
-   * `cancelled` if a pagination reset cancelled it, which settles it at once
-   * on the pages the reset kept.
+   * Reads the pages again, after any refetch already out; resolves with how
+   * many pages the read holds and the latest send as its own refetch began,
+   * or `cancelled` if a pagination reset cancelled it, which settles it at
+   * once on the pages the reset kept.
    */
-  refetch: () => Promise<number | 'cancelled'>;
+  refetch: () => Promise<Refetched | 'cancelled'>;
   /** The read's pages have settled, loaded or failed. */
   settled: () => boolean;
   /** A request of the read is out. */
@@ -285,7 +289,7 @@ export function createByIdRead({
     input: FirstPageInput,
     query: RefreshQuery
   ): Promise<RefreshStep> => {
-    const reread: Reread = { since: lastSendOrder(), answered: new Set() };
+    const reread: Reread = { since: lastSendOrder(), answered: new Map() };
     rereading.add(reread);
     try {
       setEntityHydration({
@@ -305,27 +309,32 @@ export function createByIdRead({
         readSince(query, reread.since)
       );
       if (step !== 'answered' || ended) return step;
-      return answeredAll(reread, query.pages()) ? 'answered' : 'unanswered';
+      return answeredAll(reread, query.pages(), reread.since)
+        ? 'answered'
+        : 'unanswered';
     } finally {
       rereading.delete(reread);
     }
   };
-  /** Each of the `pages` the read holds was answered in full. */
-  const answeredAll = (reread: Reread, pages: number) => {
+  /**
+   * Each of the `pages` the read holds shows a whole answer to a request
+   * sent after `after`.
+   */
+  const answeredAll = (reread: Reread, pages: number, after: number) => {
     if (pages === 0) return false;
     for (let pageIndex = 0; pageIndex < pages; pageIndex += 1) {
-      if (!reread.answered.has(pageIndex)) return false;
+      if ((reread.answered.get(pageIndex) ?? 0) <= after) return false;
     }
     return true;
   };
   /**
    * Page `pageIndex` of the read was answered in full, to the request sent
-   * `order`th.
+   * `order`th: that answer is what the page shows now.
    */
   const countAnswer = (pageIndex: number, order: number | undefined) => {
     if (order === undefined) return;
     for (const reread of rereading) {
-      if (order > reread.since) reread.answered.add(pageIndex);
+      if (order > reread.since) reread.answered.set(pageIndex, order);
     }
   };
   /**
@@ -340,7 +349,7 @@ export function createByIdRead({
     query: RefreshQuery
   ): Promise<RefreshStep> => {
     // A read already out when this was asked for answers nothing here.
-    const reread: Reread = { since: lastSendOrder(), answered: new Set() };
+    const reread: Reread = { since: lastSendOrder(), answered: new Map() };
     rereading.add(reread);
     // A stop cancels every request in flight, so what it settled on is no
     // answer: only what answers requests sent after it counts.
@@ -349,14 +358,14 @@ export function createByIdRead({
       reread.answered.clear();
     });
     try {
-      const pages = await query.refetch();
+      const refetched = await query.refetch();
       const cancelled = stops.stopped();
       const left = leftScope(input);
       if (left) return left;
       if (byId() && readChain() !== chain) return 'replaced';
       // A pagination reset cancelled it, perhaps before it went out: the
       // pages it settled on are the ones the reset kept.
-      if (pages === 'cancelled') return 'replaced';
+      if (refetched === 'cancelled') return 'replaced';
       if (cancelled) {
         // Stopping cancelled the refetch, so what it settled on is no
         // answer: the resumed reader's own read of its pages is, if the
@@ -369,12 +378,20 @@ export function createByIdRead({
           readSince(query, reread.since)
         );
         if (step !== 'answered' || ended) return step;
-        return answeredAll(reread, query.pages()) ? 'answered' : 'unanswered';
+        return answeredAll(reread, query.pages(), reread.since)
+          ? 'answered'
+          : 'unanswered';
       }
       // A refetch whose request ended without the whole answer to every
       // page settles on the pages it kept: that is no answer, and a strict
-      // caller must not take it for one.
-      return answeredAll(reread, pages) ? 'answered' : 'unanswered';
+      // caller must not take it for one. Each page must show an answer to
+      // the refetch's own run: one that ran first and went out after this
+      // was asked (another write's reread, which this one waited for) read
+      // a chain the refresh's own pages can since have moved away from.
+      const after = Math.max(reread.since, refetched.from);
+      return answeredAll(reread, refetched.pages, after)
+        ? 'answered'
+        : 'unanswered';
     } finally {
       stops.dispose();
       rereading.delete(reread);
