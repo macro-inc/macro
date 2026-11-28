@@ -2,13 +2,14 @@
 //! Invalidate contradicted projections, never infer entity deletion or a new view.
 
 use super::*;
+use cache_core::identity::{self, IdentityMap};
 use cache_core::predicate::compose_pending_optimistic_projection;
 use cache_core::queue::{MutationId, OptimisticSource, decode_optimistic_source};
 use cache_core::store::DurableRead;
 use item_filter_index::properties::{compile_mail, mail_profile};
 use predicate_index::{
-    EffectiveOptimisticProjection, IndexQuery, OptimisticProjectionState, OptimisticUncertainty,
-    PredicateExpr, evaluate_reference,
+    EffectiveOptimisticProjection, IndexQuery, OptimisticProjectionMutation,
+    OptimisticProjectionState, OptimisticUncertainty, PredicateExpr, evaluate_reference,
 };
 use std::collections::{BTreeSet, HashMap};
 
@@ -317,50 +318,162 @@ async fn contradicted_writes<S: DurableRead>(
     else {
         return Ok(HashSet::new());
     };
+    let is_doubted = |key: &RecordKey| doubted.keys.binary_search(key).is_ok();
+    // A doubted shadow is decided against the writes as the server applies
+    // them: a write under a local key its settled create replaced reaches the
+    // thread the server named, and storage may have composed the shadow from
+    // it, which the facts left out of the comparison would hide.
+    let settled = if stored_in_window.iter().any(|(key, ..)| is_doubted(key)) {
+        settled_writes(storage, &sources).await?
+    } else {
+        None
+    };
+    let literal = by_key(
+        sources
+            .iter()
+            .map(|(owner, source)| (*owner, source.projection_mutations.as_slice())),
+    );
+    let settled = settled.as_ref().map(|writes| {
+        by_key(
+            writes
+                .iter()
+                .map(|(owner, mutations)| (*owner, mutations.as_slice())),
+        )
+    });
     Ok(stored_in_window
         .into_iter()
         .filter(|(key, shadow, stored)| {
-            let doubted = doubted
-                .keys
-                .binary_search(key)
-                .is_ok()
-                .then_some(&doubted.attributes);
-            every_prefix_in_window(bounded, key, stored, shadow, &sources, doubted)
+            let (writes, doubted) = if is_doubted(key) {
+                let Some(settled) = &settled else {
+                    return false;
+                };
+                (settled, Some(&doubted.attributes))
+            } else {
+                (&literal, None)
+            };
+            let touching = writes.get(*key).map_or(&[][..], Vec::as_slice);
+            every_prefix_in_window(bounded, key, stored, shadow, touching, doubted)
         })
         .map(|(key, ..)| key.clone())
         .collect())
 }
 
-/// Replays the queue over the stored facts, as storage composes the shadow.
-/// Storage builds the shadow from the same writes, so the replay ends at it;
-/// if it does not, the replay proves nothing and the row keeps its protection.
-/// A shadow storage `doubted` the facts of was composed before it had them,
-/// over a document without them, so the replay ends at it but for those.
+/// The queued writes' projections by the rows they touch, in queue order.
+fn by_key<'a>(
+    writes: impl Iterator<Item = (MutationId, &'a [OptimisticProjectionMutation])>,
+) -> HashMap<&'a RecordKey, Vec<(MutationId, &'a [OptimisticProjectionMutation])>> {
+    let mut by_key: HashMap<_, Vec<_>> = HashMap::new();
+    for (owner, mutations) in writes {
+        let keys: BTreeSet<_> = mutations
+            .iter()
+            .map(|mutation| mutation.record_key())
+            .collect();
+        for key in keys {
+            by_key.entry(key).or_default().push((owner, mutations));
+        }
+    }
+    by_key
+}
+
+/// Each queued write's projections as the engine loads them: the local keys
+/// of its identity bindings replaced by what their alias records name
+/// (`identity::remap_projection`). `None` when an alias chain is cyclic or
+/// longer than the engine follows.
+async fn settled_writes<S: DurableRead>(
+    storage: &S,
+    sources: &[(MutationId, OptimisticSource)],
+) -> Result<Option<Vec<(MutationId, Vec<OptimisticProjectionMutation>)>>, ProjectionError<S::Error>>
+{
+    let locals: Vec<_> = sources
+        .iter()
+        .flat_map(|(_, source)| {
+            source
+                .identity_bindings
+                .iter()
+                .map(|binding| binding.local_key.clone())
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut targets = locals.clone();
+    let mut visited: Vec<_> = locals
+        .iter()
+        .map(|key| BTreeSet::from([key.clone()]))
+        .collect();
+    let mut depth = 0;
+    loop {
+        if targets.is_empty() {
+            break;
+        }
+        if depth == identity::MAX_ALIAS_CHAIN_DEPTH {
+            return Ok(None);
+        }
+        depth += 1;
+        let records = storage
+            .read_records(&targets)
+            .await
+            .map_err(ProjectionError::Storage)?;
+        let mut advanced = false;
+        for ((target, record), visited) in targets.iter_mut().zip(records).zip(&mut visited) {
+            if let Some(next) = record.as_ref().and_then(identity::alias_target) {
+                if !visited.insert(next.clone()) {
+                    return Ok(None);
+                }
+                *target = next.clone();
+                advanced = true;
+            }
+        }
+        if !advanced {
+            break;
+        }
+    }
+    let aliases: IdentityMap = locals
+        .into_iter()
+        .zip(targets)
+        .filter(|(local, target)| local != target)
+        .collect();
+    Ok(Some(
+        sources
+            .iter()
+            .map(|(owner, source)| {
+                let mut identities: IdentityMap = source
+                    .identity_bindings
+                    .iter()
+                    .filter_map(|binding| {
+                        let target = aliases.get(&binding.local_key)?;
+                        Some((binding.local_key.clone(), target.clone()))
+                    })
+                    .collect();
+                identity::expand_reference_identities(&source.identity_bindings, &mut identities);
+                let mut mutations = source.projection_mutations.clone();
+                for mutation in &mut mutations {
+                    identity::remap_projection(mutation, &identities);
+                }
+                (*owner, mutations)
+            })
+            .collect(),
+    ))
+}
+
+/// Replays the queued writes that touch the row over its stored facts, as
+/// storage composes the shadow. Storage builds the shadow from the same
+/// writes, so the replay ends at it; if it does not, the replay proves
+/// nothing and the row keeps its protection. A shadow storage `doubted` the
+/// facts of was composed before it had them, over a document without them,
+/// so the replay ends at it but for those.
 fn every_prefix_in_window(
     bounded: &ValidatedIndexQuery,
     key: &RecordKey,
     stored: &ProjectionState,
     shadow: &EffectiveOptimisticProjection,
-    sources: &[(MutationId, OptimisticSource)],
+    touching: &[(MutationId, &[OptimisticProjectionMutation])],
     doubted: Option<&BTreeSet<Token>>,
 ) -> bool {
     let mut current: Option<EffectiveOptimisticProjection> = None;
-
-    // Composing copies and validates the row's state, so skip the writes
-    // that leave this row alone before composing.
-    let touching = sources.iter().filter(|(_, source)| {
-        source
-            .projection_mutations
-            .iter()
-            .any(|mutation| mutation.record_key() == key)
-    });
-    for (owner, source) in touching {
-        let Ok(next) = compose_pending_optimistic_projection(
-            key,
-            Some(stored),
-            current.as_ref(),
-            &source.projection_mutations,
-        ) else {
+    for (owner, mutations) in touching {
+        let Ok(next) =
+            compose_pending_optimistic_projection(key, Some(stored), current.as_ref(), mutations)
+        else {
             return false;
         };
         let Some(next) = next else { continue };

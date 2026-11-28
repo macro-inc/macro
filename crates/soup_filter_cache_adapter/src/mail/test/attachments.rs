@@ -436,6 +436,243 @@ fn a_first_page_decides_a_thread_whose_shadow_lacks_its_kinds() {
     });
 }
 
+/// The server applies a write queued under a local key to the thread the
+/// key's settled create named, and the engine composed the shadow from it.
+/// Thread 10's edit under its local key replaced its PDF with an image (kinds
+/// of its own, which the open keeps), and its mark read is queued under the
+/// server's key: a PDF page that leaves it out is explained by the edit, so
+/// it marks nothing, and the thread still lists.
+#[test]
+fn a_first_page_replays_a_doubted_thread_through_its_local_key() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("attachment-doubted-alias.db");
+        let name = "attachment-doubted-alias";
+        let mut storage = stored_without_facts(&database, name).await;
+        while !storage.write_attachment_facts().unwrap().done {}
+        let local = EntityKey::entity(TYPE, &["00000000-0000-0000-0000-00000000a010"]);
+        storage
+            .put_batch(vec![(
+                local.clone(),
+                cache_core::identity::alias_record(&EntityKey::entity(TYPE, &[&id(10)])),
+            )])
+            .await
+            .unwrap();
+        let thread = RecordKey::new(key(10)).unwrap();
+        let Some(ProjectionState::Complete(mut edited)) = storage
+            .load_projection_states(std::slice::from_ref(&thread))
+            .await
+            .unwrap()
+            .remove(0)
+        else {
+            panic!("thread 10's stored document")
+        };
+        edited.record_key = RecordKey::new(local.to_string()).unwrap();
+        edited.exact_facts.retain(|fact| {
+            fact.attribute.as_str() != item_filter_index::mail::ATTACHMENT_ATTRIBUTE
+        });
+        edited.exact_facts.push(predicate_index::ExactFact {
+            attribute: Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).unwrap(),
+            value: item_filter_index::mail::attachment_value(
+                item_filter_index::mail::AttachmentKind::Image,
+            ),
+        });
+        edited.canonicalize();
+        let mut engine = Engine::new(storage);
+        engine
+            .begin_optimistic_write_with_projections(
+                None,
+                BeginOptimisticWrite {
+                    client_metadata: None,
+                    uuid: "00000000-0000-0000-0000-000000009010",
+                    query: PARTIAL,
+                    operation_name: None,
+                    variables: &Map::new(),
+                    data: &json!({"user":{"id":VIEWER,"soup":{"items":[]}}}),
+                    link_patches: &[],
+                    revalidations: &[],
+                    created_at_ms: 1,
+                    identity_bindings: &[cache_core::identity::IdentityBinding {
+                        local_key: local,
+                        delete_record: false,
+                        response_path: Vec::new(),
+                        reference_fields: Vec::new(),
+                        revalidation_variables: Vec::new(),
+                    }],
+                },
+                vec![predicate_index::OptimisticProjectionMutation::Replace(
+                    edited,
+                )],
+            )
+            .await
+            .unwrap();
+        let read = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(10),"isRead":true}]}}});
+        super::reconciliation::begin_pending(
+            &mut engine,
+            "00000000-0000-0000-0000-000000009011",
+            &read,
+        )
+        .await;
+        let mut storage = engine.into_storage();
+        cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage).unwrap();
+        storage.try_close().unwrap();
+        let mut engine = Engine::new(database.open(name).unwrap());
+        while !engine.storage().write_attachment_facts().unwrap().done {}
+        let Some(predicate_index::OptimisticProjectionState::Complete(shadow)) = engine
+            .storage()
+            .load_optimistic_projections(std::slice::from_ref(&thread))
+            .await
+            .unwrap()
+            .remove(0)
+            .map(|shadow| shadow.state)
+        else {
+            panic!("thread 10's shadow")
+        };
+        assert!(
+            shadow.exact_facts.iter().all(
+                |fact| fact.attribute.as_str() != item_filter_index::mail::ATTACHMENT_ATTRIBUTE
+            ),
+            "the shadow holds no kinds"
+        );
+        assert_eq!(
+            engine
+                .storage()
+                .doubted_shadows(
+                    &Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).unwrap()
+                )
+                .unwrap(),
+            vec![thread]
+        );
+
+        let others = with_pdf()
+            .into_iter()
+            .filter(|n| *n != 10)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            write_first_page(&mut engine, &filtered_vars(kind("PDF")), &others).await,
+            0
+        );
+        assert!(
+            current_keys(&mut engine, filters())
+                .await
+                .contains(&key(10))
+        );
+    });
+}
+
+/// The write passes of an empty PDF first page, the most reconciliation
+/// checks, with N and 2N PDF threads (`MAIL_DOUBTED_THREADS`, default 250
+/// and 500) that each have a queued mark read: their shadows certain of their
+/// kinds (the steady state), then doubted (after the batches of a cache whose
+/// writes were queued without the facts). Not a regular test: run in release
+/// with `--ignored --nocapture`.
+#[test]
+#[ignore = "a measurement: run in release with --ignored --nocapture"]
+fn doubted_first_page_cost_at_n_and_2n() {
+    let sizes = std::env::var_os("MAIL_DOUBTED_THREADS").map_or_else(
+        || vec![250, 500],
+        |sizes| {
+            sizes
+                .to_str()
+                .unwrap()
+                .split(',')
+                .map(|size| size.parse().unwrap())
+                .collect()
+        },
+    );
+    for threads in sizes {
+        for doubted in [false, true] {
+            pollster::block_on(async {
+                let name = format!("attachment-doubted-cost-{threads}-{doubted}");
+                let database = cache_turso::TursoMemoryDatabase::new(format!("{name}.db"));
+                let numbers = (1..=threads).map(|n: u128| n * 5).collect::<Vec<_>>();
+                let vars = filtered_vars(json!({"not":kind("PDF")}));
+                let mut engine = Engine::new(database.open(&name).unwrap());
+                // Every thread in the view: the fixture's rows past 70 are in
+                // a link the viewer does not hold.
+                let (query, mut data) = soup_page("SoupMailBackfill", &numbers);
+                for item in data["user"]["soup"]["items"].as_array_mut().unwrap() {
+                    item["linkId"] = json!(id(1000));
+                    item["ownerId"] = json!(VIEWER);
+                }
+                let projections =
+                    page_projections(engine.storage(), "SoupMailBackfill", &vars, &query, &data)
+                        .await;
+                engine
+                    .write_query_with_registration_and_projections(
+                        None,
+                        None,
+                        NetworkWrite {
+                            query: &query,
+                            operation_name: Some("SoupMailBackfill"),
+                            variables: &vars,
+                            data: &data,
+                            identity: Some(VIEWER),
+                        },
+                        projections,
+                    )
+                    .await
+                    .unwrap();
+                let mut storage = engine.into_storage();
+                if doubted {
+                    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage)
+                        .unwrap();
+                    storage.try_close().unwrap();
+                    storage = database.open(&name).unwrap();
+                }
+                while !storage.write_attachment_facts().unwrap().done {}
+                let mut engine = Engine::new(storage);
+                for n in &numbers {
+                    let read = json!({"user":{"id":VIEWER,"soup":{"items":[{"__typename":TYPE,"id":id(*n),"isRead":true}]}}});
+                    super::reconciliation::begin_pending(
+                        &mut engine,
+                        &uuid::Uuid::from_u128(0x9000_0000 + n).to_string(),
+                        &read,
+                    )
+                    .await;
+                }
+                if doubted {
+                    let mut storage = engine.into_storage();
+                    cache_turso::migration_test_hooks::forget_attachment_facts(&mut storage)
+                        .unwrap();
+                    storage.try_close().unwrap();
+                    engine = Engine::new(database.open(&name).unwrap());
+                    while !engine.storage().write_attachment_facts().unwrap().done {}
+                }
+                let marked_doubted = engine
+                    .storage()
+                    .doubted_shadows(
+                        &Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).unwrap(),
+                    )
+                    .unwrap()
+                    .len();
+                let (query, data) = soup_page("Soup", &[]);
+                let pdf = filtered_vars(kind("PDF"));
+                let response = WriteResponse::new(
+                    cache_core::meta::bundled_schema_ref(),
+                    &query,
+                    Some("Soup"),
+                    &pdf,
+                    &data,
+                );
+                let started = std::time::Instant::now();
+                let projections = crate::write_passes(&mut engine, &response, true, Vec::new())
+                    .await
+                    .unwrap();
+                let ms = started.elapsed().as_secs_f64() * 1000.0;
+                let marks = projections
+                    .iter()
+                    .filter(|mutation| {
+                        matches!(mutation, ProjectionMutation::MarkIncomplete { .. })
+                    })
+                    .count();
+                println!(
+                    "threads={threads} doubted={marked_doubted} write_passes_ms={ms:.2} marks={marks}"
+                );
+            });
+        }
+    }
+}
+
 /// Writes a complete `Soup` first page listing `numbers` as a host does,
 /// through the write passes, and returns how many threads it marks.
 async fn write_first_page(
@@ -510,23 +747,34 @@ async fn first_page<S: PredicateIndexStorage>(
     numbers: &[u128],
 ) -> (String, Value, Vec<ProjectionMutation>) {
     let (query, data) = soup_page(operation, numbers);
+    let projections = page_projections(storage, operation, vars, &query, &data).await;
+    (query, data, projections)
+}
+
+/// The projections of `operation`'s page `data`, as current hosts project it.
+async fn page_projections<S: PredicateIndexStorage>(
+    storage: &S,
+    operation: &str,
+    vars: &Map<String, Value>,
+    query: &str,
+    data: &Value,
+) -> Vec<ProjectionMutation> {
     let schema = cache_core::meta::bundled_schema_ref();
-    let projections = projection_updates(schema, storage, &query, Some(operation), vars, &data)
+    let projections = projection_updates(schema, storage, query, Some(operation), vars, data)
         .await
         .unwrap();
-    let projections = crate::properties::augment_authoritative(
+    crate::properties::augment_authoritative(
         schema,
         storage,
-        &query,
+        query,
         Some(operation),
         vars,
-        &data,
+        data,
         true,
         projections,
     )
     .await
-    .unwrap();
-    (query, data, projections)
+    .unwrap()
 }
 
 #[test]
