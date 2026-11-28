@@ -57,7 +57,10 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
-import { createPagedNetworkRevalidation } from '../../../urql-solid/paged-network-revalidation';
+import {
+  createPagedNetworkRevalidation,
+  whileReading,
+} from '../../../urql-solid/paged-network-revalidation';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { createHiddenDeferral } from '../../visible-refresh';
 import { registerGraphqlSoupRevalidations } from './active-queries';
@@ -1471,12 +1474,19 @@ export function createSoupLiveQuery(
       // It reads after the write that asked for it: a read already in flight
       // may predate the write, or be one the exchange gave up on, so this one
       // starts once that settles instead of joining it.
-      await query.refetch({
-        requestPolicy: 'network-only',
-        throwOnError: true,
-        fresh: true,
-        ...(trace ? { context: { [TRACE_PARENT_CONTEXT_KEY]: trace } } : {}),
-      });
+      const reread = trace && whileReading(trace);
+      try {
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+          fresh: true,
+          ...(reread
+            ? { context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context } }
+            : {}),
+        });
+      } finally {
+        reread?.end();
+      }
     },
   };
 }

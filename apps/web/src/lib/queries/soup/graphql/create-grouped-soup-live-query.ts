@@ -1,4 +1,5 @@
 import { createUrqlInfiniteQuery, createUrqlQuery } from '@app/lib/urql-solid';
+import { whileReading } from '@app/lib/urql-solid/paged-network-revalidation';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
@@ -512,19 +513,26 @@ export function createGroupedSoupLiveQuery(
     paging,
     refresh: async (trace?: TraceContext) => {
       const requestScope = continuationScope();
-      await query.refetch({
-        requestPolicy: 'network-only',
-        throwOnError: true,
-        ...(trace ? { context: { [TRACE_PARENT_CONTEXT_KEY]: trace } } : {}),
-      });
-      while (continuationScope() === requestScope && refreshes().size) {
-        await Promise.all(
-          [...refreshes().values()].map((refresh) => refresh.done)
-        );
+      const reread = trace && whileReading(trace);
+      try {
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+          ...(reread
+            ? { context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context } }
+            : {}),
+        });
+        while (continuationScope() === requestScope && refreshes().size) {
+          await Promise.all(
+            [...refreshes().values()].map((refresh) => refresh.done)
+          );
+        }
+        if (continuationScope() !== requestScope) return;
+        const error = refreshErrors().values().next().value;
+        if (error) throw error;
+      } finally {
+        reread?.end();
       }
-      if (continuationScope() !== requestScope) return;
-      const error = refreshErrors().values().next().value;
-      if (error) throw error;
     },
     data: createMemo((): GroupSoupQuery | undefined => {
       const initial = currentInitial();

@@ -1,5 +1,8 @@
 import { createUrqlQuery, type UrqlQueryResult } from '@app/lib/urql-solid';
-import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import {
+  firstRequestIn,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '@app/lib/urql-solid/trace-parent-exchange';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { TraceContext } from '@macro-inc/observability';
 import { queryAccountSession } from '@queries/auth/account-scope';
@@ -160,7 +163,9 @@ export async function refreshActiveGraphqlFoldersQueries(
     [...activeFolderQueries].map((query) =>
       query.refetch({
         requestPolicy: trace ? 'network-only' : 'cache-and-network',
-        ...(trace ? { context: { [TRACE_PARENT_CONTEXT_KEY]: trace } } : {}),
+        ...(trace
+          ? { context: { [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(trace) } }
+          : {}),
       })
     )
   );

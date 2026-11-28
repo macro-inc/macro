@@ -77,7 +77,7 @@ export function createPagedNetworkRevalidation(
  * lose the browser's context. A page keeps this context after the reread, so
  * a later send of it, outside the write, joins nothing.
  */
-function whileReading(trace: TraceContext): {
+export function whileReading(trace: TraceContext): {
   context: TraceContext;
   end(): void;
 } {
