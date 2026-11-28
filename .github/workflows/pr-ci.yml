@@ -657,7 +657,6 @@ jobs:
     if: needs.start.outputs.analytics_proxy == 'true'
     name: Analytics Proxy
     uses: ./.github/workflows/code_check_analytics_proxy.yml
-    secrets: inherit
   infra:
     needs:
       - start
