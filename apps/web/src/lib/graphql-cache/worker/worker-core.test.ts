@@ -4026,14 +4026,16 @@ describe('CacheWorkerCore', () => {
 
   it('writes the Mail attachment facts in batches once quiet, then copies the WAL', async () => {
     const order: string[] = [];
+    // The last batch of a cache without optimistic Mail documents reads
+    // none and still writes the marker.
     const steps = [
-      { documents: 256, done: false },
-      { documents: 256, done: false },
-      { documents: 10, done: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 0, done: true, ran: true },
     ];
     const writeAttachmentFacts = vi.fn(async () => {
       order.push('facts');
-      return steps.shift() ?? { documents: 0, done: true };
+      return steps.shift() ?? { documents: 0, done: true, ran: false };
     });
     const checkpointIfDue = vi.fn(async () => {
       order.push('checkpoint');
@@ -4059,7 +4061,8 @@ describe('CacheWorkerCore', () => {
     expect(writeAttachmentFacts).not.toHaveBeenCalled();
     quiet.elapse();
     await vi.waitFor(() => expect(order).toEqual(['facts', 'facts', 'facts']));
-    // One event per batch, so a drain between two loses none.
+    // One event per batch, the last included, so a drain between two loses
+    // none.
     expect(
       record.mock.calls
         .map(([observation]) => observation)
@@ -4070,7 +4073,7 @@ describe('CacheWorkerCore', () => {
           count,
         }))
     ).toEqual(
-      [256, 256, 10].map((count) => ({
+      [64, 64, 0].map((count) => ({
         operationCategory: 'storage',
         outcome: 'success',
         count,
@@ -4088,6 +4091,45 @@ describe('CacheWorkerCore', () => {
     expect(writeAttachmentFacts).toHaveBeenCalledTimes(3);
   });
 
+  it('records no batch for a cache that already has its attachment facts', async () => {
+    const writeAttachmentFacts = vi
+      .fn()
+      .mockResolvedValue({ documents: 0, done: true, ran: false });
+    const checkpointIfDue = vi
+      .fn()
+      .mockResolvedValue({ ran: false, walFrames: 4, backfilledFrames: 0 });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi
+        .fn()
+        .mockResolvedValue({ writeAttachmentFacts, checkpointIfDue }),
+    });
+    const record = vi.fn();
+    const quiet = quietTimer();
+    const core = new CacheWorkerCore({
+      telemetry: { record, flush: vi.fn() },
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+    });
+    await core.handleRequest(
+      { postMessage: vi.fn() },
+      { id: 1, kind: 'init', scope: 'scope-1' }
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(writeAttachmentFacts).toHaveBeenCalledTimes(1)
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    quiet.elapse();
+    await vi.waitFor(() => expect(checkpointIfDue).toHaveBeenCalledTimes(1));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+    expect(
+      record.mock.calls.filter(
+        ([observation]) => observation.name === 'graphql_cache.attachment_facts'
+      )
+    ).toEqual([]);
+  });
+
   it('runs a request that arrives during a batch before the next batch', async () => {
     const order: string[] = [];
     let finishBatch!: () => void;
@@ -4098,13 +4140,13 @@ describe('CacheWorkerCore', () => {
           new Promise((resolve) => {
             finishBatch = () => {
               order.push('facts');
-              resolve({ documents: 256, done: false });
+              resolve({ documents: 64, done: false, ran: true });
             };
           })
       )
       .mockImplementation(async () => {
         order.push('facts');
-        return { documents: 3, done: true };
+        return { documents: 3, done: true, ran: true };
       });
     const readQuery = vi.fn(async (_opId: string | undefined) => {
       order.push('read');

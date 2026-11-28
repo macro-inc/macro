@@ -728,10 +728,10 @@ export class CacheWorkerCore {
   /**
    * Writes one batch of the Mail attachment facts, then, once the messages
    * already delivered have joined the queue, the next one if nothing waits;
-   * a request that does runs first and re-arms the idle wait. Each batch is
-   * recorded, as the desktop host spans each, except the report of a cache
-   * that has its facts. A failed batch stops them for this engine: the next
-   * open resumes where they stood.
+   * a request that does runs first and re-arms the idle wait. Each batch that
+   * ran is recorded, the last too, as the desktop host spans each; a cache
+   * that already had its facts reports done without one. A failed batch stops
+   * them for this engine: the next open resumes where they stood.
    */
   private async runIdleAttachmentFacts(
     engine: CacheEngine,
@@ -745,7 +745,7 @@ export class CacheWorkerCore {
       this.checkpointPending = true;
       more = !step.done;
       if (step.done) this.attachmentFactsPending = false;
-      if (step.documents > 0 || !step.done) {
+      if (step.ran) {
         this.telemetry.record({
           name: 'graphql_cache.attachment_facts',
           operationCategory: 'storage',

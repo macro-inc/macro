@@ -85,6 +85,8 @@ export type CacheAttachmentFactsStep = {
   documents: number;
   /** No batch is left: the lists that read the facts answer locally. */
   done: boolean;
+  /** Whether a batch ran: false for a cache that already had its facts. */
+  ran: boolean;
 };
 
 export type CacheQueueDiagnostics =
