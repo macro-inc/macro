@@ -306,7 +306,9 @@ pub mod test_hooks {
     /// Leaves the Mail attachment facts as a build without them leaves a cache
     /// it wrote: no document has them, and the derived-sort rule list has no
     /// entry for them, so the next open of this build has every batch to
-    /// write. The storage itself goes on as it was opened.
+    /// write. The storage itself goes on as it was opened. Only other crates'
+    /// tests call it.
+    #[cfg(feature = "migration-test-hooks")]
     pub fn forget_attachment_facts(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
