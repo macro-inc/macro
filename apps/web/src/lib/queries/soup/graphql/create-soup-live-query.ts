@@ -754,6 +754,16 @@ export function createSoupLiveQuery(
     live.status() !== 'idle' &&
     live.status() !== 'unsupported' &&
     live.status() !== 'error';
+  const liveMaterialized = createMemo(() => {
+    const snapshot = live.data();
+    return snapshot
+      ? materializeReconciledSoup(
+          snapshot.keys,
+          snapshot.records,
+          serverRecords()
+        )
+      : undefined;
+  });
   // Whether a write that updates the cache also updates this list: a local
   // Mail page that evaluates, or a maintained predicate query. Other lists
   // (unsupported filters, a cold cache) still read the server after writes.
@@ -762,23 +772,25 @@ export function createSoupLiveQuery(
     if (localSource()?.mailView)
       return localMailCurrent() && displayLocalProjection() !== undefined;
     // A folder list keeps its email rows from the server, and a maintained
-    // query still loading leaves the server page on screen.
+    // query still loading leaves the server page on screen. A CRM contact
+    // window that dropped a same-email contact is short of rows the server
+    // would list only when the server has more, and it shows fewer than a
+    // page while the index gave a full one, so only then writes read it again.
+    const materialized = liveMaterialized();
+    const limit = localSource()?.source.limit ?? 0;
     return (
       options().localReconciliation !== 'without-email' &&
-      live.status() === 'ready'
+      live.status() === 'ready' &&
+      !(
+        materialized?.droppedDuplicates &&
+        query.hasNextPage &&
+        materialized.records.length < limit &&
+        (live.data()?.keys.length ?? 0) >= limit
+      )
     );
   };
   const liveRecords = createMemo(
-    () => {
-      const snapshot = live.data();
-      return snapshot
-        ? materializeReconciledSoup(
-            snapshot.keys,
-            snapshot.records,
-            serverRecords()
-          )
-        : [];
-    },
+    () => liveMaterialized()?.records ?? [],
     undefined,
     { equals: arrayEquals }
   );

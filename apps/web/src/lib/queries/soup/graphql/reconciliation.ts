@@ -101,25 +101,32 @@ function contactEmailKey(record: SoupRecord): string | undefined {
  * a selected record is incomplete. Unrenderable new candidates are omitted.
  * Of contacts sharing an email only the first is kept: contact lists compile
  * only by latest interaction, first (`item_filter_index` `crm.rs`), so it is
- * the one the server keeps. */
+ * the one the server keeps. The server drops them before its limit and the
+ * index after, so a window that dropped one (`droppedDuplicates`) can be
+ * short of rows the server would list. */
 export function materializeReconciledSoup<Item extends SoupRecord>(
   keys: readonly string[],
   selected: readonly { recordKey: string; record: Item }[],
   baseline: readonly Item[]
-): Item[] {
+): { records: Item[]; droppedDuplicates: boolean } {
   const records = new Map(
     baseline.map((record) => [soupItemKey(record), record])
   );
   for (const { recordKey, record } of selected) records.set(recordKey, record);
   const emails = new Set<string>();
-  return [...new Set(keys)].flatMap((key) => {
+  let droppedDuplicates = false;
+  const materialized = [...new Set(keys)].flatMap((key) => {
     const record = records.get(key);
     if (!record) return [];
     const email = contactEmailKey(record);
     if (email !== undefined) {
-      if (emails.has(email)) return [];
+      if (emails.has(email)) {
+        droppedDuplicates = true;
+        return [];
+      }
       emails.add(email);
     }
     return [record];
   });
+  return { records: materialized, droppedDuplicates };
 }

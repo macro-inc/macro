@@ -88,7 +88,7 @@ describe('flat Soup baseline reconciliation', () => {
         selected,
         [kept, removed]
       )
-    ).toEqual([newItem, kept]);
+    ).toEqual({ records: [newItem, kept], droppedDuplicates: false });
   });
 
   it('keeps the first contact of each email, as the server lists one per email', () => {
@@ -112,7 +112,10 @@ describe('flat Soup baseline reconciliation', () => {
         })),
         []
       )
-    ).toEqual([latest, unnamed, alsoUnnamed, other]);
+    ).toEqual({
+      records: [latest, unnamed, alsoUnnamed, other],
+      droppedDuplicates: true,
+    });
   });
 });
 
