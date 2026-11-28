@@ -2,7 +2,7 @@ import { extractTypeSource } from './source';
 import { type ComponentDoc, DOC_CATEGORIES, type DocCategory } from './types';
 
 /**
- * UI, shared date/time, and calendar component docs, discovered at build time.
+ * UI, date/time, calendar, and PR component docs, discovered at build time.
  * Adding a page is adding a file — there is no list to keep up to date.
  *
  * Modules load eagerly because the sidebar needs each doc's name and category
@@ -20,6 +20,7 @@ const docModules = import.meta.glob<{ default: ComponentDoc }>(
     '../../components/app/mobile/MobileSheetParts.docs.tsx',
     '../../components/app/mobile/wheel-picker/*.docs.tsx',
     '../../features/calendar/components/**/*.docs.tsx',
+    '../../features/block-pr/**/*.docs.tsx',
   ],
   { eager: true }
 );
@@ -31,6 +32,7 @@ const docSources = import.meta.glob<string>(
     '../../components/app/mobile/MobileSheetParts.docs.tsx',
     '../../components/app/mobile/wheel-picker/*.docs.tsx',
     '../../features/calendar/components/**/*.docs.tsx',
+    '../../features/block-pr/**/*.docs.tsx',
   ],
   { query: '?raw', import: 'default' }
 );
