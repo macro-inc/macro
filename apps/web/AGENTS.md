@@ -2174,9 +2174,11 @@ stack below 672px of container width. The backend-free browser regression is
 `bunx playwright test --config src/features/dynamic-ui/browser-test/playwright.config.ts`.
 It covers desktop and touch layouts, narrow containers inside a wide viewport,
 unbroken titles, and keyboard opening. Its `charts.browser.e2e.ts` draws chart
-widgets (a bar of days, a two-series line, grouped category bars) through the
-real `Compose` in light and dark themes on desktop and phone: each fits the
-conversation width, a view titled like its chart prints the title once, and
+widgets (a bar of days, a two-series line, grouped category bars, a month of
+five sources) through the real `Compose` in light and dark themes on desktop
+and phone: each fits the conversation width, every one of the month's 150 values
+draws (as one-pixel rules on a phone, where the columns are too crowded for
+bars), a view titled like its chart prints the title once, and
 only several series get a legend; `CHART_SCREENSHOT_DIR` saves a screenshot of
 each view. Run it under `tests/view-parity/isolated-network.sh ""` while a local
 stack runs.

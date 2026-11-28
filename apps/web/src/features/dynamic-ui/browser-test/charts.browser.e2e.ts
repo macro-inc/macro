@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 const SCREENSHOT_DIR = process.env.CHART_SCREENSHOT_DIR;
+// The series of the fixture's crowded chart (`charts.tsx`).
+const SOURCES = ['Search', 'Social', 'Referral', 'Email', 'Direct'];
 
 for (const theme of ['light', 'dark'] as const) {
   test(`a view's charts draw inside the conversation width (${theme})`, async ({
@@ -11,7 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
     test.setTimeout(90_000);
     await page.goto(`/?charts&theme=${theme}`);
     const charts = page.getByRole('img', { name: /chart\.$/ });
-    await expect(charts).toHaveCount(3, { timeout: 60_000 });
+    await expect(charts).toHaveCount(4, { timeout: 60_000 });
     await expect(
       page.getByRole('img', { name: 'Trial starts per day. Bar chart.' })
     ).toBeVisible();
@@ -32,7 +34,41 @@ for (const theme of ['light', 'dark'] as const) {
       'Paid',
       'This week',
       'Last week',
+      ...SOURCES,
     ]);
+
+    // A month of five sources draws all 150 values, as bars at least a pixel
+    // wide or, where columns are too crowded for bars, as one-pixel rules.
+    const crowded = page.getByRole('img', {
+      name: 'Trial starts by source. Bar chart.',
+    });
+    // Plot's own SVG; the legend's swatches are SVGs too.
+    const plot = crowded.locator('svg:has(g[aria-label])');
+    await expect(plot).toHaveCount(1);
+    const drawn = await plot.evaluate((svg) => {
+      const bars = Array.from(
+        svg.querySelectorAll('g[aria-label="bar"] rect'),
+        (bar) => bar.getBoundingClientRect().width
+      );
+      const rules = Array.from(
+        svg.querySelectorAll('g[aria-label="rule"] line'),
+        (line) => line.getBoundingClientRect()
+      ).filter((rule) => rule.height > 0);
+      return {
+        bars: bars.length,
+        thinnest: Math.min(...bars),
+        rules: rules.length,
+        places: new Set(rules.map((rule) => rule.left.toFixed(1))).size,
+      };
+    });
+    if (drawn.bars > 0) {
+      expect(drawn.bars).toBe(150);
+      expect(drawn.thinnest).toBeGreaterThanOrEqual(1);
+    } else {
+      expect(drawn.rules).toBe(150);
+      expect(drawn.places).toBe(150);
+    }
+    if (isMobile) expect(drawn.rules).toBe(150);
 
     const viewport = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
