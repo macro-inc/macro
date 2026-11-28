@@ -76,12 +76,21 @@ const outcome = (run: () => unknown): Outcome => {
 /** What the REST-item composition this replaces produced. */
 function composed(
   record: GraphqlSoupItem,
-  emailView: GraphqlEmailView | null | undefined
+  emailView: GraphqlEmailView | null | undefined,
+  stamps?: Stamps
 ) {
   const item = mapGraphqlSoupItem(record, { emailView });
-  return item && isDisplayableSoupItem(item)
-    ? mapApiSoupItemToEntity(item)
-    : undefined;
+  if (!item || !isDisplayableSoupItem(item)) return undefined;
+  // As the attention feeds set them on the item before mapping it.
+  return mapApiSoupItemToEntity(
+    stamps
+      ? {
+          ...item,
+          notified_at: stamps.notifiedAt,
+          touched_at: stamps.touchedAt,
+        }
+      : item
+  );
 }
 
 /** The cached-Mail date group a thread lands in. */
@@ -90,6 +99,20 @@ const mailBucket = (entity: EntityData) =>
     { entities: [], groups: undefined, entitiesById: { [entity.id]: entity } },
     new Date('2026-11-28T12:00:00Z')
   ).groups?.[0]?.key;
+
+type Stamps = { touchedAt: string | null; notifiedAt: string | null };
+
+// Feed stamps ahead of the record's own, behind them, absent or null.
+const stampValues = fc.constantFrom(
+  null,
+  '2031-01-01T00:00:00.000Z',
+  '2020-01-01T00:00:00.000Z',
+  '2026-11-01T00:00:00.000Z'
+);
+const stampDraws = fc.option(
+  fc.record({ touchedAt: stampValues, notifiedAt: stampValues }),
+  { nil: undefined }
+);
 
 const RUNS = Number(process.env.SOUP_ENTITY_RUNS ?? 300);
 
@@ -117,7 +140,8 @@ describe.each([
             '2020-01-01T00:00:00Z'
           ),
           fc.boolean(),
-          (raw, emailView, touched, notifiedFloor, showForeign) => {
+          stampDraws,
+          (raw, emailView, touched, notifiedFloor, showForeign, stamps) => {
             const record = raw as GraphqlSoupItem;
             // Resolving a floor can clear it, so each side starts from the
             // same floors.
@@ -132,6 +156,11 @@ describe.each([
             expect(
               run(() => graphqlSoupEntity(record, { emailView }))
             ).toStrictEqual(before);
+            // The attention feeds' stamps, set on the item before.
+            if (stamps)
+              expect(
+                run(() => graphqlSoupEntity(record, { emailView, stamps }))
+              ).toStrictEqual(run(() => composed(record, emailView, stamps)));
 
             if ('error' in before) return;
             const item = mapGraphqlSoupItem(record, { emailView });

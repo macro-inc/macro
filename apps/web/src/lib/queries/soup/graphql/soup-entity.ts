@@ -152,17 +152,23 @@ export function graphqlSoupEntity(
      * page coverage still counts its timestamp.
      */
     includeHidden?: boolean;
+    /**
+     * Server stamps a feed carries beside the record (the REST item's
+     * `touched_at` and `notified_at`), resolved through the same floors.
+     */
+    stamps?: { touchedAt?: string | null; notifiedAt?: string | null };
   }
 ): GraphqlSoupEntity | undefined {
   const frecencyScore = record.frecencyScore ?? 0;
   const notifications = mapGraphqlNotifications(record.notifications);
+  const stamps = options?.stamps;
   const finish = (
     entity: GraphqlSoupEntity,
-    serverNotifiedAt: string | null | undefined = null
+    reminderNotifiedAt: string | null | undefined = null
   ) =>
     finishSoupEntity(entity, {
-      serverTouchedAt: undefined,
-      serverNotifiedAt,
+      serverTouchedAt: stamps?.touchedAt,
+      serverNotifiedAt: stamps?.notifiedAt ?? reminderNotifiedAt,
       isFavorited: record.isFavorited,
       notifications,
     });

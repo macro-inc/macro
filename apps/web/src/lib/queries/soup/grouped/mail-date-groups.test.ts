@@ -27,7 +27,9 @@ describe('cached Mail date groups', () => {
       entities: [],
       cachedMail: true,
       groups: undefined,
-      entitiesById: Object.fromEntries(items.map((entity) => [entity.id, entity])),
+      entitiesById: Object.fromEntries(
+        items.map((entity) => [entity.id, entity])
+      ),
     };
     const grouped = groupCachedMailByDate(data, now);
     expect(
