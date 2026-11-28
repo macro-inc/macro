@@ -13,6 +13,7 @@ import {
   createReactiveSelection,
   type ReactiveSelection,
 } from './reactive-selection';
+import { lastSendOrder as latestSendOnPage } from './send-order';
 import type {
   UrqlInfiniteData,
   UrqlInfiniteQueryOptions,
@@ -182,6 +183,8 @@ export class InfiniteQueryObserver<
   private refetchThrows = false;
   /** The latest send of any page, one since removed included. */
   private lastSendOrder = 0;
+  /** The page's latest send when the latest refetch started. */
+  private refetchFrom = 0;
   /** Pages fetched apart before they replace one; they send too. */
   private readonly detachedPages = new Set<
     Page<PageData, Variables, PageParam>
@@ -275,6 +278,7 @@ export class InfiniteQueryObserver<
         this.state.paginationError !== undefined ||
         this.failedNextPage !== undefined,
       lastSendOrder: this.lastSendOrder,
+      refetchFrom: this.refetchFrom,
       resetToInitialPage: this.resetToInitialPage,
       fetchNextPage: this.fetchNextPage,
       refetch: this.refetch,
@@ -761,6 +765,9 @@ export class InfiniteQueryObserver<
     refetchOptions: UrqlQueryRefetchOptions,
     signal: AbortSignal
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
+    // Every send of this run, the pages it reads again and their
+    // replacements, comes after this one.
+    this.refetchFrom = latestSendOnPage();
     if (signal.aborted || this.destroyed || !this.state.enabled) {
       return this.actionResult();
     }

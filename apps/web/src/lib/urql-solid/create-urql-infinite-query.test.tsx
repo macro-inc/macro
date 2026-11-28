@@ -639,7 +639,8 @@ describe('createUrqlInfiniteQuery', () => {
     expect(orderOf(3)).toBeGreaterThan(orderOf(2) ?? 0);
     expect(query.lastSendOrder).toBe(orderOf(3));
     fake.executions[3]?.next({ values: ['second'], nextCursor: null });
-    await refetching;
+    // It says the latest send as it began: every send of its own is later.
+    expect((await refetching).refetchFrom).toBe(orderOf(1));
     // Dropping the page that sent last leaves the latest send as it was.
     query.resetToInitialPage();
     expect(query.lastSendOrder).toBe(orderOf(3));

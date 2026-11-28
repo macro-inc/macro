@@ -222,6 +222,13 @@ export type UrqlInfiniteQueryResult<
    * a greater one than `lastSendOrder()` then.
    */
   readonly lastSendOrder: number;
+  /**
+   * The latest send of the page (`lastSendOrder()`) when the query's latest
+   * refetch started, 0 before any: each page it read again answers a send
+   * after it, and a page whose latest whole answer is to an earlier send
+   * still shows a read from before that refetch.
+   */
+  readonly refetchFrom: number;
   /** Discards every continuation page while retaining the live initial page. */
   resetToInitialPage(): void;
   fetchNextPage(
