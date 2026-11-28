@@ -216,8 +216,7 @@ pub trait WorkExecutor: Send + Sync + 'static {
 pub type TriggerEvent = Event<AgentTriggerTopicEvent>;
 
 /// What became of one trigger event, recorded on its span as `outcome`, so
-/// a failed event is not mistaken for a fast success where only spans are
-/// exported (error events, which carry messages, are not).
+/// a failed event can be identified without including its error message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum EventOutcome {
@@ -286,8 +285,7 @@ pub(crate) fn millis(duration: Duration) -> i64 {
         outcome = tracing::field::Empty,
         api_status = tracing::field::Empty,
         otel.status_code = tracing::field::Empty,
-    ),
-    err
+    )
 )]
 pub async fn handle_event<Executor: WorkExecutor>(
     event: TriggerEvent,
@@ -306,9 +304,15 @@ pub async fn handle_event<Executor: WorkExecutor>(
                 Ok(()) => record_outcome(&span, EventOutcome::Ok),
                 Err(error) => {
                     record_outcome(&span, error.outcome());
-                    if let Some(status) = error.api_status() {
+                    let api_status = error.api_status();
+                    if let Some(status) = api_status {
                         span.record("api_status", i64::from(status));
                     }
+                    tracing::error!(
+                        error_class = <&'static str>::from(error.outcome()),
+                        api_status,
+                        "agent-trigger dispatch failed"
+                    );
                 }
             }
             tracing::info!(
