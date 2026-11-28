@@ -51,17 +51,40 @@ export function unreconciledServerRecords<Item extends SoupRecord>(
   });
 }
 
+const updatedAtMs = (record: SoupRecord): number =>
+  'updatedAt' in record && typeof record.updatedAt === 'string'
+    ? Date.parse(record.updatedAt)
+    : Number.NaN;
+
+/**
+ * The cached record, unless the server's copy is strictly newer. For pages
+ * that bypassed the cache, whose records never reached it: the cache's copy
+ * can be older, and on a tie or a record without a time it carries local
+ * edits the server's lacks.
+ */
+export function newerSoupRecord<Item extends SoupRecord>(
+  cached: Item,
+  server: Item
+): Item {
+  return updatedAtMs(server) > updatedAtMs(cached) ? server : cached;
+}
+
 /** Materialize only reconciled survivors, preserving baseline display data if
- * a selected record is incomplete. Unrenderable new candidates are omitted. */
+ * a selected record is incomplete. Unrenderable new candidates are omitted.
+ * A selected record replaces the baseline's unless `choose` picks otherwise. */
 export function materializeReconciledSoup<Item extends SoupRecord>(
   keys: readonly string[],
   selected: readonly { recordKey: string; record: Item }[],
-  baseline: readonly Item[]
+  baseline: readonly Item[],
+  choose: (selected: Item, baseline: Item) => Item = (record) => record
 ): Item[] {
   const records = new Map(
     baseline.map((record) => [soupItemKey(record), record])
   );
-  for (const { recordKey, record } of selected) records.set(recordKey, record);
+  for (const { recordKey, record } of selected) {
+    const server = records.get(recordKey);
+    records.set(recordKey, server ? choose(record, server) : record);
+  }
   return [...new Set(keys)].flatMap((key) => {
     const record = records.get(key);
     return record ? [record] : [];

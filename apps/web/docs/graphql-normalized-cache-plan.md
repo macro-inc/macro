@@ -1336,22 +1336,29 @@ coordinating query lifetimes.
 
 A by-ID read has no server input until the cache says which records it lacks,
 so it waits; nothing builds a page without an input. Server pages come from a
-read chain (its first input, and whether it reads directly) that fixes the
-variables of every page, so a cache reset, owner handoff or changed request
-ends the chain instead of leaving a page without input. A next page asked for
-outside the current chain is skipped (`waiting`, `chain-ended`,
-`no-next-page`, `unbuildable`), never an error. After one second of visible
-time without the cache's answer (`CACHE_READ_DEADLINE_MS` in
-`queries/cache-read.ts`; hidden time does not count), the read sends its whole
-request through the fetch-only client beside the cache path. That request
-admits nothing to the cache: it would queue behind the owner it bypassed, and
-the cache takes the records the next time the read resolves through it. If the
-cache answers first the direct read is dropped; if the direct read answers it
-keeps its chain until the scope or login changes; if it fails the read waits
-for the cache's own ten-second bound. A new login ends a direct read. Each tab
-counts these outcomes unsampled and reports them every five minutes as
+read chain (its first input, whether it reads directly, and the cache
+generation that decided it) that fixes the variables of every page, so a cache
+reset, owner handoff or changed request starts a new chain from its own first
+page instead of leaving a page without input or continuing an old cursor. A
+next page asked for outside a loaded chain is skipped (`waiting`,
+`no-next-page`, `unbuildable`), never an error. The policy lives in
+`queries/cache-read-policy.ts`; the by-ID chain decisions in
+`soup/graphql/by-id-read.ts`. After one second of visible time without the
+cache's answer (`CACHE_READ_DEADLINE_MS` in `queries/cache-read.ts`; hidden
+time does not count), the read sends its whole request through the fetch-only
+client beside the cache path. That request admits nothing to the cache: it
+would queue behind the owner it bypassed, and the cache takes the records the
+next time the read resolves through it. If the cache answers first the direct
+read is dropped; a cache that fails or can't be reached decides nothing, so the
+direct read keeps running. If the direct read answers it keeps its chain until
+the scope or login changes, and a cached copy of one of its records shows only
+while it is at least as new as the server's (`newerSoupRecord`); if it fails
+the read waits for the cache's own ten-second bound. A new login ends a direct
+read. Each tab counts these outcomes unsampled and sends them as
 `graphql_cache.read.summary` (reads by surface, source, skip reason and wait
-bucket).
+bucket) on the first outcome five minutes after the last summary and whenever
+the page is hidden; the routed flow's span carries the read's source and wait
+and an event per direct-read outcome.
 
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.

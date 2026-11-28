@@ -1,4 +1,5 @@
 import { Telemetry } from '@macro-inc/observability';
+import { match } from 'ts-pattern';
 
 /**
  * Visible time a read waits for the cache to resolve its input before it
@@ -12,9 +13,7 @@ export const CACHE_READ_DEADLINE_MS = 1000;
 export type NextPageSkip =
   /** The read has no input yet: it waits for the cache or its direct read. */
   | 'waiting'
-  /** The pages on screen belong to a scope, account or cache generation
-   * that is no longer current; the new chain starts from its first page. */
-  | 'chain-ended'
+  /** The current chain has no next page, or has not loaded its first one. */
   | 'no-next-page'
   /** The request has no GraphQL translation. */
   | 'unbuildable';
@@ -63,53 +62,87 @@ function waitBucket(waitedMs: number): string {
   return 'ge_10s';
 }
 
+const snake = (name: string) => name.replaceAll('-', '_');
+
 function counterKey(surface: ReadSurface, outcome: ReadOutcome): string {
-  const prefix = `cache_read.${surface.replaceAll('-', '_')}`;
-  if (outcome.kind === 'ready')
-    return `${prefix}.ready.${outcome.source.replaceAll('-', '_')}.${waitBucket(outcome.waitedMs)}`;
-  if (outcome.kind === 'skipped')
-    return `${prefix}.next_page_skipped.${outcome.reason.replaceAll('-', '_')}`;
-  return `${prefix}.direct.${outcome.event.replaceAll('-', '_')}`;
+  const prefix = `cache_read.${snake(surface)}`;
+  return match(outcome)
+    .with(
+      { kind: 'ready' },
+      ({ source, waitedMs }) =>
+        `${prefix}.ready.${snake(source)}.${waitBucket(waitedMs)}`
+    )
+    .with(
+      { kind: 'skipped' },
+      ({ reason }) => `${prefix}.next_page_skipped.${snake(reason)}`
+    )
+    .with({ kind: 'direct' }, ({ event }) => `${prefix}.direct.${snake(event)}`)
+    .exhaustive();
+}
+
+/** Calls back each time the page is hidden; the last chance a closing tab
+ * reliably gets, since `pagehide` exports what is already queued. */
+function onPageHidden(callback: () => void): void {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') callback();
+  });
 }
 
 /**
  * Counts every cache read of this tab, unsampled: when it became ready, from
  * which source and how long it waited, each direct read, and each next page
- * that was not requested. The first read after five minutes sends one log with
- * the counts since the last one. No ids, inputs or query text are kept.
+ * that was not requested. It sends one log with the counts since the last one
+ * on the first read five minutes after that, and whenever the page is hidden,
+ * so a tab that closes keeps its last counts. No ids, inputs or query text are
+ * kept.
  */
 export function createCacheReadSummary({
   now = () => performance.now(),
   report = (attributes: Record<string, number>) =>
     Telemetry.info('graphql_cache.read.summary', attributes),
+  whenHidden = onPageHidden,
 }: {
   now?: () => number;
   report?: (attributes: Record<string, number>) => void;
+  /** Subscribes to the page being hidden; called once, on the first read. */
+  whenHidden?: (callback: () => void) => void;
 } = {}) {
   const counters = new Map<string, number>();
   let startedAt = now();
   let nextReportAt = startedAt + SUMMARY_INTERVAL_MS;
+  let watchingHidden = false;
+
+  const flush = (): void => {
+    if (counters.size === 0) return;
+    const time = now();
+    nextReportAt = time + SUMMARY_INTERVAL_MS;
+    const attributes: Record<string, number> = {
+      'cache_read.summary_interval_ms': time - startedAt,
+      ...Object.fromEntries(counters),
+    };
+    try {
+      report(attributes);
+      counters.clear();
+      startedAt = time;
+    } catch {
+      // Keep the counts for the next interval; a failed export must never
+      // fail a read.
+    }
+  };
 
   return {
     record(surface: ReadSurface, outcome: ReadOutcome): void {
+      if (!watchingHidden) {
+        watchingHidden = true;
+        whenHidden(flush);
+      }
       const key = counterKey(surface, outcome);
       counters.set(key, (counters.get(key) ?? 0) + 1);
-      const time = now();
-      if (time < nextReportAt) return;
-      nextReportAt = time + SUMMARY_INTERVAL_MS;
-      const attributes: Record<string, number> = {
-        'cache_read.summary_interval_ms': time - startedAt,
-        ...Object.fromEntries(counters),
-      };
-      try {
-        report(attributes);
-        counters.clear();
-        startedAt = time;
-      } catch {
-        // Keep the counts for the next interval; a failed export must never
-        // fail a read.
-      }
+      if (now() >= nextReportAt) flush();
     },
+    /** Sends the counts since the last summary, if there are any. */
+    flush,
   };
 }
 
