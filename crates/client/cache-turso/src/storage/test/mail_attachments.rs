@@ -701,6 +701,96 @@ fn a_shadow_composed_before_the_batches_gets_its_document_s_kinds() {
 }
 
 /// A push of thread 0's server document, without attachment kinds.
+/// A push composes a shadow without the aliases settled creates left, so it
+/// drops a write still queued under the created thread's local key, which a
+/// settlement keeps. The batches change only a shadow's kinds, so they leave
+/// what that push left.
+#[test]
+fn the_batches_change_only_a_shadow_s_kinds() {
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("mail-attachments-alias-push").unwrap();
+        let key = predicate_index::RecordKey::new(format!("{THREAD}:t-0")).unwrap();
+        store(
+            &storage,
+            &[Shape {
+                profile: DOCUMENT_PROFILES[1],
+                complete: true,
+                record: true,
+                attachments: vec![Some(Some("application/pdf"))],
+            }],
+            None,
+        );
+        let alias = cache_core::identity::alias_record(&EntityKey::entity(THREAD, &["t-0"]));
+        put_record(
+            &storage,
+            &EntityKey::entity(THREAD, &["local-0"]),
+            alias
+                .fields
+                .iter()
+                .map(|(field, value)| (field.as_str(), value.clone()))
+                .collect(),
+        );
+        let server = mail_document("server", &[]);
+        let patch = |record_key: predicate_index::RecordKey,
+                     exact: Vec<predicate_index::ExactAttributePatch>,
+                     sorts: Vec<predicate_index::IntegerFact>| {
+            predicate_index::OptimisticProjectionMutation::Patch {
+                record_key,
+                profile: server.profile.clone(),
+                partition: server.partition.clone(),
+                exact,
+                integers: Vec::new(),
+                sorts,
+            }
+        };
+        // A draft edit still under the local key, then a write under the
+        // server's.
+        queue(
+            &mut storage,
+            vec![patch(
+                predicate_index::RecordKey::new(format!("{THREAD}:local-0")).unwrap(),
+                Vec::new(),
+                vec![predicate_index::IntegerFact {
+                    attribute: Token::new("updated-at").unwrap(),
+                    value: 9,
+                }],
+            )],
+        )
+        .await;
+        queue(
+            &mut storage,
+            vec![patch(
+                key.clone(),
+                vec![predicate_index::ExactAttributePatch {
+                    attribute: Token::new("owner").unwrap(),
+                    values: vec![predicate_index::ExactValue::utf8("read").unwrap()],
+                }],
+                Vec::new(),
+            )],
+        )
+        .await;
+        forget_version(&storage);
+        reopen(&storage);
+        push_server_document(&mut storage).await;
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(mail_document(
+                "read",
+                &[]
+            ))),
+            "the push dropped the draft edit"
+        );
+        finish(&storage);
+        assert_eq!(
+            shadow_state(&storage, &key).await,
+            Some(OptimisticProjectionState::Complete(mail_document(
+                "read",
+                &[AttachmentKind::Pdf]
+            )))
+        );
+    });
+}
+
 async fn push_server_document(storage: &mut TursoStorage) {
     storage
         .put_batch_with_projections(
@@ -1058,8 +1148,8 @@ fn the_queue_rewrite_follows_aliases_and_keeps_what_it_cannot_improve() {
 }
 
 /// A write queued by a build without the facts holds a Mail document with
-/// none, and each push composes the thread's shadow from it again. The first
-/// batch gives it the thread's kinds, so the shadow keeps them through a push
+/// none, and each push composes the thread's shadow from it again. The open
+/// gives it the thread's kinds, so the shadow keeps them through a push
 /// and over an incomplete server document.
 #[test]
 fn a_write_queued_before_the_facts_gets_them_first() {

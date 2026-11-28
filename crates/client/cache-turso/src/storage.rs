@@ -1086,8 +1086,8 @@ impl TursoStorage {
 
     /// Writes the next batch of the Mail attachment facts a cache stored
     /// before it had them (`storage/mail_attachments.rs`), in a transaction of
-    /// its own: at most 64 threads' documents, or the Mail shadows composed
-    /// again (the open writes the queued writes' Mail documents). Run it
+    /// its own: at most 64 threads' documents, or the Mail shadows' kinds
+    /// (the open writes the queued writes' Mail documents). Run it
     /// between requests, or before reading a page that reads the facts as
     /// evidence ([`PredicateIndexStorage::finish_backfill`]), until it reports
     /// [`AttachmentFactsStep::done`]; until then the storage reports the
@@ -2527,6 +2527,37 @@ fn recompose_shadows(
     if keys.is_empty() {
         return Ok(());
     }
+    let Some(shadows) = composed_shadows(connection, keys, states, identities)? else {
+        return Ok(());
+    };
+    let mut delete = driver::prepare(connection, OPTIMISTIC_INDEX_DOCUMENT_DELETE)?;
+    for (key, shadow) in keys.iter().zip(shadows) {
+        let changed = driver::execute_prepared(&mut delete, vec![text(key.as_str())])?;
+        if !(0..=1).contains(&changed) {
+            return Err(invariant());
+        }
+        if let Some(shadow) = shadow {
+            insert_optimistic_projection(
+                connection,
+                mutation_id_to_sql(shadow.owner)?,
+                shadow.state,
+                shadow.uncertainty,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Each of `keys`' shadow (sorted, distinct), composed from the queued
+/// writes moved through `identities` over `states`, without writing it.
+/// `None` when no write is queued and no shadow is stored, so there is
+/// nothing to compose and none to delete.
+fn composed_shadows(
+    connection: &Db,
+    keys: &[PredicateRecordKey],
+    states: &HashMap<PredicateRecordKey, ProjectionState>,
+    identities: &cache_core::identity::IdentityMap,
+) -> Result<Option<Vec<Option<EffectiveOptimisticProjection>>>, TursoStorageError> {
     let sources = driver::query(connection, QUEUE_SELECT, Vec::new())?
         .into_iter()
         .map(|row| {
@@ -2543,7 +2574,7 @@ fn recompose_shadows(
     if sources.is_empty()
         && driver::query(connection, OPTIMISTIC_INDEX_DOCUMENT_ANY, Vec::new())?.is_empty()
     {
-        return Ok(());
+        return Ok(None);
     }
     // Index each pending contribution once per batch. A large retirement
     // page must not scan the whole queue again for each deleted key.
@@ -2561,39 +2592,28 @@ fn recompose_shadows(
             }
         }
     }
-    let mut delete = driver::prepare(connection, OPTIMISTIC_INDEX_DOCUMENT_DELETE)?;
-    for key in keys {
-        let changed = driver::execute_prepared(&mut delete, vec![text(key.as_str())])?;
-        if !(0..=1).contains(&changed) {
-            return Err(invariant());
-        }
-        let layers = by_key
-            .get(key)
-            .into_iter()
-            .flat_map(|owners| owners.iter())
-            .map(
-                |(owner, mutations)| cache_core::predicate::ProjectionMutationLayer {
-                    owner: *owner,
-                    mutations,
-                },
+    keys.iter()
+        .map(|key| {
+            let layers = by_key
+                .get(key)
+                .into_iter()
+                .flat_map(|owners| owners.iter())
+                .map(
+                    |(owner, mutations)| cache_core::predicate::ProjectionMutationLayer {
+                        owner: *owner,
+                        mutations,
+                    },
+                )
+                .collect::<Vec<_>>();
+            cache_core::predicate::compose_effective_optimistic_projection(
+                key,
+                states.get(key),
+                &layers,
             )
-            .collect::<Vec<_>>();
-        if let Some(shadow) = cache_core::predicate::compose_effective_optimistic_projection(
-            key,
-            states.get(key),
-            &layers,
-        )
-        .map_err(|_| invariant())?
-        {
-            insert_optimistic_projection(
-                connection,
-                mutation_id_to_sql(shadow.owner)?,
-                shadow.state,
-                shadow.uncertainty,
-            )?;
-        }
-    }
-    Ok(())
+            .map_err(|_| invariant())
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
 }
 
 /// Write `state` over `previous`, the state this transaction loaded for the

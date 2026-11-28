@@ -944,7 +944,7 @@ fn conform_queue(
 /// Composes the index shadow of each of `keys` again, from the queued
 /// projections left, moved through `aliases`, over the stored projections
 /// left.
-pub(super) fn recompose_queued_shadows(
+fn recompose_queued_shadows(
     connection: &Db,
     keys: BTreeSet<PredicateRecordKey>,
     aliases: &IdentityMap,

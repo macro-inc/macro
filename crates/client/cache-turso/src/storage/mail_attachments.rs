@@ -17,11 +17,11 @@
 //! The batches go in this order. The queued writes' Mail documents come
 //! first, in the open, before an engine loads the queue: each later push for a
 //! thread composes its shadow from them again, and an engine composes shadows
-//! from the copy of the queue it loaded. Then the authoritative documents. A document the projection writes
-//! meanwhile has its facts already, so these batches need only reach the ones
-//! stored before, whose ids do not change. Last, every Mail shadow is composed
-//! again from the queued writes over those documents, as a push composes it:
-//! one composed before then may lack kinds or hold stale ones.
+//! from the copy of the queue it loaded. Then the authoritative documents. A
+//! document the projection writes meanwhile has its facts already, so these
+//! batches need only reach the ones stored before, whose ids do not change. Last, every Mail shadow takes the
+//! kinds it is composed with over those documents (one composed before then
+//! may lack them or hold stale ones), and nothing else of it changes.
 //!
 //! A batch gives an authoritative document the kinds its thread record names
 //! in place of any it held. A build without the facts stores a thread's new
@@ -62,7 +62,7 @@ pub(super) enum Position {
     /// Complete authoritative documents of `mail::DOCUMENT_PROFILES[profile]`
     /// with ids after `after`.
     Documents { profile: usize, after: i64 },
-    /// The Mail shadows, composed again.
+    /// The Mail shadows' kinds.
     Shadows,
 }
 
@@ -113,17 +113,17 @@ impl Position {
 pub(super) struct Step {
     /// The batch after it, `None` when it was the last.
     pub(super) next: Option<Position>,
-    /// The Mail documents it read, or the Mail shadows it composed.
+    /// The Mail documents it read, or the Mail shadows it gave kinds.
     pub(super) documents: u64,
 }
 
 /// Writes one batch at `position`, inside the caller's write transaction:
 /// the queued writes' Mail documents (in the open, [`open`]), up to
 /// [`BATCH_SIZE`] complete
-/// authoritative Mail documents of one profile, or the Mail shadows. A
+/// authoritative Mail documents of one profile, or the Mail shadows' kinds. A
 /// document's facts, from its thread record, replace its own; one they take
-/// past the attribute limit becomes incomplete. The shadows go last, composed
-/// again over the documents the batches wrote.
+/// past the attribute limit becomes incomplete. The shadows' kinds go last,
+/// composed over the documents the batches wrote.
 pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoStorageError> {
     let (profile, after) = match position {
         Position::Queue => {
@@ -139,7 +139,7 @@ pub(super) fn step(connection: &Db, position: Position) -> Result<Step, TursoSto
         Position::Shadows => {
             return Ok(Step {
                 next: None,
-                documents: recompose_mail_shadows(connection)?,
+                documents: conform_mail_shadows(connection)?,
             });
         }
         Position::Documents { profile, after } => (profile, after),
@@ -228,32 +228,85 @@ fn conform_queue(connection: &Db) -> Result<(), TursoStorageError> {
     Ok(())
 }
 
-/// Composes each Mail shadow again from the queued writes, moved through the
-/// aliases settled creates left, over the stored documents, as the schema
-/// tiers' open does; returns how many there were. A push composes a thread's
-/// shadow the same way, so the shadow reads the same before and after one.
-/// Shadows exist only for keys queued writes name, so the queue bounds them,
-/// and it is read whole, as [`conform_queue`] and every push read it.
-fn recompose_mail_shadows(connection: &Db) -> Result<u64, TursoStorageError> {
-    let mut parameters = vec![text(mail::PARTITION)];
+/// Gives each complete Mail shadow the kinds it takes when composed again
+/// from the queued writes, moved through the aliases settled creates left,
+/// over the documents the batches wrote; returns how many there were. Only
+/// the kinds change: a push composes a shadow without the aliases and a
+/// settlement with them, and the shadow keeps whatever else the last of them
+/// gave it. Shadows exist only for keys queued writes name, so the queue
+/// bounds them, and it is read whole, as [`conform_queue`] and every push
+/// read it.
+fn conform_mail_shadows(connection: &Db) -> Result<u64, TursoStorageError> {
+    let mut parameters = vec![
+        text(mail::PARTITION),
+        Value::from_i64(OptimisticIndexDocumentState::Complete as i64),
+    ];
     parameters.extend(mail::DOCUMENT_PROFILES.iter().map(|profile| text(profile)));
-    let keys = driver::query(
+    let shadows = driver::query(
         connection,
         &format!(
-            "SELECT record_key FROM optimistic_index_documents WHERE partition = ?1 AND profile IN ({})",
-            derived_sorts::placeholders(2, mail::DOCUMENT_PROFILES.len())
+            "SELECT id, record_key FROM optimistic_index_documents WHERE partition = ?1 AND state = ?2 AND profile IN ({}) ORDER BY record_key",
+            derived_sorts::placeholders(3, mail::DOCUMENT_PROFILES.len())
         ),
         parameters,
     )?
     .iter()
-    .map(|row| PredicateRecordKey::new(required_text(row, 0)?).map_err(|_| invariant()))
-    .collect::<Result<BTreeSet<_>, _>>()?;
-    let shadows = u64::try_from(keys.len()).map_err(|_| invariant())?;
-    if !keys.is_empty() {
-        let aliases = schema_store::queue_aliases(connection, decode_record)?;
-        schema_store::recompose_queued_shadows(connection, keys, &aliases)?;
+    .map(|row| {
+        Ok((
+            required_i64(row, 0)?,
+            PredicateRecordKey::new(required_text(row, 1)?).map_err(|_| invariant())?,
+        ))
+    })
+    .collect::<Result<Vec<_>, TursoStorageError>>()?;
+    let count = u64::try_from(shadows.len()).map_err(|_| invariant())?;
+    if shadows.is_empty() {
+        return Ok(0);
     }
-    Ok(shadows)
+    let keys = shadows
+        .iter()
+        .map(|(_, key)| key.clone())
+        .collect::<Vec<_>>();
+    let states = keys
+        .iter()
+        .cloned()
+        .zip(load_projection_states(connection, &keys)?)
+        .filter_map(|(key, state)| state.map(|state| (key, state)))
+        .collect::<HashMap<_, _>>();
+    let aliases = schema_store::queue_aliases(connection, decode_record)?;
+    let Some(composed) = composed_shadows(connection, &keys, &states, &aliases)? else {
+        return Ok(count);
+    };
+    let attribute = mail::token(mail::ATTACHMENT_ATTRIBUTE);
+    for ((id, _), shadow) in shadows.iter().zip(composed) {
+        let Some(EffectiveOptimisticProjection {
+            state: OptimisticProjectionState::Complete(document),
+            ..
+        }) = shadow
+        else {
+            continue;
+        };
+        driver::execute(
+            connection,
+            "DELETE FROM optimistic_exact_facts WHERE document_id = ?1 AND attribute = ?2",
+            vec![Value::from_i64(*id), text(attribute.as_str())],
+        )?;
+        for fact in document
+            .exact_facts
+            .iter()
+            .filter(|fact| fact.attribute == attribute)
+        {
+            driver::execute(
+                connection,
+                OPTIMISTIC_EXACT_FACT_INSERT,
+                vec![
+                    Value::from_i64(*id),
+                    text(attribute.as_str()),
+                    Value::from_blob(fact.value.as_bytes().to_vec()),
+                ],
+            )?;
+        }
+    }
+    Ok(count)
 }
 
 /// The thread record `document` names, through the aliases a settled create
