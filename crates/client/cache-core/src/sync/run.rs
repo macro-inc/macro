@@ -134,7 +134,9 @@ pub(crate) struct RunBasis {
 impl RunBasis {
     /// Whether a run begun on this basis may apply a frame to the cache as
     /// it is `now`. A cache with no authority yet gets its first one from the
-    /// host (`current_authority`), not from a transition: the run adopts it.
+    /// host (`current_authority`), or from a transition that retires nothing:
+    /// the run adopts it. A transition that retires records renews the reset
+    /// epoch, so a run never adopts its generation.
     pub(crate) fn admit(&mut self, now: Self) -> bool {
         if self.reset_epoch != now.reset_epoch {
             return false;

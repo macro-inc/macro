@@ -8,11 +8,13 @@
 //! [`RunBasis`]): `sync_apply_next` fails with [`SyncStreamError::Superseded`]
 //! once a clear, a reset or an authority transition (another account, a
 //! permission change) renewed the engine's reset epoch or authority
-//! generation. Every host gets the same rule. A sync page never switches the
-//! cache's account: a page for another account than the one the cache is
-//! bound to ends the run as superseded (it is from a stale run), and a page
-//! for a cache bound to none binds it. So a sync write never resets the
-//! cache, and hosts need no step before an account switch on this path.
+//! generation; a transition that retires records renews the reset epoch, so
+//! even a run begun before the cache had an authority stops. Every host gets
+//! the same rule. A sync page never switches the cache's account: a page for
+//! another account than the one the cache is bound to ends the run as
+//! superseded (it is from a stale run), and a page for a cache bound to none
+//! binds it. So a sync write never resets the cache, and hosts need no step
+//! before an account switch on this path.
 //!
 //! A page can be read on the server before an edit and applied after the
 //! edit's confirmation (the host reads ahead while the cache writes, and a
