@@ -5,9 +5,9 @@ use std::{collections::HashMap, marker::PhantomData, str::FromStr};
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-        ChannelRoleResult, CrmEntityAccess, Entity, EntityAccessAuth, EntityAccessReceipt,
-        EntityAudience, EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
-        ViewAccessLevel,
+        ChannelRoleResult, CheckFailure, CrmEntityAccess, Entity, EntityAccessAuth,
+        EntityAccessReceipt, EntityAudience, EntityPermission, EntityType, RequiredPermission,
+        TeamRole, UserTeamInfo, ViewAccessLevel,
     },
     ports::{
         AccessRepository, AccessibleDatabases, AccessibleForms, AccessiblePipelines,
@@ -496,12 +496,15 @@ where
                     ?error,
                     "bulk email thread access check failed"
                 );
+                // An outage stays retryable for every thread, as it is for one.
+                let failure = match error {
+                    AccessError::Unavailable(_) => CheckFailure::Unavailable,
+                    _ => CheckFailure::Internal,
+                };
                 for (thread_id, _) in valid_ids {
                     receipts.insert(
                         thread_id,
-                        Err(AccessError::internal(
-                            "bulk email thread access check failed",
-                        )),
+                        Err(failure.into_error("bulk email thread access check failed")),
                     );
                 }
                 return receipts;
@@ -517,10 +520,10 @@ where
         // The permission check the single-thread path makes: no level, or one
         // below View, is a refusal. A thread whose check failed is refused too.
         for (thread_id, id) in valid_ids {
-            if access.failed.contains(&id) {
+            if let Some(failure) = access.failed.get(&id) {
                 receipts.insert(
                     thread_id,
-                    Err(AccessError::internal("email thread access check failed")),
+                    Err(failure.into_error("email thread access check failed")),
                 );
                 continue;
             }

@@ -598,60 +598,74 @@ async fn mixed_list(
     Ok((fixture, mine, ids, expected, remaining))
 }
 
-/// One CRM chunk failing keeps the owned thread and every other chunk's
-/// answers, and refuses only that chunk's threads.
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_failed_crm_chunk_refuses_only_its_threads(pool: PgPool) -> anyhow::Result<()> {
-    let (fixture, mine, ids, expected, remaining) = mixed_list(&pool).await?;
-    assert_eq!(expected.get(&mine), Some(&AccessLevel::Owner));
-    assert_eq!(expected.get(&fixture.crm_ok), Some(&AccessLevel::Comment));
-
-    // The CRM check now fails for `crm_ok`, and only for it.
+/// Makes the CRM check raise `error_code` for `thread`, and only for it.
+async fn fail_crm_check(pool: &PgPool, thread: Uuid, error_code: &str) -> anyhow::Result<()> {
     sqlx::query!(
         "ALTER FUNCTION crm_email_thread_allowed(UUID, UUID) RENAME TO crm_email_thread_allowed_real"
     )
-    .execute(&pool)
+    .execute(pool)
     .await?;
     sqlx::query!(
         r#"
         CREATE FUNCTION crm_email_thread_allowed(crm_team UUID, email_thread UUID)
         RETURNS BOOLEAN LANGUAGE plpgsql STABLE AS $$
+        DECLARE
+            error_code TEXT;
         BEGIN
-            IF EXISTS (
-                SELECT 1 FROM email_threads
-                WHERE id = email_thread AND provider_id = 'test-failing-crm-check'
-            ) THEN
-                RAISE EXCEPTION 'CRM check failed for this thread';
+            SELECT substring(provider_id FROM '^test-failing-crm-check:(.*)$')
+            INTO error_code
+            FROM email_threads
+            WHERE id = email_thread;
+            IF error_code IS NOT NULL THEN
+                RAISE EXCEPTION 'CRM check failed for this thread' USING ERRCODE = error_code;
             END IF;
             RETURN crm_email_thread_allowed_real(crm_team, email_thread);
         END
         $$
         "#
     )
-    .execute(&pool)
+    .execute(pool)
     .await?;
     sqlx::query!(
-        "UPDATE email_threads SET provider_id = 'test-failing-crm-check' WHERE id = $1",
-        fixture.crm_ok
+        "UPDATE email_threads SET provider_id = 'test-failing-crm-check:' || $2::text WHERE id = $1",
+        thread,
+        error_code
     )
-    .execute(&pool)
+    .execute(pool)
     .await?;
+    Ok(())
+}
+
+/// With `crm_ok`'s CRM check raising `error_code`: that chunk's threads fail
+/// with `failure`, and the owned thread and every other answer stay.
+async fn assert_failed_crm_chunk(
+    pool: PgPool,
+    error_code: &str,
+    failure: CheckFailure,
+) -> anyhow::Result<()> {
+    let (fixture, mine, ids, expected, remaining) = mixed_list(&pool).await?;
+    assert_eq!(expected.get(&mine), Some(&AccessLevel::Owner));
+    assert_eq!(expected.get(&fixture.crm_ok), Some(&AccessLevel::Comment));
+    fail_crm_check(&pool, fixture.crm_ok, error_code).await?;
 
     let viewer = user(REQUESTER);
     let source_ids = get_user_source_ids(&pool, Some(&viewer)).await?;
     let access = threads_access_in_chunks(&pool, &ids, &source_ids, &viewer, CRM_CHUNKS).await?;
 
-    let failing: HashSet<Uuid> = split_evenly(&remaining, CRM_CHUNKS)
+    let failing: BTreeMap<Uuid, CheckFailure> = split_evenly(&remaining, CRM_CHUNKS)
         .into_iter()
         .find(|chunk| chunk.contains(&fixture.crm_ok))
-        .map(|chunk| chunk.iter().copied().collect())
+        .map(|chunk| chunk.iter().map(|id| (*id, failure)).collect())
         .unwrap_or_default();
-    assert!(failing.contains(&fixture.crm_ok));
+    assert!(failing.contains_key(&fixture.crm_ok));
     assert!(failing.len() < remaining.len(), "other chunks answer");
-    assert_eq!(access.failed, failing);
+    assert_eq!(
+        access.failed.into_iter().collect::<BTreeMap<_, _>>(),
+        failing
+    );
     let wanted: BTreeMap<_, _> = expected
         .into_iter()
-        .filter(|(id, _)| !failing.contains(id))
+        .filter(|(id, _)| !failing.contains_key(id))
         .collect();
     assert!(wanted.len() > 1, "answers outside the owned thread");
     assert_eq!(
@@ -659,6 +673,22 @@ async fn a_failed_crm_chunk_refuses_only_its_threads(pool: PgPool) -> anyhow::Re
         wanted
     );
     Ok(())
+}
+
+/// One CRM chunk failing keeps the owned thread and every other chunk's
+/// answers, and refuses only that chunk's threads.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failed_crm_chunk_refuses_only_its_threads(pool: PgPool) -> anyhow::Result<()> {
+    // `raise_exception`: a failure a retry cannot fix.
+    assert_failed_crm_chunk(pool, "P0001", CheckFailure::Internal).await
+}
+
+/// A CRM chunk that fails transiently refuses its threads as unavailable, so
+/// callers that retry an outage still can.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_transiently_failed_crm_chunk_stays_retryable(pool: PgPool) -> anyhow::Result<()> {
+    // `serialization_failure`, which the adapter classifies as transient.
+    assert_failed_crm_chunk(pool, "40001", CheckFailure::Unavailable).await
 }
 
 /// A failed share statement keeps the owned thread and refuses every other
@@ -678,7 +708,14 @@ async fn a_failed_share_statement_refuses_only_the_threads_it_covered(
     let source_ids = get_user_source_ids(&pool, Some(&viewer)).await?;
     let access = threads_access_in_chunks(&pool, &ids, &source_ids, &viewer, CRM_CHUNKS).await?;
 
-    assert_eq!(access.failed, remaining.into_iter().collect::<HashSet<_>>());
+    // A missing relation is not transient.
+    assert_eq!(
+        access.failed,
+        remaining
+            .into_iter()
+            .map(|id| (id, CheckFailure::Internal))
+            .collect::<HashMap<_, _>>()
+    );
     assert_eq!(access.levels, HashMap::from([(mine, AccessLevel::Owner)]));
     Ok(())
 }

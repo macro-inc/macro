@@ -3,10 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use std::{
-    collections::{HashMap, HashSet},
-    marker::PhantomData,
-};
+use std::{collections::HashMap, marker::PhantomData};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
@@ -154,9 +151,34 @@ pub struct EmailThreadsAccess {
     /// Each answered thread's highest level; threads without access are left
     /// out.
     pub levels: HashMap<Uuid, AccessLevel>,
-    /// Threads whose check failed. None of them is in `levels`: each one is
-    /// refused.
-    pub failed: HashSet<Uuid>,
+    /// Threads whose check failed, with how. None of them is in `levels`:
+    /// each one is refused.
+    pub failed: HashMap<Uuid, CheckFailure>,
+}
+
+/// How part of a batched access check failed, in [`AccessError`]'s retry
+/// vocabulary.
+///
+/// `Internal` outranks `Unavailable`: a thread with one part that failed for
+/// good stays `Internal`, since a retry cannot answer it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CheckFailure {
+    /// A backing service failed transiently; retrying may succeed
+    /// ([`AccessError::Unavailable`]).
+    Unavailable,
+    /// Retrying will not help ([`AccessError::Internal`]).
+    Internal,
+}
+
+impl CheckFailure {
+    /// The error a thread whose check failed this way is refused with.
+    pub fn into_error(self, reason: &'static str) -> AccessError {
+        let report = rootcause::report!(reason).into_dynamic();
+        match self {
+            Self::Unavailable => AccessError::Unavailable(report),
+            Self::Internal => AccessError::Internal(report),
+        }
+    }
 }
 
 /// Entities of one type whose current users are the same, with those users.

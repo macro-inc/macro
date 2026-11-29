@@ -15,7 +15,8 @@ use crate::domain::telemetry::{record_source_ids, span_count};
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotId, CallChannelInfo, ChannelRoleResult,
-        CrmEntityAccess, EmailThreadsAccess, EntityAudience, EntityType, UserTeamInfo,
+        CheckFailure, CrmEntityAccess, EmailThreadsAccess, EntityAudience, EntityType,
+        UserTeamInfo,
     },
     ports::AccessRepository,
 };
@@ -1139,6 +1140,16 @@ fn is_transient(e: &sqlx::Error) -> bool {
         sqlx::Error::Database(db)
             if matches!(db.code().as_deref(), Some("40001") | Some("40P01"))
     )
+}
+
+/// How a failed statement of a batched check failed, classified as
+/// [`AccessError`] is.
+pub(super) fn check_failure(e: &sqlx::Error) -> CheckFailure {
+    if is_transient(e) {
+        CheckFailure::Unavailable
+    } else {
+        CheckFailure::Internal
+    }
 }
 
 fn classified(transient: bool, report: rootcause::Report) -> AccessError {
