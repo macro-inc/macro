@@ -92,6 +92,10 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
 - This crate must stay wasm-compatible — no `sqlx`, no native-only crates in
   default features; native-only test fixtures live under
   `[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]`.
+- `fixtures/web-shared-threads-email-filter.json` is what the web's
+  `sharedThreadsFilters` (Quick Access's share check) sends. Its web test and
+  `src/mail/test/shared_threads.rs` both read it, so a builder change on
+  either side fails until the file and the other side follow; edit it by hand.
 - Native apps run this crate from their binary while the web bundle updates
   over the air, so web code meets older versions. Requests use
   `deny_unknown_fields`: send a new field only once a result shows the engine

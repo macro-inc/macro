@@ -1,8 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createTauriCacheHost } from '@graphql-cache/host/tauri-host';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import { createSharedMailBackfillFetcher } from './shared-mail-backfill';
+import {
+  createSharedMailBackfillFetcher,
+  sharedThreadsFilters,
+} from './shared-mail-backfill';
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', async () => {
@@ -221,4 +227,25 @@ vi.mock('@graphql-cache/authority', async (importOriginal) => {
       verified: () => true,
     }),
   };
+});
+
+describe('Shared Mail filters for given threads', () => {
+  // The cache's test (`shared_threads` in soup_filter_cache_adapter) reads this
+  // hand-kept file, builds the same filters and checks the Shared view answers
+  // them; a change to the builder updates it by hand.
+  it('builds the filters the cache test reads', () => {
+    const cases: { threadIds: string[]; filters: unknown }[] = JSON.parse(
+      readFileSync(
+        resolve(
+          dirname(fileURLToPath(import.meta.url)),
+          '../../../../../../crates/soup_filter_cache_adapter/fixtures',
+          'web-shared-threads-email-filter.json'
+        ),
+        'utf8'
+      )
+    );
+    expect(cases.map(({ threadIds }) => threadIds.length)).toEqual([1, 7]);
+    for (const { threadIds, filters } of cases)
+      expect(sharedThreadsFilters(threadIds)).toEqual(filters);
+  });
 });

@@ -2097,7 +2097,10 @@ thread out (`quick_access.shared_mail` span). A revoked share is known only
 once the thread's record is rewritten without it or the Shared backfill's full
 scan invalidates it, which `shared_threads` in
 `crates/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
-check that each evaluation asks again. Until the links read answers (a cold
+check that each evaluation asks again. That test and the web builder's read one
+fixture of the filters the web sends
+(`crates/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
+so either side changing alone fails a test. Until the links read answers (a cold
 start, or offline), the viewer's links are the ones the cache holds for the
 signed-in account: `GraphqlUser.emailLinks`, which the `MailAccounts` read
 writes and Mail's `owned_scope` reads too, taken through `readQuery` only when

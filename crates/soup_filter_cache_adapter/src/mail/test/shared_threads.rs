@@ -7,6 +7,9 @@ use super::*;
 
 /// Rows one page answers, which is the most ids Quick Access asks about.
 const MAX_IDS: u128 = 499;
+/// What the web's `sharedThreadsFilters` sends for some ids. Its test reads
+/// the same file, so a change on either side that the other lacks fails one.
+const WEB_FILTERS: &str = include_str!("../../../fixtures/web-shared-threads-email-filter.json");
 /// [`QUERY`] with the fields the current Mail profile also reads.
 const CURRENT_QUERY: &str = r#"query SharedSeed { user { id emailLinks { id } soup(input: {initial:{limit:100,emailView:ALL}}) { items { __typename id cacheProjection isFavorited ... on GraphqlSoupEmailThread { linkId ownerId inboxVisible isRead isSignal latestInboundMessageTs reminderReturnedAt mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } updatedAt properties { id } } } } } }"#;
 
@@ -14,7 +17,7 @@ fn key(n: u128) -> String {
     format!("{TYPE}:{}", id(n))
 }
 
-/// Balanced, as the web builds it, so 499 ids stay inside the filter bounds.
+/// Balanced, so 499 ids stay inside the filter bounds.
 fn any_thread(ids: &[String]) -> Value {
     match ids {
         [] => json!({"literal":{"threadId":id(0)}}),
@@ -26,8 +29,14 @@ fn any_thread(ids: &[String]) -> Value {
     }
 }
 
+/// The filters the web builds for these threads; it pairs a lone id with the
+/// nil id, because the cache looks a set of ids up by index but scans Mail in
+/// sort order for one.
 fn shared_among(threads: &[u128]) -> Value {
-    let ids: Vec<String> = threads.iter().copied().map(id).collect();
+    let mut ids: Vec<String> = threads.iter().copied().map(id).collect();
+    if let [only] = ids.as_slice() {
+        ids = vec![only.clone(), id(0)];
+    }
     let mut filters = filters();
     filters["emailFilter"] = json!({"tree":{"and":{
         "left":{"literal":{"shared":"ONLY"}},
@@ -36,17 +45,47 @@ fn shared_among(threads: &[u128]) -> Value {
     filters
 }
 
+/// The fixture's cases: the ids asked about, and the filters sent for them.
+fn web_cases() -> Vec<(Vec<u128>, Value)> {
+    let cases: Vec<Value> = serde_json::from_str(WEB_FILTERS).unwrap();
+    cases
+        .into_iter()
+        .map(|case| {
+            let threads = case["threadIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| {
+                    uuid::Uuid::parse_str(id.as_str().unwrap())
+                        .unwrap()
+                        .as_u128()
+                })
+                .collect();
+            (threads, case["filters"].clone())
+        })
+        .collect()
+}
+
 async fn read_shared<S: PredicateIndexStorage>(
     engine: &mut Engine<S>,
     threads: &[u128],
 ) -> PageResult {
+    read_filters(engine, shared_among(threads), threads.len()).await
+}
+
+/// One Mail page of `filters`, as Quick Access asks for it: one row per id.
+async fn read_filters<S: PredicateIndexStorage>(
+    engine: &mut Engine<S>,
+    filters: Value,
+    ids: usize,
+) -> PageResult {
     page_current(
         engine,
         "generation",
-        shared_among(threads),
+        filters,
         "UPDATED_AT",
         "DESC",
-        u16::try_from(threads.len()).unwrap(),
+        u16::try_from(ids).unwrap(),
         PageRequest {
             view: "ALL".into(),
             cursor: None,
@@ -59,11 +98,15 @@ async fn read_shared<S: PredicateIndexStorage>(
 }
 
 async fn shared<S: PredicateIndexStorage>(engine: &mut Engine<S>, threads: &[u128]) -> Vec<String> {
+    keys_of(read_shared(engine, threads).await)
+}
+
+fn keys_of(page: PageResult) -> Vec<String> {
     let PageResult::MailPage {
         mut keys,
         next_cursor,
         ..
-    } = read_shared(engine, threads).await
+    } = page
     else {
         panic!("Mail page expected")
     };
@@ -99,12 +142,16 @@ async fn shared_threads<S: PredicateIndexStorage>(storage: S) {
         [key(60), key(71), key(72)]
     );
     assert_eq!(shared(&mut engine, &[71]).await, [key(71)], "one id");
-    assert_eq!(
-        shared(&mut engine, &[71, 0]).await,
-        [key(71)],
-        "one id padded with the nil id"
-    );
     assert!(shared(&mut engine, &[75]).await.is_empty());
+
+    // The filters the web sends, read from the file its own test checks.
+    let expected = [vec![key(71)], vec![key(60), key(71), key(72)]];
+    let cases = web_cases();
+    assert_eq!(cases.len(), expected.len());
+    for ((threads, filters), expected) in cases.into_iter().zip(expected) {
+        let page = read_filters(&mut engine, filters, threads.len()).await;
+        assert_eq!(keys_of(page), expected, "web filters for {threads:?}");
+    }
 
     // A full page of ids, most of them not cached, fits the filter bounds.
     let many: Vec<u128> = (1..=MAX_IDS).collect();
@@ -134,6 +181,21 @@ async fn shared_threads<S: PredicateIndexStorage>(storage: S) {
         "invalidated row"
     );
     assert_eq!(shared(&mut engine, &[73, 74]).await, [key(74)]);
+}
+
+#[test]
+fn this_test_builds_the_filters_the_web_sends() {
+    let cases = web_cases();
+    assert_eq!(
+        cases
+            .iter()
+            .map(|(threads, _)| threads.clone())
+            .collect::<Vec<_>>(),
+        [vec![71], vec![1, 60, 61, 71, 72, 75, 999]]
+    );
+    for (threads, filters) in cases {
+        assert_eq!(shared_among(&threads), filters, "{threads:?}");
+    }
 }
 
 #[test]
