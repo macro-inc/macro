@@ -1039,6 +1039,45 @@ describe('a replaced cache host', () => {
     }
   });
 
+  it('reads a mounted cache key at once when its options recompute and seed it with a newer fetched answer', async () => {
+    vi.useFakeTimers();
+    const ready = makeHost();
+    const [poll, setPoll] = createSignal(true);
+    cacheHost = () => ready.host;
+    setActiveCalendarSyncController(caughtUpController(ready.host));
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(
+          () => ({ userId: 'user-1', range }),
+          () => ({ pollWhileSyncing: poll() })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      // Another reader fetches the server's answer, newer than the cache's.
+      await client.fetchQuery({
+        queryKey: keys.queryKey,
+        queryFn: async () => updatedData,
+      });
+      setPoll(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const shown = query.data;
+      ready.finish();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect({
+        shown,
+        reads: ready.calendarRange.mock.calls.length,
+        read:
+          (client.getQueryState(keys._ctx.graphql.queryKey)?.dataUpdatedAt ??
+            0) > 0,
+      }).toEqual({ shown: updatedData, reads: 1, read: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("seeds no failed write's restored answer over a newer one the other transport fetched", async () => {
     vi.useFakeTimers();
     const ready = makeHost();

@@ -349,8 +349,8 @@ one a refresh started while the old read was cancelled; another query client
 reading the same week there does not count. When a viewport's transport changes
 (a host arrives, returns or leaves, also while the viewport is closed), its
 key takes the other transport's events and reads once if it holds nothing or
-an answer fetched before the other key's; a key holding the newer answer keeps
-it and reads nothing.
+an answer fetched before the other key's, at once when a viewport already
+shows that key; a key holding the newer answer keeps it and reads nothing.
 Only a fetch counts as an answer: a copy counts as the answer it copied, an
 optimistic patch changes nothing, and a failed write's rollback puts each
 viewport's answer back with when that answer was fetched. Retry takes the same
