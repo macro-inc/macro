@@ -412,3 +412,78 @@ describe('calendar query transport handoff', () => {
     }
   );
 });
+
+describe('a viewport waiting on a starting cache', () => {
+  /** A host still starting: its first range read answers when told to. */
+  const startingHost = (title: string) => {
+    const read = deferred<CalendarRangeCacheResult>();
+    const calendarRange = vi.fn(() => read.promise);
+    const host = {
+      calendarRange,
+      onCacheChanged: () => () => {},
+      readRecordsByKeys: async () => ({
+        revision: '1',
+        records: [
+          {
+            recordKey: `GraphqlCalendarOccurrence:${updatedOccurrence.id}`,
+            record: { ...updatedOccurrence, overrideTitle: title },
+          },
+        ],
+      }),
+    } as unknown as CacheHost;
+    return {
+      host,
+      finish: () =>
+        read.resolve({
+          kind: 'range',
+          revision: parseCacheRevision('1'),
+          occurrenceKeys: [`GraphqlCalendarOccurrence:${updatedOccurrence.id}`],
+          gaps: [],
+          freshness: 'fresh',
+          uncertainEventKeys: [],
+          optimistic: false,
+          watermark: null,
+        }),
+    };
+  };
+
+  it.each(['disabled', 'replaced'] as const)(
+    'reads again when its host is %s, and never shows the old host’s late answer',
+    async (mode) => {
+      vi.useFakeTimers();
+      const retired = startingHost('Retired cache data');
+      const fresh = makeHost();
+      const [host, setHost] = createSignal<CacheHost | undefined>(retired.host);
+      cacheHost = host;
+      // Offline as the cache starts: the server read fails, and the viewport
+      // waits for the starting cache's own read.
+      mocks.listOccurrences.mockRejectedValueOnce(new Error('offline'));
+      mocks.listOccurrences.mockResolvedValue(
+        ok({ ...updatedData, hasMore: false, nextCursor: null })
+      );
+      try {
+        const query = renderHook(() =>
+          useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+        );
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(mocks.listOccurrences).toHaveBeenCalledOnce();
+        expect(query.isPending).toBe(true);
+
+        setHost(mode === 'disabled' ? undefined : fresh.host);
+        await vi.advanceTimersByTimeAsync(1);
+        if (mode === 'replaced') {
+          expect(fresh.calendarRange).toHaveBeenCalledOnce();
+          fresh.finish();
+          await vi.advanceTimersByTimeAsync(1);
+        }
+        expect(query.data).toEqual(updatedData);
+
+        retired.finish();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(query.data).toEqual(updatedData);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+});

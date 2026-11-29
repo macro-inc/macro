@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
@@ -8,9 +9,14 @@ import { storageServiceClient } from '@service-storage/client';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { CalendarOccurrenceResponse } from '@service-storage/generated/schemas/calendarOccurrenceResponse';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
+import {
+  type QueryClient,
+  queryOptions,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/solid-query';
 import { type Result, ResultAsync } from 'neverthrow';
-import { type Accessor, createEffect, onCleanup } from 'solid-js';
+import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
   markCalendarCacheUnsupported,
@@ -262,6 +268,18 @@ function calendarOccurrencesQueryOptions(
   });
 }
 
+/**
+ * Cancels the read out for `queryKey` and reads it again. A refetch alone
+ * joins a read still out while the query holds no data.
+ */
+async function readAgain(
+  client: QueryClient,
+  queryKey: CalendarOccurrencesQueryKey
+) {
+  await client.cancelQueries({ queryKey, exact: true });
+  await client.refetchQueries({ queryKey, exact: true });
+}
+
 /** Reuses only the current user's date range when the transport changes. */
 export function useCalendarOccurrencesQuery(
   input: Accessor<CalendarOccurrencesQueryInput>,
@@ -269,6 +287,24 @@ export function useCalendarOccurrencesQuery(
 ) {
   const cacheHost = useGraphqlCalendarHost();
   const activeQueryClient = useQueryClient();
+
+  // Both hosts read the viewport under one key, so a read still out on a
+  // host another replaced would answer from the retired one, and the
+  // replacement would never read: cancel it and read on the replacement.
+  createEffect(
+    on(cacheHost, (host, previous) => {
+      if (!host || !previous || host === previous) return;
+      const { userId, range } = untrack(input);
+      const queryKey = calendarKeys.occurrences(userId ?? '', range)._ctx
+        .graphql.queryKey;
+      if (activeQueryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching')
+        return;
+      fireAndForget(
+        readAgain(activeQueryClient, queryKey),
+        'calendar.occurrences.host_replaced'
+      );
+    })
+  );
 
   createEffect(() => {
     const host = cacheHost();
