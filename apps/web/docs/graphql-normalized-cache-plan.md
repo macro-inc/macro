@@ -1478,11 +1478,15 @@ and settles its refetch, which is then `unanswered`. Each page counts the
 answer it shows now: such an earlier answer arriving after the refresh's own
 replaces it on the page, and takes that page's answer away, also when it
 carries errors with its rows, since the page shows those rows and the answer
-is not whole. A network reply with errors that the cache exchange does not
-apply, because the page already shows a view it keeps through a failed reply
-(`keepsLiveQueryView`), changes nothing, and so do a reply with neither data
-nor an error and urql's replay of the answer a page shows, which it marks
-stale while another request of the same query is out. One part of a streamed
+is not whole. One case misses this: an earlier answer the revalidation
+exchange drops, because it answers a send older than the key's latest, has
+already been applied to the key's shared live view by the cache exchange, so
+the page shows its rows and keeps the newer answer. A network reply with
+errors that the cache exchange does not apply, because the page already shows
+a view it keeps through a failed reply (`keepsLiveQueryView`), changes
+nothing, and so do a reply with neither data nor an error and urql's replay
+of the answer a page shows, which it marks stale while another request of the
+same query is out. One part of a streamed
 reply, or another request's rows marked stale, leaves the page no answer, also
 when that request ends without the rest. A page counts by its position and
 its cursor: a page the refresh's own first page moved to another cursor is
