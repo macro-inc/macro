@@ -884,6 +884,138 @@ describe('a replaced cache host', () => {
     }
   });
 
+  it('reads the server no second time when a host goes before its read answers', async () => {
+    vi.useFakeTimers();
+    const first = makeHost();
+    const second = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(first.host);
+    cacheHost = host;
+    setActiveCalendarSyncController({
+      syncs: () => true,
+      caughtUp: () => true,
+      catchUp: async () => 'current',
+      canCatchUp: () => true,
+    } as unknown as CalendarSyncController);
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
+    );
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      setHost(undefined);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(updatedData);
+
+      // A host returns and goes again before its read answers: the server's
+      // key still holds the newest answer, which the host's key only copied.
+      setHost(second.host);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(second.calendarRange).toHaveBeenCalledOnce();
+      setHost(undefined);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect({
+        requests: mocks.directPage.mock.calls.length,
+        title: query.data?.items[0]?.event.title,
+      }).toEqual({ requests: 1, title: 'Updated' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the newer server answer when a host returns after the viewport closed', async () => {
+    vi.useFakeTimers();
+    const initial = makeHost();
+    const replacement = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+    cacheHost = host;
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
+    );
+    const mount = () =>
+      renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+    try {
+      const closed = mount();
+      await vi.advanceTimersByTimeAsync(1);
+      setHost(undefined);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(closed.data).toEqual(updatedData);
+      dispose?.();
+      dispose = undefined;
+
+      setActiveCalendarSyncController(caughtUpController(replacement.host));
+      setHost(replacement.host);
+      const query = mount();
+      await vi.advanceTimersByTimeAsync(1);
+      const shown = query.data;
+      replacement.finish();
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect({
+        reads: replacement.calendarRange.mock.calls.length,
+        shown: shown?.items[0]?.event.title,
+        title: query.data?.items[0]?.event.title,
+      }).toEqual({ reads: 1, shown: 'Updated', title: 'Updated' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the newer server answer for the week it moves to as a host arrives', async () => {
+    vi.useFakeTimers();
+    const arriving = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>();
+    const [selected, setSelected] = createSignal(range);
+    cacheHost = host;
+    // An older cache answer for the next week, from before this page read.
+    const next = calendarKeys.occurrences('user-1', nextRange);
+    client.setQueryData(next._ctx.graphql.queryKey, initialData);
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
+    );
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({
+          userId: 'user-1',
+          range: selected(),
+        }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      // The server answers the next week, and the viewport goes back.
+      setSelected(nextRange);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(updatedData);
+      setSelected(range);
+      await vi.advanceTimersByTimeAsync(1);
+
+      setActiveCalendarSyncController(caughtUpController(arriving.host));
+      batch(() => {
+        setSelected(nextRange);
+        setHost(arriving.host);
+      });
+      await vi.advanceTimersByTimeAsync(1);
+      const shown = query.data;
+      arriving.finish();
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect({
+        reads: arriving.calendarRange.mock.calls.length,
+        shown: shown?.items[0]?.event.title,
+        title: query.data?.items[0]?.event.title,
+      }).toEqual({ reads: 1, shown: 'Updated', title: 'Updated' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps a mounted cache answer when its options recompute', async () => {
     vi.useFakeTimers();
     const ready = makeHost();

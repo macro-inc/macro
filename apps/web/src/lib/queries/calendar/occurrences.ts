@@ -10,6 +10,7 @@ import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarS
 import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import {
   hashKey,
+  matchQuery,
   type QueryClient,
   type QueryKey,
   queryOptions,
@@ -368,6 +369,62 @@ async function readAgain(
   );
 }
 
+/**
+ * Per occurrence query, when its last fetched answer landed, as a count over
+ * every occurrence query's answers. A write that fetched nothing (a seed, an
+ * optimistic patch, a rollback) leaves it as it was.
+ */
+const fetchedAnswerOrder = new WeakMap<object, number>();
+const countingClients = new WeakSet<QueryClient>();
+let fetchedAnswers = 0;
+
+/** Counts `client`'s fetched occurrence answers, from the first call on. */
+function countFetchedAnswers(client: QueryClient) {
+  if (countingClients.has(client)) return;
+  countingClients.add(client);
+  client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated') return;
+    if (event.action.type !== 'success' || event.action.manual) return;
+    if (!matchQuery({ queryKey: calendarKeys.occurrences._def }, event.query))
+      return;
+    fetchedAnswers += 1;
+    fetchedAnswerOrder.set(event.query, fetchedAnswers);
+  });
+}
+
+/**
+ * Seeds a viewport's key with what its other transport's key holds when the
+ * key holds nothing or an older answer: a host that returns after the
+ * viewport read without one, or a viewport that opens again on another
+ * transport, would otherwise show older events. Seeding the cache, rather
+ * than an observer-only placeholder, lets optimistic edits and rollbacks
+ * update the visible events too. The copy reads once and counts as the answer
+ * it copies, so switching back copies nothing.
+ */
+function seedFromNewerAnswer(
+  client: QueryClient,
+  queryKey: QueryKey,
+  otherKey: QueryKey
+) {
+  const cache = client.getQueryCache();
+  const other = cache.find<CalendarOccurrencesData>({
+    queryKey: otherKey,
+    exact: true,
+  });
+  const answer = other?.state.data;
+  if (!other || answer === undefined) return;
+  const order = fetchedAnswerOrder.get(other) ?? 0;
+  const current = cache.find({ queryKey, exact: true });
+  if (
+    current?.state.data !== undefined &&
+    order <= (fetchedAnswerOrder.get(current) ?? 0)
+  )
+    return;
+  client.setQueryData(queryKey, answer, { updatedAt: 0 });
+  const seeded = cache.find({ queryKey, exact: true });
+  if (seeded) fetchedAnswerOrder.set(seeded, order);
+}
+
 /** Reuses only the current user's date range when the transport changes. */
 export function useCalendarOccurrencesQuery(
   input: Accessor<CalendarOccurrencesQueryInput>,
@@ -419,9 +476,7 @@ export function useCalendarOccurrencesQuery(
     );
   });
 
-  // The key this viewport read under last, which tells a transport switch
-  // from options or input that recompute.
-  let shownKey: string | undefined;
+  countFetchedAnswers(activeQueryClient);
 
   return useQuery<
     CalendarOccurrencesData,
@@ -433,24 +488,11 @@ export function useCalendarOccurrencesQuery(
     const opts = options?.();
     const host = cacheHost();
     const keys = calendarKeys.occurrences(userId ?? '', range);
-    // Seed the new transport's cache, rather than an observer-only placeholder,
-    // so optimistic edits and rollbacks can update the visible events too. A
-    // transport this viewport switches to shows what the other one showed,
-    // and reads once: what the key held from before (a host that returns
-    // after the viewport read without one) can be older. Otherwise a key is
-    // seeded only while it holds nothing.
-    const queryKey = host ? keys._ctx.graphql.queryKey : keys.queryKey;
-    const otherKey = host ? keys.queryKey : keys._ctx.graphql.queryKey;
-    const switched = shownKey === hashKey(otherKey);
-    shownKey = hashKey(queryKey);
-    const shown =
-      activeQueryClient.getQueryData<CalendarOccurrencesData>(otherKey);
-    if (
-      shown &&
-      (switched || activeQueryClient.getQueryData(queryKey) === undefined)
-    ) {
-      activeQueryClient.setQueryData(queryKey, shown, { updatedAt: 0 });
-    }
+    seedFromNewerAnswer(
+      activeQueryClient,
+      host ? keys._ctx.graphql.queryKey : keys.queryKey,
+      host ? keys.queryKey : keys._ctx.graphql.queryKey
+    );
 
     return calendarOccurrencesQueryOptions(
       host,
