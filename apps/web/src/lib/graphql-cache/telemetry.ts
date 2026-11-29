@@ -305,7 +305,6 @@ const CACHE_REQUEST_KINDS: Readonly<Record<CacheRequest['kind'], true>> = {
   'inspect-mutations': true,
   'sync-start': true,
   'sync-stop': true,
-  'sync-state': true,
   'sync-fence': true,
 };
 
@@ -750,7 +749,6 @@ export function operationCategoryForRequest(
       'people-context',
       'entity-filter',
       'calendar-range',
-      'sync-state',
       () => 'read' as const
     )
     .with(

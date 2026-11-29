@@ -216,7 +216,6 @@ const syncCacheHost = {
   ...mockCacheHost,
   syncStart: vi.fn(),
   syncStop: vi.fn(async () => {}),
-  syncState: vi.fn(async () => []),
 };
 
 describe('streamed cache sync', () => {

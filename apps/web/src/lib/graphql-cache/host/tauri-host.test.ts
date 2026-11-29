@@ -28,11 +28,7 @@ import {
   type EntityFilterCacheResult,
   INITIAL_CACHE_REVISION,
 } from '../protocol';
-import type {
-  SyncLaneState,
-  SyncRunOutcome,
-  SyncStartArgs,
-} from '../sync-protocol';
+import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
 import { CacheWriteSupersededError } from './errors';
 import {
   createTauriCacheHost,
@@ -2058,27 +2054,12 @@ describe('createTauriCacheHost', () => {
       }
     });
 
-    it('stops runs and reads lane state through the native commands', async () => {
-      const lanes: SyncLaneState[] = [
-        {
-          id: 'tasks',
-          resume: { cursor: 'c1', items: 2 },
-          pages: 1,
-          items: 2,
-          passStartedAt: '2026-11-01T00:00:00.000Z',
-          completedAt: null,
-          watermark: null,
-        },
-      ];
-      invokeMock.mockImplementation(async (command: string) =>
-        command === 'graphql_cache_sync_state' ? lanes : null
-      );
-      const host = createTauriCacheHost({ scope: 'sync-state' });
+    it('stops runs through the native command', async () => {
+      invokeMock.mockImplementation(async () => null);
+      const host = createTauriCacheHost({ scope: 'sync-stop' });
       try {
         await host.syncStop!();
-        await expect(host.syncState!()).resolves.toEqual(lanes);
         expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_stop', {});
-        expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_state', {});
       } finally {
         host.dispose();
       }

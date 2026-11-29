@@ -1692,10 +1692,6 @@ export class CacheWorkerCore {
         this.push({ kind: 'cache-changed', revision, reset: true });
         return revision;
       })
-      .with(
-        { kind: 'sync-state' },
-        async () => await this.requireEngine().syncState()
-      )
       .with({ kind: 'sync-fence' }, async (request) => {
         await this.requireEngine().syncFence(request.keys);
         return undefined;

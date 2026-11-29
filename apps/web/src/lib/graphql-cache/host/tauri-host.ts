@@ -58,11 +58,7 @@ import {
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
 } from '../protocol';
-import type {
-  SyncLaneState,
-  SyncRunOutcome,
-  SyncStartArgs,
-} from '../sync-protocol';
+import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
 import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
 import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
@@ -141,7 +137,6 @@ const INSPECT_MUTATIONS_COMMAND = 'graphql_cache_inspect_mutations';
 const SYNC_START_COMMAND = 'graphql_cache_sync_start';
 const SYNC_STOP_COMMAND = 'graphql_cache_sync_stop';
 const SYNC_FENCE_COMMAND = 'graphql_cache_sync_fence';
-const SYNC_STATE_COMMAND = 'graphql_cache_sync_state';
 
 const INIT_COMMAND = 'graphql_cache_init_with_schema';
 const ABANDON_COMMAND = 'graphql_cache_abandon';
@@ -1298,17 +1293,6 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     },
 
     syncStop: stopNativeSync,
-
-    async syncState(): Promise<SyncLaneState[]> {
-      await ready;
-      try {
-        return await request<SyncLaneState[]>(SYNC_STATE_COMMAND, {});
-      } catch (error) {
-        // An older native build has no saved sync state.
-        if (isMissingCommand(error, SYNC_STATE_COMMAND)) return [];
-        throw error;
-      }
-    },
 
     onOpsAffected(cb: AffectedOperationsListener): () => void {
       affectedSubscribers.add(cb);

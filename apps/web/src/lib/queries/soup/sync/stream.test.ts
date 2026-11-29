@@ -75,7 +75,6 @@ function fakeHost() {
   return {
     syncStart: vi.fn(),
     syncStop: vi.fn(async () => {}),
-    syncState: vi.fn(async () => []),
   };
 }
 

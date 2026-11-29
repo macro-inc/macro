@@ -393,7 +393,7 @@ describe('coordinator runtime protocol', () => {
       })
     ).toBe(true);
     expect(isCacheRequest({ id: 1, kind: 'sync-stop' })).toBe(true);
-    expect(isCacheRequest({ id: 1, kind: 'sync-state' })).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-state' })).toBe(false);
     for (const invalid of [
       { ...args, url: 'file:///stream' },
       { ...args, headers: { bad: 1 } },

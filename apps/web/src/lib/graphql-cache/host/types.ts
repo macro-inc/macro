@@ -269,8 +269,6 @@ export interface CacheHost {
   syncStart?: SyncHost['syncStart'];
   /** Stops the run in progress, if any; written pages are kept. */
   syncStop?: SyncHost['syncStop'];
-  /** Saved lane state from the cache database. */
-  syncState?: SyncHost['syncState'];
   /**
    * Keeps a sync run in progress from writing these records back: the app
    * changed them outside the cache's writes (an edit made through REST).

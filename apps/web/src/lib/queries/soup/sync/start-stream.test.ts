@@ -24,7 +24,6 @@ function host() {
   return {
     syncStart: vi.fn(async (_args: SyncStartArgs) => COMPLETE),
     syncStop: vi.fn(async () => {}),
-    syncState: vi.fn(async () => []),
   } satisfies SyncHost;
 }
 
@@ -62,7 +61,6 @@ describe('startSyncStream', () => {
       maxPages: 20,
     });
     expect(args?.url).toMatch(/\/items\/soup\/graphql\/stream$/);
-    expect(cache.syncState).not.toHaveBeenCalled();
   });
 
   it('starts no run once aborted, even while it reads the request headers', async () => {

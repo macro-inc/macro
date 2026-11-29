@@ -11,7 +11,6 @@ import { match } from 'ts-pattern';
 import type { WriteResult } from '../protocol';
 import type {
   SyncFailure,
-  SyncLaneState,
   SyncRunOutcome,
   SyncRunResult,
   SyncStartArgs,
@@ -42,7 +41,6 @@ export interface SyncEngine {
   syncApplyNext(): Promise<SyncAppliedWire>;
   syncFinish(): Promise<SyncFinishWire>;
   syncAbort(): Promise<SyncRunResult | null>;
-  syncState(): Promise<SyncLaneState[]>;
   /** Keeps the run in progress, if any, from writing these records back. */
   syncFence(keys: string[]): Promise<void>;
 }

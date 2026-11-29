@@ -60,11 +60,7 @@ import {
   validateRecordSelectionKeys,
   type WriteResult,
 } from '../protocol';
-import type {
-  SyncLaneState,
-  SyncRunOutcome,
-  SyncStartArgs,
-} from '../sync-protocol';
+import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
 import {
   type CacheRolloutCohort,
   type CacheTelemetryRecorderLike,
@@ -2240,12 +2236,6 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       } catch {
         // No reachable engine means no run to fence.
       }
-    },
-
-    async syncState(): Promise<SyncLaneState[]> {
-      return (await initializedRequest({
-        kind: 'sync-state',
-      })) as SyncLaneState[];
     },
 
     async teardown(opKey: number): Promise<void> {

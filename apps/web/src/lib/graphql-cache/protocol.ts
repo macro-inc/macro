@@ -1075,8 +1075,6 @@ export type CacheRequest = {
   /** Stops the run in progress, if any, after its current write. */
   | { kind: 'sync-stop' }
   | { kind: 'sync-fence'; keys: string[] }
-  /** Saved lane state (`SyncLaneState[]`). */
-  | { kind: 'sync-state' }
 );
 
 /** Stable machine-readable cache RPC rejection codes. */

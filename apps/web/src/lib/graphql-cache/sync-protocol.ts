@@ -78,24 +78,8 @@ export type SyncRunOutcome =
   | { ok: true; result: SyncRunResult }
   | { ok: false; failure: SyncFailure; partial?: SyncRunResult };
 
-/** Saved per-lane state, read from the cache database. */
-export type SyncLaneState = {
-  id: string;
-  /** The server's checkpoint of an unfinished pass, sent back to resume it; null when none is in progress. */
-  resume: unknown;
-  /** Pages and items written in the current (or last) pass. */
-  pages: number;
-  items: number;
-  passStartedAt: string | null;
-  /** When the last pass completed. */
-  completedAt: string | null;
-  /** `passStartedAt` of the last completed pass: "changed since" for the next one. */
-  watermark: string | null;
-};
-
 /** Optional cache host capability; absent on hosts that cannot stream. */
 export interface SyncHost {
   syncStart(args: SyncStartArgs): Promise<SyncRunOutcome>;
   syncStop(): Promise<void>;
-  syncState(): Promise<SyncLaneState[]>;
 }

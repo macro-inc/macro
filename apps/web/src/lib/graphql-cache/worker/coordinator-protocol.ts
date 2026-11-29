@@ -994,7 +994,6 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
       );
     case 'clear':
     case 'sync-stop':
-    case 'sync-state':
       return hasOnlyKeys(value, ['id', 'kind']);
     case 'sync-start':
       return (

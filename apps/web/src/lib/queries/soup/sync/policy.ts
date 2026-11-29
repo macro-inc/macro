@@ -117,8 +117,6 @@ export function isSyncHost<H extends object>(host: H): host is H & SyncHost {
     'syncStart' in host &&
     typeof host.syncStart === 'function' &&
     'syncStop' in host &&
-    typeof host.syncStop === 'function' &&
-    'syncState' in host &&
-    typeof host.syncState === 'function'
+    typeof host.syncStop === 'function'
   );
 }

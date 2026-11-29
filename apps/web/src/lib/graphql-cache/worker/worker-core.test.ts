@@ -4766,7 +4766,6 @@ describe('CacheWorkerCore', () => {
         }),
         syncFinish: vi.fn().mockResolvedValue({ ok: true, result }),
         syncAbort: vi.fn(),
-        syncState: vi.fn().mockResolvedValue([{ id: 'tasks' }]),
       };
       vi.stubGlobal(
         'fetch',
@@ -4775,7 +4774,6 @@ describe('CacheWorkerCore', () => {
       const { core, port, messages } = await startedCore(engine);
 
       await core.handleRequest(port, { id: 2, kind: 'sync-start', args });
-      await core.handleRequest(port, { id: 3, kind: 'sync-state' });
 
       expect(messages).toContainEqual({
         authorityGeneration: TEST_AUTHORITY_GENERATION,
@@ -4787,12 +4785,6 @@ describe('CacheWorkerCore', () => {
         id: 2,
         ok: true,
         result: { ok: true, result },
-      });
-      expect(messages).toContainEqual({
-        authorityGeneration: TEST_AUTHORITY_GENERATION,
-        id: 3,
-        ok: true,
-        result: [{ id: 'tasks' }],
       });
     });
 
@@ -4833,7 +4825,6 @@ describe('CacheWorkerCore', () => {
         syncApplyNext: vi.fn(),
         syncFinish: vi.fn(),
         syncAbort: vi.fn().mockResolvedValue({ ...result, reason: 'maxPages' }),
-        syncState: vi.fn(),
       };
     }
 

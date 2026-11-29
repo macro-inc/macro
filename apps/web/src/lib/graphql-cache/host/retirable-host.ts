@@ -147,7 +147,6 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
               failure: { kind: 'unsupported' as const },
             }),
           syncStop: () => current.syncStop?.() ?? Promise.resolve(),
-          syncState: () => current.syncState?.() ?? Promise.resolve([]),
           syncFence: (keys: string[]) =>
             current.syncFence?.(keys) ?? Promise.resolve(),
         }
