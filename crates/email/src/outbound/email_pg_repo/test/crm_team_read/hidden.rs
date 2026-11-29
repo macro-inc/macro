@@ -1,7 +1,8 @@
 //! Which threads a company's and a contact's Team email lists hold for a
 //! plain member, an admin and the owner when the team has hidden some of
-//! the people on them (`email_crm_hidden_contacts`, see its header). Each
-//! is the thread's provider id less its `kappa:` prefix.
+//! the people on them, in Gmail and Outlook inboxes
+//! (`email_crm_hidden_contacts`, see its header). Each is the thread's
+//! provider id less its `kappa:` prefix.
 
 use super::*;
 
@@ -103,6 +104,7 @@ async fn who_lists(pool: &Pool<Postgres>, thread: &str) -> anyhow::Result<[bool;
 /// Owner, admin, plain member.
 const OWNER_AND_ADMIN: [bool; 3] = [true, true, false];
 const EVERYONE: [bool; 3] = [true, true, true];
+const NOBODY: [bool; 3] = [false, false, false];
 
 /// A plain member lists no teammate's thread copying a contact the team has
 /// hidden; the owner and an admin do. When this fails a member lists
@@ -114,7 +116,10 @@ const EVERYONE: [bool; 3] = [true, true, true];
 async fn a_member_lists_no_teammate_thread_copying_a_hidden_contact(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    assert_eq!(who_lists(&pool, "hidden").await?, OWNER_AND_ADMIN);
+    let lists = lists(&pool).await?;
+    for thread in ["hidden", "outlook_hidden"] {
+        assert_eq!(who_lists_in(&lists, thread), OWNER_AND_ADMIN, "{thread}");
+    }
     Ok(())
 }
 
@@ -126,7 +131,10 @@ async fn a_member_lists_no_teammate_thread_copying_a_hidden_contact(
 async fn a_member_lists_no_teammate_thread_copying_a_contact_of_a_hidden_company(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    assert_eq!(who_lists(&pool, "company").await?, OWNER_AND_ADMIN);
+    let lists = lists(&pool).await?;
+    for thread in ["company", "outlook_company"] {
+        assert_eq!(who_lists_in(&lists, thread), OWNER_AND_ADMIN, "{thread}");
+    }
     Ok(())
 }
 
@@ -139,14 +147,17 @@ async fn a_member_lists_no_teammate_thread_copying_a_contact_of_a_hidden_company
 async fn a_member_lists_no_teammate_thread_whose_draft_copies_a_hidden_contact(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    assert_eq!(who_lists(&pool, "draft").await?, OWNER_AND_ADMIN);
+    let lists = lists(&pool).await?;
+    for thread in ["draft", "outlook_draft"] {
+        assert_eq!(who_lists_in(&lists, thread), OWNER_AND_ADMIN, "{thread}");
+    }
     Ok(())
 }
 
 /// Nobody lists a teammate's thread copying a contact of a company whose
 /// email sync is off, even at an address outside that company's domains;
-/// the owner still lists it from their own inbox. When this fails an admin
-/// or member lists threads the CRM does not let them open.
+/// the owner lists it only from their own inbox. When this fails a reader
+/// lists a teammate's thread the CRM does not let them open.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../../fixtures", scripts("email_crm_hidden_contacts"))
@@ -154,7 +165,9 @@ async fn a_member_lists_no_teammate_thread_whose_draft_copies_a_hidden_contact(
 async fn nobody_lists_a_teammate_thread_copying_a_contact_of_a_sync_off_company(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    assert_eq!(who_lists(&pool, "sync_off").await?, [true, false, false]);
+    let lists = lists(&pool).await?;
+    assert_eq!(who_lists_in(&lists, "sync_off"), [true, false, false]);
+    assert_eq!(who_lists_in(&lists, "outlook_sync_off"), NOBODY);
     Ok(())
 }
 
@@ -182,7 +195,7 @@ async fn a_member_still_lists_their_own_and_the_other_threads(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let lists = lists(&pool).await?;
-    for thread in ["plain", "own_domain", "mine"] {
+    for thread in ["plain", "outlook_plain", "own_domain", "mine"] {
         assert_eq!(who_lists_in(&lists, thread), EVERYONE, "{thread}");
     }
     Ok(())
@@ -241,6 +254,11 @@ async fn a_selected_contribution_follows_the_same_rules(
         ("own_domain", EVERYONE),
         ("mine", EVERYONE),
         ("foreign_row", OWNER_AND_ADMIN),
+        ("outlook_plain", EVERYONE),
+        ("outlook_hidden", OWNER_AND_ADMIN),
+        ("outlook_company", OWNER_AND_ADMIN),
+        ("outlook_draft", OWNER_AND_ADMIN),
+        ("outlook_sync_off", NOBODY),
     ] {
         assert_eq!(who_lists_in(&lists, thread), expected, "{thread}");
     }
