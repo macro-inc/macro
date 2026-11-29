@@ -11,9 +11,12 @@ use rootcause::Report;
 use std::time::Duration;
 use tracing::field::Empty;
 
-/// Stream starts per user per minute. A second pass streams back to back,
-/// 15 to 30 s each with a 2 s pause, about 2 to 4 starts a minute.
-const STARTS_PER_MINUTE: u64 = 10;
+/// Stream starts per user per minute. One client's second pass streams back
+/// to back, 15 to 30 s each with a 2 s pause, about 2 to 4 starts a minute;
+/// the key is the user, so several devices, reloads and e2e suites signed in
+/// as one user add theirs. Page time below is the cost guard; this only stops
+/// a client that restarts in a loop.
+const STARTS_PER_MINUTE: u64 = 30;
 /// Page time per user per hour, in milliseconds. A large account's whole
 /// first and second pass takes a few minutes of page time (about 2.5 minutes
 /// for the benchmark's L account on a debug build).

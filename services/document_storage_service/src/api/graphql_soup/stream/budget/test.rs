@@ -42,7 +42,7 @@ impl RateBudgetPort for Counters {
 const USER: &str = "user@example.com";
 
 #[tokio::test]
-async fn a_user_may_start_ten_streams_a_minute() {
+async fn a_user_may_start_a_limited_number_of_streams_a_minute() {
     let budget = SyncStreamBudget::new(Counters::default());
     for _ in 0..STARTS_PER_MINUTE {
         assert_eq!(budget.admit(USER).await, Admission::Admitted);
@@ -115,10 +115,13 @@ async fn a_start_spends_almost_none_of_the_page_time() {
     for _ in 0..STARTS_PER_MINUTE {
         assert_eq!(budget.admit(USER).await, Admission::Admitted);
     }
-    // Ten starts leave the hour's page time whole but for 10 ms.
+    // The minute's starts leave the hour's page time whole but for 1 ms each.
     assert_eq!(
         budget
-            .charge(USER, Duration::from_millis(PAGE_MS_PER_HOUR - 10))
+            .charge(
+                USER,
+                Duration::from_millis(PAGE_MS_PER_HOUR - STARTS_PER_MINUTE * PAGE_MS_TO_START)
+            )
             .await,
         Charge::Charged
     );
