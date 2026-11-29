@@ -29,7 +29,10 @@ import type {
   SkillEntity,
   SnippetEntity,
 } from '@entity';
-import type { SearchDocumentWire } from '@graphql-cache/index';
+import type {
+  EntityFilterOptions,
+  SearchDocumentWire,
+} from '@graphql-cache/index';
 import { useCachedGraphqlChannelsQuery } from '@queries/channel/channels';
 import { toChannelListItem } from '@queries/channel/directory-core';
 import {
@@ -1310,6 +1313,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const missing = documents.filter(
                 ({ recordKey }) => !itemCache.has(idOf(recordKey))
               );
+              // Like its rows, a typed search's inbox and share reads run
+              // with it; a browse's wait behind queued writes.
+              const rank: Pick<EntityFilterOptions, 'priority'> = query
+                ? { priority: 'typed-search' }
+                : {};
               const [
                 historyItems,
                 cachedChannelItems,
@@ -1333,10 +1341,10 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   // Its own read, which the other buckets never wait on.
                   viewerInboxes(
                     emailViewer(),
-                    cacheRevision() + manualRefreshRevision()
+                    cacheRevision() + manualRefreshRevision(),
+                    rank
                   ),
-                  // Like its rows, a typed search's share check runs with it.
-                  { signal, ...(query ? { priority: 'typed-search' } : {}) }
+                  { signal, ...rank }
                 ),
                 materializeCachedGraphqlInitiatives(rowHost, documents),
               ]);

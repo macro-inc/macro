@@ -2106,11 +2106,13 @@ so either side changing alone fails a test. Until the links read answers (a cold
 start, or offline), the viewer's links are the ones the cache holds for the
 signed-in account: the `GraphqlUser:<id>` record's `emailLinks`, which the
 `MailAccounts` read writes and Mail's `owned_scope` reads too, read by key
-(`QuickAccessViewerInboxesFields`) at `typed-search` rank and used only when its
-`id` is the signed-in user (`quick_access.viewer_inboxes` span). One read that
-finds inboxes serves a list's queries for one user and cache revision
-(`createViewerInboxes`); one that fails or finds none is made again by the next
-query, because `MailAccounts` may write the record within the revision. The
+(`QuickAccessViewerInboxesFields`), at `typed-search` rank for a typed query and
+the default rank for a browse with none, and used only when its `id` is the
+signed-in user (`quick_access.viewer_inboxes` span, `search.viewer_inboxes.typed`).
+One read that finds inboxes serves a list's queries for one user, cache revision
+and rank (`createViewerInboxes`), so a typed query never waits on a browse's
+read; one that fails or finds none is made again by the next query, because
+`MailAccounts` may write the record within the revision. The
 other buckets never wait on it: the email rows join as a late completion when
 it answers. `viewer_inboxes` in the crate's Mail tests checks that what
 `MailAccounts` writes answers this read, against the fixture

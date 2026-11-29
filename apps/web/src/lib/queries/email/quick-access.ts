@@ -33,10 +33,12 @@ export type EmailViewer = {
  * them is read. */
 export type ViewerInboxes = readonly string[] | Promise<readonly string[]>;
 
-/** The viewer's inboxes as of one cache revision. */
+/** The viewer's inboxes as of one cache revision, read at the rank of the
+ * search that asks (`priority` for a typed one). */
 export type ReadViewerInboxes = (
   viewer: EmailViewer,
-  revision: number
+  revision: number,
+  options?: Pick<EntityFilterOptions, 'priority'>
 ) => ViewerInboxes;
 
 type EmailThreadHit = {
@@ -58,30 +60,39 @@ export type CachedEmailItems = {
 /**
  * The viewer's inboxes: the links read's answer, or until it answers, the ones
  * the cache holds on `GraphqlUser:<userId>`, the record MailAccounts writes
- * and the Mail views' owned scope reads. That read is ranked with the typed
- * search it serves and made once per user and cache revision, so the queries
- * typed in one revision share it; a read that fails or finds no inboxes is
- * made again by the next call. Without a user, or a record for them, the
- * viewer has no inboxes.
+ * and the Mail views' owned scope reads. A typed search reads it at its own
+ * rank, and a browse with no query at the default one. The read is made once
+ * per user, cache revision and rank, so the queries typed in one revision
+ * share it and neither rank waits on the other's; a read that fails or finds
+ * no inboxes is made again by the next call. Without a user, or a record for
+ * them, the viewer has no inboxes.
  */
 export function createViewerInboxes(
   host: Pick<CacheHost, 'readRecordsByKeys'>
 ): ReadViewerInboxes {
   let latest: { key: string; inboxes: ViewerInboxes } | undefined;
-  const readOnce = async (key: string, userId: string) => {
-    const ids = await cachedViewerInboxes(host, userId);
+  const readOnce = async (
+    key: string,
+    userId: string,
+    options: Pick<EntityFilterOptions, 'priority'>
+  ) => {
+    const ids = await cachedViewerInboxes(host, userId, options);
     // An answer without inboxes is not kept: MailAccounts may write the
     // record later in the revision, which moves only on search changes.
     if (latest?.key === key)
       latest = ids?.length ? { key, inboxes: ids } : undefined;
     return ids ?? [];
   };
-  return (viewer, revision) => {
+  return (viewer, revision, options = {}) => {
     if (viewer.linkIds) return viewer.linkIds;
     if (!viewer.userId) return [];
-    const key = JSON.stringify([viewer.userId, revision]);
+    const key = JSON.stringify([
+      viewer.userId,
+      revision,
+      options.priority ?? null,
+    ]);
     if (latest?.key !== key)
-      latest = { key, inboxes: readOnce(key, viewer.userId) };
+      latest = { key, inboxes: readOnce(key, viewer.userId, options) };
     return latest.inboxes;
   };
 }
@@ -187,15 +198,17 @@ function listThreads(
  * no complete record for them, `undefined` when the read fails. */
 async function cachedViewerInboxes(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  userId: string
+  userId: string,
+  options: Pick<EntityFilterOptions, 'priority'>
 ): Promise<readonly string[] | undefined> {
   return await Telemetry.span('quick_access.viewer_inboxes', async (span) => {
+    span.setAttr('search.viewer_inboxes.typed', options.priority !== undefined);
     const read = await ResultAsync.fromPromise(
       readRecordsByKeys(
         host,
         selectRecords(QuickAccessViewerInboxesFieldsFragmentDoc),
         [`GraphqlUser:${userId}`],
-        { priority: 'typed-search' }
+        options
       ),
       (error) => error
     );

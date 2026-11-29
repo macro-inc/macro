@@ -227,7 +227,7 @@ describe('cached email before the links read answers', () => {
     const { items, withShared, pendingIds } = await materializeCachedEmailItems(
       { readRecordsByKeys: records(), entityFilter: shares },
       [hit, teammateHit],
-      viewerInboxes(signedIn, 0)
+      viewerInboxes(signedIn, 0, { priority: 'typed-search' })
     );
     // Nothing lists before that read answers, and either thread may then.
     expect(items).toEqual([]);
@@ -271,6 +271,25 @@ describe('cached email before the links read answers', () => {
     ).toEqual([]);
     expect(user).toHaveBeenCalledTimes(4);
     expect(user.mock.calls[3][0].keys).toEqual(['GraphqlUser:other']);
+  });
+
+  it("ranks the read with a typed search only, and doesn't let one rank answer for the other", async () => {
+    const user = cachedUser('viewer', ['inbox']);
+    const viewerInboxes = createViewerInboxes({ readRecordsByKeys: user });
+    const typed = { priority: 'typed-search' } as const;
+
+    // A browse with no query reads at the default rank, behind queued writes.
+    expect(await viewerInboxes(signedIn, 0)).toEqual(['inbox']);
+    expect(user).toHaveBeenCalledOnce();
+    expect(user.mock.calls[0][0]).not.toHaveProperty('priority');
+
+    // A typed search in the same revision reads at its own rank, and the next
+    // query typed in it shares that read.
+    const first = viewerInboxes(signedIn, 0, typed);
+    expect(viewerInboxes(signedIn, 0, typed)).toBe(first);
+    expect(await first).toEqual(['inbox']);
+    expect(user).toHaveBeenCalledTimes(2);
+    expect(user.mock.calls[1][0].priority).toBe('typed-search');
   });
 
   it('reads the record again after it finds no inboxes, since MailAccounts may write it within the revision', async () => {
@@ -365,7 +384,8 @@ describe('the documents the cache test reads', () => {
       .mockResolvedValue({ revision: INITIAL_CACHE_REVISION, records: [] });
     await createViewerInboxes({ readRecordsByKeys: read })(
       { userId: 'viewer', linkIds: undefined },
-      0
+      0,
+      { priority: 'typed-search' }
     );
     expect(read).toHaveBeenCalledExactlyOnceWith({
       ...fixture.viewerInboxes,

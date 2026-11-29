@@ -1108,6 +1108,19 @@ describe('Quick Access source integration', () => {
       share.resolve(NO_SHARES);
     });
 
+    it("reads the viewer's record and checks shares at the default rank for a list with no query", async () => {
+      pendingLinks();
+      cachedAcme(async () => viewerRecord('viewer', ['inbox']));
+      const list = setup((source) => source.useList({ buckets: ['email'] }));
+      await vi.waitFor(() => expect(listed(list)).toEqual(['own-thread']));
+      expect(userReads()).toHaveLength(1);
+      expect(userReads()[0][0]).not.toHaveProperty('priority');
+      expect(mocks.entityFilter).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        { signal: expect.any(AbortSignal) }
+      );
+    });
+
     it('lists the other buckets while the record of the viewer inboxes is read, and their threads once it answers', async () => {
       pendingLinks();
       const user = Promise.withResolvers<ReadRecordsByKeysResult>();
