@@ -280,9 +280,11 @@ function holdsInsert(feed: SoupFeedSort, key: string): boolean {
  * cache fails the read (one busy as the page loads can time it out), the row
  * is read by id from the server, unless `refresh` reads the lists instead or
  * the cache is paused, which could not show the row either. A cached row that
- * does not list the notification that brought it was pushed before that
- * notification existed (a new channel arrives so), and a notified list, which
- * shows a row by its notifications, would hide it: it is read by id too.
+ * does not list the notification that brought it came from a push built before
+ * that notification existed (a new channel arrives so; the cache does not link
+ * a new notification into its entity's row), and a notified list, which shows
+ * a row by its notifications, would hide it: it is read by id too. If that
+ * read fails, the cached row still serves the lists that do not ask.
  */
 async function readIntoCache(
   span: Span,
@@ -291,6 +293,7 @@ async function readIntoCache(
   const { type, entityId, key } = insert;
   const host = getGraphqlSoupCacheHost();
   if (!host) return { source: 'cache_error', found: false };
+  let stale = false;
   const cached = await ResultAsync.fromPromise(
     readRecordsByKeys(host, selectRecords(SoupItemFieldsFragmentDoc), [key]),
     (error) => error
@@ -306,7 +309,10 @@ async function readIntoCache(
     const [row] = cached.value.records;
     if (row && listsNotification(row.record, insert.notificationId))
       return { source: 'cache', found: true };
-    if (row) span.setAttr('soup.cache_stale', true);
+    if (row) {
+      span.setAttr('soup.cache_stale', true);
+      stale = true;
+    }
   }
 
   const input = buildGraphqlEntitySoupInput(type, entityId);
@@ -327,19 +333,24 @@ async function readIntoCache(
   );
   if (fetched.isErr()) {
     span.error(fetched.error);
-    return { source: 'network_error', found: false };
+    return { source: 'network_error', found: stale };
   }
   const { data, error } = fetched.value;
   if (error) {
     span.error(error);
-    return { source: 'network_error', found: false };
+    return { source: 'network_error', found: stale };
   }
-  return {
-    source: 'network',
-    found: (data?.user.soup.items ?? []).some(
-      (item) => soupItemKey(item) === key
-    ),
-  };
+  const item = (data?.user.soup.items ?? []).find(
+    (candidate) => soupItemKey(candidate) === key
+  );
+  // A server answer without the notification leaves the row hidden in a
+  // notified list until a later push or page; say so.
+  if (item && insert.notificationId !== undefined)
+    span.setAttr(
+      'soup.lists_notification',
+      listsNotification(item, insert.notificationId)
+    );
+  return { source: 'network', found: item !== undefined };
 }
 
 /** Whether a cached row lists notification `id`, or no notification is asked. */
@@ -389,8 +400,9 @@ async function readAndInsert(
   lists: GraphqlSoupFeedLists
 ): Promise<boolean> {
   const { feed, key } = insert;
-  // A repeat: the cache already holds the row the first insert read.
-  if (holdsInsert(feed, key)) {
+  // A repeat: the cache already holds the row the first insert read. A
+  // repeat for a new notification reads it again unless the row lists it.
+  if (insert.notificationId === undefined && holdsInsert(feed, key)) {
     span.setAttr('soup.read_source', 'insert');
     addInsert(feed, key, targetsOf(lists));
     return true;

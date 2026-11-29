@@ -267,6 +267,71 @@ describe('insertIntoMissingSoupFeeds', () => {
     );
   });
 
+  it('checks the row again for a repeat that brings a new notification', async () => {
+    // The first notification may be done by now: a repeat shows the row only
+    // if it lists the new one, so it is not taken from the first insert.
+    const readRecordsByKeys = deviceCache([
+      { ...RECORD, notifications: [{ id: 'notification-1' }] },
+    ]);
+    answerById();
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+      notificationId: 'notification-1',
+    });
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+      notificationId: 'notification-2',
+    });
+
+    expect(readRecordsByKeys).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledOnce();
+    expect(feed.keys('notified_at')).toEqual([KEY]);
+  });
+
+  it('keeps a stale cached row when the by-id read fails', async () => {
+    // Lists that do not show rows by their notifications still take it.
+    const spans = recordSpans();
+    deviceCache([{ ...RECORD, notifications: [] }]);
+    query.mockImplementation(() => ({
+      toPromise: async () => ({
+        data: undefined,
+        error: new CombinedError({ networkError: new Error('offline') }),
+      }),
+    }));
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+      notificationId: 'notification-1',
+    });
+
+    expect(feed.keys('notified_at')).toEqual([KEY]);
+    expect(spans[0].attrs).toEqual(
+      expect.objectContaining({
+        'soup.cache_stale': true,
+        'soup.read_source': 'network_error',
+        'soup.found': true,
+      })
+    );
+  });
+
+  it('says when the server answers the row without its notification', async () => {
+    const spans = recordSpans();
+    deviceCache();
+    answerById([{ ...RECORD, notifications: [] }]);
+    mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+      notificationId: 'notification-1',
+    });
+
+    expect(spans[0].attrs).toEqual(
+      expect.objectContaining({
+        'soup.read_source': 'network',
+        'soup.lists_notification': false,
+      })
+    );
+  });
+
   it('takes a cached notified row that lists the notification', async () => {
     deviceCache([{ ...RECORD, notifications: [{ id: 'notification-1' }] }]);
     answerById();

@@ -89,7 +89,9 @@ export function updateSoupForNotification(notification: UnifiedNotification) {
         'notified_at',
         {
           context: Telemetry.captureContext(),
-          notificationId: notification.id,
+          // A done notification is never listed on its entity's row.
+          notificationId:
+            notification.state === 'done' ? undefined : notification.id,
         }
       ),
       'notification-soup'

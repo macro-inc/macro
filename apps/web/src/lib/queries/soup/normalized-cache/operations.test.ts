@@ -525,6 +525,19 @@ describe('refetchSoupEntity', () => {
         expect(getSoupItemsMock).not.toHaveBeenCalled();
       });
 
+      it('asks no cached row to list a notification that arrives done', () => {
+        // The row's notifications never list a done one, so asking would
+        // read every such row from the server for nothing.
+        updateSoupForNotification({ ...notification, state: 'done' });
+
+        expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
+          'document',
+          'doc-new',
+          'notified_at',
+          expect.objectContaining({ notificationId: undefined })
+        );
+      });
+
       it('adds a row a mounted notified_at list does not have yet', async () => {
         const unmount = mountNotifiedList();
 
