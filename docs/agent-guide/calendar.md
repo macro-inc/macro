@@ -395,8 +395,8 @@ cancelled) stayed in the grid and in Upcoming events, which reads the same
 occurrence viewports, until a reload whenever the poke's delta failed or was
 held behind another tab's database handoff. A week a pending write shaped
 (an edit, RSVP or create still in flight or queued) answers from the cache
-without catching up (`calendar.read.pending_write`), since REST cannot show the
-write; the write's settle refreshes it. Span `calendar.occurrences_refresh`
+without catching up or reading the week again (`calendar.read.pending_write`),
+since REST cannot show the write; the write's settle refreshes it. Span `calendar.occurrences_refresh`
 records how the refresh's delta went (`calendar.delta.outcome`: `synced`,
 `failed`, `deadline`, `cache_starting`).
 
