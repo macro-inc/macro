@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type {
   AreaYOptions,
   BarXOptions,
@@ -196,7 +197,9 @@ function columnTips(data: QueryChartData, grouped: boolean): QueryChartPoint[] {
     const tip = [
       column[0].label,
       ...values.slice(0, MAX_TIP_VALUES),
-      ...(more > 0 ? [`+${more}`] : []),
+      ...(more > 0
+        ? [t('databaseAnswers.chartMoreValues', { count: more })]
+        : []),
     ].join('\n');
     return (grouped ? column : column.slice(0, 1)).map((point) => ({
       ...point,

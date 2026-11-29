@@ -690,7 +690,7 @@ describe('chart spec to Plot options', () => {
     expect(tips.data[0].tip.split('\n')).toEqual([
       data.categories[0],
       ...Array.from({ length: 8 }, (_, row) => `Signups: ${row + 1}`),
-      '+173',
+      '+173 more',
     ]);
     expect(tips.data[1].tip.split('\n')).toEqual([
       data.categories[1],
