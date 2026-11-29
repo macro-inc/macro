@@ -154,8 +154,12 @@ search refused during that restart is repeated as soon as the engine is back.
 Email Quick Access searches cached thread subjects, sender display names, and
 sender addresses, including the thread's earlier senders after someone else
 replies. It returns one row per thread and never matches only a snippet or body.
-Coverage is existing cached mail: automatic backfill includes 90 days of signal
-mail and 30 days of noise mail, plus other cached threads. Use full-text search
+Coverage is cached mail in the viewer's own inboxes (owned or delegated, the
+inboxes Mail lists): automatic backfill includes 90 days of signal mail and 30
+days of noise mail, plus other cached threads from those inboxes. Threads from
+other members' inboxes that a CRM record's email list cached never show, in
+results or recents, and no cached thread shows until the viewer's inboxes have
+loaded. Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).

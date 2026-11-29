@@ -2075,6 +2075,13 @@ earlier sender remains searchable after another participant replies. Snippets an
 message bodies are excluded. The frontend materializes only matched thread keys
 with `EmailQuickAccessFields` and uses the projection text for ranking and pending
 query filtering; cache hydration, visibility, and deletion changes refresh rows.
+It lists a thread only when its `linkId` is one of the viewer's email links
+(`useEmailLinksContext`), the scope Mail's `owned_scope` reads: a CRM record's
+Team email list normalizes other members' threads into the same cache, and the
+projection is viewer-independent. Before the links load it lists no cached
+thread, and a change of links replays the search. The filter stays in the
+materializer, which every Quick Access list goes through, so native binaries
+already released get it with the web bundle.
 Desktop Command K explicitly excludes the email bucket; mobile Search includes it.
 Unsynced email working copies merge into that bucket before any normalized
 thread exists, using the same account-scoped recovery source as Drafts. Local

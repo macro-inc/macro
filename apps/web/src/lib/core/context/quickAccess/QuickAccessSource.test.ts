@@ -24,6 +24,7 @@ import type { DirectoryChannel } from '@queries/channel/directory-core';
 import type { CachedGraphqlChannel } from '@queries/channel/graphql';
 import { directoryChannel } from '@queries/channel/tests/directory-channel';
 import type { HistoryItem } from '@queries/history/types';
+import type { Link } from '@service-email/generated/schemas';
 import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
 import type { ListedDatabase } from '@service-storage/generated/schemas/listedDatabase';
 import { render } from '@solidjs/testing-library';
@@ -87,6 +88,7 @@ const mocks = vi.hoisted(() => ({
   initiatives: [] as InitiativeEntity[],
   databases: [] as ListedDatabase[],
   schedules: [] as ScheduledAction[],
+  emailLinks: (): Pick<Link, 'id' | 'email_address' | 'is_primary'>[] => [],
   crmAllowed: (): boolean => true,
   cacheEnabled: true,
   historyReading: undefined as (() => boolean) | undefined,
@@ -137,7 +139,7 @@ vi.mock('./person-list', () => ({
 }));
 vi.mock('@core/context/emailLinks', () => ({
   useEmailLinksContext: () => ({
-    links: () => [],
+    links: () => mocks.emailLinks(),
     isConnectedSecondaryInbox: () => false,
   }),
 }));
@@ -293,6 +295,10 @@ beforeEach(() => {
   mocks.initiatives = [];
   mocks.databases = [];
   mocks.schedules = [];
+  // The viewer's own inbox: Quick Access lists cached threads only from it.
+  mocks.emailLinks = () => [
+    { id: 'inbox', email_address: 'viewer@example.com', is_primary: true },
+  ];
   mocks.crmAllowed = () => true;
   mocks.cacheEnabled = true;
   mocks.queries = {};
@@ -527,6 +533,170 @@ describe('Quick Access source integration', () => {
           .map((item) => item.id)
       ).toEqual(['thread-1']);
     });
+  });
+
+  it("keeps a teammate's thread cached by a CRM page out of recents and typed search", async () => {
+    // A CRM record's Team email list normalizes every contributor's thread
+    // into the device cache; only the viewer's own inbox may reach Quick Access.
+    mocks.search.mockResolvedValue({
+      documents: [
+        {
+          profile: 'quick-access-v1',
+          recordKey: 'GraphqlSoupEmailThread:own-thread',
+          bucket: 'email',
+          searchText: 'acme renewal | viewer | viewer@example.com',
+          timestampMs: 1,
+          sourceHash: 'own-hash',
+        },
+        {
+          profile: 'quick-access-v1',
+          recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+          bucket: 'email',
+          searchText: 'acme renewal quote | buyer | buyer@acme.example',
+          timestampMs: 2,
+          sourceHash: 'teammate-hash',
+        },
+      ],
+      nextCursor: null,
+    });
+    mocks.readRecordsByKeys.mockResolvedValue({
+      revision: INITIAL_CACHE_REVISION,
+      records: [
+        {
+          recordKey: 'GraphqlSoupEmailThread:own-thread',
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'own-thread',
+            name: 'Acme renewal',
+            ownerId: 'viewer',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            viewedAt: null,
+            senderName: 'Viewer',
+            senderEmail: 'viewer@example.com',
+            linkId: 'inbox',
+            isRead: true,
+            isDraft: false,
+            isImportant: false,
+            inboxVisible: true,
+          },
+        },
+        {
+          recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'teammate-thread',
+            name: 'Acme renewal quote',
+            ownerId: 'teammate',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-02T00:00:00Z',
+            viewedAt: null,
+            senderName: 'Buyer',
+            senderEmail: 'buyer@acme.example',
+            linkId: 'teammate-inbox',
+            isRead: true,
+            isDraft: false,
+            isImportant: false,
+            inboxVisible: true,
+          },
+        },
+      ],
+    });
+    const { recents, typed } = setup((source) => ({
+      recents: source.useList({ buckets: ['email'] }),
+      typed: source.useList({ buckets: ['email'], searchTerm: () => 'acme' }),
+    }));
+    await vi.waitFor(() => {
+      expect(recents.items().map((item) => item.id)).toContain('own-thread');
+      expect(typed.items().map((item) => item.id)).toContain('own-thread');
+    });
+    expect(recents.items().map((item) => item.id)).toEqual(['own-thread']);
+    expect(typed.items().map((item) => item.id)).toEqual(['own-thread']);
+  });
+
+  it("lists no cached thread until the viewer's inboxes load, then only their own", async () => {
+    const [links, setLinks] = createSignal<
+      Pick<Link, 'id' | 'email_address' | 'is_primary'>[]
+    >([]);
+    mocks.emailLinks = links;
+    mocks.search.mockResolvedValue({
+      documents: [
+        {
+          profile: 'quick-access-v1',
+          recordKey: 'GraphqlSoupEmailThread:own-thread',
+          bucket: 'email',
+          searchText: 'acme renewal | viewer | viewer@example.com',
+          timestampMs: 1,
+          sourceHash: 'own-hash',
+        },
+        {
+          profile: 'quick-access-v1',
+          recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+          bucket: 'email',
+          searchText: 'acme renewal quote | buyer | buyer@acme.example',
+          timestampMs: 2,
+          sourceHash: 'teammate-hash',
+        },
+      ],
+      nextCursor: null,
+    });
+    mocks.readRecordsByKeys.mockResolvedValue({
+      revision: INITIAL_CACHE_REVISION,
+      records: [
+        {
+          recordKey: 'GraphqlSoupEmailThread:own-thread',
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'own-thread',
+            name: 'Acme renewal',
+            ownerId: 'viewer',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            viewedAt: null,
+            senderName: 'Viewer',
+            senderEmail: 'viewer@example.com',
+            linkId: 'inbox',
+            isRead: true,
+            isDraft: false,
+            isImportant: false,
+            inboxVisible: true,
+          },
+        },
+        {
+          recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'teammate-thread',
+            name: 'Acme renewal quote',
+            ownerId: 'teammate',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-02T00:00:00Z',
+            viewedAt: null,
+            senderName: 'Buyer',
+            senderEmail: 'buyer@acme.example',
+            linkId: 'teammate-inbox',
+            isRead: true,
+            isDraft: false,
+            isImportant: false,
+            inboxVisible: true,
+          },
+        },
+      ],
+    });
+    const list = setup((source) =>
+      source.useList({ buckets: ['email'], searchTerm: () => 'acme' })
+    );
+    await vi.waitFor(() => {
+      expect(mocks.search).toHaveBeenCalled();
+      expect(list.isLoading()).toBe(false);
+    });
+    expect(list.items().map((item) => item.id)).toEqual([]);
+    setLinks([
+      { id: 'inbox', email_address: 'viewer@example.com', is_primary: true },
+    ]);
+    await vi.waitFor(() =>
+      expect(list.items().map((item) => item.id)).toEqual(['own-thread'])
+    );
   });
 
   it('keeps cached document order and fuzzy matches stable across typing and backspacing', async () => {

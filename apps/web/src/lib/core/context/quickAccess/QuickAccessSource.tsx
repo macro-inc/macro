@@ -15,6 +15,7 @@ import {
   useDmActivityByUserId,
 } from '@core/context/channels';
 import { useEmailLinksContext } from '@core/context/emailLinks';
+import { deepEqual } from '@core/util/compareUtils';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { preservePersonOrder } from '@core/util/ordered-window';
@@ -423,6 +424,16 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   });
   const { links: emailLinks, isConnectedSecondaryInbox } =
     useEmailLinksContext();
+  // Cached email lists only threads in these inboxes; the memo keeps its
+  // identity while the links query refetches the same set.
+  const viewerLinkIds = createMemo(
+    () =>
+      emailLinks()
+        .map((link) => link.id)
+        .sort(),
+    undefined,
+    { equals: deepEqual }
+  );
   // Read reactively: if the session abandons its cache mid-session, Quick
   // Access falls back to the directory's in-memory pages instead of the dead
   // host. The memo keeps the subscription below until the host itself changes.
@@ -1256,7 +1267,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
             get buckets() {
               return projectedBuckets();
             },
-            revision: () => cacheRevision() + manualRefreshRevision(),
+            revision: () => {
+              // Inboxes loading or changing decide which cached threads list.
+              if (projectedBuckets().includes('email')) viewerLinkIds();
+              return cacheRevision() + manualRefreshRevision();
+            },
             searchTerm: options.searchTerm,
             // An empty bucket list means "all" to the cache, not "none".
             enabled: () => projectedBuckets().length > 0 && readsCache(),
@@ -1294,7 +1309,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 materializeCachedGraphqlChannels(rowHost, documents),
                 materializeCachedGraphqlCrmCompanies(rowHost, missing),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
-                materializeCachedEmailItems(rowHost, documents),
+                materializeCachedEmailItems(
+                  rowHost,
+                  documents,
+                  viewerLinkIds()
+                ),
                 materializeCachedGraphqlInitiatives(rowHost, documents),
               ]);
               const historyById = new Map(

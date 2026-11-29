@@ -10,11 +10,22 @@ import {
 import { EmailQuickAccessFieldsFragmentDoc } from '@service-storage/graphql/generated/graphql';
 import { localDraftEntities } from './local-draft-entities';
 
-/** Materialize cached thread hits only; matching uses the projection's subject/sender text. */
+/**
+ * Materialize cached thread hits only; matching uses the projection's
+ * subject/sender text.
+ *
+ * The cache also holds threads from other members' inboxes (a CRM record's
+ * Team email list normalizes every contributor's thread), so only threads in
+ * one of `viewerLinkIds`, the viewer's own or delegated inboxes, are listed,
+ * as the mail views scope them. With no inboxes loaded yet nothing is listed.
+ */
 export async function materializeCachedEmailItems(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  documents: SearchDocumentWire[]
+  documents: SearchDocumentWire[],
+  viewerLinkIds: readonly string[]
 ): Promise<EntityItem<EmailEntity>[]> {
+  if (!viewerLinkIds.length) return [];
+  const viewerLinks = new Set(viewerLinkIds);
   const emails = new Map(
     documents
       .filter(
@@ -32,7 +43,12 @@ export async function materializeCachedEmailItems(
   );
   return records.records.flatMap(({ recordKey, record }) => {
     const document = emails.get(recordKey);
-    if (!document || record.__typename !== 'GraphqlSoupEmailThread') return [];
+    if (
+      !document ||
+      record.__typename !== 'GraphqlSoupEmailThread' ||
+      !viewerLinks.has(record.linkId)
+    )
+      return [];
     return [
       {
         id: record.id,

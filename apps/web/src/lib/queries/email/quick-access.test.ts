@@ -43,7 +43,8 @@ describe('cached email Quick Access', () => {
     });
     const items = await materializeCachedEmailItems(
       { readRecordsByKeys: read },
-      [hit, hit]
+      [hit, hit],
+      ['inbox']
     );
     expect(items).toHaveLength(1);
     expect(items[0].data.name).toBe('Weekly update');
@@ -76,15 +77,87 @@ describe('cached email Quick Access', () => {
       })
       .mockResolvedValueOnce({ revision: INITIAL_CACHE_REVISION, records: [] });
     expect(
-      (await materializeCachedEmailItems({ readRecordsByKeys: read }, [hit]))[0]
-        .data.name
+      (
+        await materializeCachedEmailItems(
+          { readRecordsByKeys: read },
+          [hit],
+          ['inbox']
+        )
+      )[0].data.name
     ).toBe('');
     expect(
-      (await materializeCachedEmailItems({ readRecordsByKeys: read }, [hit]))[0]
-        .data.name
+      (
+        await materializeCachedEmailItems(
+          { readRecordsByKeys: read },
+          [hit],
+          ['inbox']
+        )
+      )[0].data.name
     ).toBe('Renamed');
     expect(
-      await materializeCachedEmailItems({ readRecordsByKeys: read }, [hit])
+      await materializeCachedEmailItems(
+        { readRecordsByKeys: read },
+        [hit],
+        ['inbox']
+      )
     ).toEqual([]);
+  });
+  it("lists a CRM page's cached teammate thread only when it is in one of the viewer's inboxes", async () => {
+    const teammateHit: SearchDocumentWire = {
+      profile: 'quick-access-v1',
+      recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+      bucket: 'email',
+      searchText: 'renewal quote | buyer | buyer@acme.example',
+      timestampMs: 200,
+      sourceHash: 'teammate-hash',
+    };
+    const read = vi.fn<CacheHost['readRecordsByKeys']>().mockResolvedValue({
+      revision: INITIAL_CACHE_REVISION,
+      records: [
+        { recordKey: hit.recordKey, record: thread },
+        {
+          recordKey: 'GraphqlSoupEmailThread:teammate-thread',
+          record: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: 'teammate-thread',
+            name: 'Renewal quote',
+            ownerId: 'teammate',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-03T00:00:00Z',
+            viewedAt: null,
+            senderName: 'Buyer',
+            senderEmail: 'buyer@acme.example',
+            senders: [{ name: 'Buyer', email: 'buyer@acme.example' }],
+            isRead: true,
+            isDraft: false,
+            isImportant: false,
+            inboxVisible: true,
+            linkId: 'teammate-inbox',
+          },
+        },
+      ],
+    });
+    const own = await materializeCachedEmailItems(
+      { readRecordsByKeys: read },
+      [hit, teammateHit],
+      ['inbox']
+    );
+    expect(own.map((item) => item.id)).toEqual(['thread']);
+    const both = await materializeCachedEmailItems(
+      { readRecordsByKeys: read },
+      [hit, teammateHit],
+      ['inbox', 'teammate-inbox']
+    );
+    expect(both.map((item) => item.id)).toEqual(['thread', 'teammate-thread']);
+    read.mockClear();
+    // Inboxes not loaded yet: list no cached thread rather than guess.
+    expect(
+      await materializeCachedEmailItems(
+        { readRecordsByKeys: read },
+        [hit, teammateHit],
+        []
+      )
+    ).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
   });
 });
