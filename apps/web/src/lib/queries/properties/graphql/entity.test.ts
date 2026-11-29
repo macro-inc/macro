@@ -53,13 +53,14 @@ import {
   refetchGraphqlInitiativeProperties,
   toGraphqlSetPropertyValue,
 } from './entity';
+import { readUneditableDependencyTask } from './task-dependencies';
 
 type ControlledRequest = {
   operation: Operation;
   next: (result?: Pick<OperationResult, 'data' | 'error'>) => void;
 };
 
-function makeControlledClient() {
+function makeControlledClient(withSessionExchange = true) {
   const requests: ControlledRequest[] = [];
   const exchange: Exchange = () => (operations$) =>
     pipe(
@@ -83,7 +84,9 @@ function makeControlledClient() {
     );
   const client = createClient({
     url: 'https://example.test/graphql',
-    exchanges: [cacheSessionExchange, exchange],
+    exchanges: withSessionExchange
+      ? [cacheSessionExchange, exchange]
+      : [exchange],
   });
   graphqlClientState.current = client;
   return { client, requests };
@@ -1530,4 +1533,133 @@ describe('createGraphqlEntityPropertiesQuery', () => {
 
     expect(requests).toHaveLength(0);
   });
+});
+
+describe('dependency denial diagnosis', () => {
+  it('names only a fresh visible view-only endpoint and omits hidden endpoints', async () => {
+    const { requests } = makeControlledClient();
+    const pending = readUneditableDependencyTask(
+      ['primary', 'view-only', 'hidden'],
+      cacheSessionGeneration.capture()
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].operation.context.requestPolicy).toBe('network-only');
+    expect(requests[0].operation.variables?.input.initial.limit).toBe(3);
+    requests[0].next({
+      data: {
+        user: {
+          id: 'viewer',
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'primary',
+                documentName: 'Editable task',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'OWNER',
+                },
+              },
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'view-only',
+                documentName: 'Read-only task',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'VIEW',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    await expect(pending).resolves.toBe('Read-only task');
+  });
+
+  it('keeps diagnosis batches bounded and continues past editable endpoints', async () => {
+    const { requests } = makeControlledClient();
+    const ids = Array.from({ length: 33 }, (_, i) => `task-${i}`);
+    const pending = readUneditableDependencyTask(
+      ids,
+      cacheSessionGeneration.capture()
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].operation.variables?.input.initial.limit).toBe(32);
+    requests[0].next({ data: { user: { id: 'viewer', soup: { items: [] } } } });
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1].operation.variables?.input.initial.limit).toBe(1);
+    requests[1].next({
+      data: {
+        user: {
+          id: 'viewer',
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'task-32',
+                displayName: 'Unavailable for editing',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'VIEW',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    await expect(pending).resolves.toBe('Unavailable for editing');
+  });
+
+  it('discards a visible name when its authorization generation changes during diagnosis', async () => {
+    const current = vi
+      .spyOn(cacheSessionGeneration, 'isCurrent')
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
+    onTestFinished(() => current.mockRestore());
+    const { requests } = makeControlledClient(false);
+    const pending = readUneditableDependencyTask(
+      ['task'],
+      cacheSessionGeneration.capture()
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    requests[0].next({
+      data: {
+        user: {
+          id: 'viewer',
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'task',
+                documentName: 'Revoked name',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'VIEW',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    await expect(pending).resolves.toBeUndefined();
+  });
+});
+
+it('bounds failure diagnosis for historical oversized reference sets', async () => {
+  const { requests } = makeControlledClient();
+  const pending = readUneditableDependencyTask(
+    Array.from({ length: 1025 }, (_, index) => `task-${index}`),
+    cacheSessionGeneration.capture()
+  );
+  for (let batch = 0; batch < 32; batch++) {
+    await vi.waitFor(() => expect(requests).toHaveLength(batch + 1));
+    requests[batch].next({
+      data: { user: { id: 'viewer', soup: { items: [] } } },
+    });
+  }
+  await expect(pending).resolves.toBeUndefined();
+  expect(requests).toHaveLength(32);
 });

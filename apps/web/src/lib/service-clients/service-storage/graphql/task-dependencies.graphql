@@ -50,3 +50,24 @@ query TaskDependencyStates($taskIds: [ID!]!) {
     taskDependencyStates(taskIds: $taskIds) { ...TaskDependencyStateFields }
   }
 }
+
+# Failure-only exact-ID lookup: never request relationship or task-completion facts.
+query TaskDependencyAccess($input: SoupInput!) {
+  user {
+    id
+    soup(input: $input) {
+      items {
+        __typename
+        id
+        displayName
+        ... on GraphqlSoupDocument {
+          documentName: name
+          viewerPermission {
+            __typename
+            ... on GraphqlAccessLevelPermission { accessLevel }
+          }
+        }
+      }
+    }
+  }
+}

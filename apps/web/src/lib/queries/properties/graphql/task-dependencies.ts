@@ -5,14 +5,18 @@ import {
   selectRecords,
 } from '@graphql-cache/exchange/record-selection';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { SoupPropertyFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import {
   RepairTaskDependenciesDocument,
+  TaskDependencyAccessDocument,
   TaskDependencyStateFieldsFragmentDoc,
 } from '@service-storage/graphql/generated/graphql';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import type { Client } from '@urql/core';
+import { buildGraphqlEntitiesSoupInput } from '../../soup/graphql/entity-input';
 
 const DEPENDS_ON = SYSTEM_PROPERTY_IDS.DEPENDS_ON;
 const BLOCKING = SYSTEM_PROPERTY_IDS.BLOCKING;
@@ -107,4 +111,43 @@ export async function repairTaskDependencies(
       surface: 'task-dependencies',
       'entity.id': taskId,
     });
+}
+
+/** Failure-only diagnosis: name a submitted task only through a fresh authorized read. */
+export async function readUneditableDependencyTask(
+  taskIds: readonly string[],
+  generation: string
+): Promise<string | undefined> {
+  // Historical removals can exceed the write limit. Bound optional diagnosis, not the save itself.
+  const diagnosticIds = [...new Set(taskIds)].slice(0, 1024);
+  const trace = Telemetry.captureContext();
+  for (let offset = 0; offset < diagnosticIds.length; offset += 32) {
+    if (!cacheSessionGeneration.isCurrent(generation)) return;
+    const batchIds = diagnosticIds.slice(offset, offset + 32);
+    const input = buildGraphqlEntitiesSoupInput(
+      batchIds.map((entityId) => ({ entityType: 'DOCUMENT', entityId }))
+    );
+    if (!input) continue;
+    const result = await trace.run(() =>
+      getGraphqlSoupClient()
+        .query(
+          TaskDependencyAccessDocument,
+          { input },
+          { requestPolicy: 'network-only' }
+        )
+        .toPromise()
+    );
+    if (!cacheSessionGeneration.isCurrent(generation) || result.error) return;
+    const task = result.data?.user?.soup.items.find(
+      (item) =>
+        item.__typename === 'GraphqlSoupDocument' &&
+        batchIds.includes(item.id) &&
+        item.viewerPermission?.__typename === 'GraphqlAccessLevelPermission' &&
+        item.viewerPermission.accessLevel !== 'EDIT' &&
+        item.viewerPermission.accessLevel !== 'OWNER'
+    );
+    if (task?.__typename === 'GraphqlSoupDocument') {
+      return task.displayName || task.documentName || undefined;
+    }
+  }
 }

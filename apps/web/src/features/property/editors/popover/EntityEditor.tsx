@@ -82,19 +82,21 @@ function createEntityEditorDraft() {
   };
 
   const closeAndSave = async () => {
-    if (dirty() && !refsEqual(selectedRefs(), initialRefs)) {
-      const refs = selectedRefs();
-      const apiValues: PropertyApiValues = {
-        valueType: 'ENTITY',
-        refs: refs.length > 0 ? refs : null,
-      };
-      try {
-        await ctx.onSave?.(property, apiValues, pickedNames);
-      } catch {
-        // mutation onError owns toast
-      }
-    }
+    // Snapshot before dismissal unmounts the draft. Never let a settled save close a newer picker.
+    const changed = dirty() && !refsEqual(selectedRefs(), initialRefs);
+    const refs = copyEntityReferences(selectedRefs());
+    setDirty(false);
     ctx.closeEditor();
+    if (!changed) return;
+    const apiValues: PropertyApiValues = {
+      valueType: 'ENTITY',
+      refs: refs.length > 0 ? refs : null,
+    };
+    try {
+      await ctx.onSave?.(property, apiValues, pickedNames);
+    } catch {
+      // Root and the normalized cache drop the failed pick; mutation onError owns feedback.
+    }
   };
 
   return {
