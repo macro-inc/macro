@@ -13,7 +13,8 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 - `src/mutation.rs`: `GraphqlEmailMutation` (save/delete draft, mark seen/unread,
   update label).
 - `src/loaders.rs`: DataLoader batching for thread metadata, mail projection,
-  and content, keyed by thread/message id.
+  and content, keyed by thread/message id. `src/loaders/thread_access.rs`:
+  the View check the three readers of one request share.
 - `src/user_query.rs` / `src/user_objects.rs`: viewer-scoped email settings
   (labels, links, sync status) separate from message content.
 
@@ -40,6 +41,15 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 ## Checks
 
 - `cargo test -p graphql_email` (`SQLX_OFFLINE` unset).
+
+## Gotchas
+
+- Build one `EmailServiceEmailContentReader` per request and clone it into the
+  metadata, Mail projection and content loaders: its access loader merges the
+  threads they ask for at the same time into one
+  `generate_email_thread_view_access_receipts` call. It keeps no answers
+  (subscription data outlives a payload) and its span records the opaque
+  `viewer_id`, never the email-bearing user id.
 
 ## Related
 
