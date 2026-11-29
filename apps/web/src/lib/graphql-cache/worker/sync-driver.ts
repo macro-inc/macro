@@ -41,8 +41,6 @@ export interface SyncEngine {
   syncApplyNext(): Promise<SyncAppliedWire>;
   syncFinish(): Promise<SyncFinishWire>;
   syncAbort(): Promise<SyncRunResult | null>;
-  /** Keeps the run in progress, if any, from writing these records back. */
-  syncFence(keys: string[]): Promise<void>;
 }
 
 /**

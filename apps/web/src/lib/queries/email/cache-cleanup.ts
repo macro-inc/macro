@@ -40,9 +40,9 @@ export async function refreshEmailThreadCache(threadId: string): Promise<void> {
  */
 function fenceEditedThread(threadId: string): void {
   const host = getGraphqlCacheHost();
-  if (!host?.syncFence) return;
+  if (!host?.sync) return;
   fireAndForget(
-    host.syncFence([`GraphqlSoupEmailThread:${threadId}`]),
+    host.sync.fence([`GraphqlSoupEmailThread:${threadId}`]),
     'email-thread-sync-fence'
   );
 }

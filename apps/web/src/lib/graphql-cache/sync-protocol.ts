@@ -78,8 +78,20 @@ export type SyncRunOutcome =
   | { ok: true; result: SyncRunResult }
   | { ok: false; failure: SyncFailure; partial?: SyncRunResult };
 
-/** Optional cache host capability; absent on hosts that cannot stream. */
+/**
+ * The streamed sync, as a cache host offers it (`CacheHost.sync`); absent on
+ * hosts that cannot stream. The cache opens the stream and writes it itself.
+ */
 export interface SyncHost {
-  syncStart(args: SyncStartArgs): Promise<SyncRunOutcome>;
-  syncStop(): Promise<void>;
+  /** Runs one stream; resolves when it ends, with how. */
+  start(args: SyncStartArgs): Promise<SyncRunOutcome>;
+  /** Stops the run in progress, if any, and resolves once it has stopped;
+   * written pages are kept. */
+  stop(): Promise<void>;
+  /**
+   * Keeps a run in progress from writing these records back: the app changed
+   * them outside the cache's writes (an edit made through REST). Resolves
+   * whether or not a run exists; never rejects.
+   */
+  fence(keys: string[]): Promise<void>;
 }

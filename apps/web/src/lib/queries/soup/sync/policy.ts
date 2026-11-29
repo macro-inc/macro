@@ -3,11 +3,7 @@
  * HTTP statuses mean wait, retry or page instead, and how many pages each
  * second-pass stream asks for.
  */
-import type {
-  SyncFailure,
-  SyncHost,
-  SyncRunResult,
-} from '@graphql-cache/sync-protocol';
+import type { SyncFailure, SyncRunResult } from '@graphql-cache/sync-protocol';
 
 /**
  * Statuses that tell this client to wait, not that the stream failed: the
@@ -109,14 +105,4 @@ export function nextSecondPassPages(
   const byBytes =
     result.bytes > 0 ? (pages / result.bytes) * maxBytes : Infinity;
   return clamp(Math.min(byTime, byBytes));
-}
-
-/** Hosts built before the sync capability lack these methods. */
-export function isSyncHost<H extends object>(host: H): host is H & SyncHost {
-  return (
-    'syncStart' in host &&
-    typeof host.syncStart === 'function' &&
-    'syncStop' in host &&
-    typeof host.syncStop === 'function'
-  );
 }

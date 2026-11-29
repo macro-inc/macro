@@ -22,7 +22,10 @@ vi.mock('@macro-inc/observability', () => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlCacheHost: () =>
     mocks.enabled
-      ? { deleteRecords: mocks.deleteRecords, syncFence: mocks.syncFence }
+      ? {
+          deleteRecords: mocks.deleteRecords,
+          sync: { fence: mocks.syncFence },
+        }
       : undefined,
   getGraphqlSoupClient: () => ({ query: mocks.query }),
 }));

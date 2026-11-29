@@ -14,7 +14,7 @@ import {
 } from 'vitest';
 import { nextSecondPassPages, SECOND_PASS_STREAM } from './policy';
 import type { SyncStreamStart } from './start-stream';
-import { runStreamedSyncUntilDone, type StreamedSyncHost } from './stream';
+import { runStreamedSyncUntilDone } from './stream';
 
 const startSyncStream = vi.hoisted(() => vi.fn());
 vi.mock('./start-stream', () => ({ startSyncStream }));
@@ -73,13 +73,11 @@ const PAST_RETRIES_MS = 63_000;
 
 function fakeHost() {
   return {
-    syncStart: vi.fn(),
-    syncStop: vi.fn(async () => {}),
+    start: vi.fn(),
+    stop: vi.fn(async () => {}),
+    fence: vi.fn(async () => {}),
   };
 }
-
-const asHost = (host: ReturnType<typeof fakeHost>) =>
-  host as unknown as StreamedSyncHost;
 
 /** What each stream asked for. */
 const starts = (): SyncStreamStart[] =>
@@ -91,8 +89,7 @@ const passSpans = () =>
 const streamSpans = () =>
   spans.filter((span) => span.name === 'graphql_cache.sync.stream');
 
-const sync = (host = fakeHost()) =>
-  runStreamedSyncUntilDone(asHost(host), true);
+const sync = (host = fakeHost()) => runStreamedSyncUntilDone(host, true);
 
 /** What a sync that gave up failed with. */
 const errorOf = (exit: Exit.Exit<void, unknown>) =>
@@ -168,13 +165,13 @@ describe('runStreamedSyncUntilDone', () => {
         maxPages: 20,
       },
     ]);
-    expect(host.syncStop).not.toHaveBeenCalled();
+    expect(host.stop).not.toHaveBeenCalled();
   });
 
   it('asks for no calendar windows while calendars read REST', async () => {
     startSyncStream.mockResolvedValue(complete);
     await settle(
-      Effect.runPromise(runStreamedSyncUntilDone(asHost(fakeHost()), false))
+      Effect.runPromise(runStreamedSyncUntilDone(fakeHost(), false))
     );
     expect(starts().map((start) => 'calendar' in start)).toEqual([
       false,
@@ -190,7 +187,7 @@ describe('runStreamedSyncUntilDone', () => {
     expect(signal.aborted).toBe(false);
     await Effect.runPromise(Fiber.interrupt(fiber));
     expect(signal.aborted).toBe(true);
-    expect(host.syncStop).toHaveBeenCalledOnce();
+    expect(host.stop).toHaveBeenCalledOnce();
     expect(passSpans()).toEqual([
       expect.objectContaining({
         failed: false,
@@ -213,7 +210,7 @@ describe('runStreamedSyncUntilDone', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(passes()).toEqual(['first', 'second']);
     // No run was in progress, so nothing needed stopping.
-    expect(host.syncStop).not.toHaveBeenCalled();
+    expect(host.stop).not.toHaveBeenCalled();
   });
 
   it('sizes each second-pass stream from the previous one and stops overruns', async () => {
@@ -249,7 +246,7 @@ describe('runStreamedSyncUntilDone', () => {
       300,
       150,
     ]);
-    expect(host.syncStop).toHaveBeenCalledOnce();
+    expect(host.stop).toHaveBeenCalledOnce();
   });
 
   it('resumes a first pass the server ended early before the second pass', async () => {
@@ -347,9 +344,9 @@ describe('runStreamedSyncUntilDone', () => {
       .mockResolvedValue(complete);
     await settle(Effect.runPromise(sync(host)));
     expect(passes()).toEqual(['first', 'first', 'first', 'second']);
-    expect(host.syncStop).toHaveBeenCalledTimes(2);
+    expect(host.stop).toHaveBeenCalledTimes(2);
     // Stopped before it asked again, so the next start found the engine free.
-    expect(host.syncStop.mock.invocationCallOrder[1]).toBeLessThan(
+    expect(host.stop.mock.invocationCallOrder[1]).toBeLessThan(
       startSyncStream.mock.invocationCallOrder[2] ?? 0
     );
   });
@@ -361,7 +358,7 @@ describe('runStreamedSyncUntilDone', () => {
     await vi.advanceTimersByTimeAsync(PAST_RETRIES_MS);
     // Three free asks, then the attempt and its five retries.
     expect(startSyncStream).toHaveBeenCalledTimes(4 + 5);
-    expect(host.syncStop).toHaveBeenCalledTimes(3);
+    expect(host.stop).toHaveBeenCalledTimes(3);
     await Effect.runPromise(Fiber.interrupt(fiber));
   });
 
@@ -728,7 +725,7 @@ describe('the channel lane checkpoint', () => {
       .mockReturnValueOnce(stream.promise)
       .mockResolvedValue(complete);
     const fiber = await start(
-      runStreamedSyncUntilDone(asHost(fakeHost()), true, checkpoint)
+      runStreamedSyncUntilDone(fakeHost(), true, checkpoint)
     );
     // At the start and every 10 s while the stream runs.
     await vi.advanceTimersByTimeAsync(35_000);
@@ -754,9 +751,7 @@ describe('the channel lane checkpoint', () => {
       })
       .mockResolvedValue(complete);
     await settle(
-      Effect.runPromise(
-        runStreamedSyncUntilDone(asHost(fakeHost()), true, checkpoint)
-      )
+      Effect.runPromise(runStreamedSyncUntilDone(fakeHost(), true, checkpoint))
     );
     expect(checkpoint.complete).toHaveBeenCalledOnce();
     // The retry no longer runs the lane, so it touches nothing.
@@ -787,9 +782,7 @@ describe('the channel lane checkpoint', () => {
       .mockResolvedValueOnce(failed)
       .mockResolvedValue(complete);
     await settle(
-      Effect.runPromise(
-        runStreamedSyncUntilDone(asHost(fakeHost()), true, checkpoint)
-      )
+      Effect.runPromise(runStreamedSyncUntilDone(fakeHost(), true, checkpoint))
     );
     expect(checkpoint.failed).toHaveBeenCalledWith('g1');
     expect(checkpoint.complete).not.toHaveBeenCalled();

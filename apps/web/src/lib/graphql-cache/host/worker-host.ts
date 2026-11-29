@@ -1837,7 +1837,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   }
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
-  // Sync starts still waiting to be sent (`syncStart`).
+  // Sync starts still waiting to be sent (`sync.start`).
   const unsentSyncStarts = new Set<AbortController>();
   const abortedSyncStart = () =>
     new Error('a sync stop came before the start was sent');
@@ -2189,53 +2189,55 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       })) as AffectedOperationsResult;
     },
 
-    async syncStart(args: SyncStartArgs): Promise<SyncRunOutcome> {
-      // An invalid request would be a coordinator protocol violation.
-      if (!isValidSyncStartArgs(args)) {
-        return {
-          ok: false,
-          failure: { kind: 'stream', message: 'invalid sync arguments' },
-        };
-      }
-      // A stop issued while this start waits for admission keeps it from
-      // being sent: the stop may give up waiting first, and a run sent after
-      // it would have no owner.
-      const unsent = new AbortController();
-      unsentSyncStarts.add(unsent);
-      try {
-        return (await initializedRequest(
-          { kind: 'sync-start', args },
-          undefined,
-          undefined,
-          () => {
-            unsentSyncStarts.delete(unsent);
-            if (unsent.signal.aborted) throw abortedSyncStart();
-          }
-        )) as SyncRunOutcome;
-      } catch {
-        // Navigation, disposal, owner loss, or a restarted coordinator: the
-        // run stopped with its engine and is never replayed. Saved state
-        // resumes it on the next start.
-        return { ok: false, failure: { kind: 'aborted' } };
-      }
-    },
+    sync: {
+      async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+        // An invalid request would be a coordinator protocol violation.
+        if (!isValidSyncStartArgs(args)) {
+          return {
+            ok: false,
+            failure: { kind: 'stream', message: 'invalid sync arguments' },
+          };
+        }
+        // A stop issued while this start waits for admission keeps it from
+        // being sent: the stop may give up waiting first, and a run sent after
+        // it would have no owner.
+        const unsent = new AbortController();
+        unsentSyncStarts.add(unsent);
+        try {
+          return (await initializedRequest(
+            { kind: 'sync-start', args },
+            undefined,
+            undefined,
+            () => {
+              unsentSyncStarts.delete(unsent);
+              if (unsent.signal.aborted) throw abortedSyncStart();
+            }
+          )) as SyncRunOutcome;
+        } catch {
+          // Navigation, disposal, owner loss, or a restarted coordinator: the
+          // run stopped with its engine and is never replayed. Saved state
+          // resumes it on the next start.
+          return { ok: false, failure: { kind: 'aborted' } };
+        }
+      },
 
-    async syncStop(): Promise<void> {
-      for (const unsent of unsentSyncStarts) unsent.abort();
-      unsentSyncStarts.clear();
-      try {
-        await initializedRequest({ kind: 'sync-stop' });
-      } catch {
-        // No reachable engine means no run to stop: parking already ended it.
-      }
-    },
+      async stop(): Promise<void> {
+        for (const unsent of unsentSyncStarts) unsent.abort();
+        unsentSyncStarts.clear();
+        try {
+          await initializedRequest({ kind: 'sync-stop' });
+        } catch {
+          // No reachable engine means no run to stop: parking already ended it.
+        }
+      },
 
-    async syncFence(keys: string[]): Promise<void> {
-      try {
-        await initializedRequest({ kind: 'sync-fence', keys });
-      } catch {
-        // No reachable engine means no run to fence.
-      }
+      async fence(keys: string[]): Promise<void> {
+        try {
+          await initializedRequest({ kind: 'sync-fence', keys });
+        } catch {
+          // No reachable engine means no run to fence.
+        }
+      },
     },
 
     async teardown(opKey: number): Promise<void> {

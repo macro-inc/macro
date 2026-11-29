@@ -828,7 +828,7 @@ describe('createWorkerCacheHost', () => {
       requestTimeoutMs: 10,
     });
     let stopped = false;
-    const stop = host.syncStop!().then(() => {
+    const stop = host.sync!.stop().then(() => {
       stopped = true;
     });
     await vi.advanceTimersByTimeAsync(1_000);
@@ -849,14 +849,14 @@ describe('createWorkerCacheHost', () => {
       scope: 'scope-1',
       requestTimeoutMs: 10,
     });
-    const started = host.syncStart!({
+    const started = host.sync!.start({
       url: 'https://dss.example/items/soup/graphql/stream',
       headers: {},
       pass: 'first',
       queries: {},
     });
     // The stop waits like a read and gives up while the cache starts.
-    const stopped = host.syncStop!();
+    const stopped = host.sync!.stop();
     await vi.advanceTimersByTimeAsync(1_000);
     await stopped;
 

@@ -2007,7 +2007,7 @@ describe('createTauriCacheHost', () => {
             ? run.promise
             : Promise.resolve(null)
         );
-        const outcome = host.syncStart!(syncArgs);
+        const outcome = host.sync!.start(syncArgs);
         await vi.dynamicImportSettled();
         // Longer than the IPC timeout every other command has.
         await vi.advanceTimersByTimeAsync(60);
@@ -2032,7 +2032,7 @@ describe('createTauriCacheHost', () => {
       const host = createTauriCacheHost({ scope: 'sync-failures' });
       try {
         await expect(
-          host.syncStart!({ ...syncArgs, url: 'ftp://example.test/stream' })
+          host.sync!.start({ ...syncArgs, url: 'ftp://example.test/stream' })
         ).resolves.toEqual({
           ok: false,
           failure: { kind: 'stream', message: 'invalid sync arguments' },
@@ -2041,7 +2041,7 @@ describe('createTauriCacheHost', () => {
           'graphql_cache_sync_start',
           expect.anything()
         );
-        await expect(host.syncStart!(syncArgs)).resolves.toEqual({
+        await expect(host.sync!.start(syncArgs)).resolves.toEqual({
           ok: false,
           failure: { kind: 'aborted' },
         });
@@ -2058,7 +2058,7 @@ describe('createTauriCacheHost', () => {
       invokeMock.mockImplementation(async () => null);
       const host = createTauriCacheHost({ scope: 'sync-stop' });
       try {
-        await host.syncStop!();
+        await host.sync!.stop();
         expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_stop', {});
       } finally {
         host.dispose();
@@ -2076,8 +2076,8 @@ describe('createTauriCacheHost', () => {
       const host = createTauriCacheHost({ scope: 'sync-fence-missing' });
       try {
         const keys = ['GraphqlSoupEmailThread:thread-1'];
-        await expect(host.syncFence!(keys)).resolves.toBeUndefined();
-        await expect(host.syncFence!(keys)).resolves.toBeUndefined();
+        await expect(host.sync!.fence(keys)).resolves.toBeUndefined();
+        await expect(host.sync!.fence(keys)).resolves.toBeUndefined();
         expect(
           invokeMock.mock.calls.filter(
             ([command]) => command === 'graphql_cache_sync_fence'
@@ -2099,7 +2099,7 @@ describe('createTauriCacheHost', () => {
         onInitializationError: () => {},
       });
       try {
-        await expect(host.syncStop!()).resolves.toBeUndefined();
+        await expect(host.sync!.stop()).resolves.toBeUndefined();
         expect(invokeMock).not.toHaveBeenCalledWith(
           'graphql_cache_sync_stop',
           expect.anything()

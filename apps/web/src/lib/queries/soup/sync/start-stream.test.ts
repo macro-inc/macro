@@ -22,8 +22,9 @@ const COMPLETE: SyncRunOutcome = {
 
 function host() {
   return {
-    syncStart: vi.fn(async (_args: SyncStartArgs) => COMPLETE),
-    syncStop: vi.fn(async () => {}),
+    start: vi.fn(async (_args: SyncStartArgs) => COMPLETE),
+    stop: vi.fn(async () => {}),
+    fence: vi.fn(async () => {}),
   } satisfies SyncHost;
 }
 
@@ -48,7 +49,7 @@ describe('startSyncStream', () => {
         new AbortController().signal
       )
     ).resolves.toEqual(COMPLETE);
-    const [args] = cache.syncStart.mock.calls[0] ?? [];
+    const [args] = cache.start.mock.calls[0] ?? [];
     expect(args).toMatchObject({
       pass: 'second',
       headers: {
@@ -89,7 +90,7 @@ describe('startSyncStream', () => {
       ok: false,
       failure: { kind: 'aborted' },
     });
-    expect(cache.syncStart).not.toHaveBeenCalled();
+    expect(cache.start).not.toHaveBeenCalled();
   });
 
   // Without it every retry of the stream would send the expired cookie again.
@@ -99,7 +100,7 @@ describe('startSyncStream', () => {
       ok: false,
       failure: { kind: 'http', status: 401 },
     };
-    cache.syncStart.mockResolvedValueOnce(expired);
+    cache.start.mockResolvedValueOnce(expired);
     fetchToken.mockClear();
     await expect(
       startSyncStream(
@@ -111,7 +112,7 @@ describe('startSyncStream', () => {
     ).resolves.toEqual(expired);
     expect(fetchToken).toHaveBeenCalledOnce();
 
-    cache.syncStart.mockResolvedValueOnce({
+    cache.start.mockResolvedValueOnce({
       ok: false,
       failure: { kind: 'http', status: 503 },
     });

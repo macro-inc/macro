@@ -214,8 +214,11 @@ function BackfillRunner(props: { userId: string }) {
 /** A cache host that can stream, as the browser worker host is. */
 const syncCacheHost = {
   ...mockCacheHost,
-  syncStart: vi.fn(),
-  syncStop: vi.fn(async () => {}),
+  sync: {
+    start: vi.fn(),
+    stop: vi.fn(async () => {}),
+    fence: vi.fn(async () => {}),
+  },
 };
 
 describe('streamed cache sync', () => {
@@ -258,7 +261,7 @@ describe('streamed cache sync', () => {
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
     await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalled());
-    expect(startSyncStream.mock.calls[0]?.[0]).toBe(syncCacheHost);
+    expect(startSyncStream.mock.calls[0]?.[0]).toBe(syncCacheHost.sync);
     expect(startSyncStream.mock.calls[0]?.[1]).toMatchObject({
       pass: 'first',
     });
@@ -304,13 +307,13 @@ describe('streamed cache sync', () => {
 
   it('stops a host run left from an earlier page before paging', async () => {
     streamedSync(false);
-    syncCacheHost.syncStop.mockClear();
+    syncCacheHost.sync.stop.mockClear();
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
     await vi.waitFor(() =>
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    expect(syncCacheHost.syncStop).toHaveBeenCalledOnce();
+    expect(syncCacheHost.sync.stop).toHaveBeenCalledOnce();
     rendered.unmount();
   });
 

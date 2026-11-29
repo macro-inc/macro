@@ -23,7 +23,6 @@
  * plans it again, so a stream that follows a stop resumes rather than
  * restarts.
  */
-import type { CacheHost } from '@graphql-cache/host/types';
 import type {
   SyncFailure,
   SyncHost,
@@ -83,9 +82,6 @@ const SYNC_LANE_FAILURES = 3;
 /** Pause before re-running a failed lane, doubled per failure. */
 const SYNC_LANE_RETRY_PAUSE_MS = 2_000;
 
-/** A cache host that can stream the sync. */
-export type StreamedSyncHost = CacheHost & SyncHost;
-
 /** How long to wait before asking a busy server again. */
 function busyPauseMs(failure: SyncFailure): number {
   const asked = failure.kind === 'http' ? failure.retryAfterMs : undefined;
@@ -141,13 +137,13 @@ function appTimeZone(): string {
  * in the app's own code counts as a failed stream.
  */
 function attemptStream(
-  host: StreamedSyncHost,
+  host: SyncHost,
   start: SyncStreamStart,
   trace: SyncPassTrace,
   stopAfterMs: number | undefined
 ): Effect.Effect<SyncRunOutcome | undefined> {
   const attempt = Effect.promise(
-    // `signal` aborts on interrupt: `syncStop` then finds no run if the
+    // `signal` aborts on interrupt: `stop` then finds no run if the
     // stream has not started one yet, so `startSyncStream` must not start it.
     (signal): Promise<SyncRunOutcome> =>
       trace
@@ -163,7 +159,7 @@ function attemptStream(
         }))
   ).pipe(
     Effect.onInterrupt(() =>
-      Effect.tryPromise(() => host.syncStop()).pipe(Effect.ignore)
+      Effect.tryPromise(() => host.stop()).pipe(Effect.ignore)
     )
   );
   if (stopAfterMs === undefined) return attempt;
@@ -247,7 +243,7 @@ const keepChannelCheckpoint = Effect.fn('keepChannelCheckpoint')(function* (
  * `undefined` when the time box stopped it.
  */
 const runStream = Effect.fn('runSyncStream')(function* (
-  host: StreamedSyncHost,
+  host: SyncHost,
   session: SyncSession,
   start: SyncStreamStart,
   trace: SyncPassTrace,
@@ -286,7 +282,7 @@ const runStream = Effect.fn('runSyncStream')(function* (
     busySince = undefined;
     if (failure.kind === 'busy' && hostBusyStops < SYNC_HOST_BUSY_STOPS) {
       hostBusyStops += 1;
-      yield* Effect.tryPromise(() => host.syncStop()).pipe(Effect.ignore);
+      yield* Effect.tryPromise(() => host.stop()).pipe(Effect.ignore);
       continue;
     }
     if (retries === SYNC_RETRY_COUNT) return yield* Effect.fail(failure);
@@ -325,7 +321,7 @@ const markChannelLaneFailed = (session: SyncSession, progress: PassProgress) =>
  * bytes (`SECOND_PASS_STREAM`), with a short pause between them.
  */
 const runPass = Effect.fn('runPass')(function* (
-  host: StreamedSyncHost,
+  host: SyncHost,
   session: SyncSession,
   progress: PassProgress,
   trace: SyncPassTrace
@@ -378,7 +374,7 @@ function syncPassOutcome(
  * ends streaming.
  */
 const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
-  host: StreamedSyncHost,
+  host: SyncHost,
   session: SyncSession
 ) {
   for (const pass of ['first', 'second'] as const) {
@@ -415,7 +411,7 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
  */
 export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
   function* (
-    host: StreamedSyncHost,
+    host: SyncHost,
     calendar: boolean,
     channels?: ChannelLaneCheckpoint
   ) {

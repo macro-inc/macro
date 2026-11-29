@@ -62,7 +62,6 @@ import {
   soupBackfillLaneLocks,
 } from './backfill-contract';
 import { channelLaneCheckpoint } from './sync/channel-checkpoint';
-import { isSyncHost } from './sync/policy';
 import { runStreamedSyncUntilDone } from './sync/stream';
 
 const PAGE_LIMIT = 100;
@@ -1085,14 +1084,14 @@ export function runCacheSync(
   streamed: StreamedSyncOptions | undefined
 ): Effect.Effect<void> {
   const paged = runSoupBackfills(userId, host).pipe(Effect.ignore);
-  if (!streamed || !isSyncHost(host)) {
+  const sync = host.sync;
+  if (!streamed || !sync) {
     return Effect.sync(() => {
-      if (host.syncStop)
-        fireAndForget(host.syncStop(), 'graphql-soup-sync-stop');
+      if (sync) fireAndForget(sync.stop(), 'graphql-soup-sync-stop');
     }).pipe(Effect.andThen(paged));
   }
   return runStreamedSyncUntilDone(
-    host,
+    sync,
     streamed.calendar,
     channelLaneCheckpoint(userId, host)
   ).pipe(Effect.catch(() => paged));

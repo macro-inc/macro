@@ -40,7 +40,7 @@ const ABORTED: SyncRunOutcome = { ok: false, failure: { kind: 'aborted' } };
 /**
  * Runs one stream, sending `traceHeaders` (the caller's trace context) with
  * the request. A pass with nothing left to sync ends complete. Once `signal`
- * aborts it starts no run: the caller's `syncStop` has already found none to
+ * aborts it starts no run: the caller's `stop` has already found none to
  * stop, so a run started after it would have no owner.
  *
  * A 401 refreshes the session cookie before it is returned, as the GraphQL
@@ -58,7 +58,7 @@ export async function startSyncStream(
   const requestHeaders = await syncRequestHeaders();
   if (signal.aborted) return ABORTED;
 
-  const outcome = await host.syncStart({
+  const outcome = await host.start({
     ...start,
     // Sibling of the `/items/soup/graphql` endpoint the GraphQL transport uses.
     url: `${SERVER_HOSTS['document-storage-service']}/items/soup/graphql/stream`,

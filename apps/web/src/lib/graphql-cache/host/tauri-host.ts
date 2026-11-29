@@ -1254,45 +1254,47 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     // The native plugin opens the stream and writes every page itself; this
     // webview only starts the run and reads its outcome. Pages arrive as
     // ordinary cache-change and hydration events.
-    async syncStart(args: SyncStartArgs): Promise<SyncRunOutcome> {
-      if (!isValidSyncStartArgs(args)) {
-        return {
-          ok: false,
-          failure: { kind: 'stream', message: 'invalid sync arguments' },
-        };
-      }
-      try {
-        await ready;
-        // A run lasts as long as its stream, so it has no IPC timeout.
-        return await request<SyncRunOutcome>(SYNC_START_COMMAND, { args });
-      } catch (error) {
-        // An older native build has no sync; the app keeps its paged backfill.
-        if (isMissingCommand(error, SYNC_START_COMMAND)) {
-          return { ok: false, failure: { kind: 'unsupported' } };
+    sync: {
+      async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+        if (!isValidSyncStartArgs(args)) {
+          return {
+            ok: false,
+            failure: { kind: 'stream', message: 'invalid sync arguments' },
+          };
         }
-        // No initialized cache, or the IPC call failed. A native run that did
-        // start would keep writing with nobody to read its outcome: stop it.
-        // Its saved state resumes the next start.
-        fireAndForget(stopNativeSync(), 'graphql-cache-sync-stop');
-        return { ok: false, failure: { kind: 'aborted' } };
-      }
-    },
+        try {
+          await ready;
+          // A run lasts as long as its stream, so it has no IPC timeout.
+          return await request<SyncRunOutcome>(SYNC_START_COMMAND, { args });
+        } catch (error) {
+          // An older native build has no sync; the app keeps its paged backfill.
+          if (isMissingCommand(error, SYNC_START_COMMAND)) {
+            return { ok: false, failure: { kind: 'unsupported' } };
+          }
+          // No initialized cache, or the IPC call failed. A native run that did
+          // start would keep writing with nobody to read its outcome: stop it.
+          // Its saved state resumes the next start.
+          fireAndForget(stopNativeSync(), 'graphql-cache-sync-stop');
+          return { ok: false, failure: { kind: 'aborted' } };
+        }
+      },
 
-    async syncFence(keys: string[]): Promise<void> {
-      if (syncFenceUnavailable) return;
-      try {
-        await ready;
-        await request<void>(SYNC_FENCE_COMMAND, { keys });
-      } catch (error) {
-        // An older build without the command runs no streamed sync, and a
-        // cache that cannot answer holds no run: either way no run can write
-        // the records back.
-        if (isMissingCommand(error, SYNC_FENCE_COMMAND))
-          syncFenceUnavailable = true;
-      }
-    },
+      async fence(keys: string[]): Promise<void> {
+        if (syncFenceUnavailable) return;
+        try {
+          await ready;
+          await request<void>(SYNC_FENCE_COMMAND, { keys });
+        } catch (error) {
+          // An older build without the command runs no streamed sync, and a
+          // cache that cannot answer holds no run: either way no run can write
+          // the records back.
+          if (isMissingCommand(error, SYNC_FENCE_COMMAND))
+            syncFenceUnavailable = true;
+        }
+      },
 
-    syncStop: stopNativeSync,
+      stop: stopNativeSync,
+    },
 
     onOpsAffected(cb: AffectedOperationsListener): () => void {
       affectedSubscribers.add(cb);
