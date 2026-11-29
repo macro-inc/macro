@@ -233,6 +233,24 @@ describe('runStreamedSync', () => {
     ]);
   });
 
+  it('runs the first pass once more when a listing found records its lanes never delivered', async () => {
+    const refetch: SyncRunOutcome = {
+      ok: true,
+      result: { ...complete.result, refetch: true },
+    };
+    // The second stream asks again; one extra stream is all a pass makes.
+    runSyncPass
+      .mockResolvedValueOnce(refetch)
+      .mockResolvedValueOnce(refetch)
+      .mockResolvedValueOnce(complete);
+    await settle(Effect.runPromise(runStreamedSync(asHost(fakeHost()))));
+    expect(runSyncPass.mock.calls.map(([, pass]) => pass)).toEqual([
+      'first',
+      'first',
+      'second',
+    ]);
+  });
+
   it('waits out a busy server without spending retries', async () => {
     runSyncPass.mockResolvedValueOnce(complete);
     // More busy answers than a failing stream gets retries.

@@ -52,6 +52,12 @@ export type SyncRunResult = {
   /** Response bytes read. */
   bytes: number;
   lanes: SyncLaneRunSummary[];
+  /**
+   * A complete membership listing named records no scope lane delivered, and
+   * the run cleared those lanes' watermark: running the pass again fetches
+   * them whole now. Older engines never send it.
+   */
+  refetch?: boolean;
 };
 
 export type SyncFailure =

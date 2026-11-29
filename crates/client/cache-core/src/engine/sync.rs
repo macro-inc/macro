@@ -668,8 +668,8 @@ where
                     let applied = self
                         .delete_unlisted(hooks, run.fence, &lane.id, scopes, members, &listed)
                         .await?;
-                    if unfetched {
-                        self.refetch_scopes::<H::Error>(scopes).await?;
+                    if unfetched && self.refetch_scopes::<H::Error>(scopes).await? {
+                        run.refetch = true;
                     }
                     applied
                 } else {
@@ -773,11 +773,11 @@ where
     /// `watermark` and `completedAt` are cleared so the next run fetches them
     /// whole. While one has not (`documents-recent` holds only the newest
     /// documents until `documents-rest` completes), its pass still delivers
-    /// them, so nothing changes.
+    /// them, so nothing changes. Returns whether it cleared them.
     async fn refetch_scopes<H: std::error::Error + 'static>(
         &mut self,
         scopes: &[String],
-    ) -> Result<(), SyncWriteError<S::Error, H>> {
+    ) -> Result<bool, SyncWriteError<S::Error, H>> {
         let rows = self
             .storage
             .load_sync_lanes()
@@ -786,11 +786,11 @@ where
         let mut completed = Vec::with_capacity(scopes.len());
         for scope in scopes {
             let Some(row) = rows.iter().find(|row| &row.id == scope) else {
-                return Ok(());
+                return Ok(false);
             };
             let stored = StoredSyncLane::decode(row)?;
             if stored.state.completed_at.is_none() {
-                return Ok(());
+                return Ok(false);
             }
             completed.push(stored);
         }
@@ -802,7 +802,7 @@ where
                 .await
                 .map_err(storage_error)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Writes one hydrate or calendar page and its lane state (`advance`

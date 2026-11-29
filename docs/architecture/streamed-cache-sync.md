@@ -292,8 +292,12 @@ Lane kinds:
   lane's watermark, so a record newly shared with the viewer (unchanged
   itself) never arrives through it. When a `complete` membership listing names
   a key that is not a member of any lane in `scopes`, and every one of those
-  lanes has completed a pass, their `watermark` and `completedAt` are cleared:
-  the next run fetches them whole. While a scope lane has not completed
+  lanes has completed a pass, their `watermark` and `completedAt` are cleared
+  and the run result says `refetch`: the client runs the first pass once more
+  at once, and the second pass that follows fetches the second-pass scopes
+  whole. The scopes name every lane that hydrates the listed records, details
+  included (`tasks-details`, `documents-details`), so each fetches the record.
+  While a scope lane has not completed
   (`documents-recent` holds only the newest documents until `documents-rest`
   completes), its own pass still delivers the record, so nothing is cleared.
   `email-shared` is listed whole every run anyway, so clearing it only lets a

@@ -189,6 +189,8 @@ const TASK_PROJECTS: &str = "task-projects";
 const CHANNELS: &str = "channels";
 const DOCUMENTS_RECENT: &str = "documents-recent";
 const DOCUMENTS_REST: &str = "documents-rest";
+const TASKS_DETAILS: &str = "tasks-details";
+const DOCUMENTS_DETAILS: &str = "documents-details";
 const EMAIL_SHARED: &str = "email-shared";
 
 /// The pass's lanes, in load order.
@@ -273,12 +275,15 @@ fn first_pass() -> Vec<LaneSpec> {
             months: CALENDAR_NEAR_MONTHS,
         },
         // ID scans sort by creation, which never changes mid-scan, so a
-        // moving row cannot be missed and then deleted.
+        // moving row cannot be missed and then deleted. The scopes name every
+        // lane that hydrates the listed records, details included: a listed
+        // record none of them delivered (an old one newly shared) clears all
+        // their watermarks, so each fetches it.
         ids_lane(
             "tasks-ids",
             &TASK_IDS_QUERY,
             |_| rows(task_filters(), "CREATED_AT", MEMBERSHIP_PAGE),
-            &[TASKS],
+            &[TASKS, TASKS_DETAILS],
         ),
         // A project deleted or no longer shared leaves the cache, so a chip
         // answered from it cannot outlive the viewer's access.
@@ -298,7 +303,7 @@ fn first_pass() -> Vec<LaneSpec> {
             "documents-ids",
             &DOCUMENT_IDS_QUERY,
             |_| rows(document_filters(), "CREATED_AT", MEMBERSHIP_PAGE),
-            &[DOCUMENTS_RECENT, DOCUMENTS_REST],
+            &[DOCUMENTS_RECENT, DOCUMENTS_REST, DOCUMENTS_DETAILS],
         ),
         // Every shared thread, not only the windows: a delivered thread is
         // deleted only once it is no longer shared with the viewer.
@@ -334,12 +339,12 @@ fn second_pass() -> Vec<LaneSpec> {
                 mail_rows(EMAIL_OLDER_DAYS, HYDRATE_PAGE, now)
             })
         }),
-        hydrate_lane("tasks-details", &SOUP_BACKFILL_QUERY, |_| {
+        hydrate_lane(TASKS_DETAILS, &SOUP_BACKFILL_QUERY, |_| {
             rows(task_filters(), "UPDATED_AT", HYDRATE_PAGE)
         }),
         LaneSpec::Soup(SoupLaneSpec {
             max_items: Some(DOCUMENTS_RECENT_MAX_ITEMS),
-            ..soup_hydrate("documents-details", &SOUP_BACKFILL_QUERY, |_| {
+            ..soup_hydrate(DOCUMENTS_DETAILS, &SOUP_BACKFILL_QUERY, |_| {
                 rows(document_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
             })
         }),

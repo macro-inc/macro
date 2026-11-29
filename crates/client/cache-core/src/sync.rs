@@ -360,6 +360,11 @@ pub struct SyncRunResult {
     pub bytes: u64,
     /// Lanes in the order the server declared them.
     pub lanes: Vec<SyncLaneRunSummary>,
+    /// A complete membership listing named records no scope lane delivered,
+    /// and the run cleared those lanes' watermark: running the pass again
+    /// fetches them whole now, instead of on the next run.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub refetch: bool,
 }
 
 /// Failures detected without touching the cache.
@@ -423,6 +428,9 @@ pub struct SyncRun {
     /// The account the cache was bound to when the run began, or after the
     /// run's own last frame; `None` while it was bound to none.
     pub(crate) identity: Option<String>,
+    /// Whether a membership listing cleared its scope lanes' watermark
+    /// ([`SyncRunResult::refetch`]).
+    pub(crate) refetch: bool,
     /// The engine's sync fence when the run began: records a server-confirmed
     /// edit wrote under a later fence keep their cached state.
     pub(crate) fence: u64,
@@ -469,6 +477,7 @@ impl SyncRun {
             reset_epoch: uuid::Uuid::nil(),
             authority: None,
             identity: None,
+            refetch: false,
             fence: 0,
             fence_token: None,
         })
@@ -601,6 +610,7 @@ impl SyncRun {
             reason,
             duration_ms: (now_ms - self.started_at_ms).max(0.0),
             bytes: self.bytes,
+            refetch: self.refetch,
             lanes: self
                 .lanes
                 .iter()

@@ -105,6 +105,7 @@ fn a_listed_record_no_scope_lane_delivered_makes_the_scopes_run_whole_again() {
             end("complete"),
         ]);
         run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert!(!run.finish(0.0).unwrap().refetch);
         // Every listed record is a member: the next run catches up.
         assert_eq!(
             lane_state(&engine, "tasks").await.watermark.as_deref(),
@@ -121,6 +122,8 @@ fn a_listed_record_no_scope_lane_delivered_makes_the_scopes_run_whole_again() {
             end("complete"),
         ]);
         run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        // The host runs the pass again at once, instead of on the next run.
+        assert!(run.finish(0.0).unwrap().refetch);
         let tasks = lane_state(&engine, "tasks").await;
         assert_eq!((tasks.watermark, tasks.completed_at), (None, None));
         assert!(

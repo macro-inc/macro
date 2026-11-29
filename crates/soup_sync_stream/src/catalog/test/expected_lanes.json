@@ -1375,7 +1375,8 @@
    "kind": {
     "kind": "membership",
     "scopes": [
-     "tasks"
+     "tasks",
+     "tasks-details"
     ]
    },
    "maxItems": null,
@@ -1941,7 +1942,8 @@
     "kind": "membership",
     "scopes": [
      "documents-recent",
-     "documents-rest"
+     "documents-rest",
+     "documents-details"
     ]
    },
    "maxItems": null,

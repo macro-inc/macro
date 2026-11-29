@@ -198,7 +198,10 @@ const traceSyncPassRun = (
 
 /**
  * The first pass, resumed for as long as the server ends its stream early or
- * a failed lane may be retried.
+ * a failed lane may be retried, and once more when a membership listing
+ * found records its lanes never delivered (`refetch`): the run cleared those
+ * lanes' watermark, so the next stream fetches them whole. Only once, so a
+ * listing the lanes can never satisfy does not loop.
  */
 const runFirstPass = Effect.fn('runFirstPass')(function* (
   host: StreamedSyncHost,
@@ -207,6 +210,7 @@ const runFirstPass = Effect.fn('runFirstPass')(function* (
 ) {
   const startedAt = new Date().toISOString();
   const failures: LaneFailures = new Map();
+  let refetched = false;
   while (true) {
     const result = yield* runSyncStream(
       host,
@@ -219,7 +223,10 @@ const runFirstPass = Effect.fn('runFirstPass')(function* (
       : undefined;
     const endedEarly =
       Option.isSome(result) && result.value.reason !== 'complete';
-    if (!endedEarly && retry === undefined) return;
+    const refetch: boolean =
+      !refetched && Option.isSome(result) && result.value.refetch === true;
+    refetched ||= refetch;
+    if (!endedEarly && retry === undefined && !refetch) return;
     yield* Effect.sleep(retry ?? 0);
   }
 });

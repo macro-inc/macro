@@ -97,7 +97,10 @@ fn starts_membership_and_restart_on_run_lanes_fresh_whatever_they_saved() {
     assert_eq!(
         lane(&lanes, "tasks-ids").kind,
         LaneKind::Membership {
-            scopes: vec!["tasks".to_owned().try_into().unwrap()]
+            scopes: vec![
+                "tasks".to_owned().try_into().unwrap(),
+                "tasks-details".to_owned().try_into().unwrap(),
+            ]
         }
     );
 }

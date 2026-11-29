@@ -266,7 +266,8 @@ projection composition it uses for hydration and server deletions, and the
 clocks. Hydrate lanes record delivered keys as lane members; a completed
 membership listing deletes unlisted members like a server deletion, and when it
 lists a record no scope lane delivered, clears those lanes' watermarks (once
-all of them completed a pass) so the next run fetches them whole; calendar
+all of them completed a pass) and reports `refetch` on the run result, so the
+host runs the pass again and fetches them whole; calendar
 lanes that complete commit their coverage with the lowest per-link watermark. Lane state and
 members live in `sync_lanes` / `sync_members` (storage schema 14), and `clear`,
 `reset_with_records`, format migration and a schema change that drops any
