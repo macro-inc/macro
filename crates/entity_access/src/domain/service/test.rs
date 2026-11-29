@@ -31,6 +31,7 @@ struct MockRepo {
     calendar_event_access: Arc<Mutex<Option<AccessLevel>>>,
     thread_access_calls: Arc<AtomicUsize>,
     owned_email_thread_ids: Arc<Mutex<Vec<Uuid>>>,
+    threads_access_calls: Arc<AtomicUsize>,
     call_access: Arc<Mutex<Option<AccessLevel>>>,
     agent_session_access: Arc<Mutex<Option<AccessLevel>>>,
     initiative_access: Arc<Mutex<Option<AccessLevel>>>,
@@ -91,6 +92,7 @@ impl MockRepo {
             calendar_event_access: Arc::new(Mutex::new(None)),
             thread_access_calls: Arc::new(AtomicUsize::new(0)),
             owned_email_thread_ids: Arc::new(Mutex::new(Vec::new())),
+            threads_access_calls: Arc::new(AtomicUsize::new(0)),
             call_access: Arc::new(Mutex::new(None)),
             agent_session_access: Arc::new(Mutex::new(None)),
             initiative_access: Arc::new(Mutex::new(None)),
@@ -397,6 +399,27 @@ impl AccessRepository for MockRepo {
         _user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> Result<Option<AccessLevel>, AccessError> {
         Ok(*self.calendar_event_access.lock().await)
+    }
+
+    async fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<Uuid, AccessLevel>, AccessError> {
+        self.threads_access_calls.fetch_add(1, Ordering::SeqCst);
+        let owned = self.owned_email_thread_ids.lock().await;
+        let shared = *self.thread_access.lock().await;
+        Ok(thread_ids
+            .iter()
+            .filter_map(|id| {
+                let level = if owned.contains(id) {
+                    Some(AccessLevel::Owner)
+                } else {
+                    shared
+                };
+                level.map(|level| (*id, level))
+            })
+            .collect())
     }
 
     async fn get_owned_email_thread_ids(

@@ -59,6 +59,15 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
 
+    /// The highest access level a signed-in user has on each requested email
+    /// thread; threads without access are left out. Each answer is the one
+    /// [`Self::get_thread_access`] gives.
+    fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashMap<Uuid, AccessLevel>, AccessError>> + Send;
+
     /// Get owner or explicitly delegated-inbox access to a calendar event.
     fn get_calendar_event_access(
         &self,

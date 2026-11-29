@@ -228,6 +228,36 @@ impl AccessRepository for PgAccessRepository {
         .await?)
     }
 
+    #[tracing::instrument(
+        name = "entity_access.threads_access",
+        err,
+        skip_all,
+        fields(
+            thread_count = thread_ids.len(),
+            allowed_count = tracing::field::Empty,
+            source_id_count = tracing::field::Empty,
+        )
+    )]
+    async fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<Uuid, AccessLevel>, AccessError> {
+        if thread_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        let levels = queries::thread_access::get_threads_access(
+            &self.pool,
+            thread_ids,
+            &source_ids,
+            user_id,
+        )
+        .await?;
+        tracing::Span::current().record("allowed_count", span_count(levels.len()));
+        Ok(levels)
+    }
+
     #[tracing::instrument(err, skip(self, user_id))]
     async fn get_calendar_event_access(
         &self,

@@ -14,8 +14,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 #[cfg(feature = "explain_binary")]
 use model_entity::EntityType;
-use sqlx::PgPool;
-use std::str::FromStr;
+use sqlx::{PgConnection, PgExecutor, PgPool};
+use std::{
+    collections::{HashMap, HashSet},
+    str::FromStr,
+};
 use uuid::Uuid;
 
 #[derive(sqlx::FromRow)]
@@ -29,7 +32,7 @@ struct OwnedEmailThreadRow {
     reason = "runtime query is covered by the repository integration test"
 )]
 pub async fn get_owned_email_thread_ids(
-    pool: &PgPool,
+    executor: impl PgExecutor<'_>,
     thread_ids: &[Uuid],
     user_id: &MacroUserId<Lowercase<'_>>,
 ) -> Result<Vec<Uuid>, sqlx::Error> {
@@ -52,7 +55,7 @@ pub async fn get_owned_email_thread_ids(
     )
     .bind(thread_ids)
     .bind(user_id.as_ref())
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await?;
 
     Ok(rows.into_iter().map(|row| row.id).collect())
@@ -288,6 +291,234 @@ pub async fn get_thread_access(
     let crm_level = crm_granted?.then_some(AccessLevel::Comment);
 
     Ok([highest_level, crm_level].into_iter().flatten().max())
+}
+
+/// The highest access level a signed-in user has on each requested email
+/// thread; threads without access are left out. Each answer is the one
+/// [`get_thread_access`] gives that thread, from three statements for the
+/// whole list instead of up to three per thread.
+///
+/// The share and CRM statements are [`get_thread_access`]'s, evaluated once
+/// per requested id: change the two together.
+pub async fn get_threads_access(
+    pool: &PgPool,
+    thread_ids: &[Uuid],
+    source_ids: &SourceIds,
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
+    // The CRM statement walks every requested thread's messages, so its cost
+    // follows the page size and the threads' length; the services' pools set
+    // no timeout. One connection runs the three statements in turn.
+    let mut transaction = Box::pin(pool.begin()).await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *transaction)
+        .await?;
+    let levels = threads_access(&mut transaction, thread_ids, source_ids, user_id).await?;
+    transaction.commit().await?;
+    Ok(levels)
+}
+
+async fn threads_access(
+    connection: &mut PgConnection,
+    thread_ids: &[Uuid],
+    source_ids: &SourceIds,
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
+    let mut levels: HashMap<Uuid, AccessLevel> =
+        get_owned_email_thread_ids(&mut *connection, thread_ids, user_id)
+            .await?
+            .into_iter()
+            .map(|id| (id, AccessLevel::Owner))
+            .collect();
+
+    // Owner short-circuits, as it does one thread at a time.
+    let remaining: Vec<Uuid> = thread_ids
+        .iter()
+        .copied()
+        .filter(|id| !levels.contains_key(id))
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if remaining.is_empty() {
+        return Ok(levels);
+    }
+
+    // With no source ids the single-thread check consults public links
+    // only. The share statement then matches public links alone (no grant,
+    // team, or project can match an empty list), so only the CRM statement
+    // is skipped.
+    for (thread_id, level) in threads_share_levels(&mut *connection, &remaining, source_ids).await?
+    {
+        let entry = levels.entry(thread_id).or_insert(level);
+        *entry = (*entry).max(level);
+    }
+    if source_ids.0.is_empty() {
+        return Ok(levels);
+    }
+    for thread_id in threads_crm_granted(&mut *connection, &remaining, user_id).await? {
+        let entry = levels.entry(thread_id).or_insert(AccessLevel::Comment);
+        *entry = (*entry).max(AccessLevel::Comment);
+    }
+
+    Ok(levels)
+}
+
+/// [`get_thread_access`]'s share statement for each id: grants to the
+/// caller's sources, link shares, and View through the containing project.
+async fn threads_share_levels(
+    connection: &mut PgConnection,
+    thread_ids: &[Uuid],
+    source_ids: &SourceIds,
+) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT ids.thread_id AS "thread_id!", combined_access.access_level
+        FROM unnest($1::uuid[]) AS ids(thread_id)
+        CROSS JOIN LATERAL (
+            -- Source 1: entity_access source_id match
+            SELECT
+                access_level::text FROM entity_access
+            WHERE entity_id = ids.thread_id
+            AND entity_type = 'email_thread'
+            AND source_id = ANY($2)
+
+            UNION ALL
+            -- Source 2: item share permission
+            SELECT
+                sp."linkShareAccessLevel"::text AS access_level
+            FROM "SharePermission" sp
+            WHERE sp."linkShareAccessLevel" IS NOT NULL
+            AND (
+                sp."linkShare" = 'PUBLIC'
+                OR (
+                    sp."linkShare" = 'TEAM'
+                    AND EXISTS (
+                        SELECT 1
+                        FROM email_threads t
+                        JOIN email_links l ON l.id = t.link_id
+                        JOIN team_user owner_tu ON owner_tu.user_id = l.macro_id
+                        WHERE t.id = ids.thread_id
+                          AND owner_tu.team_id::text = ANY($2)
+                    )
+                )
+            )
+            AND sp.id IN (
+                SELECT "sharePermissionId" FROM "EmailThreadPermission"
+                WHERE "threadId" = ids.thread_id::text
+            )
+
+            UNION ALL
+            -- Source 3: access to the thread's containing project grants View
+            SELECT 'view' AS access_level
+            FROM email_threads t
+            JOIN entity_access pea ON pea.entity_id::text = t.project_id
+                AND pea.entity_type = 'project'
+                AND pea.source_id = ANY($2)
+            WHERE t.id = ids.thread_id
+        ) AS combined_access
+        "#,
+        thread_ids,
+        &source_ids.0,
+    )
+    .fetch_all(connection)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .filter_map(|row| {
+            let level = AccessLevel::from_str(row.access_level.as_deref()?).ok()?;
+            Some((row.thread_id, level))
+        })
+        .collect())
+}
+
+/// The ids [`get_thread_access`]'s team-CRM statement grants Comment on. The
+/// statement is that one, unchanged, run once for each id as a correlated
+/// subquery.
+async fn threads_crm_granted(
+    connection: &mut PgConnection,
+    thread_ids: &[Uuid],
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT ids.thread_id AS "thread_id!"
+        FROM unnest($1::uuid[]) AS ids(thread_id)
+        WHERE (
+            WITH thread_owner AS (
+                SELECT el.macro_id
+                FROM email_threads t
+                JOIN email_links el ON el.id = t.link_id
+                WHERE t.id = ids.thread_id
+            ),
+            shared_teams AS (
+                SELECT requester.team_id, requester.team_role
+                FROM team_user requester
+                JOIN team_user owner_member ON owner_member.team_id = requester.team_id
+                JOIN thread_owner o ON o.macro_id = owner_member.user_id
+                WHERE requester.user_id = $2
+                  AND (requester.crm_access OR requester.team_role <> 'member')
+                  AND crm_email_thread_allowed(requester.team_id, ids.thread_id)
+            ),
+            participants AS (
+                SELECT DISTINCT LOWER(ec.email_address) AS email
+                FROM email_messages m
+                JOIN email_contacts ec ON ec.id = m.from_contact_id
+                WHERE m.thread_id = ids.thread_id
+                UNION
+                SELECT DISTINCT LOWER(ec.email_address)
+                FROM email_messages m
+                JOIN email_message_recipients r ON r.message_id = m.id
+                JOIN email_contacts ec ON ec.id = r.contact_id
+                WHERE m.thread_id = ids.thread_id
+            )
+            SELECT EXISTS (
+                SELECT 1
+                FROM shared_teams st
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM participants p
+                    WHERE split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
+                )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM participants p
+                      CROSS JOIN LATERAL (
+                          SELECT ce.contact_id
+                          FROM crm_contact_emails ce
+                          WHERE ce.email = p.email
+                          OFFSET 0
+                      ) held
+                      CROSS JOIN LATERAL (
+                          SELECT ct.team_id, ct.company_id, ct.hidden
+                          FROM crm_contacts ct
+                          WHERE ct.id = held.contact_id
+                          OFFSET 0
+                      ) ct
+                      LEFT JOIN LATERAL (
+                          SELECT c.email_sync, c.hidden
+                          FROM crm_companies c
+                          WHERE c.id = ct.company_id
+                          OFFSET 0
+                      ) c ON TRUE
+                      WHERE ct.team_id = st.team_id
+                        AND split_part(p.email, '@', 2) <> split_part(LOWER($2), '@', 2)
+                        AND (
+                            NOT COALESCE(c.email_sync, TRUE)
+                            OR (
+                                (ct.hidden OR COALESCE(c.hidden, FALSE))
+                                AND st.team_role = 'member'
+                            )
+                        )
+                  )
+            )
+        )
+        "#,
+        thread_ids,
+        user_id.as_ref(),
+    )
+    .fetch_all(connection)
+    .await
 }
 
 #[cfg(feature = "explain_binary")]
