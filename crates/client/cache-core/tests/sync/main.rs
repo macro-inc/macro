@@ -20,8 +20,8 @@ mod edits;
 mod fence;
 mod lane_completion;
 
-const TASKS: &str = "query SoupBackfillSyncTasks($input: SoupInput!) { user { id soup(input: $input) { items { __typename id ... on GraphqlSoupDocument { name } } nextCursor } } }";
-const TASK_IDS: &str = "query SoupBackfillSyncTaskIds($input: SoupInput!) { user { id soup(input: $input) { items { __typename id } nextCursor } } }";
+const TASKS: &str = "query SoupBackfillSyncMinimalRows($input: SoupInput!) { user { id soup(input: $input) { items { __typename id ... on GraphqlSoupDocument { name } } nextCursor } } }";
+const TASK_IDS: &str = "query SoupSyncIds($input: SoupInput!) { user { id soup(input: $input) { items { __typename id } nextCursor } } }";
 const OCCURRENCES: &str = "query SyncCalendar($input: CalendarRangeInput!) { user { id calendarOccurrences(input: $input) { nodes { __typename id eventId linkId isCancelled time { __typename ... on GraphqlTimedEventTime { startsAt endsAt } } } hasNextPage endCursor watermark { linkId seq } } } }";
 const PASS: &str = "2026-11-01T00:00:00.000Z";
 // 2026-10-05T00:00:00Z

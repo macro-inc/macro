@@ -175,7 +175,7 @@
   },
   {
    "id": "tasks",
-   "operationName": "SoupBackfillSyncTasks",
+   "operationName": "SoupBackfillSyncMinimalRows",
    "input": {
     "limit": 500,
     "expand": true,
@@ -1009,7 +1009,7 @@
   },
   {
    "id": "documents-recent",
-   "operationName": "SoupBackfillSyncDocuments",
+   "operationName": "SoupBackfillSyncMinimalRows",
    "input": {
     "limit": 500,
     "expand": true,
@@ -1202,7 +1202,7 @@
   },
   {
    "id": "tasks-ids",
-   "operationName": "SoupSyncTaskIds",
+   "operationName": "SoupSyncIds",
    "input": {
     "limit": 500,
     "expand": true,
@@ -1391,7 +1391,7 @@
   },
   {
    "id": "task-projects-ids",
-   "operationName": "SoupSyncTaskProjectIds",
+   "operationName": "SoupSyncIds",
    "input": {
     "limit": 500,
     "expand": true,
@@ -1589,7 +1589,7 @@
   },
   {
    "id": "channels-ids",
-   "operationName": "SoupSyncChannelIds",
+   "operationName": "SoupSyncIds",
    "input": {
     "limit": 500,
     "expand": true,
@@ -1767,7 +1767,7 @@
   },
   {
    "id": "documents-ids",
-   "operationName": "SoupSyncDocumentIds",
+   "operationName": "SoupSyncIds",
    "input": {
     "limit": 500,
     "expand": true,
@@ -1961,7 +1961,7 @@
   },
   {
    "id": "email-shared-ids",
-   "operationName": "SoupSyncSharedEmailIds",
+   "operationName": "SoupSyncIds",
    "input": {
     "limit": 500,
     "expand": true,
@@ -2487,7 +2487,7 @@
   },
   {
    "id": "documents-rest",
-   "operationName": "SoupBackfillSyncDocuments",
+   "operationName": "SoupBackfillSyncMinimalRows",
    "input": {
     "limit": 500,
     "expand": true,

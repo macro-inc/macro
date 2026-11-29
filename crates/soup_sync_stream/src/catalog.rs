@@ -197,36 +197,28 @@ impl LaneQuery {
 }
 
 const CHANNELS_QUERY: LaneQuery = LaneQuery::new("SoupBackfillSyncChannels").complete_rows();
-const CHANNEL_IDS_QUERY: LaneQuery = LaneQuery::new("SoupSyncChannelIds");
-const MINIMAL_TASKS_QUERY: LaneQuery = LaneQuery::new("SoupBackfillSyncTasks").complete_rows();
-const MINIMAL_DOCUMENTS_QUERY: LaneQuery =
-    LaneQuery::new("SoupBackfillSyncDocuments").complete_rows();
+/// Task and document rows with only what lists render, filter, sort and
+/// group by ("Minimal fields").
+const MINIMAL_ROWS_QUERY: LaneQuery = LaneQuery::new("SoupBackfillSyncMinimalRows").complete_rows();
 const SOUP_BACKFILL_QUERY: LaneQuery = LaneQuery::new("SoupBackfill")
     .complete_rows()
     .complete_properties();
 const SOUP_MAIL_BACKFILL_QUERY: LaneQuery =
     LaneQuery::new("SoupMailBackfill").complete_properties();
 const CRM_CONTACTS_QUERY: LaneQuery = LaneQuery::new("CrmContacts");
-const TASK_IDS_QUERY: LaneQuery = LaneQuery::new("SoupSyncTaskIds");
-const TASK_PROJECT_IDS_QUERY: LaneQuery = LaneQuery::new("SoupSyncTaskProjectIds");
-const DOCUMENT_IDS_QUERY: LaneQuery = LaneQuery::new("SoupSyncDocumentIds");
-const SHARED_EMAIL_IDS_QUERY: LaneQuery = LaneQuery::new("SoupSyncSharedEmailIds");
+/// Every membership listing's records.
+const IDS_QUERY: LaneQuery = LaneQuery::new("SoupSyncIds");
 /// Calendar windows' query.
 pub(crate) const CALENDAR_QUERY: LaneQuery = LaneQuery::new("CalendarOccurrences");
 
 /// Every query a lane runs.
 pub const LANE_QUERIES: &[&LaneQuery] = &[
     &CHANNELS_QUERY,
-    &CHANNEL_IDS_QUERY,
-    &MINIMAL_TASKS_QUERY,
-    &MINIMAL_DOCUMENTS_QUERY,
+    &MINIMAL_ROWS_QUERY,
     &SOUP_BACKFILL_QUERY,
     &SOUP_MAIL_BACKFILL_QUERY,
     &CRM_CONTACTS_QUERY,
-    &TASK_IDS_QUERY,
-    &TASK_PROJECT_IDS_QUERY,
-    &DOCUMENT_IDS_QUERY,
-    &SHARED_EMAIL_IDS_QUERY,
+    &IDS_QUERY,
     &CALENDAR_QUERY,
 ];
 
@@ -292,7 +284,7 @@ fn first_pass() -> Vec<LaneSpec> {
             kind: SoupLaneKind::HydrateWhole,
             ..soup_hydrate(CHANNELS, &CHANNELS_QUERY, |_| channels_input())
         }),
-        hydrate_lane(TASKS, &MINIMAL_TASKS_QUERY, |_| {
+        hydrate_lane(TASKS, &MINIMAL_ROWS_QUERY, |_| {
             rows(task_filters(), Sort::UpdatedAt, HYDRATE_PAGE)
         }),
         // Project chips answer from these records once the lane completed.
@@ -316,7 +308,7 @@ fn first_pass() -> Vec<LaneSpec> {
         }),
         LaneSpec::Soup(SoupLaneSpec {
             max_items: Some(DOCUMENTS_RECENT_MAX_ITEMS),
-            ..soup_hydrate(DOCUMENTS_RECENT, &MINIMAL_DOCUMENTS_QUERY, |_| {
+            ..soup_hydrate(DOCUMENTS_RECENT, &MINIMAL_ROWS_QUERY, |_| {
                 rows(document_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
             })
         }),
@@ -331,7 +323,7 @@ fn first_pass() -> Vec<LaneSpec> {
         // their watermarks, so each fetches it.
         ids_lane(
             "tasks-ids",
-            &TASK_IDS_QUERY,
+            &IDS_QUERY,
             |_| rows(task_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[TASKS, TASKS_DETAILS],
         ),
@@ -339,19 +331,19 @@ fn first_pass() -> Vec<LaneSpec> {
         // answered from it cannot outlive the viewer's access.
         ids_lane(
             "task-projects-ids",
-            &TASK_PROJECT_IDS_QUERY,
+            &IDS_QUERY,
             |_| rows(task_project_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[TASK_PROJECTS],
         ),
         ids_lane(
             "channels-ids",
-            &CHANNEL_IDS_QUERY,
+            &IDS_QUERY,
             |_| rows(channel_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[CHANNELS],
         ),
         ids_lane(
             "documents-ids",
-            &DOCUMENT_IDS_QUERY,
+            &IDS_QUERY,
             |_| rows(document_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[DOCUMENTS_RECENT, DOCUMENTS_REST, DOCUMENTS_DETAILS],
         ),
@@ -359,7 +351,7 @@ fn first_pass() -> Vec<LaneSpec> {
         // deleted only once it is no longer shared with the viewer.
         ids_lane(
             "email-shared-ids",
-            &SHARED_EMAIL_IDS_QUERY,
+            &IDS_QUERY,
             |_| rows(shared_email_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[EMAIL_SHARED],
         ),
@@ -376,7 +368,7 @@ fn second_pass() -> Vec<LaneSpec> {
         hydrate_lane("core-rest", &SOUP_BACKFILL_QUERY, |_| {
             rows(core_rest_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
         }),
-        hydrate_lane(DOCUMENTS_REST, &MINIMAL_DOCUMENTS_QUERY, |_| {
+        hydrate_lane(DOCUMENTS_REST, &MINIMAL_ROWS_QUERY, |_| {
             rows(document_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
         }),
         LaneSpec::Calendar {

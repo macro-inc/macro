@@ -162,7 +162,7 @@ fn leaves_out_a_lane_whose_query_was_not_sent() {
     queries
         .as_object_mut()
         .unwrap()
-        .remove("SoupBackfillSyncTasks");
+        .remove("SoupBackfillSyncMinimalRows");
     let plan = parse(json!({ "protocol": 1, "pass": "first", "queries": queries })).unwrap();
     assert!(
         plan.lanes
@@ -179,7 +179,7 @@ fn leaves_out_a_lane_whose_query_was_not_sent() {
 #[test]
 fn refuses_a_query_that_does_not_run_its_lane() {
     let mut queries = crate::test_support::client_queries();
-    queries["SoupBackfillSyncTasks"] = json!("mutation SoupBackfillSyncTasks { x }");
+    queries["SoupBackfillSyncMinimalRows"] = json!("mutation SoupBackfillSyncMinimalRows { x }");
     let error = parse(json!({ "protocol": 1, "pass": "first", "queries": queries })).unwrap_err();
     assert!(
         matches!(&error, RequestError::LaneQuery { lane, .. } if lane == "tasks"),
@@ -215,16 +215,16 @@ fn refuses_a_request_without_lane_queries_as_unsupported() {
 fn refuses_a_query_that_selects_another_list() {
     for query in [
         // A second, aliased Soup list.
-        "query SoupSyncTaskIds($input: SoupInput!) { user { id soup(input: $input) { items { id } nextCursor } more: soup(input: { initial: { limit: 1 } }) { items { id } } } }",
+        "query SoupSyncIds($input: SoupInput!) { user { id soup(input: $input) { items { id } nextCursor } more: soup(input: { initial: { limit: 1 } }) { items { id } } } }",
         // The lane's list aliased.
-        "query SoupSyncTaskIds($input: SoupInput!) { user { id tasks: soup(input: $input) { items { id } nextCursor } } }",
+        "query SoupSyncIds($input: SoupInput!) { user { id tasks: soup(input: $input) { items { id } nextCursor } } }",
         // The lane's list with an inline input.
-        "query SoupSyncTaskIds { user { id soup(input: { initial: { limit: 1 } }) { items { id } nextCursor } } }",
+        "query SoupSyncIds { user { id soup(input: { initial: { limit: 1 } }) { items { id } nextCursor } } }",
         // A calendar list through a fragment.
-        "query SoupSyncTaskIds($input: SoupInput!) { user { id soup(input: $input) { items { id } nextCursor } ...Extra } } fragment Extra on GraphqlUser { calendarOccurrences(input: { startsAt: \"x\" }) { nodes { id } } }",
+        "query SoupSyncIds($input: SoupInput!) { user { id soup(input: $input) { items { id } nextCursor } ...Extra } } fragment Extra on GraphqlUser { calendarOccurrences(input: { startsAt: \"x\" }) { nodes { id } } }",
     ] {
         let mut queries = crate::test_support::client_queries();
-        queries["SoupSyncTaskIds"] = json!(query);
+        queries["SoupSyncIds"] = json!(query);
         let error =
             parse(json!({ "protocol": 1, "pass": "first", "queries": queries })).unwrap_err();
         assert!(

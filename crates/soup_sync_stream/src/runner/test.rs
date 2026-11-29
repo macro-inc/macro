@@ -73,7 +73,7 @@ impl PageExecutor for ScriptedExecutor {
     }
 }
 
-const SOUP_QUERY: &str = "query SoupBackfillSyncTasks($input: SoupInput!, $withBody: Boolean) { user { id soup(input: $input) { items { __typename id } nextCursor } } }";
+const SOUP_QUERY: &str = "query SoupBackfillSyncMinimalRows($input: SoupInput!, $withBody: Boolean) { user { id soup(input: $input) { items { __typename id } nextCursor } } }";
 const CALENDAR_QUERY: &str = "query CalendarOccurrences($input: CalendarRangeInput!) { user { id calendarOccurrences(input: $input) { nodes { id } hasNextPage endCursor } } }";
 
 fn object(value: Value) -> Map<String, Value> {
@@ -89,7 +89,7 @@ fn soup_lane(id: &str) -> LaneDraft {
     LaneDraft {
         id: LaneId::try_from(id.to_owned()).unwrap(),
         query: SOUP_QUERY.into(),
-        operation_name: "SoupBackfillSyncTasks",
+        operation_name: "SoupBackfillSyncMinimalRows",
         variables: object(json!({ "input": { "initial": {} } })),
         paging: LanePaging::Soup {
             carried: Map::new(),
@@ -241,7 +241,7 @@ async fn soup_lane_follows_cursors_until_none() {
             },
         ]
     );
-    let name = Some("SoupBackfillSyncTasks".to_owned());
+    let name = Some("SoupBackfillSyncMinimalRows".to_owned());
     assert_eq!(
         executor.calls(),
         vec![
@@ -276,11 +276,11 @@ async fn a_resumed_soup_lane_continues_with_its_carried_fields() {
         executor.calls(),
         vec![
             (
-                Some("SoupBackfillSyncTasks".to_owned()),
+                Some("SoupBackfillSyncMinimalRows".to_owned()),
                 json!({ "input": { "continuation": { "cursor": "c8", "emailView": "ALL" } } })
             ),
             (
-                Some("SoupBackfillSyncTasks".to_owned()),
+                Some("SoupBackfillSyncMinimalRows".to_owned()),
                 json!({ "input": { "continuation": { "cursor": "c9", "emailView": "ALL" } } })
             ),
         ]
@@ -697,7 +697,7 @@ async fn ndjson_stream_writes_one_line_per_frame() {
     assert_eq!(
         text[0],
         format!(
-            "{{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"SoupBackfillSyncTasks\",\"paging\":\"soup\",\"kind\":{{\"kind\":\"hydrate\",\"members\":true}},\"passStartedAt\":\"{PASS_STARTED_AT}\"}}\n",
+            "{{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"SoupBackfillSyncMinimalRows\",\"paging\":\"soup\",\"kind\":{{\"kind\":\"hydrate\",\"members\":true}},\"passStartedAt\":\"{PASS_STARTED_AT}\"}}\n",
         )
     );
     assert_eq!(
@@ -774,7 +774,7 @@ async fn declares_each_lane_once_before_anything_else_of_it() {
         frames[0],
         Frame::Lane {
             lane: LaneId::try_from("tasks".to_owned()).unwrap(),
-            operation_name: "SoupBackfillSyncTasks".to_owned(),
+            operation_name: "SoupBackfillSyncMinimalRows".to_owned(),
             paging: Paging::Soup,
             kind: LaneKind::Hydrate { members: true },
             pass_started_at: PASS_STARTED_AT.to_owned(),

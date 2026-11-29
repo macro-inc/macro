@@ -83,7 +83,7 @@ fn query(fields: &[(&str, &str)]) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "query SoupBackfillSyncTasks($input: SoupInput!) {{
+        "query SoupBackfillSyncMinimalRows($input: SoupInput!) {{
   user {{
     id
     soup(input: $input) {{
@@ -184,7 +184,7 @@ fn lane(fields: &[(&str, &str)]) -> Value {
         "type": "lane",
         "lane": "tasks",
         "query": query(fields),
-        "operationName": "SoupBackfillSyncTasks",
+        "operationName": "SoupBackfillSyncMinimalRows",
         "paging": "soup",
         "kind": {"kind": "hydrate", "members": true},
         "passStartedAt": "2026-11-01T00:00:00.000Z",
@@ -337,7 +337,7 @@ async fn sync(fields: &[(&str, &str)]) -> Result<Engine<TursoStorage>, String> {
         "url": "https://api.example.test/items/soup/graphql/stream",
         "headers": {},
         "pass": "first",
-        "queries": {"SoupBackfillSyncTasks": query(fields)},
+        "queries": {"SoupBackfillSyncMinimalRows": query(fields)},
     }))
     .unwrap();
     let mut run = engine.sync_begin(&args, 0.0).await.unwrap();
@@ -520,7 +520,7 @@ fn a_synced_page_writes_what_hydrating_it_writes() {
             "url": "https://api.example.test/items/soup/graphql/stream",
             "headers": {},
             "pass": "first",
-            "queries": {"SoupBackfillSyncTasks": query(&fields)},
+            "queries": {"SoupBackfillSyncMinimalRows": query(&fields)},
         }))
         .unwrap();
         let mut run = synced.sync_begin(&args, 0.0).await.unwrap();
@@ -536,7 +536,7 @@ fn a_synced_page_writes_what_hydrating_it_writes() {
         let mut hydrated =
             Engine::new(TursoStorage::open_in_memory("sync-differential-b").unwrap());
         let query = query(&fields);
-        let operation = Some("SoupBackfillSyncTasks");
+        let operation = Some("SoupBackfillSyncMinimalRows");
         let data = page_data(&fields);
         let projections = host_projections(
             &mut hydrated,

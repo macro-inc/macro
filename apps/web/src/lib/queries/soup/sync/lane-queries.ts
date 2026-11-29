@@ -11,14 +11,9 @@ import {
   CrmContactsDocument,
   SoupBackfillDocument,
   SoupBackfillSyncChannelsDocument,
-  SoupBackfillSyncDocumentsDocument,
-  SoupBackfillSyncTasksDocument,
+  SoupBackfillSyncMinimalRowsDocument,
   SoupMailBackfillDocument,
-  SoupSyncChannelIdsDocument,
-  SoupSyncDocumentIdsDocument,
-  SoupSyncSharedEmailIdsDocument,
-  SoupSyncTaskIdsDocument,
-  SoupSyncTaskProjectIdsDocument,
+  SoupSyncIdsDocument,
 } from '@service-storage/graphql/generated/graphql';
 import { graphqlSoupTransportDocument } from '@service-storage/graphql-soup';
 import {
@@ -38,14 +33,9 @@ const LANE_DOCUMENTS: readonly DocumentNode[] = [
   CrmContactsDocument,
   SoupBackfillDocument,
   SoupBackfillSyncChannelsDocument,
-  SoupBackfillSyncDocumentsDocument,
-  SoupBackfillSyncTasksDocument,
+  SoupBackfillSyncMinimalRowsDocument,
   SoupMailBackfillDocument,
-  SoupSyncChannelIdsDocument,
-  SoupSyncDocumentIdsDocument,
-  SoupSyncSharedEmailIdsDocument,
-  SoupSyncTaskIdsDocument,
-  SoupSyncTaskProjectIdsDocument,
+  SoupSyncIdsDocument,
 ];
 
 function operationName(document: DocumentNode): string {
