@@ -80,11 +80,13 @@ vi.mock('@queries/notification/notification-soup', () => ({
   updateSoupForNotification: vi.fn(),
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
-  mapGraphqlNotification: (notification: UnifiedNotification) => notification,
   subscribeGraphqlSoupReconnected: (listener: () => void) => {
     mocks.reconnectListeners.add(listener);
     return () => mocks.reconnectListeners.delete(listener);
   },
+}));
+vi.mock('@queries/notification/graphql/map-notification', () => ({
+  mapGraphqlNotification: (notification: UnifiedNotification) => notification,
 }));
 vi.mock('@service-storage/graphql-soup-websocket', () => ({
   subscribeToGraphqlNotificationPatches: (

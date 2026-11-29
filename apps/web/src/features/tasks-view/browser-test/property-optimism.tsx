@@ -11,6 +11,7 @@ import { queryClient } from '@queries/client';
 import { routeCatalogQueries } from '@queries/properties/catalog/fixture-routes';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import { NOT_SET_GROUP_KEY } from '@queries/soup/grouped/types';
 import {
   EntityPropertiesDocument,
@@ -22,7 +23,6 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
-  mapGraphqlProperties,
 } from '@service-storage/graphql-soup';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { stringifyDocument } from '@urql/core';

@@ -1,6 +1,6 @@
 import type { ChannelEntity } from '@entity/types/entity';
 import { ChannelDetailSoupDocument } from '@service-storage/graphql/generated/graphql';
-import { fetchGraphqlSoupRecords } from '@service-storage/graphql-soup';
+import { fetchGraphqlSoupRecords } from '@service-storage/graphql-soup-fetch';
 import { buildGraphqlEntitySoupInput } from '../soup/graphql/entity-input';
 import { graphqlSoupEntity } from '../soup/graphql/soup-entity';
 

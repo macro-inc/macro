@@ -1,4 +1,4 @@
-import { mapGraphqlNotification } from '@service-storage/graphql-soup';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import { describe, expect, it } from 'vitest';
 import {
   getNotificationAction,

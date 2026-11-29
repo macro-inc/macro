@@ -10,14 +10,16 @@ import {
   SoupChannelDirectoryBackfillDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
-  type FetchGraphqlSoupOptions,
-  type GraphqlSoupHydrationPage,
   type GraphqlSoupInitialInput,
   type GraphqlSoupInput,
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
-  hydrateGraphqlSoup,
 } from '@service-storage/graphql-soup';
+import {
+  type FetchGraphqlSoupOptions,
+  type GraphqlSoupHydrationPage,
+  hydrateGraphqlSoup,
+} from '@service-storage/graphql-soup-fetch';
 import { filter, pipe } from 'wonka';
 import {
   assertContactCacheScope,

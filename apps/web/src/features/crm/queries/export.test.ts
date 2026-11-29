@@ -11,9 +11,11 @@ const soup = vi.hoisted(() => ({
 }));
 
 // The transport answers each cursor with its records; mapping runs for real.
-vi.mock('@service-storage/graphql-soup', async (importOriginal) => {
+vi.mock('@service-storage/graphql-soup-fetch', async (importOriginal) => {
   const real =
-    await importOriginal<typeof import('@service-storage/graphql-soup')>();
+    await importOriginal<
+      typeof import('@service-storage/graphql-soup-fetch')
+    >();
   return {
     ...real,
     fetchGraphqlSoupRecords: async (

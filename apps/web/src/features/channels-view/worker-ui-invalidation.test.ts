@@ -88,10 +88,18 @@ vi.mock(
           throw new Error('test client not initialized');
         return runtimeState.client;
       },
-      graphqlSoupProjectionSupported: () => true,
       hasGraphqlCacheHost: () => Boolean(runtimeState.host),
     };
   }
+);
+vi.mock(
+  '../../lib/service-clients/service-storage/graphql-soup-transport',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../lib/service-clients/service-storage/graphql-soup-transport')
+    >()),
+    graphqlSoupProjectionSupported: () => true,
+  })
 );
 
 import { useCachedChannelsByIds } from '../../lib/queries/channel/by-ids';

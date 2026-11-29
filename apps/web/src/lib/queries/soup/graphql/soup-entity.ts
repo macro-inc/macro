@@ -21,21 +21,21 @@ import type {
 } from '@entity';
 import { type GithubPullRequestLabel, toSubType } from '@entity/types/entity';
 import { notificationStateFromGraphql } from '@notifications/notification-state';
+import { mapGraphqlNotifications } from '@queries/notification/graphql/map-notification';
+import {
+  mapDocumentSubType,
+  mapGraphqlAgentSessionRow,
+  mapGraphqlProperties,
+  normalizeChannelType,
+} from '@queries/soup/graphql/record-fields';
+import { emailThreadSortTs } from '@service-storage/email-thread-sort';
 import type {
   GithubPullRequest,
   SoupCalendarEventTime,
   SoupProperty,
 } from '@service-storage/generated/schemas';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
-import {
-  emailThreadSortTs,
-  type GraphqlSoupItem,
-  mapDocumentSubType,
-  mapGraphqlAgentSessionRow,
-  mapGraphqlNotifications,
-  mapGraphqlProperties,
-  normalizeChannelType,
-} from '@service-storage/graphql-soup';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { match, P } from 'ts-pattern';
 import {
   calendarReminderTimestamp,

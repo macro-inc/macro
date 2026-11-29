@@ -64,6 +64,8 @@ vi.mock('@macro-inc/observability', async (importOriginal) => {
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: vi.fn(),
   getGraphqlSoupClient: vi.fn(),
+}));
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: vi.fn(),
 }));
 

@@ -81,13 +81,17 @@ vi.mock('../../../graphql-cache/exchange/normalized-cache-exchange', () => ({
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupClient: getGraphqlSoupClientMock,
+  getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
+  hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
+}));
+vi.mock('@service-storage/email-thread-sort', () => ({
   emailThreadSortTs: (record: {
     latestInboundMessageTs?: string;
     updatedAt: string;
   }) => record.latestInboundMessageTs ?? record.updatedAt,
-  getGraphqlSoupClient: getGraphqlSoupClientMock,
-  getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
-  hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
+}));
+vi.mock('@service-storage/graphql-soup-transport', () => ({
   graphqlSoupProjectionSupported: () => true,
 }));
 

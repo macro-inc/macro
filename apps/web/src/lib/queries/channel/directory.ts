@@ -31,13 +31,15 @@ import {
   SoupChannelDirectoryBackfillDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
-  type FetchGraphqlSoupOptions,
-  type GraphqlSoupHydrationPage,
   type GraphqlSoupInput,
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
-  hydrateGraphqlSoup,
 } from '@service-storage/graphql-soup';
+import {
+  type FetchGraphqlSoupOptions,
+  type GraphqlSoupHydrationPage,
+  hydrateGraphqlSoup,
+} from '@service-storage/graphql-soup-fetch';
 import { promiseTimeout, until } from '@solid-primitives/promise';
 import { AsyncQueuer, Batcher } from '@tanstack/pacer';
 import {

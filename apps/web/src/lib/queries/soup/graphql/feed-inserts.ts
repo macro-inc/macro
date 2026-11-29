@@ -55,8 +55,8 @@ import {
 import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
-  graphqlSoupProjectionSupported,
 } from '@service-storage/graphql-soup';
+import { graphqlSoupProjectionSupported } from '@service-storage/graphql-soup-transport';
 import { ResultAsync } from 'neverthrow';
 import { createSignal, untrack } from 'solid-js';
 import {

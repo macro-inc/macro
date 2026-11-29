@@ -24,7 +24,7 @@ export default defineConfig({
     dedupe: ['solid-js'],
     alias: [
       {
-        find: /^.*service-storage\/graphql-soup$/,
+        find: /^.*service-storage\/graphql-soup(-transport)?$/,
         replacement: `${directory}/graphql-preview.ts`,
       },
       {

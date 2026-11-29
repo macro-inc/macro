@@ -99,6 +99,8 @@ vi.mock('@queries/soup/transform-utils', () => ({}));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.graphql,
   getGraphqlSoupCacheHost: () => undefined,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 

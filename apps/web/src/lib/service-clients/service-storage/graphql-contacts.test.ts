@@ -19,6 +19,8 @@ import {
 const network = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('./graphql-soup', () => ({
   getGraphqlSoupNetworkClient: () => network,
+}));
+vi.mock('./graphql-soup-transport', () => ({
   graphqlSoupTransportDocument: (query: string) =>
     query.replaceAll('@cacheOnly', ''),
 }));

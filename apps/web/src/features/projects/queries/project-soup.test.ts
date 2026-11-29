@@ -15,7 +15,7 @@ import { createMemo, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromPromise, mergeMap, pipe } from 'wonka';
 
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 vi.mock('@queries/activity/push-registry', () => ({

@@ -11,13 +11,15 @@ import {
   SoupSharedMailBackfillDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
-  type FetchGraphqlSoupOptions,
-  type GraphqlSoupHydrationPage,
   type GraphqlSoupInitialInput,
   type GraphqlSoupInput,
   getGraphqlSoupCacheHost,
-  hydrateGraphqlSoup,
 } from '@service-storage/graphql-soup';
+import {
+  type FetchGraphqlSoupOptions,
+  type GraphqlSoupHydrationPage,
+  hydrateGraphqlSoup,
+} from '@service-storage/graphql-soup-fetch';
 import { createSharedMailBackfillFetcher } from '@service-storage/shared-mail-backfill';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';

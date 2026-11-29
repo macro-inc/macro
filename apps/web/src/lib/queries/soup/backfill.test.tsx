@@ -124,6 +124,8 @@ vi.mock('@service-storage/graphql/generated/graphql', () => {
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: graphqlMocks.getGraphqlSoupCacheHost,
+}));
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: graphqlMocks.hydrateGraphqlSoup,
 }));
 

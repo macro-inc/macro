@@ -8,7 +8,7 @@ vi.mock('@service-storage/graphql-notifications', () => ({
   updateNotificationsForEntities: mocks.updateGraphqlNotificationsForEntities,
 }));
 
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: vi.fn((notification) => notification),
 }));
 

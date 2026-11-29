@@ -13,6 +13,7 @@ import {
   ActiveNotificationIdsTimeoutError,
   fetchActiveNotificationIds,
 } from '@queries/notification/graphql/active-notification-ids';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import { updateSoupForNotification } from '@queries/notification/notification-soup';
 import {
   useMuteItemMutation,
@@ -25,10 +26,7 @@ import {
   useUserNotificationsQuery,
 } from '@queries/notification/user-notifications';
 import type { UserUnsubscribe } from '@service-notification/generated/schemas';
-import {
-  mapGraphqlNotification,
-  subscribeGraphqlSoupReconnected,
-} from '@service-storage/graphql-soup';
+import { subscribeGraphqlSoupReconnected } from '@service-storage/graphql-soup';
 import { subscribeToGraphqlNotificationPatches } from '@service-storage/graphql-soup-websocket';
 import { createLazyMemo } from '@solid-primitives/memo';
 import type { UseQueryResult } from '@tanstack/solid-query';

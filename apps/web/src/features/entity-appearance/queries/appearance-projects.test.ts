@@ -16,7 +16,7 @@ vi.mock('@queries/client', () => ({
   },
 }));
 vi.mock('@queries/preview', () => ({ setPreviewAppearance: vi.fn() }));
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 vi.mock('@queries/activity/push-registry', () => ({

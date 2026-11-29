@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fetchRecords = vi.hoisted(() => vi.fn());
 const mapEntity = vi.hoisted(() => vi.fn());
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
   fetchGraphqlSoupRecords: fetchRecords,
 }));
 vi.mock('../soup/graphql/soup-entity', () => ({

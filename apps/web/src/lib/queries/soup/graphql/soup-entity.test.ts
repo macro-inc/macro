@@ -9,11 +9,9 @@ import {
   clearOwnTouchFloors,
   ownTouchStamp,
 } from '@queries/soup/normalized-cache/own-touch';
+import { emailThreadSortTs } from '@service-storage/email-thread-sort';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
-import {
-  emailThreadSortTs,
-  type GraphqlSoupItem,
-} from '@service-storage/graphql-soup';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { groupCachedMailByDate } from '../grouped/mail-date-groups';

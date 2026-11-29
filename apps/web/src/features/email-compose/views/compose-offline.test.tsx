@@ -32,13 +32,15 @@ vi.mock('@macro-inc/observability', async (importOriginal) => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   assertEmailDraftQueueAvailable: () => {},
   dssGraphqlFetch: vi.fn(),
-  graphqlSoupTransportDocument: (document: string) => document,
   getGraphqlCacheHost: () => undefined,
   getGraphqlSoupClient: () => undefined,
   graphqlCacheEnabled: () => true,
   graphqlCacheRecoveryState: () => undefined,
   graphqlDraftQueueBlocked: () => false,
   retryGraphqlCacheInitialization: async () => {},
+}));
+vi.mock('@service-storage/graphql-soup-transport', () => ({
+  graphqlSoupTransportDocument: (document: string) => document,
 }));
 vi.mock('@components/app/split-layout/components/SplitHeader', () => ({
   SplitHeaderLeft: () => null,

@@ -57,9 +57,9 @@ import {
   type GraphqlSoupItem,
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
-  graphqlSoupProjectionSupported,
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
+import { graphqlSoupProjectionSupported } from '../../../service-clients/service-storage/graphql-soup-transport';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
 import {
   createPagedNetworkRevalidation,

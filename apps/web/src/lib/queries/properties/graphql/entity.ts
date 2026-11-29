@@ -16,6 +16,7 @@ import type {
 } from '@property/types';
 import { withProjectStatusOptions } from '@property/utils/select-options';
 import { isInstantiatedProperty } from '@property/utils/typeGuards';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { PropertyTargetEntityType } from '@service-properties/generated/schemas/propertyTargetEntityType';
@@ -36,7 +37,6 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
-  mapGraphqlProperties,
 } from '@service-storage/graphql-soup';
 import { CombinedError, type OperationResult } from '@urql/core';
 import { type Accessor, createMemo } from 'solid-js';

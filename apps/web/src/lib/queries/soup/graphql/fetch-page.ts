@@ -6,7 +6,7 @@ import {
   type FetchGraphqlSoupOptions,
   fetchGraphqlSoupRecords,
   type GraphqlSoupRecordsPage,
-} from '@service-storage/graphql-soup';
+} from '@service-storage/graphql-soup-fetch';
 import {
   buildGraphqlEntitiesSoupInput,
   type SoupEntityRef,

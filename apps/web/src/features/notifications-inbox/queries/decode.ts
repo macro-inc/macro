@@ -1,4 +1,5 @@
 import { attentionFeedEntity } from '@queries/attention-feed/attention-feed-entity';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import type {
   NotificationInboxClearFieldsFragment,
   NotificationInboxClearStatus,
@@ -6,7 +7,6 @@ import type {
   NotificationInboxRowType,
   NotificationInboxScopeInput,
 } from '@service-storage/graphql/generated/graphql';
-import { mapGraphqlNotification } from '@service-storage/graphql-soup';
 import { match } from 'ts-pattern';
 import type {
   InboxScope,

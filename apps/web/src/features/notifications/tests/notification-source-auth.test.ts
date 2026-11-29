@@ -29,7 +29,7 @@ vi.mock('@queries/auth/account-scope', () => ({
   isCurrentQueryAccount: () => false,
   queryAccountSessionPending: () => false,
 }));
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: vi.fn(),
 }));
 vi.mock('@service-storage/graphql-soup-websocket', () => ({

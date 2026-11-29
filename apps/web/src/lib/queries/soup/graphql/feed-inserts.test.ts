@@ -12,6 +12,8 @@ const { query, cacheHost, projection } = vi.hoisted(() => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query }),
   getGraphqlSoupCacheHost: () => cacheHost.current,
+}));
+vi.mock('@service-storage/graphql-soup-transport', () => ({
   graphqlSoupProjectionSupported: () => projection.supported,
 }));
 
