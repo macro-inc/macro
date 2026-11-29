@@ -433,11 +433,19 @@ export class InfiniteQueryObserver<
         now = { kind: 'waiting' };
         continue;
       }
+      const shown = page.observer.shownAnswer();
+      if (shown && shown.order > order) {
+        if (shown.error) return { kind: 'failed', error: shown.error };
+        continue;
+      }
+      // The rows came from the cache, or answer an earlier send (a cancelled
+      // send leaves its answer). A later reply that failed over them failed
+      // the read; any other reply has yet to read the list.
       const answered = result.operation && sendOrderOf(result.operation);
-      // A cancelled send leaves the answer of an earlier one.
-      if (answered === undefined || answered <= order)
-        return { kind: 'unread' };
-      if (result.error) return { kind: 'failed', error: result.error };
+      if (result.error && answered !== undefined && answered > order) {
+        return { kind: 'failed', error: result.error };
+      }
+      return { kind: 'unread' };
     }
     return now;
   }
@@ -468,24 +476,31 @@ export class InfiniteQueryObserver<
 
   readonly refetch = ({
     fresh = false,
+    signal: caller,
     ...refetchOptions
   }: UrqlInfiniteQueryRefetchOptions = {}): Promise<
     InfiniteResult<PageData, Variables, PageParam, SelectedData>
   > => {
+    if (caller?.aborted) return Promise.resolve(this.actionResult());
     const pending = this.refetchPromise;
     // A caller that needs failures thrown never joins a refetch that keeps them.
     const stricter =
       refetchOptions.throwOnError === true && !this.refetchThrows;
     if (pending && (fresh || stricter))
-      return this.refetchAfter(pending, refetchOptions);
+      return this.refetchAfter(pending, refetchOptions, caller);
     // One that keeps failures never inherits a strict refetch's rejection.
     if (pending)
       return this.refetchThrows && refetchOptions.throwOnError !== true
         ? afterSettled(pending, async () => this.actionResult())
         : pending;
 
-    const signal = this.actionController.signal;
     const pendingFetchNext = this.fetchNextPromise;
+    // A refetch other callers join must start whatever this caller stops
+    // waiting for, so one that can stop waits for Load More on its own.
+    if (pendingFetchNext && caller) {
+      return this.refetchAfter(pendingFetchNext, refetchOptions, caller);
+    }
+    const signal = this.actionController.signal;
     const action = pendingFetchNext
       ? afterSettled(pendingFetchNext, () =>
           this.runRefetch(refetchOptions, signal)
@@ -517,21 +532,23 @@ export class InfiniteQueryObserver<
   }
 
   /**
-   * A refetch that starts after `pending`, which may have read too early.
-   * Whatever cancels `pending` while it waits (a stop, a pagination reset)
-   * cancels it too: it then sends nothing, leaving the floor to the read a
-   * reader that resumes at once sends.
+   * A refetch that starts after `pending` (a refetch, which may have read too
+   * early, or a Load More). Whatever cancels `pending` while it waits (a
+   * stop, a pagination reset) cancels it too: it then sends nothing, leaving
+   * the floor to the read a reader that resumes at once sends. So does
+   * `caller` aborting.
    */
   private async refetchAfter(
     pending: Promise<unknown>,
-    refetchOptions: UrqlQueryRefetchOptions
+    refetchOptions: UrqlQueryRefetchOptions,
+    caller: AbortSignal | undefined
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
     const signal = this.actionController.signal;
     // Its outcome belongs to whoever started it.
     await settled(pending);
     if (signal.aborted) return this.actionResult();
     // One started after `pending` settled is late enough to join.
-    return this.refetch(refetchOptions);
+    return this.refetch({ ...refetchOptions, signal: caller });
   }
 
   private applyOptions(

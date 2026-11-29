@@ -38,10 +38,14 @@ type PagedNetworkRevalidationOptions = {
  * the client, which reaches it when urql joined the list's operations onto
  * another list's.
  *
- * A write is read once every page shows an answer to a request sent after
- * it committed. A pagination reset or a stop can cancel the owner's read,
- * before it went out or after; the owner then reads again, up to
- * `READ_ATTEMPTS` reads, and no longer once the exchange stops waiting.
+ * A write is read once every page shows the network's answer to a request
+ * sent after it committed. A pagination reset can cancel the owner's read,
+ * before it went out or after, and a cache that comes back can answer the
+ * list with rows from before the write; the owner then reads again, up to
+ * `READ_ATTEMPTS` reads, and no longer once the exchange stops waiting. A
+ * list that stops reading (paused or disabled) resolves 'stopped': the
+ * exchange then reports the write unread, though the list reads again as it
+ * resumes.
  */
 export function createPagedNetworkRevalidation(
   query: () => PagedQuery,
@@ -59,7 +63,7 @@ export function createPagedNetworkRevalidation(
       gone: () => disposed || owner() !== self,
       active: () => !self.gone() && options.reads(),
       revalidate: async (trace, signal) => {
-        if (!self.active()) return;
+        if (!self.active()) return 'stopped';
         options.before?.();
         const reread = whileReading(trace);
         try {
@@ -67,14 +71,17 @@ export function createPagedNetworkRevalidation(
           // already running may have read before it committed.
           const asked = lastSendOrder();
           for (let attempt = 1; ; attempt += 1) {
-            // A stopped list keeps its pages and reads as it resumes.
-            if (signal?.aborted || !self.active()) return;
+            if (signal?.aborted) return;
+            // A stopped list keeps its pages and reads as it resumes, which
+            // may be after the write settles.
+            if (!self.active()) return 'stopped';
             // A failed read rejects, so the write is not reported as read
             // again.
             await query().refetch({
               requestPolicy: 'network-only',
               fresh: true,
               throwOnError: true,
+              signal,
               context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context },
             });
             if ((await query().readSince(asked, signal)) === 'read') return;

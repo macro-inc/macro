@@ -71,6 +71,12 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
    * read whatever happened meanwhile asks `readSince` whether it happened.
    */
   fresh?: boolean;
+  /**
+   * Once it aborts, the refetch starts no read: one still waiting for an
+   * earlier refetch or a Load More sends nothing. A refetch already running
+   * still reads every page it set out to.
+   */
+  signal?: AbortSignal;
 };
 
 /** TanStack-style high-level status for an urql query. */
@@ -235,14 +241,16 @@ export type UrqlInfiniteQueryResult<
    */
   readonly refetchFrom: number;
   /**
-   * Waits until every page on the list shows an answer to a request sent
-   * after `order` (a `lastSendOrder()` reading), then resolves 'read'. It
-   * waits while a refetch or Load More runs, or while a page's latest
-   * request, sent after `order`, is unanswered. It resolves 'unread' once a
-   * page shows the answer to an earlier request, or still waits on one (a
-   * pagination reset or a stop cancelled the read that would have replaced
-   * it), when `signal` aborts, or once the query is destroyed. A page that
-   * answers a later request with an error rejects with that error.
+   * Waits until every page on the list shows the network's answer to a
+   * request sent after `order` (a `lastSendOrder()` reading), then resolves
+   * 'read'. It waits while a refetch or Load More runs, or while a page's
+   * latest request, sent after `order`, is unanswered. It resolves 'unread'
+   * once a page shows rows from the cache, or the answer to an earlier
+   * request, or still waits on one (a pagination reset or a stop cancelled
+   * the read that would have replaced it), when `signal` aborts, or once the
+   * query is destroyed. A page whose answer to a later request is an error
+   * rejects with that error; a failed reply the page does not apply (it keeps
+   * the live view it held) leaves the answer it shows.
    */
   readSince(order: number, signal?: AbortSignal): Promise<'read' | 'unread'>;
   /** Discards every continuation page while retaining the live initial page. */

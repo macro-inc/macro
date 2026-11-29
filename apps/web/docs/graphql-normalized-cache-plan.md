@@ -1047,20 +1047,25 @@ or a project list reads its loaded pages again in cursor order, through the
 moved page boundary neither repeats nor drops a row; a refetch already running
 when the write commits is followed by another, and a page whose request is
 still in flight is sent again, since urql joins a new read onto it. The write
-counts as read once every page shows an answer to a request sent after it
-committed (`readSince`): a page answering such a request with an error fails
-it, and one whose request is still out is waited for. A pagination reset or a
-stop can cancel the owner's read, before it went out or after, and leave a
-page showing an earlier answer; the owner then reads again, three reads at
-most, and starts none once the exchange stops waiting for it. The owner
-reads only while its list reads the network (enabled, not paused), and a paused
-list's pages are left alone; once the list leaves a chain, a page key of it is
+counts as read once every page shows the network's answer to a request sent
+after it committed (`readSince`): a page answering such a request with an
+error fails it, unless the cache exchange kept the live view the error failed
+over, and one whose request is still out is waited for. A pagination reset can
+cancel the owner's read, before it went out or after, and leave a page showing
+an earlier answer, and a cache that comes back meanwhile answers the list with
+rows from before the write; the owner then reads again, three reads at most,
+and starts none once the exchange stops waiting for it, not even one already
+queued behind an earlier refetch. The owner reads only while its list reads
+the network (enabled, not paused), and a paused list's pages are left alone; a
+list that stops during its read leaves the write unread
+(`networkRevalidationIncomplete`), though it reads again as it resumes. Once
+the list leaves a chain, a page key of it is
 sent again for any reader still holding it. Each owner is also registered with
 its client, because a list mounted while another list's request for the same
 page is in flight never sends its own operation. The exchange records a
 `graphql.mutation.network_revalidation` span, in the trace the write's caller
-named, with the queries it sent, the lists it read, failed or cut off at 15 s,
-and `revalidation.complete`; every query it sends, and every page a paged list
+named, with the queries it sent, the lists it read, that stopped, failed or
+were cut off at 15 s, and `revalidation.complete`; every query it sends, and every page a paged list
 sends before the exchange stops waiting at 15 s, joins that span for that send
 only, and a page sent later joins nothing. Other paged queries, grouped Soup lists included,
 are sent again page by page. A write whose response was lost (a network error)
@@ -1068,7 +1073,7 @@ may still have committed, so its queries are read again in the background,
 without holding back its error. Mail archive and read-state writes add no
 refresh of their own. Notification status writes and renames add none when
 `networkRevalidated(result)` says every read succeeded; when
-`networkRevalidationIncomplete(result)` says one failed or timed out, they
+`networkRevalidationIncomplete(result)` says one failed, stopped or timed out, they
 read every mounted Soup list again through its own refresh
 (`refreshActiveGraphqlSoupQueries`, which starts after any read of the list
 already in flight), with their other readers, in the background, so the write

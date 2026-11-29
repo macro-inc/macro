@@ -2,7 +2,11 @@ import {
   networkRevalidated,
   networkRevalidationExchange,
   networkRevalidationIncomplete,
+  registerNetworkRevalidation,
 } from '@graphql-cache/exchange/network-revalidation-exchange';
+import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
+import type { CacheHost, CacheReadArgs } from '@graphql-cache/host/types';
+import { INITIAL_CACHE_REVISION } from '@graphql-cache/protocol';
 import {
   type Span,
   Telemetry,
@@ -12,6 +16,8 @@ import {
   type Client,
   CombinedError,
   createClient,
+  createRequest,
+  type Exchange,
   type GraphQLRequest,
   gql,
   makeResult,
@@ -34,7 +40,7 @@ import {
 import { createUrqlInfiniteQuery } from './create-urql-infinite-query';
 import { InfiniteQueryObserver } from './infinite-query-observer';
 import { createPagedNetworkRevalidation } from './paged-network-revalidation';
-import { lastSendOrder, sendOrderOf } from './send-order';
+import { lastSendOrder, sendOrderOf, stampSend } from './send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
 
 type Page = {
@@ -1361,8 +1367,10 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
     expect(query.data).toEqual(['a']);
   });
 
-  /** A server that answers each request when the test says. */
-  function answeredByHand() {
+  /** A server that answers each request when the test says, behind `exchanges`. */
+  function answeredByHand(
+    exchanges: Exchange[] = [networkRevalidationExchange()]
+  ) {
     const sends: {
       operation: Operation;
       answer: ReturnType<typeof makeSubject<OperationResult>>;
@@ -1370,7 +1378,7 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
     const client = createClient({
       url: 'http://test/graphql',
       exchanges: [
-        networkRevalidationExchange(),
+        ...exchanges,
         () => (operations$) =>
           pipe(
             operations$,
@@ -1402,13 +1410,57 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
   const STALE_FIRST: Page = { values: ['kept', 'removed'], nextCursor: 'next' };
   const FRESH_FIRST: Page = { values: ['kept'], nextCursor: null };
 
+  /**
+   * A cache host that is down until `recover`, then answers each page from
+   * `cached`: what it held from before the write.
+   */
+  function recoveringCache(cached: (cursor: string | null) => Page) {
+    let disabled = true;
+    const host = {
+      get disabled() {
+        return disabled;
+      },
+      readQuery: async ({ variables }: CacheReadArgs) =>
+        disabled
+          ? { kind: 'miss' }
+          : {
+              kind: 'hit',
+              data: { page: cached((variables?.cursor as string) ?? null) },
+            },
+      writeQuery: async () => ({
+        revision: INITIAL_CACHE_REVISION,
+        revisionAdvanced: true,
+        changed: [],
+        affectedOps: [],
+        reset: false,
+      }),
+      onOpsAffected: () => () => {},
+      onCacheGenerationChanged: () => () => {},
+      onMutationSettled: () => () => {},
+      onCacheChanged: () => () => {},
+      teardown: async () => {},
+      currentRevision: async () => INITIAL_CACHE_REVISION,
+      claimNextMutation: async () => undefined,
+      clientId: 'revalidation-test-host',
+    } as unknown as CacheHost;
+    const lifetime = new AbortController();
+    onTestFinished(() => lifetime.abort());
+    return {
+      host,
+      exchange: normalizedCacheExchange(host, { signal: lifetime.signal }),
+      recover: () => {
+        disabled = false;
+      },
+    };
+  }
+
   // A list on two pages behind the exchange, and a write that removed a row.
-  async function mountWrittenList() {
+  async function mountWrittenList(exchanges?: Exchange[]) {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    const server = answeredByHand();
+    const server = answeredByHand(exchanges);
     const [enabled, setEnabled] = createSignal(true);
     let query!: ReturnType<
       typeof createUrqlInfiniteQuery<
@@ -1442,8 +1494,12 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
       return rootDispose;
     });
     disposals.push(dispose);
+    // A cache exchange sends each request after its own read.
+    await vi.advanceTimersByTimeAsync(0);
     server.answer(0, { page: STALE_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
     const loaded = query.fetchNextPage();
+    await vi.advanceTimersByTimeAsync(0);
     server.answer(1, { page: { values: [], nextCursor: null } });
     await loaded;
 
@@ -1454,6 +1510,7 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
         .mutation(ARCHIVE, {})
         .subscribe((result) => writes.push(result));
       onTestFinished(() => subscription.unsubscribe());
+      await vi.advanceTimersByTimeAsync(0);
       server.answer(index, { archive: true });
       await vi.advanceTimersByTimeAsync(0);
     };
@@ -1643,6 +1700,152 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
     expect({ resetsBeforeTimer, outcome: await outcome }).toEqual({
       resetsBeforeTimer: 3,
       outcome: 'gave up',
+    });
+  });
+
+  it('starts no read queued behind an earlier refetch once the write stops waiting', async () => {
+    const list = await mountWrittenList();
+    const earlier = list.query.refetch({ requestPolicy: 'network-only' });
+    list.answer(2, { page: STALE_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+    await list.commit();
+    expect(list.sends).toHaveLength(6);
+
+    // The write's read waits for the earlier refetch, which outlasts the wait.
+    await vi.advanceTimersByTimeAsync(15_000);
+    const settled = {
+      ...list.written(),
+      incomplete: list.writes.map(networkRevalidationIncomplete),
+    };
+    list.answer(5, { page: { values: [], nextCursor: null } });
+    await earlier;
+    await vi.advanceTimersByTimeAsync(0);
+    const late = list.sends
+      .slice(6)
+      .map(({ operation }) => operation.variables);
+
+    expect({ settled, late }).toEqual({
+      settled: {
+        settled: true,
+        read: false,
+        visible: ['kept', 'removed'],
+        incomplete: [true],
+      },
+      late: [],
+    });
+  });
+
+  it('reads again a list that resumes onto cached pages from before the write', async () => {
+    const cache = recoveringCache((cursor) =>
+      cursor === null ? STALE_FIRST : { values: [], nextCursor: null }
+    );
+    const list = await mountWrittenList([
+      networkRevalidationExchange(() => cache.host.disabled === true),
+      cache.exchange,
+    ]);
+    await list.commit();
+    expect(list.sends).toHaveLength(4);
+
+    // The stop cancels the write's read of the first page. The list resumes
+    // on the recovered cache, which holds both pages as they were.
+    list.setEnabled(false);
+    cache.recover();
+    list.setEnabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+    const seen = {
+      sends: list.sends.length,
+      variables: list.sends[4]?.operation.variables,
+      ...list.written(),
+    };
+    list.answer(4, { page: FRESH_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(seen).toEqual({
+      sends: 5,
+      variables: { cursor: null },
+      settled: false,
+      read: false,
+      visible: ['kept', 'removed'],
+    });
+    expect(list.written()).toEqual({
+      settled: true,
+      read: true,
+      visible: ['kept'],
+    });
+  });
+
+  it('reads a write whose page keeps its answer through a later failed reply', async () => {
+    const cache = recoveringCache(() => STALE_FIRST);
+    const list = await mountWrittenList([
+      networkRevalidationExchange(),
+      cache.exchange,
+    ]);
+    await list.commit();
+    // The write's read of the first page finds a next page.
+    list.answer(3, { page: { values: ['kept'], nextCursor: 'next' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(list.sends[4]?.operation.variables).toEqual({ cursor: 'next' });
+
+    // Another reader of the first page asks again, and that reply fails: the
+    // page keeps the answer it shows.
+    const first = list.sends[3]?.operation;
+    if (!first) throw new Error('the first page was not read again');
+    // Its own send, as an observer of the page would send it.
+    const context = {
+      ...first.context,
+      requestPolicy: 'network-only' as const,
+    };
+    stampSend(context);
+    const other = list.client
+      .executeQuery(createRequest(first.query, first.variables), context)
+      .subscribe(() => {});
+    onTestFinished(() => other.unsubscribe());
+    await vi.advanceTimersByTimeAsync(0);
+    list.fail(5, 'Preview unavailable');
+    await vi.advanceTimersByTimeAsync(0);
+    list.answer(4, { page: { values: [], nextCursor: null } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(list.written()).toEqual({
+      settled: true,
+      read: true,
+      visible: ['kept'],
+    });
+  });
+
+  it('reports a write unread when its list stops reading and resumes before the write settles', async () => {
+    const list = await mountWrittenList();
+    // Another list holds the write open.
+    let finishOther = () => {};
+    const otherRead = new Promise<void>((resolve) => {
+      finishOther = resolve;
+    });
+    onTestFinished(
+      registerNetworkRevalidation(list.client, {
+        gone: () => false,
+        active: () => true,
+        revalidate: () => otherRead,
+      })
+    );
+    onTestFinished(() => finishOther());
+    await list.commit();
+    expect(list.sends).toHaveLength(4);
+
+    list.setEnabled(false);
+    await vi.advanceTimersByTimeAsync(0);
+    list.setEnabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+    finishOther();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({
+      ...list.written(),
+      incomplete: list.writes.map(networkRevalidationIncomplete),
+    }).toEqual({
+      settled: true,
+      read: false,
+      visible: ['kept', 'removed'],
+      incomplete: [true],
     });
   });
 
