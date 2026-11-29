@@ -7,14 +7,11 @@ import {
   type OperationResult,
 } from '@urql/core';
 import { ResultAsync } from 'neverthrow';
-import { match } from 'ts-pattern';
+import { InfinitePageReads } from './infinite-page-reads';
+import { InfiniteSelection } from './infinite-selection';
 import type { UrqlObserver } from './observer';
 import { QueryObserver } from './query-observer';
-import {
-  createReactiveSelection,
-  type ReactiveSelection,
-} from './reactive-selection';
-import { lastSendOrder as latestSendOnPage, sendOrderOf } from './send-order';
+import { lastSendOrder as latestSendOnPage } from './send-order';
 import type {
   UrqlInfiniteData,
   UrqlInfiniteQueryOptions,
@@ -24,13 +21,6 @@ import type {
   UrqlQueryRefetchOptions,
 } from './types';
 import { getQueryStatus, ObserverResult, toCombinedError } from './utils';
-
-/** What the pages on a list show of the sends after a moment (`readSince`). */
-type ReadSince =
-  | { kind: 'read' }
-  | { kind: 'unread' }
-  | { kind: 'waiting' }
-  | { kind: 'failed'; error: CombinedError };
 
 type InfiniteOptions<
   PageData,
@@ -76,19 +66,6 @@ type NextPageParamResult<PageParam> = {
   error: CombinedError | null;
 };
 
-type SelectionCache<PageData, PageParam, SelectedData> = {
-  pages: readonly PageData[];
-  pageParams: readonly PageParam[];
-  select: InfiniteOptions<
-    PageData,
-    AnyVariables,
-    PageParam,
-    SelectedData
-  >['select'];
-  previousData: SelectedData | undefined;
-  selection: ReactiveSelection<SelectedData>;
-};
-
 /** Waits for a promise to settle, whatever its outcome. */
 async function settled(promise: Promise<unknown>): Promise<void> {
   await ResultAsync.fromPromise(promise, () => undefined);
@@ -101,13 +78,6 @@ async function afterSettled<T>(
 ): Promise<T> {
   await settled(pending);
   return next();
-}
-
-function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((value, index) => Object.is(value, right[index]))
-  );
 }
 
 function shallowEqualContext(
@@ -172,11 +142,13 @@ export class InfiniteQueryObserver<
     SelectedData
   >;
   private readonly result = new ObserverResult(() => this.getCurrentResult());
-  // Keep selector scopes across status-only emissions. Live field dependencies
-  // invalidate the selection even when its page references remain unchanged.
-  private selectionCache:
-    | SelectionCache<PageData, PageParam, SelectedData>
-    | undefined;
+  private readonly selection = new InfiniteSelection<
+    PageData,
+    PageParam,
+    SelectedData
+  >(() => {
+    if (!this.destroyed) this.emit();
+  });
   private emissionBatchDepth = 0;
   private pendingEmission = false;
   private actionController = new AbortController();
@@ -194,7 +166,11 @@ export class InfiniteQueryObserver<
   /** The page's latest send when the latest refetch started. */
   private refetchFrom = 0;
   /** Each pending `readSince`, judged again on every emission. */
-  private readonly readWaiters = new Set<() => void>();
+  private readonly pageReads = new InfinitePageReads(
+    this.pages,
+    () => this.state.refetching || this.state.fetchingNextPage,
+    () => this.destroyed
+  );
   /** Pages fetched apart before they replace one; they send too. */
   private readonly detachedPages = new Set<
     Page<PageData, Variables, PageParam>
@@ -226,7 +202,11 @@ export class InfiniteQueryObserver<
     SelectedData
   > {
     const infiniteData = this.successfulPages();
-    const selection = this.deriveSelectedData(infiniteData);
+    const selection = this.selection.derive(
+      infiniteData,
+      this.options.select,
+      this.state.previousData
+    );
     const data = selection.data;
     let derivationError = selection.error;
 
@@ -296,60 +276,6 @@ export class InfiniteQueryObserver<
     };
   }
 
-  private deriveSelectedData(
-    infiniteData: UrqlInfiniteData<PageData, PageParam>
-  ): { data: SelectedData | undefined; error: CombinedError | null } {
-    if (infiniteData.pages.length === 0) {
-      this.selectionCache?.selection.dispose();
-      this.selectionCache = undefined;
-      return { data: this.state.previousData, error: null };
-    }
-
-    const select = this.options.select;
-    const cached = this.selectionCache;
-    if (
-      cached !== undefined &&
-      cached.select === select &&
-      Object.is(cached.previousData, this.state.previousData) &&
-      sameReferences(cached.pages, infiniteData.pages) &&
-      sameReferences(cached.pageParams, infiniteData.pageParams)
-    ) {
-      const selected = cached.selection.current();
-      return {
-        ...selected,
-        data:
-          selected.error && selected.data === undefined
-            ? this.state.previousData
-            : selected.data,
-      };
-    }
-
-    cached?.selection.dispose();
-    const selection = createReactiveSelection(
-      () => (select ? select(infiniteData) : (infiniteData as SelectedData)),
-      () => {
-        if (!this.destroyed) this.emit();
-      }
-    );
-
-    this.selectionCache = {
-      pages: infiniteData.pages,
-      pageParams: infiniteData.pageParams,
-      select,
-      previousData: this.state.previousData,
-      selection,
-    };
-
-    const selected = selection.current();
-    return {
-      ...selected,
-      data:
-        selected.error && selected.data === undefined
-          ? this.state.previousData
-          : selected.data,
-    };
-  }
-
   setReference(
     result: InfiniteResult<PageData, Variables, PageParam, SelectedData>
   ): void {
@@ -375,11 +301,11 @@ export class InfiniteQueryObserver<
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.selectionCache?.selection.dispose();
+    this.selection.dispose();
     this.cancelActions();
     this.destroyPages();
     this.result.clear();
-    for (const judge of this.readWaiters) judge();
+    this.pageReads.judgeAll();
   }
 
   readonly resetToInitialPage = (): void => {
@@ -394,61 +320,7 @@ export class InfiniteQueryObserver<
   readonly readSince = (
     order: number,
     signal?: AbortSignal
-  ): Promise<'read' | 'unread'> =>
-    new Promise((resolve, reject) => {
-      const judge = () => {
-        const now =
-          signal?.aborted || this.destroyed
-            ? ({ kind: 'unread' } as const)
-            : this.readSinceNow(order);
-        if (now.kind === 'waiting') return;
-        this.readWaiters.delete(judge);
-        signal?.removeEventListener('abort', judge);
-        match(now)
-          .with({ kind: 'read' }, { kind: 'unread' }, ({ kind }) =>
-            resolve(kind)
-          )
-          .with({ kind: 'failed' }, ({ error }) => reject(error))
-          .exhaustive();
-      };
-      this.readWaiters.add(judge);
-      signal?.addEventListener('abort', judge, { once: true });
-      judge();
-    });
-
-  /** What the pages show now of the sends after `order` (see `readSince`). */
-  private readSinceNow(order: number): ReadSince {
-    // A refetch or Load More still running may replace or add a page.
-    if (this.state.refetching || this.state.fetchingNextPage) {
-      return { kind: 'waiting' };
-    }
-    let now: ReadSince = { kind: 'read' };
-    for (const page of this.pages) {
-      const result = page.observer.getCurrentResult();
-      if (result.fetching || result.stale || result.hasNext) {
-        // The answer to a send from before `order` can predate it.
-        if ((page.observer.lastSendOrder() ?? 0) <= order) {
-          return { kind: 'unread' };
-        }
-        now = { kind: 'waiting' };
-        continue;
-      }
-      const shown = page.observer.shownAnswer();
-      if (shown && shown.order > order) {
-        if (shown.error) return { kind: 'failed', error: shown.error };
-        continue;
-      }
-      // The rows came from the cache, or answer an earlier send (a cancelled
-      // send leaves its answer). A later reply that failed over them failed
-      // the read; any other reply has yet to read the list.
-      const answered = result.operation && sendOrderOf(result.operation);
-      if (result.error && answered !== undefined && answered > order) {
-        return { kind: 'failed', error: result.error };
-      }
-      return { kind: 'unread' };
-    }
-    return now;
-  }
+  ): Promise<'read' | 'unread'> => this.pageReads.readSince(order, signal);
 
   readonly fetchNextPage = (
     refetchOptions: UrqlQueryRefetchOptions = {}
@@ -1033,7 +905,7 @@ export class InfiniteQueryObserver<
   private emitNow(): void {
     this.currentResult = this.buildResult();
     this.result.notify();
-    for (const judge of this.readWaiters) judge();
+    this.pageReads.judgeAll();
   }
 }
 
