@@ -9,16 +9,18 @@ use crate::{
     domain::models::{AccessGrant, TeamRole},
     outbound::pg_access_repo::queries::list_entity_access_grants,
 };
+use futures::future::{try_join, try_join_all};
 #[cfg(feature = "explain_binary")]
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 #[cfg(feature = "explain_binary")]
 use model_entity::EntityType;
-use sqlx::{PgConnection, PgExecutor, PgPool};
+use sqlx::{PgExecutor, PgPool};
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
 };
+use tracing::Instrument;
 use uuid::Uuid;
 
 #[derive(sqlx::FromRow)]
@@ -293,10 +295,20 @@ pub async fn get_thread_access(
     Ok([highest_level, crm_level].into_iter().flatten().max())
 }
 
+/// How many statements, on separate connections, a batched check splits its
+/// CRM statement into. The statement walks each requested thread's messages
+/// (about a millisecond a thread on a production-size database) and a single
+/// statement does that serially in one backend, so a page waits for the sum.
+/// Four concurrent chunks cut a warm 100-row page's wait to about a third,
+/// below the one-thread path this replaced (which ran up to eight checks at
+/// once), while holding at most four connections for the CRM part. More
+/// chunks wait less but add database time and connections per page.
+const CRM_CHUNKS: usize = 4;
+
 /// The highest access level a signed-in user has on each requested email
 /// thread; threads without access are left out. Each answer is the one
-/// [`get_thread_access`] gives that thread, from three statements for the
-/// whole list instead of up to three per thread.
+/// [`get_thread_access`] gives that thread, from a fixed number of
+/// statements for the whole list instead of up to three per thread.
 ///
 /// The share and CRM statements are [`get_thread_access`]'s, evaluated once
 /// per requested id: change the two together.
@@ -306,26 +318,21 @@ pub async fn get_threads_access(
     source_ids: &SourceIds,
     user_id: &MacroUserId<Lowercase<'_>>,
 ) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
-    // The CRM statement walks every requested thread's messages, so its cost
-    // follows the page size and the threads' length; the services' pools set
-    // no timeout. One connection runs the three statements in turn.
-    let mut transaction = Box::pin(pool.begin()).await?;
-    sqlx::query!("SET LOCAL statement_timeout = '15s'")
-        .execute(&mut *transaction)
-        .await?;
-    let levels = threads_access(&mut transaction, thread_ids, source_ids, user_id).await?;
-    transaction.commit().await?;
-    Ok(levels)
+    threads_access_in_chunks(pool, thread_ids, source_ids, user_id, CRM_CHUNKS).await
 }
 
-async fn threads_access(
-    connection: &mut PgConnection,
+/// [`get_threads_access`] with the CRM statement split into `crm_chunks`
+/// concurrent statements. Every id lands in exactly one chunk and is
+/// evaluated by the same SQL, so the chunk count changes timing only.
+async fn threads_access_in_chunks(
+    pool: &PgPool,
     thread_ids: &[Uuid],
     source_ids: &SourceIds,
     user_id: &MacroUserId<Lowercase<'_>>,
+    crm_chunks: usize,
 ) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
     let mut levels: HashMap<Uuid, AccessLevel> =
-        get_owned_email_thread_ids(&mut *connection, thread_ids, user_id)
+        get_owned_email_thread_ids(pool, thread_ids, user_id)
             .await?
             .into_iter()
             .map(|id| (id, AccessLevel::Owner))
@@ -347,15 +354,30 @@ async fn threads_access(
     // only. The share statement then matches public links alone (no grant,
     // team, or project can match an empty list), so only the CRM statement
     // is skipped.
-    for (thread_id, level) in threads_share_levels(&mut *connection, &remaining, source_ids).await?
-    {
+    let crm = async {
+        if source_ids.0.is_empty() {
+            return Ok(Vec::new());
+        }
+        let chunks = split_evenly(&remaining, crm_chunks);
+        let chunk_count = chunks.len();
+        let granted = try_join_all(chunks.into_iter().map(|chunk| {
+            threads_crm_granted(pool, chunk, user_id).instrument(tracing::info_span!(
+                "entity_access.threads_crm_chunk",
+                thread_count = chunk.len(),
+                chunk_count,
+            ))
+        }))
+        .await?;
+        Ok::<_, sqlx::Error>(granted.into_iter().flatten().collect())
+    };
+    let (shared, granted) =
+        try_join(threads_share_levels(pool, &remaining, source_ids), crm).await?;
+
+    for (thread_id, level) in shared {
         let entry = levels.entry(thread_id).or_insert(level);
         *entry = (*entry).max(level);
     }
-    if source_ids.0.is_empty() {
-        return Ok(levels);
-    }
-    for thread_id in threads_crm_granted(&mut *connection, &remaining, user_id).await? {
+    for thread_id in granted {
         let entry = levels.entry(thread_id).or_insert(AccessLevel::Comment);
         *entry = (*entry).max(AccessLevel::Comment);
     }
@@ -363,10 +385,31 @@ async fn threads_access(
     Ok(levels)
 }
 
+/// `ids` in at most `parts` contiguous chunks whose sizes differ by at most
+/// one; no chunk is empty.
+fn split_evenly(ids: &[Uuid], parts: usize) -> Vec<&[Uuid]> {
+    let parts = parts.clamp(1, ids.len().max(1));
+    let (base, extra) = (ids.len() / parts, ids.len() % parts);
+    let mut chunks = Vec::with_capacity(parts);
+    let mut rest = ids;
+    for index in 0..parts {
+        let Some((chunk, tail)) = rest.split_at_checked(base + usize::from(index < extra)) else {
+            break;
+        };
+        if !chunk.is_empty() {
+            chunks.push(chunk);
+        }
+        rest = tail;
+    }
+    chunks
+}
+
 /// [`get_thread_access`]'s share statement for each id: grants to the
 /// caller's sources, link shares, and View through the containing project.
+/// Index lookups per id (a few milliseconds a page), so it runs without the
+/// CRM statement's timeout, as the one-thread statement does.
 async fn threads_share_levels(
-    connection: &mut PgConnection,
+    executor: impl PgExecutor<'_>,
     thread_ids: &[Uuid],
     source_ids: &SourceIds,
 ) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
@@ -420,7 +463,7 @@ async fn threads_share_levels(
         thread_ids,
         &source_ids.0,
     )
-    .fetch_all(connection)
+    .fetch_all(executor)
     .await?;
 
     Ok(rows
@@ -436,11 +479,17 @@ async fn threads_share_levels(
 /// statement is that one, unchanged, run once for each id as a correlated
 /// subquery.
 async fn threads_crm_granted(
-    connection: &mut PgConnection,
+    pool: &PgPool,
     thread_ids: &[Uuid],
     user_id: &MacroUserId<Lowercase<'_>>,
 ) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar!(
+    // Its cost follows the chunk's length and each thread's, and the
+    // services' pools set no timeout.
+    let mut transaction = Box::pin(pool.begin()).await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *transaction)
+        .await?;
+    let granted = sqlx::query_scalar!(
         r#"
         SELECT ids.thread_id AS "thread_id!"
         FROM unnest($1::uuid[]) AS ids(thread_id)
@@ -517,8 +566,10 @@ async fn threads_crm_granted(
         thread_ids,
         user_id.as_ref(),
     )
-    .fetch_all(connection)
-    .await
+    .fetch_all(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(granted)
 }
 
 #[cfg(feature = "explain_binary")]

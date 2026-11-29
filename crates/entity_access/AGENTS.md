@@ -69,9 +69,10 @@ the entity-access domain service.
   (`queries/document_access/documents_access.sql`) and must answer each one as
   `get_document_access` does: change their sources together, and extend
   `test/documents_access.rs` and its fixture, which compare the two.
-- `get_threads_access` checks many email threads with three statements (owned
-  ids, then `get_thread_access`'s share and CRM statements evaluated per id)
-  and must answer each thread as `get_thread_access` does: change their SQL
+- `get_threads_access` checks many email threads with a fixed number of
+  statements (owned ids, then `get_thread_access`'s share statement and its
+  CRM statement split into `CRM_CHUNKS` concurrent chunks, each evaluated per
+  id) and must answer each thread as `get_thread_access` does: change their SQL
   together, and extend `thread_access/test/batch.rs`, which compares the two
   for every fixture viewer and thread.
 - Spans here never record a user id (a `MacroUserId` is an email): skip it.

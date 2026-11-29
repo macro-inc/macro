@@ -515,3 +515,56 @@ fn granted_level(
         Err(_) => Err("other error"),
     }
 }
+
+/// The ids split into at most the asked number of chunks, each id in exactly
+/// one, with chunk sizes no more than one apart.
+#[test]
+fn ids_split_into_even_chunks() {
+    let ids: Vec<Uuid> = (0..20u128).map(Uuid::from_u128).collect();
+    for len in 0..=ids.len() {
+        for parts in 1..=9 {
+            let chunks = split_evenly(&ids[..len], parts);
+            assert_eq!(chunks.len(), parts.min(len), "{len} ids, {parts} parts");
+            assert_eq!(chunks.concat(), ids[..len], "{len} ids, {parts} parts");
+            let sizes = chunks.iter().map(|chunk| chunk.len());
+            let spread = sizes.clone().max().unwrap_or(0) - sizes.min().unwrap_or(0);
+            assert!(
+                spread <= 1,
+                "{len} ids, {parts} parts: sizes {spread} apart"
+            );
+        }
+    }
+}
+
+/// Splitting the CRM statement keeps every answer, for each chunk count and
+/// every prefix of the requested ids: one id, chunks exactly full, a full
+/// chunk plus one, and every length between.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn chunked_batch_matches_one_at_a_time_at_every_boundary(pool: PgPool) -> anyhow::Result<()> {
+    let fixture = seed(&pool).await;
+    for viewer in VIEWERS {
+        let expected = one_at_a_time(&pool, &fixture.requested, viewer).await?;
+        let user = user(viewer);
+        let source_ids = get_user_source_ids(&pool, Some(&user)).await?;
+        for chunks in [1, 2, 3, 4, 8] {
+            for len in 1..=fixture.requested.len() {
+                let ids = &fixture.requested[..len];
+                let batched: BTreeMap<_, _> =
+                    threads_access_in_chunks(&pool, ids, &source_ids, &user, chunks)
+                        .await?
+                        .into_iter()
+                        .collect();
+                let wanted: BTreeMap<_, _> = expected
+                    .iter()
+                    .filter(|(id, _)| ids.contains(id))
+                    .map(|(id, level)| (*id, *level))
+                    .collect();
+                assert_eq!(
+                    batched, wanted,
+                    "viewer {viewer}, {chunks} chunks, {len} ids"
+                );
+            }
+        }
+    }
+    Ok(())
+}
