@@ -149,9 +149,12 @@ fn run_download(
     std::fs::write(&nsc, FAKE_NSC).unwrap();
     std::fs::set_permissions(&nsc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 
+    // A clean environment so the stand-in wins: CI's Nix dev shell sets
+    // `BASH_ENV`, which would put the runner's real `nsc` back in front.
     let output = std::process::Command::new("bash")
         .arg("-c")
         .arg(step["run"].as_str().unwrap())
+        .env_clear()
         .env(
             "PATH",
             format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
