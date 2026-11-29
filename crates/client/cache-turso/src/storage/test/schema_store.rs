@@ -54,6 +54,7 @@ pub(super) fn pending(
     let mut mutation = queued(label);
     mutation.mutation.request.query = query.to_owned();
     mutation.optimistic.optimistic_data_json = encode_optimistic_source(&OptimisticSource {
+        task_dependency_recipe: None,
         client_metadata: None,
         identity_bindings: Vec::new(),
         mutation_data: data,
@@ -1045,6 +1046,7 @@ async fn confirm_across_a_dropped_field(
         .begin_optimistic_write(
             None,
             BeginOptimisticWrite {
+                task_dependency_recipe: None,
                 client_metadata: None,
                 identity_bindings: bindings,
                 uuid: "11111111-1111-4111-8111-111111111111",
@@ -1288,6 +1290,7 @@ fn a_binding_own_identity_outranks_an_inferred_one_when_another_fails() {
             .begin_optimistic_write(
                 None,
                 BeginOptimisticWrite {
+                    task_dependency_recipe: None,
                     client_metadata: None,
                     identity_bindings: &bindings,
                     uuid: "11111111-1111-4111-8111-111111111111",
