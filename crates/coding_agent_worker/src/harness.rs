@@ -420,7 +420,7 @@ fn forward_to_service(
                     // Only the typed modes: Codex's own text names a local path.
                     tracing::warn!(
                         requested = denial.requested.policy_name(),
-                        allowed = ?denial.allowed,
+                        restriction = ?denial.restriction,
                         "Codex's sandbox policy refused the session's mode"
                     );
                     match serde_json::from_value(message) {

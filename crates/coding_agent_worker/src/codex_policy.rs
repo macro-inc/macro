@@ -25,18 +25,13 @@ mod test;
 /// JSON-RPC's internal error, which codex-acp answers every Codex failure with.
 const INTERNAL_ERROR: i64 = -32603;
 
-/// A Codex sandbox mode, as Codex's constraint errors spell it: the `Debug`
-/// form of `SandboxModeRequirement`, or (in the allowed set of the
-/// deny-read check) its policy spelling.
+/// A Codex sandbox mode, as Codex's constraint error spells it (its `Debug`
+/// form of `SandboxModeRequirement`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString)]
 pub(crate) enum CodexSandboxMode {
-    #[strum(serialize = "ReadOnly", serialize = "read-only")]
     ReadOnly,
-    #[strum(serialize = "WorkspaceWrite", serialize = "workspace-write")]
     WorkspaceWrite,
-    #[strum(serialize = "DangerFullAccess", serialize = "danger-full-access")]
     DangerFullAccess,
-    #[strum(serialize = "ExternalSandbox", serialize = "external-sandbox")]
     ExternalSandbox,
 }
 
@@ -61,76 +56,110 @@ impl CodexSandboxMode {
     }
 }
 
+/// The part of the host policy that refused the mode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PolicyRestriction {
+    /// `allowed_sandbox_modes`: the modes it allows, in Codex's order.
+    AllowedModes(Vec<CodexSandboxMode>),
+    /// File-read denials, which only a confined mode can enforce. Codex
+    /// checks them after the allowed modes and writes a fixed
+    /// `[read-only, workspace-write]`, which is not the policy's allowed set.
+    FileReadDenials,
+}
+
+/// The fixed allowed set of Codex's file-read denial check.
+const FILE_READ_DENIAL_SET: &str = "read-only, workspace-write";
+
 /// Codex refused a sandbox mode because its host policy does not allow it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SandboxModeDenial {
     /// The mode the session asked for.
     pub(crate) requested: CodexSandboxMode,
-    /// The modes the policy allows, in Codex's order.
-    pub(crate) allowed: Vec<CodexSandboxMode>,
+    /// What refused it.
+    pub(crate) restriction: PolicyRestriction,
 }
 
 impl SandboxModeDenial {
     /// Read Codex's constraint message, e.g. ``invalid value for
     /// `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [ReadOnly,
-    /// DangerFullAccess] (set by …)``, possibly behind a context prefix; the
-    /// deny-read check writes the allowed set as `[read-only, workspace-write]`.
-    /// `None` for any other text, or a mode name this version does not know.
+    /// DangerFullAccess] (set by …)``, possibly behind a context prefix, or
+    /// the file-read denial check's ``… is not in the allowed set
+    /// [read-only, workspace-write] (set by …)``. `None` for any other text,
+    /// or a mode name this version does not know.
     pub(crate) fn parse(details: &str) -> Option<Self> {
         let (_, requested, allowed) = lazy_regex::regex_captures!(
-            r"(?:^|: )invalid value for `sandbox_mode`: `([A-Za-z]+)` is not in the allowed set \[((?:[A-Za-z]+(?:-[a-z]+)*, )*[A-Za-z]+(?:-[a-z]+)*)?\] \(set by .+\)$",
+            r"(?:^|: )invalid value for `sandbox_mode`: `([A-Za-z]+)` is not in the allowed set \[((?:[A-Za-z]+, )*[A-Za-z]+|read-only, workspace-write)?\] \(set by .+\)$",
             details
         )?;
-        let allowed = if allowed.is_empty() {
-            Vec::new()
-        } else {
-            allowed
-                .split(", ")
-                .map(str::parse)
-                .collect::<Result<_, _>>()
-                .ok()?
+        let restriction = match allowed {
+            FILE_READ_DENIAL_SET => PolicyRestriction::FileReadDenials,
+            "" => PolicyRestriction::AllowedModes(Vec::new()),
+            names => PolicyRestriction::AllowedModes(
+                names
+                    .split(", ")
+                    .map(str::parse)
+                    .collect::<Result<_, _>>()
+                    .ok()?,
+            ),
         };
         Some(Self {
             requested: requested.parse().ok()?,
-            allowed,
+            restriction,
         })
     }
 
     fn message(&self) -> String {
-        format!(
-            "Codex's sandbox policy on this machine does not allow {}",
-            self.requested.policy_name()
-        )
+        let requested = self.requested.policy_name();
+        match self.restriction {
+            PolicyRestriction::AllowedModes(_) => {
+                format!("Codex's sandbox policy on this machine does not allow {requested}")
+            }
+            PolicyRestriction::FileReadDenials => {
+                format!("Codex's file-read policy on this machine does not allow {requested}")
+            }
+        }
     }
 
     fn notice(&self) -> FailureNotice {
-        let allowed = if self.allowed.is_empty() {
-            "none".to_owned()
-        } else {
-            self.allowed
-                .iter()
-                .map(|mode| mode.policy_name())
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
         let requested = self.requested.policy_name();
-        // Never ask for a policy to be loosened to an unconfined mode: the
-        // way out is a mode the policy already allows.
-        let action = if self.requested.is_unconfined() {
-            format!(
-                "The session's mode needs {requested}, which this machine's Codex policy \
-                 does not allow. Start the agent in a mode the policy allows."
-            )
-        } else {
-            format!("Ask whoever manages this machine's Codex policy to allow {requested}.")
+        let cause = match &self.restriction {
+            PolicyRestriction::AllowedModes(allowed) => {
+                let allowed = if allowed.is_empty() {
+                    "none".to_owned()
+                } else {
+                    allowed
+                        .iter()
+                        .map(|mode| mode.policy_name())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                // Never ask for a policy to be loosened to an unconfined
+                // mode: the way out is a mode the policy already allows.
+                if self.requested.is_unconfined() {
+                    format!(
+                        "The session's mode needs {requested}, which this machine's Codex \
+                         policy does not allow. Start the agent in a mode the policy allows. \
+                         The policy allows only: {allowed}."
+                    )
+                } else {
+                    format!(
+                        "Ask whoever manages this machine's Codex policy to allow {requested}. \
+                         The policy allows only: {allowed}."
+                    )
+                }
+            }
+            PolicyRestriction::FileReadDenials => format!(
+                "The session's mode needs {requested}, but this machine's Codex policy \
+                 restricts which files Codex may read, which only read-only or \
+                 workspace-write can enforce. Start the agent in a mode the policy allows."
+            ),
         };
         FailureNotice {
             kind: FailureNoticeKind::SandboxModeNotAllowed,
             title: "Codex's policy on this machine blocked this session".to_owned(),
             body: format!(
-                "{action} The policy allows only: {allowed}. Codex refused before any \
-                 model call, so trying again fails the same way until the mode or the \
-                 policy changes."
+                "{cause} Codex refused before any model call, so trying again fails the \
+                 same way until the mode or the policy changes."
             ),
             link: None,
         }
@@ -146,7 +175,9 @@ pub(crate) fn explain_denial(message: &mut Value) -> Option<SandboxModeDenial> {
     }
     let details = error.get("data")?.get("details")?.as_str()?;
     let denial = SandboxModeDenial::parse(details)?;
-    let notice = serde_json::to_value(denial.notice()).ok()?;
+    let notice = serde_json::to_value(denial.notice())
+        .inspect_err(|error| tracing::warn!(error = %error, "could not encode a sandbox notice"))
+        .ok()?;
     error.insert("message".to_owned(), Value::String(denial.message()));
     error.insert("data".to_owned(), notice);
     Some(denial)

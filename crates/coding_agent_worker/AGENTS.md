@@ -68,7 +68,10 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   A sandbox error with an unknown mode name passes through unchanged, as
   does every other message. The notice asks for a refused confined mode
   (read-only, workspace-write) to be allowed, but never for an unconfined
-  one (full access, external sandbox). codex-acp advertises modes its policy
+  one (full access, external sandbox). Codex's file-read denial check
+  prints a fixed `[read-only, workspace-write]` that is not the policy's
+  allowed set; it is its own `PolicyRestriction` and never listed as
+  allowed. codex-acp advertises modes its policy
   forbids, so there is nothing to choose from before a prompt; never pick a
   mode for the session, least of all Full access.
 - `src/enroll.rs`: `macrod enroll --from mmds|file:<path> --config <path>`,

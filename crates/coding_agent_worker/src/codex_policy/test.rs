@@ -21,10 +21,10 @@ fn parses_the_requested_and_allowed_modes() {
         SandboxModeDenial::parse(DENIAL),
         Some(SandboxModeDenial {
             requested: CodexSandboxMode::WorkspaceWrite,
-            allowed: vec![
+            restriction: PolicyRestriction::AllowedModes(vec![
                 CodexSandboxMode::ReadOnly,
                 CodexSandboxMode::DangerFullAccess
-            ],
+            ]),
         })
     );
 }
@@ -38,7 +38,7 @@ fn parses_the_bare_constraint_and_other_sources() {
         ),
         Some(SandboxModeDenial {
             requested: CodexSandboxMode::DangerFullAccess,
-            allowed: vec![CodexSandboxMode::ReadOnly],
+            restriction: PolicyRestriction::AllowedModes(vec![CodexSandboxMode::ReadOnly]),
         })
     );
     assert_eq!(
@@ -48,13 +48,16 @@ fn parses_the_bare_constraint_and_other_sources() {
         ),
         Some(SandboxModeDenial {
             requested: CodexSandboxMode::ExternalSandbox,
-            allowed: vec![CodexSandboxMode::ReadOnly, CodexSandboxMode::WorkspaceWrite],
+            restriction: PolicyRestriction::AllowedModes(vec![
+                CodexSandboxMode::ReadOnly,
+                CodexSandboxMode::WorkspaceWrite
+            ]),
         })
     );
 }
 
 #[test]
-fn parses_the_deny_read_spelling_of_the_allowed_set() {
+fn parses_the_file_read_denial_check() {
     assert_eq!(
         SandboxModeDenial::parse(
             "invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set \
@@ -62,7 +65,7 @@ fn parses_the_deny_read_spelling_of_the_allowed_set() {
         ),
         Some(SandboxModeDenial {
             requested: CodexSandboxMode::DangerFullAccess,
-            allowed: vec![CodexSandboxMode::ReadOnly, CodexSandboxMode::WorkspaceWrite],
+            restriction: PolicyRestriction::FileReadDenials,
         })
     );
 }
@@ -76,7 +79,8 @@ fn rejects_anything_but_the_exact_shape() {
         // Another constrained field.
         "invalid value for `approval_policy`: `Never` is not in the allowed set [OnRequest] (set by x)",
         // A malformed list, or a spelling Codex never writes.
-        "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [read-only-] (set by x)",
+        "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [read-only] (set by x)",
+        "invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set [workspace-write, read-only] (set by x)",
         "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [read-Only] (set by x)",
         "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [ReadOnly,,DangerFullAccess] (set by x)",
         // No source, or trailing text.
@@ -130,31 +134,56 @@ fn a_refused_confined_mode_asks_for_it_to_be_allowed() {
 
 #[test]
 fn a_refused_unconfined_mode_never_asks_to_loosen_the_policy() {
-    for details in [
+    let (_, notice) = explained(
         "invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set \
          [ReadOnly, WorkspaceWrite] (set by /etc/codex/requirements.toml)",
-        // The deny-read check spells its allowed set as the policy does.
-        "invalid value for `sandbox_mode`: `ExternalSandbox` is not in the allowed set \
-         [read-only, workspace-write] (set by /etc/codex/requirements.toml)",
-    ] {
-        let (_, notice) = explained(details);
+    );
 
-        assert!(!notice.body.contains("Ask whoever"), "{}", notice.body);
-        assert!(
-            notice
-                .body
-                .contains("Start the agent in a mode the policy allows."),
-            "{}",
-            notice.body
-        );
-        assert!(
-            notice
-                .body
-                .contains("The policy allows only: read-only, workspace-write."),
-            "{}",
-            notice.body
-        );
-    }
+    assert!(!notice.body.contains("Ask whoever"), "{}", notice.body);
+    assert!(
+        notice
+            .body
+            .contains("Start the agent in a mode the policy allows."),
+        "{}",
+        notice.body
+    );
+    assert!(
+        notice
+            .body
+            .contains("The policy allows only: read-only, workspace-write."),
+        "{}",
+        notice.body
+    );
+}
+
+/// The file-read denial check's set is fixed, not the policy's allowed set,
+/// so the notice names the restriction instead of listing it as allowed.
+#[test]
+fn a_file_read_denial_never_claims_an_allowed_set() {
+    let (message, notice) = explained(
+        "invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set \
+         [read-only, workspace-write] (set by /etc/codex/requirements.toml)",
+    );
+
+    let error_message = message["error"]["message"].as_str().expect("a message");
+    assert!(
+        error_message.contains("file-read policy"),
+        "{error_message}"
+    );
+    assert!(!notice.body.contains("Ask whoever"), "{}", notice.body);
+    assert!(!notice.body.contains("allows only"), "{}", notice.body);
+    assert!(
+        notice.body.contains("restricts which files Codex may read"),
+        "{}",
+        notice.body
+    );
+    assert!(
+        notice
+            .body
+            .contains("Start the agent in a mode the policy allows."),
+        "{}",
+        notice.body
+    );
 }
 
 #[test]
