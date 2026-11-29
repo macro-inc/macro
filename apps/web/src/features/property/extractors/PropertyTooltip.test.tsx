@@ -4,6 +4,7 @@
 
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
+import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   PropertyRootContext,
@@ -39,7 +40,11 @@ function context(canEdit: boolean, value = property): PropertyRootContextValue {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  dependencies.ready = undefined;
+  vi.useRealTimers();
+});
 const openDocument = vi.hoisted(() => vi.fn());
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({}),
@@ -60,6 +65,7 @@ vi.mock('@property/hooks/usePropertyEntityDisplay', () => ({
 const dependencies = vi.hoisted(() => ({
   empty: false,
   count: 1,
+  ready: undefined as (() => boolean) | undefined,
   taskId: undefined as (() => string) | undefined,
 }));
 const blockedBy: EntityProperty = {
@@ -85,10 +91,16 @@ vi.mock('../queries/task-dependencies', () => ({
   createTaskDependencyModel: (taskId: () => string) => {
     dependencies.taskId = taskId;
     return {
-      properties: () => (taskId() ? [blockedBy, blocking] : []),
-      state: () => (taskId() ? { isBlocked: true } : undefined),
+      properties: () =>
+        taskId() && (dependencies.ready?.() ?? true)
+          ? [blockedBy, blocking]
+          : [],
+      state: () =>
+        taskId() && (dependencies.ready?.() ?? true)
+          ? { isBlocked: true }
+          : undefined,
       blockers: () =>
-        taskId() && !dependencies.empty
+        taskId() && (dependencies.ready?.() ?? true) && !dependencies.empty
           ? Array.from({ length: dependencies.count }, (_, index) => ({
               id: index === 0 ? 'prerequisite' : `prerequisite-${index}`,
               visible: true,
@@ -242,5 +254,33 @@ it.each([2, 3, 4])(
     ));
     expect(screen.getByText(`${count} tasks`)).toBeTruthy();
     dependencies.count = 1;
+  }
+);
+
+it.each([false, true])(
+  'admits arriving badge content only while hover intent remains active: leave=%s',
+  async (leave) => {
+    dependencies.empty = false;
+    const [ready, setReady] = createSignal(false);
+    dependencies.ready = ready;
+    const user = userEvent.setup();
+    render(() => (
+      <TaskDependencyHoverCard taskId="current-task">
+        <span>Pending badge</span>
+      </TaskDependencyHoverCard>
+    ));
+    const trigger = screen.getByRole('link', { name: 'Pending badge' });
+    await user.hover(trigger);
+    await waitFor(() => expect(dependencies.taskId?.()).toBe('current-task'));
+    expect(screen.queryByText('Prerequisite')).toBeNull();
+    if (leave) await user.unhover(trigger);
+    setReady(true);
+    if (leave) {
+      expect(screen.queryByText('Prerequisite')).toBeNull();
+    } else {
+      expect(
+        await screen.findByRole('button', { name: 'Prerequisite' })
+      ).toBeTruthy();
+    }
   }
 );
