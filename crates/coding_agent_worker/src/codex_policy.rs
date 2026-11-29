@@ -67,6 +67,9 @@ pub(crate) enum PolicyRestriction {
     FileReadDenials,
 }
 
+/// The way out of a refused unconfined mode: never a looser policy.
+const START_IN_ALLOWED_MODE: &str = " Start the agent in a mode the policy allows.";
+
 /// The fixed allowed set of Codex's file-read denial check.
 const FILE_READ_DENIAL_SET: &str = "read-only, workspace-write";
 
@@ -138,7 +141,7 @@ impl SandboxModeDenial {
                 if self.requested.is_unconfined() {
                     format!(
                         "The session's mode needs {requested}, which this machine's Codex \
-                         policy does not allow. Start the agent in a mode the policy allows. \
+                         policy does not allow.{START_IN_ALLOWED_MODE} \
                          The policy allows only: {allowed}."
                     )
                 } else {
@@ -151,7 +154,7 @@ impl SandboxModeDenial {
             PolicyRestriction::FileReadDenials => format!(
                 "The session's mode needs {requested}, but this machine's Codex policy \
                  restricts which files Codex may read, which only read-only or \
-                 workspace-write can enforce. Start the agent in a mode the policy allows."
+                 workspace-write can enforce.{START_IN_ALLOWED_MODE}"
             ),
         };
         FailureNotice {

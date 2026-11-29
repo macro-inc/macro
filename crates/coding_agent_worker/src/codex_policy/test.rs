@@ -56,6 +56,34 @@ fn parses_the_bare_constraint_and_other_sources() {
     );
 }
 
+/// Codex's other wrappings: the permission-profile fallback warning on
+/// codex-acp main, and an enterprise source whose name holds parentheses.
+#[test]
+fn parses_codex_wrappings_and_nested_sources() {
+    assert_eq!(
+        SandboxModeDenial::parse(
+            "invalid thread settings override: Configured value for `permission_profile` is \
+             disallowed by requirements; falling back to required value ReadOnly. Details: \
+             invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set \
+             [ReadOnly] (set by /etc/codex/requirements.toml)"
+        ),
+        Some(SandboxModeDenial {
+            requested: CodexSandboxMode::WorkspaceWrite,
+            restriction: PolicyRestriction::AllowedModes(vec![CodexSandboxMode::ReadOnly]),
+        })
+    );
+    assert_eq!(
+        SandboxModeDenial::parse(
+            "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set \
+             [ReadOnly] (set by enterprise-managed requirements Example Corp (team-1))"
+        ),
+        Some(SandboxModeDenial {
+            requested: CodexSandboxMode::WorkspaceWrite,
+            restriction: PolicyRestriction::AllowedModes(vec![CodexSandboxMode::ReadOnly]),
+        })
+    );
+}
+
 #[test]
 fn parses_the_file_read_denial_check() {
     assert_eq!(

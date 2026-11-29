@@ -65,7 +65,8 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   Codex's ``invalid value for `sandbox_mode` `` constraint error) into a
   `sandbox_mode_not_allowed` `FailureNotice` before it leaves the machine,
   so the raw details and the policy file's path never reach the service.
-  A sandbox error with an unknown mode name passes through unchanged, as
+  It applies to any agent response with that shape, not only prompts. A
+  sandbox error with an unknown mode name passes through unchanged, as
   does every other message. The notice asks for a refused confined mode
   (read-only, workspace-write) to be allowed, but never for an unconfined
   one (full access, external sandbox). Codex's file-read denial check

@@ -706,8 +706,8 @@ export type FailureNoticeKind =
 "prompt_not_delivered" |
 /**
  *  The agent's host policy forbids the sandbox mode the session runs
- *  in, so the agent refused the prompt before any model call; whoever
- *  manages the machine's policy has to allow it.
+ *  in, so the agent refused the prompt before any model call; the fix
+ *  is a mode the policy allows, or a policy that allows a confined mode.
  */
 "sandbox_mode_not_allowed";
 
