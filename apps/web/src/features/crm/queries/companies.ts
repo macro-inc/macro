@@ -26,6 +26,7 @@ import { contactCompanySummary } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import {
+  isCompanyEmailBody,
   listCanIncludeCrm,
   listCanIncludeCrmContacts,
   listReadsCrmEmail,
@@ -124,28 +125,6 @@ function responseToEntity(response: CrmCompanyResponse): CrmCompanyEntity {
       createdAt: d.createdAt,
     })),
   };
-}
-
-/**
- * A Soup list body that reads email on one of `domains`: the company-email
- * lists built by `useCompanyEmailsQuery` (`company-emails.ts`), the Team
- * view's `ecd` domain widener and the Me view's `ef` tree.
- */
-function isCompanyEmailBody(body: unknown, domains: string[]): boolean {
-  if (typeof body !== 'object' || body === null) return false;
-  if (
-    'ecd' in body &&
-    Array.isArray(body.ecd) &&
-    body.ecd.some((d) => domains.includes(d as string))
-  ) {
-    return true;
-  }
-  if ('ef' in body && body.ef != null) {
-    const serialized = JSON.stringify(body.ef);
-    // Quote-wrap each domain so "example.com" can't match "sub.example.com".
-    return domains.some((d) => serialized.includes(JSON.stringify(d)));
-  }
-  return false;
 }
 
 /** The email domains of the cached company; none when it isn't loaded. */

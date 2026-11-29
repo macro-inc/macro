@@ -24,7 +24,7 @@ import type {
 } from '../core/email-privacy';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listReadsCrmEmail } from './list-refresh';
+import { isContributionEmailRead, listReadsCrmEmail } from './list-refresh';
 
 function consentFromResponse(data: CrmEmailConsentResponse): EmailConsent {
   return {
@@ -130,14 +130,6 @@ function emailConsentOptions(
       return consentFromResponse(data);
     },
   });
-}
-
-function isContributionEmailRead(body: unknown): boolean {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    ('ecd' in body || 'eca' in body)
-  );
 }
 
 export function createEmailPrivacyMutation(
