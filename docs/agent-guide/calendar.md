@@ -335,13 +335,17 @@ ten more seconds of visible time for the cache path (the host bounds each cache
 request at ten seconds, but not a coverage commit or a write acknowledgement)
 and then errors. A viewport whose query is cancelled (it closed, or the account
 changed) stops waiting at once, even on the shared startup read, and records no
-outcome; once either wait ends, the cache path starts no delta, no fetch of an
-uncovered week and no refetch of unreadable occurrences, whichever step it has
-reached. When another cache host replaces the one a viewport reads, a read
+outcome; once either wait ends, the cache path, whether the host was ready
+or still starting, starts no delta, no fetch of an uncovered week, no refetch
+of unreadable occurrences and no further read of the week from the cache,
+whichever step it has reached (a page already answered still commits its
+coverage). When another cache host replaces the one a viewport reads, a read
 still out on the old host, or a retry waiting for the network, reads again on
 the replacement. The viewport's own read already running there stays, such as
 one a refresh started while the old read was cancelled; another query client
-reading the same week there does not count. Retry takes the same path. Span `calendar.occurrences.read` records which
+reading the same week there does not count. A host that arrives after the
+viewport read without one shows that newer read rather than the older events
+it held, and reads once. Retry takes the same path. Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
 `cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
