@@ -9,9 +9,10 @@ use super::{
 use crate::calendar::CalendarSpan;
 use crate::document::{Document, DocumentError, Operation, OperationKind};
 use crate::value::EntityKey;
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value as Json;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 /// Where a lane stands in this run.
@@ -43,8 +44,9 @@ pub(crate) struct LaneRun {
     pub(crate) pages: u64,
     pub(crate) items: u64,
     pub(crate) write_ms: f64,
-    /// Membership lanes: every key listed so far.
-    pub(crate) listed: BTreeSet<EntityKey<'static>>,
+    /// Membership lanes: every key listed so far, with when its record was
+    /// created, when the page said.
+    pub(crate) listed: BTreeMap<EntityKey<'static>, Option<DateTime<Utc>>>,
 }
 
 impl LaneRun {
@@ -330,7 +332,7 @@ impl SyncRun {
             pages: 0,
             items: 0,
             write_ms: 0.0,
-            listed: BTreeSet::new(),
+            listed: BTreeMap::new(),
         });
         Ok(())
     }

@@ -17,6 +17,19 @@ fn ids_page(lane: &str, ids: &[u128]) -> Json {
     page
 }
 
+/// A listing page naming `ids`, each with its record's creation time.
+fn ids_page_created(lane: &str, ids: &[(u128, &str)]) -> Json {
+    let numbers = ids.iter().map(|(n, _)| *n).collect::<Vec<_>>();
+    let mut page = ids_page(lane, &numbers);
+    let items = page["response"]["data"]["user"]["soup"]["items"]
+        .as_array_mut()
+        .unwrap();
+    for (item, (_, created_at)) in items.iter_mut().zip(ids) {
+        item["metadata"] = json!({"createdAt": created_at});
+    }
+    page
+}
+
 fn tasks_and_ids() -> Plan {
     args(vec![
         lane(
@@ -291,5 +304,77 @@ fn a_deleted_record_listed_again_sends_its_scope_lanes_back() {
         run_stream(&mut engine, &mut run, &stream).await.unwrap();
         assert!(run.finish(0.0).unwrap().refetch);
         assert_eq!(lane_state(&engine, "tasks").await.watermark, None);
+    });
+}
+
+/// Completes `tasks` with task 1 (watermark [`PASS`]), then lists `listed`
+/// in a run whose catch-up delivers nothing, and returns whether that run
+/// sends `tasks` back.
+async fn listing_refetches(listed: Json) -> bool {
+    let mut engine = Engine::new(InMemoryStorage::new());
+    let mut run = start(&mut engine, &tasks_and_ids()).await;
+    let stream = ndjson(&[
+        soup_page("tasks", 0, &[1], None),
+        lane_done("tasks", 1, 1),
+        end("complete"),
+    ]);
+    run_stream(&mut engine, &mut run, &stream).await.unwrap();
+
+    let mut run = start(&mut engine, &tasks_and_ids()).await;
+    let stream = ndjson(&[
+        soup_page("tasks", 0, &[], None),
+        lane_done("tasks", 1, 0),
+        listed,
+        lane_done("tasks-ids", 1, 2),
+        end("complete"),
+    ]);
+    run_stream(&mut engine, &mut run, &stream).await.unwrap();
+    let refetch = run.finish(0.0).unwrap().refetch;
+    let watermark = lane_state(&engine, "tasks").await.watermark;
+    assert_eq!(watermark.is_none(), refetch);
+    refetch
+}
+
+#[test]
+fn a_record_created_after_the_scope_pass_started_waits_for_the_catch_up() {
+    block_on(async {
+        // Task 2 was created after `tasks` started its pass ([`PASS`]), so
+        // that pass could not hold it; the next catch-up brings it.
+        let listed = ids_page_created(
+            "tasks-ids",
+            &[
+                (1, "2026-10-01T00:00:00.000Z"),
+                (2, "2026-11-01T00:00:00.000Z"),
+            ],
+        );
+        assert!(!listing_refetches(listed).await);
+    });
+}
+
+#[test]
+fn an_old_record_newly_shared_sends_the_scopes_back() {
+    block_on(async {
+        // Task 2 existed before the pass started, but the pass did not
+        // deliver it: it was shared with the viewer since.
+        let listed = ids_page_created(
+            "tasks-ids",
+            &[
+                (1, "2026-10-01T00:00:00.000Z"),
+                (2, "2026-10-31T23:59:59.999Z"),
+            ],
+        );
+        assert!(listing_refetches(listed).await);
+    });
+}
+
+#[test]
+fn a_listed_record_of_unknown_age_sends_the_scopes_back() {
+    block_on(async {
+        assert!(listing_refetches(ids_page("tasks-ids", &[1, 2])).await);
+        let listed = ids_page_created(
+            "tasks-ids",
+            &[(1, "2026-10-01T00:00:00.000Z"), (2, "yesterday")],
+        );
+        assert!(listing_refetches(listed).await);
     });
 }

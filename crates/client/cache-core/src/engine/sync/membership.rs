@@ -7,9 +7,12 @@ use crate::engine::{Engine, EngineError};
 use crate::predicate::PredicateIndexStorage;
 use crate::revision::Revisioned;
 use crate::store::SyncStorage;
-use crate::sync::{LaneDeclaration, StoredSyncLane, SyncLaneDoneReason, SyncLaneKind, SyncRun};
+use crate::sync::{
+    LaneDeclaration, StoredSyncLane, SyncLaneDoneReason, SyncLaneKind, SyncRun, parse_time,
+};
 use crate::value::EntityKey;
-use std::collections::BTreeSet;
+use chrono::{DateTime, Utc};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Stale members deleted per storage transaction, bounding each write.
 const DELETE_CHUNK: usize = 1_000;
@@ -21,7 +24,8 @@ where
     /// A membership lane's `laneDone`. Membership lanes run whole every time
     /// and save no resume point. A complete listing deletes the members of
     /// its scopes it did not list; with `refetch`, one that lists a record no
-    /// scope lane holds also sends those lanes back for it.
+    /// scope lane holds, created before their earliest watermark (or at an
+    /// unknown time), also sends those lanes back for it.
     pub(super) async fn finish_membership<H: SyncHooks<S>>(
         &mut self,
         run: &mut SyncRun,
@@ -45,9 +49,16 @@ where
             .load_sync_members(scopes)
             .await
             .map_err(EngineError::Storage)?;
+        // A listed record no scope lane holds is one they never fetched,
+        // unless it was created after one of their passes started: that
+        // pass could not include it, and the lane's next catch-up (changes
+        // since its watermark) will.
         let unfetched = *refetch && {
             let members = members.iter().collect::<BTreeSet<_>>();
-            listed.iter().any(|key| !members.contains(key))
+            let earliest_pass = earliest_watermark(run, scopes);
+            listed.iter().any(|(key, created_at)| {
+                !members.contains(key) && created_before(*created_at, earliest_pass)
+            })
         };
         let applied = self
             .delete_unlisted(hooks, &declaration.lane, members, &listed)
@@ -66,11 +77,11 @@ where
         hooks: &H,
         lane_id: &str,
         members: Vec<EntityKey<'static>>,
-        listed: &BTreeSet<EntityKey<'static>>,
+        listed: &BTreeMap<EntityKey<'static>, Option<DateTime<Utc>>>,
     ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
         let stale = members
             .into_iter()
-            .filter(|key| !listed.contains(key) && !self.sync_fence.holds(key))
+            .filter(|key| !listed.contains_key(key) && !self.sync_fence.holds(key))
             .collect::<Vec<_>>();
         if stale.is_empty() {
             return Ok(SyncApplied::Recorded);
@@ -130,5 +141,28 @@ where
                 .map_err(EngineError::Storage)?;
         }
         Ok(true)
+    }
+}
+
+/// The earliest watermark of `scopes` (the start of their oldest last
+/// completed pass); `None` when one of them has none.
+fn earliest_watermark(run: &SyncRun, scopes: &[String]) -> Option<DateTime<Utc>> {
+    scopes
+        .iter()
+        .map(|scope| {
+            let watermark = run.saved.get(scope)?.state.watermark.as_deref()?;
+            parse_time(watermark)
+        })
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
+        .min()
+}
+
+/// Whether a record created at `created_at` predates `pass`, so some scope
+/// lane's pass could have fetched it. Without either time it may have.
+fn created_before(created_at: Option<DateTime<Utc>>, pass: Option<DateTime<Utc>>) -> bool {
+    match (created_at, pass) {
+        (Some(created_at), Some(pass)) => created_at < pass,
+        _ => true,
     }
 }

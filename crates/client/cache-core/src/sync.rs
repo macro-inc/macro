@@ -25,6 +25,7 @@ pub(crate) use run::{LaneStatus, RunBasis};
 
 use crate::calendar::{CalendarLinkWatermark, CalendarSpan};
 use crate::value::EntityKey;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 use std::collections::BTreeMap;
@@ -71,9 +72,10 @@ pub enum SyncLaneKind {
         /// Lanes whose members this listing is authoritative for.
         scopes: Vec<String>,
         /// A listed record no scope lane delivered sends the scope lanes
-        /// back to fetch it whole ([`SyncRunResult::refetch`]). `false` when
-        /// every scope is listed whole every run, so the next run's listing
-        /// brings the record anyway.
+        /// back to fetch it whole ([`SyncRunResult::refetch`]), unless it
+        /// was created after their earliest watermark: their next catch-up
+        /// brings it. `false` when every scope is listed whole every run,
+        /// so the next run's listing brings the record anyway.
         refetch: bool,
     },
     /// Write every page; on completion commit `coverage` with the lowest watermark.
@@ -559,6 +561,20 @@ pub(crate) fn item_keys(items: &[Json]) -> Result<Vec<EntityKey<'static>>, &'sta
             }
         })
         .collect()
+}
+
+/// When a listed item's record was created (`metadata.createdAt`); `None`
+/// when the page does not say or the time does not parse.
+pub(crate) fn item_created_at(item: &Json) -> Option<DateTime<Utc>> {
+    let created_at = item.get("metadata")?.get("createdAt")?.as_str()?;
+    parse_time(created_at)
+}
+
+/// An RFC 3339 time, as the server sends watermarks and creation times.
+pub(crate) fn parse_time(time: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(time)
+        .ok()
+        .map(|time| time.with_timezone(&Utc))
 }
 
 /// The page's calendar watermark (`data.user.calendarOccurrences.watermark`),

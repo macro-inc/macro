@@ -36,9 +36,10 @@ use crate::store::{Storage, SyncStorage};
 use crate::sync::{
     LaneDeclaration, RunBasis, StoredSyncLane, SyncEndReason, SyncFailureKind, SyncFrame,
     SyncLaneDoneReason, SyncLaneKind, SyncLaneState, SyncPageResponse, SyncRun, SyncStartArgs,
-    SyncStreamError, item_keys, page_items, page_watermark,
+    SyncStreamError, item_created_at, item_keys, page_items, page_watermark,
 };
 use crate::value::EntityKey;
+use chrono::{DateTime, Utc};
 use maybe_send::MaybeSend;
 use serde_json::{Map, Value as Json};
 use std::sync::Arc;
@@ -198,6 +199,8 @@ struct PageContent {
     item_count: u64,
     /// Item keys; none for calendar lanes, which list no records.
     keys: Vec<EntityKey<'static>>,
+    /// Membership lanes: when each of `keys` was created, when the page says.
+    created_at: Vec<Option<DateTime<Utc>>>,
     /// Calendar lanes: the page's watermark.
     watermark: Vec<CalendarLinkWatermark>,
     /// The server's checkpoint after this page.
@@ -236,12 +239,17 @@ fn read_page(
             (item_keys(items)?, Vec::new())
         }
     };
+    let created_at = match declaration.kind {
+        SyncLaneKind::Membership { .. } => items.iter().map(item_created_at).collect(),
+        SyncLaneKind::Hydrate { .. } | SyncLaneKind::Calendar { .. } => Vec::new(),
+    };
     Ok(PageContent {
         variables,
         data,
         identity,
         item_count,
         keys,
+        created_at,
         watermark,
         resume,
     })
@@ -433,7 +441,8 @@ where
             let lane = run.lane_mut(lane_id)?;
             lane.pages += 1;
             lane.items += page.item_count;
-            lane.listed.extend(page.keys);
+            lane.listed
+                .extend(page.keys.into_iter().zip(page.created_at));
             return Ok(SyncApplied::Recorded);
         }
         self.sync_write_lane_page(run, hooks, &declaration, page)

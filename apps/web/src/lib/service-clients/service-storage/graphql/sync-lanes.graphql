@@ -76,7 +76,8 @@ query SoupBackfillSyncMinimalRows($input: SoupInput!) {
   }
 }
 
-# The records a membership listing names.
+# The records a membership listing names, with when each was created: one
+# created after its scope lanes' passes started is not a record they missed.
 query SoupSyncIds($input: SoupInput!) {
   user {
     id
@@ -84,6 +85,9 @@ query SoupSyncIds($input: SoupInput!) {
       items {
         __typename
         id
+        metadata {
+          createdAt
+        }
       }
       nextCursor
     }
