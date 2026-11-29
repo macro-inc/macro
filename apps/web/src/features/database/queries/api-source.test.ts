@@ -1,3 +1,4 @@
+import { setupQueryPersistence } from '@queries/persistence';
 import { QueryClient } from '@tanstack/solid-query';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
@@ -343,6 +344,41 @@ describe('API rows across view changes', () => {
     expect(table.source.settling?.()).toBe(false);
     expect(table.source.snapshot()).toBeUndefined();
   });
+
+  // Sign-out (`clearLocalAuthSession` → `queryPersistence.clear`) and an
+  // account or CRM team change (`retireVisibleSnapshots` →
+  // `queryPersistence.retire`) both empty the query memory this source reads.
+  it.each([
+    [
+      'sign-out',
+      (persistence: ReturnType<typeof setupQueryPersistence>) =>
+        persistence.clear(),
+    ],
+    [
+      'account or team change',
+      (persistence: ReturnType<typeof setupQueryPersistence>) =>
+        persistence.retire(() => true),
+    ],
+  ])(
+    'keeps no rows from before a %s for the next sort',
+    async (_name, wipe) => {
+      const table = mount({ filter: null });
+      const persistence = setupQueryPersistence({
+        queryClient: table.client,
+        scopes: [],
+      });
+      (await table.latest()).answer(page('b', 'a'));
+      await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+      await wipe(persistence);
+      expect(table.ids()).toBeUndefined();
+      table.query(ascending);
+      await vi.waitFor(() => expect(table.pending.length).toBeGreaterThan(1));
+      expect(table.source.settling?.()).toBe(false);
+      expect(table.source.loading()).toBe(true);
+      expect(table.source.snapshot()).toBeUndefined();
+      persistence.dispose();
+    }
+  );
 
   it('is settling, not refreshing, while a new sort loads', async () => {
     const table = mount({ filter: null });
