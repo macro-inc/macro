@@ -13,12 +13,11 @@
 
 pub use crate::engine::SyncFailure;
 use crate::engine::{
-    NativeSyncHooks, SyncApplyFailure, SyncPublication, WeakEngineHandle, WriteResultWire,
+    HydratedPages, NativeSyncHooks, SyncApplyFailure, SyncPublication, WeakEngineHandle,
 };
 use async_trait::async_trait;
 use cache_core::sync::{SyncHooks, SyncRun, SyncRunResult, SyncStartArgs, SyncStreamFailureClass};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
-use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
@@ -381,24 +380,17 @@ struct Stream<'a> {
 struct Coalesced<P: Fn(SyncPublication)> {
     publish: P,
     interval: Duration,
-    pending: Option<(WriteResultWire, BTreeSet<String>)>,
+    pending: Option<HydratedPages>,
     last: Option<Instant>,
 }
 
 impl<P: Fn(SyncPublication)> Coalesced<P> {
     fn push(&mut self, publication: SyncPublication) {
         match publication {
-            SyncPublication::Hydrated {
-                write,
-                search_changed_buckets,
-            } if !write.reset => {
+            SyncPublication::Hydrated(pages) if !pages.write.reset => {
                 match &mut self.pending {
-                    Some((pending, buckets)) => {
-                        pending.revision_advanced |= write.revision_advanced;
-                        pending.revision = write.revision;
-                        buckets.extend(search_changed_buckets);
-                    }
-                    None => self.pending = Some((write, search_changed_buckets)),
+                    Some(pending) => pending.merge(pages),
+                    None => self.pending = Some(pages),
                 }
                 if self.last.is_none_or(|last| last.elapsed() >= self.interval) {
                     self.flush();
@@ -419,11 +411,8 @@ impl<P: Fn(SyncPublication)> Coalesced<P> {
     }
 
     fn flush(&mut self) {
-        if let Some((write, search_changed_buckets)) = self.pending.take() {
-            (self.publish)(SyncPublication::Hydrated {
-                write,
-                search_changed_buckets,
-            });
+        if let Some(pages) = self.pending.take() {
+            (self.publish)(SyncPublication::Hydrated(pages));
             self.last = Some(Instant::now());
         }
     }

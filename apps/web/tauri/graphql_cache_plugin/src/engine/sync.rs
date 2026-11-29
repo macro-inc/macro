@@ -139,12 +139,7 @@ pub(crate) enum SyncPublication {
     /// Only sync state changed.
     Recorded,
     /// A page was hydrated; notify like a background hydration.
-    Hydrated {
-        /// The hydration write.
-        write: WriteResultWire,
-        /// Quick Access buckets the page changed.
-        search_changed_buckets: BTreeSet<String>,
-    },
+    Hydrated(HydratedPages),
     /// Records the server no longer lists were deleted; notify like
     /// `graphql_cache_delete_records`.
     Deleted {
@@ -163,6 +158,31 @@ pub(crate) enum SyncPublication {
         /// The engine's revision after the failure.
         revision: String,
     },
+}
+
+/// One or more hydrated pages, as one notification.
+pub(crate) struct HydratedPages {
+    /// The hydration write; for merged pages, the last one's revision.
+    pub(crate) write: WriteResultWire,
+    /// Quick Access buckets the pages changed.
+    pub(crate) search_changed_buckets: BTreeSet<String>,
+    /// The authority generation the pages were written under: webviews of
+    /// that generation take the search hints instead of refreshing.
+    pub(crate) authority_generation: Option<uuid::Uuid>,
+}
+
+impl HydratedPages {
+    /// Folds a later page into these.
+    pub(crate) fn merge(&mut self, later: Self) {
+        self.write.revision_advanced |= later.write.revision_advanced;
+        self.write.revision = later.write.revision;
+        self.search_changed_buckets
+            .extend(later.search_changed_buckets);
+        // Pages of two generations vouch for neither.
+        if self.authority_generation != later.authority_generation {
+            self.authority_generation = None;
+        }
+    }
 }
 
 /// A frame that did not apply.
@@ -264,12 +284,16 @@ impl WeakEngineHandle {
                 });
             }
         };
+        let authority_generation = engine
+            .authority_snapshot()
+            .map(|authority| authority.generation);
         Ok(applied.map(|applied| match applied {
             SyncApplied::Recorded => SyncPublication::Recorded,
-            SyncApplied::Hydrated { result, .. } => SyncPublication::Hydrated {
+            SyncApplied::Hydrated { result, .. } => SyncPublication::Hydrated(HydratedPages {
                 write: wire_write_result(ops, result.write_result),
                 search_changed_buckets: result.search_changed_buckets,
-            },
+                authority_generation,
+            }),
             SyncApplied::Deleted {
                 #[cfg(test)]
                 keys,

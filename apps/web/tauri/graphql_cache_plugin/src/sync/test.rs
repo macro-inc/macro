@@ -211,7 +211,7 @@ fn ndjson(frames: &[Json]) -> Vec<u8> {
 fn describe(publication: SyncPublication) -> String {
     match publication {
         SyncPublication::Recorded => "recorded".to_owned(),
-        SyncPublication::Hydrated { write, .. } => {
+        SyncPublication::Hydrated(HydratedPages { write, .. }) => {
             format!(
                 "hydrated advanced={} reset={}",
                 write.revision_advanced, write.reset
@@ -641,7 +641,7 @@ fn stop_ends_a_waiting_run_while_reads_proceed_between_pages() {
             // The `lane` line publishes first; only the page's publication
             // means it was written.
             runs.start(weak, plan, move |publication| {
-                if matches!(publication, SyncPublication::Hydrated { .. }) {
+                if matches!(publication, SyncPublication::Hydrated(_)) {
                     let _ = written_tx.send(());
                 }
             })
@@ -1017,7 +1017,7 @@ fn hydrated_pages_coalesce_into_one_publication_per_interval() {
         let published = published.clone();
         move |publication: SyncPublication| {
             let entry = match publication {
-                SyncPublication::Hydrated { write, .. } => format!("hydrated {}", write.revision),
+                SyncPublication::Hydrated(HydratedPages { write, .. }) => format!("hydrated {}", write.revision),
                 other => describe(other),
             };
             published.lock().unwrap().push(entry);
@@ -1075,7 +1075,7 @@ fn a_held_back_page_publishes_when_its_interval_ends_without_more_bytes() {
         let (runs, weak, plan) = (runs.clone(), handle.downgrade(), args());
         async move {
             runs.start(weak, plan, move |publication| {
-                if let SyncPublication::Hydrated { write, .. } = publication {
+                if let SyncPublication::Hydrated(HydratedPages { write, .. }) = publication {
                     let _ = hydrated_tx.send(write.revision.parse::<u64>().unwrap());
                 }
             })
@@ -1097,4 +1097,32 @@ fn a_held_back_page_publishes_when_its_interval_ends_without_more_bytes() {
             ..
         }
     ));
+}
+
+#[test]
+fn hydrated_pages_carry_the_authority_generation_they_were_written_under() {
+    let handle = engine();
+    let authority = block_on(handle.current_authority("profile")).unwrap();
+    let opener = Arc::new(FakeOpener::default());
+    opener.responses.lock().unwrap().push_back((
+        200,
+        vec![Chunk::Bytes(ndjson(&[
+            soup_page("tasks", 0, &[1], None),
+            lane_done("tasks", 1, 1),
+            end(),
+        ]))],
+    ));
+    let runs = runs_with(&opener);
+    let generations = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = generations.clone();
+
+    let outcome = block_on(runs.start(handle.downgrade(), args(), move |publication| {
+        if let SyncPublication::Hydrated(pages) = publication {
+            sink.lock().unwrap().push(pages.authority_generation);
+        }
+    }));
+
+    assert!(matches!(outcome, SyncRunOutcome::Completed(_)), "{outcome:?}");
+    // Webviews of this generation take the pages' search hints.
+    assert_eq!(*generations.lock().unwrap(), [Some(authority.generation)]);
 }
