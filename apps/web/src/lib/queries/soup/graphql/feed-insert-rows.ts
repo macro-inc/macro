@@ -16,6 +16,7 @@ import {
   selectRecords,
 } from '../../../graphql-cache/exchange/record-selection';
 import type { CacheHost } from '../../../graphql-cache/host/types';
+import type { GraphqlSoupInsertAnswer } from './active-queries';
 import { createPredicateQuery } from './create-predicate-query';
 import { soupFiltersForKind } from './entity-input';
 import { soupItemKey } from './reconciliation';
@@ -27,13 +28,16 @@ const UNUSED_SORT_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 const NO_ROWS: readonly GraphqlSoupItem[] = [];
 // Distinct list filters a session asks the cache about, per host.
 const MAX_EVALUATIONS = 64;
-const EVALUATIONS = new WeakMap<object, Map<string, Promise<boolean>>>();
+const EVALUATIONS = new WeakMap<
+  object,
+  Map<string, Promise<GraphqlSoupInsertAnswer>>
+>();
 
 export type FeedInsertRows = {
   /** The inserted rows the list shows, in insert order. */
   rows: Accessor<readonly GraphqlSoupItem[]>;
   /** Whether the list can show an inserted row with this key at all. */
-  takes: (key: string) => Promise<boolean>;
+  takes: (key: string) => Promise<GraphqlSoupInsertAnswer>;
 };
 
 const keyTypename = (key: string) => key.slice(0, key.indexOf(':'));
@@ -59,7 +63,7 @@ function feedInsertFilters(
 function cacheEvaluates(
   host: Pick<CacheHost, 'entityFilter'>,
   filters: GraphqlEntityFilterAst
-): Promise<boolean> {
+): Promise<GraphqlSoupInsertAnswer> {
   let known = EVALUATIONS.get(host);
   if (!known) {
     known = new Map();
@@ -81,7 +85,7 @@ async function askCache(
   host: Pick<CacheHost, 'entityFilter'>,
   filters: GraphqlEntityFilterAst,
   forget: () => void
-): Promise<boolean> {
+): Promise<GraphqlSoupInsertAnswer> {
   const result = await ResultAsync.fromPromise(
     host.entityFilter({
       filters,
@@ -91,10 +95,11 @@ async function askCache(
     }),
     (error) => error
   );
-  // A failed read says nothing about the filters: ask again next time.
+  // A failed or timed-out read (a cache busy as the page loads) says nothing
+  // about the filters: ask again next time.
   if (result.isErr()) {
     forget();
-    return false;
+    return 'unanswered';
   }
   return result.value.kind !== 'unsupported';
 }
@@ -175,9 +180,16 @@ function createKindRows(options: {
  * cannot evaluate (Home's calendar events and initiatives) still shows its
  * documents and channels. The engine decides membership for each key as
  * baseline evidence: a match stays, a non-match (including a deleted record)
- * goes, and a key whose facts it cannot evaluate is not shown. `takes` says
- * ahead of a read whether the list could show a row at all, so a row no list
- * could show is never read. Nothing is created until a row is inserted.
+ * goes, and a key whose facts it cannot evaluate is not shown. Nothing is
+ * created until a row is inserted.
+ *
+ * `takes` says ahead of a read only whether the list's filters select the
+ * row's kind and the cache evaluates them for it, so a row of a kind no list
+ * could show is never read. Whether the row matches, and a list's own
+ * `insertFilter` or `itemFilter`, are decided once it is read, so a list that
+ * rejects it can still have it read. A cache that fails or times out the
+ * question answers `unanswered`, which takes the row, and is asked again next
+ * time.
  */
 export function createFeedInsertRows(options: {
   input: Accessor<GraphqlSoupInitialInput | undefined>;

@@ -3595,6 +3595,27 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }
     });
 
+    it('shows a notified row when the cache fails its first answer about the list', async () => {
+      // A cache busy as the page loads (a fresh profile's backfill) can time
+      // out the first question about a list's filters for a kind.
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      entityFilterMock.mockImplementationOnce(async () => {
+        throw new Error('cache request timed out');
+      });
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+      } finally {
+        feed.dispose();
+      }
+    });
+
     it('moves a repeat notification row to the top of the rows inserted before it, reading nothing', async () => {
       const cache = deviceCache();
       cache.put(row('first'));

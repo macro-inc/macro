@@ -8,6 +8,12 @@ export type GraphqlSoupRefreshTarget = {
   threadId: string;
 };
 
+/**
+ * Whether a list could show an inserted row: `unanswered` when the cache
+ * failed or timed out saying whether it evaluates the list's filters.
+ */
+export type GraphqlSoupInsertAnswer = boolean | 'unanswered';
+
 type ActiveGraphqlSoupQuery = {
   isEnabled: () => boolean;
   refresh: () => Promise<void>;
@@ -24,7 +30,7 @@ type ActiveGraphqlSoupQuery = {
   /** The identity this list takes inserted rows under, while it takes them. */
   insertTarget?: () => string | undefined;
   /** Whether the list could show an inserted row with this key. */
-  takesInserts?: (key: string) => Promise<boolean>;
+  takesInserts?: (key: string) => Promise<GraphqlSoupInsertAnswer>;
 };
 
 /** Whether a registered list body is sorted by `sortMethod`. */
@@ -141,10 +147,17 @@ async function refreshForWrite(query: ActiveGraphqlSoupQuery): Promise<void> {
 
 /** The mounted lists sorted by a feed that do not show a row. */
 export type GraphqlSoupFeedLists = {
-  /** Lists that show the row once it is inserted, by insert target. */
-  targets: readonly { target: string; refresh: () => Promise<void> }[];
+  /** Lists that show the row once it is inserted, by insert target, and
+   * those the cache could not say about (`unanswered`), which then show it
+   * if their live read of the row matches. */
+  targets: readonly {
+    target: string;
+    unanswered: boolean;
+    refresh: () => Promise<void>;
+  }[];
   /** Lists only their next page can show the row in: grouped lists, lists
-   * whose filters exclude its kind or that the cache cannot evaluate. */
+   * whose filters exclude its kind or that the cache says it cannot
+   * evaluate. */
   others: readonly (() => Promise<void>)[];
 };
 
@@ -162,18 +175,29 @@ export async function graphqlSoupFeedLists(
       if (!soupBodySortsBy(query.body?.(), sortMethod)) return;
       if (query.holds?.(key) === true) return;
       const target = query.insertTarget?.();
-      const takes =
-        target !== undefined && (await query.takesInserts?.(key)) === true;
-      return { target: takes ? target : undefined, query };
+      const answer =
+        target === undefined
+          ? false
+          : ((await query.takesInserts?.(key)) ?? false);
+      return { target: answer === false ? undefined : target, answer, query };
     })
   );
-  const targets: { target: string; refresh: () => Promise<void> }[] = [];
+  const targets: {
+    target: string;
+    unanswered: boolean;
+    refresh: () => Promise<void>;
+  }[] = [];
   const others: (() => Promise<void>)[] = [];
   for (const list of lists) {
     if (!list) continue;
     const refresh = () => refreshForWrite(list.query);
     if (list.target === undefined) others.push(refresh);
-    else targets.push({ target: list.target, refresh });
+    else
+      targets.push({
+        target: list.target,
+        unanswered: list.answer === 'unanswered',
+        refresh,
+      });
   }
   return { targets, others };
 }

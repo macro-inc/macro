@@ -18,6 +18,7 @@ import {
   mapApiSoupItemToEntity,
   mapSoupPageToEntityList,
 } from '../transform-utils';
+import type { GraphqlSoupInsertAnswer } from './active-queries';
 import { makeGraphqlSoupInput } from './ast';
 import type { GroupedSoupPaging } from './create-grouped-soup-live-query';
 import type { PredicateQueryStatus } from './create-predicate-query';
@@ -87,8 +88,9 @@ export type GraphqlSoupAstItemsQuery = {
   /** The identity this list takes feed inserts under, while it takes them. */
   insertTarget?: () => FeedInsertTarget | undefined;
   /** Whether the list could show an inserted row with this key: its filters
-   * select the row's kind, and the cache can evaluate them for it. */
-  takesInserts?: (key: string) => Promise<boolean>;
+   * select the row's kind, and the cache can evaluate them for it
+   * (`unanswered` when the cache did not say). */
+  takesInserts?: (key: string) => Promise<GraphqlSoupInsertAnswer>;
 };
 
 /**

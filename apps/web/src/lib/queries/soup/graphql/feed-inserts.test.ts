@@ -86,7 +86,8 @@ function recordSpans(): RecordedSpan[] {
 function mountFeed(
   sortMethod: string,
   holds: (key: string) => boolean,
-  takesInserts: (key: string) => Promise<boolean> = async () => true
+  takesInserts: (key: string) => Promise<boolean | 'unanswered'> = async () =>
+    true
 ) {
   const target = createFeedInsertList()('input');
   const refresh = vi.fn(async () => {});
@@ -236,7 +237,9 @@ describe('insertIntoMissingSoupFeeds', () => {
     ]);
   });
 
-  it('reads nothing more when the device cache fails', async () => {
+  it('reads a notified row by id from the server when the device cache fails', async () => {
+    // A busy or starting engine can time a read out; no write reads a
+    // notified feed again, so only the by-id read can bring the row.
     const spans = recordSpans();
     const failure = new Error('owner gone');
     cacheHost.current = {
@@ -250,19 +253,50 @@ describe('insertIntoMissingSoupFeeds', () => {
 
     await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
 
-    expect(query).not.toHaveBeenCalled();
-    expect(feed.keys('notified_at')).toEqual([]);
+    expect(query).toHaveBeenCalledOnce();
+    expect(feed.keys('notified_at')).toEqual([KEY]);
     expect(feed.refresh).not.toHaveBeenCalled();
     expect(spans).toEqual([
       {
         attrs: expect.objectContaining({
-          'soup.read_source': 'cache_error',
-          'soup.found': false,
+          'soup.cache_failed': true,
+          'soup.read_source': 'network',
+          'soup.found': true,
         }),
         errors: [failure],
       },
     ]);
   });
+
+  it.each(['notified_at', 'touched_by_me'] as const)(
+    'inserts into a %s list when the cache could not say whether it takes the row',
+    async (sort) => {
+      // The cache failed or timed out answering for the list's filters: the
+      // list's own live read of the row decides whether it shows.
+      const spans = recordSpans();
+      deviceCache([RECORD]);
+      const feed = mountFeed(
+        sort,
+        () => false,
+        async () => 'unanswered'
+      );
+
+      await insertIntoMissingSoupFeeds('document', DOC_ID, sort, {
+        refresh: sort === 'touched_by_me',
+      });
+
+      expect(feed.keys(sort)).toEqual([KEY]);
+      expect(feed.refresh).not.toHaveBeenCalled();
+      expect(spans[0].attrs).toEqual(
+        expect.objectContaining({
+          'soup.targets': 1,
+          'soup.unanswered': 1,
+          'soup.untaken': 0,
+          'soup.read_source': 'cache',
+        })
+      );
+    }
+  );
 
   it.each([
     ['fails', 'network_error', 1],

@@ -25,6 +25,11 @@
  * the insert would have reached when the row cannot be read. A notified
  * feed is read again by no write: it lists the row on its next page.
  *
+ * A cache busy as the page loads can fail or time out what an insert asks it.
+ * A list it could not answer for takes the insert, and its own read of the
+ * row decides whether the row shows; a row it could not read is read by id
+ * from the server, unless an own-touch write reads the lists again instead.
+ *
  * The notified sort also filters: the server lists an entity while the
  * viewer holds a notification about it that is not deleted, in any state.
  * The cache evaluates a list's filters, not that sort, so a notification
@@ -268,26 +273,28 @@ function holdsInsert(feed: SoupFeedSort, key: string): boolean {
   );
 }
 
-/** Put the row into the device cache unless it is there already. */
+/**
+ * Put the row into the device cache unless it is there already. When the
+ * cache fails the read (one busy as the page loads can time it out), the row
+ * is read by id from the server, unless `refresh` reads the lists instead.
+ */
 async function readIntoCache(
   span: Span,
-  type: SoupEntityRef['entityType'],
-  entityId: string,
-  key: string
+  insert: Insert
 ): Promise<{ source: ReadSource; found: boolean }> {
+  const { type, entityId, key } = insert;
   const host = getGraphqlSoupCacheHost();
   if (!host) return { source: 'cache_error', found: false };
   const cached = await ResultAsync.fromPromise(
     readRecordsByKeys(host, selectRecords(SoupItemFieldsFragmentDoc), [key]),
     (error) => error
   );
-  // Only the cache can show an inserted row, so a failing cache reads nothing
-  // more; the feed lists the row on its next read.
   if (cached.isErr()) {
     span.error(cached.error);
-    return { source: 'cache_error', found: false };
-  }
-  if (cached.value.records.length > 0) return { source: 'cache', found: true };
+    span.setAttr('soup.cache_failed', true);
+    if (insert.refresh) return { source: 'cache_error', found: false };
+  } else if (cached.value.records.length > 0)
+    return { source: 'cache', found: true };
 
   const input = buildGraphqlEntitySoupInput(type, entityId);
   if (!input) return { source: 'network', found: false };
@@ -350,14 +357,14 @@ async function readAndInsert(
   insert: Insert,
   lists: GraphqlSoupFeedLists
 ): Promise<boolean> {
-  const { feed, type, entityId, key } = insert;
+  const { feed, key } = insert;
   // A repeat: the cache already holds the row the first insert read.
   if (holdsInsert(feed, key)) {
     span.setAttr('soup.read_source', 'insert');
     addInsert(feed, key, targetsOf(lists));
     return true;
   }
-  const { source, found } = await readIntoCache(span, type, entityId, key);
+  const { source, found } = await readIntoCache(span, insert);
   span.setAttr('soup.read_source', source);
   span.setAttr('soup.found', found);
   if (!found || insert.session !== session) return found;
@@ -377,6 +384,10 @@ async function insertInto(
   span.setAttr('soup.entity_type', insert.type);
   span.setAttr('soup.entity_id', insert.entityId);
   span.setAttr('soup.targets', lists.targets.length);
+  span.setAttr(
+    'soup.unanswered',
+    lists.targets.filter(({ unanswered }) => unanswered).length
+  );
   span.setAttr('soup.untaken', lists.others.length);
   const refreshes = insert.refresh ? [...lists.others] : [];
   const refreshed = refreshes.map((refresh) => refresh());

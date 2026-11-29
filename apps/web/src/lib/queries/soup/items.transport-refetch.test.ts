@@ -1,6 +1,14 @@
 import { useInfiniteQuery } from '@tanstack/solid-query';
 import { createRoot } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 const testState = vi.hoisted(() => ({
   restPending: false,
@@ -386,5 +394,40 @@ describe('Soup feed inserts', () => {
     expect(lists.others).toHaveLength(1);
     await lists.others[0]();
     expect(groupedQuery.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('inserts into a flat list the cache could not answer for', async () => {
+    vi.clearAllMocks();
+    const flat = Object.assign(flatQuery, {
+      holds: () => false,
+      insertTarget: () => '1|input',
+      takesInserts: async () => 'unanswered' as const,
+    });
+    flat.isEnabled.mockReturnValue(true);
+    onTestFinished(() => {
+      flat.isEnabled.mockReturnValue(false);
+      Object.assign(flat, {
+        holds: undefined,
+        insertTarget: undefined,
+        takesInserts: undefined,
+      });
+    });
+    createRoot((dispose) => {
+      disposeRoot = dispose;
+      useSoupAstItemsQuery(() => ({
+        params: { sort_method: 'notified_at' },
+        body: {},
+      }));
+    });
+
+    const lists = await graphqlSoupFeedLists(
+      'notified_at',
+      'GraphqlSoupDocument:doc-1'
+    );
+
+    expect(lists.targets).toEqual([
+      expect.objectContaining({ target: '1|input', unanswered: true }),
+    ]);
+    expect(lists.others).toEqual([]);
   });
 });

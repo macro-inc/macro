@@ -1068,9 +1068,15 @@ shows, a row that is deleted, marked done or outside the list's facets goes,
 and a list that mixes kinds (Home's Signal and Noise) shows a new document or
 channel even though the cache cannot evaluate its calendar events. A list that
 cannot show the row's kind, or whose filters for it the cache cannot evaluate,
-takes no insert, and a row no list can take is not read. A list that mounts
-after the insert misses only that insert; a grouped list shows the row from its
-next page.
+takes no insert, and a row of a kind no list can take is not read. That is all
+a list decides before the read: whether the row matches it, and its own
+`insertFilter` or `itemFilter`, are decided on the row once read, so a list
+that rejects the row can still have it read. A cache busy as the page loads can
+fail or time out these questions: a list it could not answer for takes the
+insert, its live read of the row deciding, and a row the cache could not read
+is read by id from the server (an own create reads its lists again instead).
+A list that mounts after the insert misses only that insert; a grouped list
+shows the row from its next page.
 An insert ends for a list once that list fetches a first page that lists
 the row, or one whose request left at least 30 seconds after the insert
 (`requestedAt` in the exchange's result metadata, `FEED_INSERT_GRACE_MS`); that
@@ -1080,8 +1086,9 @@ list's load-time read, a revalidation as the page loads), and keeps it; a
 later page that lacks the row records `soup.feed_insert.unlisted`. An insert no
 page ends expires after an hour, at most 50 are kept, and all are dropped at
 sign-in and sign-out. An own create that inserts reads again only the
-`touched_by_me` lists it cannot reach, and also the lists it would reach when the by-id read fails or finds nothing; a
-notified feed is never read again for an insert. The server lists a
+`touched_by_me` lists it cannot reach, and also the lists it would reach when
+the row's read fails or finds nothing; a notified feed is never read again for
+an insert. The server lists a
 notified entity while the viewer holds a notification about it that is not
 deleted, in any state. The cache evaluates a list's filters but not the sort,
 so a notification marked seen or done elsewhere drops an inserted row only
