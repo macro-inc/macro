@@ -352,11 +352,12 @@ still commits its coverage). When another cache host replaces the one a
 viewport reads, a read still out on the old host, or a retry waiting for the
 network, reads again on the replacement. The viewport's own read already
 running there stays, such as one a refresh started while the old read was
-cancelled; another query client reading the same week there does not count. A
-viewport that switches transport (a host arrives, returns or leaves) shows what
-the other transport showed, rather than older events its new key held, and
-reads once; options that recompute without a switch leave its key as it is.
-Retry takes the same path. Span `calendar.occurrences.read` records which
+cancelled; another query client reading the same week there does not count. When a
+viewport's transport changes (a host arrives, returns or leaves, also while the
+viewport is closed), its key takes the other transport's events and reads once
+if it holds nothing or an answer fetched before the other key's; a key holding
+the newer answer keeps it and reads nothing. Only a fetch counts as an answer:
+a copy, an optimistic patch or a rollback does not. Retry takes the same path. Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
 `cache_read.*` attributes and `cache_read.direct.*` events; a failed read sets
@@ -371,7 +372,8 @@ A week the cache covered is only as current as its last delta, while a direct
 answer shows the server as it is, and a change notice (a `refresh_calendar`
 poke, a write settling) says the server holds something the cache may not. So
 once the server has answered a viewport directly, or a notice has arrived, the cache answers
-only after a delta that read the server since: the read waits
+only after a delta that read the server since, also when that happens while a
+read waits for its range, on a ready host or a starting one: the read waits
 for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
 one whose backoff has passed; `waiting` when the direct read answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
@@ -379,7 +381,8 @@ waits for the next poke; one can fail while another tab hands over the
 database. A cache that cannot be brought forward (`behind`) reads the server
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
 from its older copy of a covered week only if the server read fails too
-(`calendar.read.older_cache`). A read asks the sync controller mounted for the
+(`calendar.read.older_cache`); a viewport that stops waiting selects no
+further page of that copy. A read asks the sync controller mounted for the
 host it reads, when it needs one: a returning host's first read can start
 before that controller is installed, or while the retiring host's still is,
 and still waits for its own host's delta. With no controller for its host, a
