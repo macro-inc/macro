@@ -1,5 +1,5 @@
 import { setupQueryPersistence } from '@queries/persistence';
-import { QueryClient } from '@tanstack/solid-query';
+import { hashKey, QueryClient } from '@tanstack/solid-query';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -379,6 +379,52 @@ describe('API rows across view changes', () => {
       persistence.dispose();
     }
   );
+
+  it('keeps no rows when an account or team change lands while a sort loads', async () => {
+    const table = mount({ filter: null });
+    const persistence = setupQueryPersistence({
+      queryClient: table.client,
+      scopes: [],
+    });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    expect(table.source.settling?.()).toBe(true);
+    await persistence.retire(() => true);
+    expect(table.ids()).toBeUndefined();
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending.length).toBeGreaterThan(2));
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+    persistence.dispose();
+  });
+
+  it('keeps no rows the cache has already collected, even after a wipe', async () => {
+    const table = mount({ filter: null });
+    const persistence = setupQueryPersistence({
+      queryClient: table.client,
+      scopes: [],
+    });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    // The unsorted entry is collected while the sort waits, e.g. offline.
+    const unsorted = table.client
+      .getQueryCache()
+      .findAll()
+      .find((query) =>
+        hashKey(query.queryKey).includes('"rows",{"filter":null}]')
+      );
+    table.client.getQueryCache().remove(unsorted!);
+    await persistence.retire(() => true);
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending.length).toBeGreaterThan(2));
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+    persistence.dispose();
+  });
 
   it('is settling, not refreshing, while a new sort loads', async () => {
     const table = mount({ filter: null });

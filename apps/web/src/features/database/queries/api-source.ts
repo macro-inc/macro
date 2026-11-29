@@ -89,8 +89,8 @@ export function tableRowsQueryOptions(
   api: DatabaseApi,
   key: QueryKey,
   request: DatabaseRowRequest,
-  /** False once a read has failed, until one succeeds. */
-  mayKeepRows: () => boolean = () => true
+  /** Whether the previous rows may stay on screen for this read. */
+  mayKeepRows: (previous: { queryHash: string }) => boolean = () => true
 ) {
   const queryKey = [...key, 'rows', request.query];
   const scope = rowsScope(queryKey);
@@ -100,7 +100,7 @@ export function tableRowsQueryOptions(
     // nothing else may reuse them, and nothing after a failed read.
     placeholderData: (previous, previousQuery) =>
       previousQuery &&
-      mayKeepRows() &&
+      mayKeepRows(previousQuery) &&
       rowsScope(previousQuery.queryKey) === scope
         ? previous
         : undefined,
@@ -177,7 +177,11 @@ export function createDatabaseApiSource(args: {
         api,
         key,
         { tableId, query: args.view().query },
-        () => !lastReadFailed
+        // Only rows the cache still holds: a sign-out or an account or team
+        // change empties every cached entry, but not one already collected.
+        (previous) =>
+          !lastReadFailed &&
+          client.getQueryCache().get(previous.queryHash) === previous
       );
       shownRowsHash = hashKey(options.queryKey);
       return options;
