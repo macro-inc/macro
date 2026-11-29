@@ -3594,6 +3594,36 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }
     });
 
+    it('moves a repeat notification row to the top of the rows inserted before it, reading nothing', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      const readsOfFirst = () =>
+        readRecordsByKeysMock.mock.calls.filter(
+          ([, , keys]) =>
+            keys.length === 1 && keys[0] === 'GraphqlSoupDocument:first'
+        ).length;
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['second', 'first', 'listed'])
+        );
+        expect(readsOfFirst()).toBe(1);
+
+        // Every list already shows the row, as an insert.
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['first', 'second', 'listed'])
+        );
+        expect(readsOfFirst()).toBe(1);
+      } finally {
+        feed.dispose();
+      }
+    });
+
     it('keeps an insert to the list input it reached, as a tab or location switches', async () => {
       const cache = deviceCache();
       cache.put(row('first'));

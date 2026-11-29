@@ -181,8 +181,10 @@ function schedulePrune(): void {
   );
 }
 
-// A repeat moves the row to the top for its new lists too, but keeps its
-// first time, so a busy entity cannot keep an insert alive.
+// A repeat moves the row to the top of the rows inserted before it, in the
+// lists it reached and any new ones (a list whose page lists the row keeps
+// it where the page has it), but keeps its first time, so a busy entity
+// cannot keep an insert alive.
 function addInsert(
   feed: SoupFeedSort,
   key: string,
@@ -393,6 +395,10 @@ async function insertOnce(insert: Insert): Promise<void> {
   try {
     const lists = await graphqlSoupFeedLists(insert.feed, insert.key);
     if (insert.session !== session) return;
+    // Every list that takes the row shows it already: a repeat, which still
+    // moves it up.
+    if (lists.targets.length === 0 && holdsInsert(insert.feed, insert.key))
+      addInsert(insert.feed, insert.key, []);
     const untaken = insert.refresh ? lists.others.length : 0;
     if (lists.targets.length === 0 && untaken === 0) return;
     await insert.context.run(() =>
