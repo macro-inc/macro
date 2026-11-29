@@ -78,27 +78,33 @@ describe('REST thread cache cleanup', () => {
   });
 
   // A background sync page read before the edit must not write the thread's
-  // old state back over it.
-  it('fences the thread a successful REST edit changed', async () => {
-    mocks.updateThreadState.mockResolvedValue(ok(undefined));
+  // old state back over it, whether the cache applies it while the request is
+  // in flight or a run that began meanwhile reads it after.
+  it('fences the thread before a REST edit and again once it succeeded', async () => {
+    mocks.updateThreadState.mockImplementation(async () => {
+      expect(mocks.syncFence).toHaveBeenCalledTimes(1);
+      return ok(undefined);
+    });
     await updateEmailThreadState({
       thread_id: 'thread-1',
       field: 'trashed',
       value: true,
     });
-    expect(mocks.syncFence).toHaveBeenCalledWith([
-      'GraphqlSoupEmailThread:thread-1',
+    expect(mocks.syncFence.mock.calls).toEqual([
+      [['GraphqlSoupEmailThread:thread-1']],
+      [['GraphqlSoupEmailThread:thread-1']],
     ]);
 
     mocks.syncFence.mockClear();
-    mocks.updateThreadLabel.mockResolvedValue(ok({}));
+    mocks.updateThreadLabel.mockImplementation(async () => {
+      expect(mocks.syncFence).toHaveBeenCalledTimes(1);
+      return ok({});
+    });
     await updateEmailThreadLabel(args);
-    expect(mocks.syncFence).toHaveBeenCalledWith([
-      'GraphqlSoupEmailThread:thread-1',
-    ]);
+    expect(mocks.syncFence).toHaveBeenCalledTimes(2);
   });
 
-  it('leaves the thread alone when the REST edit failed', async () => {
+  it('fences a failed REST edit only before it', async () => {
     mocks.updateThreadState.mockResolvedValue(
       err([{ code: 'SERVER_ERROR', message: 'failed' }])
     );
@@ -107,7 +113,7 @@ describe('REST thread cache cleanup', () => {
       field: 'trashed',
       value: true,
     });
-    expect(mocks.syncFence).not.toHaveBeenCalled();
+    expect(mocks.syncFence).toHaveBeenCalledTimes(1);
   });
 
   it('returns an edit without waiting for the cache to fence it', async () => {
