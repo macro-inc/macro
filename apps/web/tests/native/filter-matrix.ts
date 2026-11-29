@@ -32,7 +32,7 @@ import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
 } from '../../src/features/tasks-view/filters/task-facets';
-import { buildTaskQuery } from '../../src/features/tasks-view/queries/task-query';
+import { buildFlatTaskSoupInput } from '../../src/features/tasks-view/queries/task-query';
 import type {
   EntityFilterCacheArgs,
   EntityFilterCacheResult,
@@ -301,7 +301,7 @@ function* cases(scope?: Scope): Generator<Case> {
       'created-by': subsets(PEOPLE),
       tags: subsets(TAGS),
     })) {
-      const query = buildTaskQuery({
+      const input = buildFlatTaskSoupInput({
         tab: tab.id,
         userId: USER_ID,
         facets: selection,
@@ -326,7 +326,7 @@ function* cases(scope?: Scope): Generator<Case> {
       yield {
         view: 'tasks',
         name: `${tab.id} ${JSON.stringify(selection)}`,
-        args: translate(query),
+        args: args({ initial: input }),
         expected,
       };
     }

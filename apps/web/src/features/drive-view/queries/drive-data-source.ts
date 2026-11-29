@@ -12,10 +12,7 @@ import {
 } from '@app/features/soup/search';
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
-import {
-  type SoupEntityFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { useDatabasesQuery } from '@queries/storage/databases';
 import { useFormsQuery } from '@queries/storage/forms';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
@@ -24,7 +21,7 @@ import type { DriveListSource, DriveSelection } from '../context/drive-source';
 import { DRIVE_FACETS } from '../filters/drive-facets';
 import { selectDriveDatabases } from './drive-databases';
 import { hiddenFormDatabases, selectDriveForms } from './drive-forms';
-import { buildDriveQuery } from './drive-query';
+import { buildDriveSoupInput } from './drive-query';
 import {
   driveEntityMatchesLocation,
   orderDriveEntities,
@@ -104,9 +101,9 @@ export function createDriveDataSource(options: {
   const facetsReady = () =>
     tagFacetReady(selection().facets, options.tagSetsReady());
 
-  const query = useSoupAstItemsQuery(
+  const query = useSoupItemsQuery(
     () =>
-      buildDriveQuery({
+      buildDriveSoupInput({
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),

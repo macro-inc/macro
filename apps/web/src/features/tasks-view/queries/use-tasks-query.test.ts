@@ -4,6 +4,7 @@ import type {
 } from '@entity/types/entity';
 import type { GroupedSoupPaging } from '@queries/soup/graphql/create-grouped-soup-live-query';
 import type { CreateGroupedSoupQueriesArgs } from '@queries/soup/grouped/create-grouped-soup-queries';
+import type { SoupItemsInput } from '@queries/soup/items';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 
@@ -43,7 +44,7 @@ vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({ notificationsByEntity: () => ({}) }),
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (args: () => unknown, options?: () => unknown) => {
+  useSoupItemsQuery: (args: () => unknown, options?: () => unknown) => {
     fixture.calls.push({ args, options });
     return fixture.query;
   },
@@ -436,11 +437,9 @@ it('keeps server-matched CRM tasks that only mention the record', () => {
           .items()
           .flatMap((row) => (row.kind === 'entity' ? [row.entity.id] : []))
       ).toEqual(['mention-only', 'linked']);
-      const query = fixture.calls[0]?.args() as {
-        body: Record<string, unknown>;
-      };
-      expect(query.body.crma).toEqual({ company: 'acme' });
-      expect(query.body.propf).toBeUndefined();
+      const query = fixture.calls[0]?.args() as SoupItemsInput;
+      expect(query.filters?.crmAssociation).toEqual({ company: 'acme' });
+      expect(query.filters?.propertiesFilter).toBeUndefined();
       // The search service cannot express the scope, so it is not used.
       expect(fixture.searchState).not.toHaveBeenCalled();
     } finally {
@@ -636,8 +635,8 @@ it('keeps activity membership in list and grouped paging and excludes optimistic
       );
       const call = fixture.calls[0];
       expect(
-        (call?.args() as { body: { crma: unknown } } | undefined)?.body.crma
-      ).toBe('activity');
+        (call?.args() as SoupItemsInput | undefined)?.filters?.crmAssociation
+      ).toEqual({ activity: true });
       const meta = call?.options?.() as {
         meta: { insertFilter: (entity: EntityData) => boolean };
       };

@@ -43,7 +43,7 @@ vi.mock('@queries/storage/forms', () => ({
   }),
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (_args: unknown, options?: () => unknown) => {
+  useSoupItemsQuery: (_args: unknown, options?: () => unknown) => {
     mocks.soupOptions = options;
     return mocks.soup;
   },
