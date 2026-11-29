@@ -703,7 +703,13 @@ export type FailureNoticeKind =
  *  The runtime accepted the prompt but never handed it to the agent;
  *  the fix is to send it again.
  */
-"prompt_not_delivered";
+"prompt_not_delivered" |
+/**
+ *  The agent's host policy forbids the sandbox mode the session runs
+ *  in, so the agent refused the prompt before any model call; whoever
+ *  manages the machine's policy has to allow it.
+ */
+"sandbox_mode_not_allowed";
 
 /**
  *  Every filter, each over one field of one kind of item. Id lists match any

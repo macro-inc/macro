@@ -52,6 +52,10 @@ pub enum FailureNoticeKind {
     /// The runtime accepted the prompt but never handed it to the agent;
     /// the fix is to send it again.
     PromptNotDelivered,
+    /// The agent's host policy forbids the sandbox mode the session runs
+    /// in, so the agent refused the prompt before any model call; whoever
+    /// manages the machine's policy has to allow it.
+    SandboxModeNotAllowed,
 }
 
 /// An external page where the person can act on a [`FailureNotice`].
