@@ -42,10 +42,7 @@ import {
   isCachedMailView,
   materializeMailView,
 } from '../../src/lib/queries/soup/graphql/mail-view';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '../../src/lib/queries/soup/transform-utils';
+import { graphqlSoupEntity } from '../../src/lib/queries/soup/graphql/soup-entity';
 import {
   type MailItemFieldsFragment,
   MailItemFieldsFragmentDoc,
@@ -53,7 +50,6 @@ import {
 import {
   type GraphqlSoupItem,
   getGraphqlSoupCacheHost,
-  mapGraphqlSoupItem,
 } from '../../src/lib/service-clients/service-storage/graphql-soup';
 import {
   FILE_TYPES,
@@ -559,12 +555,8 @@ export async function runBatch(size = 128, view?: Scope) {
             result.sortTimestamps[i]
           );
           assert(projected, 'Canonical Mail preview is missing');
-          const item = mapGraphqlSoupItem(projected as GraphqlSoupItem);
-          assert(
-            item && isDisplayableSoupItem(item),
-            'Cannot materialize Mail row'
-          );
-          const entity = mapApiSoupItemToEntity(item);
+          const entity = graphqlSoupEntity(projected as GraphqlSoupItem);
+          assert(entity, 'Cannot materialize Mail row');
           assert(entity.type === 'email', 'Expected email entity');
           return testFacets(
             { attachments: test.attachments ?? [] },
