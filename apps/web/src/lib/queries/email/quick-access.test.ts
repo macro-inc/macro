@@ -354,7 +354,7 @@ describe('cached threads shared with the viewer', () => {
       .fn<CacheHost['entityFilter']>()
       .mockReturnValue(answer.promise);
     const signal = new AbortController().signal;
-    const { items, withShared } = await materializeCachedEmailItems(
+    const { items, withShared, pendingIds } = await materializeCachedEmailItems(
       {
         readRecordsByKeys: read,
         entityFilter: shares,
@@ -365,6 +365,8 @@ describe('cached threads shared with the viewer', () => {
       { priority: 'typed-search', signal }
     );
     expect(items.map((item) => item.id)).toEqual(['thread']);
+    // Only the share read can list it; until then it may stay on screen.
+    expect(pendingIds).toEqual(['shared-thread']);
     expect(shares).toHaveBeenCalledWith(expect.anything(), {
       priority: 'typed-search',
       signal,

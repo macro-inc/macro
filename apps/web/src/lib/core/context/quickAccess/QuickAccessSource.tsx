@@ -1443,11 +1443,16 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 );
               };
               // Shared threads join once the cache answers which they are;
-              // everything else lists without waiting for that read.
-              const { items: ownEmails, withShared } = cachedEmails;
+              // everything else lists without waiting for that read, and a
+              // thread it may list stays on screen until it answers.
+              const { items: ownEmails, withShared, pendingIds } = cachedEmails;
               if (!withShared) return rowsFor(ownEmails);
               const listWithShared = async () => rowsFor(await withShared);
-              return { rows: rowsFor(ownEmails), complete: listWithShared() };
+              return {
+                rows: rowsFor(ownEmails),
+                complete: listWithShared(),
+                pendingIds,
+              };
             },
           })
         : undefined;

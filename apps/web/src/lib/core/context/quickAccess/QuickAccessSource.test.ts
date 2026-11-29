@@ -813,6 +813,55 @@ describe('Quick Access source integration', () => {
       );
     });
 
+    it('keeps a listed shared thread through a cache change until the new share read answers', async () => {
+      const replay =
+        Promise.withResolvers<Awaited<ReturnType<CacheHost['entityFilter']>>>();
+      mocks.entityFilter
+        .mockResolvedValueOnce(
+          sharedPage(['GraphqlSoupEmailThread:shared-thread'])
+        )
+        .mockReturnValueOnce(replay.promise);
+      const typed = setup((source) =>
+        source.useList({
+          buckets: ['note', 'email'],
+          searchTerm: () => 'acme',
+        })
+      );
+      await vi.waitFor(() =>
+        expect(listed(typed)).toEqual([
+          'acme-notes',
+          'own-thread',
+          'shared-thread',
+        ])
+      );
+      await vi.waitFor(() => expect(typed.isLoading()).toBe(false));
+
+      // The replay's own rows list before its share read answers.
+      mocks.search.mockResolvedValue({
+        documents: [
+          hit(
+            'GraphqlSoupEmailThread:shared-thread',
+            'email',
+            'acme shared-thread | buyer'
+          ),
+          hit(
+            'GraphqlSoupEmailThread:own-thread',
+            'email',
+            'acme own-thread | buyer'
+          ),
+        ],
+        nextCursor: null,
+      });
+      mocks.changed?.();
+      await vi.waitFor(() => expect(listed(typed)).not.toContain('acme-notes'));
+      expect(mocks.entityFilter).toHaveBeenCalledTimes(2);
+      expect(listed(typed)).toEqual(['own-thread', 'shared-thread']);
+
+      replay.resolve(sharedPage([]));
+      await vi.waitFor(() => expect(typed.isLoading()).toBe(false));
+      expect(listed(typed)).toEqual(['own-thread']);
+    });
+
     it("drops a superseded query's share read and lists nothing from its answer", async () => {
       const [term, setTerm] = createSignal('acme');
       const first =

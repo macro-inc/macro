@@ -40,11 +40,13 @@ type EmailThreadHit = {
 };
 
 /** The threads to list at once and, when hits came from other members'
- * inboxes, every thread to list once the cache says which are shared. Both
- * keep the search's order. */
+ * inboxes, every thread to list once the cache says which are shared, with
+ * the ids of the threads that read decides. Both lists keep the search's
+ * order. */
 export type CachedEmailItems = {
   items: EntityItem<EmailEntity>[];
   withShared?: Promise<EntityItem<EmailEntity>[]>;
+  pendingIds?: readonly string[];
 };
 
 /**
@@ -120,7 +122,7 @@ export async function materializeCachedEmailItems(
       .filter((hit) => own(hit) || shared.has(hit.recordKey))
       .map(emailItem);
   };
-  return { items, withShared: listWithShared() };
+  return { items, withShared: listWithShared(), pendingIds: outsideIds };
 }
 
 /** The inbox ids the cache holds for `userId`; none when it holds no such

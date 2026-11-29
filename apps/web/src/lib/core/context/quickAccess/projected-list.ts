@@ -58,10 +58,40 @@ export const MAX_BROWSE_PAGES_PER_LOAD = 4;
 export const UNANSWERED_SEARCH_LIMIT_MS = 12_000;
 
 /** A page's rows to list at once and, when a slower read decides others,
- * all of the page's rows in rank order once it answers. */
-export type MaterializedPage<T> = { rows: T[]; complete?: Promise<T[]> };
+ * all of the page's rows in rank order once it answers. `pendingIds` are the
+ * rows that answer may add: one already shown stays until it answers. */
+export type MaterializedPage<T> = {
+  rows: T[];
+  complete?: Promise<T[]>;
+  pendingIds?: readonly string[];
+};
 
 type PageCompletion<T> = { index: number; rows: ResultAsync<T[], unknown> };
+
+/** `rows`, with each shown row a pending answer may list again kept before
+ * the row that followed it on screen, so replaying a search or narrowing
+ * its query does not drop a row only to add it back. */
+function keepPendingRows<T extends { id: string }>(
+  shown: readonly T[],
+  rows: T[],
+  pendingIds: ReadonlySet<string>
+): T[] {
+  if (!pendingIds.size) return rows;
+  const listed = new Set(rows.map((row) => row.id));
+  const before = new Map<string, T[]>();
+  let waiting: T[] = [];
+  for (const row of shown) {
+    if (listed.has(row.id)) {
+      if (waiting.length) before.set(row.id, waiting);
+      waiting = [];
+    } else if (pendingIds.has(row.id)) waiting.push(row);
+  }
+  if (!before.size && !waiting.length) return rows;
+  return [
+    ...rows.flatMap((row) => [...(before.get(row.id) ?? []), row]),
+    ...waiting,
+  ];
+}
 
 /** The listed rows of a window: earlier rows first, a duplicate keeping its
  * first place and its latest value. */
@@ -252,6 +282,7 @@ export function createProjectedList<T extends { id: string }>(options: {
     let phase: 'search_page' | 'materialize' | 'complete' = 'search_page';
     const pageRows: T[][] = [];
     const completions: PageCompletion<T>[] = [];
+    const pendingIds = new Set<string>();
     const span = Telemetry.span('quick_access.search');
     span.setAttr('search.buckets', request.buckets.join(','));
     span.setAttr('search.query_length', request.query.length);
@@ -297,8 +328,12 @@ export function createProjectedList<T extends { id: string }>(options: {
             );
           }
         );
-        const { rows, complete } = Array.isArray(materialized)
-          ? { rows: materialized, complete: undefined }
+        const {
+          rows,
+          complete,
+          pendingIds: mayAdd = [],
+        }: MaterializedPage<T> = Array.isArray(materialized)
+          ? { rows: materialized }
           : materialized;
         // Handled from here, so a superseded page's late answer never rejects
         // unobserved.
@@ -307,6 +342,7 @@ export function createProjectedList<T extends { id: string }>(options: {
             index: pageRows.length,
             rows: ResultAsync.fromPromise(complete, (error) => error),
           });
+          for (const id of mayAdd) pendingIds.add(id);
         }
         pageRows.push(rows);
         if (isStale(request)) return;
@@ -335,7 +371,11 @@ export function createProjectedList<T extends { id: string }>(options: {
       // A page reader waits for a new list after each load-more, even one
       // that found no new row; only a refresh may keep the listed array.
       const rows = [...merged.values()];
-      setItems((shown) => (append ? rows : keepUnchangedRows(shown, rows)));
+      setItems((shown) =>
+        append
+          ? rows
+          : keepUnchangedRows(shown, keepPendingRows(shown, rows, pendingIds))
+      );
       setHasMore(cursor !== undefined);
       if (completions.length === 0) return;
 
@@ -346,6 +386,7 @@ export function createProjectedList<T extends { id: string }>(options: {
         'quick_access.complete_rows',
         async (span) => {
           span.setAttr('search.page_count', completions.length);
+          span.setAttr('search.pending_count', pendingIds.size);
           const settled = await settleCompletions(completions);
           let failed = 0;
           for (const { index, rows } of settled) {
