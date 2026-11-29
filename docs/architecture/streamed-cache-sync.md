@@ -582,8 +582,11 @@ fallback rules above send the sync to paging.
 
 A run is never left without an owner: a tab that leaves with a `sync-start`
 in flight has the coordinator send its `sync-stop`, a start that a stop
-overtook while it waited for admission is never sent, and the native host
-stops its run when the start call itself fails.
+overtook while it waited for admission (the browser worker) or for the
+native cache to open (the native host) is never sent, and the native host
+stops its run when the start call itself fails. A native stop that returns
+while a start sent before it is still unsettled is sent once more, since the
+plugin may have received the start after the stop.
 
 ### Telemetry
 

@@ -625,6 +625,11 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
 
+  // Sync starts waiting for the native cache, and starts sent and not yet
+  // settled (`sync.start`, `sync.stop`).
+  const unsentSyncStarts = new Set<AbortController>();
+  const sentSyncStarts = new Set<object>();
+
   /** Stops the native sync run, if any; resolves once it has stopped, which
    * can take one page write. */
   async function stopNativeSync(): Promise<void> {
@@ -1259,8 +1264,18 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     sync: {
       platform: 'native',
       async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+        // A stop issued while this start waits for the native cache keeps it
+        // from being sent: both would be sent at once, and a stop that
+        // reached the plugin first would leave the run without an owner.
+        const unsent = new AbortController();
+        unsentSyncStarts.add(unsent);
+        const sent = {};
         try {
           await ready;
+          unsentSyncStarts.delete(unsent);
+          if (unsent.signal.aborted)
+            return { ok: false, failure: { kind: 'aborted' } };
+          sentSyncStarts.add(sent);
           // A run lasts as long as its stream, so it has no IPC timeout.
           return await request<SyncRunOutcome>(SYNC_START_COMMAND, { args });
         } catch (error) {
@@ -1273,7 +1288,23 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           // Its saved state resumes the next start.
           fireAndForget(stopNativeSync(), 'graphql-cache-sync-stop');
           return { ok: false, failure: { kind: 'aborted' } };
+        } finally {
+          unsentSyncStarts.delete(unsent);
+          sentSyncStarts.delete(sent);
         }
+      },
+
+      async stop(): Promise<void> {
+        for (const unsent of unsentSyncStarts) unsent.abort();
+        unsentSyncStarts.clear();
+        const sentBefore = [...sentSyncStarts];
+        await stopNativeSync();
+        // A start sent just before this stop can reach the plugin after it,
+        // when the stop found no run. While such a start is unsettled, stop
+        // once more: its run, registered by now, stops right after it began.
+        // A run the first stop ended leaves nothing for the second to find.
+        if (sentBefore.some((start) => sentSyncStarts.has(start)))
+          await stopNativeSync();
       },
 
       async fence(keys: string[]): Promise<void> {
@@ -1289,8 +1320,6 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
             syncFenceUnavailable = true;
         }
       },
-
-      stop: stopNativeSync,
     },
 
     onOpsAffected(cb: AffectedOperationsListener): () => void {
