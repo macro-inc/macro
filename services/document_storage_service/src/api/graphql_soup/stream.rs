@@ -9,6 +9,7 @@
 //! request context as `POST /soup/graphql`.
 
 mod budget;
+mod open_streams;
 
 use super::{ContextScope, graphql_query_context_data, opaque_viewer_id, telemetry};
 use crate::api::context::{ApiContext, AuthorizationService};
@@ -20,6 +21,7 @@ use axum::{
 };
 use axum_extra::extract::Cached;
 use budget::{Admission, ChargedTurn, StreamBudget, SyncStreamBudget};
+use open_streams::{OpenStream, OpenStreams, Refusal};
 use calendar_events::domain::models::OccurrenceRange;
 use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
 use futures::StreamExt as _;
@@ -28,14 +30,10 @@ use macro_authorization::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use soup_sync_stream::{
-    ActiveStreamGuard, ActiveStreams, MaterializedRange, PageBudget, PageCharge, PageExecutor,
-    PageTurn, PageTurns, RequestError, StreamTurns, SyncPlan,
+    MaterializedRange, PageBudget, PageCharge, PageExecutor, PageTurn, PageTurns, RequestError,
+    StreamTurns, SyncPlan,
 };
-use std::{
-    convert::Infallible,
-    sync::{Arc, LazyLock},
-};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use std::{convert::Infallible, sync::LazyLock};
 use uuid::Uuid;
 
 const NDJSON_CONTENT_TYPE: &str = "application/x-ndjson";
@@ -51,12 +49,9 @@ const MAX_STREAMS_PER_TASK: usize = 128;
 /// What a client told to come back later waits, in seconds.
 const RETRY_AFTER_SECONDS: &str = "30";
 
-/// Users with an open sync stream on this server task.
-static ACTIVE_STREAMS: LazyLock<ActiveStreams<MacroUserIdStr<'static>>> =
-    LazyLock::new(ActiveStreams::default);
-/// Open-stream slots on this server task.
-static STREAM_SLOTS: LazyLock<Arc<Semaphore>> =
-    LazyLock::new(|| Arc::new(Semaphore::new(MAX_STREAMS_PER_TASK)));
+/// The sync streams open on this server task.
+static OPEN_STREAMS: LazyLock<OpenStreams<MacroUserIdStr<'static>>> =
+    LazyLock::new(|| OpenStreams::new(MAX_STREAMS_PER_TASK));
 /// Page slots on this server task.
 static PAGE_TURNS: LazyLock<PageTurns<MacroUserIdStr<'static>>> =
     LazyLock::new(|| PageTurns::new(PAGE_SLOTS));
@@ -105,26 +100,29 @@ pub(super) async fn sync_stream_handler(
         }
         Err(error) => return (StatusCode::BAD_REQUEST, error.to_string()).into_response(),
     };
-    let Some(active) = ACTIVE_STREAMS.try_acquire(acting_user.macro_user_id.clone()) else {
-        return (
-            StatusCode::CONFLICT,
-            "a Soup sync stream is already open for this user",
-        )
-            .into_response();
-    };
-    let Ok(slot) = Arc::clone(&STREAM_SLOTS).try_acquire_owned() else {
-        tracing::warn!(
-            sync.max_streams = MAX_STREAMS_PER_TASK,
-            "soup sync stream refused: every stream slot is taken"
-        );
-        // 429, not 503: the server is rationing streams, not failing, and a
-        // 5xx would count against the service's error monitors.
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            [(header::RETRY_AFTER, RETRY_AFTER_SECONDS)],
-            "the server holds its most open Soup sync streams; retry later",
-        )
-            .into_response();
+    let open = match OPEN_STREAMS.try_open(acting_user.macro_user_id.clone()) {
+        Ok(open) => open,
+        Err(Refusal::AlreadyOpen) => {
+            return (
+                StatusCode::CONFLICT,
+                "a Soup sync stream is already open for this user",
+            )
+                .into_response();
+        }
+        Err(Refusal::Full) => {
+            tracing::warn!(
+                sync.max_streams = MAX_STREAMS_PER_TASK,
+                "soup sync stream refused: every stream slot is taken"
+            );
+            // 429, not 503: the server is rationing streams, not failing, and
+            // a 5xx would count against the service's error monitors.
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, RETRY_AFTER_SECONDS)],
+                "the server holds its most open Soup sync streams; retry later",
+            )
+                .into_response();
+        }
     };
     // Only a stream that can run spends the budget: a refusal above costs
     // nothing.
@@ -157,8 +155,7 @@ pub(super) async fn sync_stream_handler(
         lane_lists: graphql_soup::SoupLaneLists::default(),
         turns: PAGE_TURNS.stream(acting_user.macro_user_id.clone()),
         budget: StreamBudget::new(budget, acting_user.macro_user_id.clone(), admission),
-        _active: active,
-        _slot: slot,
+        _open: open,
     };
     let lines = soup_sync_stream::ndjson_stream(plan, executor).map(Ok::<_, Infallible>);
     (
@@ -187,9 +184,8 @@ struct SchemaPageExecutor {
     turns: StreamTurns<MacroUserIdStr<'static>>,
     /// The user's budget across streams, charged with each page's time.
     budget: StreamBudget<DssBudgetStore>,
-    _active: ActiveStreamGuard<MacroUserIdStr<'static>>,
-    /// This stream's slot of [`STREAM_SLOTS`], released with the body.
-    _slot: OwnedSemaphorePermit,
+    /// This stream's place in [`OPEN_STREAMS`], released with the body.
+    _open: OpenStream<MacroUserIdStr<'static>>,
 }
 
 impl PageExecutor for SchemaPageExecutor {
@@ -232,4 +228,4 @@ impl PageExecutor for SchemaPageExecutor {
 }
 
 /// The budget store DSS keeps in Redis.
-type DssBudgetStore = rate_limit::RedisRateLimitAdapter<redis::Client>;
+type DssBudgetStore = rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>;

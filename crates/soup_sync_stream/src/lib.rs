@@ -9,13 +9,11 @@
 //! This crate holds the transport-free part: request parsing, the protocol
 //! version first, and planning ([`SyncPlan::from_json`], [`PROTOCOL_VERSIONS`]),
 //! the lane catalog, the lane loop over a [`PageExecutor`] ([`frames`],
-//! [`ndjson_stream`]), the frames and their encoding ([`Frame`]), the per-user
-//! single-stream guard ([`ActiveStreams`]), and the page slots streams take
-//! turns on ([`PageTurns`]). The service mounting the route supplies
+//! [`ndjson_stream`]), the frames and their encoding ([`Frame`]), and the page
+//! slots streams take turns on ([`PageTurns`]). The service mounting the route supplies
 //! authentication and the executor.
 #![deny(missing_docs)]
 
-mod active;
 mod calendar;
 mod catalog;
 mod frame;
@@ -27,7 +25,6 @@ mod runner;
 mod test_support;
 mod turns;
 
-pub use active::{ActiveStreamGuard, ActiveStreams};
 pub use calendar::{CalendarSpan, MaterializedRange, SpanKind};
 pub use catalog::{LANE_QUERIES, LaneQuery, Pass};
 pub use frame::{EndReason, Frame, LaneDoneReason};

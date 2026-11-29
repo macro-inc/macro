@@ -37,7 +37,9 @@ threads, pins, recents, notifications, folders, activity.
   and at most `MAX_STREAMS_PER_TASK` open per task (429 with `Retry-After`);
   a per-user budget across tasks in Redis (`stream/budget.rs`: stream starts
   per minute, page time per hour; 429 with `Retry-After`, open when Redis is
-  down).
+  down, and a stream that found Redis down stops asking it). The budget holds
+  one lazy `ConnectionManager`, as the search buckets below do: every page
+  charges it.
   Open streams take turns on `PAGE_SLOTS` pages at once, so the number of
   streams does not change what they ask of the database. Lanes, planning,
   lane loop, turns and wire format: `crates/soup_sync_stream`.

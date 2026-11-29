@@ -51,7 +51,8 @@ whose pages took the least time first.
   Tests validate the catalog with `apollo-compiler` against
   `static_assets/schema.graphql`.
 - Used by: `services/document_storage_service` (`src/api/graphql_soup/stream.rs`),
-  which supplies auth, the per-user `ActiveStreams` guard, and the schema executor.
+  which supplies auth, the open-stream limits (one per user, a cap per task),
+  the budget, and the schema executor.
 
 ## Recipes
 

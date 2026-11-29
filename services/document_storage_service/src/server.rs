@@ -1120,7 +1120,9 @@ async fn run_server() -> anyhow::Result<()> {
         },
     };
     let sync_stream_budget = RedisRateLimitAdapter {
-        redis: redis_client.clone(),
+        redis: redis_client
+            .get_connection_manager_lazy(redis::aio::ConnectionManagerConfig::new())
+            .context("failed to configure the sync stream budget's redis connection")?,
     };
     let call_service = Arc::new(call_service_builder.with_start_limiter(
         call::inbound::axum_router::RateLimitedCallStarts(call_public_rate_limiter.clone()),
