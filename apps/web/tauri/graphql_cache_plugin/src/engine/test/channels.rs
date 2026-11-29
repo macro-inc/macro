@@ -33,7 +33,7 @@ fn live_kb() -> u64 {
     memory_kb("VmRSS")
 }
 
-/// `joinBalanced` in `apps/web/src/lib/queries/soup/graphql/ast.ts`: an ID
+/// `joinBalanced` in `apps/web/src/lib/queries/soup/graphql/filter-ast.ts`: an ID
 /// list too deep as a chain is sent as a balanced tree of `or` nodes.
 fn balanced(ids: &[(String, String)]) -> serde_json::Value {
     if let [(id, _)] = ids {

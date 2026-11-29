@@ -1626,7 +1626,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   cache activity in `cache-activity-telemetry.ts`. Never start a root span per
   cache revision or choose a root by comparing no-op span identity.
 - Reactive GraphQL reads use `createLiveQuery` for a document and
-  `useSoupAstItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
+  `useSoupItemsQuery` (backed by `createSoupLiveQuery`) for Soup lists; see
   [choosing a reactive read](docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
   Keep predicate failure recovery generic: bound stale reads, retain same-scope rows, hydrate only missing identities, and preserve revision/generation fences; projection selection must not change recovery policy.
 - Reconcile cached Mail pages with same-query server membership; missing local

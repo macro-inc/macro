@@ -1030,7 +1030,7 @@ Use one default per data shape:
 | Data shape | Default | Notes |
 | --- | --- | --- |
 | GraphQL document | `createLiveQuery` from `@graphql-cache/solid/create-live-query` | Cursor-paginated documents use `createUrqlInfiniteQuery` from `@app/lib/urql-solid`. |
-| Soup list | `createSoupLiveQuery` | Feature code reads it through `useSoupAstItemsQuery`, which adds grouping and entity mapping. A request GraphQL cannot translate has no other transport: the list shows its error state. One-shot reads (exports, previews) use `fetchGraphqlSoupPage` or `fetchGraphqlSoupEntities` from `lib/queries/soup/graphql/fetch-page.ts`, not the REST soup endpoints. |
+| Soup list | `createSoupLiveQuery` | Feature code reads it through `useSoupItemsQuery`, which takes the GraphQL Soup input and adds grouping and entity mapping. An input the GraphQL filter compilers refuse has no other transport: the list shows its error state. One-shot reads (exports, previews) use `fetchGraphqlSoupPage` or `fetchGraphqlSoupEntities` from `lib/queries/soup/graphql/fetch-page.ts`, not the REST soup endpoints. |
 
 A list the translator has no GraphQL form for shows an
 `UntranslatableSoupListError` as its error state, and one error per reason and
@@ -1450,7 +1450,7 @@ and Mail policy through its predicate adapter. That policy remains outside
 generic cache-core.
 
 Supported Soup predicates can read indexed matches before a server response,
-using an empty baseline. `useSoupAstItemsQuery.cacheStatus` reports local
+using an empty baseline. `useSoupItemsQuery.cacheStatus` reports local
 predicate readiness separately from network loading; `ready` does not prove
 complete server membership. `fetchError` retains background failures even when
 the display-oriented `error` keeps cached results quiet. Explicit entity lookups
