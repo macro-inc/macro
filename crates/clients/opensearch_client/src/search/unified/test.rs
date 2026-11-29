@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::search::call_records::CallRecordSearchMode;
 use crate::search::documents::DocumentSearchMode;
 
 use crate::search::builder::updated_at_sort;

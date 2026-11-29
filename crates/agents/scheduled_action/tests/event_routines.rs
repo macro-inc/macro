@@ -299,7 +299,10 @@ impl Harness {
             ScheduledActionServiceImpl::new(actions.clone(), executor.clone(), tx, access.clone())
                 .with_event_routines(Everyone)
                 .with_owner_inboxes(Arc::new(EmailOwnerInboxes(
-                    email::outbound::EmailPgRepo::new(pool.clone()),
+                    email::outbound::EmailPgRepo::new(
+                        pool.clone(),
+                        Arc::new(PgAccessRepository::new(pool.clone())),
+                    ),
                 )));
         let app = scheduled_action_router(ScheduledActionRouterState {
             service: Arc::new(service),

@@ -535,8 +535,9 @@ impl WorkspaceWriter for Writer {
                         table,
                         table_version: TableVersion(1),
                         change: RowsResult::Inserted {
-                            rows: ids
-                                .unwrap_or_else(|| rows.iter().map(|_| RowId::new()).collect()),
+                            rows: ids.unwrap_or_else(|| {
+                                rows.iter().map(|_| RowId::generate()).collect()
+                            }),
                         },
                     })
                 }

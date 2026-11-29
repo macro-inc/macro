@@ -93,11 +93,11 @@ fn a_merge_names_the_merged_records_and_the_values_it_dropped() {
     let event = GraphqlActivityEvent::from(record(RecordedAction::Known(Action::RecordMerged(
         activity::domain::models::RecordMerge {
             merge_id: Uuid::nil(),
-            merged: vec![activity::MergedRecordName {
+            merged: vec![activity::domain::models::MergedRecordName {
                 id: "0199b1f2-3e22-75b2-97eb-d9c6b91accb1".to_string(),
                 name: Some("Old Co".to_string()),
             }],
-            dropped: vec![activity::DroppedPropertyValue {
+            dropped: vec![activity::domain::models::DroppedPropertyValue {
                 property: "0199b1f2-3e22-75b2-97eb-d9c6b91accb2".to_string(),
                 record: "0199b1f2-3e22-75b2-97eb-d9c6b91accb1".to_string(),
                 value: json!({ "type": "String", "value": "Silver" }),

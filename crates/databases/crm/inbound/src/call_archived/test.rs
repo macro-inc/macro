@@ -54,13 +54,16 @@ struct RecordingLinks {
     links: Mutex<Vec<(Uuid, CallPeople)>>,
 }
 
-impl CallRecordLinkStore for Arc<RecordingLinks> {
+struct SharedRecordingLinks(Arc<RecordingLinks>);
+
+impl CallRecordLinkStore for SharedRecordingLinks {
     async fn link_call_record(
         &self,
         call_record_id: Uuid,
         people: &CallPeople,
     ) -> Result<(), Report> {
-        self.links
+        self.0
+            .links
             .lock()
             .unwrap()
             .push((call_record_id, people.clone()));
@@ -72,7 +75,7 @@ fn consumer_failing(
     people: Option<CallPeople>,
     failures: u32,
 ) -> (
-    CallArchivedConsumer<FakeCalls, Arc<RecordingLinks>>,
+    CallArchivedConsumer<FakeCalls, SharedRecordingLinks>,
     Arc<RecordingLinks>,
     Arc<Mutex<u32>>,
 ) {
@@ -84,7 +87,7 @@ fn consumer_failing(
             failures: Mutex::new(failures),
             lookups: lookups.clone(),
         },
-        links.clone(),
+        SharedRecordingLinks(links.clone()),
     ));
     consumer.first_retry_delay = std::time::Duration::ZERO;
     (consumer, links, lookups)
@@ -93,7 +96,7 @@ fn consumer_failing(
 fn consumer(
     people: Option<CallPeople>,
 ) -> (
-    CallArchivedConsumer<FakeCalls, Arc<RecordingLinks>>,
+    CallArchivedConsumer<FakeCalls, SharedRecordingLinks>,
     Arc<RecordingLinks>,
 ) {
     let (consumer, links, _) = consumer_failing(people, 0);

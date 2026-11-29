@@ -73,7 +73,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     let deno = DenoRunner::new(binary.clone(), scratch.path().join("runs"), 128)
         .await
         .unwrap();
-    let checker = code_execution::outbound::deno::check::DenoChecker::new(
+    let checker = code_execution_outbound::deno::check::DenoChecker::new(
         binary,
         scratch.path().join("checks"),
         1,

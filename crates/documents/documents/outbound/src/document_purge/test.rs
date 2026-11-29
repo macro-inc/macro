@@ -17,12 +17,13 @@ use documents_core::{
 
 const DOCX: &str = "93000000-0000-0000-0000-000000000011";
 
+#[derive(Clone)]
 struct CapturingQueue {
     pool: PgPool,
-    documents: Mutex<Vec<(String, Owner)>>,
+    documents: Arc<Mutex<Vec<(String, Owner)>>>,
 }
 
-impl DocumentPurgeQueue for Arc<CapturingQueue> {
+impl DocumentPurgeQueue for CapturingQueue {
     async fn enqueue(&self, document_id: String, owner: Owner) -> Result<(), DocumentError> {
         let stored = macro_db_client::document::get_deleted_document_info(&self.pool, &document_id)
             .await
@@ -33,12 +34,13 @@ impl DocumentPurgeQueue for Arc<CapturingQueue> {
     }
 }
 
+#[derive(Clone)]
 struct RecordingPartReferences {
     pool: PgPool,
-    released: Mutex<Vec<Vec<String>>>,
+    released: Arc<Mutex<Vec<Vec<String>>>>,
 }
 
-impl DocxPartReferences for Arc<RecordingPartReferences> {
+impl DocxPartReferences for RecordingPartReferences {
     async fn release(&self, mut shas: Vec<String>) -> Result<(), DocumentError> {
         let deleted = macro_db_client::document::get_deleted_document_info(&self.pool, DOCX).await;
         assert!(matches!(deleted, Err(sqlx::Error::RowNotFound)));
@@ -49,25 +51,25 @@ impl DocxPartReferences for Arc<RecordingPartReferences> {
 }
 
 struct Fixture {
-    queue: Arc<CapturingQueue>,
-    part_references: Arc<RecordingPartReferences>,
+    queue: CapturingQueue,
+    part_references: RecordingPartReferences,
     purger: DocumentPurger<
         LegacyDocumentPurgeRepository,
-        Arc<CapturingQueue>,
-        Arc<RecordingPartReferences>,
+        CapturingQueue,
+        RecordingPartReferences,
         NoopMacroEventBroker,
     >,
 }
 
 fn fixture(pool: &PgPool) -> Fixture {
-    let queue = Arc::new(CapturingQueue {
+    let queue = CapturingQueue {
         pool: pool.clone(),
-        documents: Mutex::default(),
-    });
-    let part_references = Arc::new(RecordingPartReferences {
+        documents: Arc::default(),
+    };
+    let part_references = RecordingPartReferences {
         pool: pool.clone(),
-        released: Mutex::default(),
-    });
+        released: Arc::default(),
+    };
     let purger = DocumentPurger::new(
         LegacyDocumentPurgeRepository::new(pool.clone()),
         queue.clone(),

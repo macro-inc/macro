@@ -869,14 +869,14 @@ async fn the_egress_flag_is_read_once_per_user_for_a_while() {
 struct Accepts;
 
 #[async_trait::async_trait]
-impl code_execution::domain::CodeRunner for Accepts {
+impl code_execution_core::CodeRunner for Accepts {
     async fn run(
         &self,
-        _job: code_execution::domain::ExecutionJob,
-        _events: &mut code_execution::domain::EventSink,
+        _job: code_execution_core::ExecutionJob,
+        _events: &mut code_execution_core::EventSink,
         _cancellation: tokio_util::sync::CancellationToken,
-    ) -> code_execution::domain::Outcome {
-        code_execution::domain::Outcome::Succeeded {
+    ) -> code_execution_core::Outcome {
+        code_execution_core::Outcome::Succeeded {
             value: serde_json::Value::Null,
         }
     }
@@ -887,7 +887,7 @@ impl code_execution::domain::CodeRunner for Accepts {
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn suggestions_brief_programs_type_check() {
-    use code_execution::domain::{
+    use code_execution_core::{
         EventKind, ExecuteRequest, ExecutionService, Limits, Outcome, RunEnvironment,
     };
     use suggestions::domain::{model::GenerationTrigger, prompt::brief};
@@ -899,7 +899,7 @@ async fn suggestions_brief_programs_type_check() {
         .await
         .unwrap();
     assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let checker = code_execution::outbound::deno::check::DenoChecker::new(
+    let checker = code_execution_outbound::deno::check::DenoChecker::new(
         String::from_utf8(binary.stdout).unwrap().trim().into(),
         root.path().to_owned(),
         2,

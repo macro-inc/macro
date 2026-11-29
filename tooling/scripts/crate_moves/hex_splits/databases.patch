@@ -16,10 +16,10 @@ index 8945b31c7ef..d08baa89114 100644
    `share_permission_db_utils` (channel grants and the team share), `properties` (cell values),
    `macro_event_broker`/`macro_event_topics` (change notifications),
 diff --git a/crates/databases/databases/core/AGENTS.md b/crates/databases/databases/core/AGENTS.md
-index c646fcb494d..79c1e94fc59 100644
+index c646fcb494d..9a18f2462ac 100644
 --- a/crates/databases/databases/core/AGENTS.md
 +++ b/crates/databases/databases/core/AGENTS.md
-@@ -9,6 +9,23 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
+@@ -9,6 +9,25 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
  - Depends on: nothing in the family.
  - Used by: the facade and the other layers of the family; crates that need only the models and ports.
  
@@ -30,7 +30,9 @@ index c646fcb494d..79c1e94fc59 100644
 +  their own dev-only facade dependency for canonical shared source.
 +- `cell_has_value` is the shared pure required-column predicate.
 +- `inverse_replay_test` compiles canonical providers and fixtures only under
-+  `test` + `postgres` + `gateway`; provider dependencies are dev-only.
++  `test` + `postgres` + `gateway`; provider dependencies are dev-only. The
++  assembly uses the shared no-op publisher. Connection gateway publishing,
++  folder removal and derived-column backfill stay in the outbound adapter.
 +- Keep `apply_batch` private. The single real-Postgres inverse regression runs
 +  here with the same core type identities and its original assertions.
 +
@@ -44,7 +46,7 @@ index c646fcb494d..79c1e94fc59 100644
 +PostgreSQL provider assembly retains its original Activity adapter dev
 +dependency for the existing inverse-replay regression.
 diff --git a/crates/databases/databases/core/Cargo.toml b/crates/databases/databases/core/Cargo.toml
-index dc1e6416621..3fb3620ef45 100644
+index dc1e6416621..d842818710f 100644
 --- a/crates/databases/databases/core/Cargo.toml
 +++ b/crates/databases/databases/core/Cargo.toml
 @@ -7,30 +7,29 @@ version = "0.1.0"
@@ -84,14 +86,13 @@ index dc1e6416621..3fb3620ef45 100644
  properties_types = { workspace = true }
  rootcause = { workspace = true }
  serde = { workspace = true }
-@@ -44,7 +43,31 @@ utoipa = { workspace = true }
+@@ -44,7 +43,29 @@ utoipa = { workspace = true }
  uuid = { workspace = true }
  
  [dev-dependencies]
 +macro_event_broker = { workspace = true, default-features = false }
 +activity = { workspace = true, features = ["outbound"] }
 +anyhow = { workspace = true }
-+connection_gateway_client = { workspace = true }
 +entity_access_db_utils = { workspace = true }
 +entity_access_outbound = { workspace = true, default-features = true }
 +macro_db_migrator = { workspace = true }
@@ -110,7 +111,6 @@ index dc1e6416621..3fb3620ef45 100644
 +ignored = [
 +  "activity",
 +  "anyhow",
-+  "connection_gateway_client",
 +  "entity_access",
 +  "entity_access_db_utils",
 +  "entity_access_outbound",
@@ -208,16 +208,21 @@ index eb5ba28f45b..e58837390e8 100644
  
 diff --git a/crates/databases/databases/core/src/inverse_replay_test.rs b/crates/databases/databases/core/src/inverse_replay_test.rs
 new file mode 100644
-index 00000000000..d673612359a
+index 00000000000..af99b454364
 --- /dev/null
 +++ b/crates/databases/databases/core/src/inverse_replay_test.rs
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,71 @@
 +//! Real Postgres providers for the core-owned inverse replay regression.
 +
 +#[path = "../../outbound/src/entity_access_directory_body.rs"]
 +pub(super) mod entity_access_directory;
-+#[path = "../../outbound/src/gateway_event_publisher_body.rs"]
-+pub(super) mod gateway_event_publisher;
++pub(super) mod gateway_event_publisher {
++    use databases_core::models::{Awareness, DatabaseId, TableId, TableVersion};
++    use databases_core::ports::TableEventPublisher;
++    use macro_user_id::user_id::MacroUserIdStr;
++
++    include!("../../outbound/src/no_op_table_event_publisher.rs");
++}
 +pub(super) mod pg_cell_store;
 +pub(super) mod pg_databases_repo;
 +#[path = "../../outbound/src/pg_definition_store_body.rs"]
@@ -304,7 +309,7 @@ index 00000000000..3bd829f16a5
 +include!("../../../outbound/src/pg_cell_store_body.rs");
 diff --git a/crates/databases/databases/core/src/inverse_replay_test/pg_databases_repo.rs b/crates/databases/databases/core/src/inverse_replay_test/pg_databases_repo.rs
 new file mode 100644
-index 00000000000..8fbb022574e
+index 00000000000..0bb040506f4
 --- /dev/null
 +++ b/crates/databases/databases/core/src/inverse_replay_test/pg_databases_repo.rs
 @@ -0,0 +1,27 @@
@@ -314,7 +319,7 @@ index 00000000000..8fbb022574e
 +/// The change journal's statements, shared with the cell store's batches.
 +#[path = "../../../outbound/src/pg_databases_repo/creation.rs"]
 +mod creation;
-+#[path = "../../../outbound/src/pg_databases_repo/folders.rs"]
++#[path = "../../../outbound/src/pg_databases_repo/move_database.rs"]
 +mod folders;
 +#[path = "../../../outbound/src/pg_databases_repo/journal.rs"]
 +pub(crate) mod journal;
@@ -1198,10 +1203,10 @@ index 00000000000..85f39998cc7
 +    }
 +}
 diff --git a/crates/databases/databases/outbound/src/gateway_event_publisher.rs b/crates/databases/databases/outbound/src/gateway_event_publisher.rs
-index 84d256200fa..6ea7c7a2fcd 100644
+index 84d256200fa..44241e6be76 100644
 --- a/crates/databases/databases/outbound/src/gateway_event_publisher.rs
 +++ b/crates/databases/databases/outbound/src/gateway_event_publisher.rs
-@@ -1,254 +1,7 @@
+@@ -1,254 +1,8 @@
  //! Table-changed and awareness fan-out through the connection gateway; each
  //! client re-runs its own queries as itself, so results are never pushed.
  
@@ -1214,6 +1219,7 @@ index 84d256200fa..6ea7c7a2fcd 100644
 -use databases_core::models::{Awareness, DatabaseId, TableId, TableVersion};
 -use databases_core::ports::TableEventPublisher;
 +include!("gateway_event_publisher_body.rs");
++include!("no_op_table_event_publisher.rs");
  
  #[cfg(test)]
  mod test;
@@ -1459,10 +1465,10 @@ index 84d256200fa..6ea7c7a2fcd 100644
 -}
 diff --git a/crates/databases/databases/outbound/src/gateway_event_publisher_body.rs b/crates/databases/databases/outbound/src/gateway_event_publisher_body.rs
 new file mode 100644
-index 00000000000..f59ac673b4e
+index 00000000000..0fc4eb473c4
 --- /dev/null
 +++ b/crates/databases/databases/outbound/src/gateway_event_publisher_body.rs
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,216 @@
 +use chrono::{DateTime, Utc};
 +use connection_gateway_client::client::ConnectionGatewayClient;
 +use entity_kind::EntityType;
@@ -1611,38 +1617,6 @@ index 00000000000..f59ac673b4e
 +    }
 +}
 +
-+/// A publisher for hosts with no gateway (AI tool processes, tests): the
-+/// write still commits, clients simply refresh on their own.
-+#[derive(Debug, Clone, Copy, Default)]
-+pub struct NoOpTableEventPublisher;
-+
-+impl TableEventPublisher for NoOpTableEventPublisher {
-+    type Error = std::convert::Infallible;
-+
-+    async fn database_changed(&self, _database_id: DatabaseId) -> Result<(), Self::Error> {
-+        Ok(())
-+    }
-+
-+    async fn table_changed(
-+        &self,
-+        _database_id: DatabaseId,
-+        _table_id: TableId,
-+        _version: TableVersion,
-+    ) -> Result<(), Self::Error> {
-+        Ok(())
-+    }
-+
-+    async fn awareness(
-+        &self,
-+        _database_id: DatabaseId,
-+        _user_id: &MacroUserIdStr<'_>,
-+        _can_edit: bool,
-+        _state: &Awareness,
-+    ) -> Result<(), Self::Error> {
-+        Ok(())
-+    }
-+}
-+
 +/// The publisher for hosts that may or may not have gateway credentials;
 +/// without them the committed write's liveness ping is dropped.
 +#[derive(Debug, Clone)]
@@ -1709,6 +1683,43 @@ index 00000000000..f59ac673b4e
 +                .await
 +                .map_err(|never| match never {}),
 +        }
++    }
++}
+diff --git a/crates/databases/databases/outbound/src/no_op_table_event_publisher.rs b/crates/databases/databases/outbound/src/no_op_table_event_publisher.rs
+new file mode 100644
+index 00000000000..31446b4be3e
+--- /dev/null
++++ b/crates/databases/databases/outbound/src/no_op_table_event_publisher.rs
+@@ -0,0 +1,31 @@
++/// A publisher for hosts with no gateway (AI tool processes, tests): the
++/// write still commits, clients simply refresh on their own.
++#[derive(Debug, Clone, Copy, Default)]
++pub struct NoOpTableEventPublisher;
++
++impl TableEventPublisher for NoOpTableEventPublisher {
++    type Error = std::convert::Infallible;
++
++    async fn database_changed(&self, _database_id: DatabaseId) -> Result<(), Self::Error> {
++        Ok(())
++    }
++
++    async fn table_changed(
++        &self,
++        _database_id: DatabaseId,
++        _table_id: TableId,
++        _version: TableVersion,
++    ) -> Result<(), Self::Error> {
++        Ok(())
++    }
++
++    async fn awareness(
++        &self,
++        _database_id: DatabaseId,
++        _user_id: &MacroUserIdStr<'_>,
++        _can_edit: bool,
++        _state: &Awareness,
++    ) -> Result<(), Self::Error> {
++        Ok(())
 +    }
 +}
 diff --git a/crates/databases/databases/outbound/src/pg_cell_store.rs b/crates/databases/databases/outbound/src/pg_cell_store.rs
@@ -3737,10 +3748,10 @@ index 00000000000..b054993651d
 +    }
 +}
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo.rs b/crates/databases/databases/outbound/src/pg_databases_repo.rs
-index 0020d0cbda5..018fa699b45 100644
+index 0020d0cbda5..bb4cace7795 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo.rs
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo.rs
-@@ -17,734 +17,4 @@ mod test;
+@@ -17,233 +17,7 @@ mod test;
  /// View and card-place statements, shared with the cell store's batches.
  pub(crate) mod views;
  
@@ -3971,31 +3982,14 @@ index 0020d0cbda5..018fa699b45 100644
 -    .await?;
 -    Ok(())
 -}
--
--/// The databases filed in folders, for a folder trash to return to the root.
--#[derive(Debug, Clone)]
--pub struct PgDatabaseFolders {
--    pool: PgPool,
--}
--
--impl PgDatabaseFolders {
--    /// Unfile databases over the pool.
--    pub fn new(pool: PgPool) -> Self {
--        Self { pool }
--    }
--
--    /// Return the databases filed directly in any of `project_ids` to the
--    /// root, without the grants those folders passed down. A database is not
--    /// trashed with its folder, so trashing the folder files it at the root,
--    /// as purging the folder does.
--    pub async fn unfile_from_projects(
--        &self,
--        project_ids: &[String],
--    ) -> Result<(), PgDatabasesRepoError> {
--        folders::unfile_from_projects(&self.pool, project_ids).await
--    }
--}
--
++include!("pg_databases_repo_body.rs");
+ 
+ /// The databases filed in folders, for a folder trash to return to the root.
+ #[derive(Debug, Clone)]
+@@ -269,20 +43,7 @@ impl PgDatabaseFolders {
+     }
+ }
+ 
 -/// [`DatabasesRepo`] backed by MacroDB; a new database's title definition is
 -/// written through the properties domain, in the same transaction.
 -#[derive(Debug, Clone)]
@@ -4004,40 +3998,19 @@ index 0020d0cbda5..018fa699b45 100644
 -    properties: Properties,
 -}
 -
--impl<Properties> PgDatabasesRepo<Properties> {
+ impl<Properties> PgDatabasesRepo<Properties> {
 -    /// Create a repository over the pool and the properties writer.
 -    pub fn new(pool: PgPool, properties: Properties) -> Self {
 -        Self { pool, properties }
 -    }
 -
--    /// Every table of a live database with a derived column, ordered by
--    /// database and table.
--    pub async fn tables_with_derived_columns(
--        &self,
--    ) -> Result<Vec<(DatabaseId, TableId)>, PgDatabasesRepoError> {
--        let rows = sqlx::query!(
--            r#"
--            SELECT DISTINCT t.database_id, t.id
--            FROM database_columns c
--            JOIN database_tables t ON t.id = c.table_id
--            JOIN database_entities d ON d.database_id = t.database_id
--            WHERE c.config ->> 'kind' = 'derived' AND d.trashed_at IS NULL
--            ORDER BY t.database_id, t.id
--            "#
--        )
--        .fetch_all(&self.pool)
--        .await?;
--        Ok(rows
--            .into_iter()
--            .map(|row| {
--                (
--                    DatabaseId::from_uuid(row.database_id),
--                    TableId::from_uuid(row.id),
--                )
--            })
--            .collect())
--    }
--}
+     /// Every table of a live database with a derived column, ordered by
+     /// database and table.
+     pub async fn tables_with_derived_columns(
+@@ -311,440 +72,3 @@ impl<Properties> PgDatabasesRepo<Properties> {
+             .collect())
+     }
+ }
 -
 -impl<Properties> DatabasesRepo for PgDatabasesRepo<Properties>
 -where
@@ -4475,7 +4448,161 @@ index 0020d0cbda5..018fa699b45 100644
 -        Ok(versions)
 -    }
 -}
-+include!("pg_databases_repo_body.rs");
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/folders.rs b/crates/databases/databases/outbound/src/pg_databases_repo/folders.rs
+index 088f3ac0347..2e9c005724c 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/folders.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/folders.rs
+@@ -1,74 +1,6 @@
+ //! Filing a database in a folder, with the grants the folder passes down.
+ 
+-use entity_access_db_utils::project_grants::{
+-    drop_project_grants, inherit_project_grants, refuse_filing,
+-};
+-use entity_access_db_utils::team_share;
+-use entity_kind::EntityType;
+-use sqlx::PgPool;
+-use uuid::Uuid;
+-
+-use super::PgDatabasesRepoError;
+-use databases_core::models::DatabaseId;
+-
+-/// File a live database in `project_id`, or at the root, swapping the grants
+-/// it inherited from its old folder for the new folder's; `false` when it
+-/// is trashed or gone.
+-pub(super) async fn move_database(
+-    pool: &PgPool,
+-    id: DatabaseId,
+-    project_id: Option<&str>,
+-) -> Result<bool, PgDatabasesRepoError> {
+-    let mut transaction = pool.begin().await?;
+-    // The team-share guard comes before any row lock, as its writer requires.
+-    team_share::acquire_guard(&mut transaction).await?;
+-    let Some(previous) = sqlx::query_scalar!(
+-        "SELECT project_id FROM database_entities WHERE database_id = $1 AND trashed_at IS NULL FOR UPDATE",
+-        id.into_uuid(),
+-    )
+-    .fetch_optional(&mut *transaction)
+-    .await?
+-    else {
+-        return Ok(false);
+-    };
+-    sqlx::query!(
+-        "UPDATE database_entities SET project_id = $2, updated_at = now() WHERE database_id = $1",
+-        id.into_uuid(),
+-        project_id,
+-    )
+-    .execute(&mut *transaction)
+-    .await?;
+-    // Checked against the grants it holds before the swap below.
+-    if let Some(project_id) = project_id {
+-        refuse_filing(
+-            &mut transaction,
+-            id.as_uuid(),
+-            EntityType::Database,
+-            &Uuid::parse_str(project_id)?,
+-        )
+-        .await?;
+-    }
+-    if let Some(previous) = previous {
+-        drop_project_grants(
+-            &mut transaction,
+-            id.as_uuid(),
+-            EntityType::Database,
+-            &Uuid::parse_str(&previous)?,
+-        )
+-        .await?;
+-    }
+-    if let Some(project_id) = project_id {
+-        inherit_project_grants(
+-            &mut transaction,
+-            id.as_uuid(),
+-            EntityType::Database,
+-            &Uuid::parse_str(project_id)?,
+-        )
+-        .await?;
+-    }
+-    transaction.commit().await?;
+-    Ok(true)
+-}
++include!("move_database.rs");
+ 
+ /// Return the databases filed directly in any of `project_ids` to the root,
+ /// dropping the grants each inherited from its folder and the folders above.
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/move_database.rs b/crates/databases/databases/outbound/src/pg_databases_repo/move_database.rs
+new file mode 100644
+index 00000000000..0eb2ba5e4e8
+--- /dev/null
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/move_database.rs
+@@ -0,0 +1,69 @@
++use entity_access_db_utils::project_grants::{
++    drop_project_grants, inherit_project_grants, refuse_filing,
++};
++use entity_access_db_utils::team_share;
++use entity_kind::EntityType;
++use sqlx::PgPool;
++use uuid::Uuid;
++
++use super::PgDatabasesRepoError;
++use databases_core::models::DatabaseId;
++
++/// File a live database in `project_id`, or at the root, swapping the grants
++/// it inherited from its old folder for the new folder's; `false` when it
++/// is trashed or gone.
++pub(super) async fn move_database(
++    pool: &PgPool,
++    id: DatabaseId,
++    project_id: Option<&str>,
++) -> Result<bool, PgDatabasesRepoError> {
++    let mut transaction = pool.begin().await?;
++    // The team-share guard comes before any row lock, as its writer requires.
++    team_share::acquire_guard(&mut transaction).await?;
++    let Some(previous) = sqlx::query_scalar!(
++        "SELECT project_id FROM database_entities WHERE database_id = $1 AND trashed_at IS NULL FOR UPDATE",
++        id.into_uuid(),
++    )
++    .fetch_optional(&mut *transaction)
++    .await?
++    else {
++        return Ok(false);
++    };
++    sqlx::query!(
++        "UPDATE database_entities SET project_id = $2, updated_at = now() WHERE database_id = $1",
++        id.into_uuid(),
++        project_id,
++    )
++    .execute(&mut *transaction)
++    .await?;
++    // Checked against the grants it holds before the swap below.
++    if let Some(project_id) = project_id {
++        refuse_filing(
++            &mut transaction,
++            id.as_uuid(),
++            EntityType::Database,
++            &Uuid::parse_str(project_id)?,
++        )
++        .await?;
++    }
++    if let Some(previous) = previous {
++        drop_project_grants(
++            &mut transaction,
++            id.as_uuid(),
++            EntityType::Database,
++            &Uuid::parse_str(&previous)?,
++        )
++        .await?;
++    }
++    if let Some(project_id) = project_id {
++        inherit_project_grants(
++            &mut transaction,
++            id.as_uuid(),
++            EntityType::Database,
++            &Uuid::parse_str(project_id)?,
++        )
++        .await?;
++    }
++    transaction.commit().await?;
++    Ok(true)
++}
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs b/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs
 index 85ffe4dd9c8..9761e96c5f0 100644
 --- a/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs
@@ -6469,10 +6596,10 @@ index 00000000000..06946a6707f
 +}
 diff --git a/crates/databases/databases/outbound/src/pg_databases_repo_body.rs b/crates/databases/databases/outbound/src/pg_databases_repo_body.rs
 new file mode 100644
-index 00000000000..c0ca09ae0ed
+index 00000000000..1390b01832b
 --- /dev/null
 +++ b/crates/databases/databases/outbound/src/pg_databases_repo_body.rs
-@@ -0,0 +1,731 @@
+@@ -0,0 +1,679 @@
 +use std::collections::HashMap;
 +
 +use databases_types::position::{Position, PositionError, key_between};
@@ -6701,30 +6828,6 @@ index 00000000000..c0ca09ae0ed
 +    Ok(())
 +}
 +
-+/// The databases filed in folders, for a folder trash to return to the root.
-+#[derive(Debug, Clone)]
-+pub struct PgDatabaseFolders {
-+    pool: PgPool,
-+}
-+
-+impl PgDatabaseFolders {
-+    /// Unfile databases over the pool.
-+    pub fn new(pool: PgPool) -> Self {
-+        Self { pool }
-+    }
-+
-+    /// Return the databases filed directly in any of `project_ids` to the
-+    /// root, without the grants those folders passed down. A database is not
-+    /// trashed with its folder, so trashing the folder files it at the root,
-+    /// as purging the folder does.
-+    pub async fn unfile_from_projects(
-+        &self,
-+        project_ids: &[String],
-+    ) -> Result<(), PgDatabasesRepoError> {
-+        folders::unfile_from_projects(&self.pool, project_ids).await
-+    }
-+}
-+
 +/// [`DatabasesRepo`] backed by MacroDB; a new database's title definition is
 +/// written through the properties domain, in the same transaction.
 +#[derive(Debug, Clone)]
@@ -6737,34 +6840,6 @@ index 00000000000..c0ca09ae0ed
 +    /// Create a repository over the pool and the properties writer.
 +    pub fn new(pool: PgPool, properties: Properties) -> Self {
 +        Self { pool, properties }
-+    }
-+
-+    /// Every table of a live database with a derived column, ordered by
-+    /// database and table.
-+    pub async fn tables_with_derived_columns(
-+        &self,
-+    ) -> Result<Vec<(DatabaseId, TableId)>, PgDatabasesRepoError> {
-+        let rows = sqlx::query!(
-+            r#"
-+            SELECT DISTINCT t.database_id, t.id
-+            FROM database_columns c
-+            JOIN database_tables t ON t.id = c.table_id
-+            JOIN database_entities d ON d.database_id = t.database_id
-+            WHERE c.config ->> 'kind' = 'derived' AND d.trashed_at IS NULL
-+            ORDER BY t.database_id, t.id
-+            "#
-+        )
-+        .fetch_all(&self.pool)
-+        .await?;
-+        Ok(rows
-+            .into_iter()
-+            .map(|row| {
-+                (
-+                    DatabaseId::from_uuid(row.database_id),
-+                    TableId::from_uuid(row.id),
-+                )
-+            })
-+            .collect())
 +    }
 +}
 +

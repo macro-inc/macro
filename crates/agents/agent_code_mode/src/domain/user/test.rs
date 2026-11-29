@@ -30,7 +30,7 @@ impl ProgramExecutor for Returns {
     async fn check_program(
         &self,
         _: &ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: code_execution_core::ContextShape,
         _: CancellationToken,
     ) -> Result<(), Outcome> {
         Ok(())
@@ -193,12 +193,12 @@ impl ProgramExecutor for RejectsTypes {
     async fn check_program(
         &self,
         _: &ExecuteRequest,
-        shape: code_execution::domain::ContextShape,
+        shape: code_execution_core::ContextShape,
         _: CancellationToken,
     ) -> Result<(), Outcome> {
-        assert_eq!(shape, code_execution::domain::ContextShape::default());
-        Err(code_execution::domain::ExecutionFailure::new(
-            code_execution::domain::FailureCode::Compile,
+        assert_eq!(shape, code_execution_core::ContextShape::default());
+        Err(code_execution_core::ExecutionFailure::new(
+            code_execution_core::FailureCode::Compile,
             "The program wasn't run: it doesn't type-check against the Macro SDK.",
         )
         .into())

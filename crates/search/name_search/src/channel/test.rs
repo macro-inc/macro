@@ -674,7 +674,7 @@ async fn a_left_out_word_drops_channels_whose_name_as_the_viewer_sees_it_holds_i
             let excluded_terms: Vec<String> =
                 left_out.iter().map(|word| word.to_string()).collect();
             search_channel_names(
-                &pool,
+                &channel_names(&pool),
                 &user(MEMBER),
                 ChannelNameSearchScope {
                     excluded_terms: &excluded_terms,

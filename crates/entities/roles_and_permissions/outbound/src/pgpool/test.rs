@@ -26,7 +26,7 @@ async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
 
     let permissions = permissions
         .into_iter()
-        .map(|p| p.id.to_string())
+        .map(|p| p.id().to_string())
         .collect::<Vec<String>>();
 
     assert_eq!(permissions.len(), 3);
@@ -46,7 +46,7 @@ async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
 
     let permissions = permissions
         .into_iter()
-        .map(|p| p.id.to_string())
+        .map(|p| p.id().to_string())
         .collect::<Vec<String>>();
 
     assert_eq!(permissions.len(), 3);
@@ -89,7 +89,7 @@ async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()>
 
     let permissions = permissions
         .into_iter()
-        .map(|p| p.id.to_string())
+        .map(|p| p.id().to_string())
         .collect::<Vec<String>>();
 
     assert_eq!(permissions.len(), 2);
@@ -109,7 +109,7 @@ async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()>
 
     let permissions = permissions
         .into_iter()
-        .map(|p| p.id.to_string())
+        .map(|p| p.id().to_string())
         .collect::<Vec<String>>();
 
     assert_eq!(permissions.len(), 2);

@@ -4,7 +4,7 @@
 /// The change journal's statements, shared with the cell store's batches.
 #[path = "../../../outbound/src/pg_databases_repo/creation.rs"]
 mod creation;
-#[path = "../../../outbound/src/pg_databases_repo/folders.rs"]
+#[path = "../../../outbound/src/pg_databases_repo/move_database.rs"]
 mod folders;
 #[path = "../../../outbound/src/pg_databases_repo/journal.rs"]
 pub(crate) mod journal;

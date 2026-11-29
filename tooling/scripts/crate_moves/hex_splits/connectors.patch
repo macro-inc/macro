@@ -3160,28 +3160,6 @@ index 3db11acf6bc..2727076b9ef 100644
          CachedMacroConnectEnabledFlag::new(flags),
          overlays.clone(),
      );
-diff --git a/crates/integrations/connectors/outbound/src/composition/test.rs b/crates/integrations/connectors/outbound/src/composition/test.rs
-index d77960eaff8..81de4593148 100644
---- a/crates/integrations/connectors/outbound/src/composition/test.rs
-+++ b/crates/integrations/connectors/outbound/src/composition/test.rs
-@@ -40,7 +40,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
- 
- #[sqlx::test(
-     migrator = "MACRO_DB_MIGRATIONS",
--    fixtures(path = "../../fixtures", scripts("users"))
-+    fixtures(path = "../../outbound/fixtures", scripts("users"))
- )]
- async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
-     let connectors = connectors(pool);
-@@ -68,7 +68,7 @@ async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
- 
- #[sqlx::test(
-     migrator = "MACRO_DB_MIGRATIONS",
--    fixtures(path = "../../fixtures", scripts("users"))
-+    fixtures(path = "../../outbound/fixtures", scripts("users"))
- )]
- async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPool) {
-     use connectors_core::discovery::ConnectorCatalogService;
 diff --git a/crates/integrations/connectors/outbound/src/fake.rs b/crates/integrations/connectors/outbound/src/fake.rs
 index d67a85492e4..736a9cb32cd 100644
 --- a/crates/integrations/connectors/outbound/src/fake.rs

@@ -1,7 +1,9 @@
 use super::*;
 use email::outbound::EmailPgRepo;
+use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
+use std::sync::Arc;
 
 async fn user(pool: &PgPool, email: &str) -> MacroUserIdStr<'static> {
     let id = MacroUserIdStr::try_from_email(email).unwrap();
@@ -56,7 +58,10 @@ async fn an_owner_receives_mail_in_their_inboxes_and_those_delegated_to_them(poo
     .execute(&pool)
     .await
     .unwrap();
-    let inboxes = EmailOwnerInboxes(EmailPgRepo::new(pool));
+    let inboxes = EmailOwnerInboxes(EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool)),
+    ));
     let all = [own, shared, unshared, macro_uuid::generate_uuid_v7()];
 
     let mut theirs = inboxes.among(&owner, &all).await.unwrap();

@@ -6,7 +6,9 @@ use crate::domain::models::label::LabelsGained;
 use crate::domain::models::mailbox_action::MailboxAction;
 use crate::domain::ports::EmailRepo;
 use agent_correlation::context::{Attribution, as_program, scope_attribution};
+use entity_access_outbound::PgAccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
+use std::sync::Arc;
 
 struct Mailbox {
     sync: PgMailboxSync,
@@ -34,7 +36,10 @@ impl Mailbox {
             .unwrap();
         lease.is_import = false;
         Self {
-            repo: crate::outbound::EmailPgRepo::new(db.clone()),
+            repo: crate::outbound::EmailPgRepo::new(
+                db.clone(),
+                Arc::new(PgAccessRepository::new(db.clone())),
+            ),
             sync,
             db,
             link,

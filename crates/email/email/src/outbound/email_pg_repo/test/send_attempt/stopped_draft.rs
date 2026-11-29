@@ -2,6 +2,7 @@
 //! the admission is what logs that it failed.
 
 use super::*;
+use entity_access_outbound::PgAccessRepository;
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
@@ -16,7 +17,10 @@ async fn a_send_on_a_conflicted_draft_is_logged_and_reads_as_failed(
     )
     .execute(&pool)
     .await?;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    );
     let draft = prepared();
     repo.insert_message(
         &draft.message,
@@ -72,7 +76,7 @@ async fn a_send_on_a_working_draft_logs_no_failure(pool: Pool<Postgres>) -> anyh
     let telemetry = crate::telemetry_capture::Telemetry::default();
     let _guard = telemetry.install();
     let attempt = SendAttemptId(macro_uuid::generate_uuid_v7());
-    EmailPgRepo::new(pool)
+    EmailPgRepo::new(pool.clone(), Arc::new(PgAccessRepository::new(pool)))
         .admit_send(&actor(), link(), attempt, prepared())
         .await?;
     let events = telemetry.events("send admitted onto a draft that had already stopped");

@@ -121,13 +121,13 @@ impl ProgramExecutor for Executor {
     async fn check_program(
         &self,
         request: &ExecuteRequest,
-        shape: code_execution::domain::ContextShape,
+        shape: code_execution_core::ContextShape,
         _: CancellationToken,
     ) -> Result<(), Outcome> {
         assert!(shape.session && shape.execution);
         if request.source.contains("TYPE_ERROR") {
-            return Err(code_execution::domain::ExecutionFailure::new(
-                code_execution::domain::FailureCode::Compile,
+            return Err(code_execution_core::ExecutionFailure::new(
+                code_execution_core::FailureCode::Compile,
                 "The program wasn't run: it doesn't type-check against the Macro SDK.",
             )
             .into());
@@ -411,7 +411,7 @@ impl ProgramExecutor for ValueExecutor {
     async fn check_program(
         &self,
         _: &ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: code_execution_core::ContextShape,
         _: CancellationToken,
     ) -> Result<(), Outcome> {
         Ok(())
@@ -497,7 +497,7 @@ impl ProgramExecutor for ActivityExecutor {
     async fn check_program(
         &self,
         _: &ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: code_execution_core::ContextShape,
         _: CancellationToken,
     ) -> Result<(), Outcome> {
         Ok(())
@@ -659,7 +659,7 @@ impl ProgramExecutor for CancelActivityExecutor {
     async fn check_program(
         &self,
         _: &ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: code_execution_core::ContextShape,
         _: CancellationToken,
     ) -> Result<(), Outcome> {
         Ok(())

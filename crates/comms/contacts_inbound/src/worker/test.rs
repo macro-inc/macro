@@ -156,7 +156,6 @@ async fn processed_messages_are_deleted() {
 }
 
 /// A message sent from a traced request, carrying its context as SQS does.
-#[cfg(feature = "outbound")]
 fn traced_sqs_message(body: &str) -> aws_sdk_sqs::types::Message {
     let attribute = crate::trace_context::attribute().expect("the sender has a trace");
     aws_sdk_sqs::types::Message::builder()
@@ -167,7 +166,6 @@ fn traced_sqs_message(body: &str) -> aws_sdk_sqs::types::Message {
         .build()
 }
 
-#[cfg(feature = "outbound")]
 #[tokio::test]
 async fn each_message_is_a_finished_round_in_the_senders_trace_without_emails() {
     use opentelemetry::Value;

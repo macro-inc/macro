@@ -47,6 +47,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
+frecency_core = { workspace = true, features = ["ports"] }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }

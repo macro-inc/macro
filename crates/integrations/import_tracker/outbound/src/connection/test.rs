@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::model::ForbiddenReason;
 use connectors::fake::{FakeConnection, FakeConnectors};
+use import_tracker_core::model::ForbiddenReason;
 use serde_json::json;
 #[path = "../../../test_support.rs"]
 mod support;

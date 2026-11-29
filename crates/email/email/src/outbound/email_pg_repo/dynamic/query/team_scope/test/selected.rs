@@ -62,7 +62,7 @@ async fn parity(pool: &sqlx::PgPool, expected: bool) -> anyhow::Result<()> {
     );
 
     let interactions = sqlx::query_file!(
-        "../../databases/crm/src/outbound/companies_repo/email_privacy/interactions.sql",
+        "../../databases/crm/outbound/src/companies_repo/email_privacy/interactions.sql",
         S_TEAM,
         S_LINK,
         "other@peer.example"

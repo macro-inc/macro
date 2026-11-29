@@ -3406,19 +3406,19 @@ async fn home_unread_thread_feed_matches_unseen_participant_threads(
 /// Frecency is not requested by the walk below.
 struct NoFrecency;
 
-impl frecency::domain::ports::AggregateFrecencyStorage for NoFrecency {
+impl frecency_core::ports::AggregateFrecencyStorage for NoFrecency {
     type Err = anyhow::Error;
 
     async fn get_top_entities(
         &self,
-        _req: frecency::domain::models::FrecencyPageRequest<'_>,
-    ) -> Result<Vec<frecency::domain::models::AggregateFrecency>, Self::Err> {
+        _req: frecency_core::models::FrecencyPageRequest<'_>,
+    ) -> Result<Vec<frecency_core::models::AggregateFrecency>, Self::Err> {
         Ok(Vec::new())
     }
 
     async fn set_aggregate(
         &self,
-        _frecency: frecency::domain::models::AggregateFrecency,
+        _frecency: frecency_core::models::AggregateFrecency,
     ) -> Result<(), Self::Err> {
         Ok(())
     }
@@ -3427,7 +3427,7 @@ impl frecency::domain::ports::AggregateFrecencyStorage for NoFrecency {
         &self,
         _user_id: MacroUserIdStr<'a>,
         _entities: &'a [entity_kind::Entity<'a>],
-    ) -> Result<Vec<frecency::domain::models::AggregateFrecency>, Self::Err> {
+    ) -> Result<Vec<frecency_core::models::AggregateFrecency>, Self::Err> {
         Ok(Vec::new())
     }
 }

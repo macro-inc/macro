@@ -4,7 +4,8 @@ use super::{
 };
 use ai_billing_core::{
     AUTO_RELOAD_DEFAULT_MINIMUM_CENTS, AUTO_RELOAD_DEFAULT_TARGET_CENTS,
-    AUTO_RELOAD_TARGET_MAX_CENTS, AutoReloadThresholds, PlanTier, SubscriptionScope,
+    AUTO_RELOAD_TARGET_MAX_CENTS, AiPricing, AutoReloadThresholds, IncludedAllowanceCents,
+    OverageMarkupPercent, PlanAllowances, PlanTier, SubscriptionScope,
 };
 use axum::extract::{Query, State};
 use macro_uuid::Uuid;
@@ -55,9 +56,20 @@ fn return_urls_must_be_https_on_the_calling_origin() {
     );
 }
 
+fn catalog_pricing() -> AiPricing {
+    let pricing = crate::pricing_fixture::pricing();
+    AiPricing::new(
+        PlanAllowances {
+            business: IncludedAllowanceCents::new(6_000).unwrap(),
+            ..pricing.allowances()
+        },
+        OverageMarkupPercent::new(pricing.overage_markup_percent()).unwrap(),
+    )
+}
+
 #[tokio::test]
 async fn plan_catalog_lists_every_tier_and_marks_the_purchasable_ones() {
-    let pricing = crate::pricing_fixture::pricing();
+    let pricing = catalog_pricing();
     let catalog = get_plans_handler(State(pricing)).await.0;
     let summary = catalog
         .plans
@@ -124,7 +136,7 @@ async fn plan_catalog_lists_every_tier_and_marks_the_purchasable_ones() {
 
 #[tokio::test]
 async fn plan_catalog_lists_annual_prices_only_for_plans_sold_annually() {
-    let catalog = get_plans_handler(State(AiPricing::testing())).await.0;
+    let catalog = get_plans_handler(State(catalog_pricing())).await.0;
     let prices = catalog
         .plans
         .iter()

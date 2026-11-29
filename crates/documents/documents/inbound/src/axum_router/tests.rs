@@ -50,7 +50,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use super::{
-    DocumentRouterState, content_uploaded::content_uploaded_handler,
+    DocumentRejection, DocumentRouterState, content_uploaded::content_uploaded_handler,
     create_document::create_document_internal_handler, documents_router,
 };
 
@@ -63,7 +63,7 @@ mod upload_file;
 #[cfg(feature = "ai_tools")]
 mod word_document;
 use documents_core::{
-    content::DocumentContent,
+    content::{DocumentContent, DocumentContentLocation},
     create::DocumentCreator,
     events::InteractionReason,
     models::{
@@ -648,7 +648,7 @@ impl DocumentCreationService for FakeDocumentService {
     ) -> Result<(), DocumentError> {
         self.set_document_content(
             document_id,
-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
+            DocumentContent::ready(DocumentContentLocation::SyncService),
         )
         .await
     }

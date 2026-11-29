@@ -140,7 +140,7 @@ impl DocumentCreationService for RecordingService {
     ) -> Result<(), DocumentError> {
         self.set_document_content(
             document_id,
-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
+            DocumentContent::ready(crate::content::DocumentContentLocation::SyncService),
         )
         .await
     }

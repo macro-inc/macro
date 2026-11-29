@@ -1,7 +1,7 @@
 use std::cell::Cell;
 
-use email_api_client::domain::models::{MessageWithCalendarParts, RateLimitOrigin};
-use email_api_client::domain::ports::AlwaysAllowRateLimiter;
+use email_api_client_core::models::{MessageWithCalendarParts, RateLimitOrigin};
+use email_api_client_core::ports::AlwaysAllowRateLimiter;
 use serde_json::json;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,

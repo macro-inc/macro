@@ -338,7 +338,7 @@ async fn serve_local_replay_issuer() {
     use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
     use macro_authorization::{PgHarnessAuthorizationRepo, PgHarnessAuthorizer};
 
-    let database = database_env_vars::DatabaseUrl::new().unwrap().to_string();
+    let database = datastore_env_vars::DatabaseUrl::new().unwrap().to_string();
     let url = macro_service_urls::Url::parse(&database).unwrap();
     assert!(matches!(
         url.host_str(),

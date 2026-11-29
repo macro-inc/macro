@@ -3,7 +3,7 @@ use super::*;
 use std::sync::{Arc, Mutex};
 
 use crate::test_claims::decode_permission_token;
-use documents_core::content::DocumentContent;
+use documents_core::content::{DocumentContent, DocumentContentLocation};
 use documents_core::events::InteractionReason;
 use documents_core::models::{
     CreateTaskRequest, DocumentError, DocumentTeamShareResponse, EditDocumentServiceArgs,
@@ -405,7 +405,7 @@ impl DocumentCreationService for FakeDocumentService {
     ) -> Result<(), DocumentError> {
         self.set_document_content(
             document_id,
-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
+            DocumentContent::ready(DocumentContentLocation::SyncService),
         )
         .await
     }

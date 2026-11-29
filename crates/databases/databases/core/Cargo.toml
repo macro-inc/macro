@@ -46,7 +46,6 @@ uuid = { workspace = true }
 macro_event_broker = { workspace = true, default-features = false }
 activity = { workspace = true, features = ["outbound"] }
 anyhow = { workspace = true }
-connection_gateway_client = { workspace = true }
 entity_access_db_utils = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
@@ -64,7 +63,6 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 ignored = [
   "activity",
   "anyhow",
-  "connection_gateway_client",
   "entity_access",
   "entity_access_db_utils",
   "entity_access_outbound",

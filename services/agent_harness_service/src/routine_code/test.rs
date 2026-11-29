@@ -168,10 +168,10 @@ struct Programs(std::sync::Mutex<usize>);
 impl ProgramExecutor for Programs {
     async fn check_program(
         &self,
-        _: &code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: &code_execution_core::ExecuteRequest,
+        _: code_execution_core::ContextShape,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<(), code_execution::domain::Outcome> {
+    ) -> Result<(), code_execution_core::Outcome> {
         Ok(())
     }
     async fn execute_program(
@@ -343,10 +343,10 @@ struct RunTokens(std::sync::Mutex<Vec<String>>);
 impl ProgramExecutor for RunTokens {
     async fn check_program(
         &self,
-        _: &code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: &code_execution_core::ExecuteRequest,
+        _: code_execution_core::ContextShape,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<(), code_execution::domain::Outcome> {
+    ) -> Result<(), code_execution_core::Outcome> {
         Ok(())
     }
     async fn execute_program(

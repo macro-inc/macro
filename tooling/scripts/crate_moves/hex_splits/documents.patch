@@ -1,5 +1,5 @@
 diff --git a/crates/ai/agent_tools/src/build_context.rs b/crates/ai/agent_tools/src/build_context.rs
-index f199feb0d64..a8328dbe8c6 100644
+index 784d12ec4ad..be3fd7b3356 100644
 --- a/crates/ai/agent_tools/src/build_context.rs
 +++ b/crates/ai/agent_tools/src/build_context.rs
 @@ -387,6 +387,7 @@ pub async fn build_tool_service_context_from_env(
@@ -10,7 +10,7 @@ index f199feb0d64..a8328dbe8c6 100644
          distribution_url: env
              .document_storage_service_cloudfront_distribution_url
              .to_string(),
-@@ -449,7 +450,9 @@ pub async fn build_tool_service_context_from_env(
+@@ -450,7 +451,9 @@ pub async fn build_tool_service_context_from_env(
      let document_service = documents::domain::service::DocumentServiceImpl {
          repo: document_repo,
          cloudfront_config,
@@ -22,10 +22,10 @@ index f199feb0d64..a8328dbe8c6 100644
          task_properties_service,
          connection_service: NoOpConnectionService,
 diff --git a/crates/ai/agent_tools/src/tool_context.rs b/crates/ai/agent_tools/src/tool_context.rs
-index 850afab1a5d..3bd5d48c18c 100644
+index 110dafc38b4..75cdc334049 100644
 --- a/crates/ai/agent_tools/src/tool_context.rs
 +++ b/crates/ai/agent_tools/src/tool_context.rs
-@@ -1226,7 +1226,7 @@ pub type ToolDocumentService = documents::domain::service::DocumentServiceImpl<
+@@ -1289,7 +1289,7 @@ pub type ToolDocumentService = documents::domain::service::DocumentServiceImpl<
      ToolEntityAccessManagementService,
      ToolForeignEntityService,
      ToolEventBroker,
@@ -35,7 +35,7 @@ index 850afab1a5d..3bd5d48c18c 100644
  
  /// Type alias for the entity access service implementation
 diff --git a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
-index edad6e82f2f..347c3797a95 100644
+index 1fbe5758eb4..1ed19e53992 100644
 --- a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
 +++ b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
 @@ -57,13 +57,16 @@ pub(super) async fn host(pool: &PgPool) -> Host {
@@ -94,7 +94,7 @@ index eb6b8d371b7..0d6fb823a34 100644
  //! the same bounded retry) instead of being spawned fire-and-forget, so
  //! surface creation can report `ready` truthfully.
 diff --git a/crates/documents/documents/AGENTS.md b/crates/documents/documents/AGENTS.md
-index 3d9a96ea885..1648a649961 100644
+index 4d5d16adaea..43af72257bf 100644
 --- a/crates/documents/documents/AGENTS.md
 +++ b/crates/documents/documents/AGENTS.md
 @@ -57,7 +57,7 @@ word docs, Illustrator/Photoshop files).
@@ -131,7 +131,7 @@ index 3d9a96ea885..1648a649961 100644
  - Depends on (feature-gated): `entity_access`/`entity_registry` (permissions),
    `illustrator_engine`/`ai_toolset`/`ai_billing`/`ai_usage` (AI tools), `pptx_engine`/
    `psd_engine` (file formats), `lexical_client` (sync-service calls),
-@@ -146,16 +155,17 @@ word docs, Illustrator/Photoshop files).
+@@ -148,16 +157,17 @@ word docs, Illustrator/Photoshop files).
    `core/src/released_attachments/orphans.rs`; see
    [Orphaned email attachment scan](#orphaned-email-attachment-scan).
  
@@ -155,7 +155,7 @@ index 3d9a96ea885..1648a649961 100644
  
  ## Gotchas
  
-@@ -165,11 +175,11 @@ realtime appearance events do not re-ingest history.
+@@ -167,11 +177,11 @@ realtime appearance events do not re-ingest history.
    standalone.
  - The markdown backfill binary defaults to dry-run; the `_apply`/prod `just`
    recipes require a typed confirmation before writing.
@@ -201,7 +201,7 @@ index f4960aa5c50..0ae09385f17 100644
 +- Check minimal model, `ports`, `service`, `schema` and AI feature sets
 +  individually when changing dependency/feature ownership.
 diff --git a/crates/documents/documents/core/Cargo.toml b/crates/documents/documents/core/Cargo.toml
-index 4f5bd9b1c77..de7b2008912 100644
+index aa218665609..b83827cc08d 100644
 --- a/crates/documents/documents/core/Cargo.toml
 +++ b/crates/documents/documents/core/Cargo.toml
 @@ -7,15 +7,16 @@ version = "0.1.0"
@@ -568,6 +568,19 @@ index 6dc00e7b4f7..4aff2ccc1e3 100644
          id: id(n),
          parent: MessageParent::parse("document", DOCUMENT).unwrap(),
          thread_id: root.map(id),
+diff --git a/crates/documents/documents/core/src/create/test.rs b/crates/documents/documents/core/src/create/test.rs
+index 613282ddb75..1945842ee10 100644
+--- a/crates/documents/documents/core/src/create/test.rs
++++ b/crates/documents/documents/core/src/create/test.rs
+@@ -118,7 +118,7 @@ impl DocumentCreationService for FakeCreationService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(crate::content::DocumentContentLocation::SyncService),
+         )
+         .await
+     }
 diff --git a/crates/documents/documents/core/src/create/upload.rs b/crates/documents/documents/core/src/create/upload.rs
 index 14cfd67360b..8fe8eab3492 100644
 --- a/crates/documents/documents/core/src/create/upload.rs
@@ -582,7 +595,7 @@ index 14cfd67360b..8fe8eab3492 100644
  };
  use model_owner::CreationPrincipal;
 diff --git a/crates/documents/documents/core/src/create/upload/test.rs b/crates/documents/documents/core/src/create/upload/test.rs
-index a0a1ab35477..7ed39dfaa23 100644
+index fcacd98e846..b8dbbe732a9 100644
 --- a/crates/documents/documents/core/src/create/upload/test.rs
 +++ b/crates/documents/documents/core/src/create/upload/test.rs
 @@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
@@ -594,6 +607,15 @@ index a0a1ab35477..7ed39dfaa23 100644
  use macro_user_id::user_id::MacroUserIdStr;
  use permissions_types::share_permission::access_level::AccessLevel;
  use shared_types::document::response::DocumentResponseMetadata;
+@@ -140,7 +140,7 @@ impl DocumentCreationService for RecordingService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(crate::content::DocumentContentLocation::SyncService),
+         )
+         .await
+     }
 diff --git a/crates/documents/documents/core/src/design.rs b/crates/documents/documents/core/src/design.rs
 index cdcda26e823..7da5164ab59 100644
 --- a/crates/documents/documents/core/src/design.rs
@@ -805,7 +827,7 @@ index 16b69cc2d46..26fe41bbcb6 100644
  use permissions_types::share_permission::access_level::AccessLevel;
  use psd_engine::edit::{History, NewLayer, Op, Position};
 diff --git a/crates/documents/documents/core/src/ports.rs b/crates/documents/documents/core/src/ports.rs
-index e0aaf7e9042..b0e0d27d160 100644
+index 3a2357a6be5..a1b4850016c 100644
 --- a/crates/documents/documents/core/src/ports.rs
 +++ b/crates/documents/documents/core/src/ports.rs
 @@ -15,11 +15,11 @@ use std::collections::HashMap;
@@ -831,7 +853,7 @@ index e0aaf7e9042..b0e0d27d160 100644
      ) -> impl Future<Output = Result<Option<entity_kind::EntityAppearance>, Self::Err>> + Send;
  
      /// The error type returned by repository operations.
-@@ -751,7 +751,7 @@ pub trait EditingActivityStore: Send + Sync {
+@@ -758,7 +758,7 @@ pub trait EditingActivityStore: Send + Sync {
      /// the inactivity window without producing another activity.
      fn refresh_editing_sessions(
          &self,
@@ -936,7 +958,7 @@ index 8e079e7545c..8f045dcbfd9 100644
  use std::sync::{Arc, Mutex};
  
 diff --git a/crates/documents/documents/core/src/service.rs b/crates/documents/documents/core/src/service.rs
-index 61ddac8d255..a3260edd436 100644
+index 0ae8d1ec556..1bef5e127ff 100644
 --- a/crates/documents/documents/core/src/service.rs
 +++ b/crates/documents/documents/core/src/service.rs
 @@ -7,7 +7,7 @@ mod lifecycle;
@@ -987,7 +1009,7 @@ index 61ddac8d255..a3260edd436 100644
              get_signed_url(&constructed_url, &options)?
          } else {
              constructed_url
-@@ -1244,7 +1244,7 @@ impl<
+@@ -1256,7 +1256,7 @@ impl<
          };
  
          let access_level = match entity_access_receipt.entity_permission() {
@@ -996,7 +1018,7 @@ index 61ddac8d255..a3260edd436 100644
                  access_level
              }
              _ => unreachable!(),
-@@ -1825,7 +1825,7 @@ impl<
+@@ -1837,7 +1837,7 @@ impl<
  
          // Team sharing was authorized against the persisted owner above. Project moves and
          // the remaining permission fields keep requiring effective Owner access.
@@ -1005,7 +1027,7 @@ index 61ddac8d255..a3260edd436 100644
              entity_access_receipt.entity_permission()
          {
              if args.project_id.is_some()
-@@ -2346,7 +2346,7 @@ impl<
+@@ -2358,7 +2358,7 @@ impl<
      )]
      async fn update_task_status(
          &self,
@@ -1627,7 +1649,7 @@ index 1c234c09abc..ab29efd3868 100644
                  tracing::error!(error = ?error, "could not anchor comment to text");
                  message(
 diff --git a/crates/documents/documents/inbound/src/axum_router/create_document.rs b/crates/documents/documents/inbound/src/axum_router/create_document.rs
-index bde0a89a14f..42fd3523db5 100644
+index 390a4508136..aa950b72147 100644
 --- a/crates/documents/documents/inbound/src/axum_router/create_document.rs
 +++ b/crates/documents/documents/inbound/src/axum_router/create_document.rs
 @@ -1,5 +1,6 @@
@@ -1637,7 +1659,7 @@ index bde0a89a14f..42fd3523db5 100644
  use std::str::FromStr;
  
  use axum::{Json, extract::State};
-@@ -81,36 +82,40 @@ pub async fn create_document_internal_handler<
+@@ -85,36 +86,40 @@ pub async fn create_document_internal_handler<
      State(state): State<DocumentRouterState<T, Svc, Auth>>,
      caller: MacroAuthorizationExtractor<Auth, UserOrInternal>,
      project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateDocumentRequest, Svc, Auth>,
@@ -2025,7 +2047,7 @@ index 3ff4ca5c913..d852dc5f92f 100644
 +    result.map_err(DocumentRejection)
  }
 diff --git a/crates/documents/documents/inbound/src/axum_router/presentation.rs b/crates/documents/documents/inbound/src/axum_router/presentation.rs
-index 84a9e754a93..2dab3753b72 100644
+index aff8ff48c97..bd7f2fa4c3c 100644
 --- a/crates/documents/documents/inbound/src/axum_router/presentation.rs
 +++ b/crates/documents/documents/inbound/src/axum_router/presentation.rs
 @@ -3,6 +3,7 @@
@@ -2174,7 +2196,7 @@ index 22f7286897d..e5a75605b85 100644
 +    result.map_err(DocumentRejection)
  }
 diff --git a/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs b/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs
-index ec2bb79d3b8..e2540b2bd19 100644
+index cc67f4bfd63..ae3c652e33c 100644
 --- a/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs
 +++ b/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs
 @@ -6,6 +6,7 @@ use super::ai_edit::{
@@ -2215,7 +2237,7 @@ index ec2bb79d3b8..e2540b2bd19 100644
              SpreadsheetAiEditError::Admission(error) => error.into_response(),
              SpreadsheetAiEditError::Refused(reason) => (
                  StatusCode::UNPROCESSABLE_ENTITY,
-@@ -242,21 +245,25 @@ pub async fn read_spreadsheet_handler<
+@@ -246,21 +249,25 @@ pub async fn read_spreadsheet_handler<
      access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
      State(state): State<DocumentRouterState<T, Svc, Auth>>,
      request: Result<Json<ReadSpreadsheetRequest>, JsonRejection>,
@@ -2256,7 +2278,7 @@ index ec2bb79d3b8..e2540b2bd19 100644
  }
  
  /// Evaluate scratch formulas against a native spreadsheet with view access,
-@@ -285,21 +292,25 @@ pub async fn calculate_spreadsheet_handler<
+@@ -289,21 +296,25 @@ pub async fn calculate_spreadsheet_handler<
      access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
      State(state): State<DocumentRouterState<T, Svc, Auth>>,
      request: Result<Json<CalculateSpreadsheetRequest>, JsonRejection>,
@@ -2297,7 +2319,7 @@ index ec2bb79d3b8..e2540b2bd19 100644
  }
  
  /// Apply one atomic batch of operations to a native spreadsheet with edit
-@@ -330,18 +341,22 @@ pub async fn edit_spreadsheet_handler<
+@@ -334,18 +345,22 @@ pub async fn edit_spreadsheet_handler<
      access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
      State(state): State<DocumentRouterState<T, Svc, Auth>>,
      request: Result<Json<EditSpreadsheetRequest>, JsonRejection>,
@@ -2332,7 +2354,7 @@ index ec2bb79d3b8..e2540b2bd19 100644
  }
  
  /// Edit a native spreadsheet by instructions with the caller's edit access:
-@@ -380,11 +395,15 @@ pub async fn ai_edit_spreadsheet_handler<
+@@ -384,11 +399,15 @@ pub async fn ai_edit_spreadsheet_handler<
      access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
      State(state): State<DocumentRouterState<T, Svc, Auth>>,
      request: Result<Json<SpreadsheetAiEditRequest>, JsonRejection>,
@@ -2356,7 +2378,7 @@ index ec2bb79d3b8..e2540b2bd19 100644
 +    result.map_err(DocumentRejection)
  }
 diff --git a/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs b/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs
-index 6f4a6149d72..396ef1f4075 100644
+index d007fce8a4c..b19995ab614 100644
 --- a/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs
 +++ b/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs
 @@ -1,5 +1,6 @@
@@ -2366,7 +2388,7 @@ index 6f4a6149d72..396ef1f4075 100644
  use std::sync::Arc;
  
  use axum::{
-@@ -114,30 +115,34 @@ pub async fn task_similarity_search_handler<
+@@ -118,30 +119,34 @@ pub async fn task_similarity_search_handler<
      user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
      optional_team: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Svc, Auth>,
      Json(request): Json<TaskSimilaritySearchRequest>,
@@ -2392,6 +2414,8 @@ index 6f4a6149d72..396ef1f4075 100644
 -        )
 -        .await
 -        .map_err(task_dedup_error)?;
+-
+-    Ok(Json(TaskSimilaritySearchResponse { results }))
 +) -> Result<Json<TaskSimilaritySearchResponse>, DocumentRejection<DocumentError>> {
 +    let result: Result<_, DocumentError> = async {
 +        // Search the user's whole team, not just their own tasks: a duplicate is a
@@ -2415,8 +2439,7 @@ index 6f4a6149d72..396ef1f4075 100644
 +            )
 +            .await
 +            .map_err(task_dedup_error)?;
- 
--    Ok(Json(TaskSimilaritySearchResponse { results }))
++
 +        Ok(Json(TaskSimilaritySearchResponse { results }))
 +    }
 +    .await;
@@ -2424,7 +2447,7 @@ index 6f4a6149d72..396ef1f4075 100644
  }
  
  /// Handler for `POST /documents/{document_id}/duplicates/dismiss`.
-@@ -177,23 +182,27 @@ pub async fn delete_this_duplicate_task_handler<
+@@ -185,23 +190,27 @@ pub async fn delete_this_duplicate_task_handler<
      State(state): State<DocumentRouterState<T, Svc, Auth>>,
      doc: Extension<DocumentBasic>,
      Path((document_id, match_id)): Path<(String, Uuid)>,
@@ -2443,6 +2466,8 @@ index 6f4a6149d72..396ef1f4075 100644
 -        .dismiss_match_by_id(match_id)
 -        .await
 -        .map_err(task_dedup_error)?;
+-
+-    Ok(Json(GenericSuccessResponse { success: true }))
 +) -> Result<Json<GenericSuccessResponse>, DocumentRejection<DocumentError>> {
 +    let result: Result<_, DocumentError> = async {
 +        state
@@ -2459,8 +2484,7 @@ index 6f4a6149d72..396ef1f4075 100644
 +            .dismiss_match_by_id(match_id)
 +            .await
 +            .map_err(task_dedup_error)?;
- 
--    Ok(Json(GenericSuccessResponse { success: true }))
++
 +        Ok(Json(GenericSuccessResponse { success: true }))
 +    }
 +    .await;
@@ -2526,10 +2550,37 @@ index c8135ebc313..b47596bcf1f 100644
 +    result.map_err(DocumentRejection)
  }
 diff --git a/crates/documents/documents/inbound/src/axum_router/tests.rs b/crates/documents/documents/inbound/src/axum_router/tests.rs
-index 6760bfc0bff..57a9792f3e4 100644
+index cd540d1582c..1ddb73ceddb 100644
 --- a/crates/documents/documents/inbound/src/axum_router/tests.rs
 +++ b/crates/documents/documents/inbound/src/axum_router/tests.rs
-@@ -1129,11 +1129,11 @@ fn test_state(
+@@ -50,7 +50,7 @@ use tower::ServiceExt;
+ use uuid::Uuid;
+ 
+ use super::{
+-    DocumentRouterState, content_uploaded::content_uploaded_handler,
++    DocumentRejection, DocumentRouterState, content_uploaded::content_uploaded_handler,
+     create_document::create_document_internal_handler, documents_router,
+ };
+ 
+@@ -63,7 +63,7 @@ mod upload_file;
+ #[cfg(feature = "ai_tools")]
+ mod word_document;
+ use documents_core::{
+-    content::DocumentContent,
++    content::{DocumentContent, DocumentContentLocation},
+     create::DocumentCreator,
+     events::InteractionReason,
+     models::{
+@@ -648,7 +648,7 @@ impl DocumentCreationService for FakeDocumentService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(DocumentContentLocation::SyncService),
+         )
+         .await
+     }
+@@ -1141,11 +1141,11 @@ fn test_state(
      let creator = DocumentCreator::new(
          document_service.clone(),
          LexicalSyncMarkdownInitializer::new(
@@ -2544,7 +2595,7 @@ index 6760bfc0bff..57a9792f3e4 100644
          ),
          ReqwestDocumentBytesUploader::default(),
          LexicalCommsMentionTracker::new(pool.clone(), lexical_client.clone()),
-@@ -1199,9 +1199,11 @@ fn test_state(
+@@ -1211,9 +1211,11 @@ fn test_state(
                      "http://localhost/unused-editing-worker".to_string(),
                  ),
              ),
@@ -2559,7 +2610,7 @@ index 6760bfc0bff..57a9792f3e4 100644
              )),
              Arc::new(documents_core::word_document::NoWordDocumentFiles),
              "unused-jwt-secret".to_string(),
-@@ -2283,8 +2285,9 @@ async fn canvas_ai_edit_refuses_when_the_editor_applied_nothing_and_asked_back()
+@@ -2295,8 +2297,9 @@ async fn canvas_ai_edit_refuses_when_the_editor_applied_nothing_and_asked_back()
  
  #[tokio::test]
  async fn missing_email_attachment_is_a_coded_not_found() {
@@ -2793,18 +2844,19 @@ index f32d939cb71..aab27208f2c 100644
  use super::{
      DocumentToolContext,
 diff --git a/crates/documents/documents/inbound/src/toolset/edit_document/test.rs b/crates/documents/documents/inbound/src/toolset/edit_document/test.rs
-index c19ff3f2da5..133476c4e5f 100644
+index 9d3b8420281..739ca0603bf 100644
 --- a/crates/documents/documents/inbound/src/toolset/edit_document/test.rs
 +++ b/crates/documents/documents/inbound/src/toolset/edit_document/test.rs
-@@ -2,6 +2,7 @@ use super::*;
+@@ -2,14 +2,14 @@ use super::*;
  
  use std::sync::{Arc, Mutex};
  
+-use documents_core::content::DocumentContent;
 +use crate::test_claims::decode_permission_token;
- use documents_core::content::DocumentContent;
++use documents_core::content::{DocumentContent, DocumentContentLocation};
  use documents_core::events::InteractionReason;
  use documents_core::models::{
-@@ -9,7 +10,6 @@ use documents_core::models::{
+     CreateTaskRequest, DocumentError, DocumentTeamShareResponse, EditDocumentServiceArgs,
      GithubPullRequestsResponse, ImportEmailAttachmentRepoArgs, LocationQueryParams, NewDocument,
      TaskBranchName,
  };
@@ -2812,6 +2864,15 @@ index c19ff3f2da5..133476c4e5f 100644
  use documents_core::ports::editing::{
      CommentMarkPlacement, EditMode, EditResult, EditingWorkerService, EditorName,
  };
+@@ -405,7 +405,7 @@ impl DocumentCreationService for FakeDocumentService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(DocumentContentLocation::SyncService),
+         )
+         .await
+     }
 diff --git a/crates/documents/documents/justfile b/crates/documents/documents/justfile
 index 2ce85246392..bee2d226f18 100644
 --- a/crates/documents/documents/justfile
@@ -2923,6 +2984,78 @@ index edb794ad8d9..1c600bd7d05 100644
      models::DocumentError,
      purge::{
          DocumentPurgeQueue, DocumentPurgeRepository, DocxPartReferences, PurgeTarget, PurgedRows,
+diff --git a/crates/documents/documents/outbound/src/document_purge/test.rs b/crates/documents/documents/outbound/src/document_purge/test.rs
+index 5a08cf7a45c..73f8056a9df 100644
+--- a/crates/documents/documents/outbound/src/document_purge/test.rs
++++ b/crates/documents/documents/outbound/src/document_purge/test.rs
+@@ -17,12 +17,13 @@ use documents_core::{
+ 
+ const DOCX: &str = "93000000-0000-0000-0000-000000000011";
+ 
++#[derive(Clone)]
+ struct CapturingQueue {
+     pool: PgPool,
+-    documents: Mutex<Vec<(String, Owner)>>,
++    documents: Arc<Mutex<Vec<(String, Owner)>>>,
+ }
+ 
+-impl DocumentPurgeQueue for Arc<CapturingQueue> {
++impl DocumentPurgeQueue for CapturingQueue {
+     async fn enqueue(&self, document_id: String, owner: Owner) -> Result<(), DocumentError> {
+         let stored = macro_db_client::document::get_deleted_document_info(&self.pool, &document_id)
+             .await
+@@ -33,12 +34,13 @@ impl DocumentPurgeQueue for Arc<CapturingQueue> {
+     }
+ }
+ 
++#[derive(Clone)]
+ struct RecordingPartReferences {
+     pool: PgPool,
+-    released: Mutex<Vec<Vec<String>>>,
++    released: Arc<Mutex<Vec<Vec<String>>>>,
+ }
+ 
+-impl DocxPartReferences for Arc<RecordingPartReferences> {
++impl DocxPartReferences for RecordingPartReferences {
+     async fn release(&self, mut shas: Vec<String>) -> Result<(), DocumentError> {
+         let deleted = macro_db_client::document::get_deleted_document_info(&self.pool, DOCX).await;
+         assert!(matches!(deleted, Err(sqlx::Error::RowNotFound)));
+@@ -49,25 +51,25 @@ impl DocxPartReferences for Arc<RecordingPartReferences> {
+ }
+ 
+ struct Fixture {
+-    queue: Arc<CapturingQueue>,
+-    part_references: Arc<RecordingPartReferences>,
++    queue: CapturingQueue,
++    part_references: RecordingPartReferences,
+     purger: DocumentPurger<
+         LegacyDocumentPurgeRepository,
+-        Arc<CapturingQueue>,
+-        Arc<RecordingPartReferences>,
++        CapturingQueue,
++        RecordingPartReferences,
+         NoopMacroEventBroker,
+     >,
+ }
+ 
+ fn fixture(pool: &PgPool) -> Fixture {
+-    let queue = Arc::new(CapturingQueue {
++    let queue = CapturingQueue {
+         pool: pool.clone(),
+-        documents: Mutex::default(),
+-    });
+-    let part_references = Arc::new(RecordingPartReferences {
++        documents: Arc::default(),
++    };
++    let part_references = RecordingPartReferences {
+         pool: pool.clone(),
+-        released: Mutex::default(),
+-    });
++        released: Arc::default(),
++    };
+     let purger = DocumentPurger::new(
+         LegacyDocumentPurgeRepository::new(pool.clone()),
+         queue.clone(),
 diff --git a/crates/documents/documents/outbound/src/document_sync.rs b/crates/documents/documents/outbound/src/document_sync.rs
 index 5218a2788d8..d970ce51b5f 100644
 --- a/crates/documents/documents/outbound/src/document_sync.rs
@@ -2951,7 +3084,7 @@ index 9683368f262..aa5029626c2 100644
 +/// Owned document port adapters for existing client handles.
 +pub mod clients;
 diff --git a/crates/documents/documents/outbound/src/markdown_init.rs b/crates/documents/documents/outbound/src/markdown_init.rs
-index c1500dbe142..ee971548c60 100644
+index 4a80b7107d8..df0ae9ef82e 100644
 --- a/crates/documents/documents/outbound/src/markdown_init.rs
 +++ b/crates/documents/documents/outbound/src/markdown_init.rs
 @@ -23,7 +23,7 @@ use documents_core::ports::markdown::{
@@ -2963,7 +3096,7 @@ index c1500dbe142..ee971548c60 100644
      async fn markdown_to_loro_snapshot(
          &self,
          markdown: &str,
-@@ -78,7 +78,7 @@ impl LexicalSnapshotPort for LexicalClient {
+@@ -116,7 +116,7 @@ impl LexicalSnapshotPort for LexicalClient {
      }
  }
  
@@ -2972,7 +3105,7 @@ index c1500dbe142..ee971548c60 100644
      fn initialize_from_snapshot(
          &self,
          document_id: &str,
-@@ -104,7 +104,10 @@ enum SyncInitialization {
+@@ -142,7 +142,10 @@ enum SyncInitialization {
  /// Generic over the two port traits so tests can substitute mocks; defaults
  /// preserve the production wiring with the real HTTP clients.
  #[derive(Clone)]
@@ -2984,7 +3117,7 @@ index c1500dbe142..ee971548c60 100644
      lexical_client: L,
      sync_service_client: Arc<S>,
      sync_initialization: SyncInitialization,
-@@ -249,9 +252,32 @@ fn is_snapshot_already_exists(error: &anyhow::Error) -> bool {
+@@ -287,9 +290,32 @@ fn is_snapshot_already_exists(error: &anyhow::Error) -> bool {
  #[cfg(test)]
  mod tests {
      use super::*;
@@ -3054,7 +3187,7 @@ index 7b9f291d359..7138611ec47 100644
      assert_eq!(
          client.markdown("doc-1").await.unwrap(),
 diff --git a/crates/documents/documents/outbound/src/pg_document_repo.rs b/crates/documents/documents/outbound/src/pg_document_repo.rs
-index 35c026f6aa0..394a365dc86 100644
+index 4edf77eaff4..0d014fd55d0 100644
 --- a/crates/documents/documents/outbound/src/pg_document_repo.rs
 +++ b/crates/documents/documents/outbound/src/pg_document_repo.rs
 @@ -11,13 +11,15 @@ mod edit;
@@ -3561,7 +3694,7 @@ index 00000000000..a2e9a5be1ce
 +    }
 +}
 diff --git a/crates/documents/documents/outbound/src/pg_document_repo/tests.rs b/crates/documents/documents/outbound/src/pg_document_repo/tests.rs
-index 13a9da7add5..4aa513c8c77 100644
+index d2339dc9d68..50f3105a0ce 100644
 --- a/crates/documents/documents/outbound/src/pg_document_repo/tests.rs
 +++ b/crates/documents/documents/outbound/src/pg_document_repo/tests.rs
 @@ -173,22 +173,33 @@ async fn team_edit_exact_levels_omission_and_legacy_preservation(pool: Pool<Post
@@ -3708,7 +3841,7 @@ index 13a9da7add5..4aa513c8c77 100644
  }
  
  async fn insert_non_owner_user_access(pool: &Pool<Postgres>) {
-@@ -1710,7 +1743,7 @@ async fn insert_untracked_team_grant(pool: &Pool<Postgres>, level: AccessLevel)
+@@ -1756,7 +1789,7 @@ async fn insert_untracked_team_grant(pool: &Pool<Postgres>, level: AccessLevel)
             VALUES ($1, 'document', $2, 'team', $3)"#,
          uuid::Uuid::parse_str(TEST_DOCUMENT_ID).unwrap(),
          TEST_TEAM_ID.to_string(),
@@ -3785,11 +3918,11 @@ index 5b1ecba0a1f..259df62cc4e 100644
      ))
  }
 diff --git a/docs/design/property-target-entity-types.md b/docs/design/property-target-entity-types.md
-index 8dab42ce18f..4588d39c67e 100644
+index a3ede8a2ae5..0c96a08cce0 100644
 --- a/docs/design/property-target-entity-types.md
 +++ b/docs/design/property-target-entity-types.md
 @@ -210,8 +210,8 @@ Review at least:
- - `crates/databases/properties_inbound/src/toolset/set_entity_property.rs`
+ - `crates/databases/properties/inbound/src/toolset/set_entity_property.rs`
  - `crates/ai/agent_tools/src/tool_context.rs`
  - `services/document_storage_service/src/api/context.rs`
 -- `crates/documents/documents/src/domain/ports/mod.rs`
@@ -3813,7 +3946,7 @@ index 91cb6c93360..9de7fef8ce1 100644
     arrays, written by the calling agent.
  2. **An engine that commits the ops**, on the server:
 diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
-index 2c93ff70a4c..9906e2b30ba 100644
+index acd4e9d0ba0..8a664acf315 100644
 --- a/docs/guides/add-entity.md
 +++ b/docs/guides/add-entity.md
 @@ -173,7 +173,7 @@ Postgres repo.
@@ -3826,7 +3959,7 @@ index 2c93ff70a4c..9906e2b30ba 100644
    cleanup when the purge failed after the row was deleted. Owned collab surfaces
    are retired through `OwnedSurfaceService`.
 diff --git a/services/agent_harness_service/src/cognition/api/context/test.rs b/services/agent_harness_service/src/cognition/api/context/test.rs
-index d40f818c1f0..4faac21ffcd 100644
+index 994aa8f4eb8..ada55cd920d 100644
 --- a/services/agent_harness_service/src/cognition/api/context/test.rs
 +++ b/services/agent_harness_service/src/cognition/api/context/test.rs
 @@ -336,6 +336,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
@@ -3849,7 +3982,7 @@ index d40f818c1f0..4faac21ffcd 100644
          task_properties_service,
          agent_tools::NoOpConnectionService,
 diff --git a/services/agent_harness_service/src/cognition/server.rs b/services/agent_harness_service/src/cognition/server.rs
-index 9382bcaf0c9..316ceb832c2 100644
+index be6eb48eefc..28a33293825 100644
 --- a/services/agent_harness_service/src/cognition/server.rs
 +++ b/services/agent_harness_service/src/cognition/server.rs
 @@ -319,6 +319,7 @@ pub async fn build(
@@ -3870,10 +4003,10 @@ index 9382bcaf0c9..316ceb832c2 100644
          task_properties_service,
          NoOpConnectionService,
 diff --git a/services/document_storage_service/src/api/context.rs b/services/document_storage_service/src/api/context.rs
-index 0f49e7e37f4..b55a0232c70 100644
+index db37a036a2e..08a100da8dd 100644
 --- a/services/document_storage_service/src/api/context.rs
 +++ b/services/document_storage_service/src/api/context.rs
-@@ -469,7 +469,7 @@ pub(crate) type DocumentService = DocumentServiceImpl<
+@@ -479,7 +479,7 @@ pub(crate) type DocumentService = DocumentServiceImpl<
      EntityAccessManagementService,
      ForeignEntityServiceImpl<PgForeignEntityRepo>,
      DssEventBroker,
@@ -3964,7 +4097,7 @@ index a60c4292a54..4711bfb2223 100644
  
  async fn insert_instructions_document_with_stale_cleanup(
 diff --git a/services/document_storage_service/src/server.rs b/services/document_storage_service/src/server.rs
-index 59f58bac453..0fc5a236ec8 100644
+index 482f1a11569..10f11fcbf4c 100644
 --- a/services/document_storage_service/src/server.rs
 +++ b/services/document_storage_service/src/server.rs
 @@ -627,6 +627,9 @@ async fn run_server() -> anyhow::Result<()> {
@@ -4003,7 +4136,7 @@ index 59f58bac453..0fc5a236ec8 100644
          s3_upload_adapter,
          TaskPropertiesAdapter {
              system_properties: system_properties_service.clone(),
-@@ -1820,7 +1829,9 @@ async fn run_server() -> anyhow::Result<()> {
+@@ -1875,7 +1884,9 @@ async fn run_server() -> anyhow::Result<()> {
          documents_hex::domain::word_document::WordDocumentService::new(
              document_service.clone(),
              editing_worker.clone(),

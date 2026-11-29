@@ -2,8 +2,13 @@
 
 #[path = "../../outbound/src/entity_access_directory_body.rs"]
 pub(super) mod entity_access_directory;
-#[path = "../../outbound/src/gateway_event_publisher_body.rs"]
-pub(super) mod gateway_event_publisher;
+pub(super) mod gateway_event_publisher {
+    use databases_core::models::{Awareness, DatabaseId, TableId, TableVersion};
+    use databases_core::ports::TableEventPublisher;
+    use macro_user_id::user_id::MacroUserIdStr;
+
+    include!("../../outbound/src/no_op_table_event_publisher.rs");
+}
 pub(super) mod pg_cell_store;
 pub(super) mod pg_databases_repo;
 #[path = "../../outbound/src/pg_definition_store_body.rs"]

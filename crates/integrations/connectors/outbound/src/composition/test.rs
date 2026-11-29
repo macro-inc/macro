@@ -40,7 +40,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../outbound/fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
     let connectors = connectors(pool);
@@ -68,7 +68,7 @@ async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../outbound/fixtures", scripts("users"))
+    fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPool) {
     use connectors_core::discovery::ConnectorCatalogService;

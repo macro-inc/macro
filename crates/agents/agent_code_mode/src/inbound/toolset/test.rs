@@ -262,14 +262,14 @@ fn symbols_from_an_index_read_as_their_own_references() {
 struct Accepts;
 
 #[async_trait::async_trait]
-impl code_execution::domain::CodeRunner for Accepts {
+impl code_execution_core::CodeRunner for Accepts {
     async fn run(
         &self,
-        _job: code_execution::domain::ExecutionJob,
-        _events: &mut code_execution::domain::EventSink,
+        _job: code_execution_core::ExecutionJob,
+        _events: &mut code_execution_core::EventSink,
         _cancellation: CancellationToken,
-    ) -> code_execution::domain::Outcome {
-        code_execution::domain::Outcome::Succeeded {
+    ) -> code_execution_core::Outcome {
+        code_execution_core::Outcome::Succeeded {
             value: serde_json::Value::Null,
         }
     }
@@ -278,7 +278,7 @@ impl code_execution::domain::CodeRunner for Accepts {
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn every_documented_example_type_checks() {
-    use code_execution::domain::{
+    use code_execution_core::{
         EventKind, ExecuteRequest, ExecutionService, Limits, Outcome, RunEnvironment,
     };
 
@@ -289,7 +289,7 @@ async fn every_documented_example_type_checks() {
         .await
         .unwrap();
     assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let checker = code_execution::outbound::deno::check::DenoChecker::new(
+    let checker = code_execution_outbound::deno::check::DenoChecker::new(
         String::from_utf8(binary.stdout).unwrap().trim().into(),
         root.path().to_owned(),
         2,

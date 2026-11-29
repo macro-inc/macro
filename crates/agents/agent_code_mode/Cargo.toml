@@ -50,6 +50,7 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 code_execution_core = { workspace = true }
 
 [dev-dependencies]
+code_execution_outbound = { workspace = true }
 tempfile = { workspace = true }
 jev_classifier = { workspace = true, features = ["outbound"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

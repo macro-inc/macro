@@ -6,16 +6,14 @@
 
 use super::*;
 use crate::domain::mailbox::drafts::{MailboxDraftService, ports::*};
-use email_api_client::{
-    OutlookApiClientRepository,
-    domain::{
-        models::*,
-        ports::{AlwaysAllowRateLimiter, MailboxTokenSource},
-        service::mailbox::MailboxApiService,
-    },
+use email_api_client_core::{
+    models::*,
+    ports::{AlwaysAllowRateLimiter, MailboxTokenSource},
+    service::mailbox::MailboxApiService,
 };
+use email_api_client_outbound::OutlookApiClientRepository;
 use email_types::service::{address::ContactInfo, message::MessageToSend};
-use macro_service_urls::MicrosoftGraphUrl;
+use microsoft_graph_url::MicrosoftGraphUrl;
 use outlook_emulator::{MessageChange, OutlookEmulator, Seed};
 use std::sync::{Arc, Mutex};
 

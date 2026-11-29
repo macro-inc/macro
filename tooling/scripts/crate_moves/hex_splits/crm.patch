@@ -1508,6 +1508,38 @@ index 7266c8e09e3..63003d3024b 100644
 -) -> Result<Json<CrmTeamSettingsResponse>, CrmError> {
 +) -> Result<Json<CrmTeamSettingsResponse>, CrmHttpError> {
      let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+diff --git a/crates/databases/crm/inbound/src/call_archived/test.rs b/crates/databases/crm/inbound/src/call_archived/test.rs
+index 3bbae0d8fc4..0dfc94a4db7 100644
+--- a/crates/databases/crm/inbound/src/call_archived/test.rs
++++ b/crates/databases/crm/inbound/src/call_archived/test.rs
+@@ -56,3 +56,5 @@ struct RecordingLinks {
+ 
+-impl CallRecordLinkStore for Arc<RecordingLinks> {
++struct SharedRecordingLinks(Arc<RecordingLinks>);
++
++impl CallRecordLinkStore for SharedRecordingLinks {
+     async fn link_call_record(
+@@ -62,3 +64,4 @@ impl CallRecordLinkStore for Arc<RecordingLinks> {
+     ) -> Result<(), Report> {
+-        self.links
++        self.0
++            .links
+             .lock()
+@@ -74,3 +77,3 @@ fn consumer_failing(
+ ) -> (
+-    CallArchivedConsumer<FakeCalls, Arc<RecordingLinks>>,
++    CallArchivedConsumer<FakeCalls, SharedRecordingLinks>,
+     Arc<RecordingLinks>,
+@@ -86,3 +89,3 @@ fn consumer_failing(
+         },
+-        links.clone(),
++        SharedRecordingLinks(links.clone()),
+     ));
+@@ -95,3 +98,3 @@ fn consumer(
+ ) -> (
+-    CallArchivedConsumer<FakeCalls, Arc<RecordingLinks>>,
++    CallArchivedConsumer<FakeCalls, SharedRecordingLinks>,
+     Arc<RecordingLinks>,
 diff --git a/crates/databases/crm/inbound/src/pipeline_workflows.rs b/crates/databases/crm/inbound/src/pipeline_workflows.rs
 index 559ffc76fa3..42fb072078c 100644
 --- a/crates/databases/crm/inbound/src/pipeline_workflows.rs
@@ -2256,10 +2288,14 @@ index b14e4c262a7..e7eaecd16c1 100644
 +    let owner = crate::test_receipts::contact::<EditAccessLevel>(id, team).await;
      assert!(matches!(
 diff --git a/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs b/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs
-index c738482d5ce..4fa56efe19a 100644
+index c738482d5ce..d5de23663cd 100644
 --- a/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs
 +++ b/crates/databases/crm/outbound/src/companies_repo/test/create_company.rs
-@@ -260,3 +260,3 @@ async fn name_only_company_accepts_personal_email_without_inference(
+@@ -251,3 +251,2 @@ async fn name_only_company_accepts_personal_email_without_inference(
+     use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+-    use crm_core::auth::CrmTeamReceipt;
+     use crm_core::service::{CrmService, CrmServiceImpl};
+@@ -260,3 +259,3 @@ async fn name_only_company_accepts_personal_email_without_inference(
      let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
 -    let access = CrmTeamReceipt::<MemberTeamRole>::dangerously_internal(team_id);
 +    let access = crate::test_receipts::team::<MemberTeamRole>(team_id);

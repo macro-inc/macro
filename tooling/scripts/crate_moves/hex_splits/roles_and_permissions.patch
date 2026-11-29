@@ -126,3 +126,43 @@ index 3bda26170d3..c6785c58052 100644
          .iter()
          .filter_map(|r| {
              r.role_id.parse().ok().or_else(|| {
+diff --git a/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs b/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs
+index 7058f366784..7d28a702097 100644
+--- a/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs
++++ b/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs
+@@ -26,7 +26,7 @@ async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 3);
+@@ -46,7 +46,7 @@ async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 3);
+@@ -89,7 +89,7 @@ async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()>
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 2);
+@@ -109,7 +109,7 @@ async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()>
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 2);

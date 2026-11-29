@@ -944,7 +944,7 @@ index f1b7bff8558..01a9dbc9f90 100644
  - Used by: composition roots, `agent_tools`, `call`, `name_search`,
    `search_service`, and `agent_harness`'s tests.
 diff --git a/crates/comms/channels/outbound/Cargo.toml b/crates/comms/channels/outbound/Cargo.toml
-index b678e696492..f7db557e7c9 100644
+index b678e696492..90741145938 100644
 --- a/crates/comms/channels/outbound/Cargo.toml
 +++ b/crates/comms/channels/outbound/Cargo.toml
 @@ -11,10 +11,11 @@ attachment = ["channels_core/attachment"]
@@ -961,6 +961,14 @@ index b678e696492..f7db557e7c9 100644
  entity_access_db_utils = { workspace = true }
  filter_ast = { workspace = true }
  indexmap = { workspace = true }
+@@ -46,6 +47,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ 
+ [dev-dependencies]
+ bot_id = { workspace = true, features = ["test-utils"] }
++frecency_core = { workspace = true, features = ["ports"] }
+ macro_db_migrator = { workspace = true }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
 diff --git a/crates/comms/channels/outbound/src/entity_access_comment_parents.rs b/crates/comms/channels/outbound/src/entity_access_comment_parents.rs
 index 2c30c68c2b4..23a273ebf7f 100644
 --- a/crates/comms/channels/outbound/src/entity_access_comment_parents.rs
@@ -1446,6 +1454,43 @@ index 605189e7113..7c78317007e 100644
      Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole,
      ParticipantRole as AccessRole,
  };
+diff --git a/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs b/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs
+index 2f7563599e6..c1b7d970e93 100644
+--- a/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs
++++ b/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs
+@@ -3406,19 +3406,19 @@ async fn home_unread_thread_feed_matches_unseen_participant_threads(
+ /// Frecency is not requested by the walk below.
+ struct NoFrecency;
+ 
+-impl frecency::domain::ports::AggregateFrecencyStorage for NoFrecency {
++impl frecency_core::ports::AggregateFrecencyStorage for NoFrecency {
+     type Err = anyhow::Error;
+ 
+     async fn get_top_entities(
+         &self,
+-        _req: frecency::domain::models::FrecencyPageRequest<'_>,
+-    ) -> Result<Vec<frecency::domain::models::AggregateFrecency>, Self::Err> {
++        _req: frecency_core::models::FrecencyPageRequest<'_>,
++    ) -> Result<Vec<frecency_core::models::AggregateFrecency>, Self::Err> {
+         Ok(Vec::new())
+     }
+ 
+     async fn set_aggregate(
+         &self,
+-        _frecency: frecency::domain::models::AggregateFrecency,
++        _frecency: frecency_core::models::AggregateFrecency,
+     ) -> Result<(), Self::Err> {
+         Ok(())
+     }
+@@ -3427,7 +3427,7 @@ impl frecency::domain::ports::AggregateFrecencyStorage for NoFrecency {
+         &self,
+         _user_id: MacroUserIdStr<'a>,
+         _entities: &'a [entity_kind::Entity<'a>],
+-    ) -> Result<Vec<frecency::domain::models::AggregateFrecency>, Self::Err> {
++    ) -> Result<Vec<frecency_core::models::AggregateFrecency>, Self::Err> {
+         Ok(Vec::new())
+     }
+ }
 diff --git a/crates/types/channel_types/AGENTS.md b/crates/types/channel_types/AGENTS.md
 index b63fd7351a0..204f7818139 100644
 --- a/crates/types/channel_types/AGENTS.md

@@ -16,7 +16,9 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
   their own dev-only facade dependency for canonical shared source.
 - `cell_has_value` is the shared pure required-column predicate.
 - `inverse_replay_test` compiles canonical providers and fixtures only under
-  `test` + `postgres` + `gateway`; provider dependencies are dev-only.
+  `test` + `postgres` + `gateway`; provider dependencies are dev-only. The
+  assembly uses the shared no-op publisher. Connection gateway publishing,
+  folder removal and derived-column backfill stay in the outbound adapter.
 - Keep `apply_batch` private. The single real-Postgres inverse regression runs
   here with the same core type identities and its original assertions.
 

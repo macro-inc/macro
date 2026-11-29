@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::domain::scheduled::{EmailSchedulingRepo, ScheduleChange};
+use entity_access_outbound::PgAccessRepository;
 use std::time::Duration;
 
 fn thread() -> Uuid {
@@ -72,7 +73,10 @@ async fn a_draft_save_runs_beside_a_population_and_gives_up_behind_a_worker(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     outlook(&pool).await?;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    );
     let draft = prepared();
     let save = || {
         repo.insert_message(
@@ -109,7 +113,10 @@ async fn a_send_admission_runs_beside_a_population_and_gives_up_behind_a_worker(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     outlook(&pool).await?;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    );
     let attempt = SendAttemptId(macro_uuid::generate_uuid_v7());
 
     let held = worker(&pool).await?;
@@ -142,7 +149,7 @@ async fn concurrent_admissions_of_one_draft_still_send_it_once(
     let held = worker(&pool).await?;
     let admit = |pool: Pool<Postgres>| {
         tokio::spawn(async move {
-            EmailPgRepo::new(pool)
+            EmailPgRepo::new(pool.clone(), Arc::new(PgAccessRepository::new(pool)))
                 .admit_send(
                     &actor(),
                     link(),
@@ -200,7 +207,10 @@ async fn undo_send_runs_beside_a_population_and_gives_up_behind_a_worker(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     outlook(&pool).await?;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    );
     let attempt = SendAttemptId(macro_uuid::generate_uuid_v7());
     repo.admit_send(&actor(), link(), attempt, prepared())
         .await?;
@@ -230,7 +240,10 @@ async fn scheduling_runs_beside_a_population_and_gives_up_behind_a_worker(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     outlook(&pool).await?;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    );
     let actor = actor();
     let schedule = || {
         repo.change_schedule(
@@ -276,7 +289,10 @@ async fn a_discard_runs_beside_a_population_and_gives_up_behind_a_worker(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     outlook(&pool).await?;
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    );
     let actor = actor();
     let links = [link()];
     let discard =
@@ -304,7 +320,10 @@ async fn a_discard_runs_beside_a_population_and_gives_up_behind_a_worker(
     fixtures(path = "../../../../../fixtures", scripts("email_draft"))
 )]
 async fn a_sender_block_gives_up_behind_a_population(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    let repo = EmailPgRepo::new(pool.clone());
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    );
     let actor = actor();
     let block = || repo.commit_sender_policy(&actor, link(), "sender@example.com", true, None);
     let filters = || async {
@@ -340,9 +359,12 @@ async fn a_draft_save_recomputes_its_thread_after_another_write_to_it(
     // A first save settles the thread, so the next save's recompute reaches
     // the thread row only in the statement that writes its aggregate.
     let draft = prepared();
-    EmailPgRepo::new(pool.clone())
-        .insert_message(&draft.message, &draft.contacts, link(), None, true)
-        .await?;
+    EmailPgRepo::new(
+        pool.clone(),
+        Arc::new(PgAccessRepository::new(pool.clone())),
+    )
+    .insert_message(&draft.message, &draft.contacts, link(), None, true)
+    .await?;
     // Another write in the thread marks its received message unread and
     // holds the thread while the draft save runs beside it.
     let mut other = pool.begin().await?;
@@ -361,7 +383,7 @@ async fn a_draft_save_recomputes_its_thread_after_another_write_to_it(
         let pool = pool.clone();
         async move {
             let draft = prepared();
-            EmailPgRepo::new(pool)
+            EmailPgRepo::new(pool.clone(), Arc::new(PgAccessRepository::new(pool)))
                 .insert_message(&draft.message, &draft.contacts, link(), None, true)
                 .await
                 .map(|_| ())
@@ -403,7 +425,7 @@ async fn new_drafts_saved_together_in_one_thread_both_commit(
             let mut draft = prepared();
             draft.message.db_id = macro_uuid::generate_uuid_v7();
             draft.message.send_time = None;
-            EmailPgRepo::new(pool)
+            EmailPgRepo::new(pool.clone(), Arc::new(PgAccessRepository::new(pool)))
                 .insert_message(&draft.message, &draft.contacts, link(), None, true)
                 .await
                 // The settled ids prove the save was accepted, not refused.

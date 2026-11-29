@@ -249,7 +249,6 @@ async fn name_only_company_accepts_personal_email_without_inference(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     use crate::no_op_resolver::NoOpCompanyMetadataResolver;
-    use crm_core::auth::CrmTeamReceipt;
     use crm_core::service::{CrmService, CrmServiceImpl};
     use entity_access::domain::models::MemberTeamRole;
 
