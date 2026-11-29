@@ -370,11 +370,12 @@ describe('a failed write', () => {
 
       // The read has the week's keys and is selecting their events when a
       // failed delete rolls back and puts its event in the cache again. The
-      // rollback's notice joins the read still out.
+      // rollback's notice joins the read still out, and the week refreshes
+      // once more after it, as refreshes are spaced.
       rolledBack = true;
       notify(parseCacheRevision('2'));
       selecting.resolve();
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(250);
       expect({
         reads: calendarRange.mock.calls.length,
         items: query.data?.items.length,

@@ -467,7 +467,7 @@ describe('a replaced cache host', () => {
       syncs: () => true,
       caughtUp: () => true,
       catchUp: async () => 'current',
-      canCatchUp: () => true,
+      willBeCaughtUp: () => true,
     } as unknown as CalendarSyncController);
     const keys = calendarKeys.occurrences('user-1', range);
     client.setQueryData(keys._ctx.graphql.queryKey, initialData);

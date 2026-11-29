@@ -34,7 +34,11 @@ import {
   type CalendarSyncController,
   calendarSyncSource,
 } from './graphql/sync-controller';
-import { readCalendarViewport, startDirectRead } from './graphql/viewport';
+import {
+  type CalendarViewportRead,
+  readCalendarViewport,
+  startDirectRead,
+} from './graphql/viewport';
 import { type CalendarOccurrenceQueryRange, calendarKeys } from './keys';
 
 export type { CalendarOccurrenceQueryRange } from './keys';
@@ -181,7 +185,7 @@ async function readCachedCalendarOccurrences(
   host: CacheHost,
   range: CalendarOccurrenceQueryRange,
   signal: AbortSignal
-): Promise<CalendarOccurrencesData> {
+): Promise<CalendarViewportRead> {
   return Telemetry.span(
     'calendar.occurrences.read',
     { sampling: 'perf' },
@@ -206,7 +210,7 @@ async function readCachedCalendarOccurrences(
         signal.throwIfAborted();
         recordCalendarRestAnswer();
       }
-      return read.value.data;
+      return read.value;
     }
   );
 }
@@ -221,6 +225,9 @@ type HostRead = { host: CacheHost; signal: AbortSignal };
  * query's.
  */
 const latestReads = new WeakMap<QueryClient, Map<string, HostRead>>();
+
+/** Per occurrence query, which path answered the week it holds. */
+const answerSources = new WeakMap<object, CalendarViewportRead['source']>();
 
 /** Whether `client`'s read of `queryKey` is running on `host`. */
 function readingOn(client: QueryClient, host: CacheHost, queryKey: QueryKey) {
@@ -245,10 +252,31 @@ async function readOnHost(
   const read = { host, signal };
   reads.set(hash, read);
   try {
-    return await readCachedCalendarOccurrences(host, range, signal);
+    const answer = await readCachedCalendarOccurrences(host, range, signal);
+    const query = client.getQueryCache().find({ queryKey, exact: true });
+    if (query && reads.get(hash) === read && !signal.aborted) {
+      answerSources.set(query, answer.source);
+    }
+    return answer.data;
   } finally {
     if (reads.get(hash) === read) reads.delete(hash);
   }
+}
+
+/**
+ * Whether a change in `host`'s cache can change the week `queryKey` shows.
+ * One the server answered shows the server as it was then, which a cache
+ * still behind it does not hold: a read now would run a delta and, were that
+ * slow, answer from the server again, and its commit would be the next change.
+ */
+function cacheChangeCanShow(
+  client: QueryClient,
+  host: CacheHost,
+  queryKey: QueryKey
+): boolean {
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (!query || answerSources.get(query) !== 'direct') return true;
+  return calendarSyncSource(host).willBeCaughtUp();
 }
 
 // Cached callbacks close over the resolved host, range and flags only.
@@ -349,16 +377,24 @@ async function readAgain(
 }
 
 /**
- * Refreshes a viewport the cache told of a change. A read already out joins
- * the refresh, but it may have read the week before the change, so the week
- * is read once more after that read settles. Each change that lands while a
- * read is out, its own gap commits included, costs one more local read.
+ * Refreshes a viewport the cache told of a change. A read already out is
+ * joined, but it may have read the week before the change, so the viewport
+ * refreshes once more after it settles (`refreshAgain`), on the same terms
+ * as any refresh: once for every change that landed during that read, and
+ * only while the tab is visible.
  */
-async function refreshViewport(client: QueryClient, queryKey: QueryKey) {
-  const outDuringChange =
-    client.getQueryState(queryKey)?.fetchStatus === 'fetching';
-  await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
-  if (!outDuringChange) return;
+async function refreshViewport(
+  client: QueryClient,
+  host: CacheHost,
+  queryKey: QueryKey,
+  refreshAgain: () => void
+) {
+  if (client.getQueryState(queryKey)?.fetchStatus === 'fetching') {
+    await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+    refreshAgain();
+    return;
+  }
+  if (!cacheChangeCanShow(client, host, queryKey)) return;
   await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
 }
 
@@ -510,12 +546,9 @@ export function useCalendarOccurrencesQuery(
     const queryKey = calendarKeys.occurrences(userId ?? '', range)._ctx.graphql
       .queryKey;
     onCleanup(
-      subscribeToVisibleCacheChanges(host, () => {
-        // A read now would only reach REST again, which a change in the
-        // cache cannot bring forward.
-        if (activeCalendarSyncController()?.canCatchUp() === false) return;
-        return refreshViewport(activeQueryClient, queryKey);
-      })
+      subscribeToVisibleCacheChanges(host, (refreshAgain) =>
+        refreshViewport(activeQueryClient, host, queryKey, refreshAgain)
+      )
     );
   });
 

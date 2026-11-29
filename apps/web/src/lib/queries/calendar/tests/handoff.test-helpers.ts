@@ -80,6 +80,6 @@ export function caughtUpController(host: CacheHost): CalendarSyncController {
     syncs: (other: object) => other === host,
     caughtUp: () => true,
     catchUp: async () => 'current',
-    canCatchUp: () => true,
+    willBeCaughtUp: () => true,
   } as unknown as CalendarSyncController;
 }
