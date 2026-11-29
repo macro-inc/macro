@@ -492,6 +492,9 @@ export function useSoupAstItemsQuery(
         args().groupBy === undefined
           ? graphqlFlatQuery.insertTarget?.()
           : undefined,
+      takesInserts: async (key) =>
+        args().groupBy === undefined &&
+        (await graphqlFlatQuery.takesInserts?.(key)) === true,
     })
   );
 

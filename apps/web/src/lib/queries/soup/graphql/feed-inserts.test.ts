@@ -83,7 +83,11 @@ function recordSpans(): RecordedSpan[] {
 }
 
 /** A mounted flat list, registered as `useSoupAstItemsQuery` registers one. */
-function mountFeed(sortMethod: string, holds: (key: string) => boolean) {
+function mountFeed(
+  sortMethod: string,
+  holds: (key: string) => boolean,
+  takesInserts: (key: string) => Promise<boolean> = async () => true
+) {
   const target = createFeedInsertTarget();
   const refresh = vi.fn(async () => {});
   onTestFinished(
@@ -93,6 +97,7 @@ function mountFeed(sortMethod: string, holds: (key: string) => boolean) {
       body: () => ({ params: { sort_method: sortMethod } }),
       holds,
       insertTarget: () => target,
+      takesInserts,
     })
   );
   return {
@@ -146,6 +151,20 @@ describe('insertIntoMissingSoupFeeds', () => {
 
     expect(readRecordsByKeys).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing when no list missing the entity could show it', async () => {
+    const readRecordsByKeys = deviceCache();
+    answerById();
+    const takes = vi.fn(async () => false);
+    const feed = mountFeed('notified_at', () => false, takes);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+
+    expect(takes).toHaveBeenCalledWith(KEY);
+    expect(readRecordsByKeys).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+    expect(feed.keys('notified_at')).toEqual([]);
   });
 
   it('takes the row from the device cache when it holds one', async () => {

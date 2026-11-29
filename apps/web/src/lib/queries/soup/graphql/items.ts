@@ -84,6 +84,9 @@ export type GraphqlSoupAstItemsQuery = {
   holds?: (key: string) => boolean;
   /** The identity this list takes feed inserts under, while it takes them. */
   insertTarget?: () => number | undefined;
+  /** Whether the list could show an inserted row with this key: its filters
+   * select the row's kind, and the cache can evaluate them for it. */
+  takesInserts?: (key: string) => Promise<boolean>;
 };
 
 /**
@@ -151,7 +154,7 @@ export function createGraphqlSoupAstItemsQuery(
   const insertFilter = createMemo(() => options().insertFilter);
   const inserted = createMemo(
     (): GraphqlSoupItem[] => {
-      const rows = insertRows();
+      const rows = insertRows.rows();
       if (rows.length === 0) return [];
       const listed = new Set(
         [...source.fetchedRecords(), ...(source.data() ?? [])].map(soupItemKey)
@@ -296,6 +299,8 @@ export function createGraphqlSoupAstItemsQuery(
     ...source,
     holds: (key) => byKey().has(key),
     insertTarget: () => (feed() ? insertTarget : undefined),
+    takesInserts: async (key) =>
+      feed() !== undefined && options().enabled && insertRows.takes(key),
     data: createMemo(() =>
       projectDone(
         source.queryScope(),

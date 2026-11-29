@@ -115,11 +115,15 @@ type SoupPageFixture = {
   stamps?: unknown[];
 };
 
-/** A document in the fake device cache of the feed insert tests. */
+/** A record in the fake device cache of the feed insert tests. */
 type CachedDocument = {
-  __typename: 'GraphqlSoupDocument';
-  // What the entity mapper gives a document, which the overlays key by.
-  type: 'document';
+  __typename:
+    | 'GraphqlSoupDocument'
+    | 'GraphqlSoupChannel'
+    | 'GraphqlSoupCalendarEvent'
+    | 'GraphqlSoupEmailThread';
+  // What the entity mapper gives the row, which the overlays key by.
+  type: 'document' | 'channel' | 'calendarEvent' | 'emailThread';
   id: string;
   name?: string;
   facet?: string;
@@ -2879,6 +2883,23 @@ describe('createGraphqlSoupAstItemsQuery', () => {
 
   describe('feed inserts', () => {
     const NOT_DONE = { documentFilter: { literal: { comp: false } } };
+    const NIL_ID = '00000000-0000-0000-0000-000000000000';
+    const ACTIVE = {
+      or: {
+        left: { literal: { notificationState: 'UNSEEN' } },
+        right: { literal: { notificationState: 'SEEN' } },
+      },
+    };
+    // Home's Signal tab: a Mail view whose filters name kinds the cache
+    // cannot evaluate beside the ones it can.
+    const HOME_FILTERS = {
+      calendarEventFilter: ACTIVE,
+      documentFilter: ACTIVE,
+      initiativeFilter: ACTIVE,
+      emailFilter: { tree: { literal: { inboxVisible: true } } },
+      channelFilter: ACTIVE,
+      callFilter: { literal: { callId: NIL_ID } },
+    };
     const row = (
       id: string,
       fields: Partial<CachedDocument> = {}
@@ -2896,15 +2917,37 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
     };
 
-    // The device cache. A record matches a list when it has the facet the
-    // list's filters name, and is not done when they exclude done rows.
+    // The device cache. Like the engine, it evaluates no initiative filter,
+    // and a calendar event or email filter only where it excludes them (the
+    // engine evaluates neither kind; the real rules are pinned in
+    // `soup_filter_cache_adapter`). A record matches a list when its kind's
+    // filter is not the excluding one, it has the facet the list's filters
+    // name, and it is not done when they exclude done rows.
     function deviceCache() {
       const records = new Map<string, CachedDocument>();
       const listeners = new Set<(revision: CacheRevision) => void>();
       let revision = 0;
       let readsHeld: Promise<void> | undefined;
       const current = () => parseCacheRevision(String(revision));
-      const matches = (filters: unknown, record: CachedDocument) => {
+      const excludes = (expr: unknown) =>
+        JSON.stringify(expr ?? null).includes(NIL_ID);
+      const supported = (filters: Record<string, unknown>) =>
+        filters.initiativeFilter === undefined &&
+        (filters.calendarEventFilter === undefined ||
+          excludes(filters.calendarEventFilter)) &&
+        (filters.emailFilter === undefined || excludes(filters.emailFilter));
+      const PARTITIONS = {
+        GraphqlSoupDocument: 'documentFilter',
+        GraphqlSoupChannel: 'channelFilter',
+        GraphqlSoupCalendarEvent: 'calendarEventFilter',
+        GraphqlSoupEmailThread: 'emailFilter',
+      } as const;
+      const matches = (
+        filters: Record<string, unknown>,
+        record: CachedDocument
+      ) => {
+        if (excludes(filters[PARTITIONS[record.__typename]])) return false;
+        if (record.__typename !== 'GraphqlSoupDocument') return true;
         const literal = (
           filters as {
             documentFilter?: { literal?: { facet?: string; comp?: boolean } };
@@ -2915,8 +2958,19 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         return !(literal?.comp === false && record.done);
       };
       entityFilterMock.mockImplementation(
-        async (args: { filters: unknown; baseline?: { key: string }[] }) => {
-          const keys = (args.baseline ?? []).flatMap(({ key }) => {
+        async (args: {
+          filters: Record<string, unknown>;
+          baseline?: { key: string }[];
+        }) => {
+          if (!supported(args.filters)) return { kind: 'unsupported' };
+          if (!args.baseline)
+            return {
+              kind: 'complete',
+              revision: current(),
+              keys: [],
+              optimistic: false,
+            };
+          const keys = args.baseline.flatMap(({ key }) => {
             const record = records.get(key);
             return record && matches(args.filters, record) ? [key] : [];
           });
@@ -2964,7 +3018,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       };
       return {
         put: (record: CachedDocument) => {
-          records.set(keyOf(record.id), record);
+          records.set(`${record.__typename}:${record.id}`, record);
           changed();
         },
         remove: (id: string) => {
@@ -2986,6 +3040,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       sort: FeedSort,
       options: {
         filters?: unknown;
+        emailView?: string;
         body?: Record<string, unknown>;
         insertFilter?: (item: unknown) => boolean;
       } = {}
@@ -2997,6 +3052,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
           limit: 50,
           sortMethod: 'NOTIFIED_AT',
           filters: options.filters,
+          emailView: options.emailView,
         },
       });
       const fake = makeFakeClient();
@@ -3014,6 +3070,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
             body: () => ({ params: { sort_method: sort } }),
             holds: query.holds,
             insertTarget: query.insertTarget,
+            takesInserts: query.takesInserts,
           })
         );
         return { query, dispose };
@@ -3094,6 +3151,75 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       } finally {
         notified.dispose();
         recent.dispose();
+      }
+    });
+
+    it('shows the documents and channels notified into a Home list, reading nothing for kinds it cannot show', async () => {
+      const cache = deviceCache();
+      cache.put(row('doc'));
+      cache.put(
+        row('chan', { __typename: 'GraphqlSoupChannel', type: 'channel' })
+      );
+      cache.put(
+        row('event', {
+          __typename: 'GraphqlSoupCalendarEvent',
+          type: 'calendarEvent',
+        })
+      );
+      cache.put(
+        row('thread', {
+          __typename: 'GraphqlSoupEmailThread',
+          type: 'emailThread',
+        })
+      );
+      const feed = mountFeed('notified_at', {
+        filters: HOME_FILTERS,
+        emailView: 'INBOX',
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'doc', 'notified_at');
+        await insertIntoMissingSoupFeeds('channel', 'chan', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['chan', 'doc', 'listed'])
+        );
+
+        // The cache cannot evaluate this list's calendar events, and Mail's
+        // own window decides its threads: no list could show them.
+        readRecordsByKeysMock.mockClear();
+        await insertIntoMissingSoupFeeds(
+          'calendarEvent',
+          'event',
+          'notified_at'
+        );
+        await insertIntoMissingSoupFeeds(
+          'emailThread',
+          'thread',
+          'notified_at'
+        );
+        await settle();
+        expect(readRecordsByKeysMock).not.toHaveBeenCalled();
+        expect(feed.ids()).toEqual(['chan', 'doc', 'listed']);
+        expect(feed.fake.executions).toHaveLength(1);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('takes no insert of a kind the list excludes', async () => {
+      const cache = deviceCache();
+      cache.put(row('doc'));
+      const feed = mountFeed('notified_at', {
+        filters: { documentFilter: { literal: { id: NIL_ID } } },
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'doc', 'notified_at');
+        await settle();
+        expect(readRecordsByKeysMock).not.toHaveBeenCalled();
+        expect(feed.ids()).toEqual(['listed']);
+      } finally {
+        feed.dispose();
       }
     });
 

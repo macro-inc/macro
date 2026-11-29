@@ -1,14 +1,23 @@
-import { SoupItemFieldsFragmentDoc } from '@service-storage/graphql/generated/graphql';
+import {
+  type GraphqlEntityFilterAst,
+  SoupItemFieldsFragmentDoc,
+} from '@service-storage/graphql/generated/graphql';
 import {
   type GraphqlSoupInitialInput,
   type GraphqlSoupItem,
   getGraphqlSoupCacheHost,
   graphqlSoupProjectionSupported,
 } from '@service-storage/graphql-soup';
-import { type Accessor, createMemo } from 'solid-js';
+import { ResultAsync } from 'neverthrow';
+import { type Accessor, createMemo, mapArray, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
-import { selectRecords } from '../../../graphql-cache/exchange/record-selection';
+import {
+  type RecordSelection,
+  selectRecords,
+} from '../../../graphql-cache/exchange/record-selection';
+import type { CacheHost } from '../../../graphql-cache/host/types';
 import { createPredicateQuery } from './create-predicate-query';
+import { soupFiltersForKind } from './entity-input';
 import { soupItemKey } from './reconciliation';
 
 // Baseline rows carry a sort value only for rows whose membership the cache
@@ -16,40 +25,102 @@ import { soupItemKey } from './reconciliation';
 // request the same for the same keys.
 const UNUSED_SORT_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 const NO_ROWS: readonly GraphqlSoupItem[] = [];
+// Distinct list filters a session asks the cache about, per host.
+const MAX_EVALUATIONS = 64;
+const EVALUATIONS = new WeakMap<object, Map<string, Promise<boolean>>>();
 
-/**
- * The rows inserted into one list (`feed-inserts.ts`), read live from the
- * device cache and kept only while the cache says they match the list's own
- * filters. A rename, a delete or a row leaving the list (marked done, outside
- * its facets) updates them like the list's other cached rows.
- *
- * The engine decides membership for each key as baseline evidence: a match
- * stays, a non-match (including a deleted record) goes, and a key whose facts
- * it cannot evaluate is not shown. Filters the engine cannot evaluate show no
- * inserts, and neither does a list with no cache host.
- */
-export function createFeedInsertRows(options: {
+export type FeedInsertRows = {
+  /** The inserted rows the list shows, in insert order. */
+  rows: Accessor<readonly GraphqlSoupItem[]>;
+  /** Whether the list can show an inserted row with this key at all. */
+  takes: (key: string) => Promise<boolean>;
+};
+
+const keyTypename = (key: string) => key.slice(0, key.indexOf(':'));
+
+/** The list's filters for rows of one kind, where the cache could show one. */
+function feedInsertFilters(
+  input: GraphqlSoupInitialInput | undefined,
+  typename: string
+): GraphqlEntityFilterAst | undefined {
+  if (!input) return undefined;
+  // A Mail view decides its threads by its own message window, and only
+  // its threads: the view's other kinds follow their own filters.
+  if (
+    typename === 'GraphqlSoupEmailThread' &&
+    input.emailView != null &&
+    input.emailView !== 'ALL'
+  )
+    return undefined;
+  return soupFiltersForKind(input.filters ?? {}, typename);
+}
+
+/** Whether the cache evaluates `filters`, asked once per host and filters. */
+function cacheEvaluates(
+  host: Pick<CacheHost, 'entityFilter'>,
+  filters: GraphqlEntityFilterAst
+): Promise<boolean> {
+  let known = EVALUATIONS.get(host);
+  if (!known) {
+    known = new Map();
+    EVALUATIONS.set(host, known);
+  }
+  const id = JSON.stringify(filters);
+  const asked = known.get(id);
+  if (asked) return asked;
+  const answer = askCache(host, filters, () => known.delete(id));
+  known.set(id, answer);
+  if (known.size > MAX_EVALUATIONS) {
+    const oldest = known.keys().next().value;
+    if (oldest !== undefined) known.delete(oldest);
+  }
+  return answer;
+}
+
+async function askCache(
+  host: Pick<CacheHost, 'entityFilter'>,
+  filters: GraphqlEntityFilterAst,
+  forget: () => void
+): Promise<boolean> {
+  const result = await ResultAsync.fromPromise(
+    host.entityFilter({
+      filters,
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 1,
+    }),
+    (error) => error
+  );
+  // A failed read says nothing about the filters: ask again next time.
+  if (result.isErr()) {
+    forget();
+    return false;
+  }
+  return result.value.kind !== 'unsupported';
+}
+
+/** The inserted rows of one kind, kept while they match the list's filters. */
+function createKindRows(options: {
+  typename: string;
   input: Accessor<GraphqlSoupInitialInput | undefined>;
   keys: Accessor<readonly string[]>;
+  selection: RecordSelection<GraphqlSoupItem>;
 }): Accessor<readonly GraphqlSoupItem[]> {
-  const selection = selectRecords(SoupItemFieldsFragmentDoc);
   const live = createPredicateQuery<GraphqlSoupItem>({
     host: getGraphqlSoupCacheHost,
     query: () => {
       const keys = options.keys();
-      const input = options.input();
+      const filters = feedInsertFilters(options.input(), options.typename);
       if (
         keys.length === 0 ||
-        !input ||
-        // A Mail view decides membership by its own message window.
-        (input.emailView != null && input.emailView !== 'ALL') ||
+        !filters ||
         !graphqlSoupProjectionSupported() ||
         !getGraphqlSoupCacheHost()?.liveQueries
       )
         return;
       return {
         source: {
-          filters: input.filters ?? {},
+          filters,
           // The feed's order is the server's; this only bounds the one
           // candidate the engine adds besides the baseline, which is dropped.
           sortMethod: 'UPDATED_AT',
@@ -60,7 +131,7 @@ export function createFeedInsertRows(options: {
             sortTimestamp: UNUSED_SORT_TIMESTAMP,
           })),
         },
-        select: selection,
+        select: options.selection,
       };
     },
   });
@@ -89,4 +160,72 @@ export function createFeedInsertRows(options: {
     NO_ROWS,
     { equals: arrayEquals }
   );
+}
+
+/**
+ * The rows inserted into one list (`feed-inserts.ts`), read live from the
+ * device cache and kept only while the cache says they match the list's own
+ * filters. A rename, a delete or a row leaving the list (marked done, outside
+ * its facets) updates them like the list's other cached rows.
+ *
+ * Each kind of row is evaluated against the list's filters for that kind
+ * alone (`soupFiltersForKind`), so a list whose filters name kinds the cache
+ * cannot evaluate (Home's calendar events and initiatives) still shows its
+ * documents and channels. The engine decides membership for each key as
+ * baseline evidence: a match stays, a non-match (including a deleted record)
+ * goes, and a key whose facts it cannot evaluate is not shown. `takes` says
+ * ahead of a read whether the list could show a row at all, so a row no list
+ * could show is never read. Nothing is created until a row is inserted.
+ */
+export function createFeedInsertRows(options: {
+  input: Accessor<GraphqlSoupInitialInput | undefined>;
+  keys: Accessor<readonly string[]>;
+}): FeedInsertRows {
+  const selection = selectRecords(SoupItemFieldsFragmentDoc);
+  const typenames = createMemo(
+    (): readonly string[] =>
+      [...new Set(options.keys().map(keyTypename))].sort(),
+    [],
+    { equals: arrayEquals }
+  );
+  const kinds = mapArray(typenames, (typename) =>
+    createKindRows({
+      typename,
+      input: options.input,
+      keys: createMemo(
+        (): readonly string[] =>
+          options.keys().filter((key) => keyTypename(key) === typename),
+        [],
+        { equals: arrayEquals }
+      ),
+      selection,
+    })
+  );
+  const rows = createMemo(
+    (): readonly GraphqlSoupItem[] => {
+      const byKey = new Map<string, GraphqlSoupItem>();
+      for (const kind of kinds())
+        for (const record of kind()) byKey.set(soupItemKey(record), record);
+      if (byKey.size === 0) return NO_ROWS;
+      return options.keys().flatMap((key) => {
+        const record = byKey.get(key);
+        return record ? [record] : [];
+      });
+    },
+    NO_ROWS,
+    { equals: arrayEquals }
+  );
+  return {
+    rows,
+    takes: async (key) => {
+      const filters = feedInsertFilters(
+        untrack(options.input),
+        keyTypename(key)
+      );
+      const host = getGraphqlSoupCacheHost();
+      if (!filters || !host?.liveQueries || !graphqlSoupProjectionSupported())
+        return false;
+      return cacheEvaluates(host, filters);
+    },
+  };
 }

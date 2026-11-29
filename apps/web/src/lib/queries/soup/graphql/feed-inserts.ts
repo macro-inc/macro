@@ -40,7 +40,10 @@ import {
   selectRecords,
 } from '../../../graphql-cache/exchange/record-selection';
 import type { SoupEntityTag } from '../normalized-cache/types';
-import { graphqlSoupFeedTargets } from './active-queries';
+import {
+  type GraphqlSoupFeedLists,
+  graphqlSoupFeedLists,
+} from './active-queries';
 import {
   buildGraphqlEntitySoupInput,
   type SoupEntityRef,
@@ -237,42 +240,65 @@ async function readIntoCache(
   };
 }
 
-async function readAndInsert(insert: {
+type Insert = {
   feed: SoupFeedSort;
   type: SoupEntityRef['entityType'];
   entityId: string;
   key: string;
   flight: string;
   session: number;
-}): Promise<void> {
-  const { feed, type, entityId, key, flight } = insert;
+};
+
+const targetsOf = (lists: GraphqlSoupFeedLists) =>
+  lists.targets.map(({ target }) => target);
+
+async function readAndInsert(
+  insert: Insert,
+  lists: GraphqlSoupFeedLists
+): Promise<void> {
+  const { feed, type, entityId, key } = insert;
+  await Telemetry.span('soup.feed_insert', async (span) => {
+    span.setAttr('soup.feed', feed);
+    span.setAttr('soup.entity_type', type);
+    span.setAttr('soup.entity_id', entityId);
+    span.setAttr('soup.untaken', lists.others.length);
+    const { source, found } = await readIntoCache(span, type, entityId, key);
+    span.setAttr('soup.read_source', source);
+    span.setAttr('soup.found', found);
+    // A sign-in or sign-out while the read ran: it belongs to the old session.
+    if (insert.session !== session) {
+      span.setAttr('soup.discarded', true);
+      return;
+    }
+    if (!found) return;
+    // Lists may have mounted, or listed the row, while the read ran.
+    const targets = targetsOf(await graphqlSoupFeedLists(feed, key));
+    span.setAttr('soup.targets', targets.length);
+    if (insert.session === session && targets.length > 0)
+      addInsert(feed, key, targets);
+  });
+}
+
+async function insertOnce(insert: Insert): Promise<void> {
   try {
-    await Telemetry.span('soup.feed_insert', async (span) => {
-      span.setAttr('soup.feed', feed);
-      span.setAttr('soup.entity_type', type);
-      span.setAttr('soup.entity_id', entityId);
-      const { source, found } = await readIntoCache(span, type, entityId, key);
-      span.setAttr('soup.read_source', source);
-      span.setAttr('soup.found', found);
-      // A sign-in or sign-out while the read ran: it belongs to the old session.
-      if (insert.session !== session) {
-        span.setAttr('soup.discarded', true);
-        return;
-      }
-      if (!found) return;
-      const targets = graphqlSoupFeedTargets(feed, key);
-      span.setAttr('soup.targets', targets.length);
-      if (targets.length > 0) addInsert(feed, key, targets);
-    });
+    const lists = await graphqlSoupFeedLists(insert.feed, insert.key);
+    if (insert.session !== session || lists.targets.length === 0) return;
+    // A repeat: the cache already holds the row the first insert read.
+    if (holdsInsert(insert.feed, insert.key)) {
+      addInsert(insert.feed, insert.key, targetsOf(lists));
+      return;
+    }
+    await readAndInsert(insert, lists);
   } finally {
-    if (insert.session === session) inFlight.delete(flight);
+    if (insert.session === session) inFlight.delete(insert.flight);
   }
 }
 
 /**
  * Show the entity at the top of every mounted `feed` list that does not hold
- * it yet. Reads nothing when no such list is mounted, and reads the entity
- * at most once however many lists miss it. Never reads a list again.
+ * it yet and could show it. Reads nothing when no such list is mounted, and
+ * reads the entity at most once however many lists miss it. Never reads a
+ * list again.
  */
 export async function insertIntoMissingSoupFeeds(
   tag: SoupEntityTag,
@@ -282,20 +308,12 @@ export async function insertIntoMissingSoupFeeds(
   const type = soupTagEntityType(tag);
   const key = type && soupEntityRefKey({ entityType: type, entityId });
   if (!type || !key || !canInsertIntoSoupFeeds(tag)) return;
-  const targets = graphqlSoupFeedTargets(feed, key);
-  if (targets.length === 0) return;
-
-  // A repeat: the cache already holds the row the first insert read.
-  if (holdsInsert(feed, key)) {
-    addInsert(feed, key, targets);
-    return;
-  }
   const flight = `${feed}|${key}`;
   const pending = inFlight.get(flight);
   if (pending) return pending;
-  const read = readAndInsert({ feed, type, entityId, key, flight, session });
-  inFlight.set(flight, read);
-  return read;
+  const run = insertOnce({ feed, type, entityId, key, flight, session });
+  inFlight.set(flight, run);
+  return run;
 }
 
 /** Forget every insert, and fence reads still running, at a session change. */

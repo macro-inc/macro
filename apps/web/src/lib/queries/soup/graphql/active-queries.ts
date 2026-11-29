@@ -23,6 +23,8 @@ type ActiveGraphqlSoupQuery = {
   holds?: (key: string) => boolean;
   /** The identity this list takes inserted rows under, while it takes them. */
   insertTarget?: () => number | undefined;
+  /** Whether the list could show an inserted row with this key. */
+  takesInserts?: (key: string) => Promise<boolean>;
 };
 
 /** Whether a registered list body is sorted by `sortMethod`. */
@@ -127,22 +129,53 @@ export function getActiveGraphqlSoupRevalidations(
 export const getUnmaintainedGraphqlSoupRevalidations = () =>
   getActiveGraphqlSoupRevalidations(undefined, { unmaintainedOnly: true });
 
+/** Read one list again for a write, logging rather than throwing a failure. */
+async function refreshForWrite(query: ActiveGraphqlSoupQuery): Promise<void> {
+  forgetSoupNetworkAnswers();
+  try {
+    await refreshReader(query);
+  } catch (error) {
+    console.error('[graphql-soup] failed to refresh active query', error);
+  }
+}
+
+/** The mounted lists sorted by a feed that do not show a row. */
+export type GraphqlSoupFeedLists = {
+  /** Lists that show the row once it is inserted, by insert target. */
+  targets: readonly { target: number; refresh: () => Promise<void> }[];
+  /** Lists only their next page can show the row in: grouped lists, lists
+   * whose filters exclude its kind or that the cache cannot evaluate. */
+  others: readonly (() => Promise<void>)[];
+};
+
 /**
- * The insert targets of the mounted, enabled lists sorted by `sortMethod`
- * that do not show the row. Lists that take no inserts are left out.
+ * The mounted, enabled lists sorted by `sortMethod` that do not show the row
+ * with `key`, split by whether an insert can show it there.
  */
-export function graphqlSoupFeedTargets(
+export async function graphqlSoupFeedLists(
   sortMethod: string,
   key: string
-): number[] {
-  const targets: number[] = [];
-  for (const query of activeQueries) {
-    if (!query.isEnabled() || !query.holds) continue;
-    if (!soupBodySortsBy(query.body?.(), sortMethod)) continue;
-    const target = query.insertTarget?.();
-    if (target !== undefined && !query.holds(key)) targets.push(target);
+): Promise<GraphqlSoupFeedLists> {
+  const lists = await Promise.all(
+    [...activeQueries].map(async (query) => {
+      if (!query.isEnabled() || query.target) return;
+      if (!soupBodySortsBy(query.body?.(), sortMethod)) return;
+      if (query.holds?.(key) === true) return;
+      const target = query.insertTarget?.();
+      const takes =
+        target !== undefined && (await query.takesInserts?.(key)) === true;
+      return { target: takes ? target : undefined, query };
+    })
+  );
+  const targets: { target: number; refresh: () => Promise<void> }[] = [];
+  const others: (() => Promise<void>)[] = [];
+  for (const list of lists) {
+    if (!list) continue;
+    const refresh = () => refreshForWrite(list.query);
+    if (list.target === undefined) others.push(refresh);
+    else targets.push({ target: list.target, refresh });
   }
-  return targets;
+  return { targets, others };
 }
 
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */
