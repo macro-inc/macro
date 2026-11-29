@@ -39,8 +39,11 @@ const NDJSON: &str = "application/x-ndjson";
 
 /// Response bytes read ahead of the cache: received from the network but not
 /// yet applied. 16 MiB holds about 15 first-pass pages (≈1 MB each at most),
-/// enough for the server to keep computing pages while one page is written,
-/// while memory stays bounded at this cap plus one body chunk. Same value as
+/// enough for the server to keep computing pages while one page is written.
+/// It bounds received chunks to this cap plus the one read while waiting for
+/// room; a run also holds the line its decoder has not completed (up to
+/// `MAX_SYNC_LINE_BYTES`) and that line's parsed frame (see
+/// `cache_core::sync::MAX_SYNC_LINE_BYTES`). Same value as
 /// `SYNC_READ_AHEAD_BYTES` in the browser driver.
 pub(crate) const READ_AHEAD_BYTES: usize = 16 * 1024 * 1024;
 
@@ -177,13 +180,7 @@ struct ActiveRun {
 pub(crate) struct SyncRuns {
     opener: OnceLock<Arc<dyn SyncStreamOpener>>,
     active: Arc<Mutex<Option<ActiveRun>>>,
-    /// Received but unapplied bytes a run may hold ([`READ_AHEAD_BYTES`]).
-    read_ahead_bytes: usize,
-    /// How often hydrated pages publish ([`PUBLISH_INTERVAL`]).
-    publish_interval: Duration,
-    /// How long a run waits for the response or its next bytes
-    /// ([`STALL_TIMEOUT`]).
-    stall_timeout: Duration,
+    limits: Limits,
 }
 
 impl Default for SyncRuns {
@@ -191,9 +188,7 @@ impl Default for SyncRuns {
         Self {
             opener: OnceLock::new(),
             active: Arc::default(),
-            read_ahead_bytes: READ_AHEAD_BYTES,
-            publish_interval: PUBLISH_INTERVAL,
-            stall_timeout: STALL_TIMEOUT,
+            limits: Limits::default(),
         }
     }
 }
@@ -239,9 +234,7 @@ impl SyncRuns {
             outcome: Some(outcome_tx),
         };
         let cancel = active.cancel.clone();
-        let read_ahead_bytes = self.read_ahead_bytes;
-        let publish_interval = self.publish_interval;
-        let stall_timeout = self.stall_timeout;
+        let limits = self.limits;
         tauri::async_runtime::spawn(active.tracker.track_future(async move {
             let hooks = native_sync_hooks();
             // Reading the saved state is not interrupted: a stop that comes
@@ -251,10 +244,8 @@ impl SyncRuns {
                 Ok(run) => {
                     let stream = Stream {
                         opener: opener.as_ref(),
-                        read_ahead_bytes,
-                        publish_interval,
-                        stall_timeout,
                         cancel: &cancel,
+                        limits,
                     };
                     drive(&engine, stream, &args, run, &hooks, publish)
                         .instrument(run_span(&args, upstream_trace_id.as_deref()))
@@ -373,7 +364,7 @@ async fn drive(
     hooks: &NativeSyncHooks,
     publish: impl Fn(SyncPublication),
 ) -> SyncRunOutcome {
-    let read = read_stream(engine, stream, args, &mut run, hooks, publish).await;
+    let read = stream.read(engine, args, &mut run, hooks, publish).await;
     let now = hooks.0.monotonic_ms();
     let outcome = match read.and_then(|()| run.finish(now).map_err(SyncFailure::from)) {
         Ok(result) => SyncRunOutcome::Completed(result),
@@ -429,16 +420,6 @@ fn record_outcome(span: &tracing::Span, outcome: &SyncRunOutcome) {
         span.record("lanes", result.lanes.len());
         span.record("failed_lanes", failed);
     }
-}
-
-/// How a run reaches the network.
-#[derive(Clone, Copy)]
-struct Stream<'a> {
-    opener: &'a dyn SyncStreamOpener,
-    read_ahead_bytes: usize,
-    publish_interval: Duration,
-    stall_timeout: Duration,
-    cancel: &'a CancellationToken,
 }
 
 /// Merges hydrated pages into one publication per interval. Dropping it
@@ -497,108 +478,158 @@ struct ReadChunk {
     _budget: OwnedSemaphorePermit,
 }
 
-/// Sends the request, then applies every frame while a reader task keeps
-/// reading the body into a byte-bounded buffer. Each frame is one engine
-/// write taken under the engine lock, so webview commands still go between
-/// pages. On every exit the reader stops and the body is dropped, which
-/// closes the connection; saved lane state only ever reflects applied pages.
-async fn read_stream(
-    engine: &WeakEngineHandle,
-    stream: Stream<'_>,
-    args: &SyncStartArgs,
-    run: &mut SyncRun,
-    hooks: &NativeSyncHooks,
-    publish: impl Fn(SyncPublication),
-) -> Result<(), SyncFailure> {
-    let Stream {
-        opener,
-        read_ahead_bytes,
-        publish_interval,
-        stall_timeout,
-        cancel,
-    } = stream;
-    let mut headers = args
-        .headers
-        .iter()
-        .filter(|(name, _)| {
-            ![CONTENT_TYPE, ACCEPT, ACCEPT_ENCODING]
-                .iter()
-                .any(|own| name.eq_ignore_ascii_case(own))
-        })
-        .map(|(name, value)| (name.clone(), value.clone()))
-        .collect::<Vec<_>>();
-    headers.push((CONTENT_TYPE.to_owned(), "application/json".to_owned()));
-    headers.push((ACCEPT.to_owned(), NDJSON.to_owned()));
-    // A stop that came while the run started never opens the stream.
-    if cancel.is_cancelled() {
-        return Err(SyncFailure::Aborted);
+/// How far a run reads ahead, how often it publishes and how long it waits
+/// for the network; tests shorten them.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Limits {
+    /// Received but unapplied bytes a run may hold ([`READ_AHEAD_BYTES`]).
+    pub(crate) read_ahead_bytes: usize,
+    /// How often hydrated pages publish ([`PUBLISH_INTERVAL`]).
+    pub(crate) publish_interval: Duration,
+    /// How long a run waits for the response or its next bytes
+    /// ([`STALL_TIMEOUT`]).
+    pub(crate) stall_timeout: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            read_ahead_bytes: READ_AHEAD_BYTES,
+            publish_interval: PUBLISH_INTERVAL,
+            stall_timeout: STALL_TIMEOUT,
+        }
     }
-    let request = SyncHttpRequest {
-        url: args.url.clone(),
-        headers,
-        body: run.request_body().to_string().into_bytes(),
-    };
-    let response = cancel
-        .run_until_cancelled(tokio::time::timeout(stall_timeout, opener.open(request)))
-        .await
-        .ok_or(SyncFailure::Aborted)?
-        .map_err(|_| SyncFailure::Stalled)?
-        .map_err(stream_failure)?;
-    if !(200..300).contains(&response.status) {
-        return Err(SyncFailure::Http {
-            status: response.status,
-            retry_after_ms: response
-                .retry_after_seconds
-                .map(|seconds| seconds.saturating_mul(1_000)),
-        });
+}
+
+/// How a run reaches the network.
+#[derive(Clone, Copy)]
+struct Stream<'a> {
+    opener: &'a dyn SyncStreamOpener,
+    cancel: &'a CancellationToken,
+    limits: Limits,
+}
+
+impl Stream<'_> {
+    /// Sends the request, then applies every frame while a reader task keeps
+    /// reading the body into a byte-bounded buffer. Each frame is one engine
+    /// write taken under the engine lock, so webview commands still go
+    /// between pages. On every exit the reader stops and the body is dropped,
+    /// which closes the connection; saved lane state only ever reflects
+    /// applied pages.
+    async fn read(
+        self,
+        engine: &WeakEngineHandle,
+        args: &SyncStartArgs,
+        run: &mut SyncRun,
+        hooks: &NativeSyncHooks,
+        publish: impl Fn(SyncPublication),
+    ) -> Result<(), SyncFailure> {
+        // A stop that came while the run started never opens the stream.
+        if self.cancel.is_cancelled() {
+            return Err(SyncFailure::Aborted);
+        }
+        let response = self.open(args, run).await?;
+        let reader_cancel = self.cancel.child_token();
+        let (chunks_tx, chunks) = mpsc::unbounded_channel();
+        let reader = tauri::async_runtime::spawn(read_ahead(
+            response.body,
+            self.limits,
+            reader_cancel.clone(),
+            chunks_tx,
+        ));
+        let applied = self.apply(engine, run, hooks, publish, chunks).await;
+        // Close the connection before reporting, so the server stops running pages.
+        reader_cancel.cancel();
+        let _ = reader.await;
+        applied
     }
-    let reader_cancel = cancel.child_token();
-    let (chunks_tx, mut chunks) = mpsc::unbounded_channel();
-    let reader = tauri::async_runtime::spawn(read_ahead(
-        response.body,
-        Arc::new(Semaphore::new(read_ahead_bytes.max(1))),
-        read_ahead_bytes.max(1),
-        stall_timeout,
-        reader_cancel.clone(),
-        chunks_tx,
-    ));
-    // Owns `publish` and the channel, so nothing borrowed is held across writes.
-    let applied = async move {
+
+    /// Sends the request; a response with a success status, or why not.
+    async fn open(
+        &self,
+        args: &SyncStartArgs,
+        run: &SyncRun,
+    ) -> Result<SyncHttpResponse, SyncFailure> {
+        let mut headers = args
+            .headers
+            .iter()
+            .filter(|(name, _)| {
+                ![CONTENT_TYPE, ACCEPT, ACCEPT_ENCODING]
+                    .iter()
+                    .any(|own| name.eq_ignore_ascii_case(own))
+            })
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect::<Vec<_>>();
+        headers.push((CONTENT_TYPE.to_owned(), "application/json".to_owned()));
+        headers.push((ACCEPT.to_owned(), NDJSON.to_owned()));
+        let request = SyncHttpRequest {
+            url: args.url.clone(),
+            headers,
+            body: run.request_body().to_string().into_bytes(),
+        };
+        let opened = tokio::time::timeout(self.limits.stall_timeout, self.opener.open(request));
+        let response = self
+            .cancel
+            .run_until_cancelled(opened)
+            .await
+            .ok_or(SyncFailure::Aborted)?
+            .map_err(|_| SyncFailure::Stalled)?
+            .map_err(stream_failure)?;
+        if !(200..300).contains(&response.status) {
+            return Err(SyncFailure::Http {
+                status: response.status,
+                retry_after_ms: response
+                    .retry_after_seconds
+                    .map(|seconds| seconds.saturating_mul(1_000)),
+            });
+        }
+        Ok(response)
+    }
+
+    /// Applies the reader's chunks until the body ends, publishing hydrated
+    /// pages at most once per interval: the end of an interval publishes
+    /// pages held back even when no further bytes arrive. A stop wins over
+    /// everything else, so the reader's channel closing on a stop never
+    /// reads as the end of the body.
+    async fn apply(
+        &self,
+        engine: &WeakEngineHandle,
+        run: &mut SyncRun,
+        hooks: &NativeSyncHooks,
+        publish: impl Fn(SyncPublication),
+        mut chunks: mpsc::UnboundedReceiver<Result<ReadChunk, SyncFailure>>,
+    ) -> Result<(), SyncFailure> {
         let mut publish = Coalesced {
             publish,
-            interval: publish_interval,
+            interval: self.limits.publish_interval,
             pending: None,
             last: None,
         };
         loop {
             let due = publish.due();
-            let received = cancel
-                .run_until_cancelled(async {
-                    match due {
-                        // Pages wait to publish: the end of their interval
-                        // publishes them even when no further bytes arrive.
-                        Some(due) => tokio::time::timeout_at(due.into(), chunks.recv())
-                            .await
-                            .ok(),
-                        None => Some(chunks.recv().await),
-                    }
-                })
-                .await
-                .ok_or(SyncFailure::Aborted)?;
-            let Some(received) = received else {
-                publish.flush();
-                continue;
+            let held_back = async {
+                match due {
+                    Some(due) => tokio::time::sleep_until(due.into()).await,
+                    None => std::future::pending().await,
+                }
             };
-            // The reader is done: the body ended, failed, or the run stopped.
-            let Some(chunk) = received else {
-                break;
+            let chunk = tokio::select! {
+                biased;
+                () = self.cancel.cancelled() => return Err(SyncFailure::Aborted),
+                received = chunks.recv() => match received {
+                    // The reader is done: the body ended.
+                    None => return Ok(()),
+                    Some(chunk) => chunk?,
+                },
+                () = held_back => {
+                    publish.flush();
+                    continue;
+                }
             };
-            let chunk: ReadChunk = chunk?;
-            run.push_bytes(&chunk.bytes)
-                .map_err(SyncFailure::from)?;
+            run.push_bytes(&chunk.bytes).map_err(SyncFailure::from)?;
             while run.pending_frames() > 0 {
                 // A write is never interrupted; a stop takes effect between frames.
-                if cancel.is_cancelled() {
+                if self.cancel.is_cancelled() {
                     return Err(SyncFailure::Aborted);
                 }
                 match engine.sync_apply_next(run, hooks).await {
@@ -617,71 +648,61 @@ async fn read_stream(
             }
             // Dropping the chunk returns its budget: the reader may read on.
         }
-        // A stop also ends the reader, whose closed channel must not read as
-        // the end of the body.
-        if cancel.is_cancelled() {
-            return Err(SyncFailure::Aborted);
-        }
-        Ok(())
     }
-    .await;
-    // Close the connection before reporting, so the server stops running pages.
-    reader_cancel.cancel();
-    let _ = reader.await;
-    applied
 }
 
-/// Reads the body until it ends, fails, sends nothing for `stall_timeout`
-/// while it is being read, or the run stops, acquiring each chunk's size from
-/// `budget` (at most the whole budget, so one chunk larger than the cap still
-/// passes). The budget therefore bounds unapplied chunks to the cap plus the
-/// one chunk read while waiting for room.
+/// Reads the body on its own task until it ends, fails, or the run stops;
+/// a failure goes to the run as the last chunk.
 async fn read_ahead(
-    mut body: Box<dyn SyncResponseBody>,
-    budget: Arc<Semaphore>,
-    capacity: usize,
-    stall_timeout: Duration,
+    body: Box<dyn SyncResponseBody>,
+    limits: Limits,
     cancel: CancellationToken,
     chunks: mpsc::UnboundedSender<Result<ReadChunk, SyncFailure>>,
 ) {
+    if let Err(failure) = read_body(body, limits, &cancel, &chunks).await {
+        let _ = chunks.send(Err(failure));
+    }
+}
+
+/// Reads the body until it ends, sends nothing for the stall timeout while
+/// it is being read, the run stops, or nobody takes chunks any more,
+/// acquiring each chunk's size from the read-ahead budget (at most the whole
+/// budget, so one chunk larger than the cap still passes). The budget
+/// therefore bounds unapplied chunks to the cap plus the one chunk read while
+/// waiting for room.
+async fn read_body(
+    mut body: Box<dyn SyncResponseBody>,
+    limits: Limits,
+    cancel: &CancellationToken,
+    chunks: &mpsc::UnboundedSender<Result<ReadChunk, SyncFailure>>,
+) -> Result<(), SyncFailure> {
+    let capacity = limits.read_ahead_bytes.max(1);
+    let budget = Arc::new(Semaphore::new(capacity));
     loop {
         // Only a read counts as silence: waiting for room below is the
         // cache's wait.
-        let read = tokio::time::timeout(stall_timeout, body.next_chunk());
-        let received = match cancel.run_until_cancelled(read).await {
-            None => return,
-            Some(Err(_)) => {
-                let _ = chunks.send(Err(SyncFailure::Stalled));
-                return;
-            }
-            Some(Ok(received)) => received,
+        let read = tokio::time::timeout(limits.stall_timeout, body.next_chunk());
+        let Some(read) = cancel.run_until_cancelled(read).await else {
+            return Ok(());
         };
-        let bytes = match received {
-            Ok(None) => return,
-            Err(error) => {
-                let _ = chunks.send(Err(stream_failure(error)));
-                return;
-            }
-            Ok(Some(bytes)) => bytes,
+        let read = read.map_err(|_| SyncFailure::Stalled)?;
+        let Some(bytes) = read.map_err(stream_failure)? else {
+            return Ok(());
         };
         if bytes.is_empty() {
             continue;
         }
         let size = u32::try_from(bytes.len().clamp(1, capacity)).unwrap_or(u32::MAX);
-        let Some(Ok(permit)) = cancel
-            .run_until_cancelled(Arc::clone(&budget).acquire_many_owned(size))
-            .await
-        else {
-            return;
+        let acquired = Arc::clone(&budget).acquire_many_owned(size);
+        let Some(Ok(permit)) = cancel.run_until_cancelled(acquired).await else {
+            return Ok(());
         };
-        if chunks
-            .send(Ok(ReadChunk {
-                bytes,
-                _budget: permit,
-            }))
-            .is_err()
-        {
-            return;
+        let chunk = ReadChunk {
+            bytes,
+            _budget: permit,
+        };
+        if chunks.send(Ok(chunk)).is_err() {
+            return Ok(());
         }
     }
 }
