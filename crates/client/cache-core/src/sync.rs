@@ -350,8 +350,12 @@ pub struct SyncLaneRunSummary {
 pub enum SyncRunReason {
     /// Every lane finished or failed (see [`SyncLaneRunSummary::error`]).
     Complete,
-    /// The run stopped early; the next run resumes from saved state.
+    /// The run stopped at its `maxPages`, or early; the next run resumes
+    /// from saved state.
     MaxPages,
+    /// The server ended the stream at its longest allowed time; the next run
+    /// resumes from saved state.
+    Deadline,
 }
 
 /// Summary of one run.
@@ -606,7 +610,8 @@ impl SyncRun {
         }
         let reason = match self.end {
             Some(SyncEndReason::Complete) => SyncRunReason::Complete,
-            Some(SyncEndReason::MaxPages | SyncEndReason::Deadline) => SyncRunReason::MaxPages,
+            Some(SyncEndReason::MaxPages) => SyncRunReason::MaxPages,
+            Some(SyncEndReason::Deadline) => SyncRunReason::Deadline,
             Some(SyncEndReason::Error) => {
                 return Err(SyncStreamError::Stream(
                     "stream ended with an error".to_owned(),
