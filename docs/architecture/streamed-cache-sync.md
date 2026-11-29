@@ -43,6 +43,7 @@ Request body:
   "completedSince": "2026-11-02T11:00:00.000Z",
   "skipLanes": ["email-older"],
   "maxPages": 20,
+  "client": { "session": "6f1c…", "stream": 3, "platform": "browser" },
   "queries": {
     "SoupBackfillSyncTasks": "query SoupBackfillSyncTasks($input: SoupInput!) {…}",
     "SoupBackfill": "query SoupBackfill($input: SoupInput!) {…} fragment …"
@@ -67,6 +68,11 @@ Request body:
   pass's start.
 - `skipLanes` (optional): Soup lanes to leave out of this stream.
 - `maxPages` (optional): stop the stream after this many pages.
+- `client` (optional): the app's sync session (a UUID shared by every stream
+  of one sync), the stream's index within it and the platform (`browser` or
+  `native`). The server only records them on its stream span, so a bad sync
+  can be found from the server side; an invalid field is dropped, never
+  refused.
 - `queries`: the document of every lane operation the client runs, by
   operation name, without client-only directives or whitespace
   (`apps/web/src/lib/queries/soup/sync/lane-queries.ts`). The server picks the
@@ -86,9 +92,16 @@ The server plans a stream's lanes from the pass's lane catalog
   `maxItems` over the whole pass.
 - A completed hydrate lane (`watermark` and `completedAt`) runs again with
   only what changed since 10 minutes before its watermark
-  (`CATCH_UP_OVERLAP`): the watermark is the server's planning time and pages
-  read from a replica, so an edit committed around the pass can carry an
-  `updatedAt` just below it.
+  (`CATCH_UP_OVERLAP`): an edit committed around the pass can carry an
+  `updatedAt` just below the watermark.
+- Pages read from the replica, so a pass's start (and so its lane's next
+  watermark) is never later than what the replica has replayed: each stream
+  start asks the replica once for its replay position
+  (`outbound/replica_position.rs`, 250 ms timeout; `now` on a primary or a
+  replica that has replayed all it received) and stamps fresh passes and
+  calendar windows at `min(now, replay position)`. A lagging replica then
+  costs a longer catch-up, never a missed row. When the position cannot be
+  read the stream stamps `now` and records `sync.replica_position=unknown`.
 - Membership lanes and lanes listed whole every run (`channels`,
   `email-shared`) start fresh; anything else does too.
 - Calendar windows are the months the pass covers, nearest first, in the
@@ -120,20 +133,28 @@ Pages run like this:
   unaliased `user { soup(input: $input) }` (or `calendarOccurrences`), since
   stream pages run with fetch budgets `/soup/graphql` does not give; 500 when
   a lane of the server's catalog does not build.
-- 409 when the user already has a stream open on this server task; 503 with
-  `Retry-After` when the task already holds its most open streams
-  (`MAX_STREAMS_PER_TASK`).
+- 403 when the server's kill switch is on: the service flag
+  `disable-soup-sync-stream` (PostHog, read with the service identity and
+  cached for 30 s in `stream/switch.rs`), checked right after authentication.
+  Clients treat it like any refusal and page. A PostHog error or timeout
+  leaves streams on; the local stack never reads it.
+- 409 when the user already has a stream open on this server task; 429 with
+  `Retry-After: 30` when the task already holds its most open streams
+  (`MAX_STREAMS_PER_TASK`). It is back-pressure, not a server failure, so it
+  is not a 5xx.
 - 429 with `Retry-After` when the user's budget across streams and tasks is
   spent (`stream/budget.rs` in DSS, counted in Redis through
-  `crates/rate_limit`): 10 stream starts a minute, and 30 minutes of page
-  execution time an hour, waits for a turn excluded. Only a stream that can
-  run counts a start (a 409 or 503 costs nothing). Each page's time is charged
-  after it runs and gives back its turn, timeouts and failures included, and a
-  page the client hangs up on is charged as it is dropped; a page that does
+  `crates/rate_limit`, one shared Redis connection): 30 stream starts a
+  minute, and 30 minutes of page execution time an hour, waits for a turn
+  excluded. Only a stream that can run counts a start (a 409 or a full table
+  costs nothing). Each page's time is charged once, from when it got its turn
+  until it gives the turn back, timeouts and failures included; the turn owns
+  the charge, so a page the client hangs up on is charged as it is dropped; a page that does
   not fit ends its stream with `deadline` (lanes resume from their last
   `resume`) and takes what is left, so the next start is refused until the
   hour's window ends. When Redis cannot answer within 250 ms, streams run:
-  the budget guards cost, not access. It applies in every environment.
+  the budget guards cost, not access, and that stream stops asking Redis.
+  It applies in every environment.
 - Open streams take turns. A task runs at most `PAGE_SLOTS` pages at once,
   whatever the number of open streams, and a freed slot goes to the waiting
   stream whose user's pages took the least time in the last 5 minutes (summed
@@ -146,13 +167,20 @@ Pages run like this:
   - A timestamp-sorted Soup lane is fetched many pages per statement, and
     each page is the next slice of what was fetched, with the cursor a normal
     page would carry: a statement finds which of the user's items match once,
-    not once per page. A statement fetches up to 65,535 items for an ID-only
-    lane (`items` selects only `__typename` and `id`) and 5,000 for any other
-    (500 when the email or CRM-contact leg is active, as those legs cap their
-    pages). Items with fields are served for at most 30 seconds after their
-    statement ran; past that the lane is read again from the page's cursor,
-    half as many items at once. A page that selects `frecencyScore` runs like
-    any other.
+    not once per page. A lane's first statement fetches one page; each
+    statement that took under 2 s lets the next fetch four times as many, up
+    to 16,384 items for an ID-only lane (`items` selects only `__typename` and
+    `id`) and 5,000 for any other (500 when the email or CRM-contact leg is
+    active, as those legs cap their pages), so a lane whose statements are
+    slow keeps making progress a page at a time. No statement fetches more
+    than the lane's `maxItems` and the stream's `maxPages` leave room for.
+    Rows are stamped with their own statement's time; a list whose oldest
+    unserved row with fields is over 30 seconds old is read again from the
+    page's cursor with half the ceiling. Soup still returns an ID-only lane's
+    items expanded, and each statement reads every item the user can access
+    before it sorts, so its cost grows with the account, not the chunk (see
+    the PR's database review; a key-only listing is planned separately). A page that selects
+    `frecencyScore` runs like any other.
   - Only the `email-content` lane's pages get a larger email-content budget,
     sized to its page: 200 threads and 4,000 requested messages per batch
     (`PageBudget` on the lane spec). Every other lane gets one operation's
@@ -160,7 +188,10 @@ Pages run like this:
     content than it could on `/soup/graphql`.
   - A Soup page loads its per-entity data in one batch per page instead of as
     each entity's fields ask: its entities' viewer permissions and properties,
-    and its email threads' Mail projections and metadata.
+    and its email threads' Mail projections and metadata
+    (`SoupEntityEdges::prefetch_page`, which reads the selection itself). The
+    permission and property loaders share one document-access read per page
+    (`EntityAccessServiceImpl::for_one_query`).
 - A page runs for at most 45 seconds and fails its lane past that; time spent
   waiting for a turn does not count. A stream starts no page after 5 minutes,
   waiting included, and ends with `deadline`.
@@ -168,12 +199,27 @@ Pages run like this:
   slows the server and nothing buffers without bound. A closed connection stops
   the loop.
 - Traced as one `soup.sync_stream` span (pass, saved and planned lanes, pages,
-  items, bytes, time waited for turns, end reason) with a
-  `soup.sync_stream.page` child per page
-  (lane, page, time waited for its turn, items, outcome), under the request's
-  span, which adopts the app's `traceparent`. The stream span also records the
-  protocol it speaks. Counts are recorded as integers.
-  No query text, variables or content in telemetry.
+  items, bytes, time waited for turns, end reason, the opaque viewer id, the
+  request's `client` fields as `sync.session`, `sync.stream_index` and
+  `sync.client`, `sync.replica_position` and `sync.replica_lag_ms`,
+  `sync.budget_unavailable`, and the last failed lane, recorded once at the
+  end) with a `soup.sync_stream.page` child per page (lane, page, time waited
+  for its turn, items, `sync.page_outcome`: `ok`, `timeout`, `execution`,
+  `response_errors`, `missing_field` or `cursor`, and `sync.listed` when it
+  was served from a lane list), under the request's span, which adopts the
+  app's `traceparent`. A lane-list statement is a `soup.lane_list.fetch` span
+  (`sync.fields`, `sync.chunk`, `sync.fetched`, `sync.reread`). The stream,
+  page and budget spans are measured (`_dd.measured`), and a page's
+  `graphql.execute` resource is `graphql.sync_stream.<operation>`, so the
+  `/soup/graphql` operation monitors leave stream pages out. Counts are recorded as integers. No query
+  text, variables or content in telemetry.
+- Metrics (meter `document_storage_service`): gauges
+  `soup_sync.streams.open`, `soup_sync.page_slots.used`,
+  `soup_sync.turns.waiting`; counters `soup_sync.stream.refusals` by `reason`
+  (`already_open`, `full`, `budget`, `disabled`, `bad_request`, `protocol`) and
+  `soup_sync.budget.unavailable`. Monitors are in
+  `infra/stacks/monitoring/monitors/soup-sync-stream.ts`; the runbook is
+  [streamed cache sync](../runbooks/streamed-cache-sync.md).
 
 ### Response
 
@@ -194,7 +240,9 @@ Pages run like this:
   cache writes the pages with the document the request sent for it), the
   paging, what the cache does with the pages (`kind`:
   `hydrate`, `membership { scopes }` or `calendar { coverage }`), and when its
-  pass started.
+  pass started. A membership kind also says whether a listed record the
+  cache never received warrants a refetch (`refetch`; false for listings
+  whose scopes are fetched whole every run).
 - `page.variables`: exactly what the server executed for the page.
 - `page.response`: the GraphQL response `POST /soup/graphql` would return.
 - `page.resume`: what the cache sends back as the lane's `resume` to continue
@@ -202,10 +250,9 @@ Pages run like this:
   every run, calendar) and when no further page of the lane follows in this
   stream.
 - `laneDone.reason`: `complete` (no next cursor) or `maxItems`.
-- A page whose response has errors or lacks the paging fields is followed by
-  `laneError` (a page that could not run, or timed out, sends only
-  `laneError`). The failed lane sends no `laneDone`, and the stream carries on
-  with the next lane.
+- A page whose response has errors or lacks the paging fields, or that could
+  not run or timed out, is not sent: only `laneError` follows. The failed
+  lane sends no `laneDone`, and the stream carries on with the next lane.
 - `waiting`: the stream's next page has not had its turn yet; it carries
   nothing to apply.
 - `end.reason`: `complete` (every lane sent `laneDone` or `laneError`),
@@ -282,7 +329,7 @@ Lane kinds:
   `passStartedAt` starts counting a new pass. On `laneDone` the lane is marked
   complete: `completedAt = now`, `watermark = passStartedAt`,
   `resume = null`.
-- `membership { scopes }`: pages are not written; their item keys are
+- `membership { scopes, refetch }`: pages are not written; their item keys are
   collected in memory. On `laneDone` with reason `complete`, every key recorded
   as a member of a lane in `scopes` but absent from the collected set is
   deleted as a server cache deletion and removed from those lanes' members.
@@ -300,8 +347,10 @@ Lane kinds:
   While a scope lane has not completed
   (`documents-recent` holds only the newest documents until `documents-rest`
   completes), its own pass still delivers the record, so nothing is cleared.
-  `email-shared` is listed whole every run anyway, so clearing it only lets a
-  retried first-pass stream run it again.
+  A listing whose scopes are fetched whole every run (`email-shared-ids`,
+  whose `email-shared` lists both windows each run, and `channels-ids`) is
+  declared with `refetch: false`: a listed record outside the windows is
+  expected, so it clears nothing and reruns nothing.
 - `calendar { coverage }`: pages are written like `hydrate` (no members); the
   lowest watermark per `linkId` across pages is kept. On `laneDone` with
   reason `complete` the window is committed with the existing calendar commit;
@@ -405,7 +454,7 @@ details for tasks and documents and email message pages
 (`email-content`). The first stream asks for 20 pages; each later one for as
 many as the previous stream's rate says fit 15 s and 32 MiB (10 to 2,000
 pages), and a stream still running after 30 s is stopped, keeping its written
-pages (`SECOND_PASS_STREAM` in `apps/web/src/lib/queries/soup/sync/host.ts`).
+pages (`SECOND_PASS_STREAM` in `apps/web/src/lib/queries/soup/sync/policy.ts`).
 
 A completed lane runs again on later passes with "changed since its
 watermark", less a 10-minute overlap; membership lanes, channels and shared email run in full every
@@ -415,67 +464,115 @@ them, beside the sync.
 
 The `channels` lane selects every field the channel directory reads
 (`ChannelDirectoryFields`), since a record missing one is left out of it. The
-directory (`queries/channel/directory.ts`) learns that a pass finished from
-that lane's saved state (`streamedLaneProgress` in
-`directory-lane-progress.ts`, read through `syncState`) instead of the paged
-lane's checkpoint, which the stream never writes; it reads both, since the
-app falls back to paging when the stream is refused, and ignores a paged
-failure an earlier session left. It reads the streamed state every 2 s while
-it changes, backing off to every 10 s (every minute once the lane completed),
-until views are current, and again after a storage reset; without progress
-for 30 s it pages the network itself, as it does for a stalled paged lane.
+directory (`queries/channel/directory.ts`) reads only the paged channel
+lane's checkpoint, whichever way the cache was filled: the leader keeps it
+from the stream (`sync/channel-checkpoint.ts`). While a first-pass stream
+runs and `channels` is not done, it touches the checkpoint when the stream
+starts and every 10 s, so other tabs see progress and the directory's 30 s
+stall rule does not fire; when a stream result reports `channels` done
+(a failed stream's partial result included) it completes the checkpoint with
+the pass's client start time, if the storage generation is still the one the
+stream began against; after three failures of the lane in a pass it marks it
+failed. Without progress for 30 s the directory pages the network itself, as
+for a stalled paged lane.
 
 ## App
 
-`useSoupBackfills` (`apps/web/src/lib/queries/soup/backfill.ts`) runs the
-streamed sync (`sync/stream.ts`) in the leader tab when the remote flag
-`enable-streamed-cache-sync` is on and the cache host can stream
-(`isSyncHost`). Otherwise, when a host answers `unsupported` (a native build
-older than the sync commands answers `Command … not found`), and when the
-server refuses the stream (any 4xx but 401, 408, 409 and 429: 426 for the
-cache engine's protocol, 404, 405 or 410 without the endpoint, 400 for the
-request, and whatever a proxy refuses), the paged backfill runs as
-before (`unsupportedWhenRefused` in `sync/host.ts`). A lane that fails is re-run in the same pass after
-2 s, then 4 s; after three failures it is left out of the pass and resumes on
-the next one. A first-pass stream the server ended early (`deadline`) is
-resumed until the pass completes, and only then does the second pass start.
-A stream that fails is retried five times with backoff; a busy server (409,
-429 or 503) is instead asked again after its `Retry-After` (30 s when it gives
-none, at most an hour) for as long as it stays busy, without spending those
-retries.
+`useSoupBackfills` (`apps/web/src/lib/queries/soup/backfill.ts`) starts
+nothing until the remote flag `enable-streamed-cache-sync` has loaded. Then
+the leader tab runs the streamed sync (`sync/stream.ts`) when the flag is on
+and the cache host can stream (`CacheHost.sync`), and the paged backfill as
+before otherwise (a paged run first stops any native run a reloaded webview
+left). The calendar flag is read when the sync starts; a change restarts a
+streaming sync. The streamed sync gives way to the paged backfill for the
+rest of that sync (`SyncFallback`, `fallbackFor` in `sync/stream.ts`) when:
+
+- the host cannot stream (`host_unsupported`: a native build older than the
+  sync commands answers `Command … not found`, a retired host);
+- the server refuses the stream (`server_refused`: any 4xx but 401, 408, 409
+  and 429: 403 from the kill switch, 426 for the cache engine's protocol, 404,
+  405 or 410 without the endpoint, 400 for the request, and whatever a proxy
+  refuses);
+- the sync stopped three times in a row (`repeated_stops`), whatever the
+  failure, a 5xx included;
+- the server has been busy (409, 429, 503) for more than 5 minutes, or its
+  `Retry-After` would carry the wait past that (`busy_too_long`).
+
+The next sync trigger (a reload, a flag, user or leader change) tries the
+stream again.
+
+A lane that fails is re-run in the same pass after 2 s, then 4 s; after three
+failures it is left out of the pass and resumes on the next one. A first-pass
+stream the server ended early (`deadline`) is resumed until the pass
+completes, and only then does the second pass start. A stream that fails is
+retried five times with backoff; a busy server is instead asked again after
+its `Retry-After` (30 s when it gives none) without spending those retries. A
+`busy` answer from the cache engine (a run is still open on it) stops that run
+and asks again, up to three times per stream, without spending a retry. A 401
+refreshes the session (the shared `fetchToken`; the native opener shares the
+webview's cookie jar) before the retry.
 
 A sync whose stream used up its retries stops and waits
-(`sync/resume.ts`), then runs again from the state saved in the cache, as
-often as it takes: when the device comes back online, when the app returns to
-the foreground, or after a pause of 1 minute, doubled per stop in a row up to
-5 minutes and spread by a fifth either way. The pause covers a server that was
-unreachable while the device stayed online, which raises no event. This holds
-for every failure, a run its host stopped included (`aborted`: a parked
-browser engine, a suspended native app). Only `unsupported` ends the streamed
-sync.
+(`sync/resume.ts`), then runs again from the state saved in the cache: when
+the device comes back online, when the app returns to the foreground, or
+after a pause of 1 minute, doubled per stop in a row up to 5 minutes and
+spread by a fifth either way; a pause that runs out while the tab is hidden
+waits for the foreground or the network. The pause covers a server that was
+unreachable while the device stayed online, which raises no event. A resumed
+sync skips a pass it already completed, so a stop in the second pass resumes
+the second pass, and it keeps the stopped pass's start and its lanes' failure
+counts. The stop count resets once a stream succeeds. This holds for every
+failure, a run its host stopped included (`aborted`: a parked browser engine,
+a suspended native app), until the fallback rules above send the sync to
+paging.
+
+A run is never left without an owner: a tab that leaves with a `sync-start`
+in flight has the coordinator send its `sync-stop`, a start that a stop
+overtook while it waited for admission is never sent, and the native host
+stops its run when the start call itself fails.
 
 ### Telemetry
 
 `apps/web/src/lib/queries/soup/sync/telemetry.ts` traces the sync.
 
+- Each pass is a `graphql_cache.sync.pass` span opened when the pass starts,
+  with its streams as children: `cache.sync_mode=streamed`, outcome
+  (`complete`, `interrupted` when the app stopped it, `aborted` when the host
+  did, `fallback` with `cache.sync_fallback_reason` and, for
+  `server_refused`, `cache.sync_refused_status`, or the failure it gave up on:
+  `stalled` for a connection that went silent). Only `http`, `stream`,
+  `stalled` and `write` are errors. A run that follows a stop carries
+  `cache.sync_resumes` and `cache.sync_resumed_by` (`online`, `foreground` or
+  `timer`). It carries the pass's streams, busy answers (409, 429, 503, and
+  the engine's `busy`), stopped and failed streams, bytes, pages, items, write
+  time and failed lanes.
 - Each stream the app opens is a `graphql_cache.sync.stream` client span:
-  pass, stream number within the pass, outcome (`complete`, `maxPages`, or
-  the failure kind, with `http.response.status_code` for an HTTP failure),
-  duration, bytes, lanes, pages, items, cache write time and failed lanes. Its
-  trace context travels in the run's request headers, on the browser worker
-  and the native plugin alike, so one trace runs from the app's stream to the
-  server's `soup.sync_stream` and each page's `graphql.execute`.
-- Each pass is a `graphql_cache.sync.pass` span recorded when the pass ends,
-  from its first stream to its outcome: `complete`, `interrupted` (the app
-  stopped it: another tab took over, or the user, flag or cache changed) or
-  the failure it gave up on (`stalled` for a connection that went silent). A
-  run that follows a stop carries `cache.sync_resumes`, the stops before it,
-  and `cache.sync_resumed_by` (`online`, `foreground` or `timer`). It carries
-  the pass's streams, busy answers
-  (409, 429, 503), failed streams, bytes, pages, items, write time and failed
-  lanes. A tab closed mid-pass records no pass span; its stream spans remain.
-- `cache.sync_session` is the same on every span of one sync run and links a
-  pass to its streams and the first pass to the second.
+  pass, stream index within the sync (`cache.sync_stream`), outcome
+  (`complete`, `maxPages`, `deadline`, or the failure kind, with
+  `http.response.status_code` for an HTTP failure), `cache.sync_stop`
+  (`timebox` for the second pass's 30 s limit, `interrupt`, `host`),
+  `cache.sync_failure_class` (`network`, `decode`, `truncated`, `server_end`
+  from the host, `app` for an exception in the app), `cache.sync_refetch`,
+  `cache.sync_failed_lane_ids` (at most 32 catalog ids), duration, bytes,
+  lanes, pages, items and cache write time. Its trace context travels in the
+  run's request headers, on the browser worker and the native plugin alike,
+  so one trace runs from the app's stream to the server's `soup.sync_stream`
+  and each page's `graphql.execute`; the request's `client` block carries the
+  session and stream index for the server's span.
+- `cache.sync_session` is the same on every span of one sync, across its
+  stops, and links its passes and streams.
+- The paged backfill records `cache.sync_mode` (`paged` or `paged_fallback`)
+  and `cache.sync_fallback_reason` (`flag_off` or a fallback reason) on each
+  `graphql_cache.backfill` span, and one `graphql_cache.backfill.run` span per
+  paged run (outcome, duration, pages, lanes), so flag-on and flag-off syncs
+  compare by `cache.sync_mode`.
+- Two warnings are exported through `Telemetry.warn`: a lane that failed
+  (`cache.sync_lane`, `cache.sync_lane_failures`) and a sync that stopped
+  after its retries (`cache.sync_session`, `cache.sync_outcome`,
+  `cache.sync_stops`).
+- `sync-start` and `sync-stop` are counted in the cache telemetry's own
+  `sync` category, not as writes, and the native IPC span for a sync start
+  carries no sampling class.
 - Attributes are counts, durations and fixed classes; lane errors and failure
   messages are not recorded.
 - A failure to record never fails the sync: the stream runs untraced.

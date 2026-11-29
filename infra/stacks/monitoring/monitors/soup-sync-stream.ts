@@ -50,7 +50,7 @@ function syncMonitor(
       query: args.query,
       message: `${args.description}
 
-Turn the stream off for everyone with the PostHog flag \`disable-soup-sync-stream\` (clients then sync by paging within about 30 s); roll the client flag \`enable-streamed-cache-sync\` back by percentage when the cause is load.
+Turn the stream off for everyone with the PostHog flag \`disable-soup-sync-stream\` (clients then sync by paging within about 30 s); roll the client flag \`enable-streamed-cache-sync\` back by percentage when the cause is load. Runbook: docs/runbooks/streamed-cache-sync.md.
 
 ${notify({ pages: false })}`,
       tags: [
