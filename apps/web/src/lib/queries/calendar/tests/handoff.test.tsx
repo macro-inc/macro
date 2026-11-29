@@ -195,6 +195,9 @@ describe('calendar query transport handoff', () => {
         from === 'GraphQL' ? cached.host : undefined
       );
       cacheHost = host;
+      // Without a controller, a REST answer an earlier test counted would
+      // leave this cache behind.
+      setActiveCalendarSyncController(caughtUpController(cached.host));
       const keys = calendarKeys.occurrences('user-1', range);
       client.setQueryData(
         from === 'GraphQL' ? keys._ctx.graphql.queryKey : keys.queryKey,
