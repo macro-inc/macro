@@ -436,9 +436,8 @@ describe('refetchSoupEntity', () => {
     it('reads the REST row for an own-touch write while a REST list reads its first page', async () => {
       // The list's response can predate the write, so the write still reads
       // the row and has the list, which is not sorted by touch, read again.
-      const firstRead = Promise.withResolvers<
-        ReturnType<typeof mockSoupCache>
-      >();
+      const firstRead =
+        Promise.withResolvers<ReturnType<typeof mockSoupCache>>();
       const unmount = new QueryObserver(testQueryClient, {
         queryKey: soupSeedKey,
         queryFn: () => firstRead.promise,

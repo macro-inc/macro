@@ -1,3 +1,4 @@
+import { Telemetry } from '@macro-inc/observability';
 import type {
   Client,
   GraphQLRequest,
@@ -5,7 +6,6 @@ import type {
   OperationContext,
   OperationResult,
 } from '@urql/core';
-import { Telemetry } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { type DocumentNode, print } from 'graphql';
 import { createComputed, createRoot, createSignal, onCleanup } from 'solid-js';
@@ -3480,24 +3480,25 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     /** Point spans of feed inserts, by name. */
     function recordPointSpans() {
       const spans: { name: string; attrs: Record<string, unknown> }[] = [];
-      const span = vi
-        .spyOn(Telemetry, 'span')
-        .mockImplementation(((name: string, ...rest: unknown[]) => {
-          const attrs: Record<string, unknown> = {};
-          const recorded = {
-            setAttr: (key: string, value: unknown) => {
-              attrs[key] = value;
-            },
-            error: () => {},
-            end: () => {},
-          };
-          const operation = rest.find((arg) => typeof arg === 'function') as
-            | ((span: unknown) => unknown)
-            | undefined;
-          if (operation) return Promise.resolve(operation(recorded));
-          if (name.startsWith('soup.feed_insert')) spans.push({ name, attrs });
-          return recorded;
-        }) as never);
+      const span = vi.spyOn(Telemetry, 'span').mockImplementation(((
+        name: string,
+        ...rest: unknown[]
+      ) => {
+        const attrs: Record<string, unknown> = {};
+        const recorded = {
+          setAttr: (key: string, value: unknown) => {
+            attrs[key] = value;
+          },
+          error: () => {},
+          end: () => {},
+        };
+        const operation = rest.find((arg) => typeof arg === 'function') as
+          | ((span: unknown) => unknown)
+          | undefined;
+        if (operation) return Promise.resolve(operation(recorded));
+        if (name.startsWith('soup.feed_insert')) spans.push({ name, attrs });
+        return recorded;
+      }) as never);
       return { spans, restore: () => span.mockRestore() };
     }
 

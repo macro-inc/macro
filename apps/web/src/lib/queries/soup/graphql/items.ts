@@ -308,8 +308,7 @@ export function createGraphqlSoupAstItemsQuery(
   return {
     ...source,
     holds: (key) => byKey().has(key),
-    insertTarget: () =>
-      feed() ? insertList(source.inputKey()) : undefined,
+    insertTarget: () => (feed() ? insertList(source.inputKey()) : undefined),
     takesInserts: async (key) =>
       feed() !== undefined && options().enabled && insertRows.takes(key),
     data: createMemo(() =>
