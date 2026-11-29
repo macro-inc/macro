@@ -10,7 +10,7 @@ import {
   EMAIL_FACETS,
   EMAIL_FILTER_GROUPS,
 } from '../../src/features/email-view/filters/email-facets';
-import { buildEmailQuery } from '../../src/features/email-view/queries/email-query';
+import { buildEmailSoupInput } from '../../src/features/email-view/queries/email-query';
 import {
   buildDocumentTypeQuery,
   getActiveDocumentTypeFilterIds,
@@ -179,7 +179,7 @@ function args(
     ...(emailView ? { mail: { view: emailView } } : { baseline: [] }),
   };
 }
-function translate(query: ReturnType<typeof buildEmailQuery>) {
+function translate(query: Parameters<typeof makeGraphqlSoupInput>[0]) {
   return args(
     makeGraphqlSoupInput({
       params: {
@@ -270,7 +270,7 @@ function* cases(scope?: Scope): Generator<Case> {
         tags: selection.tags,
         attachments: selection.attachments,
       };
-      const query = buildEmailQuery({
+      const input = buildEmailSoupInput({
         tab: tab.id,
         inboxIds:
           selection.inboxes[0] === ALL_INBOXES ? undefined : selection.inboxes,
@@ -284,7 +284,7 @@ function* cases(scope?: Scope): Generator<Case> {
       yield {
         view: 'email',
         name: `${tab.id} ${JSON.stringify(selection)}`,
-        args: translate(query),
+        args: args({ initial: input }),
         expected,
         attachments: selection.attachments,
         emailTab: tab.id,

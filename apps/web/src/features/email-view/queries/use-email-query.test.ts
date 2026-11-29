@@ -1,10 +1,8 @@
 import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
 import type { EmailEntity } from '@entity/types/entity';
-import {
-  type SoupAstItemsQuery,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { type SoupAstItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import type { useSearchSoupQuery } from '@queries/soup/search';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { batch, createEffect, createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +11,7 @@ import {
   EMPTY_PAGES_LOAD_MORE_LABEL,
   MAX_PAGES_PER_LOAD,
 } from './advance-empty-pages';
-import { buildEmailQuery } from './email-query';
+import { buildEmailSoupInput } from './email-query';
 import {
   type EmailDataSource,
   type EmailDataSourceInput,
@@ -80,7 +78,7 @@ const viewer = vi.hoisted(() => ({
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => viewer.current(),
 }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: vi.fn() }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: vi.fn() }));
 vi.mock('./use-scheduled-email-source', () => ({
   useScheduledEmailSource: () => ({
     items: () => scheduledRows.current,
@@ -286,7 +284,7 @@ function mount(search = '', keepRowsWhileSearching = false) {
       setMissing: (missing: boolean) => void;
     }[] = [];
     let listCount = 0;
-    vi.mocked(useSoupAstItemsQuery).mockImplementation(() => {
+    vi.mocked(useSoupItemsQuery).mockImplementation(() => {
       if (listCount++ === 0) return query;
       const [lookupError, setError] = createSignal<Error>();
       const [missing, setMissing] = createSignal(false);
@@ -456,7 +454,7 @@ describe('Email list query transitions', () => {
       root.setState({ tab, facets: { read: ['unread'] } });
       root.setEntities([email('folder-result')]);
       expect(ids(root.source)).toEqual(['folder-result']);
-      for (const [, options] of vi.mocked(useSoupAstItemsQuery).mock.calls) {
+      for (const [, options] of vi.mocked(useSoupItemsQuery).mock.calls) {
         const settings = options?.();
         expect(settings?.keepPreviousData).toBe(false);
         expect(settings?.graphqlProjection).toBe('mail-folder');
@@ -493,11 +491,13 @@ describe('Email list query transitions', () => {
     const root = mount('invoice');
     root.setState('searchScope', 'sent');
     root.setState('aliasFilter', alias);
-    const membership = vi.mocked(useSoupAstItemsQuery).mock.calls.at(-1)![0];
-    expect(membership().body.emailView).toBe('sent');
+    const membership = vi
+      .mocked(useSoupItemsQuery)
+      .mock.calls.at(-1)![0] as () => SoupInitialInput | undefined;
+    expect(membership()?.emailView).toBe('SENT');
 
     root.setState('searchScope', 'all');
-    expect(membership().body.emailView).toBe('all');
+    expect(membership()?.emailView).toBe('ALL');
   });
 
   it('retains rows and exposes a failed retained alias read until an explicit retry', async () => {
@@ -586,12 +586,12 @@ describe('Email list query transitions', () => {
     setFavoriteIds(undefined);
     setState('tab', 'favorites');
     setEntities([{ ...email('starred'), isFavorited: true }]);
-    const args = vi.mocked(useSoupAstItemsQuery).mock.calls[0][0];
+    const args = vi.mocked(useSoupItemsQuery).mock.calls[0][0];
     const original = JSON.stringify(args());
     expect(source.isLoading()).toBe(false);
     expect(ids(source)).toEqual(['starred']);
-    expect(args().body.favorites_only).toBe(true);
-    expect(vi.mocked(useSoupAstItemsQuery).mock.calls[0][1]?.().enabled).toBe(
+    expect(args()?.filters?.favoritesOnly).toBe(true);
+    expect(vi.mocked(useSoupItemsQuery).mock.calls[0][1]?.().enabled).toBe(
       true
     );
     setFavoriteIds([]);
@@ -608,7 +608,7 @@ describe('Email list query transitions', () => {
     const first = { ...email('first'), isFavorited: true };
     const second = { ...email('second'), isFavorited: true };
     setEntities([first, second]);
-    const args = vi.mocked(useSoupAstItemsQuery).mock.calls[0][0];
+    const args = vi.mocked(useSoupItemsQuery).mock.calls[0][0];
     const original = JSON.stringify(args());
     expect(ids(source)).toEqual(['first', 'second']);
     setEntities([{ ...first, isFavorited: false }, second]);
@@ -666,7 +666,7 @@ describe('Email list query transitions', () => {
     setState('tab', 'focus');
     expect(ids(source)).toEqual(['focus']);
     expect(source.hasMore()).toBe(false);
-    const options = vi.mocked(useSoupAstItemsQuery).mock.calls[0][1];
+    const options = vi.mocked(useSoupItemsQuery).mock.calls[0][1];
     expect(options?.().enabled).toBe(false);
 
     setState('tab', 'noise');
@@ -677,7 +677,7 @@ describe('Email list query transitions', () => {
     const { source, setState } = mount();
     expect(() => setState('tab', 'reminders')).not.toThrow();
     expect(ids(source)).toEqual([]);
-    expect(vi.mocked(useSoupAstItemsQuery).mock.calls[0][1]?.().enabled).toBe(
+    expect(vi.mocked(useSoupItemsQuery).mock.calls[0][1]?.().enabled).toBe(
       false
     );
     setState('tab', 'noise');
@@ -1156,9 +1156,9 @@ describe('Email list query transitions', () => {
     });
     expect(ids(source)).toEqual(['before', 'focused', 'after']);
 
-    const queryArgs = vi.mocked(useSoupAstItemsQuery).mock.calls[0][0];
+    const queryArgs = vi.mocked(useSoupItemsQuery).mock.calls[0][0];
     expect(queryArgs()).toEqual(
-      buildEmailQuery({
+      buildEmailSoupInput({
         tab: 'noise',
         inboxIds: ['inbox-a'],
         facets: { read: ['unread'], done: ['not-done'] },
@@ -1178,10 +1178,14 @@ describe('Email list query transitions', () => {
     expect(ids(source)).toEqual(['before', 'focused', 'after']);
     setDiscoveryEntities(refreshed.filter((entity) => !entity.isRead));
     expect(ids(source)).toEqual(['before', 'focused', 'after']);
-    const lookups = vi.mocked(useSoupAstItemsQuery).mock.calls.slice(1);
+    const lookups = vi.mocked(useSoupItemsQuery).mock.calls.slice(1);
     expect(lookups.length).toBeGreaterThan(0);
-    expect(JSON.stringify(lookups[0][0]().body.ef)).not.toContain('"Read"');
-    expect(JSON.stringify(lookups[0][0]().body.ef)).toContain('focused');
+    expect(JSON.stringify(lookups[0][0]()?.filters?.emailFilter)).not.toContain(
+      '"read"'
+    );
+    expect(JSON.stringify(lookups[0][0]()?.filters?.emailFilter)).toContain(
+      'focused'
+    );
 
     // Confirmed archive/trash exclusion drops the row, despite its snapshot.
     setRetainedEntities(refreshed.filter((entity) => entity.id !== 'focused'));
@@ -1199,9 +1203,11 @@ describe('Email list query transitions', () => {
       })),
       ...Array.from({ length: 205 }, (_, index) => email(`unread-${index}`)),
     ];
-    const args = vi.mocked(useSoupAstItemsQuery).mock.calls[0][0];
+    const args = vi.mocked(useSoupItemsQuery).mock.calls[0][0];
     // A server fixture applies the transmitted predicate before its page limit.
-    const matching = JSON.stringify(args().body.ef).includes('"Read":false')
+    const matching = JSON.stringify(args()?.filters?.emailFilter).includes(
+      '"read":false'
+    )
       ? mailbox.filter((email) => !email.isRead)
       : mailbox;
     setEntities(matching.slice(0, 100));
@@ -1220,15 +1226,18 @@ describe('Email list query transitions', () => {
       fetchedBefore + 1
     );
     const lookupArgs = vi
-      .mocked(useSoupAstItemsQuery)
+      .mocked(useSoupItemsQuery)
       .mock.calls.slice(1)
       .map(([args]) => args());
     expect(lookupArgs).toHaveLength(3);
-    expect(lookupArgs.every((args) => args.params.limit === 100)).toBe(true);
+    expect(lookupArgs.every((args) => args?.limit === 100)).toBe(true);
     expect(
       lookupArgs.map(
         (args) =>
-          (JSON.stringify(args.body.ef).match(/"ThreadId"/g) ?? []).length
+          (
+            JSON.stringify(args?.filters?.emailFilter).match(/"threadId"/g) ??
+            []
+          ).length
       )
     ).toEqual([100, 100, 5]);
   });

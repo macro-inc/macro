@@ -28,13 +28,13 @@ vi.mock('@queries/channel/unread-presence', () => ({
 }));
 
 vi.mock('@app/features/email-view/queries/email-query', () => ({
-  buildEmailQuery: () => ({ params: {}, body: {} }),
+  buildEmailSoupInput: () => ({ filters: {} }),
 }));
 vi.mock('@app/features/home/queries/use-home-unread-query', () => ({
   useHomeUnreadQuery: mocks.home,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: mocks.email,
+  useSoupItemsQuery: mocks.email,
 }));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({

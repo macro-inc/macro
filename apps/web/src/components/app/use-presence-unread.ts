@@ -1,4 +1,4 @@
-import { buildEmailQuery } from '@app/features/email-view/queries/email-query';
+import { buildEmailSoupInput } from '@app/features/email-view/queries/email-query';
 import { entityMatchesHomeTab } from '@app/features/home/queries/home-item-filter';
 import { useHomeUnreadQuery } from '@app/features/home/queries/use-home-unread-query';
 import {
@@ -11,10 +11,7 @@ import { notificationStateFromGraphql } from '@notifications/notification-state'
 import { createChannelUnreadQuery } from '@queries/channel/unread-presence';
 import { queryReadyGate } from '@queries/gate';
 import { useNotificationTypePreferencesQuery } from '@queries/notification/type-preferences';
-import {
-  type SoupEntityFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { createMemo } from 'solid-js';
 
 // Module scope: cached query meta outlives the hook that registered it.
@@ -41,9 +38,9 @@ export function usePresenceUnread() {
     )
   );
   const homeUnread = useHomeUnreadQuery();
-  const email = useSoupAstItemsQuery(
+  const email = useSoupItemsQuery(
     () =>
-      buildEmailQuery({
+      buildEmailSoupInput({
         tab: 'important',
         inboxIds: undefined,
         facets: { read: ['unread'] },

@@ -1,7 +1,6 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { QUERY_FILTERS_BASE } from '@app/features/next-soup/filters/query-filters';
 import { type EntityItem, useQuickAccess } from '@core/context/quickAccess';
@@ -9,8 +8,7 @@ import { createFreshSearch } from '@core/util/freshSort';
 import type { EmailEntity, WithSearch } from '@entity';
 import {
   QUICK_ACCESS_FEED_OPTIONS,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
+  useSoupItemsQuery,
 } from '@queries/soup/items';
 import {
   type SearchSoupQueryArgs,
@@ -24,12 +22,10 @@ import { match } from 'ts-pattern';
 const USE_QUICK_ACCESS_FOR_EMAIL_MENTIONS: boolean = false;
 
 /** The viewer's newest threads, for when the GraphQL cache is off. */
-export const RECENT_EMAIL_THREADS_ARGS: SoupAstItemsQueryArgs = {
-  params: { limit: 20, sort_method: 'updated_at' },
-  body: compileToAst(
-    queryStateFrom(defineQueryFilters({}, { skipTargets: ['ef'] }))
-  ),
-};
+export const RECENT_EMAIL_THREADS_INPUT = soupInputFromQuery(
+  defineQueryFilters({}, { skipTargets: ['ef'] }),
+  { limit: 20, sort: { method: 'UPDATED_AT' } }
+).initial;
 
 function emailEntityItem(email: EmailEntity): EntityItem {
   return {
@@ -102,8 +98,8 @@ export function useEmailSearchMention(
   );
 
   // Like the search below, asks again whenever it is shown.
-  const recentThreadsQuery = useSoupAstItemsQuery(
-    () => RECENT_EMAIL_THREADS_ARGS,
+  const recentThreadsQuery = useSoupItemsQuery(
+    () => RECENT_EMAIL_THREADS_INPUT,
     () => ({
       ...QUICK_ACCESS_FEED_OPTIONS,
       enabled: source() === 'recentThreads' && listEnabled(),
