@@ -19,22 +19,36 @@ export const isServerBusy = (failure: SyncFailure): boolean =>
   failure.kind === 'http' && SYNC_BUSY_STATUSES.includes(failure.status);
 
 /**
- * Statuses after which this client cannot stream however often it asks: the
+ * Client errors this client may outlast: an expired session (401, refreshed
+ * before the next attempt), a request the server or a proxy timed out (408),
+ * and a busy server (`SYNC_BUSY_STATUSES`).
+ */
+const SYNC_TRANSIENT_CLIENT_STATUSES: readonly number[] = [
+  401,
+  408,
+  ...SYNC_BUSY_STATUSES,
+];
+
+/**
+ * Whether this client cannot stream however often it asks: any other 4xx. The
  * server does not speak its sync protocol (426: the cache engine is older
  * than the oldest the server supports, or newer than the newest), has no
  * stream endpoint (404, 405, 410: not deployed, or rolled back), or rejects
- * the request itself (400).
+ * the request itself (400, and whatever a proxy in front of it refuses).
  */
-const SYNC_REFUSED_STATUSES: readonly number[] = [400, 404, 405, 410, 426];
+const isRefused = (status: number): boolean =>
+  status >= 400 &&
+  status < 500 &&
+  !SYNC_TRANSIENT_CLIENT_STATUSES.includes(status);
 
 /**
  * A server that refuses this client's stream leaves it unable to stream, as a
  * host that cannot stream does: `unsupported`, so the paged backfill takes
- * over instead of retrying. Network errors, 5xx, 401 and a busy server
+ * over instead of retrying. Network errors, 5xx, 401, 408 and a busy server
  * (`isServerBusy`) stay failures the sync retries.
  */
 export const unsupportedWhenRefused = (failure: SyncFailure): SyncFailure =>
-  failure.kind === 'http' && SYNC_REFUSED_STATUSES.includes(failure.status)
+  failure.kind === 'http' && isRefused(failure.status)
     ? { kind: 'unsupported' }
     : failure;
 

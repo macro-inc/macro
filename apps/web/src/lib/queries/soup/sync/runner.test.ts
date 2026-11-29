@@ -525,8 +525,8 @@ describe('runCacheSync', () => {
   });
 
   // 426: the sync protocol; 404, 405, 410: no stream endpoint; 400: the
-  // request itself.
-  it.each([426, 404, 405, 410, 400])(
+  // request itself; 403, 413, 422: refusals a proxy or the server may add.
+  it.each([426, 404, 405, 410, 400, 403, 413, 422])(
     'falls back to the paged backfill at once when the server answers %i',
     async (status) => {
       runSyncPass.mockResolvedValue({
@@ -543,6 +543,7 @@ describe('runCacheSync', () => {
 
   it.each([
     { kind: 'http', status: 401 },
+    { kind: 'http', status: 408 },
     { kind: 'http', status: 502 },
     { kind: 'stream', message: 'Failed to fetch' },
   ])('retries the stream rather than paging after %o', async (failure) => {
