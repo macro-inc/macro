@@ -391,11 +391,17 @@ and still waits for its own host's delta. With no controller for its host, a
 cache counts as `behind` once REST has answered a viewport on this page.
 A change in the cache rereads a week REST answered only once the cache holds
 what that answer showed: the last complete delta, or the one running, read the
-server after it. Until then a reread would run a delta and, were that slow,
-answer from REST again, and that delta's commit would be the next change; such
-a week therefore misses another tab's pending write to it until a delta that
-read the server since commits. A week the cache answered rereads on every
-change, and when it cannot catch up reads REST. A cache
+server after it. Until then a reread would run a delta first, and that delta's
+commit would be the next change; such a week therefore misses another tab's
+pending write to it until a delta that read the server since commits. A week
+the cache answered rereads on every change, and when it cannot catch up reads
+REST. A reread a change in the cache starts waits for the cache,
+for up to ten seconds of visible time, instead of racing REST after one
+second (`calendar.read.waits_for_cache`): the change is in the cache, and a
+REST answer would leave the cache behind the week again, so a cache range
+slower than the deadline would otherwise read REST, catch up and commit on
+every change it was told of. One the cache gives no answer in that time, or
+fails, reads REST alone and ends the cache read. A cache
 that neither a REST read nor a notice has overtaken reads no REST and runs no
 extra delta, even after a failed one.
 Without this, an event REST had shown, such as one just created, would drop

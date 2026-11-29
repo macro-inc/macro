@@ -311,6 +311,95 @@ describe('a cache change notice', () => {
     }).toEqual({ rest: 1, deltas: 1 });
   });
 
+  it.each(['while it runs', 'after it ends'] as const)(
+    'stops reading when the cache answers the week after the server did, and its delta commit tells of it %s',
+    async (order) => {
+      let rangeReads = 0;
+      const { host, notify } = weekHost({
+        readWeek: async () => {
+          rangeReads += 1;
+          await wait(1_300);
+          return week([updatedOccurrence]);
+        },
+      });
+      if (order === 'after it ends') {
+        vi.mocked(host.calendarCommit).mockImplementation(async () => {
+          setTimeout(notify, 1);
+          return {
+            kind: 'committed',
+            revision: parseCacheRevision('2'),
+            changed: [],
+          };
+        });
+      }
+      const fetchChanges = vi.fn(async () => NO_CHANGES);
+      behindController(host, fetchChanges);
+      mocks.listOccurrences.mockImplementation(async () => {
+        await wait(50);
+        return restPage([updatedOccurrence]);
+      });
+
+      // The server answers past the read deadline. The cache's late range then
+      // catches the cache up to that answer.
+      const query = useWeek();
+      await vi.advanceTimersByTimeAsync(1_550);
+      expect({
+        data: query.data,
+        rest: mocks.listOccurrences.mock.calls.length,
+        deltas: fetchChanges.mock.calls.length,
+      }).toEqual({ data: updatedData, rest: 1, deltas: 1 });
+
+      // The commit's notice reads the week again, and waits for the cache
+      // however slowly it answers: a server answer would leave the cache behind
+      // it again, and the next late range would run the next delta. A notice
+      // during the delta reads the range again once the delta ends, since the
+      // first may have read before its commit.
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect({
+        rest: mocks.listOccurrences.mock.calls.length,
+        deltas: fetchChanges.mock.calls.length,
+        rangeReads,
+      }).toEqual({
+        rest: 1,
+        deltas: 1,
+        rangeReads: order === 'while it runs' ? 4 : 3,
+      });
+      const settled = { rangeReads, rest: 1, deltas: 1 };
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect({
+        rangeReads,
+        rest: mocks.listOccurrences.mock.calls.length,
+        deltas: fetchChanges.mock.calls.length,
+      }).toEqual(settled);
+    }
+  );
+
+  it('reads the server once for a change when the cache gives the week no answer', async () => {
+    const { host, notify } = weekHost({
+      readWeek: async () => week([graphqlOccurrence()]),
+      records: [graphqlOccurrence()],
+    });
+    setActiveCalendarSyncController(caughtUpController(host));
+    mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+
+    const query = useWeek();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(query.data).toEqual(initialData);
+
+    // An owner handoff holds every cache read.
+    vi.mocked(host.calendarRange).mockImplementation(
+      () => new Promise(() => {})
+    );
+    notify();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(mocks.listOccurrences).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect({
+      data: query.data,
+      rest: mocks.listOccurrences.mock.calls.length,
+    }).toEqual({ data: updatedData, rest: 1 });
+  });
+
   it('reads a week the server answered from the cache once a delta catches the cache up', async () => {
     const { host } = weekHost({
       readWeek: async () => week([updatedOccurrence]),

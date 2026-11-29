@@ -184,7 +184,8 @@ async function fetchRestViewport(
 async function readCachedCalendarOccurrences(
   host: CacheHost,
   range: CalendarOccurrenceQueryRange,
-  signal: AbortSignal
+  signal: AbortSignal,
+  waitForCache: boolean
 ): Promise<CalendarViewportRead> {
   return Telemetry.span(
     'calendar.occurrences.read',
@@ -196,6 +197,7 @@ async function readCachedCalendarOccurrences(
           span,
           signal,
           sync: calendarSyncSource(host),
+          waitForCache,
         }),
         (error) => error
       );
@@ -229,6 +231,12 @@ const latestReads = new WeakMap<QueryClient, Map<string, HostRead>>();
 /** Per occurrence query, which path answered the week it holds. */
 const answerSources = new WeakMap<object, CalendarViewportRead['source']>();
 
+/**
+ * Occurrence queries a change in the cache is reading again, until the read
+ * it starts takes the mark (`rereadFromCache`).
+ */
+const cacheRereads = new WeakSet<object>();
+
 /** Whether `client`'s read of `queryKey` is running on `host`. */
 function readingOn(client: QueryClient, host: CacheHost, queryKey: QueryKey) {
   const read = latestReads.get(client)?.get(hashKey(queryKey));
@@ -251,8 +259,15 @@ async function readOnHost(
   }
   const read = { host, signal };
   reads.set(hash, read);
+  const started = client.getQueryCache().find({ queryKey, exact: true });
+  const waitForCache = started ? cacheRereads.delete(started) : false;
   try {
-    const answer = await readCachedCalendarOccurrences(host, range, signal);
+    const answer = await readCachedCalendarOccurrences(
+      host,
+      range,
+      signal,
+      waitForCache
+    );
     const query = client.getQueryCache().find({ queryKey, exact: true });
     if (query && reads.get(hash) === read && !signal.aborted) {
       answerSources.set(query, answer.source);
@@ -266,8 +281,8 @@ async function readOnHost(
 /**
  * Whether a change in `host`'s cache can change the week `queryKey` shows.
  * One the server answered shows the server as it was then, which a cache
- * still behind it does not hold: a read now would run a delta and, were that
- * slow, answer from the server again, and its commit would be the next change.
+ * still behind it does not hold: a read now would run a delta first, and its
+ * commit would be the next change.
  */
 function cacheChangeCanShow(
   client: QueryClient,
@@ -377,6 +392,23 @@ async function readAgain(
 }
 
 /**
+ * Reads a week again for a change in the cache, from the cache: the read the
+ * invalidation starts waits for the cache rather than racing the server
+ * (`readCalendarViewport`'s `waitForCache`). Only a read that starts now
+ * takes the mark, which is gone once the invalidation settles.
+ */
+async function rereadFromCache(client: QueryClient, queryKey: QueryKey) {
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  const marked = query?.state.fetchStatus === 'idle';
+  if (marked) cacheRereads.add(query);
+  try {
+    await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  } finally {
+    if (marked) cacheRereads.delete(query);
+  }
+}
+
+/**
  * Refreshes a viewport the cache told of a change. A read already out is
  * joined, but it may have read the week before the change, so the viewport
  * refreshes once more after it settles (`refreshAgain`), on the same terms
@@ -395,7 +427,7 @@ async function refreshViewport(
     return;
   }
   if (!cacheChangeCanShow(client, host, queryKey)) return;
-  await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  await rereadFromCache(client, queryKey);
 }
 
 /**
