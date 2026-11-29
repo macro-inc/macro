@@ -40,6 +40,18 @@ function fakeServer() {
     response: Subject<OperationResult>;
   }> = [];
   const torndown: number[] = [];
+  const waiters = new Set<() => void>();
+  /** Resolves once the server has had `count` requests. */
+  const requested = (count: number) =>
+    new Promise<void>((resolve) => {
+      const check = () => {
+        if (requests.length < count) return;
+        waiters.delete(check);
+        resolve();
+      };
+      waiters.add(check);
+      check();
+    });
   network.client = createClient({
     url: 'http://test/graphql',
     exchanges: [
@@ -53,25 +65,24 @@ function fakeServer() {
             }
             const response = makeSubject<OperationResult>();
             requests.push({ operation, response });
+            for (const check of waiters) check();
             return response.source;
           })
         ),
     ],
   });
-  const next = () => new Promise((resolve) => setTimeout(resolve, 0));
   async function answer(
     index: number,
     result: Pick<OperationResult, 'data' | 'error'>
   ) {
-    await vi.waitFor(() => expect(requests.length).toBeGreaterThan(index));
+    await requested(index + 1);
     const { operation, response } = requests[index];
     response.next({ operation, stale: false, hasNext: false, ...result });
-    await next();
   }
   const page = (calendarOccurrences: CalendarOccurrencePage) => ({
     data: { user: { id: 'user-1', calendarOccurrences } },
   });
-  return { requests, torndown, answer, page };
+  return { requests, torndown, requested, answer, page };
 }
 
 describe('fetchCalendarOccurrences', () => {
@@ -126,7 +137,7 @@ describe('fetchCalendarOccurrences', () => {
     const server = fakeServer();
     const controller = new AbortController();
     const read = fetchCalendarOccurrences(range, controller.signal);
-    await vi.waitFor(() => expect(server.requests).toHaveLength(1));
+    await server.requested(1);
 
     const rejected = expect(read).rejects.toThrow('cache answered');
     controller.abort(new Error('cache answered'));

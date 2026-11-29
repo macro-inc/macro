@@ -6,6 +6,7 @@ import type {
 import { OWNER_HANDOFF_BLOCKED_ERROR_CODE } from '@graphql-cache/protocol';
 import { Telemetry } from '@macro-inc/observability';
 import type { CalendarRangeInput } from '@service-storage/graphql/generated/graphql';
+import { until } from '@solid-primitives/promise';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { CombinedError } from '@urql/core';
 import { createSignal } from 'solid-js';
@@ -155,18 +156,20 @@ describe('calendar week when the local cache cannot answer', () => {
     cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
     mocks.directPage.mockResolvedValue(restPage());
     const before = calendarDirectAnswers();
-    let cancelling: Promise<void> | undefined;
+    let cancel!: (cancelled: Promise<void>) => void;
+    const cancelled = new Promise<void>((resolve) => {
+      cancel = resolve;
+    });
     // Cancels the query as the viewport read settles from the server,
     // before the query hears its answer.
     const record = vi
       .spyOn(cacheReadSummary, 'record')
       .mockImplementation((_surface, outcome) => {
-        if (outcome.kind === 'ready') cancelling = client.cancelQueries();
+        if (outcome.kind === 'ready') cancel(client.cancelQueries());
       });
     try {
       const query = renderWeek();
-      await vi.waitFor(() => expect(cancelling).toBeDefined());
-      await cancelling;
+      await cancelled;
       expect(query.status).toBe('pending');
       // No answer is on screen, so the cache has nothing to catch up to.
       expect(calendarDirectAnswers()).toBe(before);
@@ -242,7 +245,7 @@ describe('calendar week when the local cache cannot answer', () => {
     }) as never);
     try {
       const query = renderWeek();
-      await vi.waitFor(() => expect(query.isError).toBe(true));
+      await until(() => query.isError);
 
       expect(span.setAttr).toHaveBeenCalledWith('error.type', 'graphql');
       expect(span.error).toHaveBeenCalledOnce();
@@ -371,7 +374,7 @@ describe('calendar week without a cache host', () => {
     expect(query.isPending).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
 
-    await vi.waitFor(() => expect(query.isError).toBe(true));
+    expect(query.isError).toBe(true);
     expect(mocks.directPage).toHaveBeenCalledOnce();
     expect(serverSignal?.aborted).toBe(true);
     expect(record.mock.calls).toEqual([
@@ -385,7 +388,7 @@ describe('calendar week without a cache host', () => {
     mocks.directPage.mockRejectedValue(new TypeError('Failed to fetch'));
 
     const query = renderWeek();
-    await vi.waitFor(() => expect(query.isError).toBe(true));
+    await until(() => query.isError);
     expect(record.mock.calls).toEqual([
       ['calendar', { kind: 'direct', event: 'failed' }],
     ]);
@@ -396,17 +399,22 @@ describe('calendar week without a cache host', () => {
     const record = vi.spyOn(cacheReadSummary, 'record');
     try {
       let respond!: (page: ReturnType<typeof restPage>) => void;
-      mocks.directPage.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            respond = resolve;
-          })
-      );
+      const asked = new Promise<void>((askedServer) => {
+        mocks.directPage.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve;
+              askedServer();
+            })
+        );
+      });
       renderWeek();
-      await vi.waitFor(() => expect(mocks.directPage).toHaveBeenCalledOnce());
+      await asked;
 
       respond(restPage());
       await client.cancelQueries();
+      // Nothing announces an answer passed over, so the test lets the read
+      // finish what the answer started before it looks.
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(record).not.toHaveBeenCalled();
@@ -499,8 +507,15 @@ describe('calendar week after the server showed what the cache missed', () => {
       event: graphqlEvent({ id: 'event-3', title: 'Made in another tab' }),
     });
     let onServer = [existing, created];
-    mocks.directPage.mockImplementation(async () =>
-      graphqlOccurrencePage(onServer)
+    let pagedForward!: () => void;
+    const pagedNextWeek = new Promise<void>((resolve) => {
+      pagedForward = resolve;
+    });
+    mocks.directPage.mockImplementation(
+      async ({ start }: { start: string }) => {
+        if (start === nextWeek.start) pagedForward();
+        return graphqlOccurrencePage(onServer);
+      }
     );
     const [range, setRange] = createSignal(week);
     let query!: ReturnType<typeof useCalendarOccurrencesQuery>;
@@ -551,7 +566,8 @@ describe('calendar week after the server showed what the cache missed', () => {
 
     // Paging reads the new week from the server once; cache changes add nothing.
     setRange(nextWeek);
-    await vi.waitFor(() => expect(mocks.directPage).toHaveBeenCalledTimes(3));
+    await pagedNextWeek;
+    expect(mocks.directPage).toHaveBeenCalledTimes(3);
     expect(mocks.directPage.mock.lastCall?.[0]).toMatchObject({
       start: nextWeek.start,
       end: nextWeek.end,
