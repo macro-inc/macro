@@ -105,6 +105,13 @@ describe('a chart widget', () => {
       )
     );
     expect(zero.scale).toBe('date');
+    // Years 0 and 1 both print as 1, so their days stay as written.
+    const alike = ['0000-01-01', '0001-01-01'];
+    const both = chartData(
+      chart('bar', alike, [{ name: 'Trials', values: [1, 2] }])
+    );
+    expect(both.scale).toBe('category');
+    expect(both.categories).toEqual(alike);
   });
 
   it('keeps labels as text when a day was skipped in this time zone', () => {
