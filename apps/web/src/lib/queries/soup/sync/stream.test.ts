@@ -340,6 +340,40 @@ describe('runStreamedSyncUntilDone', () => {
     expect(passes()).toEqual(['first', 'first', 'first', 'first', 'second']);
   });
 
+  it('stops a run that holds the engine and asks again, spending no retry', async () => {
+    const host = fakeHost();
+    startSyncStream
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'busy' } })
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'busy' } })
+      .mockResolvedValue(complete);
+    await settle(Effect.runPromise(sync(host)));
+    expect(passes()).toEqual(['first', 'first', 'first', 'second']);
+    expect(host.syncStop).toHaveBeenCalledTimes(2);
+    // Stopped before it asked again, so the next start found the engine free.
+    expect(host.syncStop.mock.invocationCallOrder[1]).toBeLessThan(
+      startSyncStream.mock.invocationCallOrder[2] ?? 0
+    );
+  });
+
+  it('spends retries on an engine that stays busy after three stops', async () => {
+    const host = fakeHost();
+    startSyncStream.mockResolvedValue({ ok: false, failure: { kind: 'busy' } });
+    const fiber = await start(sync(host));
+    await vi.advanceTimersByTimeAsync(PAST_RETRIES_MS);
+    // Three free asks, then the attempt and its five retries.
+    expect(startSyncStream).toHaveBeenCalledTimes(4 + 5);
+    expect(host.syncStop).toHaveBeenCalledTimes(3);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+  });
+
+  it('retries a stream the host stopped on its own', async () => {
+    startSyncStream
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'aborted' } })
+      .mockResolvedValue(complete);
+    await settle(Effect.runPromise(sync()));
+    expect(passes()).toEqual(['first', 'first', 'second']);
+  });
+
   it('retries a stream after a 401 rather than paging', async () => {
     startSyncStream
       .mockResolvedValueOnce({

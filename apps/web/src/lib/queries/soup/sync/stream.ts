@@ -10,6 +10,7 @@
  * | --- | --- | --- | --- |
  * | host | `sync-driver.ts`, native plugin | 90 s without bytes | a silent connection, as `stalled` |
  * | busy | `runStream` | wait the server's `Retry-After` (else 30 s), spending no retry; page instead once busy for over 5 minutes | 409, 429, 503 |
+ * | host busy | `runStream` | stop the run that holds the engine and ask again, up to 3 times, spending no retry | a run whose owner went away |
  * | retry | `runStream` | 5 retries, 2 s doubled | any other failure but `unsupported` |
  * | time box | `attemptStream` | second pass: stop a stream at 30 s | a slow stream; the next asks for fewer pages |
  * | pass | `runPass` | a lane retried until 3 failures, then skipped; resume on an early end; one `refetch` rerun | `laneError`, early end |
@@ -60,6 +61,12 @@ const SYNC_BUSY_PAUSE_MS = 30_000;
  * budget) pages at once.
  */
 const SYNC_BUSY_MAX_MS = 5 * 60_000;
+/**
+ * Times one stream stops a run that holds the host's engine (one whose owner
+ * went away: a closed or reloaded tab, a lost leadership) and asks again,
+ * spending no retry.
+ */
+const SYNC_HOST_BUSY_STOPS = 3;
 /** Stops in a row (`SyncSession.stops`) after which the sync pages instead. */
 const SYNC_STOPS_BEFORE_PAGING = 3;
 /**
@@ -201,6 +208,7 @@ const runStream = Effect.fn('runSyncStream')(function* (
   stopAfterMs: number | undefined
 ) {
   let retries = 0;
+  let hostBusyStops = 0;
   // When the server's busy answers began, while they last.
   let busySince: number | undefined;
   while (true) {
@@ -225,6 +233,11 @@ const runStream = Effect.fn('runSyncStream')(function* (
       continue;
     }
     busySince = undefined;
+    if (failure.kind === 'busy' && hostBusyStops < SYNC_HOST_BUSY_STOPS) {
+      hostBusyStops += 1;
+      yield* Effect.tryPromise(() => host.syncStop()).pipe(Effect.ignore);
+      continue;
+    }
     if (retries === SYNC_RETRY_COUNT) return yield* Effect.fail(failure);
     yield* Effect.sleep(SYNC_RETRY_PAUSE_MS * 2 ** retries);
     retries += 1;
@@ -268,7 +281,7 @@ const runPass = Effect.fn('runPass')(function* (
     const retry = result
       ? recordFailedLanes(progress.failures, result)
       : undefined;
-    const refetch = !second && !refetched && result?.refetch === true;
+    const refetch: boolean = !second && !refetched && result?.refetch === true;
     refetched ||= refetch;
     if (result?.reason === 'complete' && retry === undefined && !refetch)
       return;
