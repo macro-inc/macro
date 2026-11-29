@@ -1,49 +1,26 @@
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
-import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
-import { HOME_TYPE_FILTER_GROUPS } from '../home-facets';
 import {
-  buildHomeQuery,
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
+import { describe, expect, it } from 'vitest';
+import { HOME_CASES_NOW, homeInputCases } from './home-input-cases.fixtures';
+import {
   buildHomeSoupInput,
+  HOME_RECENTS_INPUT,
   type HomeViewContext,
 } from './home-query';
 
-const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
-const SEED = Number(process.env.SOUP_FILTER_SEED ?? 20_261_129);
-
-const TYPE_IDS = HOME_TYPE_FILTER_GROUPS.flatMap((group) =>
-  group.options.map((option) => option.id)
-);
-
-const contexts: fc.Arbitrary<HomeViewContext> = fc.record({
-  tab: fc.constantFrom('signal' as const, 'noise' as const),
-  facets: fc.record(
-    {
-      read: fc.subarray(['unread', 'read', 'unknown']),
-      type: fc.subarray([...TYPE_IDS, 'none', 'unknown']),
-    },
-    { requiredKeys: [] }
-  ),
-  facetContext: fc.constant({}),
-  capabilities: fc.record({
-    foreignEntities: fc.boolean(),
-    notifiedSort: fc.boolean(),
-  }),
-  userId: fc.constantFrom(undefined, 'macro|viewer@example.com'),
-});
-
 describe('buildHomeSoupInput', () => {
-  it('equals the REST translation of the Home query', () => {
-    const now = new Date('2026-11-29T08:00:00.000Z');
-    fc.assert(
-      fc.property(contexts, (context) => {
-        expect(JSON.stringify(buildHomeSoupInput(context, { now }))).toBe(
-          JSON.stringify(makeGraphqlSoupInput(buildHomeQuery(context, { now })))
-        );
-      }),
-      { numRuns: RUNS, seed: SEED }
-    );
-  });
+  it.each(Object.entries(homeInputCases()))(
+    '%s sends the first page and input key it sent before',
+    (name, context) => {
+      expect(
+        firstPageRecord(
+          buildHomeSoupInput(context, { now: HOME_CASES_NOW }).initial
+        )
+      ).toEqual(recordedFirstPage(name));
+    }
+  );
 
   it('sorts by notification only when the caller allows it', () => {
     const context: HomeViewContext = {
@@ -60,5 +37,13 @@ describe('buildHomeSoupInput', () => {
         capabilities: { ...context.capabilities, notifiedSort: false },
       }).initial.sortMethod
     ).toBe('UPDATED_AT');
+  });
+});
+
+describe('HOME_RECENTS_INPUT', () => {
+  it('sends the first page and input key the own-touch list sent before', () => {
+    expect(firstPageRecord(HOME_RECENTS_INPUT)).toEqual(
+      recordedFirstPage('home.recents')
+    );
   });
 });

@@ -54,7 +54,7 @@ vi.mock('@components/app/GlobalAppState', () => ({
   }),
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'alice' }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: () => ({}) }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: () => ({}) }));
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
   createWebSocketJob: vi.fn(),

@@ -1,18 +1,14 @@
 import {
   clause,
-  compileClause,
-  compileFacets,
   compileGraphqlClause,
   compileGraphqlFacets,
   confine,
   type FacetClause,
   type FacetSelection,
   graphqlFiltersFromFacetTrees,
-  mergeAst,
   mergeGraphqlFacetTrees,
   NIL_UUID,
 } from '@app/features/soup/filters';
-import type { SoupAstBody, SoupAstItemsQueryArgs } from '@queries/soup/items';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { startOfDay, subWeeks } from 'date-fns';
 import { match } from 'ts-pattern';
@@ -145,45 +141,9 @@ const homeDropsInitiatives = (
   );
 };
 
-/** Builds the heterogeneous Soup AST for the composable Home view. */
-export function buildHomeQuery(
-  context: HomeViewContext,
-  options: { now?: Date } = {}
-): SoupAstItemsQueryArgs {
-  const base = compileClause(
-    tabClause(
-      context.tab,
-      context.capabilities,
-      options.now ?? new Date(),
-      context.userId
-    )
-  );
-  const refinements = compileFacets(
-    context.facets,
-    HOME_FACETS,
-    context.facetContext
-  );
-  const body: SoupAstBody = mergeAst(base, refinements);
-  if (homeDropsInitiatives(context)) delete body.if;
-  if (homeTabIsNotificationFeed(context.tab)) body.emailView = 'inbox';
-
-  return {
-    params: {
-      expand: true,
-      limit: 100,
-      sort_method: homeTabOrdersByNotification(context)
-        ? 'notified_at'
-        : 'updated_at',
-      sort_direction: 'desc',
-    },
-    body,
-  };
-}
-
 /**
- * Home's first-page GraphQL Soup input, compiled from the same tab clause and
- * facets as `buildHomeQuery`. Its JSON equals that query's REST translation,
- * which live lists key their freshness and persisted pages on.
+ * Home's first-page Soup input for the composable Home view: the tab's
+ * clause and the facets, with the page size and sort Home reads.
  */
 export function buildHomeSoupInput(
   context: HomeViewContext,
@@ -215,3 +175,16 @@ export function buildHomeSoupInput(
     },
   };
 }
+
+/**
+ * The viewer's own touches, newest first, which desktop Signal merges in.
+ * The activity read rejects email and channel filters, so it sends none and
+ * Home applies its facets after merging.
+ */
+export const HOME_RECENTS_INPUT: SoupInitialInput = {
+  limit: 100,
+  expand: true,
+  sortMethod: 'TOUCHED_BY_ME',
+  sortDirection: 'DESC',
+  filters: {},
+};

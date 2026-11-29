@@ -1,7 +1,8 @@
 import type { EmailEntity, EntityData } from '@entity/types/entity';
 import type { SoupAstItemsQuery } from '@queries/soup/items';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupPageTimestamp } from '@queries/soup/page-timestamp';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,7 +85,7 @@ const viewer = vi.hoisted(() => ({
   id: (() => 'alice') as () => string | undefined,
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => viewer.id }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: vi.fn() }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: vi.fn() }));
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
   createWebSocketJob: vi.fn(),
@@ -174,7 +175,7 @@ function mount(
   notifications: ReturnType<typeof makeQuery>,
   activity: ReturnType<typeof makeQuery>
 ) {
-  vi.mocked(useSoupAstItemsQuery)
+  vi.mocked(useSoupItemsQuery)
     .mockReturnValueOnce(notifications.query)
     .mockReturnValueOnce(activity.query);
   return createRoot((cleanup) => {
@@ -353,18 +354,20 @@ describe('Home work feed', () => {
     const notifications = makeQuery([email('from-soup', 9)], false);
     const activity = makeQuery([], false);
     const { source } = mount(notifications, activity);
-    const [args, options] = vi.mocked(useSoupAstItemsQuery).mock.calls[0];
+    const [input, options] = vi.mocked(useSoupItemsQuery).mock.calls[0];
 
     expect(options?.().enabled).toBe(false);
-    expect(JSON.stringify(args().body)).not.toContain('"Participant"');
+    expect(JSON.stringify(input())).not.toContain('"participant"');
     expect(source.isLoading()).toBe(true);
     expect(ids(source)).toEqual([]);
 
     setUserId('macro|alice@example.com');
     expect(options?.().enabled).toBe(true);
-    expect(JSON.stringify(args().body.cthf)).toContain(
-      '{"Participant":"macro|alice@example.com"}'
-    );
+    expect(
+      JSON.stringify(
+        (input() as SoupInitialInput | undefined)?.filters?.channelThreadFilter
+      )
+    ).toContain('{"participant":"macro|alice@example.com"}');
     expect(source.isLoading()).toBe(false);
     expect(ids(source)).toEqual(['from-soup']);
   });
@@ -372,7 +375,7 @@ describe('Home work feed', () => {
   it('gives the notification feed one insert gate per tab', () => {
     touch.device = true;
     const { setState } = mount(makeQuery([], false), makeQuery([], false));
-    const [, options] = vi.mocked(useSoupAstItemsQuery).mock.calls[0];
+    const [, options] = vi.mocked(useSoupItemsQuery).mock.calls[0];
     const gate = () => options?.().meta?.insertFilter;
 
     const signal = gate();
