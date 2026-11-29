@@ -24,7 +24,7 @@ where
     /// A membership lane's `laneDone`. Membership lanes run whole every time
     /// and save no resume point. A complete listing deletes the members of
     /// its scopes it did not list; with `refetch`, one that lists a record no
-    /// scope lane holds, created before their earliest watermark (or at an
+    /// scope lane holds, created before their latest watermark (or at an
     /// unknown time), also sends those lanes back for it.
     pub(super) async fn finish_membership<H: SyncHooks<S>>(
         &mut self,
@@ -50,14 +50,15 @@ where
             .await
             .map_err(EngineError::Storage)?;
         // A listed record no scope lane holds is one they never fetched,
-        // unless it was created after one of their passes started: that
-        // pass could not include it, and the lane's next catch-up (changes
-        // since its watermark) will.
+        // unless it was created after every one of their passes started:
+        // then each scope lane's next catch-up (changes since its
+        // watermark) brings it. Created between two scope watermarks, the
+        // lane with the later one may never catch it up, so it counts.
         let unfetched = *refetch && {
             let members = members.iter().collect::<BTreeSet<_>>();
-            let earliest_pass = earliest_watermark(run, scopes);
+            let latest_pass = latest_watermark(run, scopes);
             listed.iter().any(|(key, created_at)| {
-                !members.contains(key) && created_before(*created_at, earliest_pass)
+                !members.contains(key) && created_before(*created_at, latest_pass)
             })
         };
         let applied = self
@@ -144,9 +145,9 @@ where
     }
 }
 
-/// The earliest watermark of `scopes` (the start of their oldest last
+/// The latest watermark of `scopes` (the start of their newest last
 /// completed pass); `None` when one of them has none.
-fn earliest_watermark(run: &SyncRun, scopes: &[String]) -> Option<DateTime<Utc>> {
+fn latest_watermark(run: &SyncRun, scopes: &[String]) -> Option<DateTime<Utc>> {
     scopes
         .iter()
         .map(|scope| {
@@ -155,7 +156,7 @@ fn earliest_watermark(run: &SyncRun, scopes: &[String]) -> Option<DateTime<Utc>>
         })
         .collect::<Option<Vec<_>>>()?
         .into_iter()
-        .min()
+        .max()
 }
 
 /// Whether a record created at `created_at` predates `pass`, so some scope

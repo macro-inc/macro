@@ -378,3 +378,65 @@ fn a_listed_record_of_unknown_age_sends_the_scopes_back() {
         assert!(listing_refetches(listed).await);
     });
 }
+
+#[test]
+fn a_record_created_between_two_scope_passes_sends_them_back() {
+    block_on(async {
+        // `tasks-details` started its last pass a day after `tasks`. Task 2
+        // was created between the two: `tasks` will catch it up, but
+        // `tasks-details` read before it existed and its next catch-up
+        // starts after it, so the listing still sends both lanes back.
+        const DETAILS_PASS: &str = "2026-11-02T00:00:00.000Z";
+        let mut details = lane(
+            "tasks-details",
+            TASKS,
+            "soup",
+            json!({"kind": "hydrate", "members": true}),
+        );
+        details["passStartedAt"] = json!(DETAILS_PASS);
+        let plan = args(vec![
+            lane(
+                "tasks",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
+            details,
+            lane(
+                "tasks-ids",
+                TASK_IDS,
+                "soup",
+                json!({
+                    "kind": "membership",
+                    "scopes": ["tasks", "tasks-details"],
+                    "refetch": true
+                }),
+            ),
+        ]);
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut run = start(&mut engine, &plan).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1], None),
+            lane_done("tasks", 1, 1),
+            soup_page("tasks-details", 0, &[1], None),
+            lane_done("tasks-details", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+
+        let mut run = start(&mut engine, &plan).await;
+        let stream = ndjson(&[
+            ids_page_created(
+                "tasks-ids",
+                &[
+                    (1, "2026-10-01T00:00:00.000Z"),
+                    (2, "2026-11-01T12:00:00.000Z"),
+                ],
+            ),
+            lane_done("tasks-ids", 1, 2),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert!(run.finish(0.0).unwrap().refetch);
+    });
+}

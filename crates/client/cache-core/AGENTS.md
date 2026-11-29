@@ -135,9 +135,9 @@ eviction and reset make it miss. A miss requires full registration and never reu
   scope lane holds clears the scope lanes' `watermark` and `completedAt` once
   every scope lane has completed, so the next run fetches them whole
   (catch-up passes never return unchanged records newly shared with the
-  viewer). A key whose `metadata.createdAt` is at or after the scope lanes'
-  earliest watermark does not count: it was created after that pass started
-  and arrives with the next catch-up. Without `refetch` (every scope is
+  viewer). A key whose `metadata.createdAt` is at or after every scope lane's
+  watermark (the latest) does not count: it was created after each of those
+  passes started and arrives with each lane's next catch-up. Without `refetch` (every scope is
   listed whole every run) it only deletes unlisted members.
 - Opaque JSON scalars must preserve floating-point values on reparse — `serde_json`
   is pulled in with the `float_roundtrip` feature; don't drop it.

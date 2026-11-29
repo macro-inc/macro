@@ -286,7 +286,7 @@ a server deletion, with the host's clocks. Hydrate lanes declared with
 delivered keys as lane members; a completed membership listing deletes unlisted
 members like a server deletion, and when the lane declares `refetch` and it
 lists a record no scope lane delivered (created before the scope lanes'
-earliest watermark, or at a time the page does not give), clears those lanes' watermarks (once
+latest watermark, or at a time the page does not give), clears those lanes' watermarks (once
 all of them completed a pass) and reports `refetch` on the run result, so the
 host runs the pass again and fetches them whole; calendar lanes that complete
 commit their coverage with the lowest per-link watermark. Lane state and
