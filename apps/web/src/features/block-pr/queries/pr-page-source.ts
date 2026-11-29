@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useRefreshGithubPullRequest } from '@queries/storage/github-pull-requests';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
@@ -105,7 +104,8 @@ export function usePrPageContext(
   confirmMerge: (
     target: MergePullRequestTarget,
     owner: Owner | null
-  ) => Promise<boolean>
+  ) => Promise<boolean>,
+  userId: Accessor<string | undefined>
 ): PrPageContext & {
   lifecycle?: PrActions;
   detail?: Accessor<PrForeignEntityData | undefined>;
@@ -119,7 +119,6 @@ export function usePrPageContext(
     }
     return createSamplePrPage(prSampleScenario(search));
   }
-  const userId = useUserId();
   const query = usePrForeignEntityQuery(id);
   const changes = createPrChangesSource(id);
   useRefreshGithubPullRequest(

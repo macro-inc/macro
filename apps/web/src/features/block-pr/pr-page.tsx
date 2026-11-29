@@ -12,6 +12,7 @@ import { SidePanel } from '@components/app/side-panel';
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { Permissions } from '@core/component/SharePermissions';
+import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { NotificationReadMarker } from '@notifications';
@@ -69,7 +70,8 @@ function PrFileMenu(props: {
 function PrPageSource(props: { foreignEntityId: string; hosted?: boolean }) {
   const source = usePrPageContext(
     () => props.foreignEntityId,
-    confirmMergePullRequest
+    confirmMergePullRequest,
+    useUserId()
   );
   const splitLayout = useSplitLayout();
   const notificationSource = useGlobalNotificationSource();
