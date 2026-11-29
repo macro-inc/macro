@@ -75,13 +75,6 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
 
-    /// Return the requested email threads owned by, or inbox-delegated to, a user.
-    fn get_owned_email_thread_ids(
-        &self,
-        thread_ids: &[Uuid],
-        user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> impl Future<Output = Result<Vec<Uuid>, AccessError>> + Send;
-
     /// Get the highest access level a user has for a call.
     fn get_call_access(
         &self,

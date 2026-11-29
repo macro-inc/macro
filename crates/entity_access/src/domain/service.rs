@@ -14,14 +14,11 @@ use crate::domain::{
         EntityAccessService, EntityAudienceLookup, ScheduledActionGrants,
     },
 };
-use futures::{StreamExt, stream};
 use macro_user_id::{
     cowlike::CowLike, lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr,
 };
 use tracing::Level;
 use uuid::Uuid;
-
-const MAX_CONCURRENT_BATCH_ACCESS_CHECKS: usize = 8;
 
 /// Implementation of the [`EntityAccessService`].
 ///
@@ -472,7 +469,7 @@ where
     async fn generate_email_thread_view_access_receipts(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
-        user_org_id: Option<i64>,
+        _user_org_id: Option<i64>,
         thread_ids: &[String],
     ) -> HashMap<String, Result<EntityAccessReceipt<ViewAccessLevel>, AccessError>> {
         let mut receipts = HashMap::with_capacity(thread_ids.len());
@@ -490,22 +487,16 @@ where
             }
         }
 
-        let owned_ids = match self
-            .repo
-            .get_owned_email_thread_ids(
-                &valid_ids.iter().map(|(_, id)| *id).collect::<Vec<_>>(),
-                user_id,
-            )
-            .await
-        {
-            Ok(ids) => ids.into_iter().collect::<std::collections::HashSet<_>>(),
+        let ids = valid_ids.iter().map(|(_, id)| *id).collect::<Vec<_>>();
+        let levels = match self.repo.get_threads_access(&ids, user_id).await {
+            Ok(levels) => levels,
             Err(error) => {
-                tracing::error!(?error, "bulk email thread ownership check failed");
+                tracing::error!(?error, "bulk email thread access check failed");
                 for (thread_id, _) in valid_ids {
                     receipts.insert(
                         thread_id,
                         Err(AccessError::internal(
-                            "bulk email thread ownership check failed",
+                            "bulk email thread access check failed",
                         )),
                     );
                 }
@@ -513,45 +504,26 @@ where
             }
         };
 
-        let mut remaining = Vec::new();
+        // The permission check the single-thread path makes: no level, or one
+        // below View, is a refusal.
         for (thread_id, id) in valid_ids {
-            if owned_ids.contains(&id) {
-                receipts.insert(
-                    thread_id.clone(),
-                    Ok(EntityAccessReceipt {
-                        auth: EntityAccessAuth::Authenticated(MacroUserIdStr(
-                            user_id.clone().into_owned(),
-                        )),
-                        entity: Entity {
-                            entity_id: thread_id,
+            let receipt = levels
+                .get(&id)
+                .ok_or(AccessError::Unauthorized)
+                .and_then(|level| {
+                    EntityAccessReceipt::try_new_authenticated_user(
+                        MacroUserIdStr(user_id.clone().into_owned()),
+                        Entity {
+                            entity_id: thread_id.clone(),
                             entity_type: EntityType::EmailThread,
                         },
-                        entity_permission: EntityPermission::AccessLevel {
-                            access_level: AccessLevel::Owner,
+                        EntityPermission::AccessLevel {
+                            access_level: *level,
                         },
-                        _marker: PhantomData,
-                    }),
-                );
-            } else {
-                remaining.push(thread_id);
-            }
+                    )
+                });
+            receipts.insert(thread_id, receipt);
         }
-
-        let fallback = stream::iter(remaining.into_iter().map(|thread_id| async move {
-            let result = self
-                .generate_entity_access_receipt::<ViewAccessLevel>(
-                    user_id,
-                    user_org_id,
-                    &thread_id,
-                    EntityType::EmailThread,
-                )
-                .await;
-            (thread_id, result)
-        }))
-        .buffer_unordered(MAX_CONCURRENT_BATCH_ACCESS_CHECKS)
-        .collect::<Vec<_>>()
-        .await;
-        receipts.extend(fallback);
         receipts
     }
 

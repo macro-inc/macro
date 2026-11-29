@@ -32,7 +32,6 @@ schema = ["dep:utoipa"]
 [dependencies]
 # Core
 anyhow = { workspace = true }
-futures = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -71,6 +70,7 @@ sqlx = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+futures = { workspace = true }
 harness_id = { path = "../harness_id" }
 macro_db_migrator = { path = "../macro_db_migrator" }
 model_user = { path = "../model_user" }
