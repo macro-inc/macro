@@ -701,6 +701,140 @@ describe('Quick Access source integration', () => {
     });
   });
 
+  describe('while the share read is pending', () => {
+    const thread = (id: string, linkId: string) => ({
+      __typename: 'GraphqlSoupEmailThread',
+      id,
+      name: `Acme ${id}`,
+      ownerId: linkId === 'inbox' ? 'viewer' : 'teammate',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-02T00:00:00Z',
+      viewedAt: null,
+      senderName: 'Buyer',
+      senderEmail: 'buyer@acme.example',
+      linkId,
+      isRead: true,
+      isDraft: false,
+      isImportant: false,
+      inboxVisible: true,
+    });
+    const hit = (
+      recordKey: string,
+      bucket: SearchDocumentWire['bucket'],
+      searchText: string
+    ): SearchDocumentWire => ({
+      profile: 'quick-access-v1',
+      recordKey,
+      bucket,
+      searchText,
+      timestampMs: 1,
+      sourceHash: `${recordKey}-hash`,
+    });
+    const sharedPage = (keys: string[]) => ({
+      kind: 'mail-page' as const,
+      revision: INITIAL_CACHE_REVISION,
+      keys,
+      sortTimestamps: keys.map(() => '2026-01-02T00:00:00Z'),
+      nextCursor: null,
+      optimistic: false,
+    });
+    const listed = (list: { items: () => { id: string }[] }) =>
+      list
+        .items()
+        .map((item) => item.id)
+        .sort();
+    beforeEach(() => {
+      mocks.search.mockResolvedValue({
+        documents: [
+          hit(
+            'GraphqlSoupEmailThread:shared-thread',
+            'email',
+            'acme shared-thread | buyer'
+          ),
+          hit('GraphqlSoupDocument:acme-notes', 'note', 'Acme notes'),
+          hit(
+            'GraphqlSoupEmailThread:own-thread',
+            'email',
+            'acme own-thread | buyer'
+          ),
+        ],
+        nextCursor: null,
+      });
+      mocks.readRecordsByKeys.mockResolvedValue({
+        revision: INITIAL_CACHE_REVISION,
+        records: [
+          {
+            recordKey: 'GraphqlSoupEmailThread:shared-thread',
+            record: thread('shared-thread', 'teammate-inbox'),
+          },
+          {
+            recordKey: 'GraphqlSoupEmailThread:own-thread',
+            record: thread('own-thread', 'inbox'),
+          },
+        ],
+      });
+    });
+
+    it('lists the other buckets and own threads at once, then the shared thread when it answers', async () => {
+      const answer =
+        Promise.withResolvers<Awaited<ReturnType<CacheHost['entityFilter']>>>();
+      mocks.entityFilter.mockReturnValue(answer.promise);
+      const typed = setup((source) =>
+        source.useList({
+          buckets: ['note', 'email'],
+          searchTerm: () => 'acme',
+        })
+      );
+      await vi.waitFor(() =>
+        expect(listed(typed)).toEqual(['acme-notes', 'own-thread'])
+      );
+      expect(typed.isSearching?.()).toBe(false);
+      // It ranks with the typed search it completes.
+      expect(mocks.entityFilter).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        { priority: 'typed-search', signal: expect.any(AbortSignal) }
+      );
+
+      answer.resolve(sharedPage(['GraphqlSoupEmailThread:shared-thread']));
+      await vi.waitFor(() =>
+        expect(listed(typed)).toEqual([
+          'acme-notes',
+          'own-thread',
+          'shared-thread',
+        ])
+      );
+    });
+
+    it("drops a superseded query's share read and lists nothing from its answer", async () => {
+      const [term, setTerm] = createSignal('acme');
+      const first =
+        Promise.withResolvers<Awaited<ReturnType<CacheHost['entityFilter']>>>();
+      mocks.entityFilter
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValue(sharedPage([]));
+      const typed = setup((source) =>
+        source.useList({ buckets: ['note', 'email'], searchTerm: term })
+      );
+      await vi.waitFor(() =>
+        expect(mocks.entityFilter).toHaveBeenCalledTimes(1)
+      );
+      const signal = mocks.entityFilter.mock.calls[0]?.[1]?.signal;
+      expect(signal?.aborted).toBe(false);
+
+      setTerm('acm');
+      await vi.waitFor(() =>
+        expect(mocks.entityFilter).toHaveBeenCalledTimes(2)
+      );
+      expect(signal?.aborted).toBe(true);
+      first.resolve(sharedPage(['GraphqlSoupEmailThread:shared-thread']));
+      await vi.waitFor(() =>
+        expect(listed(typed)).toEqual(['acme-notes', 'own-thread'])
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(listed(typed)).toEqual(['acme-notes', 'own-thread']);
+    });
+  });
+
   it("lists no cached thread until the viewer's inboxes load, then only their own", async () => {
     const [links, setLinks] = createSignal<
       Pick<Link, 'id' | 'email_address' | 'is_primary'>[]

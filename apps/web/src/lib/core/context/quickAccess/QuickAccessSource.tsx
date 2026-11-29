@@ -29,6 +29,7 @@ import type {
   SkillEntity,
   SnippetEntity,
 } from '@entity';
+import type { SearchDocumentWire } from '@graphql-cache/index';
 import { useCachedGraphqlChannelsQuery } from '@queries/channel/channels';
 import { toChannelListItem } from '@queries/channel/directory-core';
 import {
@@ -1290,7 +1291,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   channelIndex.buildDurationMs,
               };
             },
-            materialize: async (documents, query) => {
+            materialize: async (documents, query, signal) => {
               const rowHost = searchRowHost(projectionHost, query);
               const idOf = (recordKey: string) =>
                 recordKey.slice(recordKey.indexOf(':') + 1);
@@ -1313,10 +1314,13 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   {
                     readRecordsByKeys: (args) =>
                       rowHost.readRecordsByKeys(args),
-                    entityFilter: (args) => projectionHost.entityFilter(args),
+                    entityFilter: (args, options) =>
+                      projectionHost.entityFilter(args, options),
                   },
                   documents,
-                  viewerLinkIds()
+                  viewerLinkIds(),
+                  // Like its rows, a typed search's share check runs with it.
+                  { signal, ...(query ? { priority: 'typed-search' } : {}) }
                 ),
                 materializeCachedGraphqlInitiatives(rowHost, documents),
               ]);
@@ -1332,16 +1336,16 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const contactsById = new Map(
                 cachedContacts.map((contact) => [contact.id, contact])
               );
-              const emailsById = new Map(
-                cachedEmails.map((item) => [item.id, item])
-              );
               const initiativesById = new Map(
                 cachedInitiatives.map((initiative) => [
                   initiative.id,
                   initiative,
                 ])
               );
-              return documents.flatMap((document): QuickAccessItem[] => {
+              const rowOf = (
+                document: SearchDocumentWire,
+                emailsById: ReadonlyMap<string, QuickAccessItem>
+              ): QuickAccessItem[] => {
                 const id = idOf(document.recordKey);
                 if (document.bucket === 'email') {
                   const email = emailsById.get(id);
@@ -1421,7 +1425,23 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   ];
                 }
                 return [];
-              });
+              };
+              const rowsFor = (
+                emails: readonly QuickAccessItem[]
+              ): QuickAccessItem[] => {
+                const emailsById = new Map(
+                  emails.map((item) => [item.id, item])
+                );
+                return documents.flatMap((document) =>
+                  rowOf(document, emailsById)
+                );
+              };
+              // Shared threads join once the cache answers which they are;
+              // everything else lists without waiting for that read.
+              const { items: ownEmails, withShared } = cachedEmails;
+              if (!withShared) return rowsFor(ownEmails);
+              const listWithShared = async () => rowsFor(await withShared);
+              return { rows: rowsFor(ownEmails), complete: listWithShared() };
             },
           })
         : undefined;

@@ -3,12 +3,16 @@ import type { EntityItem } from '@core/context/quickAccess/types';
 import type { EmailEntity } from '@entity';
 import {
   type CacheHost,
+  type EntityFilterOptions,
   readRecordsByKeys,
   type SearchDocumentWire,
   selectRecords,
 } from '@graphql-cache/index';
 import { Telemetry } from '@macro-inc/observability';
-import { EmailQuickAccessFieldsFragmentDoc } from '@service-storage/graphql/generated/graphql';
+import {
+  type EmailQuickAccessFieldsFragment,
+  EmailQuickAccessFieldsFragmentDoc,
+} from '@service-storage/graphql/generated/graphql';
 import { sharedThreadsFilters } from '@service-storage/shared-mail-backfill';
 import { ResultAsync } from 'neverthrow';
 import { localDraftEntities } from './local-draft-entities';
@@ -16,6 +20,20 @@ import { localDraftEntities } from './local-draft-entities';
 // The rows one page of the cache's Mail index answers (`predicate_index`'s
 // 500-row query limit, less the row it reads ahead to see whether more follow).
 const MAX_SHARED_THREAD_CHECKS = 499;
+
+type EmailThreadHit = {
+  recordKey: string;
+  record: EmailQuickAccessFieldsFragment;
+  document: SearchDocumentWire;
+};
+
+/** The threads to list at once and, when hits came from other members'
+ * inboxes, every thread to list once the cache says which are shared. Both
+ * keep the search's order. */
+export type CachedEmailItems = {
+  items: EntityItem<EmailEntity>[];
+  withShared?: Promise<EntityItem<EmailEntity>[]>;
+};
 
 /**
  * Materialize cached thread hits only; matching uses the projection's
@@ -26,13 +44,18 @@ const MAX_SHARED_THREAD_CHECKS = 499;
  * when it is in one of `viewerLinkIds`, the viewer's own or delegated inboxes,
  * as the mail views scope them, or when the cache's Mail Shared view admits it
  * as shared with the viewer. With no inboxes loaded yet nothing is listed.
+ *
+ * The viewer's own threads list at once; the shared ones wait for the share
+ * read, which `options` ranks and ends. Once `options.signal` aborts, no
+ * share read is sent and an answer that arrives after it lists nothing more.
  */
 export async function materializeCachedEmailItems(
   host: Pick<CacheHost, 'readRecordsByKeys' | 'entityFilter'>,
   documents: SearchDocumentWire[],
-  viewerLinkIds: readonly string[]
-): Promise<EntityItem<EmailEntity>[]> {
-  if (!viewerLinkIds.length) return [];
+  viewerLinkIds: readonly string[],
+  options: EntityFilterOptions = {}
+): Promise<CachedEmailItems> {
+  if (!viewerLinkIds.length) return { items: [] };
   // The caller's span is current only until the first await.
   const trace = Telemetry.captureContext();
   const viewerLinks = new Set(viewerLinkIds);
@@ -45,7 +68,7 @@ export async function materializeCachedEmailItems(
       )
       .map((document) => [document.recordKey, document])
   );
-  if (!emails.size) return [];
+  if (!emails.size) return { items: [] };
   const records = await readRecordsByKeys(
     host,
     selectRecords(EmailQuickAccessFieldsFragmentDoc),
@@ -55,53 +78,66 @@ export async function materializeCachedEmailItems(
     records.records.map(({ recordKey, record }) => [recordKey, record])
   );
   // In the search's order, which is the order Quick Access ranks them in.
-  const threads = [...emails].flatMap(([recordKey, document]) => {
-    const record = byKey.get(recordKey);
-    if (record?.__typename !== 'GraphqlSoupEmailThread') return [];
-    return [{ recordKey, record, document }];
-  });
+  const threads = [...emails].flatMap(
+    ([recordKey, document]): EmailThreadHit[] => {
+      const record = byKey.get(recordKey);
+      if (record?.__typename !== 'GraphqlSoupEmailThread') return [];
+      return [{ recordKey, record, document }];
+    }
+  );
+  const own = (hit: EmailThreadHit) => viewerLinks.has(hit.record.linkId);
+  const items = threads.filter(own).map(emailItem);
 
   // Threads outside the viewer's inboxes list only when shared with them,
   // which the cache answers for all of them in one read. Past one page the
   // best-ranked are checked, so the cap drops the lowest-ranked hits.
   const outsideIds = threads
-    .filter(({ record }) => !viewerLinks.has(record.linkId))
+    .filter((hit) => !own(hit))
     .map(({ record }) => record.id);
-  const shared = await trace.run(() => sharedThreadKeys(host, outsideIds));
+  if (!outsideIds.length || options.signal?.aborted) return { items };
+  const listWithShared = async () => {
+    const shared = await trace.run(() =>
+      sharedThreadKeys(host, outsideIds, options)
+    );
+    return threads
+      .filter((hit) => own(hit) || shared.has(hit.recordKey))
+      .map(emailItem);
+  };
+  return { items, withShared: listWithShared() };
+}
 
-  return threads.flatMap(({ recordKey, record, document }) => {
-    if (!viewerLinks.has(record.linkId) && !shared.has(recordKey)) return [];
-    return [
-      {
-        id: record.id,
-        kind: 'entity',
-        bucket: 'email',
-        searchText: document.searchText,
-        sortTimestamp: document.timestampMs,
-        timestamps: {
-          viewedAt: record.viewedAt,
-          updatedAt: record.updatedAt,
-          createdAt: record.createdAt,
-        },
-        data: {
-          type: 'email',
-          id: record.id,
-          name: record.name ?? '',
-          ownerId: record.ownerId,
-          createdAt: record.createdAt,
-          updatedAt: record.updatedAt,
-          viewedAt: record.viewedAt,
-          senderName: record.senderName ?? undefined,
-          senderEmail: record.senderEmail ?? undefined,
-          linkId: record.linkId,
-          isRead: record.isRead,
-          isDraft: record.isDraft,
-          isImportant: record.isImportant,
-          done: !record.inboxVisible,
-        },
-      },
-    ];
-  });
+function emailItem({
+  record,
+  document,
+}: EmailThreadHit): EntityItem<EmailEntity> {
+  return {
+    id: record.id,
+    kind: 'entity',
+    bucket: 'email',
+    searchText: document.searchText,
+    sortTimestamp: document.timestampMs,
+    timestamps: {
+      viewedAt: record.viewedAt,
+      updatedAt: record.updatedAt,
+      createdAt: record.createdAt,
+    },
+    data: {
+      type: 'email',
+      id: record.id,
+      name: record.name ?? '',
+      ownerId: record.ownerId,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      viewedAt: record.viewedAt,
+      senderName: record.senderName ?? undefined,
+      senderEmail: record.senderEmail ?? undefined,
+      linkId: record.linkId,
+      isRead: record.isRead,
+      isDraft: record.isDraft,
+      isImportant: record.isImportant,
+      done: !record.inboxVisible,
+    },
+  };
 }
 
 /**
@@ -114,23 +150,32 @@ export async function materializeCachedEmailItems(
  */
 async function sharedThreadKeys(
   host: Pick<CacheHost, 'entityFilter'>,
-  threadIds: readonly string[]
+  threadIds: readonly string[],
+  options: EntityFilterOptions
 ): Promise<ReadonlySet<string>> {
-  if (!threadIds.length) return new Set();
   const checked = threadIds.slice(0, MAX_SHARED_THREAD_CHECKS);
   return await Telemetry.span('quick_access.shared_mail', async (span) => {
     span.setAttr('search.shared_mail.candidate_count', threadIds.length);
     span.setAttr('search.shared_mail.checked_count', checked.length);
+    span.setAttr('search.shared_mail.typed', options.priority !== undefined);
     const page = await ResultAsync.fromPromise(
-      host.entityFilter({
-        filters: sharedThreadsFilters(checked),
-        sortMethod: 'UPDATED_AT',
-        sortDirection: 'DESC',
-        limit: checked.length,
-        mail: { view: 'ALL' },
-      }),
+      host.entityFilter(
+        {
+          filters: sharedThreadsFilters(checked),
+          sortMethod: 'UPDATED_AT',
+          sortDirection: 'DESC',
+          limit: checked.length,
+          mail: { view: 'ALL' },
+        },
+        options
+      ),
       (error) => error
     );
+    // A newer query replaced this one: whatever came back lists nothing.
+    if (options.signal?.aborted) {
+      span.setAttr('search.shared_mail.outcome', 'superseded');
+      return new Set();
+    }
     if (page.isErr()) {
       span.setAttr('search.shared_mail.outcome', 'failed');
       span.error('Quick Access shared mail read failed');

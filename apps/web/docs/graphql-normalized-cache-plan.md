@@ -2098,10 +2098,18 @@ once the thread's record is rewritten without it or the Shared backfill's full
 scan invalidates it, which `shared_threads` in
 `crates/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
 check that each evaluation asks again. Before the links load it lists no
-cached thread, and a change of links replays the search. Both checks stay in
-the materializer, which every Quick Access list goes through, and use only the
-existing `entityFilter`, so native binaries already released get them with the
-web bundle.
+cached thread, and a change of links replays the search. The share read never
+holds the rest of the page back: the materializer returns the viewer's own
+threads at once with a promise of the shared ones (`withShared`), and
+`createProjectedList` lists the page's other buckets and those threads, marks
+the query answered, then lists the full page in rank order when the read
+answers (`quick_access.complete_rows`). For a typed query the read ranks
+`typed-search` with the search's rows; it carries the list's supersede signal,
+so a superseded query sends no share read, and an answer that arrives after it
+lists nothing. Both checks stay in the materializer, which every Quick Access
+list goes through, and use only the existing `entityFilter`, whose desktop
+command never receives the rank, so native binaries already released get them
+with the web bundle.
 Desktop Command K explicitly excludes the email bucket; mobile Search includes it.
 Unsynced email working copies merge into that bucket before any normalized
 thread exists, using the same account-scoped recovery source as Drafts. Local

@@ -3,6 +3,8 @@ import {
   filterQuickAccessItems,
   searchQuickAccessItems,
 } from '@core/context/quickAccess/entity-search';
+import type { EntityItem } from '@core/context/quickAccess/types';
+import type { EmailEntity } from '@entity';
 import type { CacheHost, SearchDocumentWire } from '@graphql-cache/index';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
 import { describe, expect, it, vi } from 'vitest';
@@ -50,17 +52,21 @@ const withoutShares = (read: CacheHost['readRecordsByKeys']) => ({
     .mockResolvedValue(sharedPage([])),
 });
 
+/** Every thread the materializer lists once its share read has answered. */
+async function listed(
+  ...args: Parameters<typeof materializeCachedEmailItems>
+): Promise<EntityItem<EmailEntity>[]> {
+  const { items, withShared } = await materializeCachedEmailItems(...args);
+  return withShared ? await withShared : items;
+}
+
 describe('cached email Quick Access', () => {
   it('materializes one thread and retains sender-only matches during frontend ranking and pending search', async () => {
     const read = vi.fn<CacheHost['readRecordsByKeys']>().mockResolvedValue({
       revision: INITIAL_CACHE_REVISION,
       records: [{ recordKey: hit.recordKey, record: thread }],
     });
-    const items = await materializeCachedEmailItems(
-      withoutShares(read),
-      [hit, hit],
-      ['inbox']
-    );
+    const items = await listed(withoutShares(read), [hit, hit], ['inbox']);
     expect(items).toHaveLength(1);
     expect(items[0].data.name).toBe('Weekly update');
     for (const query of ['t', 'te', 'teo', 'teo@sender.test', 'weekly']) {
@@ -92,18 +98,12 @@ describe('cached email Quick Access', () => {
       })
       .mockResolvedValueOnce({ revision: INITIAL_CACHE_REVISION, records: [] });
     expect(
-      (
-        await materializeCachedEmailItems(withoutShares(read), [hit], ['inbox'])
-      )[0].data.name
+      (await listed(withoutShares(read), [hit], ['inbox']))[0].data.name
     ).toBe('');
     expect(
-      (
-        await materializeCachedEmailItems(withoutShares(read), [hit], ['inbox'])
-      )[0].data.name
+      (await listed(withoutShares(read), [hit], ['inbox']))[0].data.name
     ).toBe('Renamed');
-    expect(
-      await materializeCachedEmailItems(withoutShares(read), [hit], ['inbox'])
-    ).toEqual([]);
+    expect(await listed(withoutShares(read), [hit], ['inbox'])).toEqual([]);
   });
   it("lists a CRM page's cached teammate thread only when it is in one of the viewer's inboxes", async () => {
     const teammateHit: SearchDocumentWire = {
@@ -140,13 +140,13 @@ describe('cached email Quick Access', () => {
         },
       ],
     });
-    const own = await materializeCachedEmailItems(
+    const own = await listed(
       withoutShares(read),
       [hit, teammateHit],
       ['inbox']
     );
     expect(own.map((item) => item.id)).toEqual(['thread']);
-    const both = await materializeCachedEmailItems(
+    const both = await listed(
       withoutShares(read),
       [hit, teammateHit],
       ['inbox', 'teammate-inbox']
@@ -154,13 +154,9 @@ describe('cached email Quick Access', () => {
     expect(both.map((item) => item.id)).toEqual(['thread', 'teammate-thread']);
     read.mockClear();
     // Inboxes not loaded yet: list no cached thread rather than guess.
-    expect(
-      await materializeCachedEmailItems(
-        withoutShares(read),
-        [hit, teammateHit],
-        []
-      )
-    ).toEqual([]);
+    expect(await listed(withoutShares(read), [hit, teammateHit], [])).toEqual(
+      []
+    );
     expect(read).not.toHaveBeenCalled();
   });
 });
@@ -199,7 +195,7 @@ describe('cached threads shared with the viewer', () => {
     const shares = vi
       .fn<CacheHost['entityFilter']>()
       .mockResolvedValue(sharedPage([sharedHit.recordKey]));
-    const items = await materializeCachedEmailItems(
+    const items = await listed(
       { readRecordsByKeys: read, entityFilter: shares },
       [hit, sharedHit],
       ['inbox']
@@ -239,6 +235,68 @@ describe('cached threads shared with the viewer', () => {
     });
   });
 
+  it("lists the viewer's own threads before the share read answers, and the shared ones after", async () => {
+    const read = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValue(records);
+    const answer =
+      Promise.withResolvers<Awaited<ReturnType<CacheHost['entityFilter']>>>();
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockReturnValue(answer.promise);
+    const signal = new AbortController().signal;
+    const { items, withShared } = await materializeCachedEmailItems(
+      { readRecordsByKeys: read, entityFilter: shares },
+      [sharedHit, hit],
+      ['inbox'],
+      { priority: 'typed-search', signal }
+    );
+    expect(items.map((item) => item.id)).toEqual(['thread']);
+    expect(shares).toHaveBeenCalledWith(expect.anything(), {
+      priority: 'typed-search',
+      signal,
+    });
+
+    answer.resolve(sharedPage([sharedHit.recordKey]));
+    expect((await withShared)?.map((item) => item.id)).toEqual([
+      'shared-thread',
+      'thread',
+    ]);
+  });
+
+  it('sends no share read for a superseded evaluation, and lists nothing from an answer that comes after it', async () => {
+    const read = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValue(records);
+    const shares = vi
+      .fn<CacheHost['entityFilter']>()
+      .mockResolvedValue(sharedPage([sharedHit.recordKey]));
+    const host = { readRecordsByKeys: read, entityFilter: shares };
+
+    const superseded = await materializeCachedEmailItems(
+      host,
+      [hit, sharedHit],
+      ['inbox'],
+      { signal: AbortSignal.abort() }
+    );
+    expect(superseded.items.map((item) => item.id)).toEqual(['thread']);
+    expect(superseded.withShared).toBeUndefined();
+    expect(shares).not.toHaveBeenCalled();
+
+    const later = new AbortController();
+    shares.mockImplementationOnce(async () => {
+      later.abort();
+      return sharedPage([sharedHit.recordKey]);
+    });
+    const { withShared } = await materializeCachedEmailItems(
+      host,
+      [hit, sharedHit],
+      ['inbox'],
+      { signal: later.signal }
+    );
+    expect((await withShared)?.map((item) => item.id)).toEqual(['thread']);
+  });
+
   it("keeps a teammate's CRM thread out when the cache holds no share of it", async () => {
     const read = vi
       .fn<CacheHost['readRecordsByKeys']>()
@@ -246,7 +304,7 @@ describe('cached threads shared with the viewer', () => {
     const shares = vi
       .fn<CacheHost['entityFilter']>()
       .mockResolvedValue(sharedPage([]));
-    const items = await materializeCachedEmailItems(
+    const items = await listed(
       { readRecordsByKeys: read, entityFilter: shares },
       [hit, sharedHit],
       ['inbox']
@@ -268,17 +326,9 @@ describe('cached threads shared with the viewer', () => {
       .mockResolvedValueOnce(sharedPage([sharedHit.recordKey]))
       .mockResolvedValueOnce(sharedPage([]));
     const host = { readRecordsByKeys: read, entityFilter: shares };
-    const before = await materializeCachedEmailItems(
-      host,
-      [hit, sharedHit],
-      ['inbox']
-    );
+    const before = await listed(host, [hit, sharedHit], ['inbox']);
     expect(before.map((item) => item.id)).toEqual(['thread', 'shared-thread']);
-    const after = await materializeCachedEmailItems(
-      host,
-      [hit, sharedHit],
-      ['inbox']
-    );
+    const after = await listed(host, [hit, sharedHit], ['inbox']);
     expect(after.map((item) => item.id)).toEqual(['thread']);
   });
 
@@ -296,11 +346,7 @@ describe('cached threads shared with the viewer', () => {
       .mockResolvedValueOnce({ kind: 'unsupported' });
     const host = { readRecordsByKeys: read, entityFilter: shares };
     for (let evaluation = 0; evaluation < 3; evaluation += 1) {
-      const items = await materializeCachedEmailItems(
-        host,
-        [hit, sharedHit],
-        ['inbox']
-      );
+      const items = await listed(host, [hit, sharedHit], ['inbox']);
       expect(items.map((item) => item.id)).toEqual(['thread']);
     }
     expect(shares).toHaveBeenCalledTimes(3);
@@ -339,11 +385,7 @@ describe('cached threads shared with the viewer', () => {
       );
     const host = { readRecordsByKeys: read, entityFilter: shares };
 
-    const many = await materializeCachedEmailItems(
-      host,
-      [hit, ...teammateHits],
-      ['inbox']
-    );
+    const many = await listed(host, [hit, ...teammateHits], ['inbox']);
     expect(many.map((item) => item.id)).toEqual([
       'thread',
       'teammate-3',
@@ -360,11 +402,11 @@ describe('cached threads shared with the viewer', () => {
     ).toHaveLength(499);
 
     shares.mockClear();
-    await materializeCachedEmailItems(host, [hit, teammateHits[0]], ['inbox']);
+    await listed(host, [hit, teammateHits[0]], ['inbox']);
     expect(shares).toHaveBeenCalledTimes(1);
 
     shares.mockClear();
-    const own = await materializeCachedEmailItems(host, [hit], ['inbox']);
+    const own = await listed(host, [hit], ['inbox']);
     expect(own.map((item) => item.id)).toEqual(['thread']);
     expect(shares).not.toHaveBeenCalled();
   });
@@ -401,7 +443,7 @@ describe('cached threads shared with the viewer', () => {
         ])
       );
 
-    const items = await materializeCachedEmailItems(
+    const items = await listed(
       { readRecordsByKeys: read, entityFilter: shares },
       teammateHits,
       ['inbox']
@@ -413,6 +455,9 @@ describe('cached threads shared with the viewer', () => {
     expect(checked).toEqual(
       Array.from({ length: 499 }, (_, index) => `teammate-${index}`)
     );
-    expect(items.map((item) => item.id)).toEqual(['teammate-0', 'teammate-498']);
+    expect(items.map((item) => item.id)).toEqual([
+      'teammate-0',
+      'teammate-498',
+    ]);
   });
 });

@@ -164,8 +164,10 @@ share drops out once the cache learns of it: when the thread's record is
 rewritten without the share, or when the Shared backfill's next full scan no
 longer returns it and invalidates it; until then the thread keeps showing.
 When more than 499 hits come from other members' inboxes, the best-ranked 499
-are checked and the rest stay out. No cached thread shows until the viewer's
-inboxes have loaded. Use full-text search
+are checked and the rest stay out. That check never holds back the other rows:
+the viewer's own threads and other kinds of result list first, and shared
+threads join in rank order when it answers. No cached thread shows until the
+viewer's inboxes have loaded. Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).
