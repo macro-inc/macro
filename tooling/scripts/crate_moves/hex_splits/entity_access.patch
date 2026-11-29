@@ -756,7 +756,7 @@ index ccb509de646..539e6daae64 100644
          })
      }
 diff --git a/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs b/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs
-index 98b198d50ea..934bdaabed2 100644
+index 98b198d50ea..4ae4eded1a3 100644
 --- a/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs
 +++ b/crates/entities/entity_access/inbound/src/axum_extractors/channel/test.rs
 @@ -1,4 +1,5 @@
@@ -816,7 +816,7 @@ index 98b198d50ea..934bdaabed2 100644
 +async fn authenticated_and_bot_requirements_run_once_while_internal_access_bypasses_them() {
 +    use std::sync::atomic::Ordering;
 +
-+    let state = TestState::new(EntityPermission::ChannelRole {
++    let state = TestState::with_bot_permission(EntityPermission::ChannelRole {
 +        role: ParticipantRole::Member,
 +    });
 +    for request in [

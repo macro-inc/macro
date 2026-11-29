@@ -788,7 +788,7 @@ async fn rejecting_handler(
 async fn authenticated_and_bot_requirements_run_once_while_internal_access_bypasses_them() {
     use std::sync::atomic::Ordering;
 
-    let state = TestState::new(EntityPermission::ChannelRole {
+    let state = TestState::with_bot_permission(EntityPermission::ChannelRole {
         role: ParticipantRole::Member,
     });
     for request in [
