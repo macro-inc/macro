@@ -118,10 +118,10 @@ type Refetched = { pages: readonly PageCursor[]; from: number };
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
   /**
-   * Reads the pages again, after any refetch already out; resolves with how
-   * many pages the read holds and the latest send as its own refetch began,
-   * or `cancelled` if a pagination reset cancelled it, which settles it at
-   * once on the pages the reset kept.
+   * Reads the pages again, after any refetch already out; resolves with the
+   * cursors of the pages the read holds and the latest send as its own
+   * refetch began, or `cancelled` if a pagination reset cancelled it, which
+   * settles it at once on the pages the reset kept.
    */
   refetch: () => Promise<Refetched | 'cancelled'>;
   /** The read's pages have settled, loaded or failed. */
