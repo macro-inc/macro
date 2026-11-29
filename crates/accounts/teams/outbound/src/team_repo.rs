@@ -1994,7 +1994,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         after_team_id: Option<uuid::Uuid>,
         limit: u32,
     ) -> Result<Vec<uuid::Uuid>, TeamError> {
-        Ok(sqlx::query_scalar!(
+        sqlx::query_scalar!(
             r#"
             SELECT id
             FROM team
@@ -2007,7 +2007,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         )
         .fetch_all(&self.pool)
         .await
-        .map_err(team_error)?)
+        .map_err(team_error)
     }
 
     #[tracing::instrument(skip(self), err)]

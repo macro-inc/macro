@@ -72,7 +72,7 @@ pub(super) async fn get_team_by_invite_link(
     pool: &PgPool,
     token: &TeamInviteLinkToken,
 ) -> Result<Option<TeamInviteLinkTeam>, TeamError> {
-    Ok(sqlx::query_as!(
+    sqlx::query_as!(
         TeamInviteLinkTeam,
         r#"
         SELECT t.id AS team_id, t.name AS team_name
@@ -84,7 +84,7 @@ pub(super) async fn get_team_by_invite_link(
     )
     .fetch_optional(pool)
     .await
-    .map_err(super::team_error)?)
+    .map_err(super::team_error)
 }
 
 pub(super) async fn get_team_invite_link_creator(

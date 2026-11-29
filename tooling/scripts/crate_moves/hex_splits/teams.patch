@@ -4083,7 +4083,7 @@ index 8a16b223d06..18bd0cafa6e 100644
      }
  }
 diff --git a/crates/accounts/teams/outbound/src/team_repo.rs b/crates/accounts/teams/outbound/src/team_repo.rs
-index e139fdef2dc..f02df781226 100644
+index e139fdef2dc..c856fb0427c 100644
 --- a/crates/accounts/teams/outbound/src/team_repo.rs
 +++ b/crates/accounts/teams/outbound/src/team_repo.rs
 @@ -1,4 +1,5 @@
@@ -5241,13 +5241,22 @@ index e139fdef2dc..f02df781226 100644
          }))
      }
  
+@@ -1921,7 +1994,7 @@ impl TeamRepository for TeamRepositoryImpl {
+         after_team_id: Option<uuid::Uuid>,
+         limit: u32,
+     ) -> Result<Vec<uuid::Uuid>, TeamError> {
+-        Ok(sqlx::query_scalar!(
++        sqlx::query_scalar!(
+             r#"
+             SELECT id
+             FROM team
 @@ -1933,7 +2006,8 @@ impl TeamRepository for TeamRepositoryImpl {
              i64::from(limit),
          )
          .fetch_all(&self.pool)
 -        .await?)
 +        .await
-+        .map_err(team_error)?)
++        .map_err(team_error)
      }
  
      #[tracing::instrument(skip(self), err)]
@@ -5262,7 +5271,7 @@ index e139fdef2dc..f02df781226 100644
          Ok(team_id)
      }
 diff --git a/crates/accounts/teams/outbound/src/team_repo/invite_link.rs b/crates/accounts/teams/outbound/src/team_repo/invite_link.rs
-index 29073cf882e..b7d26b53edb 100644
+index 29073cf882e..f1236eff37c 100644
 --- a/crates/accounts/teams/outbound/src/team_repo/invite_link.rs
 +++ b/crates/accounts/teams/outbound/src/team_repo/invite_link.rs
 @@ -3,7 +3,7 @@
@@ -5304,13 +5313,22 @@ index 29073cf882e..b7d26b53edb 100644
  
      Ok(())
  }
+@@ -69,7 +72,7 @@ pub(super) async fn get_team_by_invite_link(
+     pool: &PgPool,
+     token: &TeamInviteLinkToken,
+ ) -> Result<Option<TeamInviteLinkTeam>, TeamError> {
+-    Ok(sqlx::query_as!(
++    sqlx::query_as!(
+         TeamInviteLinkTeam,
+         r#"
+         SELECT t.id AS team_id, t.name AS team_name
 @@ -80,7 +83,8 @@ pub(super) async fn get_team_by_invite_link(
          token.as_uuid(),
      )
      .fetch_optional(pool)
 -    .await?)
 +    .await
-+    .map_err(super::team_error)?)
++    .map_err(super::team_error)
  }
  
  pub(super) async fn get_team_invite_link_creator(
