@@ -20,8 +20,8 @@ function row(id: string, topic?: string, state: RowState = 'open'): FeedEntry {
   };
 }
 
-function topic(key: string, reason?: string): Topic {
-  return { key, name: key.toUpperCase(), ...(reason ? { reason } : {}) };
+function topic(key: string): Topic {
+  return { key, name: key.toUpperCase() };
 }
 
 const ids = (groups: ReturnType<typeof groupByTopic>) =>
@@ -31,7 +31,7 @@ const ids = (groups: ReturnType<typeof groupByTopic>) =>
   ]);
 
 describe('topics', () => {
-  it('groups the topics with two rows, in the order of their first rows, and leaves the rest last', () => {
+  it('puts the rows in no section first, then groups the sections with two rows in the order of their first rows', () => {
     const rows = [
       row('1', 'offsite'),
       row('2'),
@@ -42,18 +42,18 @@ describe('topics', () => {
     ];
     const topics = shownTopics(rows, [
       topic('acme'),
-      topic('offsite', 'Deposit due June 2'),
-      topic('lone', 'Only one row'),
+      topic('offsite'),
+      topic('lone'),
     ]);
 
-    expect(topics.map(({ key, reason }) => [key, reason])).toEqual([
-      ['offsite', 'Deposit due June 2'],
-      ['acme', undefined],
+    expect(topics.map(({ key, name }) => [key, name])).toEqual([
+      ['offsite', 'OFFSITE'],
+      ['acme', 'ACME'],
     ]);
     expect(ids(groupByTopic(rows, topics))).toEqual([
+      [undefined, ['2', '4']],
       ['offsite', ['1', '5']],
       ['acme', ['3', '6']],
-      [undefined, ['2', '4']],
     ]);
   });
 

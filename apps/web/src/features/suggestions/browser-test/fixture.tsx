@@ -1,3 +1,4 @@
+import type { AppearanceColor } from '../../entity-appearance/core/appearance';
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import {
@@ -57,10 +58,20 @@ const waitingTwoDays = (suggestion: Suggestion): Suggestion =>
     ? { ...suggestion, waitingSince: TWO_DAYS_AGO }
     : suggestion;
 
+/** `suggestion` with the icon and colour a generation picked for it. */
+const pictured = (
+  suggestion: Suggestion,
+  name: string,
+  color: AppearanceColor
+): Suggestion => ({
+  ...suggestion,
+  appearance: { icon: { kind: 'macro', name }, color },
+});
+
 const ALL: Suggestion[] = [
-  waitingTwoDays(draftedReplySuggestion),
-  backgroundSuggestion,
-  composerSuggestion,
+  waitingTwoDays(pictured(draftedReplySuggestion, 'currency-dollar', 'green')),
+  pictured(backgroundSuggestion, 'chart-bar', 'blue'),
+  pictured(composerSuggestion, 'calendar-blank', 'purple'),
   // Proposed since the last visit: the sidebar marks Ideas.
   { ...routineSuggestion, isNew: true },
   waitingTwoDays(replySuggestion),
@@ -73,12 +84,8 @@ const ALL: Suggestion[] = [
 
 const TOPICS: Topic[] = [
   { key: 'event:offsite', name: 'Spring offsite' },
-  {
-    key: 'customer:acme',
-    name: 'Acme renewal',
-    reason: 'Renews December 1',
-  },
-  { key: 'project:launch', name: 'Launch page', reason: 'Due November 20' },
+  { key: 'customer:acme', name: 'Acme renewal' },
+  { key: 'project:launch', name: 'Launch page' },
 ];
 const TOPIC_OF: Record<string, string> = {
   'suggestion-drafted-reply': 'customer:acme',
@@ -99,12 +106,25 @@ const IN_TOPICS: Suggestion[] = ALL.map((suggestion) => {
 
 /** Items by their ids, where the app would read their names and text. */
 const PARTS: SuggestionItemParts = {
-  Source: (props) => (
-    <span class="truncate" data-suggestion-source>
-      {props.target.entityType} {props.target.entityId}
-      {props.from ? ` · ${props.from}` : ''}
-    </span>
-  ),
+  Source: (props) => {
+    const label = () =>
+      `${props.target.entityType} ${props.target.entityId}${props.from ? ` · ${props.from}` : ''}`;
+    // A quiet link when it opens, as the app's is.
+    return props.onOpen ? (
+      <button
+        type="button"
+        class="truncate text-left"
+        onClick={() => props.onOpen?.()}
+        data-suggestion-source
+      >
+        {label()}
+      </button>
+    ) : (
+      <span class="truncate" data-suggestion-source>
+        {label()}
+      </span>
+    );
+  },
 };
 
 /** The feed a server would send for `list`: what waits or runs, then what is done, and the counts. */

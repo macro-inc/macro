@@ -1,7 +1,7 @@
 import type { FeedEntry } from './lists';
 import type { Topic } from './suggestion';
 
-/** A topic groups rows only from this many: a heading over one row says nothing the row doesn't. */
+/** A section groups rows only from this many: a heading over one row says nothing the row doesn't. */
 const MIN_ROWS = 2;
 
 /** A topic's colour on the page, told apart from the topics it is shown with. */
@@ -23,12 +23,10 @@ const HUES: readonly TopicHue[] = [
   'yellow',
 ];
 
-/** A topic that groups rows on the page. */
+/** A section that groups rows on the page. */
 export type ShownTopic = {
   key: string;
   name: string;
-  /** Why it matters now; absent when nothing it says still holds. */
-  reason?: string;
   /** How many of its rows wait on the person, or run. */
   waiting: number;
   hue: TopicHue;
@@ -87,7 +85,6 @@ export function shownTopics(
       key,
       // A topic whose rows all settled is no longer in the feed's topics.
       name: topic?.name ?? rows[0].suggestion.topic?.name ?? key,
-      ...(topic?.reason ? { reason: topic.reason } : {}),
       waiting: rows.filter(waits).length,
       hue: hues.get(key) ?? HUES[0],
     };
@@ -98,21 +95,24 @@ export function shownTopics(
 export const inTopic = (key: string) => (entry: FeedEntry) =>
   entry.suggestion.topic?.key === key;
 
-/** `entries` under their topics, then those with none, each in their own order. */
+/**
+ * `entries` in no section first, with no heading, then under their sections,
+ * each in their own order.
+ */
 export function groupByTopic(
   entries: readonly FeedEntry[],
   topics: readonly ShownTopic[]
 ): TopicGroup[] {
   const groups: TopicGroup[] = [
-    ...topics.map((topic) => ({
-      topic,
-      entries: entries.filter(inTopic(topic.key)),
-    })),
     {
       entries: entries.filter(
         (entry) => !topics.some((topic) => inTopic(topic.key)(entry))
       ),
     },
+    ...topics.map((topic) => ({
+      topic,
+      entries: entries.filter(inTopic(topic.key)),
+    })),
   ];
 
   return groups.filter((group) => group.entries.length > 0);

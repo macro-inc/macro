@@ -11,6 +11,29 @@ const button = (scope: ReturnType<Page['locator']>, name: string) =>
   scope.getByRole('button', { name, exact: true });
 const finishRuns = (page: Page) =>
   page.getByRole('button', { name: 'Finish runs' }).click();
+type Scope = ReturnType<Page['locator']>;
+
+/** Chooses `name` from a row's "…" menu, which shows while the row is pointed at. */
+async function fromMenu(page: Page, scope: Scope, name: string) {
+  await scope.hover();
+  await scope.locator('[data-suggestion-menu]').click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
+
+/** Opens a row's dialog by pressing the row. */
+async function openDialog(page: Page, scope: Scope) {
+  await scope.locator('[data-suggestion-press]').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Presses `name` in a row's dialog, which closes it. */
+async function inDialog(page: Page, scope: Scope, name: string) {
+  const dialog = await openDialog(page, scope);
+  await button(dialog, name).click();
+  await expect(dialog).toHaveCount(0);
+}
 
 /** Every row on the page is the same height, whatever its state. */
 async function expectEqualHeights(page: Page) {
@@ -98,7 +121,7 @@ test('the sidebar lists Today, To do, Suggestions and Done with their counts, an
 });
 
 for (const theme of ['dark', 'light']) {
-  test(`Today groups rows by topic, with the rest last, in ${theme}`, async ({
+  test(`Today groups rows by section, under the rows in none, in ${theme}`, async ({
     page,
   }, testInfo) => {
     await page.goto(`/?scenario=topics&theme=${theme}`);
@@ -108,7 +131,6 @@ for (const theme of ['dark', 'light']) {
     await expect(groups.locator('h2')).toHaveText([
       'Acme renewal',
       'Spring offsite',
-      'Everything else',
     ]);
     await expect(
       page
@@ -120,15 +142,16 @@ for (const theme of ['dark', 'light']) {
         .getByRole('group', { name: 'Spring offsite' })
         .locator('[data-suggestion]')
     ).toHaveCount(2);
-    const rest = page.getByRole('group', { name: 'Everything else' });
+    // The rows in no section come first, under no heading.
+    const rest = page.locator('[data-suggestion-group=""]');
     await expect(rest.locator('[data-suggestion]')).toHaveCount(4);
+    await expect(rest.locator('h2')).toHaveCount(0);
     await expect(
       rest.locator('[data-suggestion="suggestion-review"]')
     ).toBeVisible();
-    // Only a topic that has a reason says one.
-    await expect(page.locator('[data-topic-reason]')).toHaveText([
-      'Renews December 1',
-    ]);
+    await expect(
+      page.locator('[data-suggestion-group]').first()
+    ).toHaveAttribute('data-suggestion-group', '');
     await expectEqualHeights(page);
     await page.screenshot({
       path: testInfo.outputPath(`for-you-topics-${theme}.png`),
@@ -145,9 +168,6 @@ test('the sidebar lists topics with their counts, and choosing one shows its row
 
   await topics.first().click();
   await expect(title(page)).toHaveText('Acme renewal');
-  await expect(page.locator('[data-suggestions-date]')).toHaveText(
-    'Renews December 1'
-  );
   await expect(rows(page)).toHaveCount(3);
   await expect(page.locator('[data-suggestion-group] h2')).toHaveCount(0);
   await expect(topics.first()).toHaveAttribute('aria-current', 'page');
@@ -156,10 +176,8 @@ test('the sidebar lists topics with their counts, and choosing one shows its row
     'page'
   );
 
-  // A topic without a reason says nothing under its name.
   await topics.last().click();
   await expect(title(page)).toHaveText('Spring offsite');
-  await expect(page.locator('[data-suggestions-date]')).toHaveCount(0);
 
   await topics.first().click();
   await expect(title(page)).toHaveText('Acme renewal');
@@ -178,8 +196,7 @@ test('a topic stays together while its rows settle, and its count follows', asyn
   await page.goto('/?scenario=topics&topic=event:offsite');
   await expect(rows(page)).toHaveCount(2);
   const composer = row(page, 'suggestion-composer');
-  await composer.hover();
-  await button(composer, 'Dismiss “Prepare the budget review”').click();
+  await fromMenu(page, composer, 'Dismiss');
   await expect(composer).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(page.locator('[data-for-you-topic="event:offsite"]')).toHaveText(
     'Spring offsite1'
@@ -281,38 +298,79 @@ test('the Routines section links to ideas and saved routines', async ({
   await expect(requests(page).getByText('routines')).toHaveCount(2);
 });
 
-test('pointing at a to-do swaps its age for mark done, dismiss and Open, without moving anything', async ({
+test('pointing at a to-do swaps its age for its menu, without moving anything, and the menu holds its actions', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
   const review = row(page, 'suggestion-review');
   const before = await review.boundingBox();
-  const markDone = button(review, 'Mark “Review the vendor contract” done');
-  const dismiss = button(review, 'Dismiss “Review the vendor contract”');
   const actions = review.locator('[data-suggestion-hover]');
   await expect(actions).toHaveCSS('opacity', '0');
+  // Nothing on a waiting row is a button to take it up: the row opens it.
+  await expect(button(review, 'Open')).toHaveCount(0);
 
   await review.hover();
   await expect(actions).toHaveCSS('opacity', '1');
-  await expect(markDone).toBeVisible();
-  await expect(dismiss).toBeVisible();
   await expect(review.locator('[data-suggestion-time]')).toHaveCSS(
     'opacity',
     '0'
   );
-  await expect(button(review, 'Open')).toBeVisible();
   expect(await review.boundingBox()).toEqual(before);
-  await page.screenshot({ path: testInfo.outputPath('hover.png') });
+  await review.locator('[data-suggestion-menu]').click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Open',
+    'Mark done',
+    'Dismiss',
+  ]);
+  await page.screenshot({ path: testInfo.outputPath('menu.png') });
+  // The menu holds the row open while the pointer leaves it.
+  await page.mouse.move(0, 0);
+  await expect(actions).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
 
   // Taking a reply up doesn't finish it, so it has no mark done.
   const reply = row(page, 'suggestion-reply');
   await reply.hover();
+  await reply.locator('[data-suggestion-menu]').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Open', 'Dismiss']);
+});
+
+test('pressing a row opens its dialog: what it does, what it sends, what it is about, and its actions', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/');
+  const run = row(page, 'suggestion-background');
+  const dialog = await openDialog(page, run);
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(
+    'Post the weekly status summary'
+  );
+  await expect(dialog.locator('[data-suggestion-sends]')).toHaveText(
+    'Posts the weekly status summary in #ops'
+  );
+  await expect(dialog).toContainText('What Macro will do');
+  await expect(button(dialog, 'Run')).toBeVisible();
+  await dialog.locator('[data-suggestion-menu]').click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Edit in chat',
+    'Dismiss',
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('dialog-run.png') });
+  await button(dialog, 'Close').click();
+  await expect(dialog).toHaveCount(0);
+  // Opening it took nothing up.
   await expect(
-    button(reply, 'Mark “Reply about the invoice” done')
+    requests(page).getByText('accept suggestion-background')
   ).toHaveCount(0);
-  await expect(
-    button(reply, 'Dismiss “Reply about the invoice”')
-  ).toBeVisible();
+
+  const reply = await openDialog(page, row(page, 'suggestion-drafted-reply'));
+  await expect(reply).toContainText('A reply is drafted');
+  await expect(reply.locator('[data-suggestion-source]')).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('dialog-reply.png') });
+  await reply.locator('[data-suggestion-source]').click();
+  await expect(reply).toHaveCount(0);
+  await expect(requests(page)).toContainText('open email_thread');
 });
 
 test('marking a to-do done keeps it in place, struck through, with Undo there and in a toast', async ({
@@ -320,8 +378,7 @@ test('marking a to-do done keeps it in place, struck through, with Undo there an
 }, testInfo) => {
   await page.goto('/');
   const review = row(page, 'suggestion-review');
-  await review.hover();
-  await button(review, 'Mark “Review the vendor contract” done').click();
+  await fromMenu(page, review, 'Mark done');
 
   await expect(review).toHaveAttribute('data-suggestion-state', 'markedDone');
   await expect(review).toContainText(
@@ -348,8 +405,7 @@ test('marking a to-do done keeps it in place, struck through, with Undo there an
 test('the toast’s Undo opens a marked-done to-do again', async ({ page }) => {
   await page.goto('/');
   const review = row(page, 'suggestion-review');
-  await review.hover();
-  await button(review, 'Mark “Review the vendor contract” done').click();
+  await fromMenu(page, review, 'Mark done');
   await expect(review).toHaveAttribute('data-suggestion-state', 'markedDone');
 
   await page
@@ -366,23 +422,25 @@ test('a run can be stopped: it says it is stopping, then is open again', async (
 }, testInfo) => {
   await page.goto('/');
   const run = row(page, 'suggestion-background');
-  await button(run, 'Run').click();
+  await inDialog(page, run, 'Run');
 
   await expect(run).toHaveAttribute('data-suggestion-state', 'running');
   await expect(run).toContainText(
     'Posts the weekly status summary in #ops · Running…'
   );
-  const stop = button(run, 'Stop “Post the weekly status summary”');
   await page.screenshot({ path: testInfo.outputPath('running.png') });
-  await stop.click();
+  // A running row's dialog offers Stop in place of Run.
+  await inDialog(page, run, 'Stop');
 
   await expect(requests(page)).toContainText('stop suggestion-background');
   await expect(run).toContainText('Stopping…');
-  await expect(stop).toBeDisabled();
+  const dialog = await openDialog(page, run);
+  await expect(button(dialog, 'Stop')).toBeDisabled();
+  await page.keyboard.press('Escape');
 
   await finishRuns(page);
   await expect(run).toHaveAttribute('data-suggestion-state', 'open');
-  await expect(button(run, 'Run')).toBeVisible();
+  await expect(button(await openDialog(page, run), 'Run')).toBeVisible();
 });
 
 test('a run that finishes says what it did in one line, and Open opens its session', async ({
@@ -390,7 +448,7 @@ test('a run that finishes says what it did in one line, and Open opens its sessi
 }, testInfo) => {
   await page.goto('/');
   const run = row(page, 'suggestion-background');
-  await button(run, 'Run').click();
+  await inDialog(page, run, 'Run');
   await expect(run).toHaveAttribute('data-suggestion-state', 'running');
 
   await finishRuns(page);
@@ -414,7 +472,7 @@ test('Turn on saves a routine suggestion switched on, in one click, with its swi
 }, testInfo) => {
   await page.goto('/');
   const routine = row(page, 'suggestion-routine');
-  await button(routine, 'Turn on').click();
+  await inDialog(page, routine, 'Turn on');
 
   await expect(requests(page)).toContainText('turn-on routine-draft-1');
   await expect(routine).toHaveAttribute('data-suggestion-state', 'routineOn');
@@ -448,8 +506,7 @@ test('a dismissal is sent at once, and the row stays in place with Undo', async 
 }) => {
   await page.goto('/');
   const composer = row(page, 'suggestion-composer');
-  await composer.hover();
-  await button(composer, 'Dismiss “Prepare the budget review”').click();
+  await fromMenu(page, composer, 'Dismiss');
 
   await expect(composer).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(composer).toContainText('Dismissed');
@@ -467,11 +524,7 @@ test('dismissing a running suggestion says its run is stopped', async ({
 }) => {
   await page.goto('/');
   const running = row(page, 'suggestion-running');
-  await running.hover();
-  await button(
-    running,
-    'Stop the run and dismiss “Post the weekly status summary”'
-  ).click();
+  await fromMenu(page, running, 'Stop the run and dismiss');
 
   await expect(running).toContainText('Dismissed, and its run was stopped');
 });
@@ -481,8 +534,7 @@ test('a refused dismissal leaves the row and says it didn’t work', async ({
 }) => {
   await page.goto('/?scenario=dismiss-refused');
   const composer = row(page, 'suggestion-composer');
-  await composer.hover();
-  await button(composer, 'Dismiss “Prepare the budget review”').click();
+  await fromMenu(page, composer, 'Dismiss');
 
   await expect(composer).toHaveAttribute('data-suggestion-state', 'open');
   await expect(composer.getByRole('alert')).toHaveText(
@@ -496,23 +548,22 @@ test('an Undo the server refuses keeps the row and says it may be too late', asy
 }) => {
   await page.goto('/?scenario=restore-refused');
   const composer = row(page, 'suggestion-composer');
-  await composer.hover();
-  await button(composer, 'Dismiss “Prepare the budget review”').click();
+  await fromMenu(page, composer, 'Dismiss');
   await button(composer, 'Undo').click();
 
   await expect(composer).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(composer.getByRole('alert')).toContainText('It may be too late');
 });
 
-test('Open chat opens the composer, and pressing a run’s text looks without starting it', async ({
+test('Open chat opens the composer, and Edit in chat looks at a run without starting it', async ({
   page,
 }) => {
   await page.goto('/');
-  await button(row(page, 'suggestion-composer'), 'Open chat').click();
+  await inDialog(page, row(page, 'suggestion-composer'), 'Open chat');
   await expect(requests(page)).toContainText('composer');
 
   const quiet = row(page, 'suggestion-quiet');
-  await quiet.locator('#suggestion-title-suggestion-quiet').click();
+  await fromMenu(page, quiet, 'Edit in chat');
   await expect(quiet).toHaveAttribute('data-suggestion-state', 'open');
   await expect(requests(page).getByText('accept suggestion-quiet')).toHaveCount(
     0
@@ -523,7 +574,7 @@ test('a failed run says so and Retry runs it again', async ({ page }) => {
   await page.goto('/');
   const failed = row(page, 'suggestion-failed');
   await expect(failed).toContainText('The run didn’t finish');
-  await button(failed, 'Retry').click();
+  await inDialog(page, failed, 'Retry');
   await expect(requests(page)).toContainText('accept suggestion-failed');
   await expect(failed).toHaveAttribute('data-suggestion-state', 'running');
 });
@@ -533,13 +584,11 @@ test('a to-do opens its draft, and one without a draft opens its thread', async 
 }) => {
   await page.goto('/');
   const drafted = row(page, 'suggestion-drafted-reply');
-  await drafted.hover();
-  await button(drafted, 'Open draft').click();
+  await inDialog(page, drafted, 'Open draft');
   await expect(requests(page)).toContainText('draft');
 
   const reply = row(page, 'suggestion-reply');
-  await reply.hover();
-  await button(reply, 'Open').click();
+  await inDialog(page, reply, 'Open');
   await expect(requests(page)).toContainText('open email_thread thread-1');
   // Opening the thread isn't replying: the row stays open.
   await expect(reply).toHaveAttribute('data-suggestion-state', 'open');
@@ -602,7 +651,7 @@ test('Run on a suggestion that changed shows the new text and starts nothing unt
 }) => {
   await page.goto('/?scenario=changed');
   const suggestion = row(page, 'suggestion-background');
-  await button(suggestion, 'Run').click();
+  await inDialog(page, suggestion, 'Run');
 
   // Where the new version posts comes first, before the note.
   await expect(suggestion.locator('[data-suggestion-changed]')).toHaveText(
@@ -615,7 +664,7 @@ test('Run on a suggestion that changed shows the new text and starts nothing unt
   await expect(suggestion).toHaveAttribute('data-suggestion-state', 'open');
   await expectEqualHeights(page);
 
-  await button(suggestion, 'Run').click();
+  await inDialog(page, suggestion, 'Run');
   await expect(suggestion).toHaveAttribute('data-suggestion-state', 'running');
   await expect(suggestion.locator('[data-suggestion-changed]')).toHaveCount(0);
 });
@@ -645,7 +694,9 @@ test('a row keeps its place and focus when the feed updates under it', async ({
   page,
 }) => {
   await page.goto('/');
-  const action = button(row(page, 'suggestion-composer'), 'Open chat');
+  const action = row(page, 'suggestion-composer').locator(
+    '[data-suggestion-press]'
+  );
   await action.focus();
 
   // The server's next answer finishes the running suggestion; nothing here
@@ -669,7 +720,7 @@ test('a refused Run still says what the run sends beside the failure', async ({
 }) => {
   await page.goto('/?scenario=accept-refused');
   const suggestion = row(page, 'suggestion-background');
-  await button(suggestion, 'Run').click();
+  await inDialog(page, suggestion, 'Run');
 
   await expect(suggestion.getByRole('alert')).toHaveText(
     'Posts the weekly status summary in #ops · That didn’t work. Try again.'
@@ -684,16 +735,26 @@ test('marking done or dismissing from the keyboard leaves focus on Undo', async 
 }) => {
   await page.goto('/');
   const review = row(page, 'suggestion-review');
-  await button(review, 'Mark “Review the vendor contract” done').focus();
-  await page.keyboard.press('Enter');
+  await review.locator('[data-suggestion-menu]').press('Enter');
+  await page.getByRole('menuitem', { name: 'Mark done' }).press('Enter');
   await expect(review).toHaveAttribute('data-suggestion-state', 'markedDone');
   await expect(button(review, 'Undo')).toBeFocused();
 
   const composer = row(page, 'suggestion-composer');
-  await button(composer, 'Dismiss “Prepare the budget review”').focus();
-  await page.keyboard.press('Enter');
+  await composer.locator('[data-suggestion-menu]').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss' }).press('Enter');
   await expect(composer).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(button(composer, 'Undo')).toBeFocused();
+
+  // From the dialog's own menu too, once the dialog has closed.
+  const reply = row(page, 'suggestion-drafted-reply');
+  await reply.locator('[data-suggestion-press]').press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('[data-suggestion-menu]').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(reply).toHaveAttribute('data-suggestion-state', 'dismissed');
+  await expect(button(reply, 'Undo')).toBeFocused();
 });
 
 test('a dismissed routine idea offers no Undo, which the server would refuse', async ({
@@ -701,8 +762,7 @@ test('a dismissed routine idea offers no Undo, which the server would refuse', a
 }) => {
   await page.goto('/');
   const routine = row(page, 'suggestion-routine');
-  await routine.hover();
-  await button(routine, 'Dismiss “Weekly vendor digest”').click();
+  await fromMenu(page, routine, 'Dismiss');
 
   await expect(routine).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(routine).toContainText('Dismissed');
@@ -776,8 +836,8 @@ test('Undo leaves focus where the person moved it while marking done was sent', 
 }) => {
   await page.goto('/?scenario=slow-accept');
   const review = row(page, 'suggestion-review');
-  await button(review, 'Mark “Review the vendor contract” done').focus();
-  await page.keyboard.press('Enter');
+  await review.locator('[data-suggestion-menu]').press('Enter');
+  await page.getByRole('menuitem', { name: 'Mark done' }).press('Enter');
   // The person clicks elsewhere on the page before the server answers.
   await page.locator('section[aria-label="Today"] h1').click();
 
