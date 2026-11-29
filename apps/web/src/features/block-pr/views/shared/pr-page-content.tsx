@@ -84,7 +84,7 @@ export function PrPageContent(props: {
       <div ref={setTabs} class="sticky top-0 z-20">
         {props.tabs(scrolled, scrollToTop)}
       </div>
-      <div class="relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] w-full bg-panel @min-[1441px]/pr-page:max-w-[1376px] @min-[1441px]/pr-page:border-x @min-[1441px]/pr-page:border-edge-frame">
+      <div class="relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] w-full bg-panel @min-[1441px]/pr-page:max-w-[1376px]">
         {props.children}
       </div>
     </div>

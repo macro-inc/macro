@@ -14,7 +14,7 @@ for reference; the routed page uses the redesigned composition.
 - `pr-page.tsx`: production entry and the single desktop/mobile switch.
 - `views/shared/pr-page-content.tsx`: shared page scroller, measured header-band fade, and sticky tabs.
 - `views/pr-page-top-bar.tsx`: always-visible desktop title/actions and anchored Details.
-- `views/pr-slim-bar.tsx`: option C's status strip and shared band tab row.
+- `views/pr-slim-bar.tsx`: desktop Slim bar D and the shared band tab row.
 - `primitives/create-pr-page-layout.ts`: measured docking mode and saved Details preference.
 - `views/shared/pr-page.docs.tsx`: isolated component-state examples in the UI gallery.
 - `pr-checks-dialog.tsx`: checks-overlay state and desktop/touch switch; its views share grouped check rows and filters.
@@ -45,18 +45,18 @@ for reference; the routed page uses the redesigned composition.
 - Keep the lifecycle status icon independent of checks/review band tint.
 - Anchor floating Details to its toggle and keep its transient state separate from the docked Overview preference.
 - Open title and View all checks actions in C1: content-fitted 640px dialog or MobileDrawer, fixed title/tabs, grouped state filters, and a scrolling body; keep Details checks pending-first and capped at five rows.
-- Keep the normal top bar visible; use option C's full-width status strip after the measured title/pill boundary, never directional hide/reveal.
+- Keep the normal top bar visible; use Slim bar D after the measured title/pill boundary, never directional hide/reveal.
 - Use one page scroller and background for Overview and Changes; keep toolbars, file headers, and the tree sticky against it.
 - Size title/actions with real DOM flex wrappers; desktop HeaderIsland returns a fragment and drops layout classes.
 - Keep C1 check rows 36px on desktop and 44px in the sheet; keep filter icons static and row icons animated, fold Passed in All while checks fail or run, open the selected state group immediately, and keep skipped/neutral checks under Other without counting them as passes.
-- Compose M2 from the standard raised Card slots, Badge statuses, CheckStateIcon, and existing Button variants/sizes; preserve its first-line lead and footer while hiding unavailable approval counts and conflict paths. Replace the four-check list with one checks-dialog summary row only when every check passed.
+- Compose M2 from the standard raised Card slots, Badge statuses, CheckStateIcon, and existing Button variants/sizes; remove its outline/rules and inset checks on bg-panel with 6px gutters/radius. Preserve its first-line lead and footer while hiding unavailable approval counts and conflict paths. Replace the four-check list with one checks-dialog summary row only when every check passed.
 - Prioritize draft, conflicts, failed checks, requested changes, pending reviews, then running checks; let unknown mergeability and zero checks pass when no known requirement blocks.
 - Apply the page readiness guard to the header menu and Merge buttons, and recheck requirements, target, and account after confirmation; retain the legacy checks-only policy for other hosts.
 - Use Trial D's 30px/44px rows, 20px avatars, adjacent fixed icon slot, translated accessible state labels, and right-side tooltip; sort by state then name and show observed approved/total progress.
 - Confine status fades to the measured title/pills/tabs band and its opaque pinned strip; keep the top bar untinted and all content below opaque.
-- Start vertical rails below the band and use translucent edge-frame for boundaries over the tint; preserve solid diff-card surfaces.
+- Group PR sections with spacing, typography and surfaces, not structural borders; retain only control/pill, app panel, overlay and floating review-island outlines. Preserve shared agent-session diff defaults through PR-only styling.
 - Reuse SidePanel.HeaderActionsOutlet, ShareTrigger, and SidePanel.Toggle in the standard right-aligned header group; keep titles/icons single-line and non-shrinking respectively.
-- Keep full-size mounted Tabs and Merge in the 48px strip and switch layouts instantly through visibility; scroll the owning page from the separate state/number button, respecting reduced motion.
+- Keep full-size mounted Tabs with Changes totals at the left of desktop's 48px D strip, followed by an icon-sm scroll-to-top Button; show the available lifecycle action at the right. Hide strip metadata and merged/unavailable lifecycle actions, switch instantly, and respect reduced motion when scrolling.
 - Use the accepted FE-66 Layer-depth-2 chip frame at 28px desktop/36px touch with 16px/20px icons and concentric insets; keep GitHub label-pill sizing aligned and show the pill copy icon only for copy-only branches.
 - Keep Discussion collapsible and show an avatar/name/excerpt context line above hidden-bot replies; expand the full root as an indented quote without nesting rails.
 - Keep Unified/Split visible with Split disabled below 802px, use grouped Dropdown controls at 400px, and let diff cards span their full container at every width.

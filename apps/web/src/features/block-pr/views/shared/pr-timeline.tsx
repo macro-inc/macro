@@ -57,7 +57,7 @@ export function PrCommentBody(props: {
                       target="internal"
                     />
                   </Show>
-                  <div class="flex flex-col gap-2 overflow-hidden rounded-lg border border-edge-frame bg-hover p-3">
+                  <div class="flex flex-col gap-2 overflow-hidden rounded-lg bg-hover p-3">
                     <span class="text-xs text-ink-muted">
                       {t('prPage.suggestion')}
                     </span>
@@ -279,7 +279,7 @@ export function PrTimelineComment(props: {
 export function PrDescription(props: { page: PrPageReadModel }) {
   return (
     <Show when={props.page.pullRequest.description}>
-      <section class="flex min-w-0 flex-col gap-3 border-b border-edge-frame py-6">
+      <section class="flex min-w-0 flex-col gap-3 py-6">
         <Show when={props.page.pullRequest.authorLogin}>
           {(login) => (
             <div class="flex items-center gap-2 text-xs text-ink-muted">

@@ -17,10 +17,10 @@ import { PrSlimBar } from '../pr-slim-bar';
 import { PrBranchPopover } from './pr-branch';
 import { PrChecksList, PrDetailsColumn } from './pr-details';
 import { PrMetadataPills, PrStackPill, PrTitleRow } from './pr-header';
-import { PrMergeBox, PrMergeButton } from './pr-merge-box';
+import { PrMergeBox } from './pr-merge-box';
 import { PrPageContent } from './pr-page-content';
 import { PrReviewerSection } from './pr-reviewers';
-import { PrTimeline } from './pr-timeline';
+import { PrDescription, PrTimeline } from './pr-timeline';
 
 type PageChange = (page: PrPageReadModel) => PrPageReadModel;
 
@@ -290,12 +290,9 @@ function MergeDemo() {
         {(item) => (
           <SamplePreview scenario={item.scenario} change={item.change}>
             {(page) => (
-              <div class="min-w-0 rounded-lg border border-edge-frame p-3">
-                <h3 class="mb-3 text-sm font-medium">{item.title}</h3>
+              <div class="flex min-w-0 flex-col gap-3 rounded-lg bg-panel p-3">
+                <h3 class="text-sm font-medium">{item.title}</h3>
                 <PrMergeBox page={page()} />
-                <div class="mt-3 flex justify-end">
-                  <PrMergeButton page={page()} />
-                </div>
               </div>
             )}
           </SamplePreview>
@@ -307,6 +304,7 @@ function MergeDemo() {
 // #endregion
 
 const STATUS_CASES: { title: string; scenario: PrSampleScenario }[] = [
+  { title: 'Ready to merge', scenario: 'author-ready' },
   { title: 'Open', scenario: 'open' },
   { title: 'Changes requested', scenario: 'changes-requested' },
   { title: 'Checks failing', scenario: 'failing-checks' },
@@ -359,10 +357,7 @@ function StatusDemo() {
                           page={page()}
                           scrolled={scrolled()}
                           onScrollToTop={onScrollToTop}
-                          compact
-                          stack={<PrStackPill page={page()} />}
                           changesVisible={false}
-                          onChecks={() => undefined}
                         />
                       )}
                     >
@@ -530,12 +525,61 @@ function DetailsDemo() {
   return (
     <SamplePreview>
       {(page) => (
-        <div class="w-full max-w-sm rounded-lg border border-edge-frame">
+        <div class="w-full max-w-sm rounded-lg bg-panel">
           <PrDetailsColumn
             page={page()}
             onFile={() => undefined}
             onTask={() => undefined}
           />
+        </div>
+      )}
+    </SamplePreview>
+  );
+}
+// #endregion
+
+// #region demo:no-lines
+function NoLinesDemo() {
+  return (
+    <SamplePreview scenario="author-waiting">
+      {(page) => (
+        <div class="flex h-[40rem] w-full flex-col overflow-hidden bg-panel @container/pr-page">
+          <PrPageContent
+            tab="overview"
+            page={page()}
+            scrollerRef={() => undefined}
+            header={
+              <div class="flex flex-col gap-3 px-6 py-5">
+                <PrTitleRow page={page()} onChecks={() => undefined} />
+                <PrMetadataPills
+                  page={page()}
+                  branch={<PrBranchPopover page={page()} />}
+                  onTask={() => undefined}
+                />
+              </div>
+            }
+            tabs={(scrolled, onScrollToTop) => (
+              <PrSlimBar
+                page={page()}
+                scrolled={scrolled()}
+                changesVisible={false}
+                onScrollToTop={onScrollToTop}
+              />
+            )}
+          >
+            <div class="grid gap-8 px-6 pb-6 @min-[1224px]/pr-page:grid-cols-[minmax(0,1fr)_360px]">
+              <div class="min-w-0">
+                <PrDescription page={page()} />
+                <PrTimeline page={page()} onFile={() => undefined} />
+                <PrMergeBox page={page()} />
+              </div>
+              <PrDetailsColumn
+                page={page()}
+                onFile={() => undefined}
+                onTask={() => undefined}
+              />
+            </div>
+          </PrPageContent>
         </div>
       )}
     </SamplePreview>
@@ -571,13 +615,13 @@ export default defineDoc({
     },
     {
       id: 'merge',
-      title: 'Author and reviewer merge states',
+      title: 'No-lines M2: author and reviewer merge states',
       render: MergeDemo,
       fill: true,
     },
     {
       id: 'status',
-      title: 'All band and strip tints',
+      title: 'Slim bar D: band/strip tints and lifecycle actions',
       render: StatusDemo,
       fill: true,
     },
@@ -603,6 +647,12 @@ export default defineDoc({
       id: 'details',
       title: 'Neutral Details counts and sidebar section spacing',
       render: DetailsDemo,
+      fill: true,
+    },
+    {
+      id: 'no-lines',
+      title: 'No-lines Overview, Details, discussion and M2',
+      render: NoLinesDemo,
       fill: true,
     },
   ],

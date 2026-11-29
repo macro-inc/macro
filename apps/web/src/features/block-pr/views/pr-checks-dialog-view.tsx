@@ -36,7 +36,7 @@ export function PrChecksDialogView(props: PrChecksOverlayProps) {
           <PrChecksTabs {...props} />
         </div>
       </div>
-      <div class="min-h-0 flex-auto overflow-y-auto border-t border-edge-divider px-3 pt-2 pb-4">
+      <div class="min-h-0 flex-auto overflow-y-auto px-3 pt-2 pb-4">
         <PrChecksGroups {...props} />
       </div>
     </Dialog>

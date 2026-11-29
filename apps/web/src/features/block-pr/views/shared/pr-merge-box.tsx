@@ -180,7 +180,10 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
 
   return (
     <Show when={props.page.pullRequest.status === 'open'}>
-      <Card variant="raised" class="overflow-hidden">
+      <Card
+        variant="raised"
+        class="overflow-hidden shadow-none! after:hidden touch:border-0"
+      >
         <Card.Header class="flex-row items-center gap-3 text-sm leading-5">
           <span
             class="flex h-lh w-6 shrink-0 self-start items-center justify-center"
@@ -266,7 +269,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
             props.page.conflictingFiles?.length
           }
         >
-          <Card.Body class="border-t border-edge-divider">
+          <Card.Body>
             <For each={props.page.conflictingFiles}>
               {(path) => (
                 <div class="flex min-h-7 items-center gap-2">
@@ -283,91 +286,94 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
           </Card.Body>
         </Show>
         <Show when={checks().length}>
-          <Card.Body class="border-t border-edge-divider">
-            <Switch>
-              <Match when={allChecksPassed()}>
-                <button
-                  type="button"
-                  data-press-surface
-                  aria-haspopup="dialog"
-                  class="-mx-2 flex h-8 w-[calc(100%+1rem)] min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm text-ink-muted not-touch:hover:bg-hover not-touch:active:bg-active focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent touch:h-11"
-                  onClick={(event) =>
-                    setDialog({ open: true, trigger: event.currentTarget })
-                  }
-                >
-                  <CheckStateIcon state="success" circle size="md" />
-                  <span class="min-w-0 truncate">
-                    {t('prPage.allChecksPassed')}
-                  </span>
-                </button>
-              </Match>
-              <Match when={!allChecksPassed()}>
-                <For each={visibleChecks()}>
-                  {(check) => {
-                    const outcome = () => checkOutcome(check);
-                    const icon = () =>
-                      (
-                        ({
-                          failed: 'failure',
-                          pending: 'running',
-                          passed: 'success',
-                          other: 'skipped',
-                        }) as const
-                      )[outcome()];
-                    const duration = () => checkDurationText(check, Date.now());
-                    return (
-                      <div class="flex h-8 min-w-0 items-center gap-2 touch:h-11">
-                        <CheckStateIcon state={icon()} circle size="md" />
-                        <span
-                          class="min-w-0 flex-1 truncate text-sm text-ink-muted"
-                          title={check.name}
-                        >
-                          {check.name}
-                        </span>
-                        <Show when={duration()}>
-                          {(text) => (
-                            <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
-                              {text()}
-                            </span>
-                          )}
-                        </Show>
-                        <Show when={check.url}>
-                          {(url) => (
-                            <Button
-                              as="a"
-                              href={url()}
-                              target="_blank"
-                              rel="noreferrer"
-                              size="icon-xs"
-                              variant="ghost"
-                              aria-label={t('prPage.openCheckRun', {
-                                name: check.name,
-                              })}
-                            >
-                              <ArrowSquareOut class="size-3" />
-                            </Button>
-                          )}
-                        </Show>
-                      </div>
-                    );
-                  }}
-                </For>
-                {/* Align Button's padded label with the check names, excluding its border. */}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  class="ml-4 -translate-x-px"
-                  onClick={(event) =>
-                    setDialog({ open: true, trigger: event.currentTarget })
-                  }
-                >
-                  {t('prPage.viewAllChecks')}
-                </Button>
-              </Match>
-            </Switch>
-          </Card.Body>
+          <div class="p-1.5">
+            <Card.Body class="rounded-md bg-panel">
+              <Switch>
+                <Match when={allChecksPassed()}>
+                  <button
+                    type="button"
+                    data-press-surface
+                    aria-haspopup="dialog"
+                    class="-mx-2 flex h-8 w-[calc(100%+1rem)] min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm text-ink-muted not-touch:hover:bg-hover not-touch:active:bg-active focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent touch:h-11"
+                    onClick={(event) =>
+                      setDialog({ open: true, trigger: event.currentTarget })
+                    }
+                  >
+                    <CheckStateIcon state="success" circle size="md" />
+                    <span class="min-w-0 truncate">
+                      {t('prPage.allChecksPassed')}
+                    </span>
+                  </button>
+                </Match>
+                <Match when={!allChecksPassed()}>
+                  <For each={visibleChecks()}>
+                    {(check) => {
+                      const outcome = () => checkOutcome(check);
+                      const icon = () =>
+                        (
+                          ({
+                            failed: 'failure',
+                            pending: 'running',
+                            passed: 'success',
+                            other: 'skipped',
+                          }) as const
+                        )[outcome()];
+                      const duration = () =>
+                        checkDurationText(check, Date.now());
+                      return (
+                        <div class="flex h-8 min-w-0 items-center gap-2 touch:h-11">
+                          <CheckStateIcon state={icon()} circle size="md" />
+                          <span
+                            class="min-w-0 flex-1 truncate text-sm text-ink-muted"
+                            title={check.name}
+                          >
+                            {check.name}
+                          </span>
+                          <Show when={duration()}>
+                            {(text) => (
+                              <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
+                                {text()}
+                              </span>
+                            )}
+                          </Show>
+                          <Show when={check.url}>
+                            {(url) => (
+                              <Button
+                                as="a"
+                                href={url()}
+                                target="_blank"
+                                rel="noreferrer"
+                                size="icon-xs"
+                                variant="ghost"
+                                aria-label={t('prPage.openCheckRun', {
+                                  name: check.name,
+                                })}
+                              >
+                                <ArrowSquareOut class="size-3" />
+                              </Button>
+                            )}
+                          </Show>
+                        </div>
+                      );
+                    }}
+                  </For>
+                  {/* Align Button's padded label with the check names, excluding its border. */}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    class="ml-4 -translate-x-px"
+                    onClick={(event) =>
+                      setDialog({ open: true, trigger: event.currentTarget })
+                    }
+                  >
+                    {t('prPage.viewAllChecks')}
+                  </Button>
+                </Match>
+              </Switch>
+            </Card.Body>
+          </div>
         </Show>
-        <Card.Footer>
+        <Card.Footer class="border-0">
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <Show
               when={

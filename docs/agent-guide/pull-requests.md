@@ -28,7 +28,7 @@ links use `/app/reviews/pr/<foreignEntityId>`.
 The lifecycle icon shows open, draft, merged, or closed and never shrinks beside
 truncated top-bar text. Status tint lives only in the title/pills/tabs band and
 its pinned strip, reflecting requested changes and failing checks without replacing
-the lifecycle icon. The band fade reaches transparent at its bottom border. The main title wraps; the top-bar title and breadcrumbs truncate
+the lifecycle icon. The band fade reaches transparent at its bottom. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
 C1 checks-only dialog, 640px wide and fitted to content up to the smaller of
 720px or viewport minus 160px. The title and All/Failing/Running/Passed tabs stay
@@ -80,11 +80,12 @@ show at most five rows; **View all checks** opens the dialog. Rows keep their te
 inset inside rounded hover shapes.
 
 Above 1440px of PR-pane width, the header and content use a centered 1376px
-container. Side rails begin below the band, as do the docked column edges.
-Boundaries over the gradient use translucent borders. The normal top bar stays
-untinted. The full-width band owns its fade; the pinned strip has its own tint
-and opaque base. Content below the band, diff surroundings, and docked columns
-share an opaque background.
+container. Sections group through spacing, typography and surfaces, without
+structural borders under the band, between Details sections or columns, above
+Discussion, or around comment diff excerpts. Controls, pills, the app panel edge,
+overlays, and floating review islands retain their outlines. The normal top bar
+stays untinted. The band and opaque pinned strip own their status tint; content,
+diff surroundings and docked columns share an opaque background.
 All breakpoints use the PR pane, not the browser window.
 
 ## Overview
@@ -99,12 +100,13 @@ clicking again collapses it, without extra nesting lines. Submitted reviews show
 body-free events. Stored review comments retain their thread grouping and file
 reference. Suggested-change fences render as display-only suggestion blocks.
 
-The M2 merge box uses the standard raised Card surface and slots, keeping one
-headline, available conflicting paths, up to four checks ordered failing/running/passed,
-and a footer of shared Badge requirements and Merge. When every check passed,
-one **All checks passed** summary row replaces the list and opens the full checks
-dialog. Running, failing, skipped, neutral or unknown checks retain the list;
-zero checks still shows no check section.
+The M2 merge box uses the standard raised Card surface and slots without its
+outline or internal divider lines. Checks sit on the page background in an inset
+with 6px gutters and radius. It keeps one headline, available conflicting paths,
+up to four checks ordered failing/running/passed, and shared Badge requirements
+with Merge in its footer. When every check passed, one **All checks passed**
+summary row replaces the list and opens the full checks dialog. Running, failing,
+skipped, neutral or unknown checks retain the list; zero checks has no section.
 Headline priority is draft, conflicts, failed checks, requested changes, pending
 reviews, running checks, then ready. An unassociated viewer gets the author layout;
 identity-backed reviewer actions never guess who the viewer is. Unknown mergeability
@@ -154,26 +156,27 @@ background. Changes does not add a back button.
 New captures expand files with at most 40 changed lines; explicit collapse
 choices for that capture take precedence.
 
-The top bar does not auto-hide in either tab. After the title and pills scroll
-out, desktop's band tab row becomes option C's full-width status strip: lifecycle
-icon, PR number, checks-dialog trigger, optional stack pill, the same Tabs pill,
-and Merge. The row remains 48px tall with its own tint, fully opaque background,
-and translucent bottom hairline, also present under the unscrolled band. The switch
-is instant: controls never animate, resize, or dim. Clicking the state icon/PR
-number button scrolls the page to the top smoothly, or instantly with reduced
-motion; checks and stack keep separate actions.
-The row switches at the measured title/pill boundary (typically about 86px), not
-on scroll direction. Details and the file tree always start below the strip.
-Under the persistent top bar, the strip sticks at 0px, the Changes toolbar and
-tree header at 48px, and file headers at 96px. Narrow desktop panes retain the
-strip; below 600px, tabs keep both labels but omit Changes totals. Tabs and Merge
-retain their band sizes. At 400px the toolbar menu rules also apply. Phones keep
-their islands and pinned touch tabs without a status strip. Each tab restores
-its own page scroll position, and phone diff content clears the bottom island.
-The left status cluster keeps native horizontal overflow in very narrow desktop
-panes so metadata cannot overlap the full-size Tabs and Merge controls. The GitHub
-pill uses the filled-circle mark, and Tabs retain only their shared keyboard
-focus-visible treatment.
+The top bar does not auto-hide in either tab. After the measured title and pills
+scroll out (typically about 86px), desktop's band tab row becomes Slim bar D:
+**Overview** and **Changes** with addition/deletion totals at the left, followed
+by a tooltip-named icon-only **Scroll to top** button. The right end shows Merge
+for an open PR, green when enabled and gray/disabled while blocked. Draft PRs
+show **Ready for review**, and closed PRs show **Reopen**, only when their action
+is available. Merged PRs have no right-end action. The strip has no lifecycle
+icon, PR number, title, checks trigger, or stack pill.
+
+The row remains 48px tall on its opaque status tint, without a bottom divider.
+It switches instantly without moving, resizing or dimming its controls. Scroll
+to top targets the same page scroller smoothly, or instantly with reduced motion.
+Details and the file tree start below the strip. Under the persistent top bar,
+the strip sticks at 0px, the Changes toolbar/tree header at 48px, and file headers
+at 96px. The same strip applies at 900px. In minimum-width panes, the left
+cluster can scroll horizontally rather than shrink or lose counts, keeping the
+right action fixed. At 400px the toolbar menu rules still
+apply. Phones retain their islands and pinned touch tabs without a desktop
+strip. Each tab restores its page scroll position, and phone diff content clears
+the bottom island. The GitHub pill uses the filled-circle mark; Tabs retain only
+their shared keyboard focus-visible treatment.
 
 ## Unavailable review capabilities
 

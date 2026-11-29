@@ -232,7 +232,7 @@ export function PrChangesView(props: {
     );
   const TreeBody = () => (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex h-12 shrink-0 items-center gap-1 border-b border-edge-frame bg-panel px-3">
+      <div class="flex h-12 shrink-0 items-center gap-1 bg-panel px-3">
         <span class="flex-1 text-sm">
           {t('prPage.files')} {model.files().length}
         </span>
@@ -366,7 +366,7 @@ export function PrChangesView(props: {
       >
         <div data-pr-diff class="flex min-w-0 flex-1 flex-col">
           <div
-            class="sticky z-10 flex h-12 shrink-0 items-center gap-2 border-b border-edge-frame bg-panel px-4 @min-[720px]/pr-changes:pl-[58px] @min-[720px]/pr-changes:pr-6"
+            class="sticky z-10 flex h-12 shrink-0 items-center gap-2 bg-panel px-4 @min-[720px]/pr-changes:pl-[58px] @min-[720px]/pr-changes:pr-6"
             style={{
               top: 'var(--pr-tabs-height, 0px)',
             }}
@@ -516,8 +516,8 @@ export function PrChangesView(props: {
                 scrollElement={props.scroller}
                 stickyOffset="calc(var(--pr-tabs-height, 0px) + 3rem)"
                 contentClass={cn('px-0', props.contentClass)}
-                headerClass="h-12 rounded-t-none border-edge-frame bg-panel"
-                fileClass="border-edge-frame bg-panel"
+                headerClass="h-12 rounded-t-none border-0 bg-panel"
+                fileClass="border-0 bg-panel"
                 collapseOnHeaderClick
                 hunkSeparators="metadata"
                 unsafeCSS="[data-separator] { background: rgb(from var(--color-accent) r g b / 0.1); color: var(--color-ink); }"
@@ -534,7 +534,10 @@ export function PrChangesView(props: {
                       by={(item) => `${item.item.source}:${item.item.id}`}
                     >
                       {(item) => (
-                        <Card variant="raised">
+                        <Card
+                          variant="raised"
+                          class="shadow-none! after:hidden touch:border-0"
+                        >
                           <Card.Body class="px-3 py-0">
                             <PrTimelineComment
                               comment={item().item}
@@ -638,7 +641,7 @@ export function PrChangesView(props: {
         </div>
         <Show when={docked() && layout.treeOpen()}>
           <aside
-            class="sticky flex w-[360px] shrink-0 flex-col self-start border-l border-edge-frame bg-panel"
+            class="sticky flex w-[360px] shrink-0 flex-col self-start bg-panel"
             style={{
               top: 'var(--pr-tabs-height, 0px)',
               height: 'calc(var(--pr-page-height) - var(--pr-tabs-height))',

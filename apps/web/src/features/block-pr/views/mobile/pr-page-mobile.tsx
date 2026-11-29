@@ -139,12 +139,7 @@ export function PrPageMobile(props: PrPageViewProps) {
           </div>
         }
         tabs={(scrolled) => (
-          <div
-            class={cn(
-              'relative border-b border-edge-frame px-3 pt-3 pb-2',
-              scrolled() && 'bg-panel'
-            )}
-          >
+          <div class={cn('relative px-3 pt-3 pb-2', scrolled() && 'bg-panel')}>
             <Show when={scrolled()}>
               <PrStatusFade page={page()} strip />
             </Show>
