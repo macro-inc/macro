@@ -1399,7 +1399,6 @@ describe('worker-to-UI invalidation through CacheWorkerCore and CoordinatorCore'
       await ch0000StartedPromise;
       // Fail the superseded ch-0501 retry while ch-0000's fetch is held open.
       releaseOldRetry();
-      await retryPromise;
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(
         result
@@ -1409,7 +1408,10 @@ describe('worker-to-UI invalidation through CacheWorkerCore and CoordinatorCore'
       ).toEqual(surviving);
       expect(missingSnapshots).toEqual([]);
 
+      // Compaction moved the retried batch to new IDs, so the retry reads
+      // them and ends with ch-0000's answer.
       releaseCh0000();
+      await retryPromise;
       await Promise.all(pendingFetches);
       await vi.waitFor(() => {
         expect(result.channels().find((ch) => ch.id === 'ch-0000')?.name).toBe(

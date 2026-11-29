@@ -58,6 +58,11 @@ function favoritesResult(favorites: ReturnType<typeof graphqlFavorite>[]) {
   };
 }
 
+/** A failed reply; urql gives every result the operation it answers. */
+function failedResult(error: CombinedError) {
+  return { operation: { context: {} }, error };
+}
+
 function renderHook<T>(factory: () => T): T {
   let hook!: T;
   dispose = render(() => {
@@ -173,7 +178,7 @@ describe('GraphQL favorites queries', () => {
 
   it('retains cached favorites through a background offline failure', async () => {
     const subject = makeSubject<
-      ReturnType<typeof favoritesResult> | { error: CombinedError }
+      ReturnType<typeof favoritesResult> | ReturnType<typeof failedResult>
     >();
     executeQuery.mockImplementation(() => subject.source);
     const state = renderHook(() => ({
@@ -183,22 +188,22 @@ describe('GraphQL favorites queries', () => {
     await vi.waitFor(() => expect(executeQuery).toHaveBeenCalledTimes(2));
     subject.next(favoritesResult([graphqlFavorite('document-1', 0)]));
     await vi.waitFor(() => expect(state.data()?.favorites).toHaveLength(1));
-    subject.next({
-      error: new CombinedError({ networkError: new Error('offline') }),
-    });
+    subject.next(
+      failedResult(new CombinedError({ networkError: new Error('offline') }))
+    );
     await vi.waitFor(() => expect(state.query.isError).toBe(true));
     expect(state.data()?.favorites).toHaveLength(1);
   });
 
   it('keeps cache subscriptions alive after a failed explicit refresh', async () => {
     const cacheUpdates = makeSubject<
-      ReturnType<typeof favoritesResult> | { error: CombinedError }
+      ReturnType<typeof favoritesResult> | ReturnType<typeof failedResult>
     >();
     const error = new CombinedError({ networkError: new Error('offline') });
     executeQuery.mockImplementation((_request, context) =>
       // A failed network-only request cannot register cache dependencies.
       context?.requestPolicy === 'network-only'
-        ? fromValue({ error })
+        ? fromValue(failedResult(error))
         : cacheUpdates.source
     );
     const data = renderHook(() => useFavoritesData());
@@ -211,7 +216,7 @@ describe('GraphQL favorites queries', () => {
     );
     const refresh = refreshActiveGraphqlFavoritesQueries();
     await vi.waitFor(() => expect(executeQuery).toHaveBeenCalledTimes(2));
-    cacheUpdates.next({ error });
+    cacheUpdates.next(failedResult(error));
     await refresh;
     expect(data()?.favorites).toHaveLength(2);
 

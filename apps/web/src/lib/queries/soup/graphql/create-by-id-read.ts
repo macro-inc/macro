@@ -14,6 +14,7 @@ import {
   runWithOwner,
   untrack,
 } from 'solid-js';
+import { keepsLiveQueryView } from '../../../graphql-cache/exchange/live-query';
 import { normalizedCacheResultMetadata } from '../../../graphql-cache/exchange/normalized-cache-exchange';
 import { lastSendOrder, sendOrderOf } from '../../../urql-solid/send-order';
 import type { ReadSurface } from '../../cache-read';
@@ -86,30 +87,41 @@ type PendingRefresh = {
   step?: Promise<RefreshStep>;
 };
 
-/**
- * One read of a chain's refresh, while it reads: for each page, by index,
- * the order (`send-order.ts`) of the request whose whole answer the page
- * shows now, 0 for one no observer sent. The page is answered once that
- * request went out after `since`, the latest send when the refresh was
- * asked for. An answer to a request already out then, its own or another
- * reader's of the same key, which urql hands this read too, counts for
- * nothing, and arriving after a newer one it takes that page's answer
- * away. Each stop cancels every request in flight, so the count starts
- * again from nothing, from the latest send at the stop. A resumed reader
- * sends all of its pages at once, so they can answer in any order.
- */
-type Reread = { since: number; answered: Map<number, number> };
+/** A page's cursor: `null` for the first page. */
+type PageCursor = string | null;
 
-/** Pages the read holds after a refetch, and the latest send as it began. */
-type Refetched = { pages: number; from: number };
+/**
+ * One read of a chain's refresh, while it reads: for each page, by index
+ * and then cursor, the order (`send-order.ts`) of the request whose answer
+ * the page shows now, 0 for one no observer sent or one with errors. The
+ * page is answered once that request went out after `since`, the latest
+ * send when the refresh was asked for. An answer to a request already out
+ * then, its own or another reader's of the same key, which urql hands this
+ * read too, counts for nothing, and arriving after a newer one it takes
+ * that page's answer away. A page a changed cursor replaces keeps its own
+ * count: what it is handed as it retires is not the replacement's answer.
+ * Each stop cancels every request in flight, so the count starts again
+ * from nothing, from the latest send at the stop. A resumed reader sends
+ * all of its pages at once, so they can answer in any order.
+ */
+type Reread = {
+  since: number;
+  answered: Map<number, Map<PageCursor, number>>;
+};
+
+/**
+ * The cursor of each page the read holds after a refetch, and the latest
+ * send as it began.
+ */
+type Refetched = { pages: readonly PageCursor[]; from: number };
 
 /** What an explicit refresh needs of the read's query. */
 type RefreshQuery = {
   /**
-   * Reads the pages again, after any refetch already out; resolves with how
-   * many pages the read holds and the latest send as its own refetch began,
-   * or `cancelled` if a pagination reset cancelled it, which settles it at
-   * once on the pages the reset kept.
+   * Reads the pages again, after any refetch already out; resolves with the
+   * cursors of the pages the read holds and the latest send as its own
+   * refetch began, or `cancelled` if a pagination reset cancelled it, which
+   * settles it at once on the pages the reset kept.
    */
   refetch: () => Promise<Refetched | 'cancelled'>;
   /** The read's pages have settled, loaded or failed. */
@@ -121,8 +133,8 @@ type RefreshQuery = {
   error: () => Error | undefined;
   /** The query reads its pages: enabled, and a direct read not paused. */
   enabled: () => boolean;
-  /** How many pages the read holds. */
-  pages: () => number;
+  /** The cursor of each page the read holds. */
+  pages: () => readonly PageCursor[];
 };
 
 /**
@@ -319,22 +331,34 @@ export function createByIdRead({
     }
   };
   /**
-   * Each of the `pages` the read holds shows a whole answer to a request
-   * sent after `after`.
+   * Each of the pages the read holds, at these `cursors`, shows a whole
+   * answer to a request sent after `after`.
    */
-  const answeredAll = (reread: Reread, pages: number, after: number) => {
-    if (pages === 0) return false;
-    for (let pageIndex = 0; pageIndex < pages; pageIndex += 1) {
-      if ((reread.answered.get(pageIndex) ?? 0) <= after) return false;
-    }
-    return true;
-  };
+  const answeredAll = (
+    reread: Reread,
+    cursors: readonly PageCursor[],
+    after: number
+  ) =>
+    cursors.length > 0 &&
+    cursors.every(
+      (cursor, pageIndex) =>
+        (reread.answered.get(pageIndex)?.get(cursor) ?? 0) > after
+    );
   /**
-   * Page `pageIndex` of the read was answered in full, to the request sent
-   * `order`th: that answer is what the page shows now, an older one too.
+   * The page at `pageIndex` and `cursor` shows the answer to the request
+   * sent `order`th, an older one too, or 0: one with errors, which is no
+   * whole answer.
    */
-  const countAnswer = (pageIndex: number, order: number | undefined) => {
-    for (const reread of rereading) reread.answered.set(pageIndex, order ?? 0);
+  const countAnswer = (
+    pageIndex: number,
+    cursor: PageCursor,
+    order: number
+  ) => {
+    for (const reread of rereading) {
+      const page = reread.answered.get(pageIndex) ?? new Map();
+      page.set(cursor, order);
+      reread.answered.set(pageIndex, page);
+    }
   };
   /**
    * Reads the chain's pages again. A reset that replaces a by-ID chain or the
@@ -457,21 +481,28 @@ export function createByIdRead({
     settlePage(
       chain: ReadChain | undefined,
       result: OperationResult,
-      pageIndex: number
+      pageIndex: number,
+      cursor: PageCursor
     ) {
       if (!chain) return;
       // Only a page's whole answer to its request: urql can emit a stale or
       // partial result first, a refresh cancelled after one read nothing
-      // again, and the cache rereads a page a write changed.
+      // again, and the cache rereads a page a write changed. An answer with
+      // errors that carries data is what the page shows now, and no answer,
+      // unless the cache exchange kept the page's view through it.
       if (
         result.data &&
-        !result.error &&
         !result.stale &&
         !result.hasNext &&
+        !keepsLiveQueryView(result) &&
         normalizedCacheResultMetadata(result)?.source !==
           'affected-cache-reread'
       )
-        countAnswer(pageIndex, sendOrderOf(result.operation));
+        countAnswer(
+          pageIndex,
+          cursor,
+          result.error ? 0 : (sendOrderOf(result.operation) ?? 0)
+        );
       if (!chain.direct || pageIndex !== 0) return;
       const direct = untrack(readPolicy.direct);
       if (direct?.status !== 'reading' || direct.scope !== chain.input) return;

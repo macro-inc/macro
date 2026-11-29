@@ -97,7 +97,6 @@ import {
   type EnqueueOptimisticMutationResult,
   isAdmittedEnqueueUncertainError,
   isCacheOutageError,
-  isCacheRevision,
   isEngineAbsentError,
   isOwnerLockUnavailableError,
   isWriteNotAdmittedError,
@@ -105,6 +104,11 @@ import {
   type ReadResult,
 } from '../protocol';
 import { classifyCacheError } from '../telemetry';
+import {
+  type NormalizedCacheResultMetadata,
+  normalizedCacheResultMetadata,
+  withResultMetadata,
+} from './cache-result-metadata';
 import { createDeferredQueryRereads } from './deferred-query-rereads';
 import {
   createDocumentQueryReader,
@@ -115,7 +119,12 @@ import {
   compileEntityResolvers,
   type EntityResolverConfig,
 } from './entity-resolvers';
-import { isQueryObject, LiveQuery, withLiveQueryData } from './live-query';
+import {
+  isQueryObject,
+  LiveQuery,
+  withKeptLiveQueryData,
+  withLiveQueryData,
+} from './live-query';
 import { createMutationQueueOwner } from './mutation-queue-owner';
 import {
   createMutationQueueRunner,
@@ -212,81 +221,14 @@ function rereadPriority(operation: Operation): CacheReadPriority | undefined {
   return operation.context.backgroundReader ? undefined : 'user-visible';
 }
 
+export {
+  type NormalizedCacheResultMetadata,
+  normalizedCacheResultMetadata,
+} from './cache-result-metadata';
+
 export const HYDRATE_ONLY_CONTEXT_KEY = 'normalizedCacheHydrateOnly';
 /** Retains the client-annotated document while the transport uses a stripped copy. */
 const HYDRATION_DOCUMENT_CONTEXT_KEY = 'normalizedCacheHydrationDocument';
-
-const NORMALIZED_CACHE_RESULT_METADATA_KEY = '__macroNormalizedCache';
-
-/** Private authority metadata attached by the normalized-cache exchange. */
-export type NormalizedCacheResultMetadata =
-  | {
-      source: 'live-network';
-      /** Subscription or direct mutation effects (rows and deletions) finished
-       * successfully in this cache generation. */
-      cacheEffectsApplied?: boolean;
-      revision?: CacheRevision;
-      /** Local-only acknowledgement; never rejects or republishes response data. */
-      persistence?: Promise<CacheRevision | undefined>;
-    }
-  | { source: 'normalized-cache-hit' }
-  | { source: 'normalized-cache-patch' }
-  | { source: 'affected-cache-reread' };
-
-/** Reads normalized-cache authority metadata from an urql operation result. */
-export function normalizedCacheResultMetadata(
-  result: Pick<OperationResult, 'extensions'>
-): NormalizedCacheResultMetadata | undefined {
-  const metadata = result.extensions?.[NORMALIZED_CACHE_RESULT_METADATA_KEY];
-  if (metadata === null || typeof metadata !== 'object') return;
-  const source = (metadata as { source?: unknown }).source;
-  if (
-    source === 'normalized-cache-hit' ||
-    source === 'affected-cache-reread' ||
-    source === 'normalized-cache-patch'
-  ) {
-    return { source };
-  }
-  if (source !== 'live-network') return;
-  const { revision, persistence, cacheEffectsApplied } = metadata as {
-    cacheEffectsApplied?: unknown;
-    revision?: unknown;
-    persistence?: unknown;
-  };
-  return {
-    source,
-    ...(typeof cacheEffectsApplied === 'boolean'
-      ? { cacheEffectsApplied }
-      : {}),
-    ...(isCacheRevision(revision) ? { revision } : {}),
-    ...(isThenable(persistence)
-      ? { persistence: persistence as Promise<CacheRevision | undefined> }
-      : {}),
-  };
-}
-
-// zone.js replaces the global Promise, so a native async function's promise
-// fails `instanceof Promise` in the app.
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === 'function'
-  );
-}
-
-function withResultMetadata(
-  result: OperationResult,
-  metadata: NormalizedCacheResultMetadata
-): OperationResult {
-  return {
-    ...result,
-    extensions: {
-      ...result.extensions,
-      [NORMALIZED_CACHE_RESULT_METADATA_KEY]: metadata,
-    },
-  };
-}
 
 const queryTextCache = new WeakMap<object, string>();
 
@@ -2229,7 +2171,7 @@ export function normalizedCacheExchange(
             result.error !== undefined &&
             normalizedCacheResultMetadata(result)?.source === 'live-network'
           ) {
-            const liveResult = withLiveQueryData(
+            const liveResult = withKeptLiveQueryData(
               { ...result },
               current.view.data
             );
