@@ -499,13 +499,16 @@ describe('C1 grouped checks', () => {
           )
         ).toEqual(['failed', 'pending', 'passed', 'other']);
         expect(dialog.querySelector('[data-check-id="503"]')).toBeNull();
+        select('passed');
+        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
+        expect(dialog.querySelectorAll('[data-check-id]')).toHaveLength(1);
         const passed = dialog.querySelector(
           '[data-check-group="passed"] > button'
         );
         if (!(passed instanceof HTMLButtonElement))
           throw new Error('Missing group control');
         passed.click();
-        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
+        expect(dialog.querySelector('[data-check-id="503"]')).toBeNull();
         select('failed');
         expect(dialog.querySelectorAll('[data-check-id]')).toHaveLength(1);
         expect(
@@ -518,6 +521,8 @@ describe('C1 grouped checks', () => {
         const queued = dialog.querySelector('[data-check-id="502"]');
         expect(queued?.querySelector('a')).toBeNull();
         expect(queued?.textContent).toBe('Queued run');
+        select('passed');
+        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
         select('all');
         expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
         expect(dialog.querySelector('[data-check-id="504"]')).not.toBeNull();

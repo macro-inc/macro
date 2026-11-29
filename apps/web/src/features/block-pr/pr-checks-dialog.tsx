@@ -45,6 +45,8 @@ function PrChecksSession(props: PrChecksDialogProps) {
       const interaction = beginInteraction('pr.checks.filter');
       try {
         setState('filter', filter);
+        // A state filter reveals its runs even when All had that group folded.
+        if (filter !== 'all') setState('expanded', filter, true);
       } finally {
         interaction.end();
       }

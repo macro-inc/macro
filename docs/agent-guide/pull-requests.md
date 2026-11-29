@@ -33,10 +33,11 @@ on one line. Its checks icon summarizes stored check runs; activating it opens a
 C1 checks-only dialog, 640px wide and fitted to content up to the smaller of
 720px or viewport minus 160px. The title and All/Failing/Running/Passed tabs stay
 fixed while state groups scroll. Failed runs lead with a failure tint; Passed
-starts folded while checks fail or run, and opens by default when all pass.
-Group headers toggle expansion. Filters show their own empty row. Neutral/skipped
-runs remain under Other in All and never count as passes. Available durations and
-GitHub run links appear; workflow names are omitted because stored runs lack them.
+starts folded in All while checks fail or run, and opens by default when all pass.
+Selecting a state filter immediately opens its group. Group headers toggle
+expansion. Filters show their own empty row. Neutral/skipped runs remain under
+Other in All and never count as passes. Available durations and GitHub run links
+appear; workflow names are omitted because stored runs lack them.
 Phones use the C1 MobileDrawer: equal-width tabs, group cards, 44px rows, and a
 passed/total summary. No-check pages expose no View all checks action.
 
