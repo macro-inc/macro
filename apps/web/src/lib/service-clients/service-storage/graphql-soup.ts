@@ -125,7 +125,6 @@ import type {
   ChannelListItemFieldsFragment,
   ChannelListNotificationFieldsFragment,
   GraphqlNotificationChannelType,
-  GroupedSoupInput,
   GroupSoupQuery,
   MailFolderSoupQuery,
   SoupAgentSessionFieldsFragment,
@@ -255,7 +254,7 @@ function graphqlSoupTransportRequest(
 }
 
 /** Removes only the additive cache metadata field for a legacy-server retry. */
-export function legacySoupProjectionDocument(query: string): string {
+function legacySoupProjectionDocument(query: string): string {
   return print(
     visit(parse(query), {
       Field(node) {
@@ -1282,7 +1281,6 @@ export const getEntityGraphqlClient = getGraphqlSoupClient;
 
 export type GraphqlSoupInput = SoupInput;
 export type GraphqlSoupInitialInput = SoupInitialInput;
-export type GraphqlGroupedSoupInput = GroupedSoupInput;
 
 export type GraphqlSoupItem =
   | SoupQuery['user']['soup']['items'][number]

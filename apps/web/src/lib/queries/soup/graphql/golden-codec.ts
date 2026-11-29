@@ -3,7 +3,7 @@
  * set to `undefined`, a `Date`, and a non-finite number. Functions have no
  * JSON form, so encoding one throws.
  */
-export function encodeGolden(value: unknown): unknown {
+function encodeGolden(value: unknown): unknown {
   if (value === undefined) return { $undefined: true };
   if (value instanceof Date) return { $date: value.toISOString() };
   if (typeof value === 'number' && !Number.isFinite(value))
@@ -19,7 +19,7 @@ export function encodeGolden(value: unknown): unknown {
 }
 
 /** The value `encodeGolden` encoded. */
-export function decodeGolden(value: unknown): unknown {
+function decodeGolden(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(decodeGolden);
   if (!value || typeof value !== 'object') return value;
   const entries = Object.entries(value);
