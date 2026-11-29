@@ -144,6 +144,12 @@ const hasSoupPage = (
   page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
 ): boolean => page.user?.soup != null;
 
+/** The `soupItemKey` keys of the rows a page lists. */
+const soupPageKeys = (
+  page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
+): ReadonlySet<string> =>
+  new Set(hasSoupPage(page) ? page.user.soup.items.map(soupItemKey) : []);
+
 const NO_STAMPS: ReadonlyMap<string, SoupItemStampFieldsFragment> = new Map();
 
 /** The loaded pages' stamps by item key. A later page's stamp for the same
@@ -580,15 +586,11 @@ export function createSoupLiveQuery(
         if (!result.data) return;
         if (metadata?.source === 'live-network' && page.pageIndex === 0) {
           recordSoupNetworkAnswer(client, firstInputKey);
-          if (metadata.requestedAt !== undefined && hooks.onFirstPageFetched)
-            hooks.onFirstPageFetched({
+          if (metadata.requestedAt !== undefined)
+            hooks.onFirstPageFetched?.({
               inputKey: firstInputKey,
               requestedAt: metadata.requestedAt,
-              keys: new Set(
-                hasSoupPage(result.data)
-                  ? result.data.user.soup.items.map(soupItemKey)
-                  : []
-              ),
+              keys: soupPageKeys(result.data),
             });
         }
         if (metadata?.source !== 'live-network') {
