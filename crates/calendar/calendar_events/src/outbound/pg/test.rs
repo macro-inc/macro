@@ -7968,7 +7968,7 @@ async fn google_calendars_added_by_url_are_subscriptions(pool: PgPool) {
 /// The migration that logs every visible Google calendar added by URL, so
 /// caches that hold one refetch it as a subscription.
 const LOG_GOOGLE_CALENDARS_ADDED_BY_URL: &str = include_str!(
-    "../../../../macro_db_client/migrations/20261124224228_log_google_calendars_added_by_url.sql"
+    "../../../../../macro_db_client/migrations/20261124224228_log_google_calendars_added_by_url.sql"
 );
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
