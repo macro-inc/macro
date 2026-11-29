@@ -461,7 +461,7 @@ async fn a_dated_list_follows_at_most_its_page_cap() {
 async fn a_dated_list_keeps_what_it_listed_when_a_later_page_fails() {
     let refused = || EmailApiError::RateLimited {
         retry_after: None,
-        origin: crate::domain::models::RateLimitOrigin::Local,
+        origin: crate::models::RateLimitOrigin::Local,
     };
     let (ids, asked, _) =
         list_since_answers(vec![Ok(page(&["a", "b"], Some("p2"))), Err(refused())], 10).await;

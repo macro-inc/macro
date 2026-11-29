@@ -1132,7 +1132,7 @@ async fn recent_inbox_messages_follow_short_pages_and_leave_out_unreadable_messa
 
 #[tokio::test]
 async fn each_page_of_a_window_read_passes_the_mailbox_gate_and_a_rate_limited_page_cools_it() {
-    use crate::domain::ports::{MailboxRequestGate, ScopedMailboxRepository};
+    use email_api_client_core::ports::{MailboxRequestGate, ScopedMailboxRepository};
     use std::{
         future::Future,
         pin::Pin,
