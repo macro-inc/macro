@@ -1058,6 +1058,57 @@ meanwhile. A
 can order (`created_at` or `updated_at`, `isLocallySortable`); any other sort
 goes to the network.
 
+The `notified_at` and `touched_by_me` feeds are sorted by the server, so the
+cache cannot add a row to them. A new-notification push, and the viewer's own
+create (`refetchSoupEntity` with `ownTouch`), instead insert the entity at the
+top of each mounted flat feed of that sort that does not hold it and can show
+it (`soup/graphql/feed-inserts.ts`): the entity is read once by id into the
+cache, or found there, and never by reading a feed again. A cached row found
+for a notification must list that notification: the cache does not link a new
+notification into its entity's row, so a row from a push built before the
+notification (a new channel arrives so) lacks it, and Signal, which shows a
+row by its notifications, would hide it; it is read by id instead. An insert keeps only
+the row's key and the lists that lacked it, each under the input it showed (a
+Home tab, a Drive location), which alone shows the row and ends the insert;
+each list reads the row live through the cache against its own filters for the
+row's kind alone (`feed-insert-rows.ts`, `soupFiltersForKind`), so a rename
+shows, a row that is deleted, marked done or outside the list's facets goes,
+and a list that mixes kinds (Home's Signal and Noise) shows a new document or
+channel even though the cache cannot evaluate its calendar events. A list that
+cannot show the row's kind, or whose filters for it the cache cannot evaluate,
+takes no insert, and a row of a kind no list can take is not read. That is all
+a list decides before the read: whether the row matches it, and its own
+`insertFilter` or `itemFilter`, are decided on the row once read, so a list
+that rejects the row can still have it read. A cache busy as the page loads can
+fail or time out these questions: a list it could not answer for takes the
+insert, its live read of the row deciding, and a row the cache could not read
+is read by id from the server (an own create reads its lists again instead,
+and a paused cache, which could not show it, reads nothing).
+A list that mounts after the insert misses only that insert; a grouped list
+shows the row from its next page.
+An insert ends for a list once that list fetches a first page that lists
+the row, or one whose request left at least 30 seconds after the insert
+(`requestedAt` in the exchange's result metadata, `FEED_INSERT_GRACE_MS`); that
+page then decides whether the list shows the row. A page requested before the
+insert, or sooner after it, can come from a replica that lacks the row (a
+list's load-time read, a revalidation as the page loads), and keeps it; a
+later page that lacks the row records `soup.feed_insert.unlisted`. An insert no
+page ends expires after an hour, at most 50 are kept, and all are dropped at
+sign-in and sign-out. An own create that inserts reads again only the
+`touched_by_me` lists it cannot reach, and also the lists it would reach when
+the row's read fails or finds nothing; a notified feed is never read again for
+an insert. The server lists a
+notified entity while the viewer holds a notification about it that is not
+deleted, in any state. The cache evaluates a list's filters but not the sort,
+so a notification marked seen or done elsewhere drops an inserted row only
+from a list whose filters leave it out (one excluding done rows, as Home's
+Signal does, or naming other notification states), and a deleted
+notification (a `GraphqlCacheDeletion` of the
+`GraphqlNotification`) leaves the row, as it leaves the rows the list's pages
+listed, until the list's next page. An own create that cannot
+insert (an entity kind with no by-id read, no cache host, or a server that
+cannot answer the cache's projection) reads every mounted list again as before.
+
 A write whose answer carries no Soup row (CRM contact creates, company renames,
 domain and email sync edits, pipeline imports) reads again the mounted lists that
 can show it, narrowed by `where` (`features/crm/queries/list-refresh.ts`). A

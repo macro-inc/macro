@@ -57,8 +57,14 @@ viewer pattern), which apply to every type defined here.
 - `NAME` orders by each item's own name and takes no property definition; it shares the selected-sort cursor, so its continuations decode as property positions.
 - Property sorts and date-range groups use source-owned item access gates without a separate property-definition check; validate ranges during input conversion.
 - Build `groupSoup` through Soup's shared `build_grouped_response`; keep `document_server_facts` in `GroupedSoup::from_response` for cache projections.
-- `NOTIFIED_AT` maps to Soup's notified request, not a simple sort: `soup`
-  accepts it descending only and `groupSoup` rejects it. Its continuation
-  cursors carry their own sort tag and string identifiers, separate from timestamp and selected-property cursors.
+- `NOTIFIED_AT` and `TOUCHED_BY_ME` map to Soup's notified and touched
+  requests, not simple sorts: `soup` accepts them descending only and
+  `groupSoup` rejects them. Their continuation cursors carry their own sort tag
+  and string identifiers, separate from timestamp and selected-property
+  cursors; keep the Simple arm before Property in `SoupContinuationCursor`.
+- `SoupPage.stamps` carries the touched or notified time each item was ordered
+  on, keyed by type name and id. Keep it off the entity types: it belongs to
+  the page's ordering, and an entity field would be overwritten by every other
+  page that reads the entity from the normalized cache.
 - External chats are intentionally excluded from Soup hydration; use the `/external-chats` API.
 - `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (databases, forms, external chats), so a committed mutation on them returns empty effects, not a GraphQL error.

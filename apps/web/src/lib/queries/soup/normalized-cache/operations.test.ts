@@ -10,6 +10,12 @@ import type { SoupPage } from '@service-storage/generated/schemas/soupPage';
 import type { InfiniteData } from '@tanstack/solid-query';
 import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ActiveQueries from '../graphql/active-queries';
+import {
+  clearOwnTouchFloors,
+  hasOwnTouchFloor,
+  resolveOwnTouch,
+} from './own-touch';
 
 let testQueryClient: QueryClient;
 
@@ -19,8 +25,19 @@ vi.mock('@service-storage/client', () => ({
   storageServiceClient: { getSoupItems: getSoupItemsMock },
 }));
 
-vi.mock('../graphql/active-queries', () => ({
+vi.mock('../graphql/active-queries', async (importOriginal) => ({
+  soupBodySortsBy: (await importOriginal<typeof ActiveQueries>())
+    .soupBodySortsBy,
   refreshActiveGraphqlSoupQueries: refreshActiveGraphqlSoupQueriesMock,
+}));
+
+const insertIntoMissingSoupFeedsMock = vi.hoisted(() => vi.fn(async () => {}));
+const canInsertIntoSoupFeedsMock = vi.hoisted(() =>
+  vi.fn((_tag: string) => true)
+);
+vi.mock('../graphql/feed-inserts', () => ({
+  canInsertIntoSoupFeeds: canInsertIntoSoupFeedsMock,
+  insertIntoMissingSoupFeeds: insertIntoMissingSoupFeedsMock,
 }));
 
 vi.mock('../../client', () => ({
@@ -294,12 +311,33 @@ describe('buildSingleEntityFilter', () => {
 });
 
 describe('refetchSoupEntity', () => {
-  it('refreshes active GraphQL Soup queries when requested', async () => {
+  it('refreshes every active GraphQL Soup query when requested', async () => {
     await refetchSoupEntity('task-1', 'document', { refreshGraphql: true });
 
-    expect(refreshActiveGraphqlSoupQueriesMock).toHaveBeenCalledOnce();
+    expect(refreshActiveGraphqlSoupQueriesMock).toHaveBeenCalledExactlyOnceWith(
+      {}
+    );
+    expect(insertIntoMissingSoupFeedsMock).not.toHaveBeenCalled();
     expect(getSoupItemsMock).not.toHaveBeenCalled();
   });
+
+  it.each(['channelThread', 'agentSession', 'foreignEntity'] as const)(
+    'reads touched feeds again for an own %s write, which cannot be inserted',
+    async (tag) => {
+      canInsertIntoSoupFeedsMock.mockReturnValueOnce(false);
+
+      await refetchSoupEntity('entity-1', tag, {
+        ownTouch: true,
+        refreshGraphql: true,
+      });
+
+      expect(canInsertIntoSoupFeedsMock).toHaveBeenCalledWith(tag);
+      expect(insertIntoMissingSoupFeedsMock).not.toHaveBeenCalled();
+      expect(
+        refreshActiveGraphqlSoupQueriesMock
+      ).toHaveBeenCalledExactlyOnceWith({});
+    }
+  );
 
   it('does not refresh GraphQL Soup queries for legacy-only refetches', async () => {
     await refetchSoupEntity('task-1', 'document');
@@ -355,6 +393,71 @@ describe('refetchSoupEntity', () => {
       );
     });
 
+    it('inserts own-touch creations into GraphQL touched feeds without a REST read', async () => {
+      await refetchSoupEntity('doc-new', 'document', {
+        ownTouch: true,
+        refreshGraphql: true,
+      });
+
+      expect(getSoupItemsMock).not.toHaveBeenCalled();
+      // The insert reads again the touched feeds it cannot reach.
+      expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
+        'document',
+        'doc-new',
+        'touched_by_me',
+        {
+          refresh: true,
+          context: expect.objectContaining({ run: expect.any(Function) }),
+        }
+      );
+      expect(hasOwnTouchFloor('doc-new')).toBe(true);
+      const [{ where }] = refreshActiveGraphqlSoupQueriesMock.mock
+        .calls[0] as unknown as [{ where: (body: unknown) => boolean }];
+      expect(where({ params: { sort_method: 'touched_by_me' } })).toBe(false);
+      expect(where({ params: { sort_method: 'updated_at' } })).toBe(true);
+    });
+
+    it('reads no REST row for an own-touch write when the only REST list never loaded', async () => {
+      // A GraphQL list keeps its REST query mounted and disabled.
+      const unmount = new QueryObserver(testQueryClient, {
+        queryKey: soupSeedKey,
+        queryFn: () => mockSoupCache([[mockDocumentItem('d-1')]]),
+        enabled: false,
+      }).subscribe(() => {});
+      try {
+        await refetchSoupEntity('doc-new', 'document', { ownTouch: true });
+
+        expect(getSoupItemsMock).not.toHaveBeenCalled();
+      } finally {
+        unmount();
+      }
+    });
+
+    it('reads the REST row for an own-touch write while a REST list reads its first page', async () => {
+      // The list's response can predate the write, so the write still reads
+      // the row and has the list, which is not sorted by touch, read again.
+      const firstRead =
+        Promise.withResolvers<ReturnType<typeof mockSoupCache>>();
+      const unmount = new QueryObserver(testQueryClient, {
+        queryKey: soupSeedKey,
+        queryFn: () => firstRead.promise,
+      }).subscribe(() => {});
+      try {
+        expect(testQueryClient.getQueryState(soupSeedKey)?.fetchStatus).toBe(
+          'fetching'
+        );
+        await refetchSoupEntity('doc-new', 'document', { ownTouch: true });
+
+        expect(getSoupItemsMock).toHaveBeenCalledOnce();
+        expect(testQueryClient.getQueryState(soupSeedKey)?.isInvalidated).toBe(
+          true
+        );
+      } finally {
+        firstRead.resolve(mockSoupCache([[mockDocumentItem('d-1')]]));
+        unmount();
+      }
+    });
+
     it('still inserts own-touch creations into REST lists', async () => {
       seedSoupQuery(mockSoupCache([[mockDocumentItem('d-1')]]));
 
@@ -403,6 +506,37 @@ describe('refetchSoupEntity', () => {
           queryFn: () => notifiedPages() ?? null,
           staleTime: Number.POSITIVE_INFINITY,
         }).subscribe(() => {});
+
+      it('hands the row to GraphQL notified feeds and reads no REST list', () => {
+        updateSoupForNotification(notification);
+
+        // Notified feeds are read again by no write; an insert that cannot
+        // show the row leaves them to their next read.
+        expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
+          'document',
+          'doc-new',
+          'notified_at',
+          {
+            context: expect.objectContaining({ run: expect.any(Function) }),
+            // The insert checks the cached row lists it, or reads the row.
+            notificationId: 'notification-1',
+          }
+        );
+        expect(getSoupItemsMock).not.toHaveBeenCalled();
+      });
+
+      it('asks no cached row to list a notification that arrives done', () => {
+        // The row's notifications never list a done one, so asking would
+        // read every such row from the server for nothing.
+        updateSoupForNotification({ ...notification, state: 'done' });
+
+        expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
+          'document',
+          'doc-new',
+          'notified_at',
+          expect.objectContaining({ notificationId: undefined })
+        );
+      });
 
       it('adds a row a mounted notified_at list does not have yet', async () => {
         const unmount = mountNotifiedList();
@@ -742,6 +876,19 @@ describe('optimisticUpdateSoupEntity', () => {
 });
 
 describe('bumpSoupEntityTouchedAt', () => {
+  it('stamps the floor for an entity only GraphQL lists hold', () => {
+    mockNormalizer.getObjectById.mockReturnValueOnce(null);
+
+    expect(bumpSoupEntityTouchedAt('doc-graphql')).toBeUndefined();
+
+    expect(mockNormalizer.setNormalizedData).not.toHaveBeenCalled();
+    expect(hasOwnTouchFloor('doc-graphql')).toBe(true);
+    expect(resolveOwnTouch('doc-graphql', '2020-01-01T00:00:00Z')).not.toBe(
+      '2020-01-01T00:00:00Z'
+    );
+    clearOwnTouchFloors();
+  });
+
   it('stamps a fresh touch on standard entities', () => {
     mockNormalizer.getObjectById.mockReturnValueOnce(mockDocumentItem('doc-1'));
 

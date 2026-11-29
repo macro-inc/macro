@@ -169,55 +169,69 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
 pub struct SoupPage<E: SoupEntityEdges> {
     /// Items in the current page.
     items: Vec<GraphqlSoupEntity<E>>,
+    /// The page's ordering timestamps, one per stamped item: set on
+    /// `TOUCHED_BY_ME` and `NOTIFIED_AT` pages, empty on every other sort.
+    /// They belong to this page's ordering, not to the entity, so they are
+    /// kept apart from the items.
+    stamps: Vec<GraphqlSoupItemStamp>,
     /// Opaque cursor for the next page, if one exists.
     next_cursor: Option<String>,
 }
 
+/// The ordering timestamp of one item on a `TOUCHED_BY_ME` or `NOTIFIED_AT`
+/// page. It has no `id` field, so caches keep it inside the page.
+#[derive(SimpleObject, Debug, Clone, PartialEq, Eq)]
+#[graphql(name = "SoupItemStamp")]
+pub struct GraphqlSoupItemStamp {
+    /// The stamped item's GraphQL type name.
+    entity_typename: String,
+    /// The stamped item's `id`.
+    entity_id: ID,
+    /// The caller's latest own change to the item, in RFC 3339 form; set on
+    /// `TOUCHED_BY_ME` pages.
+    touched_at: Option<String>,
+    /// When the caller was last notified about the item, in RFC 3339 form;
+    /// set on `NOTIFIED_AT` pages.
+    notified_at: Option<String>,
+}
+
 impl<E: SoupEntityEdges> SoupPage<E> {
-    /// Construct a GraphQL page from plain Soup items.
-    pub fn new(page: PaginatedOpaqueCursor<SoupItem<()>>) -> Self {
-        Self {
-            items: page.items.into_iter().map(GraphqlSoupEntity::new).collect(),
-            next_cursor: page.next_cursor,
-        }
-    }
-
-    /// Construct a GraphQL page from authoritative item/server-fact hydration.
-    pub fn new_with_projection(page: PaginatedOpaqueCursor<SoupProjectionHydration>) -> Self {
-        Self {
-            items: page
-                .items
-                .into_iter()
-                .map(GraphqlSoupEntity::new_with_projection)
-                .collect(),
-            next_cursor: page.next_cursor,
-        }
-    }
-
-    /// Construct a GraphQL page from frecency-enriched Soup items.
-    pub fn new_from_enriched(page: PaginatedOpaqueCursor<EnrichedSoupItem>) -> Self {
-        Self {
-            items: page
-                .items
-                .into_iter()
-                .map(GraphqlSoupEntity::new_from_enriched)
-                .collect(),
-            next_cursor: page.next_cursor,
-        }
-    }
-
-    /// Construct a GraphQL page from server-fact hydration carrying frecency.
+    /// Construct a GraphQL page from server-fact hydration carrying frecency
+    /// and the page's stamps.
     pub fn new_from_enriched_with_projection(
         page: PaginatedOpaqueCursor<SoupProjectionHydration<EnrichedSoupItem>>,
     ) -> Self {
+        let stamps = page
+            .items
+            .iter()
+            .filter_map(|hydration| GraphqlSoupItemStamp::new::<E>(&hydration.item))
+            .collect();
         Self {
             items: page
                 .items
                 .into_iter()
                 .map(GraphqlSoupEntity::new_from_enriched_with_projection)
                 .collect(),
+            stamps,
             next_cursor: page.next_cursor,
         }
+    }
+}
+
+impl GraphqlSoupItemStamp {
+    /// The item's stamp, or `None` when it has neither timestamp or no
+    /// GraphQL type.
+    fn new<E: SoupEntityEdges>(item: &EnrichedSoupItem) -> Option<Self> {
+        if item.touched_at.is_none() && item.notified_at.is_none() {
+            return None;
+        }
+        let entity = item.item.entity();
+        Some(Self {
+            entity_typename: GraphqlSoupEntity::<E>::graphql_type_name_for(entity.entity_type)?,
+            entity_id: ID(entity.entity_id.to_string()),
+            touched_at: item.touched_at.map(|at| at.to_rfc3339()),
+            notified_at: item.notified_at.map(|at| at.to_rfc3339()),
+        })
     }
 }
 
@@ -284,17 +298,6 @@ pub struct GraphqlSoupBin<E: SoupEntityEdges> {
 }
 
 impl<E: SoupEntityEdges> GraphqlSoupEntity<E> {
-    /// Construct a GraphQL entity from a frecency-enriched Soup item.
-    pub fn new_from_enriched(item: EnrichedSoupItem) -> Self {
-        let EnrichedSoupItem {
-            item,
-            frecency_score,
-            ..
-        } = item;
-        let score = frecency_score.map(|f| f.data.frecency_score);
-        Self::new(item.map_extra(|_| ())).with_frecency(score)
-    }
-
     /// Construct a GraphQL entity from authoritative server-fact hydration
     /// carrying a frecency-enriched item.
     pub fn new_from_enriched_with_projection(

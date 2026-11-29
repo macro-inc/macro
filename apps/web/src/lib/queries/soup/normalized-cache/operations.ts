@@ -17,7 +17,14 @@ import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { queryClient } from '../../client';
 import { soupQueryExcludesDone } from '../excludes-done';
-import { refreshActiveGraphqlSoupQueries } from '../graphql/active-queries';
+import {
+  refreshActiveGraphqlSoupQueries,
+  soupBodySortsBy,
+} from '../graphql/active-queries';
+import {
+  canInsertIntoSoupFeeds,
+  insertIntoMissingSoupFeeds,
+} from '../graphql/feed-inserts';
 import type { SoupAstItemsPage } from '../items';
 import { soupKeys } from '../keys';
 import {
@@ -175,9 +182,10 @@ export function getSoupEntityById(entityId: string): SoupApiItem | undefined {
 export function bumpSoupEntityTouchedAt(
   entityId: string
 ): SoupTransaction | undefined {
+  // Stamp first: GraphQL lists never read this cache and take the floor alone.
+  const touched_at = ownTouchStamp(entityId);
   const current = getSoupEntityById(entityId);
   if (!current) return undefined;
-  const touched_at = ownTouchStamp(entityId);
   const frecency_score = current.frecency_score;
 
   if (current.tag === 'channel') {
@@ -747,13 +755,40 @@ export async function refetchSoupEntity(
   // Team notifications hydrate through their inbox feed, never the generic REST cache.
   if (entityType === 'team') return;
 
+  // GraphQL touched feeds take an own-touch row from one by-id read, ordered
+  // by this floor until their next page lists it, instead of a refetch. The
+  // insert reads again the touched feeds it cannot reach (grouped lists,
+  // lists that cannot show the row) and, when the row cannot be read, the
+  // ones it would have reached. An entity no by-id read covers, or a session
+  // without the cache, reads those feeds again as it did before inserts.
+  const inserts =
+    options?.ownTouch === true && canInsertIntoSoupFeeds(entityType);
+  if (options?.ownTouch) ownTouchStamp(entityId);
+  if (inserts) {
+    fireAndForget(
+      insertIntoMissingSoupFeeds(entityType, entityId, 'touched_by_me', {
+        refresh: options?.refreshGraphql === true,
+        context: Telemetry.captureContext(),
+      }),
+      'soup-normalized-cache'
+    );
+  }
   if (options?.refreshGraphql) {
-    fireAndForget(refreshActiveGraphqlSoupQueries(), 'soup-normalized-cache');
+    fireAndForget(
+      refreshActiveGraphqlSoupQueries(
+        inserts
+          ? { where: (body) => !soupBodySortsBy(body, 'touched_by_me') }
+          : {}
+      ),
+      'soup-normalized-cache'
+    );
   }
 
   // GraphQL lists never read this cache, so a miss means no REST list shows
-  // the entity. Own-touch inserts still land because Home's touched_by_me
-  // feed stays on REST, and notified ones because notified_at lists do.
+  // the entity, and a REST insert lands only where a REST list is cached or
+  // loading.
+  if (options?.ownTouch && !cachedRestLists() && !hasSoupEntity(entityId))
+    return;
   if (
     !options?.ownTouch &&
     !options?.created &&
@@ -808,7 +843,28 @@ export async function refetchSoupEntity(
   }
 }
 
-/** Lists on screen ordered by `notified_at`, which only REST serves. */
+/** Whether any REST Soup list holds pages, mounted or not, or is reading its
+ * first page. That response can predate the write, so the write still reads
+ * the row, and a row new to the REST cache has the lists not sorted by touch
+ * read again. A list that never loaded and is not loading (a GraphQL list
+ * keeps a disabled REST query) has nothing a REST insert could land in.
+ * Expanded groups (`groupedGroup`) are not counted: a group starts from its
+ * grouped parent's first page, an `astItems` list counted here, and is seeded
+ * again from that parent's next read when the parent has gone. */
+function cachedRestLists(): boolean {
+  const cache = queryClient.getQueryCache();
+  return [soupKeys.astItems._def, soupKeys.items._def].some(
+    (queryKey) =>
+      cache.findAll({
+        queryKey,
+        predicate: (query) =>
+          query.state.data !== undefined ||
+          query.state.fetchStatus === 'fetching',
+      }).length > 0
+  );
+}
+
+/** REST lists on screen ordered by `notified_at`. */
 function mountedNotifiedLists() {
   return queryClient
     .getQueryCache()
