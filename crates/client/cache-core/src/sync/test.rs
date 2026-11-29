@@ -14,15 +14,23 @@ fn args(extra: Json) -> SyncStartArgs {
     serde_json::from_value(args).unwrap()
 }
 
-fn run() -> SyncRun {
-    SyncRun::new(&args(json!({})), BTreeMap::new(), &[], 10.0).unwrap()
+fn basis() -> RunBasis {
+    RunBasis {
+        reset_epoch: uuid::Uuid::nil(),
+        authority: None,
+    }
 }
 
-fn declare(id: &str, paging: SyncPaging, kind: SyncLaneKind) -> SyncLane {
-    SyncLane {
-        id: id.to_owned(),
-        query: "query Q { user { id } }".to_owned(),
-        operation_name: Some("Q".to_owned()),
+/// A run whose request sent a document for operation `Q`.
+fn run() -> SyncRun {
+    let args = args(json!({"queries": {"Q": "query Q { user { id } }"}}));
+    SyncRun::new(&args, BTreeMap::new(), &[], 10.0, basis()).unwrap()
+}
+
+fn declare(id: &str, paging: SyncPaging, kind: SyncLaneKind) -> LaneDeclaration {
+    LaneDeclaration {
+        lane: id.to_owned(),
+        operation_name: "Q".to_owned(),
         paging,
         kind,
         pass_started_at: "2026-11-01T00:00:00.000Z".to_owned(),
@@ -121,7 +129,7 @@ fn run_decodes_every_frame_type_and_counts_bytes() {
     let frames = run.pending.iter().cloned().collect::<Vec<_>>();
     assert!(matches!(
         &frames[0],
-        SyncFrame::Lane { lane, operation_name: name, paging: SyncPaging::Soup, .. }
+        SyncFrame::Lane(LaneDeclaration { lane, operation_name: name, paging: SyncPaging::Soup, .. })
             if lane == "tasks" && name == "Q"
     ));
     assert!(
@@ -131,7 +139,6 @@ fn run_decodes_every_frame_type_and_counts_bytes() {
         &frames[2],
         SyncFrame::LaneDone {
             reason: SyncLaneDoneReason::Complete,
-            pages: 1,
             ..
         }
     ));
@@ -244,7 +251,7 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
     let ids = run
         .lanes
         .iter()
-        .map(|lane| lane.id.as_str())
+        .map(|lane| lane.declaration.lane.as_str())
         .collect::<Vec<_>>();
     assert_eq!(ids, ["tasks", "tasks-ids", "calendar-1"]);
     // The summary lists lanes in the order they were declared.
@@ -265,7 +272,7 @@ fn arguments_are_checked_before_any_request() {
     ] {
         assert!(
             matches!(
-                SyncRun::new(&args(extra.clone()), BTreeMap::new(), &[], 0.0),
+                SyncRun::new(&args(extra.clone()), BTreeMap::new(), &[], 0.0, basis()),
                 Err(SyncStreamError::Plan(_))
             ),
             "{extra}"
@@ -318,6 +325,7 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
         saved,
         &coverage,
         0.0,
+        basis(),
     )
     .unwrap();
     assert_eq!(
@@ -340,7 +348,7 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
         })
     );
     // Without calendar arguments no coverage goes out, whatever is cached.
-    let run = SyncRun::new(&args(json!({})), BTreeMap::new(), &coverage, 0.0).unwrap();
+    let run = SyncRun::new(&args(json!({})), BTreeMap::new(), &coverage, 0.0, basis()).unwrap();
     assert_eq!(
         *run.request_body(),
         json!({"protocol": 1, "pass": "first", "lanes": []})

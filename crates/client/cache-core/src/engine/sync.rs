@@ -2,14 +2,14 @@
 //! foreground reads between frames. A frame is a bounded amount of work, not
 //! always a single write: a page that falls back to the general hydration
 //! write saves its lane state after it, and a membership lane's `laneDone`
-//! deletes unlisted members in chunks of `DELETE_CHUNK`.
+//! deletes unlisted members in chunks.
 //!
-//! A run only applies frames to the cache it began against: `sync_begin`
-//! records the engine's reset epoch and authority generation, and
-//! `sync_apply_next` fails with [`SyncStreamError::Superseded`] once a clear,
-//! a reset or an authority transition (another account, a permission change)
-//! renewed either. Every host gets the same rule. A sync page never switches
-//! the cache's account: a page for another account than the one the cache is
+//! A run only applies frames to the cache it began against (its
+//! [`RunBasis`]): `sync_apply_next` fails with [`SyncStreamError::Superseded`]
+//! once a clear, a reset or an authority transition (another account, a
+//! permission change) renewed the engine's reset epoch or authority
+//! generation. Every host gets the same rule. A sync page never switches the
+//! cache's account: a page for another account than the one the cache is
 //! bound to ends the run as superseded (it is from a stale run), and a page
 //! for a cache bound to none binds it. So a sync write never resets the
 //! cache, and hosts need no step before an account switch on this path.
@@ -18,36 +18,37 @@
 //! edit's confirmation (the host reads ahead while the cache writes, and a
 //! replica can lag the edit), so runs leave alone the records a confirmed
 //! edit wrote until a run that began after the edit completes ([`SyncFence`]).
+//!
+//! `page_write` writes hydrate and calendar pages, `membership` completes
+//! membership listings, `fence` keeps edited records.
 
-use super::{
-    Engine, EngineError, HydrationWriteResult, NetworkWrite, WriteResult, live_query,
+use super::{Engine, EngineError, HydrationWriteResult, WriteResult};
+use crate::calendar::{
+    CalendarCommit, CalendarLinkWatermark, CalendarRangeStorage, CalendarSpan,
+    CalendarWatermarkUpdate,
 };
-use crate::calendar::{CalendarCommit, CalendarRangeStorage, CalendarWatermarkUpdate};
 use crate::deps::OpId;
-use crate::document::{Document, DocumentError, Operation, OperationKind};
+use crate::document::Operation;
 use crate::normalize::RecordUpdates;
 use crate::predicate::{PredicateIndexStorage, ProjectionMutation};
 use crate::revision::Revisioned;
-use crate::search::{collect_search_changes, snapshot_search_fields};
 use crate::store::{Storage, SyncStorage};
 use crate::sync::{
-    LaneProgress, LaneStatus, StoredSyncLane, SyncEndReason, SyncFrame, SyncLane, SyncLaneDoneReason,
-    SyncLaneKind, SyncLaneRow, SyncLaneState, SyncPageResponse, SyncRun, SyncStartArgs,
-    SyncStreamError, item_keys, lowest_watermark, page_items, page_watermark,
+    LaneDeclaration, RunBasis, StoredSyncLane, SyncEndReason, SyncFailureKind, SyncFrame,
+    SyncLaneDoneReason, SyncLaneKind, SyncLaneState, SyncPageResponse, SyncRun, SyncStartArgs,
+    SyncStreamError, item_keys, page_items, page_watermark,
 };
 use crate::value::EntityKey;
 use maybe_send::MaybeSend;
 use serde_json::{Map, Value as Json};
-use std::collections::{BTreeSet, HashMap};
-use std::convert::Infallible;
-
-mod fence;
-
-pub(super) use fence::SyncFence;
+use std::sync::Arc;
 use thiserror::Error;
 
-/// Stale members deleted per storage transaction, bounding each write.
-const DELETE_CHUNK: usize = 1_000;
+mod fence;
+mod membership;
+mod page_write;
+
+pub(super) use fence::SyncFence;
 
 /// Inputs of one page write, for host projection composition.
 #[derive(Clone, Copy, Debug)]
@@ -102,15 +103,59 @@ pub trait SyncHooks<S: Storage> {
 /// Failure while applying a frame.
 #[derive(Debug, Error)]
 pub enum SyncWriteError<E: std::error::Error + 'static, H: std::error::Error + 'static> {
-    /// The stream or saved state breaks the contract, or a lane failed.
+    /// The stream breaks the contract, or the cache changed under the run.
     #[error(transparent)]
     Stream(#[from] SyncStreamError),
     /// The cache write failed.
     #[error("{0}")]
-    Engine(#[source] EngineError<E>),
+    Engine(#[from] EngineError<E>),
     /// The host's projection composition failed.
     #[error("{0}")]
     Hooks(#[source] H),
+}
+
+impl<E: std::error::Error + 'static, H: std::error::Error + 'static> SyncWriteError<E, H> {
+    /// How a host reports the failure.
+    pub fn kind(&self) -> SyncFailureKind {
+        match self {
+            Self::Stream(error) => error.kind(),
+            Self::Engine(_) | Self::Hooks(_) => SyncFailureKind::Write,
+        }
+    }
+}
+
+/// A failure that involves no host hooks: starting a run (its arguments, or
+/// reading the cache's state), or a step of a frame that composes no
+/// projections.
+#[derive(Debug, Error)]
+pub enum SyncStateError<E: std::error::Error + 'static> {
+    /// The run's arguments break the contract.
+    #[error(transparent)]
+    Stream(#[from] SyncStreamError),
+    /// Reading the cache failed.
+    #[error("{0}")]
+    Engine(#[from] EngineError<E>),
+}
+
+impl<E: std::error::Error + 'static, H: std::error::Error + 'static> From<SyncStateError<E>>
+    for SyncWriteError<E, H>
+{
+    fn from(error: SyncStateError<E>) -> Self {
+        match error {
+            SyncStateError::Stream(error) => Self::Stream(error),
+            SyncStateError::Engine(error) => Self::Engine(error),
+        }
+    }
+}
+
+impl<E: std::error::Error + 'static> SyncStateError<E> {
+    /// How a host reports the failure.
+    pub fn kind(&self) -> SyncFailureKind {
+        match self {
+            Self::Stream(error) => error.kind(),
+            Self::Engine(_) => SyncFailureKind::Write,
+        }
+    }
 }
 
 /// What one applied frame changed, for host fan-out.
@@ -131,7 +176,7 @@ pub enum SyncApplied {
         /// Deleted record keys.
         keys: Vec<EntityKey<'static>>,
         /// Revision after the last deletion and the operations that read the keys.
-        affected: Revisioned<BTreeSet<OpId>>,
+        affected: Revisioned<std::collections::BTreeSet<OpId>>,
     },
     /// A calendar lane committed its window; publish like a calendar commit.
     CalendarCommitted {
@@ -144,32 +189,60 @@ pub enum SyncApplied {
     Recorded,
 }
 
-/// One decoded page frame.
-struct SyncPageFrame {
+/// What the cache writes of one page frame, read from its response.
+struct PageContent {
     variables: Map<String, Json>,
-    response: SyncPageResponse,
+    data: Json,
+    /// `data.user.id`.
+    identity: Option<String>,
+    item_count: u64,
+    /// Item keys; none for calendar lanes, which record no members.
+    keys: Vec<EntityKey<'static>>,
+    /// Calendar lanes: the page's watermark.
+    watermark: Vec<CalendarLinkWatermark>,
+    /// The server's checkpoint after this page.
     resume: Option<Json>,
 }
 
-/// How [`Engine::sync_write_page`] handled a page.
-// Wasm's 32-bit pointers keep the variants within the lint's threshold.
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(
-        clippy::large_enum_variant,
-        reason = "returned once per page and matched at once, never stored"
-    )
-)]
-enum SyncPageWritten {
-    /// Written with its lane state in one transaction.
-    Written(HydrationWriteResult),
-    /// Pending optimistic layers: the general network write must compose
-    /// them. Nothing was written.
-    NeedsNetworkWrite {
-        projections: Vec<ProjectionMutation>,
-        row: SyncLaneRow,
-        members: Vec<EntityKey<'static>>,
-    },
+/// The page's content, or why the cache cannot write it.
+fn read_page(
+    declaration: &LaneDeclaration,
+    variables: Map<String, Json>,
+    response: SyncPageResponse,
+    resume: Option<Json>,
+) -> Result<PageContent, String> {
+    if response
+        .errors
+        .as_ref()
+        .is_some_and(|errors| !errors.is_empty())
+    {
+        return Err("page returned GraphQL errors".to_owned());
+    }
+    let Some(data) = response.data else {
+        return Err("page has no data".to_owned());
+    };
+    let identity = data
+        .get("user")
+        .and_then(|user| user.get("id"))
+        .and_then(Json::as_str)
+        .map(str::to_owned);
+    let Some(items) = page_items(&data, declaration.paging) else {
+        return Err("page lacks its paging fields".to_owned());
+    };
+    let item_count = items.len() as u64;
+    let (keys, watermark) = match declaration.kind {
+        SyncLaneKind::Calendar { .. } => (Vec::new(), page_watermark(&data)?),
+        SyncLaneKind::Hydrate | SyncLaneKind::Membership { .. } => (item_keys(items)?, Vec::new()),
+    };
+    Ok(PageContent {
+        variables,
+        data,
+        identity,
+        item_count,
+        keys,
+        watermark,
+        resume,
+    })
 }
 
 impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
@@ -181,48 +254,46 @@ impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
         &mut self,
         args: &SyncStartArgs,
         started_at_ms: f64,
-    ) -> Result<SyncRun, SyncWriteError<S::Error, Infallible>> {
-        let reset_epoch = self.reset_epoch;
-        let authority = self
-            .authority_generation()
-            .await
-            .map_err(SyncWriteError::Engine)?;
+    ) -> Result<SyncRun, SyncStateError<S::Error>> {
+        let basis = self.sync_basis().await?;
         let rows = self
             .storage
             .load_sync_lanes()
             .await
-            .map_err(|error| SyncWriteError::Engine(EngineError::Storage(error)))?;
-        let saved = StoredSyncLane::decode_all(rows);
+            .map_err(EngineError::Storage)?;
         let coverage = match args.calendar {
             Some(_) => self
                 .storage
                 .load_calendar_coverage()
                 .await
-                .map_err(|error| SyncWriteError::Engine(EngineError::Storage(error)))?,
+                .map_err(EngineError::Storage)?,
             None => Vec::new(),
         };
-        let mut run = SyncRun::new(args, saved, &coverage, started_at_ms)?;
-        run.reset_epoch = reset_epoch;
-        run.authority = authority;
+        let saved = StoredSyncLane::decode_all(rows);
+        let run = SyncRun::new(args, saved, &coverage, started_at_ms, basis)?;
         self.sync_fence.begin();
         Ok(run)
     }
 }
 
 impl<S: SyncStorage> Engine<S> {
-    /// The authority generation a run applies under; `None` before the cache
-    /// has one.
-    async fn authority_generation(&self) -> Result<Option<uuid::Uuid>, EngineError<S::Error>> {
-        Ok(self
+    /// The cache a run applies to now: the reset epoch and the authority
+    /// generation (`None` before the cache has one).
+    async fn sync_basis(&self) -> Result<RunBasis, EngineError<S::Error>> {
+        let authority = self
             .stored_authority()
             .await?
-            .map(|authority| authority.generation))
+            .map(|authority| authority.generation);
+        Ok(RunBasis {
+            reset_epoch: self.reset_epoch,
+            authority,
+        })
     }
 
-    /// Keeps a sync run begun before now from writing these records back: the
-    /// host changed them outside the cache's writes (an edit made through
-    /// REST). Unlike [`Engine::invalidate_keys`] it touches nothing else;
-    /// before the first run it does nothing at all.
+    /// Keeps a sync run from writing these records back: the host changed
+    /// them outside the cache's writes (an edit made through REST). Unlike
+    /// [`Engine::invalidate_keys`] it touches nothing else; before the first
+    /// run it does nothing at all.
     pub fn fence_sync_records<'k>(
         &mut self,
         keys: impl IntoIterator<Item = &'k EntityKey<'static>>,
@@ -243,6 +314,20 @@ impl<S: SyncStorage> Engine<S> {
             .map(|stored| stored.state)
             .collect())
     }
+
+    /// Fails as superseded for a page of another account than the cache's:
+    /// it is from a stale run, which must neither reset the cache to it nor
+    /// list members against it. A cache bound to none takes the page's
+    /// account when the page is written.
+    async fn admit_page(&mut self, identity: Option<&str>) -> Result<(), SyncStateError<S::Error>> {
+        if let Some(observed) = identity
+            && let Some(bound) = self.current_identity().await?
+            && bound != observed
+        {
+            return Err(SyncStreamError::Superseded.into());
+        }
+        Ok(())
+    }
 }
 
 impl<S> Engine<S>
@@ -259,53 +344,27 @@ where
     ///
     /// Fails with [`SyncStreamError::Superseded`], before touching the cache,
     /// once the cache was cleared, reset or given a new authority generation
-    /// after the run began. A reset its own page made ends it too; a new
-    /// generation its own page made without a reset (binding the account of
-    /// an authority that already holds a policy) is adopted.
+    /// after the run began. A new generation its own page made without a
+    /// reset (binding the account of an authority that already holds a
+    /// policy) is adopted.
     pub async fn sync_apply_next<H: SyncHooks<S>>(
         &mut self,
         run: &mut SyncRun,
         hooks: &H,
     ) -> Result<Option<SyncApplied>, SyncWriteError<S::Error, H::Error>> {
-        if run.reset_epoch != self.reset_epoch {
-            return Err(SyncWriteError::Stream(SyncStreamError::Superseded));
-        }
-        // A cache with no authority yet gets its first one from the host
-        // (`current_authority`), not from a transition; the run adopts it.
-        let authority = self
-            .authority_generation()
-            .await
-            .map_err(SyncWriteError::Engine)?;
-        match run.authority {
-            None => run.authority = authority,
-            Some(_) if run.authority != authority => {
-                return Err(SyncWriteError::Stream(SyncStreamError::Superseded));
-            }
-            Some(_) => {}
+        let now = self.sync_basis().await?;
+        if !run.basis.admit(now) {
+            return Err(SyncStreamError::Superseded.into());
         }
         let Some(frame) = run.pending.pop_front() else {
             return Ok(None);
         };
         if run.end.is_some() {
-            return Err(stream("frame after the end frame"));
+            return Err(decode("frame after the end frame"));
         }
         let applied = match frame {
-            SyncFrame::Lane {
-                lane,
-                operation_name,
-                paging,
-                kind,
-                pass_started_at,
-            } => {
-                let query = run.lane_query(&lane, &operation_name)?;
-                run.declare(SyncLane {
-                    id: lane,
-                    query,
-                    operation_name: Some(operation_name),
-                    paging,
-                    kind,
-                    pass_started_at,
-                })?;
+            SyncFrame::Lane(declaration) => {
+                run.declare(declaration)?;
                 SyncApplied::Recorded
             }
             SyncFrame::Page {
@@ -313,26 +372,22 @@ where
                 variables,
                 response,
                 resume,
-                ..
             } => {
-                let page = SyncPageFrame {
-                    variables,
-                    response,
-                    resume,
-                };
-                self.sync_page(run, hooks, &lane, page).await?
+                self.sync_page(run, hooks, &lane, variables, response, resume)
+                    .await?
             }
-            SyncFrame::LaneDone { lane, reason, .. } => {
+            SyncFrame::LaneDone { lane, reason } => {
                 self.sync_lane_done(run, hooks, &lane, reason).await?
             }
             SyncFrame::LaneError { lane, message } => {
-                sync_lane_error::<S::Error, H::Error>(run, &lane, message)?
+                run.lane_mut(&lane)?.fail(message)?;
+                SyncApplied::Recorded
             }
             SyncFrame::Waiting | SyncFrame::Unrecognized => SyncApplied::Recorded,
             SyncFrame::End { reason } => {
                 run.end = Some(reason);
                 if reason == SyncEndReason::Error {
-                    return Err(SyncWriteError::Stream(SyncStreamError::ServerEnd));
+                    return Err(SyncStreamError::ServerEnd.into());
                 }
                 // Every page of the run is written: it read after every
                 // record fenced before it began.
@@ -344,11 +399,8 @@ where
         // resetting the cache (a page binding the account of an authority that
         // already holds a policy). Nothing else wrote in between: the engine
         // was borrowed for the whole frame. A reset ends the run instead.
-        if run.reset_epoch == self.reset_epoch {
-            run.authority = self
-                .authority_generation()
-                .await
-                .map_err(SyncWriteError::Engine)?;
+        if run.basis.reset_epoch == self.reset_epoch {
+            run.basis = self.sync_basis().await?;
         }
         Ok(Some(applied))
     }
@@ -358,214 +410,32 @@ where
         run: &mut SyncRun,
         hooks: &H,
         lane_id: &str,
-        frame: SyncPageFrame,
+        variables: Map<String, Json>,
+        response: SyncPageResponse,
+        resume: Option<Json>,
     ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
-        let SyncPageFrame {
-            variables,
-            response,
-            resume,
-        } = frame;
-        let lane = run.lane(lane_id)?.clone();
-        match &lane_progress(run, lane_id).status {
-            LaneStatus::Open => {}
-            // The server does not know the cache refused the lane.
-            LaneStatus::Refused(_) => return Ok(SyncApplied::Recorded),
-            LaneStatus::Done => {
-                return Err(stream(format!(
-                    "lane `{lane_id}` sent a page after laneDone"
-                )));
-            }
-            LaneStatus::Failed(_) => {
-                return Err(stream(format!(
-                    "lane `{lane_id}` sent a page after laneError"
-                )));
-            }
-        }
-        if response
-            .errors
-            .as_ref()
-            .is_some_and(|errors| !errors.is_empty())
-        {
-            return Ok(refuse_page(run, lane_id, "returned GraphQL errors"));
-        }
-        let Some(data) = response.data else {
-            return Ok(refuse_page(run, lane_id, "has no data"));
-        };
-        let identity = data
-            .get("user")
-            .and_then(|user| user.get("id"))
-            .and_then(Json::as_str)
-            .map(str::to_owned);
-        // A page never switches the cache's account: one for another account
-        // than the cache's is from a stale run, which must neither reset the
-        // cache to it nor list members against it. A cache bound to none
-        // takes the page's account when the page is written.
-        if let Some(observed) = identity.as_deref()
-            && let Some(bound) = self
-                .current_identity()
-                .await
-                .map_err(SyncWriteError::Engine)?
-            && bound != observed
-        {
-            return Err(SyncWriteError::Stream(SyncStreamError::Superseded));
-        }
-        let Some(items) = page_items(&data, lane.paging) else {
-            return Ok(refuse_page(run, lane_id, "lacks its paging fields"));
-        };
-        let item_count = items.len() as u64;
-        // Calendar lanes record no members, so only they may omit item ids.
-        let keys = match lane.kind {
-            SyncLaneKind::Calendar { .. } => Vec::new(),
-            _ => match item_keys(items) {
-                Ok(keys) => keys,
-                Err(reason) => return Ok(refuse_page(run, lane_id, reason)),
-            },
-        };
-
-        if matches!(lane.kind, SyncLaneKind::Membership { .. }) {
-            let progress = lane_progress(run, lane_id);
-            progress.pages += 1;
-            progress.items += item_count;
-            progress.listed.extend(keys);
+        let lane = run.lane_mut(lane_id)?;
+        if !lane.expect_open("a page")? {
             return Ok(SyncApplied::Recorded);
         }
-
-        let watermark = match lane.kind {
-            SyncLaneKind::Calendar { .. } => match page_watermark(&data) {
-                Ok(watermark) => watermark,
-                Err(reason) => return Ok(refuse_page(run, lane_id, reason)),
-            },
-            _ => Vec::new(),
-        };
-        let started = hooks.monotonic_ms();
-        let operation = match lane_operation(run, &lane) {
-            Ok(operation) => operation,
-            Err(error) => {
-                return Ok(refuse_page(
-                    run,
-                    lane_id,
-                    &format!("has an unusable lane document: {error}"),
-                ));
+        let declaration = Arc::clone(&lane.declaration);
+        let page = match read_page(&declaration, variables, response, resume) {
+            Ok(page) => page,
+            Err(reason) => {
+                lane.refuse(reason);
+                return Ok(SyncApplied::Recorded);
             }
         };
-        let mut updates =
-            match crate::normalize::normalize(&self.schema, &operation, &variables, &data) {
-                Ok(updates) => updates,
-                Err(error) => {
-                    return Ok(refuse_page(
-                        run,
-                        lane_id,
-                        &format!("does not normalize: {error}"),
-                    ));
-                }
-            };
-        // Records an edit confirmed after the run began keep what it wrote.
-        let fenced = updates
-            .keys()
-            .filter(|key| self.sync_fence.holds(key))
-            .cloned()
-            .collect::<BTreeSet<_>>();
-        updates.retain(|key, _| !fenced.contains(key));
-        let page = SyncPageWrite {
-            query: &lane.query,
-            operation_name: lane.operation_name.as_deref(),
-            variables: &variables,
-            data: &data,
-            identity: identity.as_deref(),
-            operation: &operation,
-            updates: &updates,
-        };
-        let mut projections = hooks
-            .page_projections(self, page)
-            .await
-            .map_err(SyncWriteError::Hooks)?;
-        projections.retain(|mutation| {
-            !fenced
-                .iter()
-                .any(|key| key.as_ref() == mutation.record_key().as_str())
-        });
-        // The lane's saved state after this page.
-        let mut stored = stored_lane(run, &lane);
-        stored.state.pages += 1;
-        stored.state.items += item_count;
-        // The server sends `null` whenever no further page of the lane follows
-        // in this stream (done, capped, or failed), and on lanes that never
-        // resume. Only `laneDone` clears the checkpoint, so an interrupted
-        // pass resumes from its last good page.
-        if resume.is_some() {
-            stored.state.resume = resume;
+        self.admit_page(page.identity.as_deref()).await?;
+        if let SyncLaneKind::Membership { .. } = declaration.kind {
+            let lane = run.lane_mut(lane_id)?;
+            lane.pages += 1;
+            lane.items += page.item_count;
+            lane.listed.extend(page.keys);
+            return Ok(SyncApplied::Recorded);
         }
-        let members = match lane.kind {
-            SyncLaneKind::Hydrate => keys,
-            _ => {
-                stored.pending_watermark = lowest_watermark([
-                    stored.pending_watermark.as_slice(),
-                    watermark.as_slice(),
-                ]);
-                Vec::new()
-            }
-        };
-        let row = stored.encode()?;
-        let result = match self
-            .sync_write_page(identity.as_deref(), updates, projections, row, members)
-            .await?
-        {
-            SyncPageWritten::Written(result) => result,
-            SyncPageWritten::NeedsNetworkWrite {
-                projections,
-                row,
-                members,
-            } => {
-                // Pending optimistic layers: the general network write composes
-                // them, then the lane state follows.
-                let input = NetworkWrite {
-                    query: &lane.query,
-                    operation_name: lane.operation_name.as_deref(),
-                    variables: &variables,
-                    data: &data,
-                    identity: identity.as_deref(),
-                };
-                let result = if fenced.is_empty() {
-                    self.hydrate_query_with_projections(
-                        input.query,
-                        input.operation_name,
-                        input.variables,
-                        input.data,
-                        input.identity,
-                        projections,
-                    )
-                    .await
-                } else {
-                    match self.normalize_network(None, input) {
-                        Ok(mut normalized) => {
-                            normalized
-                                .result
-                                .updates
-                                .retain(|key, _| !fenced.contains(key));
-                            self.hydrate_normalized_query(input, normalized, projections)
-                                .await
-                        }
-                        Err(error) => Err(error),
-                    }
-                }
-                .map_err(SyncWriteError::Engine)?;
-                self.storage
-                    .save_sync_lane(row, members)
-                    .await
-                    .map_err(storage_error)?;
-                result
-            }
-        };
-        run.saved.insert(lane.id.clone(), stored);
-
-        let progress = lane_progress(run, lane_id);
-        progress.pages += 1;
-        progress.items += item_count;
-        progress.write_ms += (hooks.monotonic_ms() - started).max(0.0);
-        Ok(SyncApplied::Hydrated {
-            lane: lane.id,
-            result,
-        })
+        self.sync_write_lane_page(run, hooks, &declaration, page)
+            .await
     }
 
     async fn sync_lane_done<H: SyncHooks<S>>(
@@ -575,401 +445,79 @@ where
         lane_id: &str,
         reason: SyncLaneDoneReason,
     ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
-        let lane = run.lane(lane_id)?.clone();
-        match &lane_progress(run, lane_id).status {
-            LaneStatus::Open => {}
-            // A refused lane is not complete: its saved state resumes it.
-            LaneStatus::Refused(_) => return Ok(SyncApplied::Recorded),
-            LaneStatus::Done => {
-                return Err(stream(format!("lane `{lane_id}` finished twice")));
-            }
-            LaneStatus::Failed(_) => {
-                return Err(stream(format!(
-                    "lane `{lane_id}` sent laneDone after laneError"
-                )));
-            }
+        let lane = run.lane_mut(lane_id)?;
+        // A refused lane is not complete: its saved state resumes it.
+        if !lane.expect_open("laneDone")? {
+            return Ok(SyncApplied::Recorded);
         }
+        let declaration = Arc::clone(&lane.declaration);
         let started = hooks.monotonic_ms();
-        let mut stored = stored_lane(run, &lane);
-        let applied = match &lane.kind {
+        let mut stored = run.stored_lane(&declaration);
+        let applied = match &declaration.kind {
             SyncLaneKind::Hydrate => SyncApplied::Recorded,
-            SyncLaneKind::Membership { scopes, refetch } => {
-                // Membership lanes run whole every time and save no resume point.
-                let progress = lane_progress(run, lane_id);
-                stored.state.pages = progress.pages;
-                stored.state.items = progress.items;
-                let listed = std::mem::take(&mut progress.listed);
-                if reason == SyncLaneDoneReason::Complete {
-                    let members = self
-                        .storage
-                        .load_sync_members(scopes)
-                        .await
-                        .map_err(storage_error)?;
-                    let unfetched = *refetch && {
-                        let members = members.iter().collect::<BTreeSet<_>>();
-                        listed.iter().any(|key| !members.contains(key))
-                    };
-                    let applied = self
-                        .delete_unlisted(hooks, &lane.id, members, &listed)
-                        .await?;
-                    if unfetched && self.refetch_scopes::<H::Error>(run, scopes).await? {
-                        run.refetch = true;
-                    }
-                    applied
-                } else {
-                    SyncApplied::Recorded
-                }
+            SyncLaneKind::Membership { .. } => {
+                self.finish_membership(run, hooks, &declaration, reason, &mut stored)
+                    .await?
             }
             SyncLaneKind::Calendar { coverage } => {
-                let links = std::mem::take(&mut stored.pending_watermark);
-                // Only a window listed to its end is covered; a capped one
-                // still vouches for the watermark of the pages it wrote.
-                let coverage = match reason {
-                    SyncLaneDoneReason::Complete => coverage.clone(),
-                    SyncLaneDoneReason::MaxItems => Vec::new(),
-                };
-                if coverage.is_empty() && links.is_empty() {
-                    SyncApplied::Recorded
-                } else {
-                    let commit = CalendarCommit {
-                        coverage,
-                        watermark: (!links.is_empty())
-                            .then_some(CalendarWatermarkUpdate::Merge { links }),
-                        ..CalendarCommit::default()
-                    };
-                    let result = self
-                        .calendar_commit(&commit)
-                        .await
-                        .map_err(SyncWriteError::Engine)?;
-                    SyncApplied::CalendarCommitted {
-                        lane: lane.id.clone(),
-                        result,
-                    }
-                }
+                self.finish_calendar(&declaration.lane, coverage, reason, &mut stored)
+                    .await?
             }
         };
         stored.state.completed_at = iso_time(hooks.wall_clock_ms());
-        stored.state.watermark = Some(lane.pass_started_at.clone());
+        stored.state.watermark = Some(declaration.pass_started_at.clone());
         stored.state.resume = None;
         self.storage
             .save_sync_lane(stored.encode()?, Vec::new())
             .await
-            .map_err(storage_error)?;
-        run.saved.insert(lane.id.clone(), stored);
-        let progress = lane_progress(run, lane_id);
-        progress.status = LaneStatus::Done;
-        progress.write_ms += (hooks.monotonic_ms() - started).max(0.0);
+            .map_err(EngineError::Storage)?;
+        run.saved.insert(declaration.lane.clone(), stored);
+        let lane = run.lane_mut(lane_id)?;
+        lane.status = crate::sync::LaneStatus::Done;
+        lane.write_ms += elapsed(hooks, started);
         Ok(applied)
     }
 
-    /// Deletes the `members` the listing did not include, as server cache
-    /// deletions, which drop their member rows with them.
-    async fn delete_unlisted<H: SyncHooks<S>>(
+    /// Commits a calendar lane's window with the lowest watermark of its
+    /// pages. Only a window listed to its end is covered; a capped one still
+    /// vouches for the watermark of the pages it wrote.
+    async fn finish_calendar(
         &mut self,
-        hooks: &H,
         lane_id: &str,
-        members: Vec<EntityKey<'static>>,
-        listed: &BTreeSet<EntityKey<'static>>,
-    ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
-        // A record an edit confirmed after the run began (restored, rejoined)
-        // stays: the listing was read before the edit.
-        let stale = members
-            .into_iter()
-            .filter(|key| !listed.contains(key) && !self.sync_fence.holds(key))
-            .collect::<Vec<_>>();
-        if stale.is_empty() {
+        coverage: &[CalendarSpan],
+        reason: SyncLaneDoneReason,
+        stored: &mut StoredSyncLane,
+    ) -> Result<SyncApplied, SyncStateError<S::Error>> {
+        let links = std::mem::take(&mut stored.pending_watermark);
+        let coverage = match reason {
+            SyncLaneDoneReason::Complete => coverage.to_vec(),
+            SyncLaneDoneReason::MaxItems => Vec::new(),
+        };
+        if coverage.is_empty() && links.is_empty() {
             return Ok(SyncApplied::Recorded);
         }
-        let mut affected = Revisioned {
-            revision: self.revision,
-            value: BTreeSet::new(),
+        let commit = CalendarCommit {
+            coverage,
+            watermark: (!links.is_empty()).then_some(CalendarWatermarkUpdate::Merge { links }),
+            ..CalendarCommit::default()
         };
-        for chunk in stale.chunks(DELETE_CHUNK) {
-            let projections = hooks
-                .deletion_projections(self, chunk)
-                .await
-                .map_err(SyncWriteError::Hooks)?;
-            let deleted = self
-                .delete_keys_with_projection_changes(chunk, projections)
-                .await
-                .map_err(SyncWriteError::Engine)?;
-            // The deletion dropped the records' member rows with them.
-            affected.revision = deleted.revision;
-            affected.value.extend(deleted.value);
-        }
-        Ok(SyncApplied::Deleted {
+        let result = self.calendar_commit(&commit).await?;
+        Ok(SyncApplied::CalendarCommitted {
             lane: lane_id.to_owned(),
-            keys: stale,
-            affected,
+            result,
         })
     }
-
-    /// A complete listing named records no lane of `scopes` delivered: one
-    /// newly shared with the viewer, say, which a catch-up pass ("changed
-    /// since the watermark") never returns while the record itself is
-    /// unchanged. Once every scope lane has completed a pass, their
-    /// `watermark` and `completedAt` are cleared so the next run fetches them
-    /// whole. While one has not (`documents-recent` holds only the newest
-    /// documents until `documents-rest` completes), its pass still delivers
-    /// them, so nothing changes. Returns whether it cleared them.
-    async fn refetch_scopes<H: std::error::Error + 'static>(
-        &mut self,
-        run: &mut SyncRun,
-        scopes: &[String],
-    ) -> Result<bool, SyncWriteError<S::Error, H>> {
-        let all_completed = scopes.iter().all(|scope| {
-            run.saved
-                .get(scope)
-                .is_some_and(|stored| stored.state.completed_at.is_some())
-        });
-        if !all_completed {
-            return Ok(false);
-        }
-        for scope in scopes {
-            let Some(stored) = run.saved.get_mut(scope) else {
-                continue;
-            };
-            stored.state.watermark = None;
-            stored.state.completed_at = None;
-            self.storage
-                .save_sync_lane(stored.encode()?, Vec::new())
-                .await
-                .map_err(storage_error)?;
-        }
-        Ok(true)
-    }
-
-    /// Writes one hydrate or calendar page and its lane state (`row`, and
-    /// `members` to add) in one storage transaction, doing only what a background page needs. Records
-    /// still merge with what is cached (screen loads write the same keys), and
-    /// projections and live queries see the write like any authoritative one.
-    /// Left out, because hosts publish a sync page only as "hydrated" with its
-    /// revision and search buckets: the response projection, field changes,
-    /// viewer fields, dependency fan-out, and new hot-tier entries (a
-    /// background fill would evict the records open screens use; entries
-    /// already hot are refreshed).
-    async fn sync_write_page<H: std::error::Error + 'static>(
-        &mut self,
-        identity: Option<&str>,
-        mut updates: RecordUpdates,
-        projections: Vec<ProjectionMutation>,
-        row: SyncLaneRow,
-        members: Vec<EntityKey<'static>>,
-    ) -> Result<SyncPageWritten, SyncWriteError<S::Error, H>> {
-        self.ensure_revision_can_advance()
-            .map_err(SyncWriteError::Engine)?;
-        self.hydrate_optimistic()
-            .await
-            .map_err(SyncWriteError::Engine)?;
-        if !self.optimistic.is_empty() {
-            return Ok(SyncPageWritten::NeedsNetworkWrite {
-                projections,
-                row,
-                members,
-            });
-        }
-        // `sync_page` already refused a page for another account.
-        if let Some(observed) = identity
-            && self
-                .current_identity()
-                .await
-                .map_err(SyncWriteError::Engine)?
-                .is_none()
-        {
-            self.bind_identity(observed)
-                .await
-                .map_err(SyncWriteError::Engine)?;
-        }
-        crate::page_retention::omit_hydration_pages(&mut updates);
-
-        let mut existing: HashMap<EntityKey<'static>, crate::value::Record> = HashMap::new();
-        let mut missing = Vec::new();
-        for key in updates.keys() {
-            match self.hot.peek(key) {
-                Some(record) => {
-                    existing.insert(key.clone(), record.clone());
-                }
-                None => missing.push(key.clone()),
-            }
-        }
-        if !missing.is_empty() {
-            let fetched = self
-                .storage
-                .get_batch(&missing)
-                .await
-                .map_err(storage_error)?;
-            for (key, record) in missing.into_iter().zip(fetched) {
-                if let Some(record) = record {
-                    existing.insert(key, record);
-                }
-            }
-        }
-        let mut changed = BTreeSet::new();
-        let mut search_changed_buckets = BTreeSet::new();
-        let mut to_persist = Vec::new();
-        for (key, update) in updates {
-            let merged = match existing.remove(&key) {
-                Some(mut record) => {
-                    let before = snapshot_search_fields(&key, &record);
-                    if !record.merge(update) {
-                        continue;
-                    }
-                    collect_search_changes(
-                        &key,
-                        before.as_ref(),
-                        Some(&record),
-                        &mut search_changed_buckets,
-                    );
-                    record
-                }
-                None => {
-                    collect_search_changes(&key, None, Some(&update), &mut search_changed_buckets);
-                    update
-                }
-            };
-            changed.insert(key.clone());
-            to_persist.push((key, merged));
-        }
-        // What must outlive the write: refreshed hot entries.
-        let republish = to_persist
-            .iter()
-            .filter(|(key, _)| self.hot.contains(key))
-            .cloned()
-            .collect::<Vec<_>>();
-
-        let revision_advanced = if changed.is_empty() {
-            self.projection_mutations_change(&projections, None)
-                .await
-                .map_err(SyncWriteError::Engine)?
-        } else {
-            true
-        };
-        let projection_keys = projections
-            .iter()
-            .map(|mutation| mutation.record_key().clone())
-            .collect();
-        self.storage
-            .write_sync_page(to_persist, projections, row, members)
-            .await
-            .map_err(storage_error)?;
-
-        let revision = if revision_advanced {
-            let revision = self.advance_revision().map_err(SyncWriteError::Engine)?;
-            self.live_queries.record(
-                revision,
-                live_query::Changes {
-                    records: changed,
-                    projections: projection_keys,
-                },
-            );
-            revision
-        } else {
-            self.revision
-        };
-        // Publish only after the write succeeded, like every other write.
-        for (key, record) in republish {
-            self.hot.put(key, record);
-        }
-        Ok(SyncPageWritten::Written(HydrationWriteResult {
-            search_changed_buckets: search_changed_buckets.clone(),
-            write_result: WriteResult {
-                field_changes: None,
-                identity_errors: Vec::new(),
-                unwritable_response: None,
-                revision,
-                revision_advanced,
-                search_changed_buckets: Some(search_changed_buckets),
-                changed: BTreeSet::new(),
-                affected_ops: BTreeSet::new(),
-                reset: false,
-                revalidations: Vec::new(),
-                mutation_uuid: None,
-            },
-            data: None,
-        }))
-    }
 }
 
-/// The lane's saved state as the run holds it, counting a new pass when the
-/// lane starts one.
-fn stored_lane(run: &SyncRun, lane: &SyncLane) -> StoredSyncLane {
-    let mut stored = run.saved.get(&lane.id).cloned().unwrap_or_default();
-    stored.state.id = lane.id.clone();
-    stored.begin_pass(&lane.pass_started_at);
-    stored
+/// Milliseconds since `started` on the hooks' clock, never negative.
+fn elapsed<S: Storage, H: SyncHooks<S>>(hooks: &H, started: f64) -> f64 {
+    (hooks.monotonic_ms() - started).max(0.0)
 }
 
-/// The lane's query operation, parsed on the lane's first page of the run.
-fn lane_operation(
-    run: &mut SyncRun,
-    lane: &SyncLane,
-) -> Result<std::sync::Arc<Operation>, DocumentError> {
-    if let Some(operation) = run.operations.get(&lane.id) {
-        return Ok(operation.clone());
-    }
-    let document = Document::parse(&lane.query)?;
-    let operation = document
-        .operation(lane.operation_name.as_deref())?
-        .clone();
-    if operation.kind != OperationKind::Query {
-        return Err(DocumentError::UnsupportedOperationType(format!(
-            "{:?} (cache hydration is query-only)",
-            operation.kind
-        )));
-    }
-    let operation = std::sync::Arc::new(operation);
-    run.operations.insert(lane.id.clone(), operation.clone());
-    Ok(operation)
-}
-
-/// A page the cache cannot write: the lane fails for this run, nothing of
-/// the page is written, its later frames are skipped, and its saved state
-/// resumes it in a later run. The other lanes carry on.
-fn refuse_page(run: &mut SyncRun, lane_id: &str, reason: &str) -> SyncApplied {
-    lane_progress(run, lane_id).status = LaneStatus::Refused(format!("page {reason}"));
-    SyncApplied::Recorded
-}
-
-/// A lane's `laneError`: the lane fails for this run (keeping the server's
-/// message) and its saved state stays as its last applied page left it, so
-/// the next run resumes there. The other lanes carry on.
-fn sync_lane_error<E: std::error::Error + 'static, H: std::error::Error + 'static>(
-    run: &mut SyncRun,
-    lane_id: &str,
-    message: String,
-) -> Result<SyncApplied, SyncWriteError<E, H>> {
-    run.lane(lane_id)?;
-    let progress = lane_progress(run, lane_id);
-    match &progress.status {
-        LaneStatus::Open => progress.status = LaneStatus::Failed(message),
-        // The cache's own reason stays.
-        LaneStatus::Refused(_) => {}
-        LaneStatus::Done => {
-            return Err(stream(format!(
-                "lane `{lane_id}` sent laneError after laneDone"
-            )));
-        }
-        LaneStatus::Failed(_) => {
-            return Err(stream(format!("lane `{lane_id}` sent laneError twice")));
-        }
-    }
-    Ok(SyncApplied::Recorded)
-}
-
-fn lane_progress<'a>(run: &'a mut SyncRun, lane_id: &str) -> &'a mut LaneProgress {
-    run.progress.entry(lane_id.to_owned()).or_default()
-}
-
-fn stream<E: std::error::Error + 'static, H: std::error::Error + 'static>(
+fn decode<E: std::error::Error + 'static, H: std::error::Error + 'static>(
     message: impl Into<String>,
 ) -> SyncWriteError<E, H> {
     SyncWriteError::Stream(SyncStreamError::Decode(message.into()))
-}
-
-fn storage_error<E: std::error::Error + 'static, H: std::error::Error + 'static>(
-    error: E,
-) -> SyncWriteError<E, H> {
-    SyncWriteError::Engine(EngineError::Storage(error))
 }
 
 fn iso_time(unix_ms: i64) -> Option<String> {

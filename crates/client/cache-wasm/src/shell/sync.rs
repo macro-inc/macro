@@ -3,17 +3,17 @@
 //! the worker can schedule foreground reads between frames.
 
 use super::{
-    BrowserEngine, BrowserStorage, CacheEngine, JsWriteResult, js_write_result, to_js,
+    BrowserEngine, BrowserStorage, CacheEngine, JsWriteResult, err_js, js_write_result, to_js,
 };
+use crate::query_telemetry;
 use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
-    SyncApplied, SyncHooks, SyncPageWrite, SyncRunResult, SyncStartArgs, SyncStreamError,
-    SyncStreamFailureClass, SyncWriteError,
+    SyncApplied, SyncFailureKind, SyncHooks, SyncPageWrite, SyncRunResult, SyncStartArgs,
+    SyncStateError, SyncStreamError, SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
 use cache_turso::TursoStorageError;
 use serde::Serialize;
-use crate::query_telemetry;
 use soup_filter_cache_adapter::WriteResponse;
 use soup_filter_cache_adapter::host_projections::{
     ProjectionFailure, deletion_projections, reuses_stored_identity, write_projections,
@@ -116,11 +116,17 @@ fn sync_failure_js(kind: &str, message: impl std::fmt::Display) -> JsValue {
     error.into()
 }
 
-/// A `stream` failure, marked with its class (`cacheSyncFailureClass`) when
-/// it has one.
+/// A stream error as the worker reads it (`SyncStreamError::kind`): an
+/// `aborted` or `stream` failure, the latter marked with its class
+/// (`cacheSyncFailureClass`) when it has one, or an unmarked write failure.
 fn stream_failure_js(error: &SyncStreamError) -> JsValue {
+    let class = match error.kind() {
+        SyncFailureKind::Aborted => return sync_failure_js("aborted", error),
+        SyncFailureKind::Write => return err_js(error),
+        SyncFailureKind::Stream(class) => class,
+    };
     let js = sync_failure_js("stream", error);
-    if let Some(class) = error.class() {
+    if let Some(class) = class {
         let class: &'static str = class.into();
         // Setting a property on a fresh Error object cannot fail.
         let _ = js_sys::Reflect::set(
@@ -154,9 +160,8 @@ impl CacheEngine {
                 .await;
             let run = match begun {
                 Ok(run) => run,
-                Err(SyncWriteError::Stream(error)) => return Err(stream_failure_js(&error)),
-                Err(SyncWriteError::Engine(error)) => return Err(state.engine_error(error)),
-                Err(SyncWriteError::Hooks(never)) => match never {},
+                Err(SyncStateError::Stream(error)) => return Err(stream_failure_js(&error)),
+                Err(SyncStateError::Engine(error)) => return Err(state.engine_error(error)),
             };
             let body = run.request_body().to_string();
             state.sync_run = Some(run);
@@ -227,9 +232,6 @@ impl CacheEngine {
             state.sync_run = Some(run);
             let applied = match result {
                 Ok(applied) => applied,
-                Err(SyncWriteError::Stream(error @ SyncStreamError::Superseded)) => {
-                    return Err(sync_failure_js("aborted", error));
-                }
                 Err(SyncWriteError::Stream(error)) => return Err(stream_failure_js(&error)),
                 Err(SyncWriteError::Engine(error)) => return Err(state.engine_error(error)),
                 Err(SyncWriteError::Hooks(failure)) => {

@@ -13,16 +13,21 @@
 //! supply both. Contract: `docs/architecture/streamed-cache-sync.md`.
 
 mod decoder;
+mod run;
 
-pub use crate::engine::sync::{SyncApplied, SyncHooks, SyncPageWrite, SyncWriteError};
+pub use crate::engine::sync::{
+    SyncApplied, SyncHooks, SyncPageWrite, SyncStateError, SyncWriteError,
+};
 pub use crate::store::SyncStorage;
 pub use decoder::{MAX_SYNC_LINE_BYTES, NdjsonDecoder};
+pub use run::SyncRun;
+pub(crate) use run::{LaneStatus, RunBasis};
 
 use crate::calendar::{CalendarLinkWatermark, CalendarSpan};
 use crate::value::EntityKey;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 #[cfg(test)]
@@ -73,17 +78,16 @@ pub enum SyncLaneKind {
     },
 }
 
-/// One lane as the server declared it on its `lane` line.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A lane the stream runs, as its `lane` line declares it before anything
+/// else of the lane.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SyncLane {
+pub struct LaneDeclaration {
     /// `[a-z0-9-]{1,64}`; also the key of the lane's saved state.
-    pub id: String,
-    /// The query every page of the lane runs.
-    pub query: String,
-    /// The query's operation.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation_name: Option<String>,
+    pub lane: String,
+    /// The operation every page of the lane runs; its document is the one
+    /// the request sent.
+    pub operation_name: String,
     /// Where the pages keep their items.
     pub paging: SyncPaging,
     /// What the cache does with the lane's pages.
@@ -251,8 +255,9 @@ impl StoredSyncLane {
     }
 
     pub(crate) fn encode(&self) -> Result<SyncLaneRow, SyncStreamError> {
-        let state = serde_json::to_string(self)
-            .map_err(|error| SyncStreamError::State(format!("lane `{}`: {error}", self.state.id)))?;
+        let state = serde_json::to_string(self).map_err(|error| {
+            SyncStreamError::State(format!("lane `{}`: {error}", self.state.id))
+        })?;
         Ok(SyncLaneRow {
             id: self.state.id.clone(),
             state,
@@ -312,33 +317,16 @@ pub struct SyncPageResponse {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SyncFrame {
     /// A lane the stream runs, declared before anything else of it.
-    #[serde(rename_all = "camelCase")]
-    Lane {
-        /// Lane id.
-        lane: String,
-        /// The operation every page of the lane runs; its document is the
-        /// one the request sent.
-        operation_name: String,
-        /// Where the pages keep their items.
-        paging: SyncPaging,
-        /// What the cache does with the pages.
-        kind: SyncLaneKind,
-        /// When the lane's pass started.
-        pass_started_at: String,
-    },
+    Lane(LaneDeclaration),
     /// One executed page of a lane.
     #[serde(rename_all = "camelCase")]
     Page {
         /// Lane id.
         lane: String,
-        /// Zero-based page number within the lane in this stream.
-        page: u64,
         /// Exactly what the server executed.
         variables: Map<String, Json>,
         /// The page's GraphQL response.
         response: SyncPageResponse,
-        /// Items on the page.
-        items: u64,
         /// The checkpoint to send back to continue the lane after this page;
         /// `None` when the lane does not resume across streams or is done.
         #[serde(default)]
@@ -349,10 +337,6 @@ pub enum SyncFrame {
     LaneDone {
         /// Lane id.
         lane: String,
-        /// Pages the server sent for the lane in this stream.
-        pages: u64,
-        /// Items the server sent for the lane in this stream.
-        items: u64,
         /// Why it finished.
         reason: SyncLaneDoneReason,
     },
@@ -463,6 +447,17 @@ pub enum SyncStreamError {
 }
 
 impl SyncStreamError {
+    /// How a host reports this error.
+    pub fn kind(&self) -> SyncFailureKind {
+        match self {
+            Self::Superseded => SyncFailureKind::Aborted,
+            Self::State(_) => SyncFailureKind::Write,
+            Self::Plan(_) | Self::Decode(_) | Self::Truncated(_) | Self::ServerEnd => {
+                SyncFailureKind::Stream(self.class())
+            }
+        }
+    }
+
     /// The stream failure class hosts report for this error, if it is one.
     pub fn class(&self) -> Option<SyncStreamFailureClass> {
         match self {
@@ -472,6 +467,19 @@ impl SyncStreamError {
             Self::Plan(_) | Self::State(_) | Self::Superseded => None,
         }
     }
+}
+
+/// How a host reports a failure cache-core decided (`SyncFailure.kind` in
+/// `sync-protocol.ts`); the host adds its own (busy, HTTP, stall, network).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncFailureKind {
+    /// The cache changed under the run: it stops as on a stop (`aborted`).
+    Aborted,
+    /// The stream broke the contract or ended early (`stream`), with its
+    /// class when it has one.
+    Stream(Option<SyncStreamFailureClass>),
+    /// Writing into the cache failed (`write`).
+    Write,
 }
 
 /// What kind of stream failure ended a run (`class` of a `stream` failure in
@@ -488,335 +496,6 @@ pub enum SyncStreamFailureClass {
     Truncated,
     /// The server ended the stream with an error.
     ServerEnd,
-}
-
-/// Where a lane stands in this run.
-#[derive(Debug, Default)]
-pub(crate) enum LaneStatus {
-    /// Its pages are being written.
-    #[default]
-    Open,
-    /// Its `laneDone` was applied.
-    Done,
-    /// The cache could not write one of its pages. The server does not know,
-    /// so the lane's later frames are skipped.
-    Refused(String),
-    /// Its `laneError` arrived; the server sends nothing more for it.
-    Failed(String),
-}
-
-impl LaneStatus {
-    fn error(&self) -> Option<&str> {
-        match self {
-            Self::Refused(message) | Self::Failed(message) => Some(message),
-            Self::Open | Self::Done => None,
-        }
-    }
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct LaneProgress {
-    pub(crate) pages: u64,
-    pub(crate) items: u64,
-    pub(crate) write_ms: f64,
-    pub(crate) status: LaneStatus,
-    /// Membership lanes: every key listed so far.
-    pub(crate) listed: BTreeSet<EntityKey<'static>>,
-}
-
-/// One run: the request, the lanes declared so far, the decoder, decoded
-/// frames not yet applied, and progress.
-#[derive(Debug)]
-pub struct SyncRun {
-    /// Lanes in the order the server declared them.
-    pub(crate) lanes: Vec<SyncLane>,
-    /// Each lane's parsed operation, parsed once per run (some lane queries
-    /// are tens of kilobytes and lanes run thousands of pages).
-    pub(crate) operations: BTreeMap<String, std::sync::Arc<crate::document::Operation>>,
-    request: Json,
-    decoder: NdjsonDecoder,
-    pub(crate) pending: VecDeque<SyncFrame>,
-    pub(crate) progress: BTreeMap<String, LaneProgress>,
-    bytes: u64,
-    started_at_ms: f64,
-    pub(crate) end: Option<SyncEndReason>,
-    /// The lane documents the request sent, by operation.
-    queries: BTreeMap<String, String>,
-    /// The engine's reset epoch the run applies under, set by
-    /// [`crate::engine::Engine::sync_begin`].
-    pub(crate) reset_epoch: uuid::Uuid,
-    /// The cache's authority generation the run applies under, set by
-    /// [`crate::engine::Engine::sync_begin`].
-    pub(crate) authority: Option<uuid::Uuid>,
-    /// Whether a membership listing cleared its scope lanes' watermark
-    /// ([`SyncRunResult::refetch`]).
-    pub(crate) refetch: bool,
-    /// Every lane's saved state, read once when the run began; the run keeps
-    /// it current as it saves lanes (it is their only writer meanwhile).
-    pub(crate) saved: BTreeMap<String, StoredSyncLane>,
-}
-
-impl SyncRun {
-    /// Builds a run's request from its arguments, every lane's saved state
-    /// and, when the run syncs calendars, the cache's calendar coverage, and
-    /// starts the run at `started_at_ms` (the host's monotonic clock, the same
-    /// one later passed to [`Self::finish`]).
-    pub(crate) fn new(
-        args: &SyncStartArgs,
-        saved: BTreeMap<String, StoredSyncLane>,
-        coverage: &[CalendarSpan],
-        started_at_ms: f64,
-    ) -> Result<Self, SyncStreamError> {
-        if let Some(id) = args.skip_lanes.iter().find(|id| !is_lane_id(id)) {
-            return Err(SyncStreamError::Plan(format!(
-                "skipped lane `{id}` is not [a-z0-9-]{{1,64}}"
-            )));
-        }
-        if args
-            .calendar
-            .as_ref()
-            .is_some_and(|calendar| calendar.time_zone.is_empty())
-        {
-            return Err(SyncStreamError::Plan(
-                "calendar needs a time zone".to_owned(),
-            ));
-        }
-        Ok(Self {
-            lanes: Vec::new(),
-            operations: BTreeMap::new(),
-            request: request_body(args, &saved, coverage),
-            decoder: NdjsonDecoder::default(),
-            pending: VecDeque::new(),
-            progress: BTreeMap::new(),
-            bytes: 0,
-            started_at_ms,
-            end: None,
-            queries: args.queries.clone(),
-            reset_epoch: uuid::Uuid::nil(),
-            authority: None,
-            refetch: false,
-            saved,
-        })
-    }
-
-    /// The document the request sent for a lane's `operation`.
-    pub(crate) fn lane_query(
-        &self,
-        lane: &str,
-        operation: &str,
-    ) -> Result<String, SyncStreamError> {
-        self.queries.get(operation).cloned().ok_or_else(|| {
-            SyncStreamError::Decode(format!(
-                "lane `{lane}` runs `{operation}`, which the request sent no document for"
-            ))
-        })
-    }
-
-    /// The JSON request body the host sends.
-    pub fn request_body(&self) -> &Json {
-        &self.request
-    }
-
-    /// Adds a lane from its `lane` line.
-    pub(crate) fn declare(&mut self, lane: SyncLane) -> Result<(), SyncStreamError> {
-        let invalid = |message: String| Err(SyncStreamError::Decode(message));
-        if !is_lane_id(&lane.id) {
-            return invalid(format!("lane id `{}` is not [a-z0-9-]{{1,64}}", lane.id));
-        }
-        if self.progress.contains_key(&lane.id) {
-            return invalid(format!("lane `{}` was declared twice", lane.id));
-        }
-        if self.lanes.len() >= MAX_SYNC_LANES {
-            return invalid(format!("a stream declares at most {MAX_SYNC_LANES} lanes"));
-        }
-        match &lane.kind {
-            SyncLaneKind::Membership { scopes, .. } => {
-                if scopes.is_empty() || scopes.iter().any(|scope| !is_lane_id(scope)) {
-                    return invalid(format!(
-                        "membership lane `{}` needs lane-id scopes",
-                        lane.id
-                    ));
-                }
-            }
-            SyncLaneKind::Calendar { coverage } => {
-                if lane.paging != SyncPaging::Calendar {
-                    return invalid(format!("calendar lane `{}` needs calendar paging", lane.id));
-                }
-                if coverage.iter().any(|span| span.start > span.end) {
-                    return invalid(format!("calendar lane `{}` has an invalid span", lane.id));
-                }
-            }
-            SyncLaneKind::Hydrate => {}
-        }
-        self.progress
-            .insert(lane.id.clone(), LaneProgress::default());
-        self.lanes.push(lane);
-        Ok(())
-    }
-
-    /// Decodes response bytes. Complete lines become pending frames; a
-    /// partial line waits for the next chunk. Returns the pending count.
-    pub fn push_bytes(&mut self, bytes: &[u8]) -> Result<usize, SyncStreamError> {
-        self.bytes += bytes.len() as u64;
-        for line in self.decoder.push(bytes)? {
-            let frame = serde_json::from_slice::<SyncFrame>(&line)
-                .map_err(|error| SyncStreamError::Decode(format!("invalid frame: {error}")))?;
-            self.pending.push_back(frame);
-        }
-        Ok(self.pending.len())
-    }
-
-    /// Frames decoded but not yet applied.
-    pub fn pending_frames(&self) -> usize {
-        self.pending.len()
-    }
-
-    /// The lane of the next pending frame and whether it is that lane's
-    /// `laneDone`; `None` for `waiting`, `end`, a line type this engine does
-    /// not know, or when nothing is pending.
-    pub fn peek_frame(&self) -> Option<(&str, bool)> {
-        match self.pending.front()? {
-            SyncFrame::Lane { lane, .. }
-            | SyncFrame::Page { lane, .. }
-            | SyncFrame::LaneError { lane, .. } => Some((lane, false)),
-            SyncFrame::LaneDone { lane, .. } => Some((lane, true)),
-            SyncFrame::Waiting | SyncFrame::Unrecognized | SyncFrame::End { .. } => None,
-        }
-    }
-
-    /// Whether the stream's `end` frame was applied.
-    pub fn ended(&self) -> bool {
-        self.end.is_some()
-    }
-
-    /// Checks that the response ended cleanly and every frame was applied,
-    /// then summarizes the run.
-    pub fn finish(&self, now_ms: f64) -> Result<SyncRunResult, SyncStreamError> {
-        self.decoder.finish()?;
-        if !self.pending.is_empty() {
-            return Err(SyncStreamError::Decode(
-                "frames were left unapplied".to_owned(),
-            ));
-        }
-        let reason = match self.end {
-            Some(SyncEndReason::Complete) => SyncRunReason::Complete,
-            Some(SyncEndReason::MaxPages) => SyncRunReason::MaxPages,
-            Some(SyncEndReason::Deadline) => SyncRunReason::Deadline,
-            Some(SyncEndReason::Error) => return Err(SyncStreamError::ServerEnd),
-            None => {
-                return Err(SyncStreamError::Truncated(
-                    "stream closed without an end frame".to_owned(),
-                ));
-            }
-        };
-        Ok(self.summary(reason, now_ms))
-    }
-
-    /// Progress so far, for a run that stopped before finishing. Reported as
-    /// `MaxPages`: the next run resumes from saved state.
-    pub fn partial(&self, now_ms: f64) -> SyncRunResult {
-        self.summary(SyncRunReason::MaxPages, now_ms)
-    }
-
-    fn summary(&self, reason: SyncRunReason, now_ms: f64) -> SyncRunResult {
-        SyncRunResult {
-            reason,
-            duration_ms: (now_ms - self.started_at_ms).max(0.0),
-            bytes: self.bytes,
-            refetch: self.refetch,
-            lanes: self
-                .lanes
-                .iter()
-                .map(|lane| {
-                    let progress = self.progress.get(&lane.id);
-                    SyncLaneRunSummary {
-                        id: lane.id.clone(),
-                        pages: progress.map_or(0, |p| p.pages),
-                        items: progress.map_or(0, |p| p.items),
-                        write_ms: progress.map_or(0.0, |p| p.write_ms),
-                        done: progress.is_some_and(|p| matches!(p.status, LaneStatus::Done)),
-                        error: progress
-                            .and_then(|p| p.status.error())
-                            .map(str::to_owned),
-                    }
-                })
-                .collect(),
-        }
-    }
-
-    pub(crate) fn lane(&self, id: &str) -> Result<&SyncLane, SyncStreamError> {
-        self.lanes
-            .iter()
-            .find(|lane| lane.id == id)
-            .ok_or_else(|| SyncStreamError::Decode(format!("frame names unknown lane `{id}`")))
-    }
-}
-
-/// The request body: the pass, every lane's saved state, and what the server
-/// plans calendar windows from.
-fn request_body(
-    args: &SyncStartArgs,
-    saved: &BTreeMap<String, StoredSyncLane>,
-    coverage: &[CalendarSpan],
-) -> Json {
-    let lanes = saved
-        .values()
-        .map(|StoredSyncLane { state, .. }| {
-            let mut lane = Map::new();
-            lane.insert("id".into(), Json::String(state.id.clone()));
-            if let Some(resume) = &state.resume {
-                lane.insert("resume".into(), resume.clone());
-            }
-            if let Some(watermark) = &state.watermark {
-                lane.insert("watermark".into(), Json::String(watermark.clone()));
-            }
-            if let Some(completed_at) = &state.completed_at {
-                lane.insert("completedAt".into(), Json::String(completed_at.clone()));
-            }
-            Json::Object(lane)
-        })
-        .collect();
-    let mut body = Map::new();
-    body.insert("protocol".into(), Json::from(SYNC_PROTOCOL));
-    body.insert(
-        "pass".into(),
-        serde_json::to_value(args.pass).unwrap_or(Json::Null),
-    );
-    body.insert("lanes".into(), Json::Array(lanes));
-    if !args.queries.is_empty() {
-        body.insert(
-            "queries".into(),
-            serde_json::to_value(&args.queries).unwrap_or(Json::Null),
-        );
-    }
-    if let Some(calendar) = &args.calendar {
-        let mut request = Map::new();
-        request.insert("timeZone".into(), Json::String(calendar.time_zone.clone()));
-        request.insert(
-            "coverage".into(),
-            serde_json::to_value(coverage).unwrap_or(Json::Null),
-        );
-        body.insert("calendar".into(), Json::Object(request));
-    }
-    if let Some(since) = &args.completed_since {
-        body.insert("completedSince".into(), Json::String(since.clone()));
-    }
-    if !args.skip_lanes.is_empty() {
-        body.insert(
-            "skipLanes".into(),
-            Json::Array(args.skip_lanes.iter().cloned().map(Json::String).collect()),
-        );
-    }
-    if let Some(max_pages) = args.max_pages {
-        body.insert("maxPages".into(), Json::from(max_pages));
-    }
-    if let Some(client) = &args.client {
-        body.insert(
-            "client".into(),
-            serde_json::to_value(client).unwrap_or(Json::Null),
-        );
-    }
-    Json::Object(body)
 }
 
 fn is_lane_id(id: &str) -> bool {
@@ -871,7 +550,7 @@ pub(crate) fn item_keys(items: &[Json]) -> Result<Vec<EntityKey<'static>>, &'sta
                 (Some(typename), Some(id)) if !typename.is_empty() && !id.is_empty() => {
                     Ok(EntityKey::entity(typename, &[id]))
                 }
-                _ => Err("has an item without __typename or id"),
+                _ => Err("page has an item without __typename or id"),
             }
         })
         .collect()
@@ -887,5 +566,5 @@ pub(crate) fn page_watermark(data: &Json) -> Result<Vec<CalendarLinkWatermark>, 
     else {
         return Ok(Vec::new());
     };
-    serde_json::from_value(watermark.clone()).map_err(|_| "has an invalid calendar watermark")
+    serde_json::from_value(watermark.clone()).map_err(|_| "page has an invalid calendar watermark")
 }

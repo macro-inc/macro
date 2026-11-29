@@ -8,8 +8,8 @@ use super::{AffectedOperationsResultWire, EngineState, WriteResultWire, wire_wri
 use cache_core::engine::Engine;
 use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
-    SyncApplied, SyncHooks, SyncPageWrite, SyncRun, SyncStartArgs, SyncStreamError,
-    SyncStreamFailureClass, SyncWriteError,
+    SyncApplied, SyncFailureKind, SyncHooks, SyncPageWrite, SyncRun, SyncStartArgs,
+    SyncStateError, SyncStreamError, SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
 use cache_turso::{TursoStorage, TursoStorageError};
@@ -76,15 +76,13 @@ impl SyncFailure {
 }
 
 impl From<SyncStreamError> for SyncFailure {
-    /// A superseded run stops as on a stop; every other stream error is a
-    /// `stream` failure of its class.
+    /// As `SyncStreamError::kind` says: a superseded run stops as on a stop.
     fn from(error: SyncStreamError) -> Self {
-        match error {
-            SyncStreamError::Superseded => Self::Aborted,
-            error => Self::Stream {
-                class: error.class(),
-                message: error.to_string(),
-            },
+        let message = error.to_string();
+        match error.kind() {
+            SyncFailureKind::Aborted => Self::Aborted,
+            SyncFailureKind::Stream(class) => Self::Stream { message, class },
+            SyncFailureKind::Write => Self::Write { message },
         }
     }
 }
@@ -240,11 +238,10 @@ impl WeakEngineHandle {
             .sync_begin(args, started_at_ms)
             .await
             .map_err(|error| match error {
-                SyncWriteError::Stream(error) => error.into(),
-                SyncWriteError::Engine(error) => SyncFailure::Write {
+                SyncStateError::Stream(error) => error.into(),
+                SyncStateError::Engine(error) => SyncFailure::Write {
                     message: error.to_string(),
                 },
-                SyncWriteError::Hooks(never) => match never {},
             })
     }
 
