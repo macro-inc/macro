@@ -130,7 +130,8 @@ export async function fetchCalendarOccurrences(
  * A viewport read over REST while calendars do not read the cache, failed
  * after `DIRECT_READ_DEADLINE_MS` of visible time as a cache fallback is. The
  * read summary counts it with how long it took, the population a change of
- * this transport moves; a read the query cancelled counts nothing.
+ * this transport moves, or as a failed or timed-out direct read; a read the
+ * query cancelled counts nothing.
  */
 async function fetchRestViewport(
   range: CalendarOccurrenceQueryRange,
@@ -146,7 +147,15 @@ async function fetchRestViewport(
     read.release();
     visible.stop();
   }
-  if (result.isErr()) throw result.error;
+  if (result.isErr()) {
+    if (!signal.aborted) {
+      cacheReadSummary.record('calendar', {
+        kind: 'direct',
+        event: read.timedOut() ? 'timed-out' : 'failed',
+      });
+    }
+    throw result.error;
+  }
   signal.throwIfAborted();
   const data = result.value;
   cacheReadSummary.record('calendar', {

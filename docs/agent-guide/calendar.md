@@ -340,7 +340,8 @@ path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
 `cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
 in the tab's `graphql_cache.read.summary` under surface `calendar`, including
-REST reads with no cache. Deadline and cache-error fallbacks also log
+REST reads with no cache (an answer as `no_cache`, a failure as `direct.failed`
+or `direct.timed_out`), which have no span. Deadline and cache-error fallbacks also log
 `calendar.occurrences.cache_fallback`. A failed GraphQL fetch of an uncovered
 week also reads REST, as `fetch-error`, without that log.
 A week the cache covered is only as current as its last delta, while a REST

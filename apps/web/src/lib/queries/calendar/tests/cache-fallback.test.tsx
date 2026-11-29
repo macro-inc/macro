@@ -303,8 +303,9 @@ function staleCoveredCache() {
 }
 
 describe('calendar week without a cache host', () => {
-  it('fails once its server read answers nothing in thirty visible seconds', async () => {
+  it('fails and counts the timeout once its server read answers nothing in thirty visible seconds', async () => {
     vi.useFakeTimers();
+    const record = vi.spyOn(cacheReadSummary, 'record');
     let serverSignal: AbortSignal | undefined;
     mocks.listOccurrences.mockImplementation(
       ({ signal }: { signal: AbortSignal }) => {
@@ -325,6 +326,22 @@ describe('calendar week without a cache host', () => {
     await vi.waitFor(() => expect(query.isError).toBe(true));
     expect(mocks.listOccurrences).toHaveBeenCalledOnce();
     expect(serverSignal?.aborted).toBe(true);
+    expect(record.mock.calls).toEqual([
+      ['calendar', { kind: 'direct', event: 'timed-out' }],
+    ]);
+    record.mockRestore();
+  });
+
+  it('counts a failed server read', async () => {
+    const record = vi.spyOn(cacheReadSummary, 'record');
+    mocks.listOccurrences.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const query = renderWeek();
+    await vi.waitFor(() => expect(query.isError).toBe(true));
+    expect(record.mock.calls).toEqual([
+      ['calendar', { kind: 'direct', event: 'failed' }],
+    ]);
+    record.mockRestore();
   });
 
   it('counts nothing for a read its query cancelled as the server answered', async () => {
