@@ -2049,6 +2049,10 @@ describe('createTauriCacheHost', () => {
           ok: false,
           failure: { kind: 'aborted' },
         });
+        // A run the failed call may have started would have no owner.
+        await vi.waitFor(() =>
+          expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_stop', {})
+        );
       } finally {
         host.dispose();
       }

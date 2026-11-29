@@ -1752,10 +1752,15 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     return startInitialization();
   }
 
+  /**
+   * `beforeSend` runs once the request is admitted, just before it is sent;
+   * throwing from it sends nothing.
+   */
   async function initializedRequest(
     msg: DistributiveOmit<CacheRequest, 'id'>,
     opKey?: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    beforeSend?: () => void
   ): Promise<unknown> {
     msg = {
       ...msg,
@@ -1788,6 +1793,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     // Never admit an interrupted operation to a different transport generation.
     if (generation !== transportGeneration)
       throw transportInterruption ?? new CacheNavigationError();
+    beforeSend?.();
     return await request(msg, opKey, signal);
   }
 
@@ -1835,6 +1841,10 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   }
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
+  // Sync starts still waiting to be sent (`syncStart`).
+  const unsentSyncStarts = new Set<AbortController>();
+  const abortedSyncStart = () =>
+    new Error('a sync stop came before the start was sent');
 
   return {
     clientId,
@@ -2191,11 +2201,21 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
           failure: { kind: 'stream', message: 'invalid sync arguments' },
         };
       }
+      // A stop issued while this start waits for admission keeps it from
+      // being sent: the stop may give up waiting first, and a run sent after
+      // it would have no owner.
+      const unsent = new AbortController();
+      unsentSyncStarts.add(unsent);
       try {
-        return (await initializedRequest({
-          kind: 'sync-start',
-          args,
-        })) as SyncRunOutcome;
+        return (await initializedRequest(
+          { kind: 'sync-start', args },
+          undefined,
+          undefined,
+          () => {
+            unsentSyncStarts.delete(unsent);
+            if (unsent.signal.aborted) throw abortedSyncStart();
+          }
+        )) as SyncRunOutcome;
       } catch {
         // Navigation, disposal, owner loss, or a restarted coordinator: the
         // run stopped with its engine and is never replayed. Saved state
@@ -2205,6 +2225,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     },
 
     async syncStop(): Promise<void> {
+      for (const unsent of unsentSyncStarts) unsent.abort();
+      unsentSyncStarts.clear();
       try {
         await initializedRequest({ kind: 'sync-stop' });
       } catch {

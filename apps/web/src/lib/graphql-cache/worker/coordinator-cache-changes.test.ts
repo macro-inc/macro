@@ -347,6 +347,39 @@ it('flushes when the last waiting caller leaves without waiting for its discarde
   expect(core.snapshot().inFlightRequestCount).toBe(0);
 });
 
+it('stops the sync run of a tab that is lost', () => {
+  const { core, routes } = resume([]);
+  core.registerTab('b');
+  core.request('b', {
+    id: 7,
+    kind: 'sync-start',
+    args: {
+      url: 'https://dss.example/items/soup/graphql/stream',
+      headers: {},
+      pass: 'first',
+      queries: {},
+    },
+  });
+  expect(routes).toEqual([]);
+  const stop = core
+    .tabLost('b')
+    .find((action) => action.kind === 'route-request');
+  expect(stop).toMatchObject({
+    kind: 'route-request',
+    ownerTabId: 'a',
+    request: { kind: 'sync-stop' },
+  });
+  if (stop?.kind !== 'route-request') throw new Error('no stop routed');
+  // Its reply reaches no tab.
+  expect(
+    core.engineResponse(2, stop.routeId, {
+      id: stop.routeId,
+      ok: true,
+      result: null,
+    })
+  ).toEqual([]);
+});
+
 it('keeps ordinary single-request updates immediate', () => {
   const { push } = resume([
     { id: 1, kind: 'write', query: '{ value }', data: { value: 1 } },

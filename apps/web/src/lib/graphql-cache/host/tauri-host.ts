@@ -628,6 +628,23 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
 
+  /** Stops the native sync run, if any; resolves once it has stopped, which
+   * can take one page write. */
+  async function stopNativeSync(): Promise<void> {
+    try {
+      await ready;
+    } catch {
+      // No native cache, so no run to stop.
+      return;
+    }
+    try {
+      await request<void>(SYNC_STOP_COMMAND, {});
+    } catch (error) {
+      // An older native build never started a run.
+      if (!isMissingCommand(error, SYNC_STOP_COMMAND)) throw error;
+    }
+  }
+
   return {
     clientId,
     isReady: () => opened && !disposed,
@@ -1259,7 +1276,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           return { ok: false, failure: { kind: 'unsupported' } };
         }
         // No initialized cache, or the IPC call failed. A native run that did
-        // start keeps writing; its saved state resumes the next start.
+        // start would keep writing with nobody to read its outcome: stop it.
+        // Its saved state resumes the next start.
+        fireAndForget(stopNativeSync(), 'graphql-cache-sync-stop');
         return { ok: false, failure: { kind: 'aborted' } };
       }
     },
@@ -1278,21 +1297,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       }
     },
 
-    async syncStop(): Promise<void> {
-      try {
-        await ready;
-      } catch {
-        // No native cache, so no run to stop.
-        return;
-      }
-      try {
-        // Resolves once the run has stopped, which can take one page write.
-        await request<void>(SYNC_STOP_COMMAND, {});
-      } catch (error) {
-        // An older native build never started a run.
-        if (!isMissingCommand(error, SYNC_STOP_COMMAND)) throw error;
-      }
-    },
+    syncStop: stopNativeSync,
 
     async syncState(): Promise<SyncLaneState[]> {
       await ready;
