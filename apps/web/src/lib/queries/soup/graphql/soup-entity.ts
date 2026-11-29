@@ -548,15 +548,29 @@ function emailEntity(
     labelListVisibility: label.labelListVisibility,
     type: label.type,
   }));
+  // Spam and Trash rows show the message and date their own page picked:
+  // opening the thread or reading another view rewrites the shared fields.
+  const page = 'pagePreview' in record ? record.pagePreview : undefined;
+  const preview = page
+    ? { ...page, emailName: page.subject }
+    : {
+        emailName: record.emailName,
+        snippet: record.snippet,
+        isDraft: record.isDraft,
+        senderEmail: record.senderEmail,
+        senderName: record.senderName,
+        senderPhotoUrl: record.senderPhotoUrl,
+        sortTs: emailThreadSortTs(record, options?.emailView),
+      };
   return {
     id: record.id,
     providerId: record.providerId ?? undefined,
     ownerId: record.ownerId,
     inboxVisible: record.inboxVisible,
     hasReceivedMail: record.hasReceivedMail,
-    senderPhotoUrl: record.senderPhotoUrl ?? undefined,
+    senderPhotoUrl: preview.senderPhotoUrl ?? undefined,
     isRead: record.isRead,
-    isDraft: record.isDraft,
+    isDraft: preview.isDraft,
     isImportant: record.isImportant,
     isSignal: record.isSignal,
     labels,
@@ -564,13 +578,13 @@ function emailEntity(
     notifications,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
-    sortTs: normalizeSentinelTs(emailThreadSortTs(record, options?.emailView)),
-    senderEmail: record.senderEmail ?? undefined,
-    senderName: record.senderName ?? undefined,
-    snippet: record.snippet ?? undefined,
+    sortTs: normalizeSentinelTs(preview.sortTs),
+    senderEmail: preview.senderEmail ?? undefined,
+    senderName: preview.senderName ?? undefined,
+    snippet: preview.snippet ?? undefined,
     done: !record.inboxVisible,
     type: 'email',
-    name: record.emailName || 'Email Thread',
+    name: preview.emailName || 'Email Thread',
     frecencyScore,
     viewedAt: record.viewedAt ?? undefined,
     projectId: record.projectId ?? undefined,

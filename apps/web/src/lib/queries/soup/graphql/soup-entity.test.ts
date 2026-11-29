@@ -258,3 +258,33 @@ describe.each(['SoupPreviewPage', 'ChannelDetailSoup'])(
     );
   }
 );
+
+// Spam and Trash pages (`MailFolderSoup`) add each thread's folder message
+// and date (`pagePreview`), which the row shows instead of the shared fields.
+describe('graphqlSoupEntity over MailFolderSoup items', () => {
+  const types = [...soupItemRecordArbitraries('MailFolderSoup')];
+
+  it.each(types)(
+    'equals the two-mapper composition for every %s record',
+    (_type, records) => {
+      fc.assert(
+        fc.property(
+          records,
+          fc.constantFrom<GraphqlEmailView>('SPAM', 'TRASH'),
+          (raw, emailView) => {
+            const record = raw as GraphqlSoupItem;
+            const run = (side: () => unknown) => {
+              clearNotifiedFloors();
+              clearOwnTouchFloors();
+              return outcome(side);
+            };
+            expect(
+              run(() => graphqlSoupEntity(record, { emailView }))
+            ).toStrictEqual(run(() => composed(record, emailView)));
+          }
+        ),
+        { numRuns: RUNS, seed: FETCHER_SEED }
+      );
+    }
+  );
+});
