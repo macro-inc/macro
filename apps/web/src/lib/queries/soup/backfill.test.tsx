@@ -277,8 +277,8 @@ describe('streamed cache sync', () => {
     rendered.unmount();
   });
 
-  it('keeps paging when only the flag finishes loading', async () => {
-    // PostHog answers `loading` first and then the same `enabled` value.
+  it('starts nothing until the flag has loaded, then only what it picked', async () => {
+    // PostHog answers `loading` first, read as off, and then the user's value.
     const [flag, setFlag] = createSignal({
       enabled: false,
       payload: undefined,
@@ -291,19 +291,45 @@ describe('streamed cache sync', () => {
           ? flag
           : () => ({ enabled: true, payload: undefined })
       );
-    graphqlMocks.hydrateGraphqlSoup
-      .mockReset()
-      .mockReturnValue(new Promise(() => {}));
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
+    expect(runSyncPass).not.toHaveBeenCalled();
+
+    setFlag({ enabled: true, payload: undefined, loading: false });
+    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalledOnce());
+    expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
+    rendered.unmount();
+  });
+
+  it('stops a host run left from an earlier page before paging', async () => {
+    streamedSync(false);
+    syncCacheHost.syncStop.mockClear();
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
     await vi.waitFor(() =>
-      expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalledOnce()
+      expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    setFlag({ enabled: false, payload: undefined, loading: false });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    // A restarted backfill would ask for the channel lane's first page again.
-    expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalledOnce();
-    expect(runSyncPass).not.toHaveBeenCalled();
+    expect(syncCacheHost.syncStop).toHaveBeenCalledOnce();
+    rendered.unmount();
+  });
+
+  it('restarts the stream when the calendar flag changes', async () => {
+    const [calendar, setCalendar] = createSignal(false);
+    featureFlagMocks.useFeatureFlag
+      .mockReset()
+      .mockImplementation((requested: { key: string }) =>
+        requested.key === 'enable-graphql-calendar'
+          ? () => ({ enabled: calendar(), payload: undefined })
+          : () => ({ enabled: true, payload: undefined })
+      );
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalledOnce());
+    expect(runSyncPass.mock.calls[0]?.[2]).toMatchObject({ calendar: false });
+
+    setCalendar(true);
+    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalledTimes(2));
+    expect(runSyncPass.mock.calls[1]?.[2]).toMatchObject({ calendar: true });
     rendered.unmount();
   });
 

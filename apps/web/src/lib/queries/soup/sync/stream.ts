@@ -4,10 +4,6 @@
  * whole sync run again once the device is back online or in the foreground.
  * `backfill.ts` chooses between it and the paged backfill (`runCacheSync`).
  */
-import {
-  enableGraphqlCalendar,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
 import type { CacheHost } from '@graphql-cache/host/types';
 import type {
   SyncFailure,
@@ -281,9 +277,9 @@ const runSecondPass = Effect.fn('runSecondPass')(function* (
  */
 export const runStreamedSync = Effect.fn('runStreamedSync')(function* (
   host: StreamedSyncHost,
+  calendar: boolean,
   resumed?: SyncResume
 ) {
-  const calendar = isFeatureEnabled(enableGraphqlCalendar);
   const session = crypto.randomUUID();
   yield* traceSyncPassRun(session, 'first', resumed, (trace) =>
     runFirstPass(host, calendar, trace)
@@ -299,7 +295,10 @@ export const runStreamedSync = Effect.fn('runStreamedSync')(function* (
  * the foreground, or a pause (`sync/resume.ts`), then resumes from the state
  * saved in the cache. Fails only with `unsupported`.
  */
-export const runStreamedSyncUntilDone = (host: StreamedSyncHost) =>
+export const runStreamedSyncUntilDone = (
+  host: StreamedSyncHost,
+  calendar: boolean
+) =>
   Effect.suspend(() => {
     let resumed: SyncResume | undefined;
     const waitToResume = (failure: SyncFailure) =>
@@ -317,7 +316,7 @@ export const runStreamedSyncUntilDone = (host: StreamedSyncHost) =>
           })
         );
       });
-    return Effect.suspend(() => runStreamedSync(host, resumed)).pipe(
+    return Effect.suspend(() => runStreamedSync(host, calendar, resumed)).pipe(
       Effect.tapError((failure) =>
         failure.kind === 'unsupported' ? Effect.void : waitToResume(failure)
       ),

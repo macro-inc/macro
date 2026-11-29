@@ -1,6 +1,7 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   ENABLE_GRAPHQL_BACKFILL,
+  enableGraphqlCalendar,
   enableStreamedCacheSync,
 } from '@core/constant/featureFlags';
 import { createTabLeaderSignal } from '@core/cross-tab/tab-leader';
@@ -1063,23 +1064,37 @@ export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   }
 });
 
+/** How the leader streams the sync; absent when it pages. */
+export type StreamedSyncOptions = {
+  /** Sync calendar windows; off while calendars read REST. */
+  calendar: boolean;
+};
+
 /**
- * Keeps the cache synced: through the streamed sync when `streamed` is on and
- * the host can stream, otherwise through the paged backfill. A host that
+ * Keeps the cache synced: through the streamed sync when `streamed` is given
+ * and the host can stream, otherwise through the paged backfill. A host that
  * reports it cannot stream (an older native build), or a server that refuses
  * the stream (`unsupportedWhenRefused`), falls back to the paged backfill
  * too. A streamed sync that stops after its retries runs again once
  * the device is back online, the app is back in the foreground, or a pause
- * ran out.
+ * ran out. Paging first stops a native run that outlived the page that
+ * started it, so the two never write side by side.
  */
 export function runCacheSync(
   userId: string,
   host: CacheHost,
-  streamed: boolean
+  streamed: StreamedSyncOptions | undefined
 ): Effect.Effect<void> {
   const paged = runSoupBackfills(userId, host).pipe(Effect.ignore);
-  if (!streamed || !isSyncHost(host)) return paged;
-  return runStreamedSyncUntilDone(host).pipe(Effect.catch(() => paged));
+  if (!streamed || !isSyncHost(host)) {
+    return Effect.sync(() => {
+      if (host.syncStop)
+        fireAndForget(host.syncStop(), 'graphql-soup-sync-stop');
+    }).pipe(Effect.andThen(paged));
+  }
+  return runStreamedSyncUntilDone(host, streamed.calendar).pipe(
+    Effect.catch(() => paged)
+  );
 }
 
 const waitForGraphqlSoupCacheHost = Effect.suspend(() => {
@@ -1096,7 +1111,9 @@ const waitForGraphqlSoupCacheHost = Effect.suspend(() => {
 
 /**
  * Keeps the signed-in user's cache synced while this tab owns leadership;
- * waits while `userId` is unknown. A user, leadership, flag or cache
+ * waits while `userId` is unknown or PostHog has not answered, so a flagged
+ * user never starts paging only to be switched to the stream. A user,
+ * leadership, flag (streamed sync, or calendar while streaming) or cache
  * generation change interrupts the run (stopping the host's stream) and starts
  * another, which resumes from the state saved in the cache database.
  * `directoryChannels` feeds contact facts: the complete channel directory.
@@ -1106,9 +1123,13 @@ export function useSoupBackfills(
   directoryChannels: Accessor<readonly ContextChannel[] | undefined>
 ): void {
   const streamedSyncFlag = useFeatureFlag(enableStreamedCacheSync);
-  // Only `enabled` picks the sync: the flag's value also changes when
-  // PostHog finishes loading, which must not restart a running backfill.
+  const calendarFlag = useFeatureFlag(enableGraphqlCalendar);
+  // Both flags load from the same PostHog answer.
+  const flagsLoading = createMemo(() => streamedSyncFlag().loading);
+  // Only `enabled` picks the sync, so a refresh that changes nothing else
+  // restarts nothing.
   const streamedSync = createMemo(() => streamedSyncFlag().enabled);
+  const calendar = createMemo(() => calendarFlag().enabled);
   const isLeader = createTabLeaderSignal(
     soupBackfillCoordinatorKey(DEFAULT_SOUP_BACKFILL_LANES)
   );
@@ -1153,10 +1174,12 @@ export function useSoupBackfills(
   createEffect(() => {
     const host = cacheHost();
     const id = userId();
-    if (!host || !id) return;
+    if (!host || !id || flagsLoading()) return;
     cacheGeneration();
 
-    const fiber = Effect.runFork(runCacheSync(id, host, streamedSync()));
+    // Calendar is read only while streaming, so its flag restarts no paging.
+    const streamed = streamedSync() ? { calendar: calendar() } : undefined;
+    const fiber = Effect.runFork(runCacheSync(id, host, streamed));
     onCleanup(() => {
       Effect.runFork(Fiber.interrupt(fiber));
     });
