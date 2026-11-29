@@ -1,29 +1,19 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupContinuationInput,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { type CrmCompanyEntity, isCrmCompanyEntity } from '@entity';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { fetchGraphqlSoupPage } from '@queries/soup/graphql/fetch-page';
 import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
-import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
 
 /** Every visible company, in pages of 500. */
-export const CRM_EXPORT_COMPANIES_ARGS: SoupAstItemsQueryArgs = {
-  params: { limit: 500, sort_method: 'updated_at' },
-  body: compileToAst(
-    queryStateFrom(
-      defineQueryFilters(
-        { include: { crmCompanyHidden: false } },
-        { skipTargets: ['ccf'] }
-      )
-    )
+const CRM_EXPORT_COMPANIES_INPUT = soupInputFromQuery(
+  defineQueryFilters(
+    { include: { crmCompanyHidden: false } },
+    { skipTargets: ['ccf'] }
   ),
-};
-
-const CRM_EXPORT_COMPANIES_INPUT = makeGraphqlSoupInput(
-  CRM_EXPORT_COMPANIES_ARGS
+  { limit: 500, sort: { method: 'UPDATED_AT' } }
 );
 
 /** Read every visible company, without changing the active CRM view. */
@@ -38,7 +28,7 @@ export async function fetchCrmExportCompanies(
     signal.throwIfAborted();
     const page = await fetchGraphqlSoupPage(
       cursor
-        ? makeGraphqlSoupInput({ ...CRM_EXPORT_COMPANIES_ARGS, cursor })
+        ? soupContinuationInput(CRM_EXPORT_COMPANIES_INPUT.initial, cursor)
         : CRM_EXPORT_COMPANIES_INPUT,
       // An export reads the server's list, never a cached or offline copy.
       { signal, requestPolicy: 'network-only', allowOfflineFallback: false }

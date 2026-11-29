@@ -2,9 +2,8 @@ import { buildEmailQuery } from '@app/features/email-view/queries/email-query';
 import { entityMatchesHomeTab } from '@app/features/home/queries/home-item-filter';
 import { useHomeUnreadQuery } from '@app/features/home/queries/use-home-unread-query';
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { EMPTY_TAG_FACET_CONTEXT } from '@app/features/soup/filters/facets/tag-facet';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -12,7 +11,6 @@ import { notificationStateFromGraphql } from '@notifications/notification-state'
 import { createChannelUnreadQuery } from '@queries/channel/unread-presence';
 import { queryReadyGate } from '@queries/gate';
 import { useNotificationTypePreferencesQuery } from '@queries/notification/type-preferences';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import {
   type SoupEntityFilter,
   useSoupAstItemsQuery,
@@ -35,18 +33,12 @@ export function usePresenceUnread() {
     queryReadyGate(preferencesQuery) &&
     preferencesQuery.data.disabled_types.includes(type);
   const channels = createChannelUnreadQuery(
-    makeGraphqlSoupInput({
-      // Preserve the previous feed's 500-entity candidate bound, but select
-      // only channels and one unread witness, never historical message data.
-      params: { limit: 500, sort_method: 'updated_at' },
-      body: compileToAst(
-        queryStateFrom(
-          defineQueryFilters({
-            include: { channelSeen: false },
-          })
-        )
-      ),
-    })
+    // Preserve the previous feed's 500-entity candidate bound, but select only
+    // channels and one unread witness, never historical message data.
+    soupInputFromQuery(
+      defineQueryFilters({ include: { channelSeen: false } }),
+      { limit: 500, sort: { method: 'UPDATED_AT' } }
+    )
   );
   const homeUnread = useHomeUnreadQuery();
   const email = useSoupAstItemsQuery(

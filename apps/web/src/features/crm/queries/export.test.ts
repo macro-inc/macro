@@ -1,3 +1,9 @@
+import {
+  compileToAst,
+  defineQueryFilters,
+  queryStateFrom,
+} from '@app/features/next-soup/filters/filter-store';
+import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fetchCrmExportCompanies } from './export';
 
@@ -161,4 +167,29 @@ it('sends nothing once aborted', async () => {
     fetchCrmExportCompanies(controller.signal, () => {})
   ).rejects.toThrow();
   expect(soup.requests).toHaveLength(0);
+});
+
+it('sends the inputs the REST translation built, byte for byte', async () => {
+  soup.pages.set(null, { items: [company(1)], nextCursor: 'page-2' });
+  soup.pages.set('page-2', { items: [company(2)], nextCursor: null });
+  const params = { limit: 500, sort_method: 'updated_at' } as const;
+  const body = compileToAst(
+    queryStateFrom(
+      defineQueryFilters(
+        { include: { crmCompanyHidden: false } },
+        { skipTargets: ['ccf'] }
+      )
+    )
+  );
+
+  await fetchCrmExportCompanies(new AbortController().signal, () => {});
+
+  expect(
+    soup.requests.map((request) => JSON.stringify(request.variables))
+  ).toEqual(
+    [
+      makeGraphqlSoupInput({ params, body }),
+      makeGraphqlSoupInput({ params, body, cursor: 'page-2' }),
+    ].map((input) => JSON.stringify({ input }))
+  );
 });
