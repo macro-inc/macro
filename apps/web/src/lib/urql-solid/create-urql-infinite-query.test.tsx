@@ -555,6 +555,30 @@ describe('createUrqlInfiniteQuery', () => {
     expect(query.data).toEqual(['first']);
   });
 
+  it('reads no selector while it has no pages', () => {
+    const fake = makeFakeClient();
+    const readSelect = vi.fn(() => {
+      throw new Error('the selector is not ready');
+    });
+    const dispose = createRoot((rootDispose) => {
+      createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(() => ({
+        query: DOCUMENT,
+        client: fake.client,
+        enabled: false,
+        initialPageParam: null,
+        getNextPageParam: (lastPage: Page) => lastPage.nextCursor,
+        get select() {
+          return readSelect();
+        },
+      }));
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    expect(readSelect).not.toHaveBeenCalled();
+    expect(fake.executions).toHaveLength(0);
+  });
+
   it('ends a next page whose variables fail to build', async () => {
     const fake = makeFakeClient();
     let query!: ReturnType<

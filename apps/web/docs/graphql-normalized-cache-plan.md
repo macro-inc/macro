@@ -1527,7 +1527,9 @@ The summary also counts the landed reads the cache's answer replaced
 Four refresh cases are left open. An affected cache reread that starts after a
 network result is published and before that operation's own write lands reads
 rows from before the write: the engine leaves the origin out of a write's
-affected operations (`engine.rs`), and nothing reads again. A page leaves its
+affected operations (`engine.rs`), and the read a watching host makes once the
+write lands replaces the view only while it still shows the network result
+(`normalized-cache-exchange.ts`), so the reread's rows stay. A page leaves its
 count unchanged on such a reread, so a refresh whose write changes the page
 still answers. The fix is for the exchange to hold an operation's affected
 rereads until its own write lands. An older reply that reaches a reader after
