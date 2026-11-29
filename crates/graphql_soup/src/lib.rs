@@ -26,7 +26,7 @@ pub use folders::{
 };
 pub use graphql_common::{GraphqlRequestParts, GraphqlSoupEntityType};
 pub use inputs::{GraphqlSimpleSortMethod, GroupedSoupInput, SoupChannelReads, SoupInput};
-pub use lane_list::SoupLaneLists;
+pub use lane_list::{LaneRoom, SoupLaneLists};
 pub use loaders::{
     AgentSessionEntityLoader, EntityAccessEmailThreadReader, PrimarySoupItemLoader,
     SoupEmailThreadReader, SoupItemDataLoader, SoupItemLoader, SoupItemLoaderError,

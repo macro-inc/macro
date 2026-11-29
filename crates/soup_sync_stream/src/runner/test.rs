@@ -1,6 +1,6 @@
 use super::*;
 use crate::catalog::Pass;
-use crate::lane::{LaneDraft, LaneKind, Paging};
+use crate::lane::{LaneDraft, LaneKind, LaneRoom, Paging};
 use crate::turns::{PageTurn, PageTurns, StreamTurns};
 use futures::StreamExt as _;
 use serde_json::json;
@@ -16,6 +16,8 @@ type Calls = Arc<Mutex<Vec<(Option<String>, Value)>>>;
 struct ScriptedExecutor {
     responses: Arc<Mutex<VecDeque<Result<Value, FakeError>>>>,
     calls: Calls,
+    /// The room each page was given.
+    rooms: Arc<Mutex<Vec<LaneRoom>>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -27,6 +29,7 @@ impl ScriptedExecutor {
         Self {
             responses: Arc::new(Mutex::new(responses.into())),
             calls: Arc::default(),
+            rooms: Arc::default(),
         }
     }
 
@@ -41,7 +44,13 @@ impl PageExecutor for ScriptedExecutor {
 
     async fn turn(&self) {}
 
-    async fn execute(&self, mut request: Request, _budget: PageBudget) -> Result<Value, FakeError> {
+    async fn execute(
+        &self,
+        mut request: Request,
+        _budget: PageBudget,
+        room: LaneRoom,
+    ) -> Result<Value, FakeError> {
+        self.rooms.lock().unwrap().push(room);
         assert!(
             request.parsed_query().is_ok(),
             "pages run with the lane's parsed document"
@@ -673,7 +682,12 @@ impl PageExecutor for DelayedExecutor {
 
     async fn turn(&self) {}
 
-    async fn execute(&self, _request: Request, _budget: PageBudget) -> Result<Value, FakeError> {
+    async fn execute(
+        &self,
+        _request: Request,
+        _budget: PageBudget,
+        _room: LaneRoom,
+    ) -> Result<Value, FakeError> {
         let delay = {
             let mut delays = self.delays.lock().unwrap();
             if delays.len() > 1 {
@@ -770,7 +784,12 @@ impl PageExecutor for QueuedExecutor {
         self.turns.next()
     }
 
-    async fn execute(&self, _request: Request, _budget: PageBudget) -> Result<Value, FakeError> {
+    async fn execute(
+        &self,
+        _request: Request,
+        _budget: PageBudget,
+        _room: LaneRoom,
+    ) -> Result<Value, FakeError> {
         Ok(json!({ "data": { "user": { "soup": { "items": [], "nextCursor": null } } } }))
     }
 
@@ -1072,8 +1091,13 @@ impl PageExecutor for BudgetedExecutor {
 
     async fn turn(&self) {}
 
-    async fn execute(&self, request: Request, budget: PageBudget) -> Result<Value, FakeError> {
-        self.inner.execute(request, budget).await
+    async fn execute(
+        &self,
+        request: Request,
+        budget: PageBudget,
+        room: LaneRoom,
+    ) -> Result<Value, FakeError> {
+        self.inner.execute(request, budget, room).await
     }
 
     async fn charge(&self, _turn: ()) -> PageCharge {
@@ -1129,4 +1153,45 @@ async fn a_stream_ends_with_deadline_once_the_users_budget_runs_out() {
     );
     assert_eq!(*executor.charged.lock().unwrap(), 2);
     assert_eq!(executor.inner.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn each_page_is_told_what_the_stream_will_still_send_of_its_lane() {
+    let page = |cursor: &str| {
+        Ok(
+            json!({ "data": { "user": { "soup": { "items": [{ "id": cursor }, { "id": "x" }], "nextCursor": cursor } } } }),
+        )
+    };
+    let executor = ScriptedExecutor::new(vec![page("c1"), page("c2"), page("c3")]);
+    let plan = test_plan(json!({
+        "maxPages": 3,
+        "lanes": [{
+            "id": "documents-recent",
+            "query": SOUP_QUERY,
+            "variables": { "input": { "initial": { "limit": 2 } } },
+            "paging": "soup",
+            "maxItems": 10,
+            "itemsBefore": 4
+        }]
+    }));
+
+    run(plan, executor.clone()).await;
+
+    assert_eq!(
+        *executor.rooms.lock().unwrap(),
+        vec![
+            LaneRoom {
+                items: Some(6),
+                pages: Some(3)
+            },
+            LaneRoom {
+                items: Some(4),
+                pages: Some(2)
+            },
+            LaneRoom {
+                items: Some(2),
+                pages: Some(1)
+            },
+        ]
+    );
 }

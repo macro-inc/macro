@@ -27,6 +27,8 @@ type Chunk = (Vec<SoupItem<()>>, Option<String>);
 struct ChunkedSoup {
     chunks: StdMutex<VecDeque<Chunk>>,
     limits: StdMutex<Vec<u16>>,
+    /// Every statement takes this long, on tokio's clock.
+    delay: Duration,
 }
 
 impl ChunkedSoup {
@@ -63,6 +65,7 @@ impl SoupService for ChunkedSoup {
         SoupRequest<T>: IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
+        tokio::time::sleep(self.delay).await;
         Ok(SoupOutput::Simple(self.next_chunk(req.limit)))
     }
 
@@ -75,6 +78,7 @@ impl SoupService for ChunkedSoup {
         SoupRequest<T>: IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
+        tokio::time::sleep(self.delay).await;
         Ok(
             SoupOutput::Simple(self.next_chunk(req.limit)).map(|item| SoupProjectionHydration {
                 item,
@@ -255,8 +259,8 @@ async fn one_list_per_lane_serves_every_page_with_soup_cursors() {
 
     assert_eq!(
         soup.limits(),
-        vec![ID_CHUNK, ID_CHUNK],
-        "each part of the lane is fetched once"
+        vec![2, 2 * CHUNK_GROWTH],
+        "each part of the lane is fetched once: one page first, more once that was quick"
     );
     assert_eq!(ids(&first), vec![Uuid::from_u128(1), Uuid::from_u128(2)]);
     assert_eq!(first.next_cursor, Some(cursor_after(2, 2)));
@@ -336,11 +340,7 @@ async fn a_lane_that_selects_fields_is_listed_with_its_projection() {
     )
     .await;
 
-    assert_eq!(
-        soup.limits(),
-        vec![ITEM_CHUNK],
-        "one statement for both pages"
-    );
+    assert_eq!(soup.limits(), vec![2], "one statement for both pages");
     assert_eq!(first.next_cursor, Some(cursor_after(2, 2)));
     assert_eq!(ids(&last), vec![Uuid::from_u128(3)]);
     assert!(
@@ -387,7 +387,7 @@ async fn a_page_that_selects_differently_starts_a_new_list() {
     )
     .await;
 
-    assert_eq!(soup.limits(), vec![ID_CHUNK, ITEM_CHUNK]);
+    assert_eq!(soup.limits(), vec![2, 2]);
     assert_eq!(ids(&resumed), vec![Uuid::from_u128(3), Uuid::from_u128(4)]);
 }
 
@@ -425,8 +425,8 @@ async fn items_fetched_too_long_ago_are_read_again_from_the_page() {
 
     assert_eq!(
         soup.limits(),
-        vec![ITEM_CHUNK, ITEM_CHUNK / 2],
-        "the lane is read again, fewer items at once"
+        vec![2, 2 * CHUNK_GROWTH],
+        "the lane is read again from the page"
     );
     assert_eq!(
         ids(&third),
@@ -459,4 +459,93 @@ async fn a_page_larger_than_a_statement_is_still_one_statement() {
     page_of(&lists, &soup, ListedFields::Items, limit, None).await;
 
     assert_eq!(soup.limits(), vec![limit]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lane_whose_statements_are_slow_keeps_them_to_a_page() {
+    let soup = ChunkedSoup {
+        delay: CHUNK_GROWS_UNDER,
+        ..ChunkedSoup::default()
+    };
+    soup.script(vec![
+        ((1..=2).map(document).collect(), Some(cursor_after(2, 2))),
+        ((3..=4).map(document).collect(), Some(cursor_after(4, 2))),
+        ((5..=6).map(document).collect(), None),
+    ]);
+    let lists = SoupLaneLists::default();
+
+    let first = page(&lists, &soup, 2, None).await;
+    let second = page(&lists, &soup, 2, first.next_cursor.as_deref()).await;
+    page(&lists, &soup, 2, second.next_cursor.as_deref()).await;
+
+    // Each statement fetched one page, as paging would: a larger one could
+    // pass the page timeout for this user every stream.
+    assert_eq!(soup.limits(), vec![2, 2, 2]);
+}
+
+#[tokio::test]
+async fn a_list_fetches_no_more_than_the_stream_will_send() {
+    let soup = ChunkedSoup::default();
+    soup.script(vec![
+        ((1..=2).map(document).collect(), Some(cursor_after(2, 2))),
+        ((3..=5).map(document).collect(), None),
+    ]);
+    let lists = SoupLaneLists::default();
+
+    let first = page(&lists, &soup, 2, None).await;
+    // The lane reaches its most items three items on.
+    lists.limit_next_page(LaneRoom {
+        items: Some(3),
+        pages: None,
+    });
+    page(&lists, &soup, 2, first.next_cursor.as_deref()).await;
+
+    assert_eq!(soup.limits(), vec![2, 3]);
+    assert_eq!(
+        LaneRoom {
+            items: None,
+            pages: Some(2)
+        }
+        .items_for(500),
+        1_000
+    );
+    assert_eq!(LaneRoom::default().items_for(500), u16::MAX);
+}
+
+#[tokio::test(start_paused = true)]
+async fn items_a_later_statement_added_are_as_old_as_that_statement() {
+    let soup = ChunkedSoup::default();
+    soup.script(vec![
+        ((1..=3).map(document).collect(), Some(cursor_after(3, 3))),
+        ((4..=9).map(document).collect(), None),
+    ]);
+    let lists = SoupLaneLists::default();
+
+    let first = page_of(&lists, &soup, ListedFields::Items, 2, None).await;
+    tokio::time::advance(ITEM_LIST_MAX_AGE - Duration::from_secs(10)).await;
+    // Serves item 3 and fetches 4 onwards now.
+    let second = page_of(
+        &lists,
+        &soup,
+        ListedFields::Items,
+        2,
+        first.next_cursor.as_deref(),
+    )
+    .await;
+    tokio::time::advance(Duration::from_secs(20)).await;
+    let third = page_of(
+        &lists,
+        &soup,
+        ListedFields::Items,
+        2,
+        second.next_cursor.as_deref(),
+    )
+    .await;
+
+    assert_eq!(
+        soup.limits().len(),
+        2,
+        "items 5 and 6 were fetched 20 s ago: they are served, not read again"
+    );
+    assert_eq!(ids(&third), vec![Uuid::from_u128(5), Uuid::from_u128(6)]);
 }

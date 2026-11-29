@@ -301,7 +301,6 @@ impl SyncPlan {
         self.viewer_id = viewer_id;
         self
     }
-
 }
 
 /// A requested protocol for [`RequestError::UnsupportedProtocol`]'s message.

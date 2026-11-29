@@ -24,8 +24,6 @@ use axum::{
 };
 use axum_extra::extract::Cached;
 use budget::{Admission, ChargedTurn, StreamBudget, SyncStreamBudget};
-use metrics::{METRICS, RefusalReason};
-use open_streams::{OpenStream, OpenStreams, Refusal};
 use calendar_events::domain::models::OccurrenceRange;
 use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
 use futures::StreamExt as _;
@@ -33,9 +31,11 @@ use macro_authorization::{
     OptionalMacroAuthorizationExtractor, UserOrInternalService, UserOrInternalServiceAuthorization,
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use metrics::{METRICS, RefusalReason};
+use open_streams::{OpenStream, OpenStreams, Refusal};
 use soup_sync_stream::{
-    MaterializedRange, PageBudget, PageCharge, PageExecutor, PageTurn, PageTurns, RequestError,
-    StreamTurns, SyncPlan,
+    LaneRoom, MaterializedRange, PageBudget, PageCharge, PageExecutor, PageTurn, PageTurns,
+    RequestError, StreamTurns, SyncPlan,
 };
 use std::{convert::Infallible, sync::LazyLock, time::Duration};
 use uuid::Uuid;
@@ -243,7 +243,12 @@ impl PageExecutor for SchemaPageExecutor {
         &self,
         request: async_graphql::Request,
         budget: PageBudget,
+        room: LaneRoom,
     ) -> Result<serde_json::Value, Self::Error> {
+        self.lane_lists.limit_next_page(graphql_soup::LaneRoom {
+            items: room.items,
+            pages: room.pages,
+        });
         let response = telemetry::observe_stream_page(request, |request| {
             let request = graphql_query_context_data(
                 request,

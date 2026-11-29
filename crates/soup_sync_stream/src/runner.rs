@@ -4,7 +4,7 @@
 mod test;
 
 use crate::frame::{EndReason, Frame, LaneDoneReason};
-use crate::lane::{INPUT_VARIABLE, LaneId, LanePaging, LanePlan, PageBudget};
+use crate::lane::{INPUT_VARIABLE, LaneId, LanePaging, LanePlan, LaneRoom, PageBudget};
 use crate::plan::resume_checkpoint;
 use crate::request::SyncPlan;
 use async_graphql::{Request, Variables};
@@ -83,11 +83,13 @@ pub trait PageExecutor: Send + Sync + 'static {
     fn turn(&self) -> impl Future<Output = Self::Turn> + Send;
 
     /// Executes `request` within `budget` and returns its GraphQL response
-    /// (`data`, optional `errors`) as JSON.
+    /// (`data`, optional `errors`) as JSON. `room` is what the stream will
+    /// still send of the lane: fetching more is wasted.
     fn execute(
         &self,
         request: Request,
         budget: PageBudget,
+        room: LaneRoom,
     ) -> impl Future<Output = Result<Value, Self::Error>> + Send;
 
     /// Gives back `turn` once its page ended and charges the page's time to
@@ -294,7 +296,7 @@ impl<E: PageExecutor> Runner<E> {
         let executed = tokio::time::timeout(
             PAGE_TIMEOUT,
             self.executor
-                .execute(lane.request(), lane.plan.budget)
+                .execute(lane.request(), lane.plan.budget, self.room(&lane))
                 .instrument(span.clone()),
         )
         .await;
@@ -356,6 +358,15 @@ impl<E: PageExecutor> Runner<E> {
                 items: lane.items,
                 reason,
             }),
+        }
+    }
+
+    /// What the stream will still send of `lane`, its next page included.
+    fn room(&self, lane: &LaneRun) -> LaneRoom {
+        let sent = lane.plan.items_before.saturating_add(lane.items);
+        LaneRoom {
+            items: lane.plan.max_items.map(|max| max.saturating_sub(sent)),
+            pages: self.max_pages.map(|max| max.saturating_sub(self.pages_run)),
         }
     }
 

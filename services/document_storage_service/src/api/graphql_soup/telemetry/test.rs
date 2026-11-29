@@ -196,7 +196,10 @@ fn stream_pages_are_measured_apart_from_app_requests() {
         stream_page: true,
         ..operation("query SoupBackfill { ok }", None, true)
     };
-    assert_eq!(operation.resource_name(), "graphql.sync_stream.SoupBackfill");
+    assert_eq!(
+        operation.resource_name(),
+        "graphql.sync_stream.SoupBackfill"
+    );
 }
 
 #[test]

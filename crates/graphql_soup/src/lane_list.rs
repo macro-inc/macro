@@ -38,15 +38,24 @@ use crate::inputs::decode_simple_cursor;
 #[cfg(test)]
 mod test;
 
-/// Items fetched per statement for a lane that selects only ids: the largest
-/// Soup page.
+/// Most items fetched per statement for a lane that selects only ids: the
+/// largest Soup page.
 const ID_CHUNK: u16 = u16::MAX;
 
-/// Items fetched per statement for a lane that selects its items' fields. A
-/// statement finds the user's matching items once however many it returns, so
-/// more per statement costs the database less; a stream holds up to this many
-/// items while it waits for its turn, which is what bounds it.
+/// Most items fetched per statement for a lane that selects its items'
+/// fields. A statement finds the user's matching items once however many it
+/// returns, so more per statement costs the database less; a stream holds up
+/// to this many items while it waits for its turn, which is what bounds it.
 const ITEM_CHUNK: u16 = 5_000;
+
+/// A lane's first statement fetches one page, as paging would, and each
+/// statement that took less than this lets the next fetch
+/// [`CHUNK_GROWTH`] times as many, up to the lane's most. So a lane whose
+/// statements are slow for this user keeps statements a page can run within
+/// its timeout, and makes progress where one large statement would time out
+/// every stream.
+const CHUNK_GROWS_UNDER: Duration = Duration::from_secs(2);
+const CHUNK_GROWTH: u16 = 4;
 
 /// How long fetched items are served. A stream that waits for its turns sends
 /// a lane's pages over minutes, and a page must not put fields into the cache
@@ -93,6 +102,34 @@ pub struct SoupLaneLists {
     /// Whether the last page served came from what was already fetched,
     /// without a statement; `None` once read, or before any page.
     listed: Arc<Mutex<Option<bool>>>,
+    /// How much more of its lane the stream sends after the next page, set
+    /// before each page.
+    room: Arc<Mutex<LaneRoom>>,
+}
+
+/// How much more of a lane a stream sends at most, the page about to run
+/// included, so a list fetches no more than can be served. `None` is no
+/// limit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LaneRoom {
+    /// Items before the lane reaches its most.
+    pub items: Option<u32>,
+    /// Pages before the stream reaches its most.
+    pub pages: Option<u32>,
+}
+
+impl LaneRoom {
+    /// The most items worth fetching for pages of `limit`.
+    fn items_for(self, limit: u16) -> u16 {
+        let pages = self
+            .pages
+            .map(|pages| pages.saturating_mul(u32::from(limit)));
+        [self.items, pages]
+            .into_iter()
+            .flatten()
+            .min()
+            .map_or(u16::MAX, |items| u16::try_from(items).unwrap_or(u16::MAX))
+    }
 }
 
 /// What is fetched and not yet served of one lane.
@@ -109,32 +146,37 @@ struct LaneList {
     fields: ListedFields,
     /// Items fetched and not yet served, in page order.
     remaining: VecDeque<ListedItem>,
-    /// When the oldest of `remaining` were fetched.
-    fetched_at: Instant,
     /// The list was read again because its items aged out.
     reread: bool,
     /// Items the next statement asks for.
     chunk: u16,
+    /// The most a statement of this list asks for: the lane's most, halved
+    /// each time the list is read again.
+    max_chunk: u16,
     /// Where the next statement continues; `None` once the lane is fetched to
     /// its end.
     rest: Option<SoupQuery<EntityFilterAst>>,
 }
 
-/// A listed item, identified and sorted as the Soup service pages it.
-struct ListedItem(SoupProjectionHydration);
+/// A listed item, identified and sorted as the Soup service pages it, with
+/// when its statement fetched it.
+struct ListedItem {
+    item: SoupProjectionHydration,
+    fetched_at: Instant,
+}
 
 impl Identify for ListedItem {
     type Id = String;
 
     fn id(&self) -> Self::Id {
-        self.0.item.entity().entity_id.to_string()
+        self.item.item.entity().entity_id.to_string()
     }
 }
 
 impl SortOn<SimpleSortMethod> for ListedItem {
     fn sort_on(sort: SimpleSortMethod) -> impl FnMut(&Self) -> CursorVal<SimpleSortMethod> {
         let mut sort_item = SoupItem::sort_on(sort);
-        move |item| sort_item(&item.0.item)
+        move |listed| sort_item(&listed.item.item)
     }
 }
 
@@ -185,6 +227,7 @@ impl SoupLaneLists {
         };
         let (sort, filter) = (sort, filter.clone());
         let limit = request.limit.max(1);
+        let room = std::mem::take(&mut *lock(&self.room)).items_for(limit);
         let SoupRequest {
             soup_type,
             cursor,
@@ -215,9 +258,9 @@ impl SoupLaneLists {
                 filter,
                 fields,
                 remaining: VecDeque::new(),
-                fetched_at: Instant::now(),
                 reread: false,
-                chunk: fields.chunk(),
+                chunk: limit.min(fields.chunk()),
+                max_chunk: fields.chunk(),
                 rest: Some(cursor),
             },
         };
@@ -226,13 +269,11 @@ impl SoupLaneLists {
         while list.remaining.len() < usize::from(limit)
             && let Some(cursor) = list.rest.take()
         {
-            if list.remaining.is_empty() {
-                list.fetched_at = Instant::now();
-            }
             let chunk = SoupRequest {
                 soup_type,
-                // Never less than the page: a page is one statement at most.
-                limit: list.chunk.max(limit),
+                // No more than the stream can serve, and never less than the
+                // page: a page is one statement at most.
+                limit: list.chunk.min(room).max(limit),
                 cursor,
                 sort_direction,
                 user: user.clone(),
@@ -247,9 +288,14 @@ impl SoupLaneLists {
                 "sync.reread" = list.reread,
                 "sync.fetched" = Empty,
             );
+            let started = Instant::now();
             let output = soup_chunk(service, chunk, fields, team_receipt.clone())
                 .instrument(span.clone())
                 .await?;
+            let fetched_at = Instant::now();
+            if fetched_at.duration_since(started) < CHUNK_GROWS_UNDER {
+                list.chunk = list.chunk.saturating_mul(CHUNK_GROWTH).min(list.max_chunk);
+            }
             let Some(fetched) = output.into_simple() else {
                 return Err(async_graphql::Error::new(NEEDS_TIMESTAMP_SORT));
             };
@@ -257,8 +303,12 @@ impl SoupLaneLists {
                 "sync.fetched",
                 i64::try_from(fetched.items.len()).unwrap_or(i64::MAX),
             );
-            list.remaining
-                .extend(fetched.items.into_iter().map(ListedItem));
+            list.remaining.extend(
+                fetched
+                    .items
+                    .into_iter()
+                    .map(|item| ListedItem { item, fetched_at }),
+            );
             if let Some(next) = fetched.next_cursor {
                 list.rest = Some(SoupQuery::new_cursor_simple(decode_simple_cursor(
                     next.type_erase(),
@@ -274,6 +324,12 @@ impl SoupLaneLists {
         Ok(page)
     }
 
+    /// Limits what the next page's statements fetch to what the stream will
+    /// still send of the lane.
+    pub fn limit_next_page(&self, room: LaneRoom) {
+        *lock(&self.room) = room;
+    }
+
     /// Whether the page served since the last call came from what the list
     /// had already fetched, without a statement; `None` when no page was
     /// served from the list (a page of another kind).
@@ -287,21 +343,30 @@ impl SoupLaneLists {
 }
 
 impl LaneList {
-    /// Whether the fetched items are too old to serve.
+    /// Whether the oldest fetched item is too old to serve. Each statement
+    /// stamps its own items, so items a later statement added are as old as
+    /// that statement. Once the oldest is too old the whole rest is read
+    /// again from the page's cursor: the fresh tail cannot be kept, because
+    /// the new statement returns the rows in their order now, which need not
+    /// meet the tail where the old rows ended.
     fn is_outdated(&self) -> bool {
         self.fields == ListedFields::Items
-            && !self.remaining.is_empty()
-            && self.fetched_at.elapsed() >= ITEM_LIST_MAX_AGE
+            && self
+                .remaining
+                .front()
+                .is_some_and(|oldest| oldest.fetched_at.elapsed() >= ITEM_LIST_MAX_AGE)
     }
 
     /// Drops the fetched items and continues the lane from `cursor`, the
-    /// request's own. This stream's pages come slowly, so the next statements
-    /// fetch half as many items, and never less than a page of `limit`.
+    /// request's own. This stream's pages come slowly, so its statements fetch
+    /// at most half as many items as before, and never less than a page of
+    /// `limit`.
     fn read_again_from(&mut self, cursor: SoupQuery<EntityFilterAst>, limit: u16) {
         self.reread = true;
         self.remaining.clear();
         self.rest = Some(cursor);
-        self.chunk = (self.chunk / 2).max(limit);
+        self.max_chunk = (self.max_chunk / 2).max(limit);
+        self.chunk = self.chunk.min(self.max_chunk);
     }
 
     /// The next `limit` items, with a cursor exactly when the page is full (as
@@ -315,7 +380,7 @@ impl LaneList {
             .filter_on(self.filter.clone())
             .into_page()
             .type_erase()
-            .map(|item| item.0);
+            .map(|listed| listed.item);
         if let Some(cursor) = &page.next_cursor {
             self.next_cursor.clone_from(cursor);
         }

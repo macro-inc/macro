@@ -201,7 +201,10 @@ async fn a_stream_stops_asking_the_store_once_it_did_not_answer() {
     let stream = stream_budget(&counters, Admission::Admitted);
 
     for _ in 0..3 {
-        assert_eq!(stream.charge(stream.turn(())).await, PageCharge::Unavailable);
+        assert_eq!(
+            stream.charge(stream.turn(())).await,
+            PageCharge::Unavailable
+        );
     }
     assert_eq!(*counters.calls.lock().unwrap(), 1);
 

@@ -170,6 +170,17 @@ pub enum PageBudget {
     },
 }
 
+/// How much more of a lane the stream sends at most, the page about to run
+/// included, so the executor fetches no more of the lane than it can send.
+/// `None` is no limit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LaneRoom {
+    /// Items before the lane's pass reaches its `maxItems`.
+    pub items: Option<u32>,
+    /// Pages before the stream reaches its `maxPages`.
+    pub pages: Option<u32>,
+}
+
 /// What a lane is planned from.
 #[derive(Debug)]
 pub(crate) struct LaneDraft {
