@@ -83,6 +83,34 @@ async fn keys_served_the_same_go_in_arrival_order() {
     assert!(poll!(&mut first_wait).is_ready());
 }
 
+#[tokio::test]
+async fn a_stream_that_asks_again_keeps_its_place() {
+    let turns = PageTurns::new(1);
+    let holder = turns.stream("holder");
+    let first = turns.stream("first");
+    let second = turns.stream("second");
+
+    let running = holder.next().await;
+    {
+        let mut first_wait = pin!(first.next());
+        assert!(poll!(&mut first_wait).is_pending());
+    }
+    let mut second_wait = pin!(second.next());
+    assert!(poll!(&mut second_wait).is_pending());
+    // The first stream's wait was dropped (it sent `waiting`) and asks again
+    // after the second stream asked.
+    let mut first_again = pin!(first.next());
+    assert!(poll!(&mut first_again).is_pending());
+
+    drop(running);
+    assert!(poll!(&mut second_wait).is_pending());
+    let first_turn = poll!(&mut first_again);
+    assert!(first_turn.is_ready());
+
+    drop(first_turn);
+    assert!(poll!(&mut second_wait).is_ready());
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_key_shares_its_page_time_across_streams() {
     let turns = PageTurns::new(1);

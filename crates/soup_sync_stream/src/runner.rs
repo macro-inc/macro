@@ -78,8 +78,8 @@ pub trait PageExecutor: Send + Sync + 'static {
     type Turn: Send;
 
     /// Waits until the stream may run its next page. The loop drops a wait
-    /// that outlasts `WAITING_INTERVAL` and asks again, so a wait must hold
-    /// no place in line that a later call would lose.
+    /// that outlasts `WAITING_INTERVAL` and asks again, so the stream's
+    /// place in line must outlive a wait: a later call keeps it.
     fn turn(&self) -> impl Future<Output = Self::Turn> + Send;
 
     /// Executes `request` within `budget` and returns its GraphQL response

@@ -32,6 +32,9 @@ pub struct PageTurns<K> {
 pub struct StreamTurns<K> {
     shared: Arc<Mutex<Shared<K>>>,
     key: K,
+    /// When the stream first asked for the turn it has yet to get: its place
+    /// among streams served the same, kept while it asks again.
+    arrival: Mutex<Option<u64>>,
 }
 
 /// One page's slot. Dropping it charges the page's time to its key and passes
@@ -60,7 +63,8 @@ struct Shared<K> {
     free: usize,
     /// Streams waiting for a slot; the first entry goes next.
     waiting: BTreeMap<Position, oneshot::Sender<()>>,
-    /// Waits started so far: the next wait's `arrival`.
+    /// Waits started so far: the next wait's `ticket`, and the `arrival` of
+    /// a stream that starts asking for a turn.
     arrivals: u64,
     /// The time each key's pages took, while remembered.
     served: HashMap<K, Served>,
@@ -70,7 +74,10 @@ struct Shared<K> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Position {
     served: Duration,
+    /// When the stream first asked for this turn.
     arrival: u64,
+    /// This wait's own number, so two waits never share a place.
+    ticket: u64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -113,6 +120,7 @@ impl<K: Hash + Eq + Clone> PageTurns<K> {
         StreamTurns {
             shared: Arc::clone(&self.shared),
             key,
+            arrival: Mutex::new(None),
         }
     }
 }
@@ -121,7 +129,8 @@ impl<K: Hash + Eq + Clone> StreamTurns<K> {
     /// Waits for a slot for this stream's next page.
     ///
     /// Dropping the wait leaves the queue. Asking again loses nothing: a
-    /// stream's place depends on its key's page time, not on when it asked.
+    /// stream's place depends on its key's page time, then on when it first
+    /// asked for this turn, which it keeps until it gets the turn.
     pub async fn next(&self) -> PageTurn<K> {
         self.slot().await;
 
@@ -149,16 +158,20 @@ impl<K: Hash + Eq + Clone> StreamTurns<K> {
         loop {
             let mut wait = {
                 let mut shared = lock(&self.shared);
+                let mut arrival = lock(&self.arrival);
                 if shared.free > 0 {
                     shared.free -= 1;
+                    *arrival = None;
                     return;
                 }
 
+                let ticket = shared.arrivals;
+                shared.arrivals = shared.arrivals.saturating_add(1);
                 let position = Position {
                     served: shared.served(&self.key, Instant::now()),
-                    arrival: shared.arrivals,
+                    arrival: *arrival.get_or_insert(ticket),
+                    ticket,
                 };
-                shared.arrivals = shared.arrivals.saturating_add(1);
                 let (sender, receiver) = oneshot::channel();
                 shared.waiting.insert(position, sender);
 
@@ -170,6 +183,7 @@ impl<K: Hash + Eq + Clone> StreamTurns<K> {
             };
 
             if (&mut wait.receiver).await.is_ok() {
+                *lock(&self.arrival) = None;
                 return;
             }
         }
@@ -243,6 +257,6 @@ impl<K> Shared<K> {
     }
 }
 
-fn lock<K>(shared: &Mutex<Shared<K>>) -> MutexGuard<'_, Shared<K>> {
-    shared.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

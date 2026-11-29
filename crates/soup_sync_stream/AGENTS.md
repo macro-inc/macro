@@ -120,8 +120,9 @@ whose pages took the least time first.
 - A page's turn is held only while the page executes, never while the reader
   takes the line, so a slow reader holds no slot. A stream waiting for its
   turn sends `waiting` every `WAITING_INTERVAL`; the loop drops that wait and
-  asks again, which is safe because a place in line depends on the user's
-  page time, not on when the stream asked.
+  asks again, which loses nothing: a place in line depends on the user's page
+  time, then on when the stream first asked for that turn (`StreamTurns`
+  keeps it until the turn comes).
 - Soup lanes are cheap because of the service, not this crate: DSS puts a
   `graphql_soup::SoupLaneLists` in every page's request data, and the Soup
   resolver fetches a lane many pages per statement and serves its pages as
