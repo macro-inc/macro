@@ -42,7 +42,6 @@ import {
   isCachePush,
   isCacheResponse,
   isTypedSearch,
-  isValidSyncStartArgs,
   type MutationClaim,
   type MutationSettlement,
   OWNER_EPOCH_LOST_ERROR_CODE,
@@ -2192,13 +2191,6 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     sync: {
       platform: 'browser',
       async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
-        // An invalid request would be a coordinator protocol violation.
-        if (!isValidSyncStartArgs(args)) {
-          return {
-            ok: false,
-            failure: { kind: 'stream', message: 'invalid sync arguments' },
-          };
-        }
         // A stop issued while this start waits for admission keeps it from
         // being sent: the stop may give up waiting first, and a run sent after
         // it would have no owner.

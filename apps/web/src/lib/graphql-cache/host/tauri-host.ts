@@ -52,7 +52,6 @@ import type {
 } from '../protocol';
 import {
   isRecordFieldChanges,
-  isValidSyncStartArgs,
   parseCacheRevision,
   parseStorageGeneration,
   validateCacheSearchArgs,
@@ -1260,12 +1259,6 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     sync: {
       platform: 'native',
       async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
-        if (!isValidSyncStartArgs(args)) {
-          return {
-            ok: false,
-            failure: { kind: 'stream', message: 'invalid sync arguments' },
-          };
-        }
         try {
           await ready;
           // A run lasts as long as its stream, so it has no IPC timeout.

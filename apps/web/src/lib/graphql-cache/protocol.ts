@@ -539,27 +539,18 @@ export function isValidCalendarCommitArgs(
   );
 }
 
-/** Lanes one sync request may skip; the server refuses more. */
-const MAX_SKIPPED_SYNC_LANES = 256;
-const SYNC_LANE_ID = /^[a-z0-9-]{1,64}$/;
+const isStringArray = (value: unknown): boolean =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
 
-const isSyncLaneId = (value: unknown): value is string =>
-  typeof value === 'string' && SYNC_LANE_ID.test(value);
+const isStringRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  Object.values(value).every((item) => typeof item === 'string');
 
 const isValidSyncCalendar = (value: unknown): boolean =>
   value === undefined ||
   (isRecord(value) &&
     hasOnlyCalendarKeys(value, ['timeZone']) &&
-    typeof value.timeZone === 'string' &&
-    value.timeZone.length > 0);
-
-/** Lane documents one sync request may carry; the server refuses more. */
-const MAX_SYNC_LANE_QUERIES = 64;
-
-const isValidSyncLaneQueries = (value: unknown): boolean =>
-  isRecord(value) &&
-  Object.keys(value).length <= MAX_SYNC_LANE_QUERIES &&
-  Object.values(value).every((query) => typeof query === 'string');
+    typeof value.timeZone === 'string');
 
 const isValidSyncClient = (value: unknown): boolean =>
   value === undefined ||
@@ -569,13 +560,11 @@ const isValidSyncClient = (value: unknown): boolean =>
     Number.isSafeInteger(value.stream) &&
     (value.platform === 'browser' || value.platform === 'native'));
 
-const isValidSkipLanes = (value: unknown): boolean =>
-  value === undefined ||
-  (Array.isArray(value) &&
-    value.length <= MAX_SKIPPED_SYNC_LANES &&
-    value.every(isSyncLaneId));
-
-/** Non-throwing sync argument validation for wire ingress; the engine re-checks it. */
+/**
+ * Whether `value` has the shape of `SyncStartArgs`: checked once, where a
+ * request enters the coordinator. Values are the engine's and the server's
+ * to judge (lane ids, limits, the URL).
+ */
 export function isValidSyncStartArgs(value: unknown): value is SyncStartArgs {
   return (
     isRecord(value) &&
@@ -591,20 +580,14 @@ export function isValidSyncStartArgs(value: unknown): value is SyncStartArgs {
       'client',
     ]) &&
     typeof value.url === 'string' &&
-    /^https?:\/\//.test(value.url) &&
-    isRecord(value.headers) &&
-    Object.values(value.headers).every(
-      (header) => typeof header === 'string'
-    ) &&
+    isStringRecord(value.headers) &&
     (value.pass === 'first' || value.pass === 'second') &&
-    (value.maxPages === undefined ||
-      (Number.isSafeInteger(value.maxPages) &&
-        (value.maxPages as number) >= 0)) &&
+    (value.maxPages === undefined || Number.isSafeInteger(value.maxPages)) &&
     isValidSyncCalendar(value.calendar) &&
     (value.completedSince === undefined ||
       typeof value.completedSince === 'string') &&
-    isValidSkipLanes(value.skipLanes) &&
-    isValidSyncLaneQueries(value.queries) &&
+    (value.skipLanes === undefined || isStringArray(value.skipLanes)) &&
+    isStringRecord(value.queries) &&
     isValidSyncClient(value.client)
   );
 }

@@ -2023,7 +2023,7 @@ describe('createTauriCacheHost', () => {
       }
     });
 
-    it('answers invalid plans and failed calls with failures', async () => {
+    it('answers a failed call as stopped and stops the run it may have started', async () => {
       invokeMock.mockImplementation(async (command: string) => {
         if (command === 'graphql_cache_sync_start')
           throw 'graphql cache not initialized';
@@ -2031,16 +2031,6 @@ describe('createTauriCacheHost', () => {
       });
       const host = createTauriCacheHost({ scope: 'sync-failures' });
       try {
-        await expect(
-          host.sync!.start({ ...syncArgs, url: 'ftp://example.test/stream' })
-        ).resolves.toEqual({
-          ok: false,
-          failure: { kind: 'stream', message: 'invalid sync arguments' },
-        });
-        expect(invokeMock).not.toHaveBeenCalledWith(
-          'graphql_cache_sync_start',
-          expect.anything()
-        );
         await expect(host.sync!.start(syncArgs)).resolves.toEqual({
           ok: false,
           failure: { kind: 'aborted' },

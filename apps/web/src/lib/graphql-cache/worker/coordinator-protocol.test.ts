@@ -395,26 +395,19 @@ describe('coordinator runtime protocol', () => {
     expect(isCacheRequest({ id: 1, kind: 'sync-stop' })).toBe(true);
     expect(isCacheRequest({ id: 1, kind: 'sync-state' })).toBe(false);
     for (const invalid of [
-      { ...args, url: 'file:///stream' },
+      { ...args, url: 5 },
       { ...args, headers: { bad: 1 } },
       { ...args, pass: undefined },
       { ...args, pass: 'third' },
-      { ...args, maxPages: -1 },
+      { ...args, maxPages: 1.5 },
       { ...args, extra: true },
       { ...args, lanes: [] },
-      { ...args, calendar: { timeZone: '' } },
       { ...args, calendar: { timeZone: 'UTC', coverage: [] } },
       { ...args, completedSince: 5 },
-      { ...args, skipLanes: ['Tasks'] },
-      { ...args, skipLanes: Array(257).fill('tasks') },
+      { ...args, skipLanes: [1] },
       { ...args, queries: undefined },
       { ...args, queries: { SoupBackfill: 1 } },
-      {
-        ...args,
-        queries: Object.fromEntries(
-          Array.from({ length: 65 }, (_, index) => [`Q${index}`, 'query'])
-        ),
-      },
+      { ...args, client: { session: 's', stream: 0, platform: 'phone' } },
     ]) {
       expect(valid(invalid)).toBe(false);
     }
