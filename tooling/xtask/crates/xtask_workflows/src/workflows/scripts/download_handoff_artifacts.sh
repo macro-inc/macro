@@ -24,8 +24,8 @@ download() {
       echo "Using $key"
       return 0
     fi
-    # The CLI's answer for a missing key: `Failed: <key> not found in namespace "<ns>"`.
-    if ! grep -qF "Failed: $key not found in namespace " "$log"; then
+    # The CLI answers a missing key with exactly this line (plus a banner).
+    if ! grep -qxE "Failed: ${key//./\\.} not found in namespace \"[^\"]*\"" "$log"; then
       cat "$log" >&2
       echo "::error::Could not download $key"
       return 1

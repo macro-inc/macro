@@ -290,26 +290,28 @@ fn a_first_attempt_reads_only_its_own_uploads() {
 
 #[test]
 fn a_download_that_fails_for_another_reason_does_not_fall_back() {
+    let quoting = format!(
+        "Failed: connection reset after: Failed: {BINARIES_2} not found in namespace \"main\""
+    );
     for (name, step) in rendered_download_steps() {
         let error = format!("{BINARIES_2}.error");
-        let run = run_download(
-            &step,
-            2,
-            true,
-            false,
-            &[
-                (BINARIES_1, "attempt 1"),
-                (&error, "Failed: connection reset"),
-            ],
-        );
-        assert!(!run.succeeded, "{name}");
-        assert_eq!(run.calls, [BINARIES_2], "{name}");
-        assert!(run.output.contains("Failed: connection reset"), "{name}");
-        assert!(
-            run.output
-                .contains(&format!("::error::Could not download {BINARIES_2}")),
-            "{name}: {}",
-            run.output
-        );
+        for message in ["Failed: connection reset", quoting.as_str()] {
+            let run = run_download(
+                &step,
+                2,
+                true,
+                false,
+                &[(BINARIES_1, "attempt 1"), (&error, message)],
+            );
+            assert!(!run.succeeded, "{name}: {message}");
+            assert_eq!(run.calls, [BINARIES_2], "{name}: {message}");
+            assert!(run.output.contains(message), "{name}");
+            assert!(
+                run.output
+                    .contains(&format!("::error::Could not download {BINARIES_2}")),
+                "{name}: {}",
+                run.output
+            );
+        }
     }
 }
