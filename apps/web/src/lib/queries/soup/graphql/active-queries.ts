@@ -1,12 +1,7 @@
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import type { TraceContext } from '@macro-inc/observability';
 import { type Client, createRequest } from '@urql/core';
 import { forgetSoupNetworkAnswers } from './network-freshness';
-
-/** An explicit mutation target; detail readers opt out of generic list refreshes. */
-export type GraphqlSoupRefreshTarget = {
-  kind: 'email-archive';
-  threadId: string;
-};
 
 /**
  * Whether a list could show an inserted row: `unanswered` when the cache
@@ -16,15 +11,11 @@ export type GraphqlSoupInsertAnswer = boolean | 'unanswered';
 
 type ActiveGraphqlSoupQuery = {
   isEnabled: () => boolean;
-  refresh: () => Promise<void>;
-  /** Only refresh this reader for its matching mutation, never for broad Soup work. */
-  target?: () => GraphqlSoupRefreshTarget;
+  refresh: (trace?: TraceContext) => Promise<void>;
   /** REST-shaped filters with optional sort/group inputs for scoped list refreshes. */
   body?: () => unknown;
   /** The normalized cache keeps this list's rows and membership current. */
   cacheMaintained?: () => boolean;
-  /** The list never shows, filters or sorts by notification or read state. */
-  ignoresNotifications?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The identity this list takes inserted rows under, while it takes them. */
@@ -51,16 +42,18 @@ type ReaderRefresh = {
   generation: number;
   inFlight: Promise<void>;
   followUp?: Promise<void>;
+  followUpTrace?: TraceContext;
 };
 const readerRefreshes = new Map<ActiveGraphqlSoupQuery, ReaderRefresh>();
 let refreshGeneration = 0;
 
 async function runReaderRefresh(
   query: ActiveGraphqlSoupQuery,
-  generation: number
+  generation: number,
+  trace?: TraceContext
 ): Promise<void> {
   try {
-    await query.refresh();
+    await (trace ? trace.run(() => query.refresh(trace)) : query.refresh());
   } finally {
     if (readerRefreshes.get(query)?.generation === generation)
       readerRefreshes.delete(query);
@@ -70,28 +63,32 @@ async function runReaderRefresh(
 /** One refresh per reader at a time. A request made while one is in flight
  * shares a single follow-up that starts after it, so each caller still gets a
  * fetch issued after its write instead of a burst of chain refetches. */
-async function refreshReader(query: ActiveGraphqlSoupQuery): Promise<void> {
+async function refreshReader(
+  query: ActiveGraphqlSoupQuery,
+  trace?: TraceContext
+): Promise<void> {
   const current = readerRefreshes.get(query);
   if (current) {
-    current.followUp ??= refreshAfter(current.inFlight, query);
+    current.followUpTrace ??= trace;
+    current.followUp ??= refreshAfter(current, query);
     return current.followUp;
   }
   const generation = ++refreshGeneration;
-  const inFlight = runReaderRefresh(query, generation);
+  const inFlight = runReaderRefresh(query, generation, trace);
   readerRefreshes.set(query, { generation, inFlight });
   return inFlight;
 }
 
 async function refreshAfter(
-  inFlight: Promise<void>,
+  previous: ReaderRefresh,
   query: ActiveGraphqlSoupQuery
 ): Promise<void> {
   try {
-    await inFlight;
+    await previous.inFlight;
   } catch {
     // The follow-up runs whether or not the refresh it waited on succeeded.
   }
-  return refreshReader(query);
+  return refreshReader(query, previous.followUpTrace);
 }
 const revalidationSources = new Set<{
   queries: () => readonly QueryRevalidation[];
@@ -171,7 +168,7 @@ export async function graphqlSoupFeedLists(
 ): Promise<GraphqlSoupFeedLists> {
   const lists = await Promise.all(
     [...activeQueries].map(async (query) => {
-      if (!query.isEnabled() || query.target) return;
+      if (!query.isEnabled()) return;
       if (!soupBodySortsBy(query.body?.(), sortMethod)) return;
       if (query.holds?.(key) === true) return;
       const target = query.insertTarget?.();
@@ -210,42 +207,33 @@ export function registerActiveGraphqlSoupQuery(
   return () => activeQueries.delete(query);
 }
 
-/** Refresh enabled list readers and any explicitly targeted detail readers.
+/** Refresh enabled list readers.
  * Strict callers may only release optimistic state after every applicable reader
  * succeeded. Other callers retain the existing best-effort behavior.
  */
 export async function refreshActiveGraphqlSoupQueries(
   options: {
     throwOnError?: boolean;
-    target?: GraphqlSoupRefreshTarget;
     /** Only refresh list readers whose filters or sort/group inputs match. */
     where?: (body: unknown) => boolean;
     /** Skip lists the cache keeps current: the write already updated them. */
     unmaintainedOnly?: boolean;
-    /** The write changed only notification or read state. */
-    notificationsOnly?: boolean;
+    /** Parent retained across waits for an earlier reader refresh. */
+    trace?: TraceContext;
   } = {}
 ): Promise<void> {
   forgetSoupNetworkAnswers();
   const applicable = (query: ActiveGraphqlSoupQuery) => {
     if (!query.isEnabled()) return false;
     if (options.unmaintainedOnly && query.cacheMaintained?.()) return false;
-    if (options.notificationsOnly && query.ignoresNotifications?.())
-      return false;
-    if (options.where && !options.where(query.body?.())) return false;
-    if (!query.target) return true;
-    const target = query.target();
-    return (
-      target.kind === options.target?.kind &&
-      target.threadId === options.target.threadId
-    );
+    return !options.where || options.where(query.body?.());
   };
   const refreshed = new Set<ActiveGraphqlSoupQuery>();
   await Promise.all(
     [...activeQueries].map(async (query) => {
       if (!applicable(query)) return;
       try {
-        await refreshReader(query);
+        await refreshReader(query, options.trace);
         refreshed.add(query);
       } catch (error) {
         console.error('[graphql-soup] failed to refresh active query', error);

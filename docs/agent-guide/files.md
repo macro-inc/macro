@@ -52,7 +52,8 @@ Database rows open their database block, including Enter and Open in new split.
 Right-click (or long-press) a database for the same entity actions as other
 Drive rows: Open in new split, Rename (edit or owner), Favorite, Copy Link,
 Copy ID, Share, Move to folder and Remove from folder (owner), and Delete
-(owner). Duplicate stays omitted because databases have no duplicate API.
+(owner). **Duplicate** copies a database using its existing database
+route. Copy waits for connectivity in the current tab.
 The owner can also drag a database or form row onto a folder (a sidebar folder
 or a folder row), or pick **Move to folder** from the database page's ⋯ menu or
 the form's title menu. A filed database or form appears in that folder's
@@ -258,6 +259,9 @@ beside it (or at the top level without edit access to its parent), copying its
 subfolders, documents, tasks, and chats; email threads filed in it stay with the
 original. Folders with more than 100 subfolders, documents, and chats can't be
 duplicated, and a failed copy leaves nothing behind.
+On a device with the local cache, folder moves and removals for documents,
+chats, folders, and email can update while offline and sync on reconnect.
+Copies appear after the server assigns their IDs.
 A folder's Share dialog, when the owner belongs to a team, has Team access
 (None, View, Comment, or Edit) without a Link sharing card or Link tab.
 Favorites use the same open actions and **Remove from favorites** menu as Tasks.

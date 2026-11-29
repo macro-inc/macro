@@ -1,4 +1,6 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
+import type { NetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
 import { Telemetry } from '@macro-inc/observability';
 import type {
   Client,
@@ -45,6 +47,27 @@ vi.mock('@app/observability/flow', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   usePending: usePendingMock,
 }));
+
+const networkRevalidationOwners = vi.hoisted(() => [] as NetworkRevalidation[]);
+
+vi.mock(
+  '@graphql-cache/exchange/network-revalidation-exchange',
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import('@graphql-cache/exchange/network-revalidation-exchange')
+      >();
+    return {
+      ...original,
+      registerNetworkRevalidation: (
+        ...args: Parameters<typeof original.registerNetworkRevalidation>
+      ) => {
+        networkRevalidationOwners.push(args[1]);
+        return original.registerNetworkRevalidation(...args);
+      },
+    };
+  }
+);
 
 vi.mock('../../../graphql-cache/exchange/record-selection', () => ({
   selectRecords: vi.fn((document) => ({ document })),
@@ -476,8 +499,19 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         expect(query.isEnabled()).toBe(true);
         expect(fake.executions).toHaveLength(0);
         expect(getActiveGraphqlSoupRevalidations(fake.client)).toHaveLength(1);
-        const refresh = query.refresh();
+        const entered = vi.fn();
+        const trace = {
+          run<T>(work: () => T): T {
+            entered();
+            return work();
+          },
+        };
+        const refresh = query.refresh(trace);
         await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+        const parent = fake.executions[0].context[TRACE_PARENT_CONTEXT_KEY];
+        expect(parent).toBeDefined();
+        parent?.run(() => {});
+        expect(entered).toHaveBeenCalledOnce();
         fake.executions[0].next(
           graphqlSoupPage({
             items: [{ __typename: typename, id: 'cached' }],
@@ -3008,6 +3042,59 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }
     }
   );
+
+  it('reads a list again after a write even while an earlier read of it is in flight', async () => {
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    makeGraphqlSoupInputMock.mockReturnValue({
+      initial: { limit: 50, sortMethod: 'UPDATED_AT' },
+    });
+    networkRevalidationOwners.length = 0;
+    const dispose = createRoot((dispose) => {
+      const query = createGraphqlSoupAstItemsQuery(
+        () => ({ params: {}, body: {} }),
+        () => ({ enabled: true })
+      );
+      onCleanup(
+        registerActiveGraphqlSoupQuery({
+          isEnabled: query.isEnabled,
+          refresh: query.refresh,
+        })
+      );
+      return dispose;
+    });
+    const policies = () =>
+      fake.executions.map((execution) => execution.context.requestPolicy);
+    try {
+      fake.executions[0].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      // The exchange's read for an earlier write, still running after the
+      // exchange gave up on it.
+      const owner = networkRevalidationOwners.at(-1);
+      if (!owner) throw new Error('the list registered no network owner');
+      const earlier = owner.revalidate({ run: (work) => work() });
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+      const refresh = refreshActiveGraphqlSoupQueries();
+      fake.executions[1].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await earlier;
+      // It may have read before the write: the refresh reads again.
+      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+      fake.executions[2].next(
+        graphqlSoupPage({ items: [], next_cursor: null })
+      );
+      await refresh;
+      expect(policies()).toEqual([
+        'cache-and-network',
+        'network-only',
+        'network-only',
+      ]);
+    } finally {
+      dispose();
+    }
+  });
 
   it('decides whether its answer is fresh when a disabled list is enabled', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });

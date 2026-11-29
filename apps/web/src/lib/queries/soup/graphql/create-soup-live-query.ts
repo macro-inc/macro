@@ -1,7 +1,11 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
+import {
+  firstRequestIn,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '@app/lib/urql-solid/trace-parent-exchange';
 import { usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { until } from '@solid-primitives/promise';
 import type { CombinedError } from '@urql/core';
 import {
@@ -57,6 +61,10 @@ import {
   hasGraphqlCacheHost,
 } from '../../../service-clients/service-storage/graphql-soup';
 import { createUrqlInfiniteQuery } from '../../../urql-solid/create-urql-infinite-query';
+import {
+  createPagedNetworkRevalidation,
+  whileReading,
+} from '../../../urql-solid/paged-network-revalidation';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { createHiddenDeferral } from '../../visible-refresh';
 import { registerGraphqlSoupRevalidations } from './active-queries';
@@ -114,6 +122,9 @@ export type SoupLiveQueryOptions = {
    * mounted within it reads the cached page and does not fetch it again.
    */
   staleTime?: number;
+  /** Runs as a write without the cache reads this list again, for state
+   * that read replaces. */
+  beforeNetworkRevalidation?: () => void;
 };
 
 /** A list's first page as the server answered it. */
@@ -260,6 +271,7 @@ export function createSoupLiveQuery(
     generation: number;
     entities: readonly SoupEntityRef[];
     input: GraphqlSoupInput | undefined;
+    trace?: TraceContext;
   };
   const [entityHydration, setEntityHydration] = createSignal<EntityHydration>();
   const cacheFirstEntities = () => options().cacheFirstEntities !== undefined;
@@ -606,6 +618,16 @@ export function createSoupLiveQuery(
     )
   );
 
+  // Without the cache, a committed write reads this list again through its own
+  // cursor chain: re-sending each loaded page with its old cursor would repeat
+  // or drop the row at a boundary the write moved.
+  const networkRevalidation = createPagedNetworkRevalidation(() => query, {
+    client: getGraphqlSoupClient,
+    chain: inputKey,
+    reads: () => fetches() && !options().networkPaused,
+    before: () => options().beforeNetworkRevalidation?.(),
+  });
+
   const query = createUrqlInfiniteQuery<
     | SoupQuery
     | ChannelListSoupQuery
@@ -619,12 +641,21 @@ export function createSoupLiveQuery(
     const firstInputKey = inputKey();
     const queryOptions = options();
     const client = getGraphqlSoupClient();
+    const hydration = entityHydration();
+    const trace =
+      hydration &&
+      hydration.scope === firstInput &&
+      hydration.generation === cacheGeneration
+        ? hydration.trace
+        : undefined;
 
     return {
       query: queryDocument(),
       client,
       initialPageParam: null,
       context: {
+        ...(trace ? { [TRACE_PARENT_CONTEXT_KEY]: trace } : {}),
+        networkRevalidation: networkRevalidation(),
         externalCacheWriteTypes: crmExternalWriteTypes(
           networkInput()?.initial?.filters
         ),
@@ -1566,7 +1597,7 @@ export function createSoupLiveQuery(
         }
       });
     },
-    refresh: async () => {
+    refresh: async (trace?: TraceContext) => {
       const input = firstPageInput();
       if (input === undefined) return;
       // A fully cached lookup still participates in explicit refreshes.
@@ -1576,6 +1607,7 @@ export function createSoupLiveQuery(
           generation: cacheGeneration,
           entities: options().cacheFirstEntities ?? [],
           input,
+          trace: trace ? firstRequestIn(trace) : undefined,
         });
         await runWithOwner(owner, () =>
           until(
@@ -1591,10 +1623,22 @@ export function createSoupLiveQuery(
       }
       // An explicit list refresh rebuilds the cursor chain in order. The
       // notification queue observes isFetching and waits for this to finish.
-      await query.refetch({
-        requestPolicy: 'network-only',
-        throwOnError: true,
-      });
+      // It reads after the write that asked for it: a read already in flight
+      // may predate the write, or be one the exchange gave up on, so this one
+      // starts once that settles instead of joining it.
+      const reread = trace && whileReading(trace);
+      try {
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+          fresh: true,
+          ...(reread
+            ? { context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context } }
+            : {}),
+        });
+      } finally {
+        reread?.end();
+      }
     },
   };
 }

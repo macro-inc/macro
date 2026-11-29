@@ -1,3 +1,4 @@
+import type { TraceContext } from '@macro-inc/observability';
 import type { CombinedError } from '@urql/core';
 import { type Accessor, createMemo, createSignal, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
@@ -82,7 +83,7 @@ export type GraphqlSoupAstItemsQuery = {
   /** Discards loaded continuation pages while retaining the initial page. */
   resetToInitialPage: () => void;
   /** Refetches the currently loaded page chain from the network. */
-  refresh: () => Promise<void>;
+  refresh: (trace?: TraceContext) => Promise<void>;
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The identity this list takes feed inserts under, while it takes them. */

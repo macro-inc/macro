@@ -119,6 +119,7 @@ import {
   initializeCrmCacheOwner,
   installCrmCacheHost,
 } from './crm-access-cache';
+import { driveFoldersNetworkExchange } from './drive-folders-network';
 import { emailCacheDeletionKeys } from './email-cache-deletions';
 import { emailThreadSortTs } from './email-thread-sort';
 import type { SoupApiItem } from './generated/schemas/soupApiItem';
@@ -498,6 +499,7 @@ const graphqlSoupClient = createClient({
     captureTraceParentExchange,
     networkRevalidationExchange(),
     traceParentExchange,
+    driveFoldersNetworkExchange,
     fetchExchange,
   ],
   fetch: dssGraphqlFetch,
@@ -624,6 +626,7 @@ function getUncachedRealtimeClient(): Client {
         stripGraphqlSoupClientDirectives
       ),
       traceParentExchange,
+      driveFoldersNetworkExchange,
       fetchExchange,
     ],
     fetch: dssGraphqlFetch,
@@ -1238,6 +1241,7 @@ export function getGraphqlSoupClient(): Client {
             stripGraphqlSoupClientDirectives
           ),
           traceParentExchange,
+          driveFoldersNetworkExchange,
           fetchExchange,
         ],
         fetch: (input, init) => dssGraphqlFetch(input, init, host),

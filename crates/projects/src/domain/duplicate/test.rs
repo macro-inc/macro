@@ -277,8 +277,8 @@ async fn child_folders(pool: &PgPool, parent_id: Option<&str>) -> Vec<(String, S
 }
 
 fn copy_id(effects: &[EntityMutationEffect]) -> String {
-    match effects {
-        [EntityMutationEffect::Updated(copy)] if copy.entity_type == EntityType::Project => {
+    match effects.first() {
+        Some(EntityMutationEffect::Updated(copy)) if copy.entity_type == EntityType::Project => {
             copy.entity_id.to_string()
         }
         other => panic!("expected one updated project, got {other:?}"),
@@ -305,6 +305,27 @@ async fn copies_subfolders_documents_and_chats_into_a_new_tree(pool: PgPool) {
     let grandchild = child_folders(&pool, Some(&first_child[0].0)).await;
     assert_eq!(grandchild.len(), 1);
     assert_eq!(grandchild[0].1, "Grandchild");
+    assert_eq!(effects.len(), 5);
+    for (id, entity_type) in [
+        (first_child[0].0.as_str(), EntityType::Project),
+        (grandchild[0].0.as_str(), EntityType::Project),
+    ] {
+        assert!(effects.iter().any(|effect| matches!(
+            effect,
+            EntityMutationEffect::Updated(entity)
+                if entity.entity_id == id && entity.entity_type == entity_type
+        )));
+    }
+    assert!(
+        effects
+            .iter()
+            .any(|effect| effect.entity().entity_type == EntityType::Document)
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|effect| effect.entity().entity_type == EntityType::Chat)
+    );
     assert!(
         child_folders(&pool, Some(&grandchild[0].0))
             .await

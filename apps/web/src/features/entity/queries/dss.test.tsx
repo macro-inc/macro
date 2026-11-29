@@ -16,6 +16,12 @@ const mocks = vi.hoisted(() => ({
   deleteSchedule: vi.fn(),
   trashDatabase: vi.fn(),
   graphqlClient: { mutation: vi.fn() },
+  moveEntities: vi.fn(),
+  duplicateEntities: vi.fn(),
+  duplicateDatabase: vi.fn(),
+  accountSession: 0,
+  refetchResources: vi.fn(),
+  cacheHost: vi.fn(),
   moveToFolder: vi.fn(),
   copyItem: vi.fn(),
   removeSoup: vi.fn(),
@@ -32,7 +38,8 @@ vi.mock('@block-database/queries/trash-database', () => ({
 vi.mock('@core/component/FileList/itemOperations', () => ({
   deleteItem: mocks.deleteItem,
   copyItem: mocks.copyItem,
-  canDuplicateItemType: () => true,
+  canDuplicateItemType: (type: string) =>
+    ['document', 'project', 'database'].includes(type),
   moveToFolder: mocks.moveToFolder,
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -42,6 +49,10 @@ vi.mock('@queries/client', () => ({
   get queryClient() {
     return client;
   },
+}));
+vi.mock('@queries/auth/account-scope', async (original) => ({
+  ...(await original<object>()),
+  queryAccountSession: () => mocks.accountSession,
 }));
 vi.mock('@queries/channel/directory', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -66,6 +77,14 @@ vi.mock('@queries/soup/graphql/active-queries', () => ({
 }));
 vi.mock('@queries/storage/entity-mutations', () => ({
   permanentlyDeleteEntity: mocks.deleteCallGraphql,
+  moveEntities: mocks.moveEntities,
+  duplicateEntities: mocks.duplicateEntities,
+}));
+vi.mock('@queries/storage/databases', () => ({
+  duplicateDatabase: mocks.duplicateDatabase,
+}));
+vi.mock('@service-storage/util/refetchResources', () => ({
+  refetchResources: mocks.refetchResources,
 }));
 vi.mock('@service-scheduled-action/client', () => ({
   scheduledActionClient: { deleteSchedule: mocks.deleteSchedule },
@@ -77,6 +96,7 @@ vi.mock('@service-storage/client', () => ({
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getEntityGraphqlClient: () => mocks.graphqlClient,
+  getGraphqlCacheHost: mocks.cacheHost,
 }));
 
 import { scheduledActionKeys } from '@app/features/routines/queries/keys';
@@ -101,6 +121,11 @@ import {
 
 let client: QueryClient;
 let dispose: (() => void) | undefined;
+const success = { __typename: 'GraphqlMutationSuccess', effects: [] };
+const forbidden = {
+  __typename: 'GraphqlMutationError',
+  errorCode: 'FORBIDDEN',
+};
 const entity = (id: string, type: EntityData['type'] = 'document') =>
   ({ id, type }) as EntityData;
 
@@ -138,6 +163,7 @@ function mount() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.accountSession = 0;
   mocks.removeSoup.mockReturnValue({ rollback: mocks.rollbackSoup });
   mocks.removeSearch.mockReturnValue({ rollback: mocks.rollbackSearch });
   mocks.refresh.mockResolvedValue(undefined);
@@ -146,6 +172,16 @@ beforeEach(() => {
   mocks.trashDatabase.mockReturnValue(okAsync(undefined));
   mocks.moveToFolder.mockResolvedValue(true);
   mocks.copyItem.mockResolvedValue('copied-task');
+  mocks.duplicateDatabase.mockReturnValue(okAsync('copied-database'));
+  mocks.moveEntities.mockImplementation((inputs: unknown[]) =>
+    Promise.resolve(inputs.map(() => success))
+  );
+  mocks.duplicateEntities.mockImplementation((inputs: unknown[]) =>
+    Promise.resolve({
+      copies: inputs.map(() => ({ ...success, copyId: 'copied-task' })),
+      listsReadAgain: true,
+    })
+  );
   onlineManager.setOnline(true);
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
 });
@@ -208,70 +244,255 @@ const folderTask: TaskEntity = {
   projectId: 'source',
 };
 
-// These writes still use REST transport even though Soup readers use GraphQL.
-// Their successful completion must revalidate GraphQL membership too; marking
-// only TanStack soup keys stale cannot update a mounted urql list.
 describe('GraphQL Soup membership after list actions', () => {
-  it('revalidates GraphQL Soup after single folder moves', async () => {
+  it('lets GraphQL mutation effects maintain Soup after a single move', async () => {
     const mutation = mountMutation(createMoveToProjectDssEntityMutation);
     await mutation.mutateAsync({
       entity: folderTask,
       project: { id: 'destination' },
     });
-    expect(mocks.moveToFolder).toHaveBeenCalledWith({
-      itemType: 'document',
-      id: 'task',
-      folderId: 'destination',
-    });
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.moveEntities.mock.calls[0]?.[0]).toEqual([
+      { entity: { type: 'DOCUMENT', id: 'task' }, projectId: 'destination' },
+    ]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
-  it('revalidates GraphQL Soup after bulk folder moves', async () => {
+  it('moves multiple items in one request without a Soup refresh', async () => {
     const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
     await mutation.mutateAsync({
-      entities: [folderTask],
+      entities: [folderTask, { ...folderTask, id: 'another-task' }],
       project: { id: 'destination', name: 'Destination' },
     });
-    expect(mocks.moveToFolder).toHaveBeenCalledWith({
-      itemType: 'document',
-      id: 'task',
-      folderId: 'destination',
-    });
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.moveEntities.mock.calls[0]?.[0]).toEqual([
+      { entity: { type: 'DOCUMENT', id: 'task' }, projectId: 'destination' },
+      {
+        entity: { type: 'DOCUMENT', id: 'another-task' },
+        projectId: 'destination',
+      },
+    ]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
-  it('revalidates GraphQL Soup after folder removal', async () => {
+  it('moves items to the root while offline when the cache can queue them', async () => {
+    mocks.cacheHost.mockReturnValue({ disabled: false });
+    onlineManager.setOnline(false);
     const mutation = mountMutation(
       createBulkRemoveFromProjectDssEntityMutation
     );
     await mutation.mutateAsync({
       entities: [folderTask],
     });
-    expect(mocks.moveToFolder).toHaveBeenCalledWith({
-      itemType: 'document',
-      id: 'task',
-      folderId: null,
-    });
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.moveEntities.mock.calls[0]?.[0]).toEqual([
+      { entity: { type: 'DOCUMENT', id: 'task' }, projectId: null },
+    ]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
-  it('refreshes GraphQL Soup after duplicate returns its new id', async () => {
-    const response = deferred<string>();
-    mocks.copyItem.mockReturnValue(response.promise);
+  it('waits to send every row in a mixed move until reconnect', async () => {
+    mocks.cacheHost.mockReturnValue({ disabled: false });
+    onlineManager.setOnline(false);
+    const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
+    const paused = Promise.withResolvers<void>();
+    const unsubscribe = client.getMutationCache().subscribe((event) => {
+      if (event.type === 'updated' && event.mutation.state.isPaused)
+        paused.resolve();
+    });
+    const result = mutation.mutateAsync({
+      entities: [
+        folderTask,
+        { ...entity('database', 'database'), name: 'Plan' },
+      ],
+      project: { id: 'destination', name: 'Destination' },
+    });
+    try {
+      await paused.promise;
+      expect(mocks.moveEntities).not.toHaveBeenCalled();
+      onlineManager.setOnline(true);
+      await result;
+      expect(mocks.moveEntities.mock.calls[0]?.[0]).toEqual([
+        { entity: { type: 'DOCUMENT', id: 'task' }, projectId: 'destination' },
+      ]);
+      expect(mocks.moveEntities.mock.calls[1]?.[0]).toEqual([
+        {
+          entity: { type: 'DATABASE', id: 'database' },
+          projectId: 'destination',
+        },
+      ]);
+    } finally {
+      unsubscribe();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('duplicates items with server-assigned ids without a Soup refresh', async () => {
+    const mutation = mountMutation(createBulkCopyDssEntityMutation);
+    await mutation.mutateAsync({
+      entities: [folderTask, { ...folderTask, id: 'other', name: 'Other' }],
+      name: (name) => name,
+    });
+    expect(mocks.duplicateEntities).toHaveBeenCalledExactlyOnceWith([
+      { entity: { type: 'DOCUMENT', id: 'task' }, displayName: 'Task copy' },
+      { entity: { type: 'DOCUMENT', id: 'other' }, displayName: 'Other copy' },
+    ]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it('keeps a mixed selection online-only after losing connectivity between chunks', async () => {
+    mocks.cacheHost.mockReturnValue({ disabled: false });
+    const first = deferred<(typeof success)[]>();
+    mocks.moveEntities.mockReturnValueOnce(first.promise);
+    const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
+    const result = mutation.mutateAsync({
+      entities: [
+        folderTask,
+        { ...entity('database', 'database'), name: 'Plan' },
+      ],
+      project: { id: 'destination', name: 'Destination' },
+    });
+    await vi.waitFor(() => expect(mocks.moveEntities).toHaveBeenCalledOnce());
+    expect(mocks.moveEntities.mock.calls[0]?.[2]).toBe(false);
+    const paused = deferred<void>();
+    const unsubscribe = client.getMutationCache().subscribe((event) => {
+      if (event.type === 'updated' && event.mutation.state.isPaused)
+        paused.resolve();
+    });
+    try {
+      onlineManager.setOnline(false);
+      first.resolve([success]);
+      await paused.promise;
+      expect(mocks.moveEntities).toHaveBeenCalledOnce();
+      onlineManager.setOnline(true);
+      await result;
+      expect(mocks.moveEntities.mock.calls.map((call) => call[2])).toEqual([
+        false,
+        false,
+      ]);
+    } finally {
+      unsubscribe();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it.each([true, false])(
+    'copies folders without requesting the catalog (%s)',
+    async (listsReadAgain) => {
+      mocks.duplicateEntities.mockResolvedValue({
+        copies: [{ ...success, copyId: 'copied-folder' }],
+        listsReadAgain,
+      });
+      const mutation = mountMutation(createBulkCopyDssEntityMutation);
+      await mutation.mutateAsync({
+        entities: [{ ...entity('folder', 'project'), name: 'Folder' }],
+        name: 'Folder',
+      });
+      expect(mocks.refetchResources).toHaveBeenCalledExactlyOnceWith({
+        refreshFolders: false,
+      });
+    }
+  );
+
+  it('keeps database copies on their existing database route', async () => {
+    const mutation = mountMutation(createBulkCopyDssEntityMutation);
+    await mutation.mutateAsync({
+      entities: [{ ...entity('database', 'database'), name: 'Plan' }],
+      name: 'Plan',
+    });
+    expect(mocks.duplicateDatabase).toHaveBeenCalledExactlyOnceWith({
+      id: 'database',
+      name: 'Plan copy',
+    });
+    expect(mocks.duplicateEntities).not.toHaveBeenCalled();
+  });
+
+  it('pauses a copy while offline and submits it once after reconnecting', async () => {
+    onlineManager.setOnline(false);
+    const mutation = mountMutation(createBulkCopyDssEntityMutation);
+    const paused = Promise.withResolvers<void>();
+    const unsubscribe = client.getMutationCache().subscribe((event) => {
+      if (event.type === 'updated' && event.mutation.state.isPaused)
+        paused.resolve();
+    });
+    const result = mutation.mutateAsync({
+      entities: [folderTask],
+      name: 'Plan',
+    });
+    try {
+      await paused.promise;
+      expect(mocks.duplicateEntities).not.toHaveBeenCalled();
+      onlineManager.setOnline(true);
+      await result;
+      expect(mocks.duplicateEntities).toHaveBeenCalledExactlyOnceWith([
+        { entity: { type: 'DOCUMENT', id: 'task' }, displayName: 'Plan copy' },
+      ]);
+    } finally {
+      unsubscribe();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('still moves later chunks after a partial refusal', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.moveEntities.mockResolvedValueOnce([
+      forbidden,
+      ...Array.from({ length: 99 }, () => success),
+    ]);
+    const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
+    await expect(
+      mutation.mutateAsync({
+        entities: Array.from({ length: 101 }, (_, i) => ({
+          ...folderTask,
+          id: `task-${i}`,
+        })),
+        project: { id: 'destination', name: 'Destination' },
+      })
+    ).rejects.toThrow('One or more DSS items failed to move');
+    expect(
+      mocks.moveEntities.mock.calls.map(([inputs]) => inputs.length)
+    ).toEqual([100, 1]);
+    expect(mocks.failure).toHaveBeenCalledOnce();
+  });
+
+  it('finishes older chunks before dispatching a later move', async () => {
+    const held = deferred<(typeof success)[]>();
+    mocks.moveEntities.mockReturnValueOnce(held.promise);
+    const older = mountMutation(createBulkMoveToProjectDssEntityMutation);
+    const newer = mountMutation(createMoveToProjectDssEntityMutation);
+    const last = { ...folderTask, id: 'row-100' };
+    const first = older.mutateAsync({
+      entities: Array.from({ length: 101 }, (_, index) => ({
+        ...folderTask,
+        id: `row-${index}`,
+      })),
+      project: { id: 'first', name: 'First' },
+    });
+    await vi.waitFor(() => expect(mocks.moveEntities).toHaveBeenCalledOnce());
+    const second = newer.mutateAsync({
+      entity: last,
+      project: { id: 'second' },
+    });
+    held.resolve(Array.from({ length: 100 }, () => success));
+    await Promise.all([first, second]);
+    expect(
+      mocks.moveEntities.mock.calls.slice(1).map(([inputs]) => inputs)
+    ).toEqual([
+      [{ entity: { type: 'DOCUMENT', id: last.id }, projectId: 'first' }],
+      [{ entity: { type: 'DOCUMENT', id: last.id }, projectId: 'second' }],
+    ]);
+  });
+
+  it('does not send a paused copy after the account changes', async () => {
+    onlineManager.setOnline(false);
     const mutation = mountMutation(createBulkCopyDssEntityMutation);
     const result = mutation.mutateAsync({
       entities: [folderTask],
-      name: 'Task copy',
+      name: 'Plan',
     });
-    try {
-      await vi.waitFor(() => expect(mocks.copyItem).toHaveBeenCalledOnce());
-      // No optimistic placeholder is required when the new id is unknown.
-      expect(mocks.refresh).not.toHaveBeenCalled();
-    } finally {
-      response.resolve('copied-task');
-      await result;
-    }
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    const rejected = expect(result).rejects.toThrow('Query account changed');
+    await vi.waitFor(() => expect(mutation.isPaused).toBe(true));
+    mocks.accountSession += 1;
+    onlineManager.setOnline(true);
+    await rejected;
+    expect(mocks.duplicateEntities).not.toHaveBeenCalled();
   });
 });
 
@@ -693,10 +914,10 @@ describe('moving databases and forms between folders', () => {
     client.setQueryData(formsKeys.list.queryKey, [listedForm]);
   };
 
-  it('files them in the Drive lists at once and moves each through moveToFolder', async () => {
+  it('files them in the Drive lists at once and sends both moves together', async () => {
     seed();
-    const pending = deferred<boolean>();
-    mocks.moveToFolder.mockReturnValue(pending.promise);
+    const pending = deferred<(typeof success)[]>();
+    mocks.moveEntities.mockReturnValue(pending.promise);
     const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
     const result = mutation.mutateAsync({
       entities: [
@@ -708,11 +929,11 @@ describe('moving databases and forms between folders', () => {
     await vi.waitFor(() =>
       expect(filed()).toEqual({ database: 'clients', form: 'clients' })
     );
-    pending.resolve(true);
+    pending.resolve([success, success]);
     await result;
-    expect(mocks.moveToFolder.mock.calls).toEqual([
-      [{ itemType: 'database', id: 'intake', folderId: 'clients' }],
-      [{ itemType: 'form', id: 'survey', folderId: 'clients' }],
+    expect(mocks.moveEntities.mock.calls[0]?.[0]).toEqual([
+      { entity: { type: 'DATABASE', id: 'intake' }, projectId: 'clients' },
+      { entity: { type: 'FORM', id: 'survey' }, projectId: 'clients' },
     ]);
     expect(
       client.getQueryState(databasesKeys.list.queryKey)?.isInvalidated
@@ -722,9 +943,10 @@ describe('moving databases and forms between folders', () => {
     );
   });
 
-  it('puts them back when the move fails', async () => {
+  it('rolls back the optimistic Drive lists and toasts on a partial refusal', async () => {
     seed();
-    mocks.moveToFolder.mockResolvedValue(false);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.moveEntities.mockResolvedValue([success, forbidden]);
     const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
     await expect(
       mutation.mutateAsync({
@@ -735,7 +957,32 @@ describe('moving databases and forms between folders', () => {
         project: { id: 'clients', name: 'Clients' },
       })
     ).rejects.toThrow();
-    expect(filed()).toEqual({ database: null, form: 'old' });
+    expect(filed()).toEqual({ database: 'clients', form: 'old' });
+    expect(mocks.failure).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the new account cache alone when an old move settles', async () => {
+    seed();
+    const pending = deferred<(typeof forbidden)[]>();
+    mocks.moveEntities.mockReturnValue(pending.promise);
+    const mutation = mountMutation(createBulkMoveToProjectDssEntityMutation);
+    const result = mutation.mutateAsync({
+      entities: [{ ...entity('intake', 'database'), name: 'Intake' }],
+      project: { id: 'clients', name: 'Clients' },
+    });
+    const rejected = expect(result).rejects.toThrow('Query account changed');
+    await vi.waitFor(() => expect(mocks.moveEntities).toHaveBeenCalledOnce());
+    mocks.accountSession += 1;
+    client.setQueryData(databasesKeys.list.queryKey, [
+      {
+        ...listedDatabase,
+        database: { ...listedDatabase.database, project_id: 'new-account' },
+      },
+    ]);
+    pending.resolve([forbidden]);
+    await rejected;
+    expect(filed().database).toBe('new-account');
+    expect(mocks.failure).not.toHaveBeenCalled();
   });
 
   it('takes them out of their folder', async () => {
@@ -747,9 +994,9 @@ describe('moving databases and forms between folders', () => {
       entities: [entity('intake', 'database'), entity('survey', 'form')],
     });
     expect(filed()).toEqual({ database: null, form: null });
-    expect(mocks.moveToFolder.mock.calls).toEqual([
-      [{ itemType: 'database', id: 'intake', folderId: null }],
-      [{ itemType: 'form', id: 'survey', folderId: null }],
+    expect(mocks.moveEntities.mock.calls[0]?.[0]).toEqual([
+      { entity: { type: 'DATABASE', id: 'intake' }, projectId: null },
+      { entity: { type: 'FORM', id: 'survey' }, projectId: null },
     ]);
   });
 });

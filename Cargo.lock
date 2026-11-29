@@ -9932,6 +9932,7 @@ dependencies = [
  "macro_user_id",
  "model-entity",
  "models_permissions",
+ "rootcause",
  "tokio",
  "tracing",
  "tracing-subscriber",
