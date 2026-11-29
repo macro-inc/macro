@@ -259,6 +259,30 @@ describe('API rows across view changes', () => {
     expect(table.source.snapshot()).toBeUndefined();
   });
 
+  it('keeps no rows for the next sort after a sorted read fails', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    table.pending[1]!.answer({ kind: 'fetch', message: 'Forbidden' });
+    await vi.waitFor(() => expect(table.source.error()).toBeDefined());
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(3));
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+  });
+
+  it('is settling, not refreshing, while a new sort loads', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    expect(table.source.settling?.()).toBe(true);
+    expect(table.source.refreshing()).toBe(false);
+  });
+
   it('shows only the latest sort when an earlier one answers last', async () => {
     const table = mount({ filter: null });
     (await table.latest()).answer(page('c', 'a', 'b'));

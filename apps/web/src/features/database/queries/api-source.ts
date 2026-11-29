@@ -7,7 +7,7 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import { err, ok, ResultAsync } from 'neverthrow';
-import { type Accessor, createSignal } from 'solid-js';
+import { type Accessor, createEffect, createSignal } from 'solid-js';
 import { v7 as uuidv7 } from 'uuid';
 import type { DatabaseRowsSource } from '../context/table-source';
 import type {
@@ -88,16 +88,20 @@ export function rowsScope(queryKey: QueryKey) {
 export function tableRowsQueryOptions(
   api: DatabaseApi,
   key: QueryKey,
-  request: DatabaseRowRequest
+  request: DatabaseRowRequest,
+  /** False once a read has failed, until one succeeds. */
+  mayKeepRows: () => boolean = () => true
 ) {
   const queryKey = [...key, 'rows', request.query];
   const scope = rowsScope(queryKey);
   return queryOptions({
     queryKey,
     // A new sort keeps the rows on screen until its own order arrives;
-    // nothing else may reuse them.
+    // nothing else may reuse them, and nothing after a failed read.
     placeholderData: (previous, previousQuery) =>
-      previousQuery && rowsScope(previousQuery.queryKey) === scope
+      previousQuery &&
+      mayKeepRows() &&
+      rowsScope(previousQuery.queryKey) === scope
         ? previous
         : undefined,
     queryFn: async () => {
@@ -145,11 +149,22 @@ export function createDatabaseApiSource(args: {
     () => tableSchemaQueryOptions(api, key, tableId),
     () => client
   );
+  // The previous rows' last read may have been refused; never bring them back.
+  let lastReadFailed = false;
   const rows = useQuery(
     () =>
-      tableRowsQueryOptions(api, key, { tableId, query: args.view().query }),
+      tableRowsQueryOptions(
+        api,
+        key,
+        { tableId, query: args.view().query },
+        () => !lastReadFailed
+      ),
     () => client
   );
+  createEffect(() => {
+    if (rows.isError) lastReadFailed = true;
+    else if (rows.isSuccess && !rows.isPlaceholderData) lastReadFailed = false;
+  });
   const held = useQuery(
     () => retainedRowsQueryOptions(api, key, tableId, [...retained()()]),
     () => client
@@ -182,7 +197,8 @@ export function createDatabaseApiSource(args: {
             }
           : undefined,
       loading: () => table.isPending || rows.isPending,
-      refreshing: () => table.isRefetching || rows.isRefetching,
+      refreshing: () =>
+        table.isRefetching || (rows.isRefetching && !rows.isPlaceholderData),
       settling: () => rows.isPlaceholderData,
       error: () =>
         table.isError ||
