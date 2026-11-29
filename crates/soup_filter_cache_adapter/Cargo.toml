@@ -6,11 +6,11 @@ version = "0.1.0"
 
 [dependencies]
 cache-core = { path = "../client/cache-core" }
-maybe_send = { path = "../maybe_send" }
 chrono = { workspace = true }
 graphql_soup_filter_input = { path = "../graphql_soup_filter_input" }
 indexmap = { workspace = true }
 item-filter-index = { path = "../item_filter_index" }
+maybe_send = { path = "../maybe_send" }
 predicate-index = { path = "../predicate_index" }
 serde_json = { workspace = true }
 serde = { workspace = true }
