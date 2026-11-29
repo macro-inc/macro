@@ -6,7 +6,10 @@
 //! that sends Soup filters as variables (the streamed sync's lane catalog)
 //! builds them typed: each expression family has `and`, `or`, `!` and
 //! `From<literal>`, and the filter structs implement `Default`. They
-//! serialize absent options as null, which GraphQL treats as absent.
+//! serialize an absent option as an explicit null. GraphQL reads that null
+//! as absent for these fields (none has a default value), but it is not what
+//! a GraphQL client sends, so a caller whose variables must match a client's
+//! (the lane catalog, whose pages echo their variables) drops the nulls.
 #![deny(missing_docs)]
 
 use std::{str::FromStr, sync::Arc};
