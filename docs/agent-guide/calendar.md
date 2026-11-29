@@ -401,8 +401,9 @@ for up to ten seconds of visible time, instead of racing REST after one
 second (`calendar.read.waits_for_cache`): the change is in the cache, and a
 REST answer would leave the cache behind the week again, so a cache range
 slower than the deadline would otherwise read REST, catch up and commit on
-every change it was told of. One the cache gives no answer in that time, or
-fails, reads REST alone and ends the cache read. A cache
+every change it was told of. The query's retry of such a read waits too. One
+the cache gives no answer in that time, or fails, reads REST alone and ends
+the cache read. A cache
 that neither a REST read nor a notice has overtaken reads no REST and runs no
 extra delta, even after a failed one.
 Without this, an event REST had shown, such as one just created, would drop

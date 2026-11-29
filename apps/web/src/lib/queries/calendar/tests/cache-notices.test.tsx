@@ -407,6 +407,90 @@ describe('a cache change notice', () => {
     }).toEqual({ data: updatedData, rest: 1 });
   });
 
+  it('keeps waiting for the cache when the query retries a read for a change', async () => {
+    let reads = 0;
+    const { host, notify } = weekHost({
+      readWeek: async () => {
+        reads += 1;
+        if (reads === 2) throw new Error('temporary cache error');
+        if (reads === 3) await wait(1_300);
+        return week([graphqlOccurrence()]);
+      },
+      records: [graphqlOccurrence()],
+    });
+    setActiveCalendarSyncController(caughtUpController(host));
+    client.setDefaultOptions({
+      queries: { retry: (failures) => failures < 1, retryDelay: 1 },
+    });
+    mocks.listOccurrences.mockRejectedValueOnce(
+      new TypeError('first server read refused')
+    );
+    mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+
+    const query = useWeek();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(query.data).toEqual(initialData);
+
+    // The read for the change fails on both paths, so the query retries it,
+    // and the retry waits for the cache as the first attempt did.
+    notify();
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect({
+      reads,
+      server: mocks.listOccurrences.mock.calls.length,
+    }).toEqual({ reads: 3, server: 1 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(query.data).toEqual(initialData);
+  });
+
+  it('stops reading when a read for a change fails on both paths and the query retries it', async () => {
+    let failNextRange = false;
+    let failNextServer = false;
+    const { host, notify } = weekHost({
+      readWeek: async () => {
+        if (failNextRange) {
+          failNextRange = false;
+          failNextServer = true;
+          throw new Error('temporary cache refusal');
+        }
+        await wait(1_300);
+        return week([updatedOccurrence]);
+      },
+    });
+    vi.mocked(host.calendarCommit).mockImplementation(async () => {
+      failNextRange = true;
+      return { kind: 'committed', revision: notify(), changed: [] };
+    });
+    const fetchChanges = vi.fn(async () => NO_CHANGES);
+    behindController(host, fetchChanges);
+    mocks.listOccurrences.mockImplementation(async () => {
+      if (failNextServer) {
+        failNextServer = false;
+        throw new TypeError('retryable server refusal');
+      }
+      await wait(50);
+      return restPage([updatedOccurrence]);
+    });
+    // The app's query client retries once, after TanStack's default delay.
+    client.setDefaultOptions({
+      queries: { retry: (failures) => failures < 1 },
+    });
+
+    const query = useWeek();
+    await vi.advanceTimersByTimeAsync(1_550);
+    expect({
+      data: query.data,
+      server: mocks.listOccurrences.mock.calls.length,
+      deltas: fetchChanges.mock.calls.length,
+    }).toEqual({ data: updatedData, server: 2, deltas: 1 });
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect({
+      server: mocks.listOccurrences.mock.calls.length,
+      deltas: fetchChanges.mock.calls.length,
+    }).toEqual({ server: 2, deltas: 1 });
+  });
+
   it('reads a week the server answered from the cache once a delta catches the cache up', async () => {
     const { host } = weekHost({
       readWeek: async () => week([updatedOccurrence]),
