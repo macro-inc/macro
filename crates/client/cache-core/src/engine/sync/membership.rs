@@ -114,9 +114,16 @@ where
     /// since the watermark") never returns while the record itself is
     /// unchanged. Once every scope lane has completed a pass, their
     /// `watermark` and `completedAt` are cleared so the next run fetches them
-    /// whole. While one has not (`documents-recent` holds only the newest
-    /// documents until `documents-rest` completes), its pass still delivers
-    /// them, so nothing changes. Returns whether it cleared them.
+    /// whole, and so are `resume` and `passStartedAt`: a lane in the middle
+    /// of a catch-up would otherwise resume it and, on completing, put its
+    /// watermark back. While one has not (`documents-recent` holds only the
+    /// newest documents until `documents-rest` completes), its pass still
+    /// delivers them, so nothing changes. Returns whether it cleared them.
+    ///
+    /// `run.saved` takes the cleared state too, so a later save of a scope
+    /// lane in this run starts from it. None follows in practice: the server
+    /// runs a listing after its scope lanes of the same pass, and the other
+    /// pass's scopes in later runs.
     async fn refetch_scopes(
         &mut self,
         run: &mut SyncRun,
@@ -136,6 +143,8 @@ where
             };
             stored.state.watermark = None;
             stored.state.completed_at = None;
+            stored.state.resume = None;
+            stored.state.pass_started_at = None;
             self.storage
                 .save_sync_lane(stored.encode()?, Vec::new())
                 .await
