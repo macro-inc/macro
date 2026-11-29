@@ -1046,15 +1046,26 @@ or a project list reads its loaded pages again in cursor order, through the
 `networkRevalidation` its pages carry (`createPagedNetworkRevalidation`), so a
 moved page boundary neither repeats nor drops a row; a refetch already running
 when the write commits is followed by another, and a page whose request is
-still in flight is sent again, since urql joins a new read onto it. The owner
-reads only while its list reads the network (enabled, not paused), and a paused
-list's pages are left alone; once the list leaves a chain, a page key of it is
+still in flight is sent again, since urql joins a new read onto it. The write
+counts as read once every page shows the network's answer to a request sent
+after it committed (`readSince`): a page answering such a request with an
+error fails it, unless the cache exchange kept the live view the error failed
+over, and one whose request is still out is waited for. A pagination reset can
+cancel the owner's read, before it went out or after, and leave a page showing
+an earlier answer, and a cache that comes back meanwhile answers the list with
+rows from before the write; the owner then reads again, three reads at most,
+and starts none once the exchange stops waiting for it, not even one already
+queued behind an earlier refetch. The owner reads only while its list reads
+the network (enabled, not paused), and a paused list's pages are left alone; a
+list that stops during its read leaves the write unread
+(`networkRevalidationIncomplete`), though it reads again as it resumes. Once
+the list leaves a chain, a page key of it is
 sent again for any reader still holding it. Each owner is also registered with
 its client, because a list mounted while another list's request for the same
 page is in flight never sends its own operation. The exchange records a
 `graphql.mutation.network_revalidation` span, in the trace the write's caller
-named, with the queries it sent, the lists it read, failed or cut off at 15 s,
-and `revalidation.complete`; every query it sends, and every page a paged list
+named, with the queries it sent, the lists it read, that stopped, failed or
+were cut off at 15 s, and `revalidation.complete`; every query it sends, and every page a paged list
 sends before the exchange stops waiting at 15 s, joins that span for that send
 only, and a page sent later joins nothing. Other paged queries, grouped Soup lists included,
 are sent again page by page. A write whose response was lost (a network error)
@@ -1062,7 +1073,7 @@ may still have committed, so its queries are read again in the background,
 without holding back its error. Mail archive and read-state writes add no
 refresh of their own. Notification status writes and renames add none when
 `networkRevalidated(result)` says every read succeeded; when
-`networkRevalidationIncomplete(result)` says one failed or timed out, they
+`networkRevalidationIncomplete(result)` says one failed, stopped or timed out, they
 read every mounted Soup list again through its own refresh
 (`refreshActiveGraphqlSoupQueries`, which starts after any read of the list
 already in flight), with their other readers, in the background, so the write
@@ -1465,7 +1476,22 @@ already out: urql hands every result of a query to all of its readers, so a
 request another reader of the same key sent earlier answers this one too,
 and settles its refetch, which is then `unanswered`. Each page counts the
 answer it shows now: such an earlier answer arriving after the refresh's own
-replaces it on the page, and takes that page's answer away. A
+replaces it on the page, and takes that page's answer away, also when it
+carries errors with its rows, since the page shows those rows and the answer
+is not whole. One case misses this: an earlier answer the revalidation
+exchange drops, because it answers a send older than the key's latest, has
+already been applied to the key's shared live view by the cache exchange, so
+the page shows its rows and keeps the newer answer. A network reply with
+errors that the cache exchange does not apply, because the page already shows
+a view it keeps through a failed reply (`keepsLiveQueryView`), changes
+nothing, and so do a reply with neither data nor an error and urql's replay
+of the answer a page shows, which it marks stale while another request of the
+same query is out. One part of a streamed
+reply, or another request's rows marked stale, leaves the page no answer, also
+when that request ends without the rest. A page counts by its position and
+its cursor: a page the refresh's own first page moved to another cursor is
+replaced, and what the old page is handed before the replacement takes its
+place is not the replacement's answer. A
 fully cached lookup's refresh reads its records through the cache and ends
 with that request. A reader that stops and stays stopped, or now reads
 nothing (no input, which leaves it disabled), returns `unanswered`, as does a

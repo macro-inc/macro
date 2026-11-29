@@ -134,6 +134,11 @@ export class CalendarSyncController {
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
   }
 
+  /** Whether this controller keeps `host`'s calendar cache in sync. */
+  syncs(host: object): boolean {
+    return this.host === host;
+  }
+
   /** Whether the cache has answered a calendar read, so a run cannot stall on cache startup. */
   answering(): boolean {
     return calendarCacheAnswered(this.host);
@@ -423,6 +428,30 @@ export function setActiveCalendarSyncController(
   controller: CalendarSyncController | undefined
 ): void {
   activeController = controller;
+}
+
+/**
+ * Brings `host`'s cache forward for a read on it, through the controller
+ * mounted for that host when the read asks. A read can start before the
+ * controller of a host that just arrived is installed, or while the
+ * retiring host's still is. Without `host`'s controller the cache is caught
+ * up only while the server has answered no viewport directly on this page,
+ * as a new controller would find it, and a read cannot bring it forward:
+ * `behind`.
+ */
+export function calendarSyncSource(
+  host: object
+): Pick<CalendarSyncController, 'caughtUp' | 'catchUp'> {
+  const controller = () =>
+    activeController?.syncs(host) ? activeController : undefined;
+  return {
+    caughtUp: () => controller()?.caughtUp() ?? calendarDirectAnswers() === 0,
+    catchUp: async () => {
+      const synced = controller();
+      if (synced) return synced.catchUp();
+      return calendarDirectAnswers() === 0 ? 'current' : 'behind';
+    },
+  };
 }
 
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';

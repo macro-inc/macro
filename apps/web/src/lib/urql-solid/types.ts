@@ -66,8 +66,17 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
   /**
    * Never join a refetch that started earlier: wait for it, then read again.
    * A read that must see a write committed after that refetch began sets it.
+   * A stop or a pagination reset while it waits cancels it, as it cancels
+   * the refetch it waits for: it then reads nothing. A caller that needs the
+   * read whatever happened meanwhile asks `readSince` whether it happened.
    */
   fresh?: boolean;
+  /**
+   * Once it aborts, the refetch starts no read: one still waiting for an
+   * earlier refetch or a Load More sends nothing. A refetch already running
+   * still reads every page it set out to.
+   */
+  signal?: AbortSignal;
 };
 
 /** TanStack-style high-level status for an urql query. */
@@ -224,12 +233,26 @@ export type UrqlInfiniteQueryResult<
   readonly lastSendOrder: number;
   /**
    * The latest send of the page (`lastSendOrder()`) when the query's latest
-   * refetch started, 0 before any (one cancelled before it started leaves
-   * it): each page it read again answers a send after it, and a page whose
-   * latest whole answer is to an earlier send still shows a read from
-   * before that refetch.
+   * refetch that sent started, 0 before any (one cancelled before it sends,
+   * including one whose consumer disposes, disables or resets the query as
+   * it hears it start, leaves it): each page it read again answers a send
+   * after it, and a page whose latest whole answer is to an earlier send
+   * still shows a read from before that refetch.
    */
   readonly refetchFrom: number;
+  /**
+   * Waits until every page on the list shows the network's answer to a
+   * request sent after `order` (a `lastSendOrder()` reading), then resolves
+   * 'read'. It waits while a refetch or Load More runs, or while a page's
+   * latest request, sent after `order`, is unanswered. It resolves 'unread'
+   * once a page shows rows from the cache, or the answer to an earlier
+   * request, or still waits on one (a pagination reset or a stop cancelled
+   * the read that would have replaced it), when `signal` aborts, or once the
+   * query is destroyed. A page whose answer to a later request is an error
+   * rejects with that error; a failed reply the page does not apply (it keeps
+   * the live view it held) leaves the answer it shows.
+   */
+  readSince(order: number, signal?: AbortSignal): Promise<'read' | 'unread'>;
   /** Discards every continuation page while retaining the live initial page. */
   resetToInitialPage(): void;
   fetchNextPage(

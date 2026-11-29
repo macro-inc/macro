@@ -19,9 +19,14 @@ import { mapCalendarOccurrence, mapVisibleCalendar } from '../graphql/map';
 import type { CalendarOccurrencePage } from '../graphql/range';
 import { markCalendarCacheAnswered } from '../graphql/readiness';
 import {
+  CalendarSyncController,
+  setActiveCalendarSyncController,
+} from '../graphql/sync-controller';
+import {
   graphqlOccurrence,
   graphqlOccurrencePage,
 } from '../graphql/tests/fixtures';
+import { useCalendarCache } from '../graphql/use-calendar-cache';
 import { calendarKeys } from '../keys';
 import {
   type CalendarOccurrencesQueryInput,
@@ -57,12 +62,33 @@ vi.mock('../graphql/network', async (importOriginal) => ({
       calendarOccurrences: await mocks.directPage(variables.input, signal),
     },
   }),
+  // For the mounted sync hook: a server whose sync status reads ready.
+  fetchCached: async () => ({
+    user: {
+      calendarOccurrences: {
+        nodes: [],
+        hasNextPage: false,
+        endCursor: null,
+        syncStatus: 'READY',
+        watermark: [],
+      },
+    },
+  }),
 }));
 vi.mock('@service-email/client', () => ({
   emailClient: { listCalendars: mocks.listCalendars },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
+  subscribeGraphqlSoupReconnected: () => () => {},
+}));
+// For the mounted sync hook: no backfill and no create settlements.
+vi.mock('@core/cross-tab/tab-leader', () => ({
+  createTabLeaderSignal: () => () => false,
+}));
+vi.mock('../graphql/mutations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graphql/mutations')>()),
+  trackCalendarCreateSettlements: () => () => {},
 }));
 vi.mock('../../client', () => ({
   get queryClient() {
@@ -185,7 +211,18 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   client.clear();
+  setActiveCalendarSyncController(undefined);
 });
+
+/** A sync controller for `host` that finds its cache caught up. */
+function caughtUpController(host: CacheHost): CalendarSyncController {
+  return {
+    syncs: (other: object) => other === host,
+    caughtUp: () => true,
+    catchUp: async () => 'current',
+    canCatchUp: () => true,
+  } as unknown as CalendarSyncController;
+}
 
 describe('calendar preload observer retirement', () => {
   it.each([false, true])(
@@ -308,6 +345,8 @@ describe('calendar query transport handoff', () => {
         from === 'cache' ? cached.host : undefined
       );
       cacheHost = host;
+      // The cache answers as it is: catching up is not what this is about.
+      setActiveCalendarSyncController(caughtUpController(cached.host));
       const keys = calendarKeys.occurrences('user-1', range);
       client.setQueryData(
         from === 'cache' ? keys._ctx.graphql.queryKey : keys.queryKey,
@@ -707,4 +746,233 @@ describe('a replaced cache host', () => {
       vi.useRealTimers();
     }
   });
+
+  it('keeps the newer events read without a host when a replacement arrives', async () => {
+    vi.useFakeTimers();
+    const initial = makeHost();
+    const fresh = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+    cacheHost = host;
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([updatedOccurrence])
+    );
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(initialData);
+
+      // The host goes away and the viewport reads the newer events without
+      // it; the replacement's own cache entry still holds the older ones.
+      setHost(undefined);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(query.data).toEqual(updatedData);
+      setHost(fresh.host);
+      const shown = query.data;
+      fresh.finish();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect({
+        shown,
+        reads: fresh.calendarRange.mock.calls.length,
+        data: query.data,
+      }).toEqual({ shown: updatedData, reads: 1, data: updatedData });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    'an answer in the same millisecond',
+    'an edit that changes nothing on both keys',
+    'a rollback of the cache key',
+  ] as const)(
+    'keeps the newer events read without a host when it returns after %s',
+    async (mode) => {
+      vi.useFakeTimers();
+      const initial = makeHost();
+      const fresh = makeHost();
+      const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+      cacheHost = host;
+      const keys = calendarKeys.occurrences('user-1', range);
+      client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+      const before = client.getQueriesData<typeof initialData>({
+        queryKey: calendarKeys.occurrences._def,
+      });
+      mocks.directPage.mockResolvedValue(
+        graphqlOccurrencePage([updatedOccurrence])
+      );
+      try {
+        const query = renderHook(() =>
+          useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+        );
+        await vi.advanceTimersByTimeAsync(
+          mode === 'an answer in the same millisecond' ? 0 : 1
+        );
+        setHost(undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(query.data).toEqual(updatedData);
+        if (mode !== 'an answer in the same millisecond') {
+          await vi.advanceTimersByTimeAsync(2);
+          if (mode === 'a rollback of the cache key') {
+            for (const [key, data] of before) client.setQueryData(key, data);
+          } else {
+            client.setQueriesData(
+              { queryKey: calendarKeys.occurrences._def },
+              (data) => data
+            );
+          }
+        }
+
+        setHost(fresh.host);
+        const shown = query.data;
+        fresh.finish();
+        await vi.advanceTimersByTimeAsync(20);
+        expect({
+          shown,
+          reads: fresh.calendarRange.mock.calls.length,
+          data: query.data,
+        }).toEqual({ shown: updatedData, reads: 1, data: updatedData });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('keeps the newer events read without a host after a read failed on a host before', async () => {
+    vi.useFakeTimers();
+    const failed = makeHost();
+    const fresh = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(undefined);
+    cacheHost = host;
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([graphqlOccurrence()])
+    );
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(initialData);
+
+      // The host's read fails: its key keeps the events it was seeded with.
+      failed.calendarRange.mockRejectedValueOnce(
+        new Error('cache unavailable')
+      );
+      mocks.directPage.mockRejectedValueOnce(new Error('offline'));
+      setHost(failed.host);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.isError).toBe(true);
+
+      setHost(undefined);
+      mocks.directPage.mockResolvedValue(
+        graphqlOccurrencePage([updatedOccurrence])
+      );
+      await query.refetch();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(updatedData);
+
+      setHost(fresh.host);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fresh.calendarRange).toHaveBeenCalledOnce();
+      expect(query.data).toEqual(updatedData);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a mounted cache answer when its options recompute', async () => {
+    vi.useFakeTimers();
+    const ready = makeHost();
+    const [poll, setPoll] = createSignal(true);
+    cacheHost = () => ready.host;
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(
+          () => ({ userId: 'user-1', range }),
+          () => ({ pollWhileSyncing: poll() })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      // Another reader writes the server's key; this viewport stays on its host.
+      client.setQueryData(keys.queryKey, updatedData);
+      setPoll(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect({
+        data: query.data,
+        reads: ready.calendarRange.mock.calls.length,
+      }).toEqual({ data: initialData, reads: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['still starting', false],
+    ['already answering', true],
+  ] as const)(
+    'brings a returning host %s forward before it answers, though its read starts before its sync controller',
+    async (_, answering) => {
+      vi.useFakeTimers();
+      const returning = makeHost();
+      let record = graphqlOccurrence();
+      const fresh = {
+        ...returning.host,
+        onCacheGenerationChanged: () => () => {},
+        readRecordsByKeys: async () => ({
+          revision: '1',
+          records: [
+            {
+              recordKey: `GraphqlCalendarOccurrence:${record.id}`,
+              record,
+            },
+          ],
+        }),
+      } as unknown as CacheHost;
+      if (answering) markCalendarCacheAnswered(fresh);
+      const [host, setHost] = createSignal<CacheHost | undefined>(undefined);
+      cacheHost = host;
+      mocks.directPage.mockResolvedValue(
+        graphqlOccurrencePage([updatedOccurrence])
+      );
+      // The delta brings the newer event into the cache.
+      const catchUp = vi
+        .spyOn(CalendarSyncController.prototype, 'catchUp')
+        .mockImplementation(async () => {
+          record = updatedOccurrence;
+          return 'held';
+        });
+      try {
+        const query = renderHook(() => {
+          useCalendarCache(() => true);
+          return useCalendarOccurrencesQuery(() => ({
+            userId: 'user-1',
+            range,
+          }));
+        });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(query.data).toEqual(updatedData);
+
+        setHost(fresh);
+        returning.finish();
+        await vi.advanceTimersByTimeAsync(20);
+        expect({
+          catchUps: catchUp.mock.calls.length,
+          title: query.data?.items[0]?.event.title,
+        }).toEqual({
+          catchUps: 1,
+          title: updatedData.items[0]?.event.title,
+        });
+      } finally {
+        catchUp.mockRestore();
+        vi.useRealTimers();
+      }
+    }
+  );
 });
