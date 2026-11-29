@@ -415,11 +415,12 @@ async function readAgain(
  * invalidation starts waits for the cache rather than racing the server
  * (`readCalendarViewport`'s `waitForCache`), and so do its retries. Only
  * a fetch the invalidation starts takes the mark, which is gone once the
- * invalidation settles.
+ * invalidation settles: a week nothing shows is not read by it, so it is not
+ * marked, and the read that shows it later races the server like a first one.
  */
 async function rereadFromCache(client: QueryClient, queryKey: QueryKey) {
   const query = client.getQueryCache().find({ queryKey, exact: true });
-  const marked = query?.state.fetchStatus === 'idle';
+  const marked = query?.state.fetchStatus === 'idle' && query.isActive();
   if (marked) cacheRereads.add(query);
   try {
     await client.invalidateQueries({ queryKey }, { cancelRefetch: false });

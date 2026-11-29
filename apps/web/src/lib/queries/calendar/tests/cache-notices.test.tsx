@@ -660,6 +660,49 @@ describe('a cache change notice', () => {
     }
   });
 
+  it.each([
+    'in the same turn',
+    'a microtask later',
+    'once the refresh settled',
+  ] as const)(
+    'races the server when a week nothing showed is shown %s after a change',
+    async (order) => {
+      const { host, notify } = weekHost({
+        readWeek: async () => {
+          await wait(1_300);
+          return week([graphqlOccurrence()]);
+        },
+      });
+      setActiveCalendarSyncController(caughtUpController(host));
+      mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+      const [enabled, setEnabled] = createSignal(false);
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(
+          () => ({ userId: 'user-1', range }),
+          () => ({ enabled: enabled() })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(host.calendarRange).not.toHaveBeenCalled();
+
+      // The change reads nothing nothing shows, so the read that showing the
+      // week starts is a first read, on the one-second race.
+      notify();
+      if (order === 'a microtask later') await Promise.resolve();
+      if (order === 'once the refresh settled') {
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect({
+        reads: vi.mocked(host.calendarRange).mock.calls.length,
+        server: mocks.listOccurrences.mock.calls.length,
+        data: query.data,
+      }).toEqual({ reads: 1, server: 1, data: updatedData });
+      await vi.advanceTimersByTimeAsync(500);
+    }
+  );
+
   it('reads the week once more for every change that lands during one read', async () => {
     const first = deferred<CalendarRangeCacheResult>();
     let reads = 0;

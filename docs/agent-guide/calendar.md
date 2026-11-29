@@ -421,7 +421,8 @@ viewport refreshes once more after it settles, as refreshes are spaced: once
 for every change during that read, and only once the tab is visible. A
 viewport nothing shows (its query disabled) has no read to join, so the
 refresh waits for that read to end instead; its next refresh finds it idle and
-marks it stale, and it reads again when shown. While the
+marks it stale, and it reads again when shown, as a first read on the
+one-second race. While the
 cache is behind,
 a week a pending write shaped (an edit, RSVP or create still in flight or
 queued) answers from the cache without catching up
