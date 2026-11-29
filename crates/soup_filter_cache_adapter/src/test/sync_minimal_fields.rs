@@ -8,7 +8,8 @@ use super::*;
 use crate::mail::ProjectionError;
 use cache_core::engine::Engine;
 use cache_core::predicate::{PredicateQueryResult, ProjectionMutation};
-use cache_core::sync::{SyncHooks, SyncPageWrite, SyncStartArgs};
+use cache_core::store::Storage;
+use cache_core::sync::{SyncApplied, SyncHooks, SyncPageWrite, SyncStartArgs};
 use cache_core::value::EntityKey;
 use cache_turso::{TursoStorage, TursoStorageError};
 use serde_json::{Map, Value, json};
@@ -190,14 +191,28 @@ fn lane(fields: &[(&str, &str)]) -> Value {
     })
 }
 
+const VIEWER: &str = "macro|owner@example.com";
+
+fn variables() -> Map<String, Value> {
+    json!({"input": {"initial": {"limit": 500}}})
+        .as_object()
+        .unwrap()
+        .clone()
+}
+
+/// The page's response `data`: a task and a document selecting `fields`.
+fn page_data(fields: &[(&str, &str)]) -> Value {
+    json!({"user": {"id": VIEWER, "soup": {
+        "items": [item(TASK, true, fields), item(DOCUMENT, false, fields)],
+        "nextCursor": null,
+    }}})
+}
+
 fn stream(fields: &[(&str, &str)]) -> Vec<u8> {
     let page = json!({
         "type": "page", "lane": "tasks", "page": 0,
-        "variables": {"input": {"initial": {"limit": 500}}},
-        "response": {"data": {"user": {"id": "macro|owner@example.com", "soup": {
-            "items": [item(TASK, true, fields), item(DOCUMENT, false, fields)],
-            "nextCursor": null,
-        }}}},
+        "variables": variables(),
+        "response": {"data": page_data(fields)},
         "items": 2,
         "resume": null,
     });
@@ -219,6 +234,64 @@ fn stream(fields: &[(&str, &str)]) -> Vec<u8> {
 
 /// The hosts' hydration composition (cache-wasm `hydration_projections`,
 /// the native plugin's `soup::write_projections`).
+async fn host_projections(
+    engine: &mut Engine<TursoStorage>,
+    query: &str,
+    operation_name: Option<&str>,
+    variables: &Map<String, Value>,
+    data: &Value,
+    identity: Option<&str>,
+) -> Result<Vec<ProjectionMutation>, ProjectionError<TursoStorageError>> {
+    let reuse = match identity {
+        Some(observed) => engine
+            .current_identity()
+            .await
+            .map_err(|error| SoupFilterCacheAdapterError(error.to_string()))?
+            .is_none_or(|bound| bound == observed),
+        None => true,
+    };
+    let schema = engine.schema_snapshot();
+    let storage = engine.storage();
+    let mut projections =
+        authoritative_projection_mutations(&schema, query, operation_name, data)?;
+    if reuse {
+        projections.extend(
+            notification_projection_updates(
+                &schema,
+                storage,
+                query,
+                operation_name,
+                variables,
+                data,
+            )
+            .await?,
+        );
+    }
+    projections.extend(
+        crate::mail::projection_updates_for_write(
+            &schema,
+            storage,
+            query,
+            operation_name,
+            variables,
+            data,
+            reuse,
+        )
+        .await?,
+    );
+    crate::properties::augment_authoritative(
+        &schema,
+        storage,
+        query,
+        operation_name,
+        variables,
+        data,
+        reuse,
+        projections,
+    )
+    .await
+}
+
 struct HostHooks;
 
 impl SyncHooks<TursoStorage> for HostHooks {
@@ -229,56 +302,13 @@ impl SyncHooks<TursoStorage> for HostHooks {
         engine: &mut Engine<TursoStorage>,
         page: SyncPageWrite<'_>,
     ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let reuse = match page.identity {
-            Some(observed) => engine
-                .current_identity()
-                .await
-                .map_err(|error| SoupFilterCacheAdapterError(error.to_string()))?
-                .is_none_or(|bound| bound == observed),
-            None => true,
-        };
-        let schema = engine.schema_snapshot();
-        let storage = engine.storage();
-        let mut projections = authoritative_projection_mutations(
-            &schema,
-            page.query,
-            page.operation_name,
-            page.data,
-        )?;
-        if reuse {
-            projections.extend(
-                notification_projection_updates(
-                    &schema,
-                    storage,
-                    page.query,
-                    page.operation_name,
-                    page.variables,
-                    page.data,
-                )
-                .await?,
-            );
-        }
-        projections.extend(
-            crate::mail::projection_updates_for_write(
-                &schema,
-                storage,
-                page.query,
-                page.operation_name,
-                page.variables,
-                page.data,
-                reuse,
-            )
-            .await?,
-        );
-        crate::properties::augment_authoritative(
-            &schema,
-            storage,
+        host_projections(
+            engine,
             page.query,
             page.operation_name,
             page.variables,
             page.data,
-            reuse,
-            projections,
+            page.identity,
         )
         .await
     }
@@ -454,6 +484,94 @@ fn every_required_field_of_the_confirmed_selection_is_needed() {
                 "notifications",
                 "isFavorited",
             ]
+        );
+    });
+}
+
+/// Every record of the page's types, as storage holds them.
+async fn stored_records(
+    engine: &Engine<TursoStorage>,
+) -> Vec<(EntityKey<'static>, Option<cache_core::value::Record>)> {
+    let mut records = Vec::new();
+    for typename in ["GraphqlSoupDocument", "GraphqlUser", "GraphqlNotification", "GraphqlProperty"] {
+        let keys = engine
+            .storage()
+            .record_keys(typename, None, 100)
+            .await
+            .unwrap();
+        let fetched = engine.storage().get_batch(&keys).await.unwrap();
+        records.extend(keys.into_iter().zip(fetched));
+    }
+    records
+}
+
+#[test]
+fn a_synced_page_writes_what_hydrating_it_writes() {
+    pollster::block_on(async {
+        let fields = confirmed();
+
+        // The page through a sync run.
+        let mut synced = Engine::new(TursoStorage::open_in_memory("sync-differential-a").unwrap());
+        let args: SyncStartArgs = serde_json::from_value(json!({
+            "url": "https://api.example.test/items/soup/graphql/stream",
+            "headers": {},
+            "pass": "first",
+            "queries": {"SoupBackfillSyncTasks": query(&fields)},
+        }))
+        .unwrap();
+        let mut run = synced.sync_begin(&args, 0.0).await.unwrap();
+        run.push_bytes(&stream(&fields)).unwrap();
+        let mut synced_buckets = None;
+        while let Some(applied) = synced.sync_apply_next(&mut run, &HostHooks).await.unwrap() {
+            if let SyncApplied::Hydrated { result, .. } = applied {
+                synced_buckets = Some(result.search_changed_buckets);
+            }
+        }
+
+        // The same page through ordinary hydration, with the same projections.
+        let mut hydrated =
+            Engine::new(TursoStorage::open_in_memory("sync-differential-b").unwrap());
+        let query = query(&fields);
+        let operation = Some("SoupBackfillSyncTasks");
+        let data = page_data(&fields);
+        let projections = host_projections(
+            &mut hydrated,
+            &query,
+            operation,
+            &variables(),
+            &data,
+            Some(VIEWER),
+        )
+        .await
+        .unwrap();
+        let result = hydrated
+            .hydrate_query_with_projections(
+                &query,
+                operation,
+                &variables(),
+                &data,
+                Some(VIEWER),
+                projections,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(stored_records(&synced).await, stored_records(&hydrated).await);
+        assert_eq!(synced_buckets, Some(result.search_changed_buckets));
+        for properties in [
+            None,
+            Some(select_option(STATUS, STATUS_OPEN)),
+            Some(select_option(PRIORITY, PRIORITY_HIGH)),
+        ] {
+            assert_eq!(
+                evaluate(&mut synced, documents(both(), properties.clone())).await,
+                evaluate(&mut hydrated, documents(both(), properties.clone())).await,
+                "{properties:?}"
+            );
+        }
+        assert_eq!(
+            synced.current_identity().await.unwrap(),
+            hydrated.current_identity().await.unwrap()
         );
     });
 }
