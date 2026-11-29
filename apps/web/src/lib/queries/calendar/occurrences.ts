@@ -370,6 +370,20 @@ async function readAgain(
 }
 
 /**
+ * Refreshes a viewport the cache told of a change. A read already out joins
+ * the refresh, but it may have read the week before the change, so the week
+ * is read once more after that read settles. Each change that lands while a
+ * read is out, its own gap commits included, costs one more local read.
+ */
+async function refreshViewport(client: QueryClient, queryKey: QueryKey) {
+  const outDuringChange =
+    client.getQueryState(queryKey)?.fetchStatus === 'fetching';
+  await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  if (!outDuringChange) return;
+  await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+}
+
+/**
  * Per occurrence query, when the answer it holds was fetched, as a count over
  * every occurrence query's answers. An optimistic patch leaves it as it was, a
  * seed takes the copied answer's, and a failed write's rollback puts back the
@@ -521,10 +535,7 @@ export function useCalendarOccurrencesQuery(
         // A read now would only read the server again, which a change in
         // the cache cannot bring forward.
         if (activeCalendarSyncController()?.canCatchUp() === false) return;
-        return activeQueryClient.invalidateQueries(
-          { queryKey },
-          { cancelRefetch: false }
-        );
+        return refreshViewport(activeQueryClient, queryKey);
       })
     );
   });
