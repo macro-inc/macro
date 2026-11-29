@@ -400,10 +400,15 @@ describe('refetchSoupEntity', () => {
       });
 
       expect(getSoupItemsMock).not.toHaveBeenCalled();
+      // The insert reads again the touched feeds it cannot reach.
       expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
         'document',
         'doc-new',
-        'touched_by_me'
+        'touched_by_me',
+        {
+          refresh: true,
+          context: expect.objectContaining({ run: expect.any(Function) }),
+        }
       );
       expect(hasOwnTouchFloor('doc-new')).toBe(true);
       const [{ where }] = refreshActiveGraphqlSoupQueriesMock.mock
@@ -480,10 +485,13 @@ describe('refetchSoupEntity', () => {
       it('hands the row to GraphQL notified feeds and reads no REST list', () => {
         updateSoupForNotification(notification);
 
+        // Notified feeds are read again by no write; an insert that cannot
+        // show the row leaves them to their next read.
         expect(insertIntoMissingSoupFeedsMock).toHaveBeenCalledWith(
           'document',
           'doc-new',
-          'notified_at'
+          'notified_at',
+          { context: expect.objectContaining({ run: expect.any(Function) }) }
         );
         expect(getSoupItemsMock).not.toHaveBeenCalled();
       });

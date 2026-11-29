@@ -97,7 +97,10 @@ vi.mock('./graphql/grouped-items', () => ({
   createGraphqlGroupedSoupAstItemsQuery: vi.fn(() => groupedQuery),
 }));
 
-import { refreshActiveGraphqlSoupQueries } from './graphql/active-queries';
+import {
+  graphqlSoupFeedLists,
+  refreshActiveGraphqlSoupQueries,
+} from './graphql/active-queries';
 import { makeGraphqlGroupedSoupInput } from './graphql/ast';
 import { createGraphqlGroupedSoupAstItemsQuery } from './graphql/grouped-items';
 import { createGraphqlSoupAstItemsQuery } from './graphql/items';
@@ -354,5 +357,34 @@ describe('Soup refetch transport selection', () => {
     expect(groupedQuery.resetToInitialPage).not.toHaveBeenCalled();
     expect(groupedQuery.refresh).toHaveBeenCalledOnce();
     expect(restRefetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('Soup feed inserts', () => {
+  afterEach(() => {
+    disposeRoot?.();
+    disposeRoot = undefined;
+  });
+
+  it('reads a grouped touched list again, which no insert reaches', async () => {
+    vi.clearAllMocks();
+    createRoot((dispose) => {
+      disposeRoot = dispose;
+      useSoupAstItemsQuery(() => ({
+        params: { sort_method: 'touched_by_me' },
+        body: {},
+        groupBy: { type: 'date' },
+      }));
+    });
+
+    const lists = await graphqlSoupFeedLists(
+      'touched_by_me',
+      'GraphqlSoupDocument:doc-1'
+    );
+
+    expect(lists.targets).toEqual([]);
+    expect(lists.others).toHaveLength(1);
+    await lists.others[0]();
+    expect(groupedQuery.refresh).toHaveBeenCalledOnce();
   });
 });

@@ -298,6 +298,109 @@ describe('insertIntoMissingSoupFeeds', () => {
     }
   );
 
+  it('reads again only the touched lists an own-touch insert cannot reach', async () => {
+    const spans = recordSpans();
+    deviceCache([RECORD]);
+    answerById();
+    const taking = mountFeed('touched_by_me', () => false);
+    const untaken = mountFeed(
+      'touched_by_me',
+      () => false,
+      async () => false
+    );
+    const holding = mountFeed('touched_by_me', (key) => key === KEY);
+    const notified = mountFeed(
+      'notified_at',
+      () => false,
+      async () => false
+    );
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'touched_by_me', {
+      refresh: true,
+    });
+
+    expect(taking.keys('touched_by_me')).toEqual([KEY]);
+    expect(taking.refresh).not.toHaveBeenCalled();
+    expect(untaken.refresh).toHaveBeenCalledOnce();
+    expect(holding.refresh).not.toHaveBeenCalled();
+    expect(notified.refresh).not.toHaveBeenCalled();
+    expect(spans[0].attrs).toEqual(
+      expect.objectContaining({
+        'soup.targets': 1,
+        'soup.untaken': 1,
+        'soup.refreshed': 1,
+      })
+    );
+  });
+
+  it('reads the touched lists again when no list could take the insert', async () => {
+    const readRecordsByKeys = deviceCache([RECORD]);
+    const untaken = mountFeed(
+      'touched_by_me',
+      () => false,
+      async () => false
+    );
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'touched_by_me', {
+      refresh: true,
+    });
+
+    expect(readRecordsByKeys).not.toHaveBeenCalled();
+    expect(untaken.refresh).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the device cache fails', 'cache_error'],
+    ['the by-id read fails', 'network_error'],
+    ['the by-id read finds no entity', 'network'],
+  ] as const)(
+    'reads the lists it would insert into again when %s',
+    async (outcome, source) => {
+      const spans = recordSpans();
+      if (outcome === 'the device cache fails') {
+        cacheHost.current = {
+          liveQueries: true,
+          readRecordsByKeys: vi.fn(async () => {
+            throw new Error('owner gone');
+          }),
+        };
+      } else deviceCache();
+      if (outcome === 'the by-id read fails') {
+        query.mockImplementation(() => ({
+          toPromise: async () => ({
+            error: new CombinedError({ networkError: new Error('offline') }),
+          }),
+        }));
+      } else answerById([]);
+      const feed = mountFeed('touched_by_me', () => false);
+
+      await insertIntoMissingSoupFeeds('document', DOC_ID, 'touched_by_me', {
+        refresh: true,
+      });
+
+      expect(feed.keys('touched_by_me')).toEqual([]);
+      expect(feed.refresh).toHaveBeenCalledOnce();
+      expect(spans[0].attrs).toEqual(
+        expect.objectContaining({
+          'soup.read_source': source,
+          'soup.refreshed': 1,
+        })
+      );
+    }
+  );
+
+  it('runs the insert in the trace of the write that caused it', async () => {
+    deviceCache([RECORD]);
+    mountFeed('touched_by_me', () => false);
+    const run = vi.fn(<T>(operation: () => T) => operation());
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'touched_by_me', {
+      context: { run },
+    });
+
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ['no cache host', undefined],
     ['a host without live queries', { liveQueries: false }],

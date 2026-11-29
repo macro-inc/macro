@@ -484,10 +484,10 @@ export function useSoupAstItemsQuery(
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => activeGraphqlQuery().cacheMaintained?.() ?? false,
       ignoresNotifications: () => options?.().ignoresNotifications ?? false,
-      // Feed inserts go to flat lists only; a grouped list never takes one
-      // (`feed-inserts.ts`).
+      // Feed inserts go to flat lists only: a grouped list never takes one
+      // (`feed-inserts.ts`), so an own-touch write reads it again.
       holds: (key) =>
-        args().groupBy !== undefined || graphqlFlatQuery.holds?.(key) === true,
+        args().groupBy === undefined && graphqlFlatQuery.holds?.(key) === true,
       insertTarget: () =>
         args().groupBy === undefined
           ? graphqlFlatQuery.insertTarget?.()

@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import { channelThreadRootId } from '@notifications/channel-thread-root';
 import type { UnifiedNotification } from '@notifications/types';
 import { match, P } from 'ts-pattern';
@@ -85,7 +86,8 @@ export function updateSoupForNotification(notification: UnifiedNotification) {
       insertIntoMissingSoupFeeds(
         soupTag,
         notification.entity_id,
-        'notified_at'
+        'notified_at',
+        { context: Telemetry.captureContext() }
       ),
       'notification-soup'
     );

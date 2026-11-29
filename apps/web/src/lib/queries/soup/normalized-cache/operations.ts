@@ -756,15 +756,20 @@ export async function refetchSoupEntity(
   if (entityType === 'team') return;
 
   // GraphQL touched feeds take an own-touch row from one by-id read, ordered
-  // by this floor until their next page lists it, instead of a refetch. An
-  // entity no by-id read covers, or a session without the cache, reads those
-  // feeds again as it did before inserts.
+  // by this floor until their next page lists it, instead of a refetch. The
+  // insert reads again the touched feeds it cannot reach (grouped lists,
+  // lists that cannot show the row) and, when the row cannot be read, the
+  // ones it would have reached. An entity no by-id read covers, or a session
+  // without the cache, reads those feeds again as it did before inserts.
   const inserts =
     options?.ownTouch === true && canInsertIntoSoupFeeds(entityType);
   if (options?.ownTouch) ownTouchStamp(entityId);
   if (inserts) {
     fireAndForget(
-      insertIntoMissingSoupFeeds(entityType, entityId, 'touched_by_me'),
+      insertIntoMissingSoupFeeds(entityType, entityId, 'touched_by_me', {
+        refresh: options?.refreshGraphql === true,
+        context: Telemetry.captureContext(),
+      }),
       'soup-normalized-cache'
     );
   }

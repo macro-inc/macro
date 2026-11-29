@@ -16,12 +16,21 @@
  * the feed goes away and stays away. Without a cache host nothing is
  * inserted, because nothing could show the row.
  *
- * Only flat lists take inserts. A grouped list (the Home Signal and Noise
- * presets group by date) places a row by its group's server bins, which an
- * insert cannot know; it lists the row on its next read.
+ * A list takes an insert only when it could show the row: a flat list whose
+ * filters select the row's kind, which the cache can evaluate for that kind
+ * (`takesInserts`). A list grouped on the server places a row by its group's
+ * server bins, which an insert cannot know. Such lists list the row on their
+ * next read; for an own-touch write, which read every touched feed again
+ * before inserts, that read is now (`refresh`), and so is the read of a list
+ * the insert would have reached when the row cannot be read. A notified
+ * feed is read again by no write: it lists the row on its next page.
  */
 
-import { type Span, Telemetry } from '@macro-inc/observability';
+import {
+  type Span,
+  Telemetry,
+  type TraceContext,
+} from '@macro-inc/observability';
 import {
   SoupDocument,
   SoupItemFieldsFragmentDoc,
@@ -247,48 +256,83 @@ type Insert = {
   key: string;
   flight: string;
   session: number;
+  refresh: boolean;
+  context: TraceContext;
+};
+
+/** How a write hands its entity to the mounted feeds. */
+export type FeedInsertOptions = {
+  /**
+   * Read again the lists the row cannot be inserted into, and the ones it
+   * would have been when the row cannot be read: the writer read every
+   * mounted list again before inserts, and these still need it.
+   */
+  refresh?: boolean;
+  /** The trace of the write, taken before it awaited anything. */
+  context?: TraceContext;
 };
 
 const targetsOf = (lists: GraphqlSoupFeedLists) =>
   lists.targets.map(({ target }) => target);
 
+/** Read the row and insert it, answering whether it was found. */
 async function readAndInsert(
+  span: Span,
+  insert: Insert,
+  lists: GraphqlSoupFeedLists
+): Promise<boolean> {
+  const { feed, type, entityId, key } = insert;
+  // A repeat: the cache already holds the row the first insert read.
+  if (holdsInsert(feed, key)) {
+    span.setAttr('soup.read_source', 'insert');
+    addInsert(feed, key, targetsOf(lists));
+    return true;
+  }
+  const { source, found } = await readIntoCache(span, type, entityId, key);
+  span.setAttr('soup.read_source', source);
+  span.setAttr('soup.found', found);
+  if (!found || insert.session !== session) return found;
+  // Lists may have mounted, or listed the row, while the read ran.
+  const targets = targetsOf(await graphqlSoupFeedLists(feed, key));
+  if (insert.session === session && targets.length > 0)
+    addInsert(feed, key, targets);
+  return true;
+}
+
+async function insertInto(
+  span: Span,
   insert: Insert,
   lists: GraphqlSoupFeedLists
 ): Promise<void> {
-  const { feed, type, entityId, key } = insert;
-  await Telemetry.span('soup.feed_insert', async (span) => {
-    span.setAttr('soup.feed', feed);
-    span.setAttr('soup.entity_type', type);
-    span.setAttr('soup.entity_id', entityId);
-    span.setAttr('soup.untaken', lists.others.length);
-    const { source, found } = await readIntoCache(span, type, entityId, key);
-    span.setAttr('soup.read_source', source);
-    span.setAttr('soup.found', found);
+  span.setAttr('soup.feed', insert.feed);
+  span.setAttr('soup.entity_type', insert.type);
+  span.setAttr('soup.entity_id', insert.entityId);
+  span.setAttr('soup.targets', lists.targets.length);
+  span.setAttr('soup.untaken', lists.others.length);
+  const refreshes = insert.refresh ? [...lists.others] : [];
+  const refreshed = refreshes.map((refresh) => refresh());
+  if (lists.targets.length > 0) {
+    const found = await readAndInsert(span, insert, lists);
     // A sign-in or sign-out while the read ran: it belongs to the old session.
-    if (insert.session !== session) {
-      span.setAttr('soup.discarded', true);
-      return;
-    }
-    if (!found) return;
-    // Lists may have mounted, or listed the row, while the read ran.
-    const targets = targetsOf(await graphqlSoupFeedLists(feed, key));
-    span.setAttr('soup.targets', targets.length);
-    if (insert.session === session && targets.length > 0)
-      addInsert(feed, key, targets);
-  });
+    if (insert.session !== session) span.setAttr('soup.discarded', true);
+    else if (!found && insert.refresh)
+      for (const { refresh } of lists.targets) refreshed.push(refresh());
+  }
+  span.setAttr('soup.refreshed', refreshed.length);
+  await Promise.all(refreshed);
 }
 
 async function insertOnce(insert: Insert): Promise<void> {
   try {
     const lists = await graphqlSoupFeedLists(insert.feed, insert.key);
-    if (insert.session !== session || lists.targets.length === 0) return;
-    // A repeat: the cache already holds the row the first insert read.
-    if (holdsInsert(insert.feed, insert.key)) {
-      addInsert(insert.feed, insert.key, targetsOf(lists));
-      return;
-    }
-    await readAndInsert(insert, lists);
+    if (insert.session !== session) return;
+    const untaken = insert.refresh ? lists.others.length : 0;
+    if (lists.targets.length === 0 && untaken === 0) return;
+    await insert.context.run(() =>
+      Telemetry.span('soup.feed_insert', (span) =>
+        insertInto(span, insert, lists)
+      )
+    );
   } finally {
     if (insert.session === session) inFlight.delete(insert.flight);
   }
@@ -297,13 +341,14 @@ async function insertOnce(insert: Insert): Promise<void> {
 /**
  * Show the entity at the top of every mounted `feed` list that does not hold
  * it yet and could show it. Reads nothing when no such list is mounted, and
- * reads the entity at most once however many lists miss it. Never reads a
- * list again.
+ * reads the entity at most once however many lists miss it. Reads a list
+ * again only with `refresh`, where an insert cannot show the row.
  */
 export async function insertIntoMissingSoupFeeds(
   tag: SoupEntityTag,
   entityId: string,
-  feed: SoupFeedSort
+  feed: SoupFeedSort,
+  options: FeedInsertOptions = {}
 ): Promise<void> {
   const type = soupTagEntityType(tag);
   const key = type && soupEntityRefKey({ entityType: type, entityId });
@@ -311,7 +356,16 @@ export async function insertIntoMissingSoupFeeds(
   const flight = `${feed}|${key}`;
   const pending = inFlight.get(flight);
   if (pending) return pending;
-  const run = insertOnce({ feed, type, entityId, key, flight, session });
+  const run = insertOnce({
+    feed,
+    type,
+    entityId,
+    key,
+    flight,
+    session,
+    refresh: options.refresh === true,
+    context: options.context ?? Telemetry.captureContext(),
+  });
   inFlight.set(flight, run);
   return run;
 }
