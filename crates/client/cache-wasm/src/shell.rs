@@ -608,12 +608,11 @@ impl CacheState {
     /// owns the identity reset and operation invalidation; this host's step
     /// before it forgets the salvaged queue of the account before this one.
     async fn can_reuse_stored_identity(&mut self, identity: Option<&str>) -> Result<bool, JsValue> {
-        let result =
-            soup_filter_cache_adapter::host_projections::reuses_stored_identity(
-                self.engine_mut()?,
-                identity,
-            )
-            .await;
+        let result = soup_filter_cache_adapter::host_projections::reuses_stored_identity(
+            self.engine_mut()?,
+            identity,
+        )
+        .await;
         let reuse = self.engine_result(result)?;
         if !reuse {
             salvage::forget(&self.sidecar).await?;

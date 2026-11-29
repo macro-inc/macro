@@ -189,7 +189,9 @@ impl CacheEngine {
                     return Err(error);
                 }
             };
-            let result = engine.sync_apply_next(&mut run, &SoupSyncHooks(BrowserClock)).await;
+            let result = engine
+                .sync_apply_next(&mut run, &SoupSyncHooks(BrowserClock))
+                .await;
             state.sync_run = Some(run);
             let applied = match result {
                 Ok(applied) => applied,

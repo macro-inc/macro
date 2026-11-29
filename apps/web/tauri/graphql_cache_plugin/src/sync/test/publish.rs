@@ -289,7 +289,9 @@ fn hydrated_pages_coalesce_into_one_publication_per_interval() {
         let published = published.clone();
         move |publication: SyncPublication| {
             let entry = match publication {
-                SyncPublication::Hydrated(HydratedPages { write, .. }) => format!("hydrated {}", write.revision),
+                SyncPublication::Hydrated(HydratedPages { write, .. }) => {
+                    format!("hydrated {}", write.revision)
+                }
                 other => describe(other),
             };
             published.lock().unwrap().push(entry);
@@ -349,11 +351,16 @@ fn a_held_back_page_publishes_when_its_interval_ends_without_more_bytes() {
     let running = tauri::async_runtime::spawn({
         let (runs, weak, plan) = (runs.clone(), handle.downgrade(), args());
         async move {
-            runs.start(weak, plan, move |publication| {
-                if let SyncPublication::Hydrated(HydratedPages { write, .. }) = publication {
-                    let _ = hydrated_tx.send(write.revision.parse::<u64>().unwrap());
-                }
-            }, None)
+            runs.start(
+                weak,
+                plan,
+                move |publication| {
+                    if let SyncPublication::Hydrated(HydratedPages { write, .. }) = publication {
+                        let _ = hydrated_tx.send(write.revision.parse::<u64>().unwrap());
+                    }
+                },
+                None,
+            )
             .await
         }
     });
@@ -391,13 +398,21 @@ fn hydrated_pages_carry_the_authority_generation_they_were_written_under() {
     let generations = Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink = generations.clone();
 
-    let outcome = block_on(runs.start(handle.downgrade(), args(), move |publication| {
-        if let SyncPublication::Hydrated(pages) = publication {
-            sink.lock().unwrap().push(pages.authority_generation);
-        }
-    }, None));
+    let outcome = block_on(runs.start(
+        handle.downgrade(),
+        args(),
+        move |publication| {
+            if let SyncPublication::Hydrated(pages) = publication {
+                sink.lock().unwrap().push(pages.authority_generation);
+            }
+        },
+        None,
+    ));
 
-    assert!(matches!(outcome, SyncRunOutcome::Completed(_)), "{outcome:?}");
+    assert!(
+        matches!(outcome, SyncRunOutcome::Completed(_)),
+        "{outcome:?}"
+    );
     // Webviews of this generation take the pages' search hints.
     assert_eq!(*generations.lock().unwrap(), [Some(authority.generation)]);
 }
@@ -445,7 +460,10 @@ fn a_completed_calendar_window_publishes_like_a_calendar_commit() {
 
     let outcome = block_on(runs.start(handle.downgrade(), plan, publish, None));
 
-    assert!(matches!(outcome, SyncRunOutcome::Completed(_)), "{outcome:?}");
+    assert!(
+        matches!(outcome, SyncRunOutcome::Completed(_)),
+        "{outcome:?}"
+    );
     assert!(
         published
             .lock()

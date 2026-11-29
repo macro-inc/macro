@@ -139,11 +139,16 @@ fn stop_ends_a_waiting_run_while_reads_proceed_between_pages() {
         async move {
             // The `lane` line publishes first; only the page's publication
             // means it was written.
-            runs.start(weak, plan, move |publication| {
-                if matches!(publication, SyncPublication::Hydrated(_)) {
-                    let _ = written_tx.send(());
-                }
-            }, None)
+            runs.start(
+                weak,
+                plan,
+                move |publication| {
+                    if matches!(publication, SyncPublication::Hydrated(_)) {
+                        let _ = written_tx.send(());
+                    }
+                },
+                None,
+            )
             .await
         }
     });

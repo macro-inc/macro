@@ -18,8 +18,8 @@ use crate::engine::{
 };
 use async_trait::async_trait;
 use cache_core::sync::{SyncRun, SyncRunResult, SyncStartArgs, SyncStreamFailureClass};
-use soup_filter_cache_adapter::host_projections::SyncClock;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
+use soup_filter_cache_adapter::host_projections::SyncClock;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
@@ -79,7 +79,11 @@ impl std::fmt::Debug for SyncHttpRequest {
             .field("url", &self.url)
             .field(
                 "headers",
-                &self.headers.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                &self
+                    .headers
+                    .iter()
+                    .map(|(name, _)| name)
+                    .collect::<Vec<_>>(),
             )
             .field("body_bytes", &self.body.len())
             .finish()
