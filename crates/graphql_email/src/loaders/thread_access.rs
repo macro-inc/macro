@@ -76,6 +76,7 @@ impl<A: EntityAccessService> ThreadAccessLoader<A> {
             viewer_id = self.viewer_id.map(tracing::field::display),
             thread_count = thread_ids.len(),
             allowed_count = tracing::field::Empty,
+            failed_count = tracing::field::Empty,
         )
     )]
     async fn check(
@@ -90,11 +91,15 @@ impl<A: EntityAccessService> ThreadAccessLoader<A> {
             .await;
 
         let mut allowed = 0_usize;
+        let mut failed = 0_usize;
+        let mut first_error = None;
         let access = thread_ids
             .iter()
             .map(|thread_id| {
                 let result = receipts.remove(&thread_id.to_string()).unwrap_or_else(|| {
-                    Err(AccessError::internal("bulk access resolution missing entry"))
+                    Err(AccessError::internal(
+                        "bulk access resolution missing entry",
+                    ))
                 });
                 let access = match result {
                     Ok(receipt) => {
@@ -106,14 +111,25 @@ impl<A: EntityAccessService> ThreadAccessLoader<A> {
                     }
                     Err(AccessError::NotFound(_)) => ThreadAccess::NotFound,
                     Err(error) => {
-                        tracing::error!(%thread_id, error = ?error, "email thread access check failed");
+                        failed += 1;
+                        first_error.get_or_insert(error);
                         ThreadAccess::Failed
                     }
                 };
                 (*thread_id, access)
             })
             .collect();
-        tracing::Span::current().record("allowed_count", allowed);
+        let span = tracing::Span::current();
+        span.record("allowed_count", allowed);
+        span.record("failed_count", failed);
+        if let Some(error) = first_error {
+            // One event per check, however many threads it failed.
+            tracing::error!(
+                failed_count = failed,
+                error = ?error,
+                "email thread access check failed"
+            );
+        }
         access
     }
 }
