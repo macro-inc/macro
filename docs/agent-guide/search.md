@@ -157,8 +157,9 @@ replies. It returns one row per thread and never matches only a snippet or body.
 Coverage is cached mail in the viewer's own inboxes (owned or delegated, the
 inboxes Mail lists): automatic backfill includes 90 days of signal mail and 30
 days of noise mail, plus other cached threads from those inboxes. A cached
-thread from another member's inbox (a CRM record's email list caches them)
-shows, in results and recents, only while the cache holds it as shared with the
+thread from another member's inbox (the Shared backfill caches threads
+shared with the viewer; opening a teammate's thread from a CRM record caches
+it) shows, in results and recents, only while the cache holds it as shared with the
 viewer, as Mail's Shared tab lists it; one never shared stays out. A revoked
 share drops out once the cache learns of it: when the thread's record is
 rewritten without the share, or when the Shared backfill's next full scan no

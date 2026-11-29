@@ -101,8 +101,9 @@ export function createViewerInboxes(
  * Materialize cached thread hits only; matching uses the projection's
  * subject/sender text.
  *
- * The cache also holds threads from other members' inboxes (a CRM record's
- * Team email list normalizes every contributor's thread). A thread is listed
+ * The cache can hold threads from other members' inboxes: the Shared
+ * backfill caches threads shared with the viewer, and the thread view caches
+ * a teammate's thread opened from a CRM record. A thread is listed
  * when it is in one of the viewer's own or delegated inboxes, as the mail views
  * scope them, or when the cache's Mail Shared view admits it as shared with the
  * viewer. While `inboxes` is still a promise (a cold start, before the links

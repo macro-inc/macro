@@ -599,8 +599,9 @@ describe('Quick Access source integration', () => {
   });
 
   it("keeps a teammate's thread cached by a CRM page out of recents and typed search", async () => {
-    // A CRM record's Team email list normalizes every contributor's thread
-    // into the device cache; only the viewer's own inbox may reach Quick Access.
+    // Opening a teammate's thread from a CRM record caches it (the thread
+    // view reads over GraphQL); only the viewer's own inbox may reach Quick
+    // Access.
     mocks.search.mockResolvedValue({
       documents: [
         {
@@ -1004,7 +1005,7 @@ describe('Quick Access source integration', () => {
         },
       ],
     });
-    // The viewer's own thread and a teammate's (a CRM page normalized it),
+    // The viewer's own thread and a teammate's (opened from a CRM page),
     // both matching "acme", and with `notes` a note that does too; `user`
     // answers the read of the viewer's record.
     function cachedAcme(

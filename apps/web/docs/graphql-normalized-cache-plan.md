@@ -2079,8 +2079,10 @@ earlier sender remains searchable after another participant replies. Snippets an
 message bodies are excluded. The frontend materializes only matched thread keys
 with `EmailQuickAccessFields` and uses the projection text for ranking and pending
 query filtering; cache hydration, visibility, and deletion changes refresh rows.
-A CRM record's Team email list normalizes other members' threads into the same
-cache, and the projection is viewer-independent, so the materializer lists a
+The device cache can hold threads from other members' inboxes (the Shared
+backfill caches threads shared with the viewer; the thread view caches a
+teammate's thread opened from a CRM record), and the projection is
+viewer-independent, so the materializer lists a
 thread when its `linkId` is one of the viewer's email links
 (`useEmailLinksContext`, the scope Mail's `owned_scope` reads) or when Mail's
 Shared view admits it. The hits outside the viewer's links are checked in one
