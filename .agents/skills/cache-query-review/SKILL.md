@@ -53,7 +53,7 @@ For each changed query, at N and 2N:
 1. **Plan:** index or scan.
 2. **Work:** VM steps, and records returned.
 3. **Limit or window**, and why there is none if there is none.
-4. **Time** to the first result, and to the update after one row changes.
+4. **Time** to the first result.
 5. **The largest ID list or OR filter** it is given, and in how many batches.
 
 Where to get each:
@@ -101,8 +101,7 @@ the account:
 1. **Bounded?** Does the ID list, filter or result grow with the account or
    only with what is on screen?
 2. **Fetched versus rendered.** Records the query returned against the
-   rows it renders, and for the page, rows the server returned against rows
-   mounted.
+   rows it renders.
 3. **Blast radius of a write.** What the query reads again after a write no
    list shows, and after one row changes.
 4. **Scaling.** At 2N, does any count more than double?
@@ -163,12 +162,13 @@ A finding is closed by a code change or a number, never by rewording.
 ## 6. Report
 
 Put one table in the PR body under `## Cache query review`, one row per
-query the change touches, worst first. Each cell gives N → 2N; write `not
-measured` where no source gave a number. The row below shows the format
-only: its query is made up and its numbers are invented, so never copy
-them as evidence.
+query the change touches, worst first. A cell gives N → 2N when both sizes
+were measured, one value when both sizes share it (a plan, a limit), and a
+cache-bench time with its tier's size; write `not measured` where no source
+gave a number. The row below shows the format only: its query is made up
+and its numbers are invented, so never copy them as evidence.
 
-| Query | Plan | VM steps | Limit | Largest ID list or OR filter (batches) | Records returned | Rows rendered | Reads after an unrelated write | Reads after a one-row update | First result / update | Evidence |
+| Query | Plan | VM steps | Limit | Largest ID list or OR filter (batches) | Records returned | Rows rendered | Reads after an unrelated write | Reads after a one-row update | First result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `useCachedWidgetsByIds` (an example) | `records` primary key | not measured | 500 a batch | 500 (2) → 500 (4) | 1,000 → 2,000 | 40 → 40 | 0 → 0 | 1 → 1 | not measured | measured: a call-site test at 3,500 and 7,000 (example) |
 
