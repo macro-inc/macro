@@ -408,15 +408,23 @@ export function useCalendarOccurrencesQuery(
     const host = cacheHost();
     const keys = calendarKeys.occurrences(userId ?? '', range);
     // Seed the new transport's cache, rather than an observer-only placeholder,
-    // so optimistic edits and rollbacks can update the visible events too.
+    // so optimistic edits and rollbacks can update the visible events too. A
+    // transport switched back to (a host that returns after the viewport read
+    // without one) holds what it read before the other did: it shows the
+    // other's newer read too, and reads once, instead of the older events.
     const queryKey = host ? keys._ctx.graphql.queryKey : keys.queryKey;
-    if (activeQueryClient.getQueryData(queryKey) === undefined) {
-      const previous = activeQueryClient.getQueryData<CalendarOccurrencesData>(
-        host ? keys.queryKey : keys._ctx.graphql.queryKey
-      );
-      if (previous) {
-        activeQueryClient.setQueryData(queryKey, previous, { updatedAt: 0 });
-      }
+    const own = activeQueryClient.getQueryState(queryKey);
+    const previous = activeQueryClient.getQueryState<CalendarOccurrencesData>(
+      host ? keys.queryKey : keys._ctx.graphql.queryKey
+    );
+    if (
+      previous?.data &&
+      (own?.data === undefined ||
+        (own.dataUpdatedAt > 0 && previous.dataUpdatedAt > own.dataUpdatedAt))
+    ) {
+      activeQueryClient.setQueryData(queryKey, previous.data, {
+        updatedAt: 0,
+      });
     }
 
     return calendarOccurrencesQueryOptions(

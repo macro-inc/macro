@@ -693,4 +693,42 @@ describe('a replaced cache host', () => {
       vi.useRealTimers();
     }
   });
+
+  it('keeps the newer events read without a host when a replacement arrives', async () => {
+    vi.useFakeTimers();
+    const initial = makeHost();
+    const fresh = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+    cacheHost = host;
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    mocks.listOccurrences.mockResolvedValue(
+      ok({ ...updatedData, hasMore: false, nextCursor: null })
+    );
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(initialData);
+
+      // The host goes away and the viewport reads the newer events without
+      // it; the replacement's own cache entry still holds the older ones.
+      setHost(undefined);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(query.data).toEqual(updatedData);
+      setHost(fresh.host);
+      const shown = query.data;
+      fresh.finish();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect({
+        shown,
+        reads: fresh.calendarRange.mock.calls.length,
+        data: query.data,
+      }).toEqual({ shown: updatedData, reads: 1, data: updatedData });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
