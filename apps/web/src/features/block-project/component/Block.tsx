@@ -7,10 +7,14 @@ import {
   type SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { defineQueryFilters } from '@app/features/next-soup/filters/filter-store';
-import { soupItemMatchesProjectMembership } from '@app/features/next-soup/filters/query-filters';
+import {
+  entityMatchesProjectMembership,
+  soupItemMatchesProjectMembership,
+} from '@app/features/next-soup/filters/query-filters';
 import { SoupContextProvider } from '@app/features/next-soup/soup-context';
 import { SoupViewList } from '@app/features/next-soup/soup-view/soup-view';
 import { SoupViewContextProvider } from '@app/features/next-soup/soup-view/soup-view-context';
+import type { SoupViewMembership } from '@app/features/next-soup/soup-view/soup-view-item-filter';
 import { getIsSpecialProject } from '@block-project/isSpecial';
 import { SidePanel } from '@components/app/side-panel';
 import { SplitPanelContext } from '@components/app/split-layout/context';
@@ -28,7 +32,6 @@ import {
   type UploadInput,
   uploadFiles,
 } from '@core/util/upload';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
 import { refetchResources } from '@service-storage/util/refetchResources';
 import { type Component, createSignal, Show } from 'solid-js';
 import { MobileProjectHeader } from '../views/mobile/project-header';
@@ -144,9 +147,11 @@ const Block: Component = () => {
 
 // Lands in cached soup query `meta`, so it is built over the plain id rather
 // than the component's props (see "Query callback lifetimes" in AGENTS.md).
-function projectMembershipFilter(projectId: string) {
-  return (item: SoupApiItem) =>
-    soupItemMatchesProjectMembership(item, projectId);
+function projectMembership(projectId: string): SoupViewMembership {
+  return {
+    item: (item) => soupItemMatchesProjectMembership(item, projectId),
+    entity: (entity) => entityMatchesProjectMembership(entity, projectId),
+  };
 }
 
 type ProjectEntityListProps = {
@@ -169,10 +174,10 @@ const ProjectEntityListContent = (props: ProjectEntityListProps) => {
       <SoupViewContextProvider
         soup={props.soup}
         initialEnabled
-        itemMembershipFilter={
+        membership={
           getIsSpecialProject(props.projectId)
             ? undefined
-            : projectMembershipFilter(props.projectId)
+            : projectMembership(props.projectId)
         }
         initialQuery={defineQueryFilters({
           include: {

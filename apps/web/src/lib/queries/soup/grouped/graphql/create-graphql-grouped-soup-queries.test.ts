@@ -22,16 +22,16 @@ vi.mock('@queries/soup/grouped/api', () => ({
   }),
 }));
 
-vi.mock('@queries/soup/transform-utils', () => ({
-  isDisplayableSoupItem: () => true,
-  mapApiSoupItemToEntity: (item: unknown) => item,
-  mapSoupPageToEntityList: (page: { items: unknown[] }) => page.items,
+vi.mock('@queries/soup/graphql/soup-entity', () => ({
+  graphqlSoupEntity: (record: unknown) => record,
+  graphqlSoupRecordHasRow: () => true,
+  graphqlSoupRecordListed: () => true,
+  graphqlSoupRecordProperties: () => undefined,
 }));
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: () => undefined,
   getGraphqlSoupClient: getGraphqlSoupClientMock,
-  mapGraphqlSoupItem: (item: unknown) => item,
 }));
 
 vi.mock('@queries/client', async () => {
@@ -177,15 +177,15 @@ function setup(options: { groupByField?: Accessor<GroupByField> } = {}) {
     );
     const initialPage = createMemo(() => {
       const data = parent.data();
-      if (!data?.groups || !data.itemsById) return;
-      return { groups: data.groups, items: data.itemsById };
+      if (!data?.groups || !data.entitiesById) return;
+      return { groups: data.groups, entitiesById: data.entitiesById };
     });
 
     grouped = createGraphqlGroupedSoupQueries({
       groupedPaging: () => parent.groupedPaging,
       initialPage,
       enabled: () => true,
-      itemFilter: () => undefined,
+      entityFilter: () => undefined,
     });
 
     return rootDispose;

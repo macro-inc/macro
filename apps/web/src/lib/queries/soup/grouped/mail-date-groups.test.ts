@@ -1,16 +1,10 @@
-import type { SoupApiItem } from '@service-storage/generated/schemas';
+import type { EntityData } from '@entity';
 import { describe, expect, it } from 'vitest';
 import { groupCachedMailByDate } from './mail-date-groups';
 
-function email(
-  id: string,
-  sortTs: string
-): Extract<SoupApiItem, { tag: 'emailThread' }> {
+function email(id: string, sortTs: string | undefined): EntityData {
   // Date grouping reads only identity and the Mail view's selected sort time.
-  return { tag: 'emailThread', data: { id, sortTs } } as Extract<
-    SoupApiItem,
-    { tag: 'emailThread' }
-  >;
+  return { type: 'email', id, sortTs } as EntityData;
 }
 
 describe('cached Mail date groups', () => {
@@ -26,12 +20,16 @@ describe('cached Mail date groups', () => {
       email('last-month', '2026-08-22T12:00:00Z'),
       email('older', '2026-07-22T12:00:00Z'),
       email('future', '2026-09-25T12:00:00Z'),
+      // The entity's sort stamp is undefined where the server sent the epoch.
+      email('never-sorted', undefined),
     ];
     const data = {
       entities: [],
       cachedMail: true,
       groups: undefined,
-      itemsById: Object.fromEntries(items.map((item) => [item.data.id, item])),
+      entitiesById: Object.fromEntries(
+        items.map((entity) => [entity.id, entity])
+      ),
     };
     const grouped = groupCachedMailByDate(data, now);
     expect(
@@ -48,9 +46,9 @@ describe('cached Mail date groups', () => {
       ['last_week', ['last-week'], 1, null],
       ['this_month', ['month'], 1, null],
       ['last_month', ['last-month'], 1, null],
-      ['older', ['older', 'future'], 2, null],
+      ['older', ['older', 'future', 'never-sorted'], 3, null],
     ]);
-    expect(grouped.itemsById).toBe(data.itemsById);
+    expect(grouped.entitiesById).toBe(data.entitiesById);
     expect(
       groupCachedMailByDate(data, new Date('2026-09-23T00:00:00Z')).groups?.[0]
     ).toMatchObject({

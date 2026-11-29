@@ -1,7 +1,9 @@
 import type { GroupMeta } from '@queries/soup/grouped/types';
 import type {
   SoupApiItemFilter,
+  SoupAstItemsData,
   SoupAstItemsGroupedPage,
+  SoupEntityFilter,
 } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
 import type { GroupedSoupPaging } from '../graphql/create-grouped-soup-live-query';
@@ -11,7 +13,10 @@ export type { GroupQueryData } from './graphql/create-graphql-grouped-soup-queri
 
 type InitialGroupPage = {
   cachedMail?: boolean;
-  items: SoupAstItemsGroupedPage['items'];
+  /** REST rows, by id. */
+  items?: SoupAstItemsGroupedPage['items'];
+  /** GraphQL rows, already mapped by the parent projection. */
+  entitiesById?: SoupAstItemsData['entitiesById'];
   groups: GroupMeta[];
 };
 
@@ -25,6 +30,8 @@ export type CreateGroupedSoupQueriesArgs = {
       /** Gates optimistic cache inserts only — fetched rows never run through it. */
       insertFilter?: SoupApiItemFilter;
     };
+    /** The view filter for GraphQL group readers, which hold entities. */
+    entityFilter?: SoupEntityFilter;
   }>;
 };
 
@@ -37,6 +44,6 @@ export function createGroupedSoupQueries(args: CreateGroupedSoupQueriesArgs) {
     groupedPaging: args.groupedPaging,
     initialPage: args.initialPage,
     enabled: () => args.queryOptions().enabled === true,
-    itemFilter: () => args.queryOptions().meta?.itemFilter,
+    entityFilter: () => args.queryOptions().entityFilter,
   });
 }

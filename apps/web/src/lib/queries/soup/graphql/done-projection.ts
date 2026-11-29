@@ -16,7 +16,8 @@ type Snapshot = {
   entity: EntityData;
   index: number;
   groups: { group: Group; index: number; itemIndex: number }[];
-  item: NonNullable<SoupAstItemsData['itemsById']>[string] | undefined;
+  /** The row group readers read (`entitiesById`). */
+  rowEntity: EntityData | undefined;
 };
 
 function reflectsIntent(
@@ -95,7 +96,7 @@ function captureSnapshot(
             },
           ];
     }),
-    item: data.itemsById?.[entity.id],
+    rowEntity: data.entitiesById?.[entity.id],
   };
 }
 
@@ -106,7 +107,7 @@ function restoreSnapshots(
   if (restore.length === 0) return data;
   const entities = [...data.entities];
   const groups = data.groups ? [...data.groups] : undefined;
-  const itemsById = data.itemsById ? { ...data.itemsById } : undefined;
+  const entitiesById = data.entitiesById ? { ...data.entitiesById } : undefined;
   for (const snapshot of restore.sort((a, b) => a.index - b.index)) {
     const id = snapshot.entity.id;
     entities.splice(
@@ -114,7 +115,8 @@ function restoreSnapshots(
       0,
       snapshot.entity
     );
-    if (itemsById && snapshot.item) itemsById[id] = snapshot.item;
+    if (entitiesById && snapshot.rowEntity)
+      entitiesById[id] = snapshot.rowEntity;
     if (!groups) continue;
     for (const previous of snapshot.groups) {
       let groupIndex = groups.findIndex(
@@ -139,7 +141,7 @@ function restoreSnapshots(
       };
     }
   }
-  return { ...data, entities, groups, itemsById };
+  return { ...data, entities, groups, entitiesById };
 }
 
 /**

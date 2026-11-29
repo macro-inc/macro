@@ -344,8 +344,9 @@ export function useTasksDataSource(
 
       const groups = query.data?.groups;
       const items = query.data?.itemsById;
-      if (!groups || !items) return;
-      return { groups, items };
+      const entitiesById = query.data?.entitiesById;
+      if (!groups || !(items || entitiesById)) return;
+      return { groups, items, entitiesById };
     }),
     queryOptions: () => ({
       enabled: !search.isSearching() && facetOptionsReady(),

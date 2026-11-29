@@ -1,4 +1,6 @@
 import {
+  entityMatchesListView,
+  entityMatchesTagFilter,
   type ListView,
   soupItemMatchesListView,
   soupItemMatchesTagFilter,
@@ -8,13 +10,16 @@ import type { FilterContext } from '@app/features/next-soup/filters/configs/';
 import { emailItemMatchesImportance } from '@app/features/next-soup/filters/email-signal';
 import type { TagFilterMode } from '@app/features/next-soup/filters/filter-store/types';
 import { type EntityData, unreadFilterFn } from '@entity';
-import type { SoupApiItemFilter } from '@queries/soup/items';
+import type { SoupApiItemFilter, SoupEntityFilter } from '@queries/soup/items';
 import {
   isDisplayableSoupItem,
   mapApiSoupItemToEntity,
 } from '@queries/soup/transform-utils';
 import type { SoupApiItem } from '@service-storage/generated/schemas';
-import { withDocumentTabItemScope } from './document-tab-scope';
+import {
+  withDocumentTabEntityScope,
+  withDocumentTabItemScope,
+} from './document-tab-scope';
 
 // The functions built here land in cached query `meta`, which TanStack keeps
 // for gcTime after the soup view unmounts. They are created at module scope
@@ -42,6 +47,16 @@ export function entityMatchesReadFilter(
   );
 }
 
+/**
+ * A scoped view's membership gate (a project block scopes to its project), in
+ * both row forms: REST cache inserts test items, GraphQL group readers test
+ * the entities their parent projection mapped.
+ */
+export type SoupViewMembership = {
+  item: SoupApiItemFilter;
+  entity: SoupEntityFilter;
+};
+
 export type SoupViewItemFilterSnapshot = {
   view: ListView | undefined;
   /** Documents tab when the view is Documents; scopes cache membership. */
@@ -50,7 +65,7 @@ export type SoupViewItemFilterSnapshot = {
   tagOptionIds: readonly string[];
   tagFilterMode: TagFilterMode;
   /** Caller-supplied membership gate (a project block scopes to its project). */
-  membershipFilter: SoupApiItemFilter | undefined;
+  membership: SoupViewMembership | undefined;
   /** The soup state's predicate store test; reads the live predicate ids. */
   testPredicates: (entity: SoupEntity, ctx: FilterContext) => boolean;
   filterContext: FilterContext;
@@ -76,22 +91,47 @@ export function createSoupViewItemFilter(
       return false;
     }
 
-    if (snapshot.membershipFilter && !snapshot.membershipFilter(item))
-      return false;
+    if (snapshot.membership && !snapshot.membership.item(item)) return false;
 
     if (!isDisplayableSoupItem(item)) return false;
-    const entity = mapApiSoupItemToEntity(item) as SoupEntity;
-    return (
-      snapshot.testPredicates(entity, snapshot.filterContext) &&
-      entityMatchesReadFilter(
-        entity,
-        snapshot.readFilter,
-        snapshot.view === 'home',
-        snapshot.admittedIds.current
-      )
-    );
+    return entityMatchesView(mapApiSoupItemToEntity(item), snapshot);
   };
   return withDocumentTabItemScope(snapshot.tab, snapshot.userId, matches);
+}
+
+function entityMatchesView(
+  entity: EntityData,
+  snapshot: SoupViewItemFilterSnapshot
+): boolean {
+  return (
+    snapshot.testPredicates(entity as SoupEntity, snapshot.filterContext) &&
+    entityMatchesReadFilter(
+      entity,
+      snapshot.readFilter,
+      snapshot.view === 'home',
+      snapshot.admittedIds.current
+    )
+  );
+}
+
+/**
+ * `createSoupViewItemFilter` for the entity a GraphQL projection already
+ * mapped, so a group reader never maps a row again to test it. The caller
+ * passes only displayable rows, as the item filter's own gate admits.
+ */
+export function createSoupViewEntityFilter(
+  snapshot: SoupViewItemFilterSnapshot
+): SoupEntityFilter {
+  const matches = (entity: EntityData): boolean =>
+    entityMatchesListView(entity, snapshot.view) &&
+    entityMatchesTagFilter(
+      entity,
+      snapshot.tagOptionIds,
+      snapshot.tagFilterMode
+    ) &&
+    (!snapshot.membership || snapshot.membership.entity(entity)) &&
+    entityMatchesView(entity, snapshot);
+  return withDocumentTabEntityScope(snapshot.tab, snapshot.userId, matches);
 }
 
 /** Websocket-insert gate for importance tabs; see `emailItemMatchesImportance`. */

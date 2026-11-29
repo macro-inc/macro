@@ -1,8 +1,8 @@
+import type { ChannelEntity } from '@entity';
 import type { TraceContext } from '@macro-inc/observability';
 import type { CombinedError } from '@urql/core';
-import { type Accessor, createMemo, createSignal, untrack } from 'solid-js';
+import { type Accessor, createMemo, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
-import { readRowSnapshot } from '../../../graphql-cache/exchange/live-query';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
 import type { CacheRevision } from '../../../graphql-cache/protocol';
 import type { SoupApiItem } from '../../../service-clients/service-storage/generated/schemas';
@@ -15,14 +15,12 @@ import { createKeyedProjection } from '../create-keyed-projection';
 import { soupQueryExcludesDone } from '../excludes-done';
 import type { SoupAstBody, SoupAstItemsData, SoupAstParams } from '../items';
 import { soupEntityTimestamp } from '../page-timestamp';
-import {
-  mapApiSoupItemToEntity,
-  mapSoupPageToEntityList,
-} from '../transform-utils';
 import type { GraphqlSoupInsertAnswer } from './active-queries';
 import { makeGraphqlSoupInput } from './ast';
+import { finishChannelListRow, isChannelListRow } from './channel-list-row';
 import type { GroupedSoupPaging } from './create-grouped-soup-live-query';
 import type { PredicateQueryStatus } from './create-predicate-query';
+import type { SoupLiveRecord } from './create-soup-live-query';
 import {
   createSoupLiveQuery,
   type SoupLiveQueryOptions,
@@ -38,7 +36,14 @@ import {
 } from './feed-inserts';
 import { usePendingGraphqlSoupDeleteKeys } from './optimistic-deletions';
 import { usePendingGraphqlSoupDone } from './optimistic-done';
+import { plainSoupRecord } from './plain-record';
 import { soupItemKey } from './reconciliation';
+import { createServerRowShaper } from './server-row-shaper';
+import {
+  graphqlSoupEntity,
+  graphqlSoupRecordDisplayable,
+  graphqlSoupRecordListed,
+} from './soup-entity';
 
 export type GraphqlSoupAstItemsQueryArgs = {
   params: SoupAstParams;
@@ -94,22 +99,12 @@ export type GraphqlSoupAstItemsQuery = {
   takesInserts?: (key: string) => Promise<GraphqlSoupInsertAnswer>;
 };
 
-/**
- * Carry a touched or notified page's order time on the item, where REST pages
- * put it, so the entity mapper applies the optimistic floors to it and the
- * list sorts and buckets on it. Unstamped items keep the fields absent.
- */
-function withStamp<T extends SoupApiItem>(
-  item: T | null,
-  stamp: SoupItemStampFieldsFragment | undefined
-): T | null {
-  if (!item || !stamp) return item;
-  return {
-    ...item,
-    ...(stamp.touchedAt ? { touched_at: stamp.touchedAt } : {}),
-    ...(stamp.notifiedAt ? { notified_at: stamp.notifiedAt } : {}),
-  };
-}
+/** A finished channel-list row, as the projection lists it. */
+type ChannelItem = {
+  key: string;
+  entity: ChannelEntity;
+  timestamp: number | undefined;
+};
 
 /** Translate the legacy REST-shaped request and project reactive Soup records. */
 export function createGraphqlSoupAstItemsQuery(
@@ -148,8 +143,11 @@ export function createGraphqlSoupAstItemsQuery(
   // fetched version separately: a local edit must not change page coverage.
   type ProjectionRow = {
     key: string;
-    record: GraphqlSoupItem;
+    record: SoupLiveRecord;
     fetched?: GraphqlSoupItem;
+    /** `fetched` shaped, on a channel-list view. */
+    fetchedRow?: SoupLiveRecord;
+    /** The order times a touched or notified page carries beside the row. */
     stamp?: SoupItemStampFieldsFragment;
   };
   const feed = createMemo(() => soupFeedSort(sortMethod()));
@@ -175,9 +173,10 @@ export function createGraphqlSoupAstItemsQuery(
       const accepts = insertFilter();
       const view = { emailView: input()?.emailView };
       return rows.filter((record) => {
-        const raw = readRowSnapshot(record);
+        const raw = plainSoupRecord(record);
         if (listed.has(soupItemKey(raw))) return false;
         if (!accepts) return true;
+        // Insert filters are still REST item predicates.
         const item = mapGraphqlSoupItem(raw, view);
         return item ? accepts(item) : false;
       });
@@ -185,87 +184,125 @@ export function createGraphqlSoupAstItemsQuery(
     [],
     { equals: arrayEquals }
   );
+  // A channel-list view shows server rows (before the cache serves it, or
+  // while the network is authoritative) as the rows the engine shapes.
+  const shapeServerRow: (record: SoupLiveRecord) => SoupLiveRecord =
+    createServerRowShaper();
+  const shapesRows = createMemo(() => options().projection === 'channel-list');
   const records = createMemo((previous: ProjectionRow[]) => {
-    const fetched = new Map(
+    const fetched = new Map<string, GraphqlSoupItem>(
       source.fetchedRecords().map((record) => [soupItemKey(record), record])
     );
-    const visible = new Map(fetched);
+    const visible = new Map<string, SoupLiveRecord>(fetched);
     for (const record of source.data() ?? [])
       visible.set(soupItemKey(record), record);
     for (const record of inserted()) visible.set(soupItemKey(record), record);
     const stamps = source.fetchedStamps();
     const old = new Map(previous.map((row) => [row.key, row]));
-    return [...visible].map(([key, record]) => {
+    const shapes = shapesRows();
+    return [...visible].map(([key, visibleRecord]) => {
+      const record = shapes ? shapeServerRow(visibleRecord) : visibleRecord;
       const row = old.get(key);
       const baseline = fetched.get(key);
+      const fetchedRow =
+        shapes && baseline ? shapeServerRow(baseline) : undefined;
       const stamp = stamps.get(key);
       return row?.record === record &&
         row.fetched === baseline &&
+        row.fetchedRow === fetchedRow &&
         row.stamp === stamp
         ? row
-        : { key, record, fetched: baseline, stamp };
+        : { key, record, fetched: baseline, fetchedRow, stamp };
     });
   }, []);
-  // Retain raw SoupApiItems only for Mail views (consumed by `itemsById` when
-  // cached Mail is active) so other views neither duplicate mapped rows nor
-  // break `createKeyedProjection`'s structural equality check with closures.
-  const mailItems = new Map<string, SoupApiItem>();
-  const [mailItemsVersion, setMailItemsVersion] = createSignal(0);
-  const projected = createKeyedProjection(
-    records,
+  // Shaped channel-list rows skip the keyed projection: they are immutable,
+  // so each new row object is finished once, outside any store.
+  const keyedRecords = createMemo(
+    () => records().filter((row) => !isChannelListRow(row.record)),
+    [],
+    { equals: arrayEquals }
+  );
+  // Each record is mapped to its entity once per record object and read
+  // option; the fetched version reuses it when it is the same object.
+  const projectedKeyed = createKeyedProjection(
+    keyedRecords,
     (row) => row.key,
     ({ record, fetched, stamp }) => {
       const sort = sortMethod();
       const showSupportedForeignEntities = showForeign();
-      const view = { emailView: input()?.emailView };
-      const rawRecord = readRowSnapshot(record);
-      const rawFetched =
-        fetched === record
-          ? rawRecord
-          : fetched
-            ? readRowSnapshot(fetched)
-            : undefined;
-      const item = withStamp(mapGraphqlSoupItem(rawRecord, view), stamp);
-      const fetchedItem =
-        rawFetched === rawRecord
-          ? item
-          : rawFetched
-            ? withStamp(mapGraphqlSoupItem(rawFetched, view), stamp)
-            : undefined;
-      const key = soupItemKey(rawRecord);
-      if (view.emailView !== undefined) {
-        if (item) {
-          if (mailItems.get(key) !== item) {
-            mailItems.set(key, item);
-            setMailItemsVersion((version) => version + 1);
-          }
-        } else if (mailItems.delete(key)) {
-          setMailItemsVersion((version) => version + 1);
-        }
-      }
+      const emailView = input()?.emailView;
+      const rawRecord = plainSoupRecord(record as GraphqlSoupItem);
+      // Page coverage counts every fetched row, shown or not.
+      const options = {
+        emailView,
+        includeHidden: true,
+        ...(stamp ? { stamps: stamp } : {}),
+      };
+      const entity = graphqlSoupEntity(rawRecord, options);
+      const fetchedEntity = (() => {
+        if (fetched === record) return entity;
+        if (!fetched) return undefined;
+        return graphqlSoupEntity(plainSoupRecord(fetched), options);
+      })();
+      const displayable = entity && graphqlSoupRecordDisplayable(rawRecord);
       return {
-        key,
-        entity: item
-          ? mapSoupPageToEntityList(
-              { items: [item], next_cursor: undefined },
-              { showSupportedForeignEntities }
-            )[0]
-          : undefined,
-        timestamp: fetchedItem
-          ? soupEntityTimestamp(mapApiSoupItemToEntity(fetchedItem), sort)
+        key: soupItemKey(rawRecord),
+        entity:
+          displayable &&
+          graphqlSoupRecordListed(rawRecord, { showSupportedForeignEntities })
+            ? entity
+            : undefined,
+        // Cached Mail's group readers read every displayable row.
+        rowEntity: emailView !== undefined && displayable ? entity : undefined,
+        timestamp: fetchedEntity
+          ? soupEntityTimestamp(fetchedEntity, sort)
           : undefined,
       };
     }
   );
-  const byKey = createMemo(() => {
-    const map = new Map(projected().map((item) => [item.key, item]));
-    if (mailItems.size > 0) {
-      for (const key of mailItems.keys()) {
-        if (!map.has(key)) mailItems.delete(key);
-      }
+  const channelItems = new WeakMap<
+    ProjectionRow,
+    {
+      sort: SoupAstParams['sort_method'];
+      fetched: SoupLiveRecord | undefined;
+      item: ChannelItem;
     }
-    return map;
+  >();
+  const projectedChannels = createMemo(() => {
+    const sort = sortMethod();
+    return records().flatMap((row): ChannelItem[] => {
+      if (!isChannelListRow(row.record)) return [];
+      const entity = finishChannelListRow(row.record);
+      // Sort by the fetched version, as the keyed path does: a local edit
+      // must not move page coverage.
+      const fetched = row.fetchedRow;
+      const previous = channelItems.get(row);
+      if (
+        previous &&
+        previous.sort === sort &&
+        previous.fetched === fetched &&
+        previous.item.entity === entity
+      )
+        return [previous.item];
+      const item = {
+        key: row.key,
+        entity,
+        timestamp:
+          fetched && isChannelListRow(fetched)
+            ? soupEntityTimestamp(finishChannelListRow(fetched), sort)
+            : undefined,
+      };
+      channelItems.set(row, { sort, fetched, item });
+      return [item];
+    });
   });
+  const projected = createMemo(() => [
+    ...projectedKeyed(),
+    ...projectedChannels(),
+  ]);
+  const byKey = createMemo(
+    () => new Map(projected().map((item) => [item.key, item]))
+  );
   const visible = createMemo(
     () =>
       [...inserted(), ...(source.data() ?? [])].flatMap((record) => {
@@ -278,14 +315,14 @@ export function createGraphqlSoupAstItemsQuery(
   const entities = createMemo(() =>
     visible().flatMap((item) => (item.entity ? [item.entity] : []))
   );
-  const itemsById = createMemo(() => {
+  const entitiesById = createMemo(() => {
     if (!source.cachedMail()) return undefined;
-    mailItemsVersion();
     return Object.fromEntries(
-      visible().flatMap((row) => {
-        const item = mailItems.get(row.key);
-        return item ? [[mapApiSoupItemToEntity(item).id, item] as const] : [];
-      })
+      visible().flatMap((row) =>
+        'rowEntity' in row && row.rowEntity
+          ? [[row.rowEntity.id, row.rowEntity] as const]
+          : []
+      )
     );
   });
   const oldestFetchedTimestamp = createMemo(() => {
@@ -301,7 +338,7 @@ export function createGraphqlSoupAstItemsQuery(
     hasData()
       ? {
           entities: entities(),
-          itemsById: itemsById(),
+          entitiesById: entitiesById(),
           cachedMail: source.cachedMail(),
           groups: undefined,
           oldestFetchedTimestamp: oldestFetchedTimestamp(),
