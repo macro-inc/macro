@@ -273,6 +273,26 @@ describe('cached email before the links read answers', () => {
     expect(user.mock.calls[3][0].keys).toEqual(['GraphqlUser:other']);
   });
 
+  it('reads the record again after it finds no inboxes, since MailAccounts may write it within the revision', async () => {
+    const user = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValueOnce({ revision: INITIAL_CACHE_REVISION, records: [] })
+      .mockResolvedValueOnce(userRecord('previous-viewer', ['inbox']))
+      .mockResolvedValueOnce(userRecord('viewer', []))
+      .mockResolvedValue(userRecord('viewer', ['inbox']));
+    const viewerInboxes = createViewerInboxes({ readRecordsByKeys: user });
+
+    // No record, another account's, and one without inboxes all list
+    // nothing, and none of them answers the next query of the revision.
+    for (const reads of [1, 2, 3]) {
+      expect(await viewerInboxes(signedIn, 0)).toEqual([]);
+      expect(user).toHaveBeenCalledTimes(reads);
+    }
+    expect(await viewerInboxes(signedIn, 0)).toEqual(['inbox']);
+    expect(viewerInboxes(signedIn, 0)).toEqual(['inbox']);
+    expect(user).toHaveBeenCalledTimes(4);
+  });
+
   it("lists nothing from another account's record, a cache without one, or a failed read", async () => {
     for (const user of [
       cachedUser('previous-viewer', ['inbox', 'teammate-inbox']),

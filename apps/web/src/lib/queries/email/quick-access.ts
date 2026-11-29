@@ -60,8 +60,9 @@ export type CachedEmailItems = {
  * the cache holds on `GraphqlUser:<userId>`, the record MailAccounts writes
  * and the Mail views' owned scope reads. That read is ranked with the typed
  * search it serves and made once per user and cache revision, so the queries
- * typed in one revision share it; a failed read is made again by the next
- * call. Without a user, or a record for them, the viewer has no inboxes.
+ * typed in one revision share it; a read that fails or finds no inboxes is
+ * made again by the next call. Without a user, or a record for them, the
+ * viewer has no inboxes.
  */
 export function createViewerInboxes(
   host: Pick<CacheHost, 'readRecordsByKeys'>
@@ -69,7 +70,10 @@ export function createViewerInboxes(
   let latest: { key: string; inboxes: ViewerInboxes } | undefined;
   const readOnce = async (key: string, userId: string) => {
     const ids = await cachedViewerInboxes(host, userId);
-    if (latest?.key === key) latest = ids ? { key, inboxes: ids } : undefined;
+    // An answer without inboxes is not kept: MailAccounts may write the
+    // record later in the revision, which moves only on search changes.
+    if (latest?.key === key)
+      latest = ids?.length ? { key, inboxes: ids } : undefined;
     return ids ?? [];
   };
   return (viewer, revision) => {

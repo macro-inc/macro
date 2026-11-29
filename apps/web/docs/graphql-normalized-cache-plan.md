@@ -2107,10 +2107,12 @@ start, or offline), the viewer's links are the ones the cache holds for the
 signed-in account: the `GraphqlUser:<id>` record's `emailLinks`, which the
 `MailAccounts` read writes and Mail's `owned_scope` reads too, read by key
 (`QuickAccessViewerInboxesFields`) at `typed-search` rank and used only when its
-`id` is the signed-in user (`quick_access.viewer_inboxes` span). One read serves
-a list's queries for one user and cache revision (`createViewerInboxes`), and
-the other buckets never wait on it: the email rows join as a late completion
-when it answers. `viewer_inboxes` in the crate's Mail tests checks that what
+`id` is the signed-in user (`quick_access.viewer_inboxes` span). One read that
+finds inboxes serves a list's queries for one user and cache revision
+(`createViewerInboxes`); one that fails or finds none is made again by the next
+query, because `MailAccounts` may write the record within the revision. The
+other buckets never wait on it: the email rows join as a late completion when
+it answers. `viewer_inboxes` in the crate's Mail tests checks that what
 `MailAccounts` writes answers this read, against the fixture
 `crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
 web test keeps equal to the generated documents. With neither it lists no
