@@ -21,8 +21,9 @@ export const isServerBusy = (failure: SyncFailure): boolean =>
 
 /**
  * Client errors this client may outlast: an expired session (401: the cookie
- * is refreshed before the next attempt, `start-stream.ts`), a request the server or a proxy timed out (408),
- * and a busy server (`SYNC_BUSY_STATUSES`).
+ * is refreshed before the next attempt, `start-stream.ts`), a request the
+ * server or a proxy timed out (408), and a busy server
+ * (`SYNC_BUSY_STATUSES`).
  */
 const SYNC_TRANSIENT_CLIENT_STATUSES: readonly number[] = [
   401,
@@ -42,16 +43,29 @@ const isRefused = (status: number): boolean =>
   status < 500 &&
   !SYNC_TRANSIENT_CLIENT_STATUSES.includes(status);
 
+/** Why a sync pages instead of streaming, until the next sync starts. */
+export type SyncFallback =
+  /** The host cannot stream (an older native build, a retired host). */
+  | { fallback: 'host_unsupported' }
+  /** The server refused the stream with `status` (`isRefused`). */
+  | { fallback: 'server_refused'; status: number }
+  /** The sync stopped after its retries this many times in a row. */
+  | { fallback: 'repeated_stops' }
+  /** The server stayed busy longer than the sync waits. */
+  | { fallback: 'busy_too_long' };
+
 /**
- * A server that refuses this client's stream leaves it unable to stream, as a
- * host that cannot stream does: `unsupported`, so the paged backfill takes
+ * A host that cannot stream, or a server that refuses this client's stream,
+ * leaves it unable to stream however often it asks: the paged backfill takes
  * over instead of retrying. Network errors, 5xx, 401, 408 and a busy server
  * (`isServerBusy`) stay failures the sync retries.
  */
-export const unsupportedWhenRefused = (failure: SyncFailure): SyncFailure =>
-  failure.kind === 'http' && isRefused(failure.status)
-    ? { kind: 'unsupported' }
-    : failure;
+export function fallbackFor(failure: SyncFailure): SyncFallback | undefined {
+  if (failure.kind === 'unsupported') return { fallback: 'host_unsupported' };
+  if (failure.kind === 'http' && isRefused(failure.status))
+    return { fallback: 'server_refused', status: failure.status };
+  return undefined;
+}
 
 /**
  * Second-pass streams are sized by time and bytes, not a fixed page count:

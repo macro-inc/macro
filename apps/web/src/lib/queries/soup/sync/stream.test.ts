@@ -1,6 +1,8 @@
 import type { SyncRunOutcome } from '@graphql-cache/sync-protocol';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
+import * as Option from 'effect/Option';
 import {
   afterEach,
   beforeEach,
@@ -92,6 +94,10 @@ const streamSpans = () =>
 
 const sync = (host = fakeHost()) =>
   runStreamedSyncUntilDone(asHost(host), true);
+
+/** What a sync that gave up failed with. */
+const errorOf = (exit: Exit.Exit<void, unknown>) =>
+  Option.getOrUndefined(Exit.findErrorOption(exit));
 
 /** Advances fake time until `promise` settles, for at most `seconds`. */
 async function settle<T>(promise: Promise<T>, seconds = 100): Promise<T> {
@@ -284,21 +290,43 @@ describe('runStreamedSyncUntilDone', () => {
     expect(startSyncStream).toHaveBeenCalledTimes(9);
   });
 
-  it("waits as long as a busy server's Retry-After asks", async () => {
+  it("waits as long as a busy server's Retry-After asks, up to five minutes", async () => {
     startSyncStream.mockResolvedValueOnce(complete).mockResolvedValueOnce({
       ok: false,
-      // The user's stream budget for the hour is spent: 20 minutes left.
-      failure: { kind: 'http', status: 429, retryAfterMs: 20 * 60_000 },
+      failure: { kind: 'http', status: 429, retryAfterMs: 4 * 60_000 },
     });
     startSyncStream.mockResolvedValueOnce(complete);
     const run = Effect.runPromise(sync());
     await settle(
-      new Promise((resolve) => setTimeout(resolve, 19 * 60_000)),
-      19 * 60
+      new Promise((resolve) => setTimeout(resolve, 3 * 60_000)),
+      3 * 60
     );
     expect(startSyncStream).toHaveBeenCalledTimes(2);
     await settle(run, 120);
     expect(startSyncStream).toHaveBeenCalledTimes(3);
+  });
+
+  it('pages instead once the server stays busy for over five minutes', async () => {
+    startSyncStream.mockResolvedValueOnce(complete).mockResolvedValue({
+      ok: false,
+      failure: { kind: 'http', status: 503 },
+    });
+    const exit = await settle(Effect.runPromiseExit(sync()), 600);
+    expect(errorOf(exit)).toEqual({ fallback: 'busy_too_long' });
+    // The first pass, then asked at 0, 30, ... 300 s: another 30 s would
+    // pass five minutes.
+    expect(startSyncStream).toHaveBeenCalledTimes(12);
+  });
+
+  it('pages at once when the server asks to wait past five minutes', async () => {
+    startSyncStream.mockResolvedValueOnce(complete).mockResolvedValue({
+      ok: false,
+      // The user's stream budget for the hour is spent: 20 minutes left.
+      failure: { kind: 'http', status: 429, retryAfterMs: 20 * 60_000 },
+    });
+    const exit = await settle(Effect.runPromiseExit(sync()));
+    expect(errorOf(exit)).toEqual({ fallback: 'busy_too_long' });
+    expect(startSyncStream).toHaveBeenCalledTimes(2);
   });
 
   it('retries a failed stream with backoff, re-planning from saved state', async () => {
@@ -498,7 +526,7 @@ describe('runStreamedSyncUntilDone', () => {
         failure: { kind: 'http', status },
       });
       const exit = await Effect.runPromiseExit(sync());
-      expect(exit._tag).toBe('Failure');
+      expect(errorOf(exit)).toEqual({ fallback: 'server_refused', status });
       expect(startSyncStream).toHaveBeenCalledOnce();
     }
   );
@@ -509,8 +537,17 @@ describe('runStreamedSyncUntilDone', () => {
       failure: { kind: 'unsupported' },
     });
     const exit = await Effect.runPromiseExit(sync());
-    expect(exit._tag).toBe('Failure');
+    expect(errorOf(exit)).toEqual({ fallback: 'host_unsupported' });
     expect(startSyncStream).toHaveBeenCalledOnce();
+  });
+
+  it('pages instead after the third stop in a row', async () => {
+    startSyncStream.mockResolvedValue(failing);
+    const exit = settle(Effect.runPromiseExit(sync()), 600);
+    // Three times the attempt and its five retries, with the pauses after
+    // the first two stops (60 s, 120 s) and no wait after the third.
+    expect(errorOf(await exit)).toEqual({ fallback: 'repeated_stops' });
+    expect(startSyncStream).toHaveBeenCalledTimes(18);
   });
 
   it('runs again once the pause after a stop runs out, resuming as often as it takes', async () => {

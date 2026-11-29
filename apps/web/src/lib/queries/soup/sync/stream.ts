@@ -9,12 +9,12 @@
  * | Layer | Where | Policy | Stops |
  * | --- | --- | --- | --- |
  * | host | `sync-driver.ts`, native plugin | 90 s without bytes | a silent connection, as `stalled` |
- * | busy | `runStream` | wait the server's `Retry-After` (else 30 s), spending no retry | 409, 429, 503 |
+ * | busy | `runStream` | wait the server's `Retry-After` (else 30 s), spending no retry; page instead once busy for over 5 minutes | 409, 429, 503 |
  * | retry | `runStream` | 5 retries, 2 s doubled | any other failure but `unsupported` |
  * | time box | `attemptStream` | second pass: stop a stream at 30 s | a slow stream; the next asks for fewer pages |
  * | pass | `runPass` | a lane retried until 3 failures, then skipped; resume on an early end; one `refetch` rerun | `laneError`, early end |
- * | resume | `runStreamedSyncUntilDone` | after a stream used up its retries, wait for online, foreground or a pause (`resume.ts`), then go on with the pass that stopped | whatever used up the retries |
- * | fallback | `runCacheSync` | page instead | `unsupported` (the host, or a server that refuses the stream) |
+ * | resume | `runStreamedSyncUntilDone` | after a stream used up its retries, wait for online, foreground or a pause (`resume.ts`), then go on with the pass that stopped; page instead after 3 stops in a row | whatever used up the retries |
+ * | fallback | `runCacheSync` | page for this sync, and stream again when the next starts | `SyncFallback`: a host or server that cannot stream, repeated stops, a long busy wait |
  * | restart | `useSoupBackfills` | a new run | user, leadership, flag or cache generation change |
  *
  * Every stream sends the cache's saved lane state, from which the server
@@ -33,10 +33,11 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import {
+  fallbackFor,
   isServerBusy,
   nextSecondPassPages,
   SECOND_PASS_STREAM,
-  unsupportedWhenRefused,
+  type SyncFallback,
 } from './policy';
 import { type SyncResume, syncResumePauseMs, waitToResumeSync } from './resume';
 import { type SyncStreamStart, startSyncStream } from './start-stream';
@@ -53,9 +54,14 @@ const SYNC_RETRY_PAUSE_MS = 2_000;
 /** How long to wait before asking a busy server again, unless its
  * `Retry-After` says otherwise. */
 const SYNC_BUSY_PAUSE_MS = 30_000;
-/** The longest a server's `Retry-After` holds the sync back: a user's
- * hourly stream budget. */
-const SYNC_BUSY_PAUSE_MAX_MS = 60 * 60_000;
+/**
+ * How long the sync waits on a server that stays busy before it pages
+ * instead: a `Retry-After` that reaches past it (a user's spent hourly
+ * budget) pages at once.
+ */
+const SYNC_BUSY_MAX_MS = 5 * 60_000;
+/** Stops in a row (`SyncSession.stops`) after which the sync pages instead. */
+const SYNC_STOPS_BEFORE_PAGING = 3;
 /**
  * A lane that fails this many times in one pass is left out of that pass's
  * later streams; it resumes from its saved state on the next pass.
@@ -71,7 +77,7 @@ export type StreamedSyncHost = CacheHost & SyncHost;
 function busyPauseMs(failure: SyncFailure): number {
   const asked = failure.kind === 'http' ? failure.retryAfterMs : undefined;
   if (asked === undefined || !Number.isFinite(asked)) return SYNC_BUSY_PAUSE_MS;
-  return Math.min(Math.max(asked, 1_000), SYNC_BUSY_PAUSE_MAX_MS);
+  return Math.max(asked, 1_000);
 }
 
 /** Failures per lane over one pass's streams. */
@@ -182,10 +188,10 @@ type SyncSession = {
 };
 
 /**
- * One stream: waits out a busy server for as long as it stays busy, retries
- * any other failure with backoff, and fails with `unsupported` at once when
- * the host cannot stream or the server refuses it. Resolves to `undefined`
- * when the time box stopped it.
+ * One stream: waits out a busy server for up to `SYNC_BUSY_MAX_MS`, retries
+ * any other failure with backoff, and fails with a `SyncFallback` at once
+ * when the host cannot stream or the server refuses it. Resolves to
+ * `undefined` when the time box stopped it.
  */
 const runStream = Effect.fn('runSyncStream')(function* (
   host: StreamedSyncHost,
@@ -195,6 +201,8 @@ const runStream = Effect.fn('runSyncStream')(function* (
   stopAfterMs: number | undefined
 ) {
   let retries = 0;
+  // When the server's busy answers began, while they last.
+  let busySince: number | undefined;
   while (true) {
     const outcome = yield* attemptStream(host, start, trace, stopAfterMs);
     if (outcome === undefined) return undefined;
@@ -203,12 +211,20 @@ const runStream = Effect.fn('runSyncStream')(function* (
       return outcome.result;
     }
 
-    const failure = unsupportedWhenRefused(outcome.failure);
-    if (failure.kind === 'unsupported') return yield* Effect.fail(failure);
+    const fallback = fallbackFor(outcome.failure);
+    if (fallback) return yield* Effect.fail(fallback);
+    const failure = outcome.failure;
     if (isServerBusy(failure)) {
-      yield* Effect.sleep(busyPauseMs(failure));
+      busySince ??= Date.now();
+      const pause = busyPauseMs(failure);
+      if (Date.now() + pause - busySince > SYNC_BUSY_MAX_MS) {
+        const busyTooLong: SyncFallback = { fallback: 'busy_too_long' };
+        return yield* Effect.fail(busyTooLong);
+      }
+      yield* Effect.sleep(pause);
       continue;
     }
+    busySince = undefined;
     if (retries === SYNC_RETRY_COUNT) return yield* Effect.fail(failure);
     yield* Effect.sleep(SYNC_RETRY_PAUSE_MS * 2 ** retries);
     retries += 1;
@@ -264,16 +280,18 @@ const runPass = Effect.fn('runPass')(function* (
 });
 
 function syncPassOutcome(
-  exit: Exit.Exit<unknown, SyncFailure>
+  exit: Exit.Exit<unknown, SyncFailure | SyncFallback>
 ): SyncPassOutcome {
   if (Exit.isSuccess(exit)) return 'complete';
   const failure = Exit.findErrorOption(exit);
-  return Option.isSome(failure) ? failure.value.kind : 'interrupted';
+  if (Option.isNone(failure)) return 'interrupted';
+  return 'fallback' in failure.value ? 'unsupported' : failure.value.kind;
 }
 
 /**
  * The passes `session` has not completed, each traced (`sync/telemetry.ts`).
- * It fails with the failure a stream gave up on.
+ * It fails with the failure a stream gave up on, or the `SyncFallback` that
+ * ends streaming.
  */
 const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
   host: StreamedSyncHost,
@@ -305,8 +323,10 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
  * second-pass stop does not rerun the first pass's listings), and the pass
  * that stopped keeps its start time and its lanes' failure counts, so lanes
  * it completed stay out and a lane that keeps failing stays skipped. Each
- * stream also resumes from the lane state saved in the cache. Fails only
- * with `unsupported`.
+ * stream also resumes from the lane state saved in the cache. Fails, for
+ * the paged backfill to take over, with the `SyncFallback` that ended it:
+ * the host or server cannot stream, `SYNC_STOPS_BEFORE_PAGING` stops in a
+ * row, or a server busy for over `SYNC_BUSY_MAX_MS`.
  */
 export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
   function* (host: StreamedSyncHost, calendar: boolean) {
@@ -323,11 +343,14 @@ export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
       const failure = Exit.findErrorOption(exit);
       // A defect or an interruption ends the sync as it is.
       if (Option.isNone(failure)) return yield* exit;
-      if (failure.value.kind === 'unsupported')
-        return yield* Effect.fail(failure.value);
+      if ('fallback' in failure.value) return yield* Effect.fail(failure.value);
 
       session.stops = session.progressed ? 1 : session.stops + 1;
       session.progressed = false;
+      if (session.stops === SYNC_STOPS_BEFORE_PAGING) {
+        const repeatedStops: SyncFallback = { fallback: 'repeated_stops' };
+        return yield* Effect.fail(repeatedStops);
+      }
       console.warn('[graphql-soup-sync] stopped after retries; waiting', {
         failure: failure.value.kind,
         stops: session.stops,

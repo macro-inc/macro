@@ -1072,13 +1072,11 @@ export type StreamedSyncOptions = {
 
 /**
  * Keeps the cache synced: through the streamed sync when `streamed` is given
- * and the host can stream, otherwise through the paged backfill. A host that
- * reports it cannot stream (an older native build), or a server that refuses
- * the stream (`unsupportedWhenRefused`), falls back to the paged backfill
- * too. A streamed sync that stops after its retries runs again once
- * the device is back online, the app is back in the foreground, or a pause
- * ran out. Paging first stops a native run that outlived the page that
- * started it, so the two never write side by side.
+ * and the host can stream, otherwise through the paged backfill. The streamed
+ * sync hands over to the paged backfill for the rest of this sync when it
+ * cannot stream or keeps failing (`SyncFallback`); the next sync streams
+ * again. Paging first stops a native run that outlived the page that started
+ * it, so the two never write side by side.
  */
 export function runCacheSync(
   userId: string,
