@@ -89,6 +89,8 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
   hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
   graphqlSoupProjectionSupported: () => true,
+  // Insert filters still read the REST item.
+  mapGraphqlSoupItem: (item: unknown) => item,
 }));
 
 vi.mock('./soup-entity', () => ({
@@ -4374,7 +4376,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     });
   });
 
-  it('puts each page stamp on its item, where REST pages carry it', async () => {
+  it('maps each record with its own page stamp', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
@@ -4406,15 +4408,23 @@ describe('createGraphqlSoupAstItemsQuery', () => {
           next_cursor: null,
         })
       );
-      const [stamped, unstamped] = query.data()?.entities ?? [];
-      expect(stamped).toMatchObject({
-        id: 'stamped',
-        notified_at: '2026-09-10T00:00:00Z',
-      });
-      expect(stamped).not.toHaveProperty('touched_at');
-      expect(unstamped).toMatchObject({ id: 'unstamped' });
-      expect(unstamped).not.toHaveProperty('touched_at');
-      expect(unstamped).not.toHaveProperty('notified_at');
+      expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
+        'stamped',
+        'unstamped',
+      ]);
+      expect(graphqlSoupEntityMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'stamped' }),
+        expect.objectContaining({
+          stamps: expect.objectContaining({
+            touchedAt: null,
+            notifiedAt: '2026-09-10T00:00:00Z',
+          }),
+        })
+      );
+      expect(graphqlSoupEntityMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'unstamped' }),
+        expect.not.objectContaining({ stamps: expect.anything() })
+      );
     } finally {
       dispose();
     }
