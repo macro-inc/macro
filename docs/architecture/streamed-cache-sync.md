@@ -46,7 +46,7 @@ Request body:
   "maxPages": 20,
   "client": { "session": "6f1c…", "stream": 3, "platform": "browser" },
   "queries": {
-    "SoupBackfillSyncTasks": "query SoupBackfillSyncTasks($input: SoupInput!) {…}",
+    "SoupBackfillSyncMinimalRows": "query SoupBackfillSyncMinimalRows($input: SoupInput!) {…}",
     "SoupBackfill": "query SoupBackfill($input: SoupInput!) {…} fragment …"
   }
 }
@@ -227,7 +227,7 @@ Pages run like this:
 `200`, `content-type: application/x-ndjson`, one JSON object per line:
 
 ```
-{"type":"lane","lane":"tasks","operationName":"SoupBackfillSyncTasks","paging":"soup","kind":{"kind":"hydrate"},"passStartedAt":"2026-11-02T12:00:00.000Z"}
+{"type":"lane","lane":"tasks","operationName":"SoupBackfillSyncMinimalRows","paging":"soup","kind":{"kind":"hydrate","members":true},"passStartedAt":"2026-11-02T12:00:00.000Z"}
 {"type":"page","lane":"tasks","page":0,"variables":{...},"response":{"data":{...}},"items":500,"resume":{...}}
 {"type":"laneDone","lane":"tasks","pages":12,"items":5800,"reason":"complete"}
 {"type":"laneError","lane":"tasks","message":"..."}
@@ -240,10 +240,14 @@ Pages run like this:
   reaches is not declared. It carries the operation every page runs (the
   cache writes the pages with the document the request sent for it), the
   paging, what the cache does with the pages (`kind`:
-  `hydrate`, `membership { scopes }` or `calendar { coverage }`), and when its
-  pass started. A membership kind also says whether a listed record the
-  cache never received warrants a refetch (`refetch`; false for listings
-  whose scopes are fetched whole every run).
+  `hydrate { members }`, `membership { scopes, refetch }` or
+  `calendar { coverage }`), and when its
+  pass started. A hydrate kind says whether the cache records its items as
+  members (`members`: true exactly for the lanes some membership listing of
+  either pass names in its `scopes`, `catalog::lane_has_members`), and a
+  membership kind whether a listed record the cache never received warrants
+  a refetch (`refetch`; false for listings whose scopes are fetched whole
+  every run).
 - `page.variables`: exactly what the server executed for the page.
 - `page.response`: the GraphQL response `POST /soup/graphql` would return.
 - `page.resume`: what the cache sends back as the lane's `resume` to continue
@@ -351,6 +355,10 @@ Lane kinds:
   While a scope lane has not completed
   (`documents-recent` holds only the newest documents until `documents-rest`
   completes), its own pass still delivers the record, so nothing is cleared.
+  Listings select each item's `metadata.createdAt`: a listed non-member
+  created at or after every scope lane's watermark (the latest) was created
+  after each of their passes started, so each lane's next catch-up brings
+  it and it does not count. A missing or unreadable `createdAt` counts.
   A listing whose scopes are fetched whole every run (`email-shared-ids`,
   whose `email-shared` lists both windows each run, and `channels-ids`) is
   declared with `refetch: false`: a listed record outside the windows is
@@ -450,7 +458,9 @@ when it has `cacheProjection`, `ownerId`, `fileType`, `projectId`,
 `isFavorited`. Without one of them, rows are written but silently stay out of
 local filtering; `soup_filter_cache_adapter/src/test/sync_minimal_fields.rs`
 pins the selection, and `soup_sync_stream`'s catalog test checks the lanes
-select it. The selections are the app's: the minimal lanes' operations live in
+select it. The minimal lanes (`tasks`, `documents-recent`, `documents-rest`)
+share one operation, `SoupBackfillSyncMinimalRows`, and the five ID listings
+share `SoupSyncIds`. The selections are the app's: these operations live in
 `apps/web/src/lib/service-clients/service-storage/graphql/sync-lanes.graphql`
 and select their fields inline, so a field the app starts filtering on needs
 adding there; the other lanes run the app's own backfill operations and
