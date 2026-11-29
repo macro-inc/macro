@@ -87,7 +87,10 @@ export function updateSoupForNotification(notification: UnifiedNotification) {
         soupTag,
         notification.entity_id,
         'notified_at',
-        { context: Telemetry.captureContext() }
+        {
+          context: Telemetry.captureContext(),
+          notificationId: notification.id,
+        }
       ),
       'notification-soup'
     );

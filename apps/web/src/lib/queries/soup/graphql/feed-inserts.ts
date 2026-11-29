@@ -279,7 +279,10 @@ function holdsInsert(feed: SoupFeedSort, key: string): boolean {
  * Put the row into the device cache unless it is there already. When the
  * cache fails the read (one busy as the page loads can time it out), the row
  * is read by id from the server, unless `refresh` reads the lists instead or
- * the cache is paused, which could not show the row either.
+ * the cache is paused, which could not show the row either. A cached row that
+ * does not list the notification that brought it was pushed before that
+ * notification existed (a new channel arrives so), and a notified list, which
+ * shows a row by its notifications, would hide it: it is read by id too.
  */
 async function readIntoCache(
   span: Span,
@@ -299,8 +302,12 @@ async function readIntoCache(
       span.error(cached.error);
       return { source: 'cache_error', found: false };
     }
-  } else if (cached.value.records.length > 0)
-    return { source: 'cache', found: true };
+  } else {
+    const [row] = cached.value.records;
+    if (row && listsNotification(row.record, insert.notificationId))
+      return { source: 'cache', found: true };
+    if (row) span.setAttr('soup.cache_stale', true);
+  }
 
   const input = buildGraphqlEntitySoupInput(type, entityId);
   if (!input) return { source: 'network', found: false };
@@ -335,6 +342,17 @@ async function readIntoCache(
   };
 }
 
+/** Whether a cached row lists notification `id`, or no notification is asked. */
+function listsNotification(
+  record: { notifications?: readonly { id: string }[] | null },
+  id: string | undefined
+): boolean {
+  return (
+    id === undefined ||
+    (record.notifications ?? []).some((notification) => notification.id === id)
+  );
+}
+
 type Insert = {
   feed: SoupFeedSort;
   type: SoupEntityRef['entityType'];
@@ -343,6 +361,7 @@ type Insert = {
   flight: string;
   session: number;
   refresh: boolean;
+  notificationId: string | undefined;
   context: TraceContext;
 };
 
@@ -356,6 +375,8 @@ export type FeedInsertOptions = {
   refresh?: boolean;
   /** The trace of the write, taken before it awaited anything. */
   context?: TraceContext;
+  /** The notification that brought the row, which its cached copy must list. */
+  notificationId?: string;
 };
 
 const targetsOf = (lists: GraphqlSoupFeedLists) =>
@@ -469,6 +490,7 @@ export async function insertIntoMissingSoupFeeds(
     flight,
     session,
     refresh: options.refresh === true,
+    notificationId: options.notificationId,
     context: options.context ?? Telemetry.captureContext(),
   });
   inFlight.set(flight, run);

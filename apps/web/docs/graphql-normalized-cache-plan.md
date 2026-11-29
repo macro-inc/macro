@@ -1059,7 +1059,10 @@ cache cannot add a row to them. A new-notification push, and the viewer's own
 create (`refetchSoupEntity` with `ownTouch`), instead insert the entity at the
 top of each mounted flat feed of that sort that does not hold it and can show
 it (`soup/graphql/feed-inserts.ts`): the entity is read once by id into the
-cache, or found there, and never by reading a feed again. An insert keeps only
+cache, or found there, and never by reading a feed again. A cached row found
+for a notification must list that notification: a new channel is pushed
+before its invite exists, and Signal, which shows a row by its notifications,
+would hide the stale copy, so it is read by id instead. An insert keeps only
 the row's key and the lists that lacked it, each under the input it showed (a
 Home tab, a Drive location), which alone shows the row and ends the insert;
 each list reads the row live through the cache against its own filters for the

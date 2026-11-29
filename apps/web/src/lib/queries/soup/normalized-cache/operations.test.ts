@@ -516,7 +516,11 @@ describe('refetchSoupEntity', () => {
           'document',
           'doc-new',
           'notified_at',
-          { context: expect.objectContaining({ run: expect.any(Function) }) }
+          {
+            context: expect.objectContaining({ run: expect.any(Function) }),
+            // The insert checks the cached row lists it, or reads the row.
+            notificationId: 'notification-1',
+          }
         );
         expect(getSoupItemsMock).not.toHaveBeenCalled();
       });

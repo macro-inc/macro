@@ -25,7 +25,12 @@ import {
   type SoupFeedSort,
 } from './feed-inserts';
 
-type CachedRecord = { __typename: string; id: string; name: string };
+type CachedRecord = {
+  __typename: string;
+  id: string;
+  name: string;
+  notifications?: { id: string }[];
+};
 type RecordedSpan = { attrs: Record<string, unknown>; errors: unknown[] };
 
 const DOC_ID = '11111111-1111-4111-8111-111111111111';
@@ -236,6 +241,43 @@ describe('insertIntoMissingSoupFeeds', () => {
     expect(feed.keys('touched_by_me')).toEqual([
       `GraphqlSoupInitiative:${INITIATIVE_ID}`,
     ]);
+  });
+
+  it('reads a notified row by id when its cached copy predates the notification', async () => {
+    // A new channel is pushed before its invite notification exists, so the
+    // cached row lists no notification, and a notified list that shows a row
+    // by its notifications would hide it until something else rewrote it.
+    const spans = recordSpans();
+    deviceCache([{ ...RECORD, notifications: [] }]);
+    answerById();
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+      notificationId: 'notification-1',
+    });
+
+    expect(query).toHaveBeenCalledOnce();
+    expect(feed.keys('notified_at')).toEqual([KEY]);
+    expect(spans[0].attrs).toEqual(
+      expect.objectContaining({
+        'soup.cache_stale': true,
+        'soup.read_source': 'network',
+        'soup.found': true,
+      })
+    );
+  });
+
+  it('takes a cached notified row that lists the notification', async () => {
+    deviceCache([{ ...RECORD, notifications: [{ id: 'notification-1' }] }]);
+    answerById();
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+      notificationId: 'notification-1',
+    });
+
+    expect(query).not.toHaveBeenCalled();
+    expect(feed.keys('notified_at')).toEqual([KEY]);
   });
 
   it('reads a notified row by id from the server when the device cache fails', async () => {
