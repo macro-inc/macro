@@ -299,8 +299,8 @@ pub enum SyncFrame {
         reason: SyncLaneDoneReason,
     },
     /// A lane failed: it sends nothing more, and the stream carries on with
-    /// the next lane. A page the cache cannot write (GraphQL errors, no paging
-    /// fields) comes just before it.
+    /// the next lane. A page that failed on the server is not sent; this line
+    /// takes its place.
     LaneError {
         /// Lane id.
         lane: String,
@@ -337,8 +337,9 @@ pub struct SyncLaneRunSummary {
     /// The lane reached `laneDone` in this run.
     pub done: bool,
     /// Why the lane failed in this run, when it did: its `laneError` message,
-    /// or the page the cache refused. The run carries on with the other lanes;
-    /// the failed lane keeps its saved state, so the next run resumes it.
+    /// or why the cache could not write one of its pages. The run carries on
+    /// with the other lanes; the failed lane keeps its saved state, so the
+    /// next run resumes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -392,16 +393,36 @@ pub enum SyncStreamError {
     Superseded,
 }
 
+/// Where a lane stands in this run.
+#[derive(Debug, Default)]
+pub(crate) enum LaneStatus {
+    /// Its pages are being written.
+    #[default]
+    Open,
+    /// Its `laneDone` was applied.
+    Done,
+    /// The cache could not write one of its pages. The server does not know,
+    /// so the lane's later frames are skipped.
+    Refused(String),
+    /// Its `laneError` arrived; the server sends nothing more for it.
+    Failed(String),
+}
+
+impl LaneStatus {
+    fn error(&self) -> Option<&str> {
+        match self {
+            Self::Refused(message) | Self::Failed(message) => Some(message),
+            Self::Open | Self::Done => None,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct LaneProgress {
     pub(crate) pages: u64,
     pub(crate) items: u64,
     pub(crate) write_ms: f64,
-    pub(crate) done: bool,
-    /// Why the lane failed in this run; it applies no more frames.
-    pub(crate) error: Option<String>,
-    /// The lane's `laneError` arrived (the server sends nothing more for it).
-    pub(crate) error_received: bool,
+    pub(crate) status: LaneStatus,
     /// Membership lanes: every key listed so far.
     pub(crate) listed: BTreeSet<EntityKey<'static>>,
 }
@@ -622,8 +643,10 @@ impl SyncRun {
                         pages: progress.map_or(0, |p| p.pages),
                         items: progress.map_or(0, |p| p.items),
                         write_ms: progress.map_or(0.0, |p| p.write_ms),
-                        done: progress.is_some_and(|p| p.done),
-                        error: progress.and_then(|p| p.error.clone()),
+                        done: progress.is_some_and(|p| matches!(p.status, LaneStatus::Done)),
+                        error: progress
+                            .and_then(|p| p.status.error())
+                            .map(str::to_owned),
                     }
                 })
                 .collect(),
@@ -735,8 +758,9 @@ pub(crate) fn page_items(data: &Json, paging: SyncPaging) -> Option<&Vec<Json>> 
     }
 }
 
-/// The normalized key of each item (`__typename:id`).
-pub(crate) fn item_keys(items: &[Json]) -> Result<Vec<EntityKey<'static>>, SyncStreamError> {
+/// The normalized key of each item (`__typename:id`), or why the page cannot
+/// be written.
+pub(crate) fn item_keys(items: &[Json]) -> Result<Vec<EntityKey<'static>>, &'static str> {
     items
         .iter()
         .map(|item| {
@@ -746,16 +770,15 @@ pub(crate) fn item_keys(items: &[Json]) -> Result<Vec<EntityKey<'static>>, SyncS
                 (Some(typename), Some(id)) if !typename.is_empty() && !id.is_empty() => {
                     Ok(EntityKey::entity(typename, &[id]))
                 }
-                _ => Err(SyncStreamError::Stream(
-                    "page item lacks __typename or id".to_owned(),
-                )),
+                _ => Err("has an item without __typename or id"),
             }
         })
         .collect()
 }
 
-/// The page's calendar watermark (`data.user.calendarOccurrences.watermark`).
-pub(crate) fn page_watermark(data: &Json) -> Result<Vec<CalendarLinkWatermark>, SyncStreamError> {
+/// The page's calendar watermark (`data.user.calendarOccurrences.watermark`),
+/// or why the page cannot be written.
+pub(crate) fn page_watermark(data: &Json) -> Result<Vec<CalendarLinkWatermark>, &'static str> {
     let Some(watermark) = data
         .get("user")
         .and_then(|user| user.get("calendarOccurrences"))
@@ -763,6 +786,5 @@ pub(crate) fn page_watermark(data: &Json) -> Result<Vec<CalendarLinkWatermark>, 
     else {
         return Ok(Vec::new());
     };
-    serde_json::from_value(watermark.clone())
-        .map_err(|error| SyncStreamError::Stream(format!("invalid calendar watermark: {error}")))
+    serde_json::from_value(watermark.clone()).map_err(|_| "has an invalid calendar watermark")
 }

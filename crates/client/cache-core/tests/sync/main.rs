@@ -632,12 +632,10 @@ fn a_failed_lane_keeps_its_resume_point_and_the_other_lanes_finish() {
         ]);
         let mut engine = Engine::new(InMemoryStorage::new());
         let mut run = start(&mut engine, &plan).await;
-        let mut refused = soup_page("tasks", 1, &[2], None);
-        refused["response"]["errors"] = json!([{"message": "denied"}]);
+        // The server sends `laneError` in place of the page that failed.
         let stream = ndjson(&[
             soup_page("tasks", 0, &[1], Some("c1")),
-            refused,
-            json!({"type": "laneError", "lane": "tasks", "message": "page response has GraphQL errors"}),
+            json!({"type": "laneError", "lane": "tasks", "message": "page timed out"}),
             soup_page("docs", 0, &[3], None),
             lane_done("docs", 1, 1),
             end("complete"),
@@ -649,16 +647,8 @@ fn a_failed_lane_keeps_its_resume_point_and_the_other_lanes_finish() {
         assert_eq!(result.reason, SyncRunReason::Complete);
         let tasks = &result.lanes[0];
         assert_eq!((tasks.pages, tasks.done), (1, false));
-        assert_eq!(
-            tasks.error.as_deref(),
-            Some("page response has GraphQL errors")
-        );
+        assert_eq!(tasks.error.as_deref(), Some("page timed out"));
         assert!(result.lanes[1].done && result.lanes[1].error.is_none());
-        // The refused page wrote nothing; the lanes around it wrote theirs.
-        assert_eq!(
-            present(&engine, &[task_key(1), task_key(2), task_key(3)]).await,
-            [true, false, true]
-        );
         // The failed lane resumes from its last written page; the other completed.
         let states = engine.sync_lane_states().await.unwrap();
         let state = |id: &str| states.iter().find(|state| state.id == id).unwrap().clone();
@@ -669,43 +659,65 @@ fn a_failed_lane_keeps_its_resume_point_and_the_other_lanes_finish() {
         );
         assert!(state("docs").completed_at.is_some());
         let json = serde_json::to_value(&result).unwrap();
-        assert_eq!(
-            json["lanes"][0]["error"],
-            "page response has GraphQL errors"
-        );
+        assert_eq!(json["lanes"][0]["error"], "page timed out");
         assert!(json["lanes"][1].get("error").is_none());
     });
 }
 
 #[test]
-fn a_lane_that_fails_before_any_page_leaves_no_state() {
+fn a_page_the_cache_cannot_write_fails_its_lane_only() {
     block_on(async {
-        let plan = args(vec![lane(
-            "tasks",
-            TASKS,
-            "soup",
-            json!({"kind": "hydrate"}),
-        )]);
-        let mut engine = Engine::new(InMemoryStorage::new());
-        let mut run = start(&mut engine, &plan).await;
-        let mut unpaged = soup_page("tasks", 0, &[1], None);
+        let plan = args(vec![
+            lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
+            lane("docs", TASKS, "soup", json!({"kind": "hydrate"})),
+        ]);
+        let mut unpaged = soup_page("tasks", 1, &[2], None);
         unpaged["response"]["data"]["user"]
             .as_object_mut()
             .unwrap()
             .remove("soup");
-        let stream = ndjson(&[
-            unpaged,
-            json!({"type": "laneError", "lane": "tasks", "message": "page lacks paging fields"}),
-            end("complete"),
-        ]);
-        run_stream(&mut engine, &mut run, &stream).await.unwrap();
-        let result = run.finish(1.0).unwrap();
-        assert_eq!(
-            result.lanes[0].error.as_deref(),
-            Some("page lacks paging fields")
-        );
-        assert_eq!(present(&engine, &[task_key(1)]).await, [false]);
-        assert!(engine.sync_lane_states().await.unwrap().is_empty());
+        let mut keyless = soup_page("tasks", 1, &[2], None);
+        keyless["response"]["data"]["user"]["soup"]["items"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("id");
+        let mut failed = soup_page("tasks", 1, &[2], None);
+        failed["response"]["errors"] = json!([{"message": "denied"}]);
+        for (unwritable, reason) in [
+            (unpaged, "page lacks its paging fields"),
+            (keyless, "page has an item without __typename or id"),
+            (failed, "page returned GraphQL errors"),
+        ] {
+            let mut engine = Engine::new(InMemoryStorage::new());
+            let mut run = start(&mut engine, &plan).await;
+            // The server does not know: it sends the lane's later frames.
+            let stream = ndjson(&[
+                soup_page("tasks", 0, &[1], Some("c1")),
+                unwritable,
+                soup_page("tasks", 2, &[4], None),
+                lane_done("tasks", 3, 3),
+                soup_page("docs", 0, &[3], None),
+                lane_done("docs", 1, 1),
+                end("complete"),
+            ]);
+            run_stream(&mut engine, &mut run, &stream).await.unwrap();
+            let result = run.finish(1.0).unwrap();
+
+            assert_eq!(result.lanes[0].error.as_deref(), Some(reason));
+            assert_eq!((result.lanes[0].pages, result.lanes[0].done), (1, false));
+            assert!(result.lanes[1].done);
+            assert_eq!(
+                present(&engine, &[task_key(1), task_key(2), task_key(3), task_key(4)]).await,
+                [true, false, true, false]
+            );
+            // The lane resumes after its last written page.
+            let states = engine.sync_lane_states().await.unwrap();
+            let tasks = states.iter().find(|state| state.id == "tasks").unwrap();
+            assert_eq!(
+                (tasks.resume.clone(), tasks.completed_at.clone()),
+                (Some(json!({"cursor": "c1"})), None)
+            );
+        }
     });
 }
 

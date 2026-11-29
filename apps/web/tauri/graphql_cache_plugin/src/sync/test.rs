@@ -872,15 +872,12 @@ fn a_broken_frame_closes_the_connection_and_keeps_the_resume_point() {
 #[test]
 fn a_failed_lane_is_reported_and_the_other_lanes_finish() {
     let handle = engine();
-    let mut refused = soup_page("tasks", 1, &[3], None);
-    refused["response"]["errors"] = json!([{"message": "denied"}]);
     let opener = Arc::new(FakeOpener::default());
     opener.responses.lock().unwrap().push_back((
         200,
         vec![Chunk::Bytes(ndjson(&[
             soup_page("tasks", 0, &[1, 2], Some("c1")),
-            refused,
-            json!({"type": "laneError", "lane": "tasks", "message": "page response has GraphQL errors"}),
+            json!({"type": "laneError", "lane": "tasks", "message": "page timed out"}),
             soup_page("docs", 0, &[4], None),
             lane_done("docs", 1, 1),
             end(),
@@ -896,7 +893,7 @@ fn a_failed_lane_is_reported_and_the_other_lanes_finish() {
     assert_eq!(wire["result"]["reason"], "complete");
     assert_eq!(
         wire["result"]["lanes"][0]["error"],
-        "page response has GraphQL errors"
+        "page timed out"
     );
     assert_eq!(wire["result"]["lanes"][0]["done"], false);
     assert_eq!(wire["result"]["lanes"][1]["done"], true);

@@ -31,7 +31,7 @@ use crate::revision::Revisioned;
 use crate::search::{collect_search_changes, snapshot_search_fields};
 use crate::store::{Storage, SyncStorage};
 use crate::sync::{
-    LaneProgress, StoredSyncLane, SyncEndReason, SyncFrame, SyncLane, SyncLaneDoneReason,
+    LaneProgress, LaneStatus, StoredSyncLane, SyncEndReason, SyncFrame, SyncLane, SyncLaneDoneReason,
     SyncLaneKind, SyncLaneRow, SyncLaneState, SyncPageResponse, SyncRun, SyncStartArgs,
     SyncStreamError, item_keys, lowest_watermark, page_items, page_watermark,
 };
@@ -419,16 +419,20 @@ where
             resume,
         } = frame;
         let lane = run.lane(lane_id)?.clone();
-        let progress = lane_progress(run, lane_id);
-        if progress.done {
-            return Err(stream(format!(
-                "lane `{lane_id}` sent a page after laneDone"
-            )));
-        }
-        if progress.error.is_some() {
-            return Err(stream(format!(
-                "lane `{lane_id}` sent a page after it failed"
-            )));
+        match &lane_progress(run, lane_id).status {
+            LaneStatus::Open => {}
+            // The server does not know the cache refused the lane.
+            LaneStatus::Refused(_) => return Ok(SyncApplied::Recorded),
+            LaneStatus::Done => {
+                return Err(stream(format!(
+                    "lane `{lane_id}` sent a page after laneDone"
+                )));
+            }
+            LaneStatus::Failed(_) => {
+                return Err(stream(format!(
+                    "lane `{lane_id}` sent a page after laneError"
+                )));
+            }
         }
         if response
             .errors
@@ -465,7 +469,10 @@ where
         // Calendar lanes record no members, so only they may omit item ids.
         let keys = match lane.kind {
             SyncLaneKind::Calendar { .. } => Vec::new(),
-            _ => item_keys(items)?,
+            _ => match item_keys(items) {
+                Ok(keys) => keys,
+                Err(reason) => return Ok(refuse_page(run, lane_id, reason)),
+            },
         };
 
         if matches!(lane.kind, SyncLaneKind::Membership { .. }) {
@@ -477,13 +484,34 @@ where
         }
 
         let watermark = match lane.kind {
-            SyncLaneKind::Calendar { .. } => page_watermark(&data)?,
+            SyncLaneKind::Calendar { .. } => match page_watermark(&data) {
+                Ok(watermark) => watermark,
+                Err(reason) => return Ok(refuse_page(run, lane_id, reason)),
+            },
             _ => Vec::new(),
         };
         let started = hooks.monotonic_ms();
-        let operation = lane_operation::<S::Error, H::Error>(run, &lane)?;
-        let mut updates = crate::normalize::normalize(&self.schema, &operation, &variables, &data)
-            .map_err(engine_error)?;
+        let operation = match lane_operation(run, &lane) {
+            Ok(operation) => operation,
+            Err(error) => {
+                return Ok(refuse_page(
+                    run,
+                    lane_id,
+                    &format!("has an unusable lane document: {error}"),
+                ));
+            }
+        };
+        let mut updates =
+            match crate::normalize::normalize(&self.schema, &operation, &variables, &data) {
+                Ok(updates) => updates,
+                Err(error) => {
+                    return Ok(refuse_page(
+                        run,
+                        lane_id,
+                        &format!("does not normalize: {error}"),
+                    ));
+                }
+            };
         // Records an edit confirmed after the run began keep what it wrote.
         let fenced = updates
             .keys()
@@ -601,14 +629,18 @@ where
         reason: SyncLaneDoneReason,
     ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
         let lane = run.lane(lane_id)?.clone();
-        let progress = lane_progress(run, lane_id);
-        if progress.done {
-            return Err(stream(format!("lane `{lane_id}` finished twice")));
-        }
-        if progress.error.is_some() {
-            return Err(stream(format!(
-                "lane `{lane_id}` sent laneDone after it failed"
-            )));
+        match &lane_progress(run, lane_id).status {
+            LaneStatus::Open => {}
+            // A refused lane is not complete: its saved state resumes it.
+            LaneStatus::Refused(_) => return Ok(SyncApplied::Recorded),
+            LaneStatus::Done => {
+                return Err(stream(format!("lane `{lane_id}` finished twice")));
+            }
+            LaneStatus::Failed(_) => {
+                return Err(stream(format!(
+                    "lane `{lane_id}` sent laneDone after laneError"
+                )));
+            }
         }
         let started = hooks.monotonic_ms();
         let mut stored = self.stored_lane::<H::Error>(&lane).await?;
@@ -677,7 +709,7 @@ where
             .await
             .map_err(storage_error)?;
         let progress = lane_progress(run, lane_id);
-        progress.done = true;
+        progress.status = LaneStatus::Done;
         progress.write_ms += hooks.monotonic_ms() - started;
         Ok(applied)
     }
@@ -946,21 +978,21 @@ where
 }
 
 /// The lane's query operation, parsed on the lane's first page of the run.
-fn lane_operation<E: std::error::Error + 'static, H: std::error::Error + 'static>(
+fn lane_operation(
     run: &mut SyncRun,
     lane: &SyncLane,
-) -> Result<std::sync::Arc<Operation>, SyncWriteError<E, H>> {
+) -> Result<std::sync::Arc<Operation>, DocumentError> {
     if let Some(operation) = run.operations.get(&lane.id) {
         return Ok(operation.clone());
     }
-    let document = Document::parse(&lane.query).map_err(engine_error)?;
+    let document = Document::parse(&lane.query)?;
     let operation = document
-        .operation(lane.operation_name.as_deref())
-        .map_err(engine_error)?
+        .operation(lane.operation_name.as_deref())?
         .clone();
     if operation.kind != OperationKind::Query {
-        return Err(engine_error(DocumentError::UnsupportedOperationType(
-            format!("{:?} (cache hydration is query-only)", operation.kind),
+        return Err(DocumentError::UnsupportedOperationType(format!(
+            "{:?} (cache hydration is query-only)",
+            operation.kind
         )));
     }
     let operation = std::sync::Arc::new(operation);
@@ -968,11 +1000,11 @@ fn lane_operation<E: std::error::Error + 'static, H: std::error::Error + 'static
     Ok(operation)
 }
 
-/// A page the cache cannot write. The server follows it with the lane's
-/// `laneError`: the lane fails here, nothing is written, and its saved state
-/// resumes it in a later run.
+/// A page the cache cannot write: the lane fails for this run, nothing of
+/// the page is written, its later frames are skipped, and its saved state
+/// resumes it in a later run. The other lanes carry on.
 fn refuse_page(run: &mut SyncRun, lane_id: &str, reason: &str) -> SyncApplied {
-    lane_progress(run, lane_id).error = Some(format!("page {reason}"));
+    lane_progress(run, lane_id).status = LaneStatus::Refused(format!("page {reason}"));
     SyncApplied::Recorded
 }
 
@@ -986,16 +1018,19 @@ fn sync_lane_error<E: std::error::Error + 'static, H: std::error::Error + 'stati
 ) -> Result<SyncApplied, SyncWriteError<E, H>> {
     run.lane(lane_id)?;
     let progress = lane_progress(run, lane_id);
-    if progress.done {
-        return Err(stream(format!(
-            "lane `{lane_id}` sent laneError after laneDone"
-        )));
+    match &progress.status {
+        LaneStatus::Open => progress.status = LaneStatus::Failed(message),
+        // The cache's own reason stays.
+        LaneStatus::Refused(_) => {}
+        LaneStatus::Done => {
+            return Err(stream(format!(
+                "lane `{lane_id}` sent laneError after laneDone"
+            )));
+        }
+        LaneStatus::Failed(_) => {
+            return Err(stream(format!("lane `{lane_id}` sent laneError twice")));
+        }
     }
-    if progress.error_received {
-        return Err(stream(format!("lane `{lane_id}` sent laneError twice")));
-    }
-    progress.error_received = true;
-    progress.error = Some(message);
     Ok(SyncApplied::Recorded)
 }
 
@@ -1007,12 +1042,6 @@ fn stream<E: std::error::Error + 'static, H: std::error::Error + 'static>(
     message: impl Into<String>,
 ) -> SyncWriteError<E, H> {
     SyncWriteError::Stream(SyncStreamError::Stream(message.into()))
-}
-
-fn engine_error<E: std::error::Error + 'static, H: std::error::Error + 'static>(
-    error: impl Into<EngineError<E>>,
-) -> SyncWriteError<E, H> {
-    SyncWriteError::Engine(error.into())
 }
 
 fn storage_error<E: std::error::Error + 'static, H: std::error::Error + 'static>(
