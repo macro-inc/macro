@@ -2,6 +2,7 @@ import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { clearNativeDiagnostics } from '@app/observability/native-diagnostics';
 import { reloadApp } from '@app/observability/reload';
 import { SERVER_HOSTS } from '@core/constant/servers';
+import { clearRecentBackgrounds } from '@core/media/recent-background-state';
 import { clearPipedreamCallbacks } from '@core/pipedream/connect-callback';
 import { syncLoginStorage } from '@core/util/cookies';
 import { isTauri } from '@core/util/platform';
@@ -11,7 +12,11 @@ import { getOrCreateCacheScope, rotateCacheScope } from '@graphql-cache/scope';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import { clearTeamCalendarQueries } from '@queries/calendar/team-cache';
-import { queryClient, queryPersistence } from '@queries/client';
+import {
+  queryClient,
+  queryPersistence,
+  queryPersistenceScope,
+} from '@queries/client';
 import {
   clearLocalDrafts,
   flushLocalDrafts,
@@ -62,9 +67,14 @@ const RETIRED_STORE_DELETE_TIMEOUT_MS = 5000;
 export function clearLocalAuthSession(
   cause: 'logout' | 'session-expired' = 'logout'
 ): Promise<void> {
-  return Telemetry.span('auth.logout.clear_local', (span) => {
+  return Telemetry.span('auth.logout.clear_local', async (span) => {
     span.setAttr('auth.logout.cause', cause);
-    return clearLocalSession(span, cause);
+    try {
+      await clearLocalSession(span, cause);
+    } catch (error) {
+      span.error(error);
+      throw error;
+    }
   });
 }
 
@@ -72,8 +82,6 @@ function clearLocalSession(
   span: Span,
   cause: 'logout' | 'session-expired'
 ): Promise<void> {
-  // The scope this page's stores were opened under, before any rotation.
-  const sessionScope = getOrCreateCacheScope();
   return clearRegisteredCaches(async (clearCaches) => {
     const diagnosticsCleared = clearNativeDiagnostics();
     clearPipedreamCallbacks();
@@ -84,6 +92,8 @@ function clearLocalSession(
     const documentContextsCleared = clearOfflineDocumentContexts();
     clearDocumentQueryCache(queryClient);
     clearTeamCalendarQueries();
+    // Device-wide, not per account; settles whether or not storage took it.
+    const backgroundsCleared = clearRecentBackgrounds();
     // Start every wipe before waiting, including stores not hydrated this session.
     const results = await Promise.allSettled([
       diagnosticsCleared,
@@ -98,7 +108,7 @@ function clearLocalSession(
           await clearCaches();
         } finally {
           span.setAttr(
-            'auth.logout.stores_cleared',
+            'auth.logout.scopes_cleared',
             await queryPersistence.clear()
           );
         }
@@ -109,17 +119,39 @@ function clearLocalSession(
       (result) => result.status === 'rejected'
     ).length;
     span.setAttr('auth.logout.failed_steps', failedSteps);
+    span.setAttr(
+      'auth.logout.recent_backgrounds_cleared',
+      await backgroundsCleared
+    );
     if (failedSteps > 0) await rotateCacheScope();
+    const nextScope = getOrCreateCacheScope();
+    // After a rotation this page's stores are retired: no later write may
+    // recreate one, including the signed-out marker set below.
+    if (nextScope !== queryPersistenceScope) queryPersistence.dispose();
     // A rotated scope is never read again: delete its stores, and those of
     // scopes earlier logouts rotated, so none of their records stay behind.
-    const retired = await raceTimeout(
-      deleteRetiredScopeStores(getOrCreateCacheScope(), sessionScope),
-      RETIRED_STORE_DELETE_TIMEOUT_MS
-    );
-    span.setAttr('auth.logout.retired_stores_deleted', retired?.deleted ?? 0);
-    span.setAttr('auth.logout.retired_stores_blocked', retired?.blocked ?? 0);
-    span.setAttr('auth.logout.retired_stores_failed', retired?.failed ?? 0);
-    span.setAttr('auth.logout.retired_stores_timed_out', retired === undefined);
+    await span.span('auth.logout.delete_retired_stores', async (deletion) => {
+      const retired = await raceTimeout(
+        deleteRetiredScopeStores(nextScope, queryPersistenceScope),
+        RETIRED_STORE_DELETE_TIMEOUT_MS
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_deleted',
+        retired?.deleted ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_blocked',
+        retired?.blocked ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_failed',
+        retired?.failed ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_timed_out',
+        retired === undefined
+      );
+    });
     // Only after the wipes: clearing the cache needs its registered host.
     setGraphqlSoupSessionActive(false);
     resetGraphqlSoupDoneSession();

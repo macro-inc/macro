@@ -3,25 +3,73 @@
  */
 
 import 'fake-indexeddb/auto';
+import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
+import type { CacheHost } from '@graphql-cache/host/types';
+import type { PersistedQueryEntry } from '@queries/persistence/per-query-idb';
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, vi } from 'vitest';
 
-// The real query persistence, cache lifecycle and IndexedDB stores; only the
-// UI, network and native edges are stubbed.
-vi.mock('@queries/client', async () => {
-  const { QueryClient } = await import('@tanstack/query-core');
-  const { setupQueryPersistence } = await import('@queries/persistence');
-  const { createQueryPersistenceScopes } = await import(
-    '@queries/persistence-scopes'
-  );
-  const queryClient = new QueryClient();
+const { client, platform, spans, soupSession } = vi.hoisted(() => ({
+  client: {
+    current: undefined as
+      | {
+          queryClient: unknown;
+          queryPersistence: unknown;
+          queryPersistenceScope: string;
+        }
+      | undefined,
+  },
+  platform: { tauri: false },
+  spans: [] as {
+    name: string;
+    attributes: Map<string, unknown>;
+    errors: unknown[];
+  }[],
+  soupSession: { fail: undefined as Error | undefined },
+}));
+
+// Records spans in place of the exporter: names, attributes and errors.
+vi.mock('@macro-inc/observability', () => {
+  const start = (name: string) => {
+    const record = {
+      name,
+      attributes: new Map<string, unknown>(),
+      errors: [] as unknown[],
+    };
+    spans.push(record);
+    return {
+      setAttr: (key: string, value: unknown) =>
+        record.attributes.set(key, value),
+      error: (error: unknown) => record.errors.push(error),
+      span: (child: string, operation: (span: unknown) => Promise<unknown>) =>
+        operation(start(child)),
+    };
+  };
   return {
-    queryClient,
-    queryPersistence: setupQueryPersistence({
-      queryClient,
-      scopes: createQueryPersistenceScopes('test'),
-    }),
+    Telemetry: {
+      span: (name: string, operation: (span: unknown) => Promise<unknown>) =>
+        operation(start(name)),
+    },
   };
 });
+vi.mock('@core/util/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/util/platform')>()),
+  isTauri: () => platform.tauri,
+}));
+// `signIn` sets up the real query persistence as `@queries/client` does, on
+// fresh modules for each test; only the UI, network and native edges are
+// stubbed. A mocked module outlives `vi.resetModules`, so this one reads it.
+vi.mock('@queries/client', () => ({
+  get queryClient() {
+    return client.current?.queryClient;
+  },
+  get queryPersistence() {
+    return client.current?.queryPersistence;
+  },
+  get queryPersistenceScope() {
+    return client.current?.queryPersistenceScope;
+  },
+}));
 vi.mock('@app/observability/reload', () => ({ reloadApp: vi.fn() }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ track: vi.fn(), reset: vi.fn() }),
@@ -41,7 +89,9 @@ vi.mock('@queries/email/outbox-session', () => ({
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   recordGraphqlMutationQueueCleared: vi.fn(async () => {}),
-  setGraphqlSoupSessionActive: vi.fn(),
+  setGraphqlSoupSessionActive: () => {
+    if (soupSession.fail) throw soupSession.fail;
+  },
 }));
 vi.mock('@service-auth/client', () => ({
   authServiceClient: { logout: vi.fn() },
@@ -50,19 +100,18 @@ vi.mock('./push-registration-lifecycle', () => ({
   unregisterPushRegistrationsForLogout: vi.fn(async () => {}),
 }));
 
-import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
-import { registerCacheHost } from '@graphql-cache/lifecycle';
-import { getOrCreateCacheScope } from '@graphql-cache/scope';
-import { beginCacheWriteSession } from '@graphql-cache/session-writes';
-import { type Span, Telemetry } from '@macro-inc/observability';
-import { createPersistenceKey } from '@queries/persistence';
-import {
-  createPerQueryIDBStore,
-  type PersistedQueryEntry,
-} from '@queries/persistence/per-query-idb';
-import { clearLocalAuthSession } from './logout';
-
 const USER = 'user-a@example.com';
+const SCOPED_STORES = [
+  'channels',
+  'email-threads',
+  'soup-list-queries',
+  'calendar',
+  'user-info',
+];
+/** The scoped stores a web page opens. */
+const WEB_STORES = 2;
+/** Longer than the persistence write debounce. */
+const PAST_WRITE_DEBOUNCE_MS = 1_200;
 
 const entry = (queryKey: unknown[]): PersistedQueryEntry => ({
   queryHash: JSON.stringify(queryKey),
@@ -73,18 +122,91 @@ const entry = (queryKey: unknown[]): PersistedQueryEntry => ({
   buster: 'test',
 });
 
-// Named once, before logout: a logout that rotates the cache scope must not
-// make the old stores look empty by reading new ones.
-const scope = getOrCreateCacheScope();
-const store = (name: string) =>
-  createPerQueryIDBStore({
-    dbName: createPersistenceKey(`${name}-${scope}`, 1),
-  });
+const databaseNames = async () =>
+  (await indexedDB.databases()).flatMap((database) =>
+    database.name ? [database.name] : []
+  );
 
-// The page's storage-backed cache host, which a logout wipes in place.
-registerCacheHost({ ...createNoopCacheHost(), disabled: false });
+/** The page's storage-backed cache host, which a logout wipes in place. */
+const storageHost = (): CacheHost => ({
+  ...createNoopCacheHost(),
+  disabled: false,
+});
+
+/** A page signed in as the user, with fresh modules on a fresh device. */
+async function signIn(host: CacheHost = storageHost()) {
+  const { registerCacheHost } = await import('@graphql-cache/lifecycle');
+  registerCacheHost(host);
+  const { beginCacheWriteSession } = await import(
+    '@graphql-cache/session-writes'
+  );
+  await beginCacheWriteSession(async () => {}).ready;
+  const { createPersistenceKey } = await import('@queries/persistence');
+  const { createPerQueryIDBStore } = await import(
+    '@queries/persistence/per-query-idb'
+  );
+  const { QueryClient } = await import('@tanstack/query-core');
+  const { getOrCreateCacheScope } = await import('@graphql-cache/scope');
+  const { setupQueryPersistence } = await import('@queries/persistence');
+  const { createQueryPersistenceScopes } = await import(
+    '@queries/persistence-scopes'
+  );
+  const queryClient = new QueryClient();
+  const queryPersistenceScope = getOrCreateCacheScope();
+  client.current = {
+    queryClient,
+    queryPersistenceScope,
+    queryPersistence: setupQueryPersistence({
+      queryClient,
+      scopes: createQueryPersistenceScopes('test', queryPersistenceScope),
+    }),
+  };
+  const { clearLocalAuthSession } = await import('./logout');
+  const storeName = (name: string, scope: string) =>
+    createPersistenceKey(`${name}-${scope}`, 1);
+  const store = (name: string, scope = queryPersistenceScope) =>
+    createPerQueryIDBStore({ dbName: storeName(name, scope) });
+  return {
+    clearLocalAuthSession,
+    // Read before logout: a rotation must not make the old stores look empty
+    // by reading new ones.
+    scope: queryPersistenceScope,
+    store,
+    /** The scoped stores of `scope` that exist on the device. */
+    storesOf: async (scope: string) =>
+      (await databaseNames()).filter((name) =>
+        SCOPED_STORES.some((store) => name === storeName(store, scope))
+      ),
+    /** Writes a record of the user into each of `scope`'s stores. */
+    populate: async (scope: string) => {
+      for (const name of SCOPED_STORES) {
+        const target = store(name, scope);
+        target.set(entry([name, USER]));
+        await target.flush();
+      }
+    },
+  };
+}
+
+const span = (name: string) => {
+  const found = spans.filter((span) => span.name === name);
+  expect(found).toHaveLength(1);
+  return found[0];
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.resetModules();
+  localStorage.clear();
+  globalThis.indexedDB = new IDBFactory();
+  platform.tauri = false;
+  soupSession.fail = undefined;
+  spans.length = 0;
+  client.current = undefined;
+});
 
 it("leaves none of a signed-out user's Soup backfill checkpoints or channel and email thread stores", async () => {
+  const { clearLocalAuthSession, store } = await signIn();
   const backfill = [
     `graphql-soup-backfill:v19:${USER}:core`,
     `graphql-soup-backfill:c3:${USER}:email`,
@@ -111,46 +233,24 @@ it("leaves none of a signed-out user's Soup backfill checkpoints or channel and 
   ).toBeUndefined();
 });
 
-const SCOPED_STORES = [
-  'channels',
-  'email-threads',
-  'soup-list-queries',
-  'calendar',
-  'user-info',
-];
+it("leaves none of the signed-out user's recent background images", async () => {
+  const { clearLocalAuthSession } = await signIn();
+  const state = await import('@core/media/recent-background-state');
+  const images = await import('@core/media/recent-background-images');
+  await state.rememberRecentBackgroundImage({
+    id: 'image-1',
+    path: 'data:image/jpeg;base64,AAAA',
+  });
+  expect(await images.loadRecentBackgroundImages()).toHaveLength(1);
 
-const databaseNames = async () =>
-  (await indexedDB.databases()).flatMap((database) =>
-    database.name ? [database.name] : []
-  );
+  await clearLocalAuthSession();
 
-/** The scoped stores of `scope` that exist on the device. */
-const storesOf = async (scope: string) =>
-  (await databaseNames()).filter((name) =>
-    SCOPED_STORES.some(
-      (store) => name === createPersistenceKey(`${store}-${scope}`, 1)
-    )
-  );
-
-/** Writes a record of the signed-out user under another cache scope. */
-async function populate(scope: string) {
-  for (const name of SCOPED_STORES) {
-    const other = createPerQueryIDBStore({
-      dbName: createPersistenceKey(`${name}-${scope}`, 1),
-    });
-    other.set(entry([name, USER]));
-    await other.flush();
-  }
-}
-
-const signIn = () => beginCacheWriteSession(async () => {}).ready;
-
-afterEach(() => {
-  vi.restoreAllMocks();
+  expect(await images.loadRecentBackgroundImages()).toEqual([]);
+  expect(state.recent()).toEqual([]);
 });
 
 it('deletes the stores of a cache scope an earlier logout could not wipe', async () => {
-  await signIn();
+  const { clearLocalAuthSession, populate, scope, storesOf } = await signIn();
   // An earlier logout whose wipe failed rotated the scope and left these.
   const earlier = crypto.randomUUID();
   await populate(earlier);
@@ -163,10 +263,13 @@ it('deletes the stores of a cache scope an earlier logout could not wipe', async
 });
 
 it('finishes logout while another connection blocks deleting a retired store', async () => {
-  await signIn();
+  const { clearLocalAuthSession, populate, storesOf } = await signIn();
   const earlier = crypto.randomUUID();
   await populate(earlier);
-  const name = createPersistenceKey(`channels-${earlier}`, 1);
+  const name = (await storesOf(earlier)).find((name) =>
+    name.startsWith('channels-')
+  );
+  if (!name) throw new Error('missing channel store');
   // A connection that ignores versionchange holds the deletion open.
   const holder = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, 1);
@@ -177,41 +280,59 @@ it('finishes logout while another connection blocks deleting a retired store', a
   await expect(clearLocalAuthSession()).resolves.toBeUndefined();
 
   expect(await storesOf(earlier)).toEqual([name]);
+  expect(
+    Object.fromEntries(span('auth.logout.delete_retired_stores').attributes)
+  ).toMatchObject({
+    'auth.logout.retired_stores_deleted': SCOPED_STORES.length - 1,
+    'auth.logout.retired_stores_blocked': 1,
+  });
   holder.close();
   await vi.waitFor(async () => expect(await storesOf(earlier)).toEqual([]));
 });
 
-it('records what logout cleared on its span, and no account identifiers', async () => {
-  const attributes = new Map<string, unknown>();
-  const span = vi.spyOn(Telemetry, 'span').mockImplementation(((
-    _name: string,
-    operation: (span: Span) => Promise<unknown>
-  ) =>
-    operation({
-      setAttr: (key: string, value: unknown) => attributes.set(key, value),
-    } as unknown as Span)) as typeof Telemetry.span);
-  await signIn();
-  await populate(crypto.randomUUID());
+it('records what logout cleared on its spans, and no account identifiers', async () => {
+  const { clearLocalAuthSession, populate, scope } = await signIn();
+  const earlier = crypto.randomUUID();
+  await populate(earlier);
 
   await clearLocalAuthSession('session-expired');
 
-  expect(span).toHaveBeenCalledWith(
-    'auth.logout.clear_local',
-    expect.any(Function)
-  );
-  expect(Object.fromEntries(attributes)).toEqual({
+  expect(
+    Object.fromEntries(span('auth.logout.clear_local').attributes)
+  ).toEqual({
     'auth.logout.cause': 'session-expired',
-    'auth.logout.stores_cleared': 2,
+    'auth.logout.scopes_cleared': WEB_STORES,
     'auth.logout.failed_steps': 0,
+    'auth.logout.recent_backgrounds_cleared': true,
+  });
+  expect(
+    Object.fromEntries(span('auth.logout.delete_retired_stores').attributes)
+  ).toEqual({
     'auth.logout.retired_stores_deleted': SCOPED_STORES.length,
     'auth.logout.retired_stores_blocked': 0,
     'auth.logout.retired_stores_failed': 0,
     'auth.logout.retired_stores_timed_out': false,
   });
+  const recorded = JSON.stringify(
+    spans.map((span) => [...span.attributes.values()])
+  );
+  for (const identifier of [USER, scope, earlier]) {
+    expect(recorded).not.toContain(identifier);
+  }
+});
+
+it('records a failed logout on its span and rejects with the failure', async () => {
+  const { clearLocalAuthSession } = await signIn();
+  const failure = new Error('session teardown failed');
+  soupSession.fail = failure;
+
+  await expect(clearLocalAuthSession()).rejects.toBe(failure);
+
+  expect(span('auth.logout.clear_local').errors).toEqual([failure]);
 });
 
 it("deletes this session's stores when wiping them in place fails", async () => {
-  await signIn();
+  const { clearLocalAuthSession, scope, store, storesOf } = await signIn();
   const channels = store('channels');
   channels.set(entry(['channel', 'directory', USER]));
   await channels.flush();
@@ -223,6 +344,29 @@ it("deletes this session's stores when wiping them in place fails", async () => 
 
   // The failed wipe moves the next session to a new scope; nothing of the
   // old one stays on the device.
+  expect(localStorage.getItem('graphql-cache:scope')).not.toBe(scope);
+  expect(await storesOf(scope)).toEqual([]);
+});
+
+it('leaves no desktop store of the old scope when the cache host wipe fails', async () => {
+  platform.tauri = true;
+  const { clearLocalAuthSession, scope, store, storesOf } = await signIn({
+    ...storageHost(),
+    clear: async () => {
+      throw new Error('cache wipe failed');
+    },
+  });
+  const userInfo = store('user-info');
+  userInfo.set(entry(['auth', 'user-info']));
+  await userInfo.flush();
+  expect(await storesOf(scope)).toContainEqual(
+    expect.stringMatching(/^user-info-/)
+  );
+
+  await clearLocalAuthSession();
+  // The signed-out marker logout sets must not recreate a retired store.
+  await new Promise((resolve) => setTimeout(resolve, PAST_WRITE_DEBOUNCE_MS));
+
   expect(localStorage.getItem('graphql-cache:scope')).not.toBe(scope);
   expect(await storesOf(scope)).toEqual([]);
 });
