@@ -11,6 +11,7 @@ import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../component/PrStatus';
 import { usePrPage } from '../context/pr-page-context';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
+import { PrChecksDialog } from '../pr-checks-dialog';
 import { createPrPageLayout } from '../primitives/create-pr-page-layout';
 import { prLifecycleStatus } from '../primitives/pr-page-state';
 import { PrPageTopBar } from './pr-page-top-bar';
@@ -18,12 +19,7 @@ import { PrReviewIsland } from './pr-review-island';
 import { PrSlimBar } from './pr-slim-bar';
 import { PrBranchPopover } from './shared/pr-branch';
 import { PrChangesView } from './shared/pr-changes';
-import {
-  PrChecksDialog,
-  PrDetailsColumn,
-  PrMergeBox,
-  PrStackList,
-} from './shared/pr-details';
+import { PrDetailsColumn, PrMergeBox, PrStackList } from './shared/pr-details';
 import { PrMetadataPills, PrStackPill, PrTitleRow } from './shared/pr-header';
 import { PrPageContent } from './shared/pr-page-content';
 import type { PrPageViewProps } from './shared/pr-page-view-props';

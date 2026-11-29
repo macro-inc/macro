@@ -48,3 +48,17 @@ export function orderChecks(
     (a, b) => OUTCOME_ORDER[checkOutcome(a)] - OUTCOME_ORDER[checkOutcome(b)]
   );
 }
+
+/** Preserve neutral/skipped runs without counting them as successful checks. */
+export function groupChecks(
+  checks: readonly GithubPullRequestCheckRun[]
+): Record<CheckOutcome, GithubPullRequestCheckRun[]> {
+  const groups: Record<CheckOutcome, GithubPullRequestCheckRun[]> = {
+    failed: [],
+    pending: [],
+    passed: [],
+    other: [],
+  };
+  for (const check of checks) groups[checkOutcome(check)].push(check);
+  return groups;
+}

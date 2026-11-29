@@ -104,7 +104,7 @@ export function PrChecksStatusIcon(props: {
   const total = () => props.page.pullRequest.checks?.length ?? 0;
   const state = () => {
     if (checks().failed > 0) return 'failure';
-    if (checks().pending > 0) return 'pending';
+    if (checks().pending > 0) return 'running';
     if (checks().passed > 0) return 'success';
     return total() > 0 ? 'skipped' : 'none';
   };
@@ -116,6 +116,7 @@ export function PrChecksStatusIcon(props: {
       size="icon-sm"
       aria-label={label()}
       tooltip={label()}
+      disabled={total() === 0}
       onClick={(event) => props.onClick(event.currentTarget)}
     >
       <CheckStateIcon

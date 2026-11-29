@@ -662,60 +662,6 @@ describe('checks expansion row', () => {
   });
 });
 
-describe('height-fitted checks', () => {
-  it('fits six checks without an expander and reserves its row when the viewport shrinks', () => {
-    const viewport = document.createElement('div');
-    document.body.append(viewport);
-    let height = 256;
-    Object.defineProperty(viewport, 'clientHeight', { get: () => height });
-    const geometry = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue(new DOMRect(0, 0, 200, 36));
-    mocks.resizes.length = 0;
-    const source = createSamplePrPage();
-    const page = source.page();
-    if (!page) throw new Error('Missing sample');
-    const dispose = render(
-      () =>
-        createComponent(PrPageProvider, {
-          value: source,
-          get children() {
-            return createComponent(PrChecksList, {
-              page,
-              spacious: true,
-              fitContainer: viewport,
-            });
-          },
-        }),
-      viewport
-    );
-    try {
-      const list = viewport.firstElementChild;
-      if (!(list instanceof HTMLElement))
-        throw new Error('Missing checks list');
-      list.style.rowGap = '8px';
-      mocks.resizes.forEach((resize) => resize());
-      expect(list.children).toHaveLength(6);
-      expect(list.querySelector('button[aria-expanded]')).toBeNull();
-      height = 212;
-      mocks.resizes.forEach((resize) => resize());
-      expect(list.children).toHaveLength(5);
-      const expand = list.querySelector('button[aria-expanded]');
-      if (!(expand instanceof HTMLButtonElement))
-        throw new Error('Missing overflow control');
-      expand.click();
-      expect(list.children).toHaveLength(7);
-      expand.click();
-      expect(list.children).toHaveLength(5);
-    } finally {
-      dispose();
-      viewport.remove();
-      geometry.mockRestore();
-      mocks.resizes.length = 0;
-    }
-  });
-});
-
 describe('PR discussion and direct branch copying', () => {
   it('collapses Discussion and expands hidden bot context without dropping human replies', () => {
     const container = document.createElement('div');

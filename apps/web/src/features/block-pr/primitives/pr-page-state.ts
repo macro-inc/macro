@@ -62,16 +62,17 @@ export function prStatusTint(state: PrStatusBand) {
   };
 }
 
-/** A positive mergeability answer is required; missing backend data never enables Merge. */
+/** Unknown mergeability does not block; known requirements and action permissions still do. */
 export function prPageReadyToMerge(input: {
   status?: string | null;
   draft?: boolean | null;
   mergeState?: 'mergeable' | 'conflicting' | 'unknown';
   checks?: GithubPullRequestCheckRun[] | null;
   reviewers?: readonly PrPageReviewer[];
+  requiredApprovals?: number;
 }): boolean {
   if (input.status !== 'open' || input.draft !== false) return false;
-  if (input.mergeState !== 'mergeable') return false;
+  if (input.mergeState === 'conflicting') return false;
   if (
     input.reviewers?.some(
       (reviewer) =>
@@ -79,6 +80,12 @@ export function prPageReadyToMerge(input: {
     )
   )
     return false;
+  if (input.requiredApprovals !== undefined) {
+    const approvals =
+      input.reviewers?.filter((reviewer) => reviewer.state === 'approved')
+        .length ?? 0;
+    if (approvals < input.requiredApprovals) return false;
+  }
   const checks = summarizeChecks(input.checks ?? []);
   return checks.failed === 0 && checks.pending === 0;
 }
@@ -123,19 +130,6 @@ export function prVisibleChecks(
     ...ordered.filter((check) => checkOutcome(check) !== 'pending'),
   ];
   return expanded ? all : all.slice(0, collapsedCount);
-}
-
-/** Reserve an expansion row only when all checks do not fit the bounded list. */
-export function prChecksFitCount(
-  count: number,
-  height: number,
-  rowHeight: number,
-  gap: number
-): number {
-  if (rowHeight <= 0 || height <= 0) return 0;
-  const capacity = Math.max(0, Math.floor((height + gap) / (rowHeight + gap)));
-  if (count <= capacity) return count;
-  return Math.max(0, Math.floor((height - rowHeight) / (rowHeight + gap)));
 }
 
 export type PrListDensity = 'compact' | 'touch';

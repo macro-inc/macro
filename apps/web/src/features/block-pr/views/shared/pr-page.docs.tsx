@@ -11,11 +11,11 @@ import {
   type PrSampleScenario,
   samplePrPage,
 } from '../../data/pr-page-samples';
+import { PrChecksDialog } from '../../pr-checks-dialog';
 import { prPageTimeline } from '../../primitives/pr-page-timeline';
 import { PrSlimBar } from '../pr-slim-bar';
 import { PrBranchPopover } from './pr-branch';
 import {
-  PrChecksDialog,
   PrChecksList,
   PrDetailsColumn,
   PrMergeBox,
@@ -130,18 +130,92 @@ function ChecksDemo() {
 
 // #region demo:checks-dialog
 function ChecksDialogDemo() {
-  const [open, setOpen] = createSignal(false);
+  const now = Date.now();
+  const mixed = [
+    'e2e / chrome',
+    'e2e / safari',
+    'integration',
+    'deploy preview',
+    'lint',
+    'typecheck',
+    'unit tests',
+    'build',
+    'format',
+    'schema',
+    'conventions',
+    'security',
+  ].map((name, index) => ({
+    id: 200 + index,
+    name,
+    status: index === 2 || index === 3 ? 'in_progress' : 'completed',
+    conclusion: index < 2 ? 'failure' : index > 3 ? 'success' : undefined,
+    startedAt: new Date(now - (index + 1) * 60_000).toISOString(),
+    completedAt:
+      index === 2 || index === 3 ? undefined : new Date(now).toISOString(),
+    url: `https://github.com/example-org/example-repo/actions/runs/${200 + index}`,
+  }));
+  const cases = [
+    { title: 'C1: 2 failing, 2 running, 8 passed', checks: mixed },
+    {
+      title: 'All passed / empty failing and running filters',
+      checks: mixed.slice(4),
+    },
+    {
+      title: 'Missing duration and run URL',
+      checks: mixed
+        .slice(0, 4)
+        .map(({ id, name, status, conclusion }) => ({
+          id,
+          name,
+          status,
+          conclusion,
+        })),
+    },
+    {
+      title: 'Neutral completed checks are not passes',
+      checks: [
+        {
+          id: 250,
+          name: 'Skipped job',
+          status: 'completed',
+          conclusion: 'skipped',
+        },
+      ],
+    },
+  ];
   return (
-    <SamplePreview scenario="author-merge">
-      {(page) => (
-        <>
-          <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-            Open checks dialog
-          </Button>
-          <PrChecksDialog page={page()} open={open()} onOpenChange={setOpen} />
-        </>
-      )}
-    </SamplePreview>
+    <div class="flex flex-wrap gap-3">
+      <For each={cases}>
+        {(item) => {
+          const [open, setOpen] = createSignal(false);
+          let trigger: HTMLButtonElement | undefined;
+          return (
+            <SamplePreview change={withChecks(item.checks)}>
+              {(page) => (
+                <>
+                  <Button
+                    ref={(element) => {
+                      trigger = element;
+                    }}
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setOpen(true)}
+                  >
+                    {item.title}
+                  </Button>
+                  <PrChecksDialog
+                    page={page()}
+                    open={open()}
+                    onOpenChange={setOpen}
+                    returnFocus={trigger}
+                  />
+                </>
+              )}
+            </SamplePreview>
+          );
+        }}
+      </For>
+    </div>
   );
 }
 // #endregion

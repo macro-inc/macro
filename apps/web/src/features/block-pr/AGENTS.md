@@ -17,6 +17,7 @@ for reference; the routed page uses the redesigned composition.
 - `views/pr-slim-bar.tsx`: option C's status strip and shared band tab row.
 - `primitives/create-pr-page-layout.ts`: measured docking mode and saved Details preference.
 - `views/shared/pr-page.docs.tsx`: isolated component-state examples in the UI gallery.
+- `pr-checks-dialog.tsx`: checks-overlay state and desktop/touch switch; its views share grouped check rows and filters.
 - `data/queries.ts`: stored PR detail adapter.
 - `data/pr-changes.ts`: storage changeset and patch adapter.
 - `primitives/create-pr-actions.ts`: existing merge, draft, and state writes.
@@ -41,11 +42,11 @@ for reference; the routed page uses the redesigned composition.
   chrome in each consumer.
 - Keep the lifecycle status icon independent of checks/review band tint.
 - Anchor floating Details to its toggle and keep its transient state separate from the docked Overview preference.
-- Open title and View all checks actions in a fixed-height checks dialog with a pinned header and height-fitted expansion; keep Details lists pending-first and capped at five rows.
+- Open title and View all checks actions in C1: content-fitted 640px dialog or MobileDrawer, fixed title/tabs, grouped state filters, and a scrolling body; keep Details checks pending-first and capped at five rows.
 - Keep the normal top bar visible; use option C's full-width status strip after the measured title/pill boundary, never directional hide/reveal.
 - Use one page scroller and background for Overview and Changes; keep toolbars, file headers, and the tree sticky against it.
 - Size title/actions with real DOM flex wrappers; desktop HeaderIsland returns a fragment and drops layout classes.
-- Keep checks-dialog rows 36px on desktop and 44px on touch, with a pinned header and only the list scrolling.
+- Keep C1 check rows 36px on desktop and 44px in the sheet; fold Passed while checks fail or run, and keep skipped/neutral checks under Other in All without counting them as passes.
 - Confine status fades to the measured title/pills/tabs band and its opaque pinned strip; keep the top bar untinted and all content below opaque.
 - Start vertical rails below the band and use translucent edge-frame for boundaries over the tint; preserve solid diff-card surfaces.
 - Reuse SidePanel.HeaderActionsOutlet, ShareTrigger, and SidePanel.Toggle in the standard right-aligned header group; keep titles/icons single-line and non-shrinking respectively.

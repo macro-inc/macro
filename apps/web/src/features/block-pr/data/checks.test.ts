@@ -1,10 +1,12 @@
 import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
+import { createComponent, createSignal } from 'solid-js';
+import { render } from 'solid-js/web';
 import { describe, expect, it, vi } from 'vitest';
+import { PrChecksDialog } from '../pr-checks-dialog';
 import { createPrPageActions } from '../primitives/create-pr-page-actions';
 import {
   parsePrSuggestion,
   prAdjacentUnviewedFile,
-  prChecksFitCount,
   prCommentHasInlineAnchor,
   prFileCommentCounts,
   prPageReadyToMerge,
@@ -13,8 +15,13 @@ import {
   prStatusBand,
   prVisibleChecks,
 } from '../primitives/pr-page-state';
-import { orderChecks, summarizeChecks } from './checks';
+import { groupChecks, orderChecks, summarizeChecks } from './checks';
+import { createSamplePrPage } from './pr-page-samples';
 
+const device = vi.hoisted(() => ({ touch: false }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => device.touch,
+}));
 const check = (
   name: string,
   status: string,
@@ -266,8 +273,10 @@ describe('PR page state', () => {
     );
   });
 
-  it('requires known mergeability, settled checks, and completed reviews before merging', () => {
-    expect(prPageReadyToMerge({ status: 'open', draft: false })).toBe(false);
+  it('blocks known conflicts and unfinished requirements without blocking unknown mergeability', () => {
+    expect(prPageReadyToMerge({ status: 'open', draft: false })).toBe(true);
+    expect(prPageReadyToMerge({ status: 'open', draft: false, mergeState: 'unknown' })).toBe(true);
+    expect(prPageReadyToMerge({ status: 'open', draft: false, requiredApprovals: 2, reviewers: [{ githubUserId: '1', state: 'approved' }] })).toBe(false);
     expect(
       prPageReadyToMerge({
         status: 'open',
@@ -386,15 +395,166 @@ describe('PR page state', () => {
   });
 });
 
-describe('bounded checks list capacity', () => {
-  it('uses all available rows and reserves expansion only for overflow', () => {
-    expect(prChecksFitCount(6, 256, 36, 8)).toBe(6);
-    expect(prChecksFitCount(7, 256, 36, 8)).toBe(5);
-    expect(prChecksFitCount(20, 256, 44, 8)).toBe(4);
-    expect(prChecksFitCount(20, 520, 36, 8)).toBe(11);
-    expect(prChecksFitCount(20, 36, 36, 8)).toBe(0);
-    expect(prChecksFitCount(20, 0, 36, 8)).toBe(0);
+describe('grouped checks', () => {
+  it('keeps every run in its actual state without mutating the source', () => {
+    const groups = groupChecks(CHECKS);
+    expect(groups.failed.map((run) => run.name)).toEqual([
+      'unit tests',
+      'deploy',
+    ]);
+    expect(groups.pending.map((run) => run.name)).toEqual([
+      'queued',
+      'browser tests',
+    ]);
+    expect(groups.passed.map((run) => run.name)).toEqual(['typecheck', 'lint']);
+    expect(groups.other.map((run) => run.name)).toEqual(['preview']);
+    expect(Object.values(groups).flat()).toHaveLength(CHECKS.length);
+    expect(CHECKS[0].name).toBe('typecheck');
     expect(prVisibleChecks(CHECKS, false, 3)).toHaveLength(3);
     expect(prVisibleChecks(CHECKS, true, 3)).toHaveLength(7);
+  });
+});
+
+describe('C1 grouped checks', () => {
+  it.each([false, true])(
+    'filters, folds passed checks, and keeps run metadata honest (touch: %s)',
+    (touch) => {
+      device.touch = touch;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+      const container = document.createElement('div');
+      document.body.append(container);
+      const source = createSamplePrPage();
+      const sample = source.page();
+      if (!sample) throw new Error('Missing sample');
+      const checks = [
+        {
+          id: 501,
+          name: 'Failed run',
+          status: 'completed',
+          conclusion: 'failure',
+          url: 'https://github.com/example-org/example-repo/actions/runs/501',
+          startedAt: '2026-01-01T00:00:00Z',
+          completedAt: '2026-01-01T00:01:00Z',
+        },
+        { id: 502, name: 'Queued run', status: 'queued' },
+        {
+          id: 503,
+          name: 'Passed run',
+          status: 'completed',
+          conclusion: 'success',
+        },
+        {
+          id: 504,
+          name: 'Skipped run',
+          status: 'completed',
+          conclusion: 'skipped',
+        },
+      ];
+      const dispose = render(
+        () =>
+          createComponent(PrChecksDialog, {
+            page: { ...sample, pullRequest: { ...sample.pullRequest, checks } },
+            open: true,
+            onOpenChange: () => {},
+          }),
+        container
+      );
+      try {
+        const dialog = document.querySelector('[role="dialog"]');
+        if (!(dialog instanceof HTMLElement))
+          throw new Error('Missing checks overlay');
+        const select = (value: string) => {
+          const input = dialog.querySelector(`input[value="${value}"]`);
+          if (!(input instanceof HTMLInputElement))
+            throw new Error('Missing filter');
+          input.click();
+        };
+        expect(
+          [...dialog.querySelectorAll('[data-check-group]')].map((group) =>
+            group.getAttribute('data-check-group')
+          )
+        ).toEqual(['failed', 'pending', 'passed', 'other']);
+        expect(dialog.querySelector('[data-check-id="503"]')).toBeNull();
+        const passed = dialog.querySelector(
+          '[data-check-group="passed"] > button'
+        );
+        if (!(passed instanceof HTMLButtonElement))
+          throw new Error('Missing group control');
+        passed.click();
+        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
+        select('failed');
+        expect(dialog.querySelectorAll('[data-check-id]')).toHaveLength(1);
+        expect(
+          dialog.querySelector('[data-check-id="501"] a')?.getAttribute('href')
+        ).toBe(checks[0].url);
+        expect(
+          dialog.querySelector('[data-check-id="501"]')?.textContent
+        ).toContain('1m 0s');
+        select('pending');
+        const queued = dialog.querySelector('[data-check-id="502"]');
+        expect(queued?.querySelector('a')).toBeNull();
+        expect(queued?.textContent).toBe('Queued run');
+        select('all');
+        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
+        expect(dialog.querySelector('[data-check-id="504"]')).not.toBeNull();
+      } finally {
+        dispose();
+        container.remove();
+        device.touch = false;
+        vi.unstubAllGlobals();
+      }
+    }
+  );
+
+  it('opens all-passed groups, handles empty filters, and refuses zero-check overlays', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const source = createSamplePrPage();
+    const sample = source.page();
+    if (!sample) throw new Error('Missing sample');
+    const [checks, setChecks] = createSignal([
+      {
+        id: 505,
+        name: 'Passed run',
+        status: 'completed',
+        conclusion: 'success',
+      },
+    ]);
+    const dispose = render(
+      () =>
+        createComponent(PrChecksDialog, {
+          get page() {
+            return {
+              ...sample,
+              pullRequest: { ...sample.pullRequest, checks: checks() },
+            };
+          },
+          open: true,
+          onOpenChange: () => {},
+        }),
+      container
+    );
+    try {
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog?.querySelector('[data-check-id="505"]')).not.toBeNull();
+      const input = dialog?.querySelector('input[value="failed"]');
+      if (!(input instanceof HTMLInputElement))
+        throw new Error('Missing failing filter');
+      input.click();
+      expect(dialog?.querySelector('[data-check-group]')).toBeNull();
+      expect(dialog?.textContent).toContain('No failing checks');
+      setChecks([]);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      dispose();
+      container.remove();
+    }
   });
 });

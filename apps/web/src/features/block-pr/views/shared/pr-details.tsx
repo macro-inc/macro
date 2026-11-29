@@ -11,12 +11,9 @@ import {
 } from '@entity/composed/list-entity/foreign';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
-import CaretDown from '@icon/system/regular/caret-down.svg';
 import Chat from '@icon/system/regular/chat.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
-import X from '@icon/system/regular/x.svg';
-import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { Button, Card, CountBadge, cn, Dialog, ToggleSwitch } from '@ui';
+import { Button, Card, CountBadge, cn, ToggleSwitch } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -33,9 +30,9 @@ import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
 import { checkOutcome } from '../../data/checks';
+import { PrChecksDialog } from '../../pr-checks-dialog';
 import {
   type PrListDensity,
-  prChecksFitCount,
   prFileCommentCounts,
   prPageReadyToMerge,
   prVisibleChecks,
@@ -106,39 +103,12 @@ export function PrChecksList(props: {
   page: PrPageReadModel;
   density?: PrListDensity;
   spacious?: boolean;
-  fitContainer?: HTMLDivElement;
 }) {
   const { actions } = usePrPage();
-  const [expanded, setExpanded] = createSignal(false);
   const [dialog, setDialog] = createStore<PrChecksDialogState>({ open: false });
   const checks = () => props.page.pullRequest.checks ?? [];
   const [list, setList] = createSignal<HTMLDivElement>();
-  const [fitLimit, setFitLimit] = createSignal(5);
-  const limit = () => (props.fitContainer ? fitLimit() : 5);
-  const visible = createMemo(() =>
-    prVisibleChecks(checks(), expanded(), limit())
-  );
-  const canExpand = () => checks().length > limit();
-  createResizeObserver(
-    () =>
-      props.fitContainer
-        ? [props.fitContainer, list()].filter(
-            (element): element is HTMLDivElement => element != null
-          )
-        : [],
-    () => {
-      const viewport = props.fitContainer;
-      const root = list();
-      const row = root?.firstElementChild;
-      if (!viewport || !root || !row) return;
-      const rowHeight = row.getBoundingClientRect().height;
-      if (rowHeight <= 0) return;
-      const gap = Number.parseFloat(getComputedStyle(root).rowGap) || 0;
-      setFitLimit(
-        prChecksFitCount(checks().length, viewport.clientHeight, rowHeight, gap)
-      );
-    }
-  );
+  const visible = createMemo(() => prVisibleChecks(checks(), false));
   return (
     <div
       ref={setList}
@@ -207,7 +177,7 @@ export function PrChecksList(props: {
           );
         }}
       </For>
-      <Show when={props.fitContainer ? canExpand() : checks().length > 0}>
+      <Show when={checks().length > 0}>
         <PrListRow
           as="button"
           density={props.density}
@@ -215,30 +185,19 @@ export function PrChecksList(props: {
             'justify-start rounded-lg px-2 text-ink-muted not-touch:hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
             props.spacious && 'min-h-9 px-3 touch:min-h-11'
           )}
-          aria-expanded={props.fitContainer ? expanded() : undefined}
           onClick={() => {
-            if (props.fitContainer) setExpanded(!expanded());
-            else {
-              const trigger = list()?.lastElementChild;
-              setDialog({
-                open: true,
-                trigger:
-                  trigger instanceof HTMLButtonElement ? trigger : undefined,
-              });
-            }
+            const trigger = list()?.lastElementChild;
+            setDialog({
+              open: true,
+              trigger:
+                trigger instanceof HTMLButtonElement ? trigger : undefined,
+            });
           }}
         >
-          <Show when={props.fitContainer}>
-            <CaretDown class={cn('size-3.5', expanded() && 'rotate-180')} />
-          </Show>
-          {props.fitContainer
-            ? expanded()
-              ? t('prPage.showLess')
-              : t('prPage.showMore')
-            : t('prPage.viewAllChecks')}
+          {t('prPage.viewAllChecks')}
         </PrListRow>
       </Show>
-      <Show when={!props.fitContainer && dialog.open}>
+      <Show when={dialog.open}>
         <PrChecksDialog
           page={props.page}
           open={dialog.open}
@@ -247,49 +206,6 @@ export function PrChecksList(props: {
         />
       </Show>
     </div>
-  );
-}
-
-export function PrChecksDialog(props: {
-  page: PrPageReadModel;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  returnFocus?: HTMLButtonElement;
-}) {
-  const [viewport, setViewport] = createSignal<HTMLDivElement>();
-  return (
-    <Dialog
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      position="center"
-      layout="flex"
-      animate
-      class="flex h-[80dvh] w-160 max-h-[80dvh] min-h-0 flex-col overflow-hidden rounded-xl"
-      onCloseAutoFocus={(event) => {
-        if (!props.returnFocus?.isConnected) return;
-        event.preventDefault();
-        props.returnFocus.focus({ preventScroll: true });
-      }}
-    >
-      <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-hidden p-6">
-        <div class="flex shrink-0 items-center justify-between gap-3">
-          <Dialog.Title class="text-base font-medium">
-            {t('prPage.checks')}
-          </Dialog.Title>
-          <Dialog.CloseButton
-            as={Button}
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t('prPage.close')}
-          >
-            <X class="size-4" />
-          </Dialog.CloseButton>
-        </div>
-        <div ref={setViewport} class="min-h-0 flex-1 overflow-y-auto">
-          <PrChecksList page={props.page} spacious fitContainer={viewport()} />
-        </div>
-      </div>
-    </Dialog>
   );
 }
 
@@ -574,20 +490,28 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
         </Show>
         <Card.Body class="flex flex-col gap-3">
           <div class="flex w-full items-center gap-2 text-sm">
-            <CheckStateIcon state={checkState()} circle size="md" />
-            <span class={ready() ? 'text-success' : undefined}>
-              {summary()}
-            </span>
-            <Show
-              when={
-                props.page.checks.pending > 0 || props.page.checks.failed > 0
-              }
-            >
-              <span class="text-ink-muted">
-                {t('prPage.passedChecks', { count: props.page.checks.passed })}
+            <div class="flex min-w-0 flex-1 items-start gap-2">
+              <span class="flex h-lh shrink-0 items-center">
+                <CheckStateIcon state={checkState()} circle size="md" />
               </span>
-            </Show>
-            <span class="flex-1" />
+              <div class="flex min-w-0 flex-col items-start">
+                <span class={ready() ? 'text-success' : undefined}>
+                  {summary()}
+                </span>
+                <Show
+                  when={
+                    props.page.checks.pending > 0 ||
+                    props.page.checks.failed > 0
+                  }
+                >
+                  <span class="text-ink-muted">
+                    {t('prPage.passedChecks', {
+                      count: props.page.checks.passed,
+                    })}
+                  </span>
+                </Show>
+              </div>
+            </div>
             <Show when={props.page.pullRequest.checks?.length}>
               <Button
                 size="sm"

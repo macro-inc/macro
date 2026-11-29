@@ -30,10 +30,15 @@ truncated top-bar text. Status tint lives only in the title/pills/tabs band and
 its pinned strip, reflecting requested changes and failing checks without replacing
 the lifecycle icon. The band fade reaches transparent at its bottom border. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
-checks-only dialog at its bounded 80dvh height, with a wider surface, 24px outer
-padding, and 36px desktop rows (44px on touch). Its header stays fixed. The list
-fits as many rows as its available height permits, with **Show more/less** for
-additional rows. Phones retain a drawer.
+C1 checks-only dialog, 640px wide and fitted to content up to the smaller of
+720px or viewport minus 160px. The title and All/Failing/Running/Passed tabs stay
+fixed while state groups scroll. Failed runs lead with a failure tint; Passed
+starts folded while checks fail or run, and opens by default when all pass.
+Group headers toggle expansion. Filters show their own empty row. Neutral/skipped
+runs remain under Other in All and never count as passes. Available durations and
+GitHub run links appear; workflow names are omitted because stored runs lack them.
+Phones use the C1 MobileDrawer: equal-width tabs, group cards, 44px rows, and a
+passed/total summary. No-check pages expose no View all checks action.
 
 The pills show the author, opened date when known, a GitHub link, branch names,
 linked tasks, and GitHub labels. The GitHub link retains its number and external

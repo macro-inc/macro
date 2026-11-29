@@ -12,11 +12,11 @@ import { createSignal, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
+import { PrChecksDialog } from '../../pr-checks-dialog';
 import { prLifecycleStatus } from '../../primitives/pr-page-state';
 import { PrBranchCopyPill, PrBranchNames } from '../shared/pr-branch';
 import { PrChangesView } from '../shared/pr-changes';
 import {
-  PrChecksDialog,
   PrChecksList,
   PrDetailsSection,
   PrFileList,
