@@ -365,7 +365,8 @@ A week the cache covered is only as current as its last delta, while a REST
 answer shows the server as it is, and a change notice (a `refresh_calendar`
 poke, a write settling) says the server holds something the cache may not. So
 once REST has answered a viewport, or a notice has arrived, the cache answers
-only after a delta that read the server since: the read waits
+only after a delta that read the server since, also when that happens while a
+read waits for its range, on a ready host or a starting one: the read waits
 for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
 one whose backoff has passed; `waiting` when REST answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
@@ -373,7 +374,8 @@ waits for the next poke; one can fail while another tab hands over the
 database. A cache that cannot be brought forward (`behind`) reads REST
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
 from its older copy of a covered week only if REST fails too
-(`calendar.read.older_cache`). A read asks the sync controller mounted for the
+(`calendar.read.older_cache`); a viewport that stops waiting selects no
+further page of that copy. A read asks the sync controller mounted for the
 host it reads, when it needs one: a returning host's first read can start
 before that controller is installed, or while the retiring host's still is,
 and still waits for its own host's delta. With no controller for its host, a

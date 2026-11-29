@@ -557,11 +557,7 @@ export async function readCalendarRange(
         const late = await later(stop);
         // A read nothing waits for any more starts no delta or fetch.
         stop?.throwIfAborted();
-        // Another viewport can show the server while this one waits for a
-        // starting cache, which the cache may not hold yet.
-        const behindNow =
-          behind || (options.sync ? !options.sync.caughtUp() : false);
-        return answerRange(host, args, late, behindNow, {
+        return answerRange(host, args, late, behind, {
           ...options,
           ...(stop ? { signal: stop } : {}),
         });
@@ -571,18 +567,25 @@ export async function readCalendarRange(
   return answerRange(host, args, first, behind, options);
 }
 
-/** The viewport from the host's first answer to this read. */
+/**
+ * The viewport from the host's first answer to this read, which `behindBefore`
+ * says was asked of a cache behind what the server showed.
+ */
 async function answerRange(
   host: RangeHost,
   args: CalendarRangeCacheArgs,
   first: CalendarRangeCacheResult,
-  behind: boolean,
+  behindBefore: boolean,
   options: RangeReadOptions
 ): Promise<CalendarRangeRead> {
   let result = first;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
   // A first answer that comes once nothing waits for it starts no delta.
   options.signal?.throwIfAborted();
+  // Another viewport can show the server while this read waits for its first
+  // answer, ready host or starting, which the cache may not hold yet.
+  const behind =
+    behindBefore || (options.sync ? !options.sync.caughtUp() : false);
   const catchUp = behind
     ? await catchUpBeforeAnswering(result, options)
     : 'current';
@@ -595,7 +598,7 @@ async function answerRange(
     .exhaustive(() => undefined);
   // A read nothing waits for any more fetches none of the gaps that shows.
   options.signal?.throwIfAborted();
-  if (!current) return olderRange(host, result);
+  if (!current) return olderRange(host, result, options.signal);
   result = current;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
   const fetchPage = options.fetchPage ?? fetchCalendarOccurrencePage;
@@ -622,14 +625,20 @@ async function answerRange(
 
 /**
  * A read REST answers first, so it fetches nothing: a covered week keeps what
- * the cache holds in case REST fails, and a week with gaps keeps nothing.
+ * the cache holds in case REST fails, and a week with gaps keeps nothing. Once
+ * `signal` aborts it selects no further page of that week.
  */
 async function olderRange(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  range: Extract<CalendarRangeCacheResult, { kind: 'range' }>
+  range: Extract<CalendarRangeCacheResult, { kind: 'range' }>,
+  signal: AbortSignal | undefined
 ): Promise<CalendarRangeRead> {
   if (range.gaps.length > 0) return { kind: 'behind' };
-  const { items } = await readOccurrenceItems(host, range.occurrenceKeys);
+  const { items } = await readOccurrenceItems(
+    host,
+    range.occurrenceKeys,
+    signal
+  );
   return { kind: 'behind', older: { items, syncStatus: latestSyncStatus } };
 }
 

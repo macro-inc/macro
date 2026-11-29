@@ -1140,6 +1140,35 @@ describe('readCalendarViewport after the server showed newer data', () => {
     expect(current.catchUp).not.toHaveBeenCalled();
     expect(span.attributes['calendar.read.catch_up']).toBeUndefined();
   });
+
+  it.each(['already answering', 'starting'] as const)(
+    'catches up first when the server shows newer data while a host %s reads the range',
+    async (mode) => {
+      const answered = answeredHost();
+      // A copy the cache never answered through: its read is the startup read.
+      const host = mode === 'starting' ? { ...answered } : answered;
+      const first = deferred<CalendarRangeCacheResult>();
+      host.calendarRange.mockReturnValueOnce(first.promise);
+      let current = true;
+      const catchUp = vi.fn(async (): Promise<CalendarCatchUp> => 'held');
+      const { result, direct } = read(host, {
+        sync: { caughtUp: () => current, catchUp },
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(host.calendarRange).toHaveBeenCalledOnce();
+
+      // Another viewport shows the server's answer before this range lands.
+      current = false;
+      first.resolve(covered());
+
+      await expect(result).resolves.toMatchObject({ source: 'cache' });
+      expect(direct).not.toHaveBeenCalled();
+      expect({
+        catchUps: catchUp.mock.calls.length,
+        ranges: host.calendarRange.mock.calls.length,
+      }).toEqual({ catchUps: 1, ranges: 2 });
+    }
+  );
 });
 
 describe('a ready cache path once its viewport stops waiting', () => {
@@ -1250,6 +1279,44 @@ describe('a ready cache path once its viewport stops waiting', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(host.readRecordsByKeys).toHaveBeenCalledOnce();
   });
+
+  it.each(['cancelled', 'past its wait'] as const)(
+    'selects no further page of the older cached week once the read is %s',
+    async (end) => {
+      const host = answeredHost();
+      host.calendarRange.mockResolvedValueOnce(
+        covered({
+          occurrenceKeys: Array.from(
+            { length: MAX_RECORD_SELECTION_PAGE_SIZE + 1 },
+            (_, index) => `GraphqlCalendarOccurrence:event-${index}:a`
+          ),
+        })
+      );
+      const records =
+        deferred<Awaited<ReturnType<typeof host.readRecordsByKeys>>>();
+      host.readRecordsByKeys.mockReturnValueOnce(records.promise);
+      const stop = new AbortController();
+      // A cache it cannot bring forward keeps the week it holds in case the
+      // server fails, which it does.
+      const { result } = read(host, {
+        signal: stop.signal,
+        direct: offline,
+        sync: { caughtUp: () => false, catchUp: async () => 'behind' },
+      });
+      const watched = settlement(result);
+
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      expect(host.readRecordsByKeys).toHaveBeenCalledOnce();
+      if (end === 'cancelled') stop.abort(new Error('viewport left'));
+      else await vi.advanceTimersByTimeAsync(10_000);
+      await watched.settled;
+      expect(watched.state.outcome?.status).toBe('rejected');
+
+      records.resolve({ revision: '2' as never, records: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(host.readRecordsByKeys).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(['a ready host', 'a starting host'] as const)(
     'starts no further page on %s once the query cancels as its page lands',
