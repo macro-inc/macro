@@ -488,10 +488,14 @@ where
         }
 
         let ids = valid_ids.iter().map(|(_, id)| *id).collect::<Vec<_>>();
-        let levels = match self.repo.get_threads_access(&ids, user_id).await {
-            Ok(levels) => levels,
+        let access = match self.repo.get_threads_access(&ids, user_id).await {
+            Ok(access) => access,
             Err(error) => {
-                tracing::error!(?error, "bulk email thread access check failed");
+                tracing::error!(
+                    failed_count = valid_ids.len(),
+                    ?error,
+                    "bulk email thread access check failed"
+                );
                 for (thread_id, _) in valid_ids {
                     receipts.insert(
                         thread_id,
@@ -503,11 +507,25 @@ where
                 return receipts;
             }
         };
+        if !access.failed.is_empty() {
+            tracing::error!(
+                failed_count = access.failed.len(),
+                "email thread access check failed for part of the batch"
+            );
+        }
 
         // The permission check the single-thread path makes: no level, or one
-        // below View, is a refusal.
+        // below View, is a refusal. A thread whose check failed is refused too.
         for (thread_id, id) in valid_ids {
-            let receipt = levels
+            if access.failed.contains(&id) {
+                receipts.insert(
+                    thread_id,
+                    Err(AccessError::internal("email thread access check failed")),
+                );
+                continue;
+            }
+            let receipt = access
+                .levels
                 .get(&id)
                 .ok_or(AccessError::Unauthorized)
                 .and_then(|level| {

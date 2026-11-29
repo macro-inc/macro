@@ -3,7 +3,10 @@
 #[cfg(test)]
 mod test;
 
-use std::marker::PhantomData;
+use std::{
+    collections::{HashMap, HashSet},
+    marker::PhantomData,
+};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
@@ -142,6 +145,18 @@ pub struct CrmEntityAccess {
     /// The role the user holds on the owning team. Hidden-row visibility
     /// keys on this (admin/owner) rather than on the access level.
     pub team_role: TeamRole,
+}
+
+/// Access levels for a batch of email threads, from a check whose parts can
+/// fail independently.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EmailThreadsAccess {
+    /// Each answered thread's highest level; threads without access are left
+    /// out.
+    pub levels: HashMap<Uuid, AccessLevel>,
+    /// Threads whose check failed. None of them is in `levels`: each one is
+    /// refused.
+    pub failed: HashSet<Uuid>,
 }
 
 /// Entities of one type whose current users are the same, with those users.

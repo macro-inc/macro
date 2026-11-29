@@ -386,10 +386,17 @@ async fn batched(
 ) -> anyhow::Result<BTreeMap<Uuid, AccessLevel>> {
     let viewer = user(viewer);
     let source_ids = get_user_source_ids(pool, Some(&viewer)).await?;
-    Ok(get_threads_access(pool, ids, &source_ids, &viewer)
-        .await?
-        .into_iter()
-        .collect())
+    answered(get_threads_access(pool, ids, &source_ids, &viewer).await?)
+}
+
+/// The levels of a batch in which nothing failed.
+fn answered(access: EmailThreadsAccess) -> anyhow::Result<BTreeMap<Uuid, AccessLevel>> {
+    anyhow::ensure!(
+        access.failed.is_empty(),
+        "failed threads: {:?}",
+        access.failed
+    );
+    Ok(access.levels.into_iter().collect())
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -418,11 +425,8 @@ async fn batch_without_source_ids_reads_public_links_only(pool: PgPool) -> anyho
                 expected.insert(*id, level);
             }
         }
-        let batched: BTreeMap<_, _> =
-            get_threads_access(&pool, &fixture.requested, &no_sources, &viewer)
-                .await?
-                .into_iter()
-                .collect();
+        let batched =
+            answered(get_threads_access(&pool, &fixture.requested, &no_sources, &viewer).await?)?;
         assert_eq!(batched, expected, "viewer {}", viewer.as_ref());
     }
     Ok(())
@@ -549,11 +553,9 @@ async fn chunked_batch_matches_one_at_a_time_at_every_boundary(pool: PgPool) -> 
         for chunks in [1, 2, 3, 4, 8] {
             for len in 1..=fixture.requested.len() {
                 let ids = &fixture.requested[..len];
-                let batched: BTreeMap<_, _> =
-                    threads_access_in_chunks(&pool, ids, &source_ids, &user, chunks)
-                        .await?
-                        .into_iter()
-                        .collect();
+                let batched = answered(
+                    threads_access_in_chunks(&pool, ids, &source_ids, &user, chunks).await?,
+                )?;
                 let wanted: BTreeMap<_, _> = expected
                     .iter()
                     .filter(|(id, _)| ids.contains(id))
@@ -566,5 +568,117 @@ async fn chunked_batch_matches_one_at_a_time_at_every_boundary(pool: PgPool) -> 
             }
         }
     }
+    Ok(())
+}
+
+/// The fixture plus a thread `REQUESTER` owns, read as `REQUESTER`: an owned
+/// thread, CRM answers and share answers in one list. Returns the ids, the
+/// one-thread answers, and the ids left for the share and CRM statements in
+/// the order the batch splits them.
+async fn mixed_list(
+    pool: &PgPool,
+) -> anyhow::Result<(
+    Fixture,
+    Uuid,
+    Vec<Uuid>,
+    BTreeMap<Uuid, AccessLevel>,
+    Vec<Uuid>,
+)> {
+    let fixture = seed(pool).await;
+    let mine = create_thread(pool, REQUESTER, "zed@vendor.example.com", &[]).await;
+    let mut ids = vec![mine];
+    ids.extend(&fixture.requested);
+    let expected = one_at_a_time(pool, &ids, REQUESTER).await?;
+    let mut seen = HashSet::new();
+    let remaining = ids
+        .iter()
+        .copied()
+        .filter(|id| *id != mine && seen.insert(*id))
+        .collect();
+    Ok((fixture, mine, ids, expected, remaining))
+}
+
+/// One CRM chunk failing keeps the owned thread and every other chunk's
+/// answers, and refuses only that chunk's threads.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failed_crm_chunk_refuses_only_its_threads(pool: PgPool) -> anyhow::Result<()> {
+    let (fixture, mine, ids, expected, remaining) = mixed_list(&pool).await?;
+    assert_eq!(expected.get(&mine), Some(&AccessLevel::Owner));
+    assert_eq!(expected.get(&fixture.crm_ok), Some(&AccessLevel::Comment));
+
+    // The CRM check now fails for `crm_ok`, and only for it.
+    sqlx::query!(
+        "ALTER FUNCTION crm_email_thread_allowed(UUID, UUID) RENAME TO crm_email_thread_allowed_real"
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        CREATE FUNCTION crm_email_thread_allowed(crm_team UUID, email_thread UUID)
+        RETURNS BOOLEAN LANGUAGE plpgsql STABLE AS $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM email_threads
+                WHERE id = email_thread AND provider_id = 'test-failing-crm-check'
+            ) THEN
+                RAISE EXCEPTION 'CRM check failed for this thread';
+            END IF;
+            RETURN crm_email_thread_allowed_real(crm_team, email_thread);
+        END
+        $$
+        "#
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE email_threads SET provider_id = 'test-failing-crm-check' WHERE id = $1",
+        fixture.crm_ok
+    )
+    .execute(&pool)
+    .await?;
+
+    let viewer = user(REQUESTER);
+    let source_ids = get_user_source_ids(&pool, Some(&viewer)).await?;
+    let access = threads_access_in_chunks(&pool, &ids, &source_ids, &viewer, CRM_CHUNKS).await?;
+
+    let failing: HashSet<Uuid> = split_evenly(&remaining, CRM_CHUNKS)
+        .into_iter()
+        .find(|chunk| chunk.contains(&fixture.crm_ok))
+        .map(|chunk| chunk.iter().copied().collect())
+        .unwrap_or_default();
+    assert!(failing.contains(&fixture.crm_ok));
+    assert!(failing.len() < remaining.len(), "other chunks answer");
+    assert_eq!(access.failed, failing);
+    let wanted: BTreeMap<_, _> = expected
+        .into_iter()
+        .filter(|(id, _)| !failing.contains(id))
+        .collect();
+    assert!(wanted.len() > 1, "answers outside the owned thread");
+    assert_eq!(
+        access.levels.into_iter().collect::<BTreeMap<_, _>>(),
+        wanted
+    );
+    Ok(())
+}
+
+/// A failed share statement keeps the owned thread and refuses every other
+/// thread, CRM answers included: the share statement covers all of them.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failed_share_statement_refuses_only_the_threads_it_covered(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (_, mine, ids, _, remaining) = mixed_list(&pool).await?;
+
+    // Only the share statement reads this table.
+    sqlx::query!(r#"ALTER TABLE "EmailThreadPermission" RENAME TO email_thread_permission_away"#)
+        .execute(&pool)
+        .await?;
+
+    let viewer = user(REQUESTER);
+    let source_ids = get_user_source_ids(&pool, Some(&viewer)).await?;
+    let access = threads_access_in_chunks(&pool, &ids, &source_ids, &viewer, CRM_CHUNKS).await?;
+
+    assert_eq!(access.failed, remaining.into_iter().collect::<HashSet<_>>());
+    assert_eq!(access.levels, HashMap::from([(mine, AccessLevel::Owner)]));
     Ok(())
 }

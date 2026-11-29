@@ -3,13 +3,16 @@
 #[cfg(test)]
 mod test;
 
-use crate::{domain::models::AccessLevel, outbound::pg_access_repo::queries::SourceIds};
 #[cfg(feature = "explain_binary")]
 use crate::{
     domain::models::{AccessGrant, TeamRole},
     outbound::pg_access_repo::queries::list_entity_access_grants,
 };
-use futures::future::{try_join, try_join_all};
+use crate::{
+    domain::models::{AccessLevel, EmailThreadsAccess},
+    outbound::pg_access_repo::queries::SourceIds,
+};
+use futures::future::{join, join_all};
 #[cfg(feature = "explain_binary")]
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -310,6 +313,11 @@ const CRM_CHUNKS: usize = 4;
 /// [`get_thread_access`] gives that thread, from a fixed number of
 /// statements for the whole list instead of up to three per thread.
 ///
+/// A share or CRM statement that fails leaves the other statements' answers
+/// and lists the threads it covered as failed, with no level: a failure is
+/// never answered from the parts that ran. A failed owned read fails the
+/// whole list, since every answer starts from it.
+///
 /// The share and CRM statements are [`get_thread_access`]'s, evaluated once
 /// per requested id: change the two together.
 pub async fn get_threads_access(
@@ -317,7 +325,7 @@ pub async fn get_threads_access(
     thread_ids: &[Uuid],
     source_ids: &SourceIds,
     user_id: &MacroUserId<Lowercase<'_>>,
-) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
+) -> Result<EmailThreadsAccess, sqlx::Error> {
     threads_access_in_chunks(pool, thread_ids, source_ids, user_id, CRM_CHUNKS).await
 }
 
@@ -330,7 +338,7 @@ async fn threads_access_in_chunks(
     source_ids: &SourceIds,
     user_id: &MacroUserId<Lowercase<'_>>,
     crm_chunks: usize,
-) -> Result<HashMap<Uuid, AccessLevel>, sqlx::Error> {
+) -> Result<EmailThreadsAccess, sqlx::Error> {
     let mut levels: HashMap<Uuid, AccessLevel> =
         get_owned_email_thread_ids(pool, thread_ids, user_id)
             .await?
@@ -338,51 +346,83 @@ async fn threads_access_in_chunks(
             .map(|id| (id, AccessLevel::Owner))
             .collect();
 
-    // Owner short-circuits, as it does one thread at a time.
+    // Owner short-circuits, as it does one thread at a time. The rest keep
+    // their requested order, so the chunks a list splits into are stable.
+    let mut seen = HashSet::new();
     let remaining: Vec<Uuid> = thread_ids
         .iter()
         .copied()
-        .filter(|id| !levels.contains_key(id))
-        .collect::<HashSet<_>>()
-        .into_iter()
+        .filter(|id| !levels.contains_key(id) && seen.insert(*id))
         .collect();
     if remaining.is_empty() {
-        return Ok(levels);
+        return Ok(EmailThreadsAccess {
+            levels,
+            failed: HashSet::new(),
+        });
     }
 
+    let share = threads_share_levels(pool, &remaining, source_ids);
     // With no source ids the single-thread check consults public links
     // only. The share statement then matches public links alone (no grant,
     // team, or project can match an empty list), so only the CRM statement
     // is skipped.
-    let crm = async {
-        if source_ids.0.is_empty() {
-            return Ok(Vec::new());
-        }
-        let chunks = split_evenly(&remaining, crm_chunks);
-        let chunk_count = chunks.len();
-        let granted = try_join_all(chunks.into_iter().map(|chunk| {
-            threads_crm_granted(pool, chunk, user_id).instrument(tracing::info_span!(
-                "entity_access.threads_crm_chunk",
-                thread_count = chunk.len(),
-                chunk_count,
-            ))
-        }))
-        .await?;
-        Ok::<_, sqlx::Error>(granted.into_iter().flatten().collect())
+    let chunks = if source_ids.0.is_empty() {
+        Vec::new()
+    } else {
+        split_evenly(&remaining, crm_chunks)
     };
-    let (shared, granted) =
-        try_join(threads_share_levels(pool, &remaining, source_ids), crm).await?;
+    let chunk_count = chunks.len();
+    let crm = join_all(chunks.into_iter().map(|chunk| async move {
+        let span = tracing::info_span!(
+            "entity_access.threads_crm_chunk",
+            thread_count = chunk.len(),
+            chunk_count,
+        );
+        let granted = threads_crm_granted(pool, chunk, user_id)
+            .instrument(span.clone())
+            .await;
+        (chunk, span, granted)
+    }));
+    let (shared, granted) = join(share, crm).await;
 
-    for (thread_id, level) in shared {
-        let entry = levels.entry(thread_id).or_insert(level);
-        *entry = (*entry).max(level);
+    let mut failed = HashSet::new();
+    match shared {
+        Ok(rows) => {
+            for (thread_id, level) in rows {
+                let entry = levels.entry(thread_id).or_insert(level);
+                *entry = (*entry).max(level);
+            }
+        }
+        Err(error) => {
+            tracing::error!(
+                error = ?error,
+                thread_count = remaining.len(),
+                "email thread share statement failed"
+            );
+            failed.extend(remaining.iter().copied());
+        }
     }
-    for thread_id in granted {
-        let entry = levels.entry(thread_id).or_insert(AccessLevel::Comment);
-        *entry = (*entry).max(AccessLevel::Comment);
+    for (chunk, span, granted) in granted {
+        match granted {
+            Ok(thread_ids) => {
+                for thread_id in thread_ids {
+                    let entry = levels.entry(thread_id).or_insert(AccessLevel::Comment);
+                    *entry = (*entry).max(AccessLevel::Comment);
+                }
+            }
+            Err(error) => {
+                span.in_scope(|| {
+                    tracing::error!(error = ?error, "email thread CRM statement failed");
+                });
+                failed.extend(chunk.iter().copied());
+            }
+        }
     }
+    // A thread with a failed part has no answer: the parts that ran could
+    // only give it a level at or below its real one.
+    levels.retain(|thread_id, _| !failed.contains(thread_id));
 
-    Ok(levels)
+    Ok(EmailThreadsAccess { levels, failed })
 }
 
 /// `ids` in at most `parts` contiguous chunks whose sizes differ by at most
