@@ -689,7 +689,8 @@ pub fn nix_build(name: &str, targets: &str, done_msg: &str) -> Step<Run> {
 /// Upload a build's handoff tarball to Namespace artifact storage: strongly
 /// consistent object storage that rides Namespace's network rather than the
 /// GitHub artifacts API. Attempt-scoped path so re-runs never collide with
-/// stale uploads; the deploy job logs the same hash on read.
+/// stale uploads; [`download_handoff_artifacts`] finds the newest one, and the
+/// deploy job logs the same hash on read.
 pub fn upload_handoff_artifact(file: &str, service: Expr<Str>) -> Step<Run> {
     Step::new("Upload handoff artifact")
         .run(format!(
@@ -705,6 +706,33 @@ pub fn upload_handoff_artifact(file: &str, service: Expr<Str>) -> Step<Run> {
                 github().run_attempt()
             ),
         ))
+}
+
+/// Pull a service's handoff tars from Namespace artifact storage into
+/// `runner.temp` (outside the workspace, which the deploy composite's checkout
+/// cleans); the composite logs their receipts and guards the extract. A build
+/// uploads under its own attempt ([`upload_handoff_artifact`]), and "Re-run
+/// failed jobs" keeps the builds an earlier attempt passed, so the script takes
+/// the newest attempt's upload. Needs the job to have checked out the repo.
+pub fn download_handoff_artifacts(
+    service: Expr<Str>,
+    has_binaries: Expr<Flag>,
+    has_lambdas: Expr<Flag>,
+) -> Step<Run> {
+    Step::new("Download handoff artifacts")
+        .run(include_str!("scripts/download_handoff_artifacts.sh"))
+        .if_condition(
+            has_binaries
+                .clone()
+                .is_set()
+                .or(has_lambdas.clone().is_set()),
+        )
+        .shell("bash")
+        .add_env(Env::new("HAS_BINARIES", has_binaries))
+        .add_env(Env::new("HAS_LAMBDAS", has_lambdas))
+        .add_env(Env::new("RUN_ID", github().run_id()))
+        .add_env(Env::new("RUN_ATTEMPT", github().run_attempt()))
+        .add_env(Env::new("SERVICE", service))
 }
 
 /// Mount Pulumi's provider-plugin dir on a Namespace cache volume. Plugins are
