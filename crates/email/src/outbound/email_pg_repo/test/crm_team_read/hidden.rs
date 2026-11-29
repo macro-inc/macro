@@ -231,3 +231,34 @@ async fn a_selected_contribution_follows_the_same_rules(
     }
     Ok(())
 }
+
+/// A conversation two teammates hold lists the copy the reader may open:
+/// when the newer copy copies a hidden contact, in a reply or an unsent
+/// draft, a plain member lists the older copy that does not, in every sort
+/// and read; the owner and the admin each list their own copy. When this
+/// fails a member lists a copy they cannot open, or loses the conversation.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../fixtures",
+        scripts("email_crm_hidden_contacts", "email_crm_hidden_contact_copies")
+    )
+)]
+async fn a_member_lists_the_copy_of_a_conversation_they_may_open(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let copies = lists(&pool).await?.map(|list| {
+        list.into_iter()
+            .filter(|name| name.starts_with("copied_"))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(
+        copies,
+        [
+            vec!["copied_cc_olga", "copied_draft_olga"],
+            vec!["copied_cc_ari", "copied_draft_ari"],
+            vec!["copied_cc_ari", "copied_draft_ari"],
+        ]
+    );
+    Ok(())
+}
