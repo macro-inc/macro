@@ -84,26 +84,30 @@ export function createLiveAttentionFeed<
 ) {
   const { query, surface } = options;
 
-  // A read requested while one runs is followed by one more.
-  let refetching = false;
-  let refetchAgain = false;
-  const refetch = async () => {
-    if (refetching) {
-      refetchAgain = true;
-      return;
-    }
-    refetching = true;
+  // A read requested while one runs is followed by one more, and resolves
+  // only once that one has landed.
+  let reading: Promise<void> | undefined;
+  let readAgain = false;
+  const readUntilCurrent = async () => {
     try {
       do {
-        refetchAgain = false;
+        readAgain = false;
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
-      } while (refetchAgain);
+      } while (readAgain);
     } catch (error) {
       console.warn('Attention feed refresh failed', error);
     } finally {
-      refetching = false;
+      reading = undefined;
     }
+  };
+  const refetch = (): Promise<void> => {
+    if (reading) {
+      readAgain = true;
+      return reading;
+    }
+    reading = readUntilCurrent();
+    return reading;
   };
 
   // Batches are written in arrival order, and only between page reads, so a
