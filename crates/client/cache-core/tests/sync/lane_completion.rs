@@ -232,11 +232,11 @@ fn records_a_permission_change_retires_come_back_whole_on_the_next_run() {
             .begin_authority_transition("session", granted.generation, "team:denied".into(), true)
             .await
             .unwrap();
+        engine.delete_keys(&[task_key(1)]).await.unwrap();
         engine
-            .delete_keys(&[task_key(1)])
+            .complete_authority_transition(retiring)
             .await
             .unwrap();
-        engine.complete_authority_transition(retiring).await.unwrap();
 
         // The next run asks for the lane whole, not for changes since it
         // completed, so the unchanged record comes back.

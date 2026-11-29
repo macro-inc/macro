@@ -252,8 +252,7 @@ async fn host_projections(
     };
     let schema = engine.schema_snapshot();
     let storage = engine.storage();
-    let mut projections =
-        authoritative_projection_mutations(&schema, query, operation_name, data)?;
+    let mut projections = authoritative_projection_mutations(&schema, query, operation_name, data)?;
     if reuse {
         projections.extend(
             notification_projection_updates(
@@ -493,7 +492,12 @@ async fn stored_records(
     engine: &Engine<TursoStorage>,
 ) -> Vec<(EntityKey<'static>, Option<cache_core::value::Record>)> {
     let mut records = Vec::new();
-    for typename in ["GraphqlSoupDocument", "GraphqlUser", "GraphqlNotification", "GraphqlProperty"] {
+    for typename in [
+        "GraphqlSoupDocument",
+        "GraphqlUser",
+        "GraphqlNotification",
+        "GraphqlProperty",
+    ] {
         let keys = engine
             .storage()
             .record_keys(typename, None, 100)
@@ -556,7 +560,10 @@ fn a_synced_page_writes_what_hydrating_it_writes() {
             .await
             .unwrap();
 
-        assert_eq!(stored_records(&synced).await, stored_records(&hydrated).await);
+        assert_eq!(
+            stored_records(&synced).await,
+            stored_records(&hydrated).await
+        );
         assert_eq!(synced_buckets, Some(result.search_changed_buckets));
         for properties in [
             None,

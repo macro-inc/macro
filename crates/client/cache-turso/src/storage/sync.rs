@@ -117,12 +117,8 @@ pub(super) fn validate_schema(connection: &Db) -> Result<(), TursoStorageError> 
 
 /// `sync_members` has its primary key and the record-key index, nothing else.
 fn validate_member_indexes(connection: &Db) -> Result<(), TursoStorageError> {
-    let indexes = driver::query(
-        connection,
-        "PRAGMA index_list('sync_members')",
-        Vec::new(),
-    )
-    .map_err(TursoStorageError::initialization)?;
+    let indexes = driver::query(connection, "PRAGMA index_list('sync_members')", Vec::new())
+        .map_err(TursoStorageError::initialization)?;
     let origin = |row: &[Value]| required_text(row, 3).ok();
     let primary = indexes
         .iter()
@@ -147,7 +143,10 @@ fn validate_member_indexes(connection: &Db) -> Result<(), TursoStorageError> {
     )
     .map_err(TursoStorageError::initialization)?;
     match columns.as_slice() {
-        [column] if column.len() == 3 && required_text(column, 2).ok().as_deref() == Some("record_key") => {
+        [column]
+            if column.len() == 3
+                && required_text(column, 2).ok().as_deref() == Some("record_key") =>
+        {
             Ok(())
         }
         _ => Err(compatibility()),

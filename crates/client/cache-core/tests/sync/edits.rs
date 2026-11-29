@@ -254,7 +254,9 @@ fn records_the_host_invalidates_keep_their_state_against_the_run_begun_before() 
         run_stream(&mut engine, &mut next, &complete).await.unwrap();
         assert_eq!(in_inbox(&engine, 1).await, Some(false));
         let mut after = start(&mut engine, &mail_plan()).await;
-        run_stream(&mut engine, &mut after, &complete).await.unwrap();
+        run_stream(&mut engine, &mut after, &complete)
+            .await
+            .unwrap();
         assert_eq!(in_inbox(&engine, 1).await, Some(true));
     });
 }

@@ -712,7 +712,11 @@ fn a_page_the_cache_cannot_write_fails_its_lane_only() {
             assert_eq!((result.lanes[0].pages, result.lanes[0].done), (1, false));
             assert!(result.lanes[1].done);
             assert_eq!(
-                present(&engine, &[task_key(1), task_key(2), task_key(3), task_key(4)]).await,
+                present(
+                    &engine,
+                    &[task_key(1), task_key(2), task_key(3), task_key(4)]
+                )
+                .await,
                 [true, false, true, false]
             );
             // The lane resumes after its last written page.

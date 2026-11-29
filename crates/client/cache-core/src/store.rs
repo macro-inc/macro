@@ -748,7 +748,8 @@ impl Storage for InMemoryStorage {
         for key in keys {
             self.remove_record(key);
         }
-        self.sync_members.retain(|(_, member)| !keys.contains(member));
+        self.sync_members
+            .retain(|(_, member)| !keys.contains(member));
         Ok(())
     }
 

@@ -8,8 +8,8 @@
 use cache_core::engine::authority::AuthorityTransition;
 use cache_core::engine::{Engine, EngineError};
 use cache_core::predicate::PredicateIndexStorage;
-use cache_core::store::SyncStorage;
 use cache_core::queue::{OptimisticSource, decode_optimistic_source};
+use cache_core::store::SyncStorage;
 use cache_core::value::{CacheValue, EntityKey, Record};
 use predicate_index::RecordKey;
 use serde_json::{Map, Value};
