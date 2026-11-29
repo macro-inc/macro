@@ -7,7 +7,8 @@ import { syncLoginStorage } from '@core/util/cookies';
 import { isTauri } from '@core/util/platform';
 import { clearPostLoginRedirect } from '@core/util/postLoginRedirect';
 import { clearRegisteredCaches } from '@graphql-cache/lifecycle';
-import { rotateCacheScope } from '@graphql-cache/scope';
+import { getOrCreateCacheScope, rotateCacheScope } from '@graphql-cache/scope';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import { clearTeamCalendarQueries } from '@queries/calendar/team-cache';
 import { queryClient, queryPersistence } from '@queries/client';
@@ -21,6 +22,7 @@ import {
   readEmailSendIntents,
   settledSendAttempt,
 } from '@queries/email/send-queue';
+import { deleteRetiredScopeStores } from '@queries/persistence/account-scoped-stores';
 import { resetGraphqlSoupDoneSession } from '@queries/soup/graphql/done-session';
 import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
@@ -54,9 +56,24 @@ const unauthenticatedUserInfo: UserInfoData = {
   createdAt: undefined,
 };
 
+/** Bounds the deletion of retired scopes' stores; the next session never reads them. */
+const RETIRED_STORE_DELETE_TIMEOUT_MS = 5000;
+
 export function clearLocalAuthSession(
   cause: 'logout' | 'session-expired' = 'logout'
-) {
+): Promise<void> {
+  return Telemetry.span('auth.logout.clear_local', (span) => {
+    span.setAttr('auth.logout.cause', cause);
+    return clearLocalSession(span, cause);
+  });
+}
+
+function clearLocalSession(
+  span: Span,
+  cause: 'logout' | 'session-expired'
+): Promise<void> {
+  // The scope this page's stores were opened under, before any rotation.
+  const sessionScope = getOrCreateCacheScope();
   return clearRegisteredCaches(async (clearCaches) => {
     const diagnosticsCleared = clearNativeDiagnostics();
     clearPipedreamCallbacks();
@@ -80,14 +97,29 @@ export function clearLocalAuthSession(
         try {
           await clearCaches();
         } finally {
-          await queryPersistence.clear();
+          span.setAttr(
+            'auth.logout.stores_cleared',
+            await queryPersistence.clear()
+          );
         }
       })(),
       clearLocalDrafts(),
     ]);
-    if (results.some((result) => result.status === 'rejected')) {
-      await rotateCacheScope();
-    }
+    const failedSteps = results.filter(
+      (result) => result.status === 'rejected'
+    ).length;
+    span.setAttr('auth.logout.failed_steps', failedSteps);
+    if (failedSteps > 0) await rotateCacheScope();
+    // A rotated scope is never read again: delete its stores, and those of
+    // scopes earlier logouts rotated, so none of their records stay behind.
+    const retired = await raceTimeout(
+      deleteRetiredScopeStores(getOrCreateCacheScope(), sessionScope),
+      RETIRED_STORE_DELETE_TIMEOUT_MS
+    );
+    span.setAttr('auth.logout.retired_stores_deleted', retired?.deleted ?? 0);
+    span.setAttr('auth.logout.retired_stores_blocked', retired?.blocked ?? 0);
+    span.setAttr('auth.logout.retired_stores_failed', retired?.failed ?? 0);
+    span.setAttr('auth.logout.retired_stores_timed_out', retired === undefined);
     // Only after the wipes: clearing the cache needs its registered host.
     setGraphqlSoupSessionActive(false);
     resetGraphqlSoupDoneSession();

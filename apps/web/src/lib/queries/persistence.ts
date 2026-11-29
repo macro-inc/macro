@@ -45,8 +45,8 @@ export type PersistScope = Readonly<{
 export type QueryPersistence = {
   /** Restore this query without starting or waiting for its network request. */
   restoreQuery: (queryKey: QueryKey) => Promise<void>;
-  /** Clear every durable scope and fence pending hydration on account changes. */
-  clear: () => Promise<void>;
+  /** Clear every durable scope and fence pending hydration on account changes. Resolves to the number of stores cleared. */
+  clear: () => Promise<number>;
   /** Retire selected server snapshots from memory and disk, fencing pending restores. */
   retire: (matches: (key: QueryKey) => boolean) => Promise<void>;
   /**
@@ -375,6 +375,7 @@ export function setupQueryPersistence(
           disposed = true;
           throw failed.reason;
         }
+        return scopes.length;
       } finally {
         clearing = false;
       }
