@@ -355,10 +355,11 @@ impl SearchText {
                 self.tags(tags);
             }
             // A chart shows its title, and a legend only for several series;
-            // its axis is a picture.
+            // a lone series names itself in the hover tip. Its axis is a
+            // picture.
             Widget::Chart { title, series, .. } => {
                 self.push(title);
-                if series.len() > 1 {
+                if series.len() > 1 || self.scope == TextScope::Readable {
                     for series in series {
                         self.push(&series.name);
                     }

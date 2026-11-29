@@ -276,6 +276,7 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
         "Search notes",
         "nested finding",
         "Draft body",
+        "error count",
     ] {
         assert!(readable.contains(hidden), "{hidden} stays readable");
     }
