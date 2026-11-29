@@ -1028,6 +1028,92 @@ describe('readCalendarViewport after the server showed newer data', () => {
     }
   );
 
+  it.each(['cancelled', 'past its wait'] as const)(
+    'fetches no uncovered week for a late cache answer whose reread after the delta comes once the read is %s',
+    async (end) => {
+      // Copying the fixture gives this cache a new, unanswered host identity.
+      const host = { ...answeredHost() };
+      const first = deferred<CalendarRangeCacheResult>();
+      const reread = deferred<CalendarRangeCacheResult>();
+      host.calendarRange
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(reread.promise);
+      const fetchPage = vi.fn(async () => page());
+      const stop = new AbortController();
+      const { result } = read(host, {
+        signal: stop.signal,
+        direct: async () => {
+          throw new TypeError('Failed to fetch');
+        },
+        fetchPage,
+        sync: {
+          caughtUp: () => false,
+          catchUp: vi.fn(async (): Promise<CalendarCatchUp> => 'held'),
+        },
+      });
+      const watched = settlement(result);
+
+      // The server read fails; the starting cache answers just inside the
+      // wait, and its delta holds the read, which reads the week again.
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS + 9_990);
+      first.resolve(covered());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(host.calendarRange).toHaveBeenCalledTimes(2);
+      if (end === 'cancelled') stop.abort();
+      else await vi.advanceTimersByTimeAsync(20);
+      await watched.settled;
+      expect(watched.state.outcome?.status).toBe('rejected');
+
+      // The reread then finds a gap.
+      reread.resolve(
+        covered({
+          gaps: [
+            {
+              kind: 'timed',
+              start: Date.parse(week.start),
+              end: Date.parse(week.end),
+            },
+          ],
+        })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchPage).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refetches no unreadable occurrence a late cache answer finds once its wait is over', async () => {
+    // Copying the fixture gives this cache a new, unanswered host identity.
+    const host = { ...answeredHost() };
+    const first = deferred<CalendarRangeCacheResult>();
+    const records =
+      deferred<Awaited<ReturnType<typeof host.readRecordsByKeys>>>();
+    host.calendarRange.mockReturnValueOnce(first.promise);
+    host.readRecordsByKeys.mockReturnValueOnce(records.promise);
+    const fetchPage = vi.fn(async () => page());
+    const { result } = read(host, {
+      direct: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      fetchPage,
+    });
+    const watched = settlement(result);
+
+    // The starting cache answers just inside the wait, which ends while it
+    // reads the week's occurrences.
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS + 9_990);
+    first.resolve(covered());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.readRecordsByKeys).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(20);
+    await watched.settled;
+    expect(watched.state.outcome?.status).toBe('rejected');
+
+    // None of them is readable.
+    records.resolve({ revision: '2' as never, records: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
   it('asks nothing of a cache that is current', async () => {
     const host = answeredHost();
     const current = sync('current');

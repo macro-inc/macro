@@ -224,6 +224,7 @@ export async function fetchCalendarWindow(
   let after: string | undefined;
   const seenCursors = new Set<string>();
   for (;;) {
+    signal?.throwIfAborted();
     const page = await fetchPage(
       {
         ...window.input,
@@ -351,6 +352,8 @@ async function readViewportItems(
   signal?: AbortSignal
 ): Promise<CalendarOccurrencesData['items'] | 'unsupported'> {
   const read = await readOccurrenceItems(host, occurrenceKeys);
+  // A read nothing waits for any more refetches nothing.
+  signal?.throwIfAborted();
   const unreadable = claimUnreadable(host, read.unreadable);
   if (unreadable.length === 0) return read.items;
   return Telemetry.span(
@@ -577,6 +580,8 @@ async function answerRange(
     .with('held', 'retried', () => host.calendarRange(args))
     .with('behind', () => undefined)
     .exhaustive(() => undefined);
+  // A read nothing waits for any more fetches none of the gaps that shows.
+  options.signal?.throwIfAborted();
   if (!current) return olderRange(host, result);
   result = current;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
