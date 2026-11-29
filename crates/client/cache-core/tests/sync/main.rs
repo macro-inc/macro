@@ -807,7 +807,7 @@ fn sync_pages_merge_into_records_screens_loaded() {
 }
 
 #[test]
-fn a_sync_page_for_another_viewer_resets_the_cache_and_ends_the_run() {
+fn a_sync_page_for_another_account_than_the_cache_s_ends_the_run() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
         screen_load(&mut engine, "someone-else").await;
@@ -822,32 +822,26 @@ fn a_sync_page_for_another_viewer_resets_the_cache_and_ends_the_run() {
         // Pages are tagged `viewer`, not the bound identity.
         run.push_bytes(&ndjson(&[
             soup_page("tasks", 0, &[2, 3], Some("c1")),
-            soup_page("tasks", 1, &[4], None),
-            lane_done("tasks", 2, 3),
+            lane_done("tasks", 1, 2),
         ]))
         .unwrap();
-        let applied = engine.sync_apply_next(&mut run, &hooks).await.unwrap();
-        let Some(SyncApplied::Hydrated { result, .. }) = applied else {
-            panic!("expected a hydrated page, got {applied:?}");
-        };
-        assert!(result.write_result.reset);
-        // The page stays.
-        assert_eq!(
-            present(&engine, &[task_key(1), task_key(2), task_key(3)]).await,
-            [false, true, true]
-        );
-        // The run was planned from the other account's lane state, so it
-        // saves none and ends; the next run plans from the empty cache.
-        assert!(engine.sync_lane_states().await.unwrap().is_empty());
-        let next = engine.sync_apply_next(&mut run, &hooks).await;
+        let applied = engine.sync_apply_next(&mut run, &hooks).await;
         assert!(
             matches!(
-                next,
+                applied,
                 Err(SyncWriteError::Stream(SyncStreamError::Superseded))
             ),
-            "expected a superseded run, got {next:?}"
+            "expected a superseded run, got {applied:?}"
         );
-        assert_eq!(present(&engine, &[task_key(4)]).await, [false]);
+        // A sync page never switches the account: the cache is as it was.
+        assert_eq!(
+            engine.current_identity().await.unwrap().as_deref(),
+            Some("someone-else")
+        );
+        assert_eq!(
+            present(&engine, &[task_key(1), task_key(2), task_key(3)]).await,
+            [true, false, false]
+        );
         assert!(engine.sync_lane_states().await.unwrap().is_empty());
     });
 }

@@ -228,7 +228,7 @@ fn a_run_begun_on_an_unbound_cache_applies_once_its_own_account_binds_it() {
 }
 
 #[test]
-fn a_run_that_bound_an_unbound_cache_keeps_its_account() {
+fn a_run_on_an_unbound_cache_binds_it_to_its_pages_account() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
         let mut run = start(&mut engine, &tasks_plan()).await;
@@ -239,6 +239,10 @@ fn a_run_that_bound_an_unbound_cache_keeps_its_account() {
             end("complete"),
         ]);
         run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(
+            engine.current_identity().await.unwrap().as_deref(),
+            Some("viewer")
+        );
         assert_eq!(
             present(&engine, &[task_key(1), task_key(2)]).await,
             [true, true]

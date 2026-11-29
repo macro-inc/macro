@@ -8,13 +8,11 @@
 //! records the engine's reset epoch and authority generation, and
 //! `sync_apply_next` fails with [`SyncStreamError::Superseded`] once a clear,
 //! a reset or an authority transition (another account, a permission change)
-//! renewed either. Every host gets the same rule. A run begun while the
-//! cache was bound to no account is superseded too once another write binds
-//! one and a page names a different account: that page is from a stale run,
-//! and must not reset the cache to its account. A page that itself resets
-//! the cache (a page for another account) is written, but saves no lane
-//! state, and the run ends at its next frame: its request was planned from
-//! the lane state the reset wiped.
+//! renewed either. Every host gets the same rule. A sync page never switches
+//! the cache's account: a page for another account than the one the cache is
+//! bound to ends the run as superseded (it is from a stale run), and a page
+//! for a cache bound to none binds it. So a sync write never resets the
+//! cache, and hosts need no step before an account switch on this path.
 //!
 //! A page can be read on the server before an edit and applied after the
 //! edit's confirmation (the host reads ahead while the cache writes), so a
@@ -22,7 +20,7 @@
 //! ([`SyncFence`]).
 
 use super::{
-    Engine, EngineError, HydrationWriteResult, IdentityState, NetworkWrite, WriteResult, live_query,
+    Engine, EngineError, HydrationWriteResult, NetworkWrite, WriteResult, live_query,
 };
 use crate::calendar::{CalendarCommit, CalendarRangeStorage, CalendarWatermarkUpdate};
 use crate::deps::OpId;
@@ -225,8 +223,8 @@ struct SyncPageFrame {
 enum SyncPageWritten<F> {
     /// Written with its lane state in one transaction.
     Written(HydrationWriteResult),
-    /// An identity change or pending optimistic layers: the general network
-    /// write must compose it. Nothing was written.
+    /// Pending optimistic layers: the general network write must compose
+    /// them. Nothing was written.
     NeedsNetworkWrite {
         projections: Vec<ProjectionMutation>,
         advance: F,
@@ -257,11 +255,9 @@ impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
                 .map_err(|error| SyncWriteError::Engine(EngineError::Storage(error)))?,
             None => Vec::new(),
         };
-        let identity = self.identity_now().await.map_err(SyncWriteError::Engine)?;
         let mut run = SyncRun::new(args, &saved, &coverage, started_at_ms)?;
         run.reset_epoch = reset_epoch;
         run.authority = authority;
-        run.identity = identity;
         let (fence, token) = self.sync_fence.begin();
         run.fence = fence;
         run.fence_token = Some(token);
@@ -270,28 +266,6 @@ impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
 }
 
 impl<S: SyncStorage> Engine<S> {
-    /// The account the cache is bound to, without hydrating the engine's
-    /// copy of it.
-    async fn identity_now(&self) -> Result<Option<String>, EngineError<S::Error>> {
-        match &self.identity {
-            IdentityState::Bound(identity) => return Ok(Some(identity.clone())),
-            IdentityState::Missing => return Ok(None),
-            IdentityState::NotHydrated => {}
-        }
-        let key = EntityKey(super::IDENTITY_META_KEY.into());
-        let fetched = self
-            .storage
-            .get_batch(std::slice::from_ref(&key))
-            .await
-            .map_err(EngineError::Storage)?;
-        Ok(fetched.into_iter().next().flatten().and_then(|record| {
-            match record.fields.get(super::IDENTITY_VALUE_FIELD) {
-                Some(crate::value::CacheValue::String(identity)) => Some(identity.clone()),
-                _ => None,
-            }
-        }))
-    }
-
     /// The authority generation a run applies under; `None` before the cache
     /// has one.
     async fn authority_generation(&self) -> Result<Option<uuid::Uuid>, EngineError<S::Error>> {
@@ -428,7 +402,6 @@ where
                 .authority_generation()
                 .await
                 .map_err(SyncWriteError::Engine)?;
-            run.identity = self.identity_now().await.map_err(SyncWriteError::Engine)?;
         }
         Ok(Some(applied))
     }
@@ -472,13 +445,15 @@ where
             .and_then(|user| user.get("id"))
             .and_then(Json::as_str)
             .map(str::to_owned);
-        // A cache bound to no account when the run began, and bound since by
-        // another write, belongs to that write's account: a page for another
-        // one is from a stale run, which must neither reset the cache to it
-        // nor list members against it.
-        if run.identity.is_none()
-            && let Some(observed) = identity.as_deref()
-            && let Some(bound) = self.identity_now().await.map_err(SyncWriteError::Engine)?
+        // A page never switches the cache's account: one for another account
+        // than the cache's is from a stale run, which must neither reset the
+        // cache to it nor list members against it. A cache bound to none
+        // takes the page's account when the page is written.
+        if let Some(observed) = identity.as_deref()
+            && let Some(bound) = self
+                .current_identity()
+                .await
+                .map_err(SyncWriteError::Engine)?
             && bound != observed
         {
             return Err(SyncWriteError::Stream(SyncStreamError::Superseded));
@@ -566,8 +541,8 @@ where
                 projections,
                 advance,
             } => {
-                // An identity change or pending optimistic layers: the general
-                // network write handles both, then the lane state follows.
+                // Pending optimistic layers: the general network write composes
+                // them, then the lane state follows.
                 let input = NetworkWrite {
                     query: &lane.query,
                     operation_name: lane.operation_name.as_deref(),
@@ -599,16 +574,6 @@ where
                     }
                 }
                 .map_err(SyncWriteError::Engine)?;
-                // The page's own account switch reset a cache bound to another
-                // account. The page stays, but the run was planned from the
-                // old account's lane state: it saves none and ends at its next
-                // frame, and the next run plans from the empty cache.
-                if result.write_result.reset {
-                    return Ok(SyncApplied::Hydrated {
-                        lane: lane.id,
-                        result,
-                    });
-                }
                 let (row, members) = advance(self.stored_lane::<H::Error>(&lane).await?);
                 self.storage
                     .save_sync_lane(row, members)
@@ -838,24 +803,17 @@ where
                 advance,
             });
         }
-        if let Some(observed) = identity {
-            match self
-                .bound_identity()
+        // `sync_page` already refused a page for another account.
+        if let Some(observed) = identity
+            && self
+                .current_identity()
                 .await
                 .map_err(SyncWriteError::Engine)?
-            {
-                IdentityState::Missing => self
-                    .bind_identity(observed)
-                    .await
-                    .map_err(SyncWriteError::Engine)?,
-                IdentityState::Bound(bound) if bound == observed => {}
-                IdentityState::Bound(_) | IdentityState::NotHydrated => {
-                    return Ok(SyncPageWritten::NeedsNetworkWrite {
-                        projections,
-                        advance,
-                    });
-                }
-            }
+                .is_none()
+        {
+            self.bind_identity(observed)
+                .await
+                .map_err(SyncWriteError::Engine)?;
         }
         crate::page_retention::omit_hydration_pages(&mut updates);
         let (row, members) = advance(self.stored_lane::<H>(lane).await?);

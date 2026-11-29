@@ -395,7 +395,7 @@ fn a_membership_lane_deletes_members_the_server_no_longer_lists() {
 }
 
 #[test]
-fn a_page_for_another_account_publishes_its_new_authority_and_ends_the_run() {
+fn a_page_for_another_account_ends_the_run_without_switching_the_cache() {
     let handle = engine();
     block_on(handle.write(crate::engine::WriteRequest {
         origin_op_id: None,
@@ -428,8 +428,7 @@ fn a_page_for_another_account_publishes_its_new_authority_and_ends_the_run() {
 
     let outcome = block_on(runs.start(handle.downgrade(), args(), publish));
 
-    // The run was planned from the other account's lane state, so it ends
-    // after the page that rebound the cache.
+    // The page is from a stale run: it stops, as on a stop.
     assert!(
         matches!(
             outcome,
@@ -440,15 +439,18 @@ fn a_page_for_another_account_publishes_its_new_authority_and_ends_the_run() {
         ),
         "{outcome:?}"
     );
-    let event = received.try_recv().unwrap();
-    assert_ne!(event.generation, before.generation);
-    assert_eq!(event.account.as_deref(), Some("replacement"));
-    // Pages for the same account start no generation.
     assert!(received.try_recv().is_err());
-    // Open views still hear about the reset.
     assert_eq!(
-        published.lock().unwrap()[1],
-        "hydrated advanced=true reset=true"
+        block_on(handle.current_authority("profile")).unwrap(),
+        before
+    );
+    assert!(
+        published
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|publication| !publication.starts_with("hydrated")),
+        "{published:?}"
     );
 }
 
