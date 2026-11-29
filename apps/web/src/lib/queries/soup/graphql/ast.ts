@@ -80,7 +80,7 @@ type AstBody = Partial<Record<TargetAstKey, RestAst>> & {
    * them, from every teammate's contributed mailbox. */
   eca?: string[];
   ecd?: string[];
-  emailView?: 'inbox' | 'drafts' | 'sent' | 'all';
+  emailView?: 'inbox' | 'drafts' | 'sent' | 'all' | 'spam' | 'trash';
 };
 
 type LiteralMapper<TLiteral> = (literal: unknown) => TLiteral;
@@ -859,6 +859,10 @@ function mapEmailView(
       return 'SENT';
     case 'all':
       return 'ALL';
+    case 'spam':
+      return 'SPAM';
+    case 'trash':
+      return 'TRASH';
     case undefined:
       return undefined;
     default:

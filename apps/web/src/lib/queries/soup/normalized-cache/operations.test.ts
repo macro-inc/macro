@@ -311,13 +311,18 @@ describe('buildSingleEntityFilter', () => {
 });
 
 describe('refetchSoupEntity', () => {
-  it('refreshes every active GraphQL Soup query when requested', async () => {
+  it('refreshes the active GraphQL Soup queries a created entity can join', async () => {
     await refetchSoupEntity('task-1', 'document', { refreshGraphql: true });
 
-    expect(refreshActiveGraphqlSoupQueriesMock).toHaveBeenCalledExactlyOnceWith(
-      {}
-    );
+    expect(refreshActiveGraphqlSoupQueriesMock).toHaveBeenCalledOnce();
     expect(insertIntoMissingSoupFeedsMock).not.toHaveBeenCalled();
+    // A created document joins no provider folder, so Spam and Trash stay put;
+    // without an insert, touched feeds are read again too.
+    const [{ where }] = refreshActiveGraphqlSoupQueriesMock.mock
+      .calls[0] as unknown as [{ where: (body: unknown) => boolean }];
+    expect(where({ emailView: 'trash' })).toBe(false);
+    expect(where({ emailView: 'inbox' })).toBe(true);
+    expect(where({ params: { sort_method: 'touched_by_me' } })).toBe(true);
     expect(getSoupItemsMock).not.toHaveBeenCalled();
   });
 

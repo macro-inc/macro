@@ -25,6 +25,7 @@ import {
   canInsertIntoSoupFeeds,
   insertIntoMissingSoupFeeds,
 } from '../graphql/feed-inserts';
+import { admitsCreatedEntity } from '../graphql/mail-list-revalidation';
 import type { SoupAstItemsPage } from '../items';
 import { soupKeys } from '../keys';
 import {
@@ -774,12 +775,14 @@ export async function refetchSoupEntity(
     );
   }
   if (options?.refreshGraphql) {
+    // Spam and Trash never admit a created entity; a touched feed the insert
+    // reached needs no read either.
     fireAndForget(
-      refreshActiveGraphqlSoupQueries(
-        inserts
-          ? { where: (body) => !soupBodySortsBy(body, 'touched_by_me') }
-          : {}
-      ),
+      refreshActiveGraphqlSoupQueries({
+        where: (body) =>
+          admitsCreatedEntity(body) &&
+          !(inserts && soupBodySortsBy(body, 'touched_by_me')),
+      }),
       'soup-normalized-cache'
     );
   }
