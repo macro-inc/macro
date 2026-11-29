@@ -1,0 +1,300 @@
+import { FileTypeMap } from '@service-storage/fileTypeMap';
+import type {
+  GraphqlCallStatus,
+  GraphqlDocumentLiteral,
+  SoupInitialInput as GraphqlSoupInitialInput,
+} from '@service-storage/graphql/generated/graphql';
+import { match } from 'ts-pattern';
+
+/** A GraphQL Soup filter expression over one entity type's literals. */
+export type GraphqlExpr<TLiteral> =
+  | { and: { left: GraphqlExpr<TLiteral>; right: GraphqlExpr<TLiteral> } }
+  | { or: { left: GraphqlExpr<TLiteral>; right: GraphqlExpr<TLiteral> } }
+  | { not: GraphqlExpr<TLiteral> }
+  | { literal: TLiteral };
+
+/**
+ * A filter expression before it is sent: operators keep their operands
+ * unencoded, so expressions can still be joined and regrouped, and a leaf is
+ * an encoded expression the regrouping never enters. Each node carries the
+ * JSON depth it encodes to.
+ */
+export type FilterTree<TLiteral> =
+  | {
+      readonly op: 'and' | 'or';
+      readonly left: FilterTree<TLiteral>;
+      readonly right: FilterTree<TLiteral>;
+      readonly depth: number;
+    }
+  | {
+      readonly op: 'not';
+      readonly operand: FilterTree<TLiteral>;
+      readonly depth: number;
+    }
+  | {
+      readonly op: 'leaf';
+      readonly expr: GraphqlExpr<TLiteral>;
+      readonly depth: number;
+    };
+
+type AssociativeOperator = 'and' | 'or';
+
+/**
+ * A Soup request with no GraphQL translation. `reason` is fixed text, never
+ * a filter value or an unrecognized key, so it may go to telemetry; a
+ * rejected value or key appears only in `message`.
+ */
+export class UnsupportedGraphqlSoupError extends Error {
+  constructor(
+    readonly reason: string,
+    rejected: unknown[] = []
+  ) {
+    super(
+      [`Unsupported GraphQL Soup AST: ${reason}`, ...rejected.map(String)].join(
+        ' '
+      )
+    );
+    this.name = 'UnsupportedGraphqlSoupError';
+  }
+}
+
+/** Rejects the request; `rejected` values stay out of `reason`. */
+export function unsupported(reason: string, ...rejected: unknown[]): never {
+  throw new UnsupportedGraphqlSoupError(reason, rejected);
+}
+
+/**
+ * The server rejects a `filters` value nested deeper than 64 JSON levels
+ * (`graphql_soup_filter_input::MAX_FILTER_DEPTH`), and `filters` wraps an
+ * expression in at most two of them (`emailFilter.tree`).
+ */
+const MAX_EXPR_DEPTH = 62;
+
+export function jsonDepth(value: unknown): number {
+  if (typeof value !== 'object' || value === null) return 1;
+  let deepest = 0;
+  for (const child of Object.values(value))
+    deepest = Math.max(deepest, jsonDepth(child));
+  return 1 + deepest;
+}
+
+/** An encoded expression, kept whole when the tree is regrouped. */
+export function leafTree<TLiteral>(
+  expr: GraphqlExpr<TLiteral>
+): FilterTree<TLiteral> {
+  return { op: 'leaf', expr, depth: jsonDepth(expr) };
+}
+
+export function literalTree<TLiteral>(literal: TLiteral): FilterTree<TLiteral> {
+  return leafTree({ literal });
+}
+
+export function notTree<TLiteral>(
+  operand: FilterTree<TLiteral>
+): FilterTree<TLiteral> {
+  return { op: 'not', operand, depth: operand.depth + 1 };
+}
+
+export function joinTrees<TLiteral>(
+  op: AssociativeOperator,
+  left: FilterTree<TLiteral>,
+  right: FilterTree<TLiteral>
+): FilterTree<TLiteral> {
+  // `{and: {left, right}}`: two levels above the deeper operand.
+  return { op, left, right, depth: Math.max(left.depth, right.depth) + 2 };
+}
+
+/** Joins `trees` right-nested, `a op (b op c)`, as filter builders chain. */
+export function chainTrees<TLiteral>(
+  op: AssociativeOperator,
+  trees: readonly FilterTree<TLiteral>[]
+): FilterTree<TLiteral> {
+  if (trees.length === 0) unsupported('expected one literal field, got 0');
+  return trees.reduceRight((acc, tree) => joinTrees(op, tree, acc));
+}
+
+/** Flattens nested uses of one operator into its operands, in order. */
+function collectOperands<TLiteral>(
+  tree: FilterTree<TLiteral>,
+  op: AssociativeOperator,
+  operands: FilterTree<TLiteral>[]
+): FilterTree<TLiteral>[] {
+  if (tree.op !== op) {
+    operands.push(tree);
+    return operands;
+  }
+  collectOperands(tree.left, op, operands);
+  return collectOperands(tree.right, op, operands);
+}
+
+function joinBalanced<TLiteral>(
+  op: AssociativeOperator,
+  operands: readonly FilterTree<TLiteral>[]
+): FilterTree<TLiteral> {
+  if (operands.length === 1) return operands[0];
+  const middle = Math.ceil(operands.length / 2);
+  return joinTrees(
+    op,
+    joinBalanced(op, operands.slice(0, middle)),
+    joinBalanced(op, operands.slice(middle))
+  );
+}
+
+function balanceOperatorRuns<TLiteral>(
+  tree: FilterTree<TLiteral>
+): FilterTree<TLiteral> {
+  if (tree.op === 'leaf') return tree;
+  if (tree.op === 'not') return notTree(balanceOperatorRuns(tree.operand));
+  return joinBalanced(
+    tree.op,
+    collectOperands(tree, tree.op, []).map(balanceOperatorRuns)
+  );
+}
+
+function encode<TLiteral>(tree: FilterTree<TLiteral>): GraphqlExpr<TLiteral> {
+  if (tree.op === 'leaf') return tree.expr;
+  if (tree.op === 'not') return { not: encode(tree.operand) };
+  const operands = { left: encode(tree.left), right: encode(tree.right) };
+  return tree.op === 'and' ? { and: operands } : { or: operands };
+}
+
+/**
+ * Encodes a filter tree. Filter builders chain clauses one-sidedly and each
+ * and/or adds two JSON levels, so about thirty clauses (the Channels view
+ * looking up labelled channels by id) exceed the server's depth limit. Those
+ * expressions are regrouped into balanced trees; expressions that already fit
+ * keep their shape, so their variables and normalized-cache entries stay the
+ * same.
+ */
+export function graphqlExpr<TLiteral>(
+  tree: FilterTree<TLiteral>
+): GraphqlExpr<TLiteral> {
+  return encode(tree.depth > MAX_EXPR_DEPTH ? balanceOperatorRuns(tree) : tree);
+}
+
+/** Applications whose files the Other association leaves out. */
+const NAMED_APPS = ['write', 'pdf', 'md', 'canvas', 'code', 'video'];
+
+/**
+ * A document file association (`assoc:<app>`) as the file types it covers.
+ * Matches `item_filters::ast::document::other`; the Files Other category adds
+ * its own image/document/video exclusions on top of this association.
+ */
+export function fileAssociationExpr(
+  value: unknown
+): GraphqlExpr<GraphqlDocumentLiteral> {
+  if (typeof value !== 'string' || !value.startsWith('assoc:'))
+    unsupported('invalid file association');
+  const association = value.slice('assoc:'.length);
+  const types = Object.values(FileTypeMap);
+  if (
+    association !== 'other' &&
+    !types.some((type) => type.app === association)
+  )
+    unsupported('unknown file association', association);
+  const extensions = [
+    ...new Set(
+      types
+        .filter((type) =>
+          association === 'other'
+            ? !NAMED_APPS.includes(type.app)
+            : type.app === association
+        )
+        .map((type) => type.extension)
+    ),
+  ];
+  const balanced = (
+    start: number,
+    end: number
+  ): GraphqlExpr<GraphqlDocumentLiteral> => {
+    if (end - start === 1) return { literal: { fileType: extensions[start] } };
+    const middle = Math.floor((start + end) / 2);
+    return {
+      or: { left: balanced(start, middle), right: balanced(middle, end) },
+    };
+  };
+  // Balanced expansion keeps large Code/Other sets within the AST depth budget.
+  return extensions.length
+    ? balanced(0, extensions.length)
+    : { literal: { id: '00000000-0000-0000-0000-000000000000' } };
+}
+
+export function mapBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') unsupported(`${field} must be boolean`);
+  return value;
+}
+
+export function mapString(value: unknown, field: string): string {
+  if (typeof value !== 'string') unsupported(`${field} must be string`);
+  return value;
+}
+
+export function mapNotificationState(value: unknown) {
+  return match(value)
+    .with('unseen', () => 'UNSEEN' as const)
+    .with('seen', () => 'SEEN' as const)
+    .with('done', () => 'DONE' as const)
+    .otherwise(() => unsupported('notification state', value));
+}
+
+export function mapDocumentSubType(
+  value: unknown
+): 'TASK' | 'SNIPPET' | 'SKILL' {
+  return match(mapString(value, 'subType'))
+    .with('task', () => 'TASK' as const)
+    .with('snippet', () => 'SNIPPET' as const)
+    .with('skill', () => 'SKILL' as const)
+    .otherwise((subType) =>
+      unsupported('unsupported document subType', subType)
+    );
+}
+
+export function mapChannelType(
+  value: unknown
+): 'PUBLIC' | 'PRIVATE' | 'DIRECT_MESSAGE' | 'TEAM' {
+  return match(mapString(value, 'channelType'))
+    .with('public', () => 'PUBLIC' as const)
+    .with('private', () => 'PRIVATE' as const)
+    .with('direct_message', () => 'DIRECT_MESSAGE' as const)
+    .with('team', () => 'TEAM' as const)
+    .otherwise((channelType) =>
+      unsupported('unsupported channelType', channelType)
+    );
+}
+
+export function mapEmailShared(value: unknown): 'EXCLUDE' | 'INCLUDE' | 'ONLY' {
+  return match(mapString(value, 'shared'))
+    .with('exclude', () => 'EXCLUDE' as const)
+    .with('include', () => 'INCLUDE' as const)
+    .with('only', () => 'ONLY' as const)
+    .otherwise((shared) =>
+      unsupported('unsupported shared email filter', shared)
+    );
+}
+
+const GRAPHQL_CALL_STATUSES = [
+  'ATTENDED',
+  'MISSED',
+  'UNATTENDED',
+] as const satisfies readonly GraphqlCallStatus[];
+
+export function mapCallStatus(value: unknown): GraphqlCallStatus {
+  const status = mapString(value, 'status');
+  const known = GRAPHQL_CALL_STATUSES.find((candidate) => candidate === status);
+  if (!known) unsupported('call status', status);
+  return known;
+}
+
+export function mapEmailView(
+  view: string | undefined
+): GraphqlSoupInitialInput['emailView'] {
+  return match(view)
+    .with('inbox', () => 'INBOX' as const)
+    .with('drafts', () => 'DRAFTS' as const)
+    .with('sent', () => 'SENT' as const)
+    .with('all', () => 'ALL' as const)
+    .with('spam', () => 'SPAM' as const)
+    .with('trash', () => 'TRASH' as const)
+    .with(undefined, () => undefined)
+    .otherwise(() => unsupported('email view', view));
+}

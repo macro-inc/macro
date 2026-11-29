@@ -1,9 +1,7 @@
-import { FileTypeMap } from '@service-storage/fileTypeMap';
 import type {
   GraphqlAgentSessionLiteral,
   GraphqlCalendarEventLiteral as GraphqlCalendarEventLiteralInput,
   GraphqlCallLiteral as GraphqlCallLiteralInput,
-  GraphqlCallStatus,
   GraphqlChannelLiteral as GraphqlChannelLiteralInput,
   GraphqlChannelThreadLiteral as GraphqlChannelThreadLiteralInput,
   GraphqlChatLiteral as GraphqlChatLiteralInput,
@@ -29,25 +27,26 @@ import type {
   SoupInput as GraphqlSoupInput,
 } from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
-
-type GraphqlExprInput<TLiteral> =
-  | {
-      and: {
-        left: GraphqlExprInput<TLiteral>;
-        right: GraphqlExprInput<TLiteral>;
-      };
-    }
-  | {
-      or: {
-        left: GraphqlExprInput<TLiteral>;
-        right: GraphqlExprInput<TLiteral>;
-      };
-    }
-  | { not: GraphqlExprInput<TLiteral> }
-  | { literal: TLiteral };
-
 import type { GroupByField } from '../grouped/types';
 import type { SoupAstBody, SoupParams } from '../items';
+import {
+  type FilterTree,
+  fileAssociationExpr,
+  type GraphqlExpr,
+  graphqlExpr,
+  joinTrees,
+  leafTree,
+  mapBoolean,
+  mapCallStatus,
+  mapChannelType,
+  mapDocumentSubType,
+  mapEmailShared,
+  mapEmailView,
+  mapNotificationState,
+  mapString,
+  notTree,
+  unsupported,
+} from './filter-ast';
 
 type RestAst =
   | { '&': [RestAst, RestAst] }
@@ -84,197 +83,56 @@ type AstBody = Partial<Record<TargetAstKey, RestAst>> & {
 
 type LiteralMapper<TLiteral> = (literal: unknown) => TLiteral;
 
-const GRAPHQL_CALL_STATUSES = [
-  'ATTENDED',
-  'MISSED',
-  'UNATTENDED',
-] as const satisfies readonly GraphqlCallStatus[];
-
-function isGraphqlCallStatus(value: string): value is GraphqlCallStatus {
-  return GRAPHQL_CALL_STATUSES.includes(value as GraphqlCallStatus);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * A Soup request with no GraphQL translation. `reason` is fixed text, never
- * a filter value or an unrecognized key, so it may go to telemetry; a
- * rejected value or key appears only in `message`.
- */
-export class UnsupportedGraphqlSoupError extends Error {
-  constructor(
-    readonly reason: string,
-    rejected: unknown[] = []
-  ) {
-    super(
-      [`Unsupported GraphQL Soup AST: ${reason}`, ...rejected.map(String)].join(
-        ' '
-      )
-    );
-    this.name = 'UnsupportedGraphqlSoupError';
-  }
-}
-
-/** Rejects the request; `rejected` values stay out of `reason`. */
-function unsupported(reason: string, ...rejected: unknown[]): never {
-  throw new UnsupportedGraphqlSoupError(reason, rejected);
 }
 
 function compileExpr<TLiteral>(
   ast: RestAst,
   mapLiteral: LiteralMapper<TLiteral>
-): GraphqlExprInput<TLiteral> {
+): GraphqlExpr<TLiteral> {
   return compileExprWithLeaf(ast, (literal) => ({
     literal: mapLiteral(literal),
   }));
 }
 
 /**
- * The server rejects a `filters` value nested deeper than 64 JSON levels
- * (`graphql_soup_filter_input::MAX_FILTER_DEPTH`), and `filters` wraps an
- * expression in at most two of them (`emailFilter.tree`).
- */
-const MAX_EXPR_DEPTH = 62;
-
-/**
- * Filter builders chain clauses one-sidedly and each and/or adds two JSON
- * levels, so about thirty clauses (the Channels view looking up labelled
- * channels by id) exceed the server's depth limit. Those expressions are
- * regrouped into balanced trees; expressions that already fit keep their
- * shape, so their variables and normalized-cache entries stay the same.
+ * Encodes a REST filter tree, each literal through `mapLeaf`. Leaves are kept
+ * whole when the expression is regrouped for the depth limit.
  */
 function compileExprWithLeaf<TLiteral>(
   ast: RestAst,
-  mapLeaf: (literal: unknown) => GraphqlExprInput<TLiteral>
-): GraphqlExprInput<TLiteral> {
-  const compiled = compileExprNode(ast, mapLeaf);
-  return jsonDepth(compiled) > MAX_EXPR_DEPTH
-    ? compileExprNode(balanceOperatorRuns(ast), mapLeaf)
-    : compiled;
+  mapLeaf: (literal: unknown) => GraphqlExpr<TLiteral>
+): GraphqlExpr<TLiteral> {
+  return graphqlExpr(restTree(ast, mapLeaf));
 }
 
-function compileExprNode<TLiteral>(
+function restTree<TLiteral>(
   ast: RestAst,
-  mapLeaf: (literal: unknown) => GraphqlExprInput<TLiteral>
-): GraphqlExprInput<TLiteral> {
+  mapLeaf: (literal: unknown) => GraphqlExpr<TLiteral>
+): FilterTree<TLiteral> {
   if ('&' in ast)
-    return {
-      and: {
-        left: compileExprNode(ast['&'][0], mapLeaf),
-        right: compileExprNode(ast['&'][1], mapLeaf),
-      },
-    };
+    return joinTrees(
+      'and',
+      restTree(ast['&'][0], mapLeaf),
+      restTree(ast['&'][1], mapLeaf)
+    );
   if ('|' in ast)
-    return {
-      or: {
-        left: compileExprNode(ast['|'][0], mapLeaf),
-        right: compileExprNode(ast['|'][1], mapLeaf),
-      },
-    };
-  if ('!' in ast) return { not: compileExprNode(ast['!'], mapLeaf) };
-  return mapLeaf(ast.l);
-}
-
-function jsonDepth(value: unknown): number {
-  if (typeof value !== 'object' || value === null) return 1;
-  let deepest = 0;
-  for (const child of Object.values(value))
-    deepest = Math.max(deepest, jsonDepth(child));
-  return 1 + deepest;
-}
-
-type AssociativeOperator = '&' | '|';
-
-function operatorPair(
-  ast: RestAst,
-  operator: AssociativeOperator
-): [RestAst, RestAst] | undefined {
-  if (operator === '&') return '&' in ast ? ast['&'] : undefined;
-  return '|' in ast ? ast['|'] : undefined;
-}
-
-/** Flattens nested uses of one operator into its operands, in order. */
-function collectOperands(
-  ast: RestAst,
-  operator: AssociativeOperator,
-  operands: RestAst[]
-): RestAst[] {
-  const pair = operatorPair(ast, operator);
-  if (!pair) {
-    operands.push(ast);
-    return operands;
-  }
-  collectOperands(pair[0], operator, operands);
-  return collectOperands(pair[1], operator, operands);
-}
-
-function joinBalanced(
-  operator: AssociativeOperator,
-  operands: readonly RestAst[]
-): RestAst {
-  if (operands.length === 1) return operands[0];
-  const middle = Math.ceil(operands.length / 2);
-  const left = joinBalanced(operator, operands.slice(0, middle));
-  const right = joinBalanced(operator, operands.slice(middle));
-  return operator === '&' ? { '&': [left, right] } : { '|': [left, right] };
-}
-
-function balanceOperatorRuns(ast: RestAst): RestAst {
-  if ('!' in ast) return { '!': balanceOperatorRuns(ast['!']) };
-  const operator: AssociativeOperator | undefined =
-    '&' in ast ? '&' : '|' in ast ? '|' : undefined;
-  if (!operator) return ast;
-  return joinBalanced(
-    operator,
-    collectOperands(ast, operator, []).map(balanceOperatorRuns)
-  );
+    return joinTrees(
+      'or',
+      restTree(ast['|'][0], mapLeaf),
+      restTree(ast['|'][1], mapLeaf)
+    );
+  if ('!' in ast) return notTree(restTree(ast['!'], mapLeaf));
+  return leafTree(mapLeaf(ast.l));
 }
 
 function mapDocumentPredicate(
   literal: unknown
-): GraphqlExprInput<GraphqlDocumentLiteralInput> {
+): GraphqlExpr<GraphqlDocumentLiteralInput> {
   const [field, value] = singleLiteralField(literal);
   if (field !== 'fa') return { literal: mapDocumentLiteral(literal) };
-  if (typeof value !== 'string' || !value.startsWith('assoc:'))
-    unsupported('invalid file association');
-  const association = value.slice('assoc:'.length);
-  const types = Object.values(FileTypeMap);
-  if (
-    association !== 'other' &&
-    !types.some((type) => type.app === association)
-  )
-    unsupported('unknown file association', association);
-  // Match item_filters::ast::document::other. The Files Other category adds
-  // its own image/document/video exclusions on top of this association.
-  const extensions = [
-    ...new Set(
-      types
-        .filter((type) =>
-          association === 'other'
-            ? !['write', 'pdf', 'md', 'canvas', 'code', 'video'].includes(
-                type.app
-              )
-            : type.app === association
-        )
-        .map((type) => type.extension)
-    ),
-  ];
-  const balanced = (
-    start: number,
-    end: number
-  ): GraphqlExprInput<GraphqlDocumentLiteralInput> => {
-    if (end - start === 1) return { literal: { fileType: extensions[start] } };
-    const middle = Math.floor((start + end) / 2);
-    return {
-      or: { left: balanced(start, middle), right: balanced(middle, end) },
-    };
-  };
-  // Balanced expansion keeps large Code/Other sets within the AST depth budget.
-  return extensions.length
-    ? balanced(0, extensions.length)
-    : { literal: { id: '00000000-0000-0000-0000-000000000000' } };
+  return fileAssociationExpr(value);
 }
 
 function singleLiteralField(literal: unknown): [string, unknown] {
@@ -300,62 +158,12 @@ function mapDateLiteral(value: unknown): GraphqlDateLiteralInput {
   unsupported('expected one of gt/gte/lt/lte date literal');
 }
 
-function mapBoolean(value: unknown, field: string): boolean {
-  if (typeof value !== 'boolean') unsupported(`${field} must be boolean`);
-  return value;
-}
-
-function mapString(value: unknown, field: string): string {
-  if (typeof value !== 'string') unsupported(`${field} must be string`);
-  return value;
-}
-
-function mapDocumentSubType(value: unknown): 'TASK' | 'SNIPPET' | 'SKILL' {
-  const subType = mapString(value, 'subType');
-  if (subType === 'task') return 'TASK';
-  if (subType === 'snippet') return 'SNIPPET';
-  if (subType === 'skill') return 'SKILL';
-  unsupported('unsupported document subType', subType);
-}
-
-function mapChannelType(
-  value: unknown
-): 'PUBLIC' | 'PRIVATE' | 'DIRECT_MESSAGE' | 'TEAM' {
-  const channelType = mapString(value, 'channelType');
-  switch (channelType) {
-    case 'public':
-      return 'PUBLIC';
-    case 'private':
-      return 'PRIVATE';
-    case 'direct_message':
-      return 'DIRECT_MESSAGE';
-    case 'team':
-      return 'TEAM';
-    default:
-      unsupported('unsupported channelType', channelType);
-  }
-}
-
 function mapEmailAttachment(value: unknown) {
   return match(value)
     .with('pdf', () => 'PDF' as const)
     .with('image', () => 'IMAGE' as const)
     .with('document', () => 'DOCUMENT' as const)
     .otherwise(() => unsupported('email attachment kind', value));
-}
-
-function mapEmailShared(value: unknown): 'EXCLUDE' | 'INCLUDE' | 'ONLY' {
-  const shared = mapString(value, 'shared');
-  switch (shared) {
-    case 'exclude':
-      return 'EXCLUDE';
-    case 'include':
-      return 'INCLUDE';
-    case 'only':
-      return 'ONLY';
-    default:
-      unsupported('unsupported shared email filter', shared);
-  }
 }
 
 function mapEmailValue(value: unknown): GraphqlEmailValueInput {
@@ -489,14 +297,6 @@ function mapChatLiteral(literal: unknown): GraphqlChatLiteralInput {
   }
 }
 
-function mapNotificationState(value: unknown) {
-  return match(value)
-    .with('unseen', () => 'UNSEEN' as const)
-    .with('seen', () => 'SEEN' as const)
-    .with('done', () => 'DONE' as const)
-    .otherwise(() => unsupported('notification state', value));
-}
-
 function mapEmailLiteral(literal: unknown): GraphqlEmailLiteralInput {
   const [field, value] = singleLiteralField(literal);
   switch (field) {
@@ -625,11 +425,8 @@ function mapCallLiteral(literal: unknown): GraphqlCallLiteralInput {
       return { channelId: mapString(value, 'channelId') };
     case 'Speaker':
       return { speaker: mapString(value, 'speaker') };
-    case 'Status': {
-      const status = mapString(value, 'status');
-      if (!isGraphqlCallStatus(status)) unsupported('call status', status);
-      return { status };
-    }
+    case 'Status':
+      return { status: mapCallStatus(value) };
     case 'Attended':
       return { attended: mapBoolean(value, 'attended') };
     default:
@@ -843,29 +640,6 @@ function mapSortMethod(
       return 'NAME';
     case undefined:
       return undefined;
-  }
-}
-
-function mapEmailView(
-  view: AstBody['emailView']
-): GraphqlSoupInitialInput['emailView'] {
-  switch (view) {
-    case 'inbox':
-      return 'INBOX';
-    case 'drafts':
-      return 'DRAFTS';
-    case 'sent':
-      return 'SENT';
-    case 'all':
-      return 'ALL';
-    case 'spam':
-      return 'SPAM';
-    case 'trash':
-      return 'TRASH';
-    case undefined:
-      return undefined;
-    default:
-      return unsupported('email view', view);
   }
 }
 

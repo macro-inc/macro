@@ -1,10 +1,7 @@
 import { type AttributedError, Telemetry } from '@macro-inc/observability';
 import type { SoupAstItemsQueryArgs } from '../items';
-import {
-  makeGraphqlGroupedSoupInput,
-  makeGraphqlSoupInput,
-  UnsupportedGraphqlSoupError,
-} from './ast';
+import { makeGraphqlGroupedSoupInput, makeGraphqlSoupInput } from './ast';
+import { UnsupportedGraphqlSoupError } from './filter-ast';
 
 type SoupListRequest = Pick<
   SoupAstItemsQueryArgs,
