@@ -89,8 +89,8 @@ Where to get each:
   [#12372](https://github.com/macro-inc/macro/pull/12372) is merged and
   deployed, never from clients older than that deploy, and even then only
   on some events and, for a long template, as an excerpt that does not
-  hash back to its fingerprint, so keep the fingerprint lookup. Read only; never send requests to production to make
-  a query slow.
+  hash back to its fingerprint, so keep the fingerprint lookup. Read only;
+  never send requests to production to make a query slow.
 
 ## 3. Part B: the call site
 
@@ -117,23 +117,6 @@ Where to get each:
   renders from them, and its read calls through a write no list shows and
   through a one-row update. This is the only source for 3, and for reads
   the cache answers without the network.
-- **Chat.** The Chat scale tier (`apps/web/tests/chat-scale`, its
-  `AGENTS.md`) runs the built app in Chromium over a stub backend at 3,500
-  and 7,000 channels, with sections that hold most of the account and a
-  saved collapse state. For each step (seed, cold open, a message, a scroll,
-  a section collapsed and expanded) its `results.json` has requests by
-  GraphQL operation, rows the step asked the server for and got back,
-  channel IDs its by-ID reads named, heap after garbage collection, DOM
-  nodes, long tasks, and the rows mounted when the step settled. Its
-  server counts are totals over every query in the step (`coldOpen`
-  includes the channel lane's whole refresh pass), so they say nothing
-  about one query alone: compare a step with the same step on the base,
-  at `coldOpen` for loads, and take per-query counts from the call-site
-  test. Both checkouts need the tier (`apps/web/tests/chat-scale` and the
-  `build-chat-scale` and `test-chat-scale-browser` recipes in
-  `apps/web/justfile`); when the change edits the tier, copy its
-  `apps/web/tests/chat-scale` into the base checkout, so the runs differ
-  only in the app.
 - **Reactive cost.** Read the mapper against the query-result rule in
   `.agents/rules/web/solid.md` (FE-70 there): a walk of a large result reads
   `unwrap(query.data)` when the query replaces its data on update; a query
@@ -141,21 +124,16 @@ Where to get each:
   `LiveQuery` and `createPredicateQuery` rows, walks
   `readRowSnapshot(record)`.
 
-Nothing here measures the time from a write to the updated row on screen.
-Say so when it matters, and say which of 1 to 5 a change left unmeasured.
+Nothing here measures a whole page at N and 2N (its heap, long tasks or
+server rows), or the time from a write to the updated row on screen. Say so
+when it matters, and say which of 1 to 5 a change left unmeasured.
 
 ## 4. Fail conditions
 
 Two kinds, reported apart.
 
-**CI fails** on:
-
-- a cache-turso cost test over its VM-step budget, in the Rust tests;
-- the Chat scale tier's checks: in `apps/web/tests/chat-scale/limits.ts`,
-  ceilings on heap, DOM nodes, long tasks and time to the first rows at
-  each size, and limits on how much heap, DOM nodes and long tasks grow
-  from N to 2N; and each step doing what it is named for. It runs nightly and by hand, not on PRs, so run it yourself on
-  a change to Chat's data path.
+**CI fails** on a cache-turso cost test over its VM-step budget, in the
+Rust tests.
 
 **Review findings**, each fixed or justified in the PR body:
 
@@ -166,7 +144,6 @@ Two kinds, reported apart.
 | Fetched rows are more than a small multiple of rendered rows | a query's records over about 3× the rows it renders | the call-site test |
 | A query re-runs after an unrelated write | a read call after a write no list shows | the call-site test |
 | A count grows faster than the data | over 2× from N to 2N | any of them, compared like for like |
-| A page step costs more than on its base | heap, long tasks, server rows or IDs read by ID up at a step against the same step on the base | the Chat scale tier |
 | A mapper walks nested arrays of a reactive record under tracking | `query.data` walked in a tracked scope where the rule asks for `unwrap` or `readRowSnapshot` | the code |
 
 A finding is closed by a code change or a number, never by rewording.
@@ -198,13 +175,10 @@ them as evidence.
 State each row's evidence:
 
 - **`measured`**: name what ran it and at which sizes (a cost test, a
-  call-site test, cache-bench). The Chat scale tier's step totals go under
-  the table, not in a query's row.
+  call-site test, cache-bench).
 - **`reasoned`**: nothing runs it yet. Say what would measure it and leave
   the row open; a row that would be a finding in section 4 cannot close as
   `reasoned`.
 
-Under the table, give the Chat scale tier's `coldOpen` numbers for the
-change and its base when it ran (heap, long tasks, server rows asked and
-returned, IDs requested, rows mounted), list CI failures apart from review
-findings, and say what section 3 left unmeasured for this change.
+Under the table, list CI failures apart from review findings, and say what
+section 3 left unmeasured for this change.
