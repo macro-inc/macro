@@ -563,4 +563,134 @@ describe('a replaced cache host', () => {
       }
     }
   );
+
+  it('keeps the read a refresh starts on the replacement while the old read is cancelled', async () => {
+    vi.useFakeTimers();
+    const initial = makeHost();
+    const fresh = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+    cacheHost = host;
+    const key = calendarKeys.occurrences('user-1', range)._ctx.graphql.queryKey;
+    client.setQueryData(key, initialData, { updatedAt: 0 });
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(initial.calendarRange).toHaveBeenCalledOnce();
+
+      // A change in the cache refreshes the week as the host is replaced.
+      setHost(fresh.host);
+      const refresh = client.invalidateQueries(
+        { queryKey: key },
+        { cancelRefetch: false }
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      fresh.finish();
+      await refresh;
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect({
+        calls: fresh.calendarRange.mock.calls.length,
+        data: query.data,
+      }).toEqual({ calls: 1, data: updatedData });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads again on a host the viewport returns to while its cancelled read there unwinds', async () => {
+    vi.useFakeTimers();
+    const initial = makeHost();
+    const middle = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+    cacheHost = host;
+    const key = calendarKeys.occurrences('user-1', range)._ctx.graphql.queryKey;
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(initial.calendarRange).toHaveBeenCalledOnce();
+
+      // The host is replaced, a refresh reads on the replacement, and the
+      // first host comes back before its cancelled read has answered.
+      setHost(middle.host);
+      const refresh = client.invalidateQueries(
+        { queryKey: key },
+        { cancelRefetch: false }
+      );
+      expect(middle.calendarRange).toHaveBeenCalledOnce();
+      setHost(initial.host);
+      initial.finish();
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect({
+        initial: initial.calendarRange.mock.calls.length,
+        middle: middle.calendarRange.mock.calls.length,
+        data: query.data,
+      }).toEqual({ initial: 2, middle: 1, data: updatedData });
+      middle.finish();
+      await refresh;
+    } finally {
+      middle.finish();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads on the replacement while another query client reads the same week there', async () => {
+    vi.useFakeTimers();
+    const initial = makeHost();
+    const fresh = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+    const otherClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const key = calendarKeys.occurrences('user-1', range)._ctx.graphql.queryKey;
+    const flag = await import('../graphql/flag');
+    // This viewport reads on the host being replaced; the other client's
+    // already reads on the replacement.
+    const hosts = vi
+      .spyOn(flag, 'useGraphqlCalendarHost')
+      .mockReturnValueOnce(host)
+      .mockReturnValueOnce(() => fresh.host);
+    const query = renderHook(() =>
+      useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+    );
+    function OtherViewport() {
+      useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }));
+      return null;
+    }
+    const disposeOther = render(
+      () => (
+        <QueryClientProvider client={otherClient}>
+          <OtherViewport />
+        </QueryClientProvider>
+      ),
+      document.body
+    );
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect({
+        initial: initial.calendarRange.mock.calls.length,
+        fresh: fresh.calendarRange.mock.calls.length,
+      }).toEqual({ initial: 1, fresh: 1 });
+
+      setHost(fresh.host);
+      await vi.advanceTimersByTimeAsync(1);
+      fresh.finish();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect({
+        calls: fresh.calendarRange.mock.calls.length,
+        data: query.data,
+        other: otherClient.getQueryData(key),
+      }).toEqual({ calls: 2, data: updatedData, other: updatedData });
+    } finally {
+      disposeOther();
+      otherClient.clear();
+      hosts.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

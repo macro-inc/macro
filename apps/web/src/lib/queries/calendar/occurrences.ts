@@ -209,34 +209,43 @@ async function readCachedCalendarOccurrences(
   );
 }
 
-/** Per host, how many reads of each query (by its hash) are running on it. */
-const readsOnHost = new WeakMap<CacheHost, Map<string, number>>();
+/** A viewport read: the host it reads on, and the signal that cancels it. */
+type HostRead = { host: CacheHost; signal: AbortSignal };
 
-/** Whether a read of `queryKey` is running on `host`. */
-function readingOn(host: CacheHost, queryKey: QueryKey) {
-  return (readsOnHost.get(host)?.get(hashKey(queryKey)) ?? 0) > 0;
+/**
+ * Per query client, the latest read of each query (by its hash) until it
+ * settles. A query runs one read at a time, but a cancelled one can still be
+ * unwinding when the next starts; its aborted signal says it is no longer the
+ * query's.
+ */
+const latestReads = new WeakMap<QueryClient, Map<string, HostRead>>();
+
+/** Whether `client`'s read of `queryKey` is running on `host`. */
+function readingOn(client: QueryClient, host: CacheHost, queryKey: QueryKey) {
+  const read = latestReads.get(client)?.get(hashKey(queryKey));
+  return read?.host === host && !read.signal.aborted;
 }
 
-/** Reads a viewport on `host`, counted as running there until it settles. */
+/** Reads a viewport on `host`, as `client`'s latest read until it settles. */
 async function readOnHost(
+  client: QueryClient,
   host: CacheHost,
   queryKey: QueryKey,
   range: CalendarOccurrenceQueryRange,
   signal: AbortSignal
 ): Promise<CalendarOccurrencesData> {
   const hash = hashKey(queryKey);
-  let reads = readsOnHost.get(host);
+  let reads = latestReads.get(client);
   if (!reads) {
     reads = new Map();
-    readsOnHost.set(host, reads);
+    latestReads.set(client, reads);
   }
-  reads.set(hash, (reads.get(hash) ?? 0) + 1);
+  const read = { host, signal };
+  reads.set(hash, read);
   try {
     return await readCachedCalendarOccurrences(host, range, signal);
   } finally {
-    const left = (reads.get(hash) ?? 1) - 1;
-    if (left > 0) reads.set(hash, left);
-    else reads.delete(hash);
+    if (reads.get(hash) === read) reads.delete(hash);
   }
 }
 
@@ -264,16 +273,18 @@ function calendarOccurrencesQueryOptions(
     >({
       queryKey: keys._ctx.graphql.queryKey,
       queryFn: ({
+        client,
         signal,
         queryKey,
       }: {
+        client: QueryClient;
         signal: AbortSignal;
         queryKey: QueryKey;
       }) => {
         if (!range) {
           throw new Error('Calendar occurrence range is unavailable');
         }
-        return readOnHost(host, queryKey, range, signal);
+        return readOnHost(client, host, queryKey, range, signal);
       },
       enabled,
       staleTime,
@@ -320,14 +331,19 @@ function calendarOccurrencesQueryOptions(
 
 /**
  * Cancels the read out for `queryKey` and reads it again. A refetch alone
- * joins a read still out while the query holds no data.
+ * joins a read still out while the query holds no data. A read that started
+ * on the replacement while the cancelled one unwound (a refresh) is joined,
+ * not cancelled again.
  */
 async function readAgain(
   client: QueryClient,
   queryKey: CalendarOccurrencesQueryKey
 ) {
   await client.cancelQueries({ queryKey, exact: true });
-  await client.refetchQueries({ queryKey, exact: true });
+  await client.refetchQueries(
+    { queryKey, exact: true },
+    { cancelRefetch: false }
+  );
 }
 
 /** Reuses only the current user's date range when the transport changes. */
@@ -353,7 +369,8 @@ export function useCalendarOccurrencesQuery(
         .graphql.queryKey;
       const status = activeQueryClient.getQueryState(queryKey)?.fetchStatus;
       if (status !== 'paused' && status !== 'fetching') return;
-      if (status === 'fetching' && readingOn(host, queryKey)) return;
+      if (status === 'fetching' && readingOn(activeQueryClient, host, queryKey))
+        return;
       fireAndForget(
         readAgain(activeQueryClient, queryKey),
         'calendar.occurrences.host_replaced'
