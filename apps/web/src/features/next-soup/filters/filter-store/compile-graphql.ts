@@ -18,6 +18,8 @@ import {
   notTree,
   unsupported,
 } from '@queries/soup/graphql/filter-ast';
+import { graphqlGroupByInput } from '@queries/soup/grouped/group-by-input';
+import type { GroupByField } from '@queries/soup/grouped/types';
 import type {
   GraphqlDateLiteral,
   GraphqlDocumentExpr,
@@ -26,6 +28,7 @@ import type {
   GraphqlFilterPropertiesLiteral,
   GraphqlSimpleSortMethod,
   GraphqlSortDirection,
+  GroupedSoupInitialInput,
   SoupInitialInput,
   SoupInput,
 } from '@service-storage/graphql/generated/graphql';
@@ -619,23 +622,22 @@ export type SoupInputOptions = {
 /** The first page of a flat Soup list, with the server's input defaults. */
 type SoupFirstPageInput = { initial: SoupInitialInput };
 
+/** Sorts the server keyset-orders newest first, on flat lists only. */
+const FEED_ORDER_SORTS: readonly (GraphqlSimpleSortMethod | undefined)[] = [
+  'TOUCHED_BY_ME',
+  'NOTIFIED_AT',
+];
+
 /**
- * The flat Soup input for a filter-store query: limit, sort and email view
- * beside its compiled filters, keyed as live lists key their freshness.
+ * The flat Soup input for compiled filter trees: limit, sort and email view
+ * beside the encoded filters, keyed as live lists key their freshness.
  */
-export function soupInputFromQuery(
-  query: Query,
+export function soupInputFromTrees(
+  trees: GraphqlFilterTrees,
   { limit, sort = {} }: SoupInputOptions
 ): SoupFirstPageInput {
-  // The server keyset-orders these newest first only.
-  if (
-    (sort.method === 'TOUCHED_BY_ME' || sort.method === 'NOTIFIED_AT') &&
-    sort.direction === 'ASC'
-  )
+  if (FEED_ORDER_SORTS.includes(sort.method) && sort.direction === 'ASC')
     unsupported(`ascending sort_method ${sort.method}`);
-  const state = queryStateFrom(query);
-  // Like `compileToAst`, an empty email view sets none.
-  const emailView = mapEmailView(state.emailView || undefined);
   return {
     initial: {
       limit,
@@ -643,9 +645,43 @@ export function soupInputFromQuery(
       sortMethod: sort.method,
       sortPropertyDefinitionId: sort.propertyDefinitionId,
       sortDirection: sort.direction,
-      emailView,
-      filters: compileGraphqlFilters(state),
+      emailView: mapEmailView(trees.emailView),
+      filters: graphqlFiltersFromTrees(trees),
     },
+  };
+}
+
+/** The flat Soup input for a filter-store query. */
+export function soupInputFromQuery(
+  query: Query,
+  options: SoupInputOptions
+): SoupFirstPageInput {
+  return soupInputFromTrees(
+    compileGraphqlFilterTrees(queryStateFrom(query)),
+    options
+  );
+}
+
+/**
+ * The grouped Soup input for compiled filter trees. Grouped Soup reads no
+ * email view and no feed-ordered sort.
+ */
+export function groupedSoupInputFromTrees(
+  trees: GraphqlFilterTrees,
+  groupBy: GroupByField,
+  { limit, sort = {} }: SoupInputOptions
+): GroupedSoupInitialInput {
+  if (FEED_ORDER_SORTS.includes(sort.method))
+    unsupported(`grouped sort_method ${sort.method}`);
+  if (trees.emailView !== undefined)
+    unsupported('email views are not supported by grouped GraphQL Soup yet');
+  return {
+    groupBy: graphqlGroupByInput(groupBy),
+    limit,
+    sortMethod: sort.method,
+    sortPropertyDefinitionId: sort.propertyDefinitionId,
+    sortDirection: sort.direction,
+    filters: graphqlFiltersFromTrees(trees),
   };
 }
 

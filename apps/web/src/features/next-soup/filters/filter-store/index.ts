@@ -11,9 +11,11 @@ export {
   compileGraphqlFilterTrees,
   type GraphqlFilterTrees,
   graphqlFiltersFromTrees,
+  groupedSoupInputFromTrees,
   type SoupInputOptions,
   soupContinuationInput,
   soupInputFromQuery,
+  soupInputFromTrees,
 } from './compile-graphql';
 export type {
   DocumentFieldFilters,

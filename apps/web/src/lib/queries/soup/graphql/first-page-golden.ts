@@ -72,3 +72,11 @@ export function recordedFirstPage(name: string): FirstPageRecord {
   if (!record) throw new Error(`no recorded first page for ${name}`);
   return record;
 }
+
+/** The `n` IDs recorded cases list under `prefix`, a two-digit hex group. */
+export function recordedIds(prefix: string, n: number): string[] {
+  return Array.from(
+    { length: n },
+    (_, i) => `00000000-0000-4000-80${prefix}-${String(i).padStart(12, '0')}`
+  );
+}
