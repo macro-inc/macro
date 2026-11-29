@@ -339,12 +339,19 @@ async fn threads_access_in_chunks(
     user_id: &MacroUserId<Lowercase<'_>>,
     crm_chunks: usize,
 ) -> Result<EmailThreadsAccess, sqlx::Error> {
-    let mut levels: HashMap<Uuid, AccessLevel> =
-        get_owned_email_thread_ids(pool, thread_ids, user_id)
-            .await?
-            .into_iter()
-            .map(|id| (id, AccessLevel::Owner))
-            .collect();
+    let owned_span = tracing::info_span!(
+        "entity_access.threads_owned",
+        thread_count = thread_ids.len(),
+        owned_count = tracing::field::Empty,
+    );
+    let owned = get_owned_email_thread_ids(pool, thread_ids, user_id)
+        .instrument(owned_span.clone())
+        .await?;
+    owned_span.record("owned_count", owned.len());
+    let mut levels: HashMap<Uuid, AccessLevel> = owned
+        .into_iter()
+        .map(|id| (id, AccessLevel::Owner))
+        .collect();
 
     // Owner short-circuits, as it does one thread at a time. The rest keep
     // their requested order, so the chunks a list splits into are stable.
@@ -361,7 +368,12 @@ async fn threads_access_in_chunks(
         });
     }
 
-    let share = threads_share_levels(pool, &remaining, source_ids);
+    let share_span = tracing::info_span!(
+        "entity_access.threads_share",
+        thread_count = remaining.len(),
+        granted_count = tracing::field::Empty,
+    );
+    let share = threads_share_levels(pool, &remaining, source_ids).instrument(share_span.clone());
     // With no source ids the single-thread check consults public links
     // only. The share statement then matches public links alone (no grant,
     // team, or project can match an empty list), so only the CRM statement
@@ -388,17 +400,16 @@ async fn threads_access_in_chunks(
     let mut failed = HashSet::new();
     match shared {
         Ok(rows) => {
+            share_span.record("granted_count", rows.len());
             for (thread_id, level) in rows {
                 let entry = levels.entry(thread_id).or_insert(level);
                 *entry = (*entry).max(level);
             }
         }
         Err(error) => {
-            tracing::error!(
-                error = ?error,
-                thread_count = remaining.len(),
-                "email thread share statement failed"
-            );
+            share_span.in_scope(|| {
+                tracing::error!(error = ?error, "email thread share statement failed");
+            });
             failed.extend(remaining.iter().copied());
         }
     }
