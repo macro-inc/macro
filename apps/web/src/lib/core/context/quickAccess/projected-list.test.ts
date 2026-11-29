@@ -696,9 +696,13 @@ describe('Quick Access local projection', () => {
       expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:seam' }])
     );
     expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    // Only the new query's search has ended; the superseded one waits on its
+    // late read.
+    expect(searchSpanAttributes()).toHaveLength(1);
 
     late.resolve([{ id: 'shared' }, { id: 'GraphqlSoupDocument:sea' }]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Its search ends once it has handled that answer.
+    await vi.waitFor(() => expect(searchSpanAttributes()).toHaveLength(2));
     expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:seam' }]);
   });
 

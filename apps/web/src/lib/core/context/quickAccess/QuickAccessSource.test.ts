@@ -23,6 +23,13 @@ import type {
 } from '@graphql-cache/index';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
 import type { HydrationSearchChanges } from '@graphql-cache/protocol';
+import { Telemetry } from '@macro-inc/observability';
+import { trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
 import type { CachedGraphqlChannel } from '@queries/channel/graphql';
 import { directoryChannel } from '@queries/channel/tests/directory-channel';
@@ -48,7 +55,15 @@ import {
   type Owner,
   runWithOwner,
 } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { useQuickAccess } from './context';
 import type { createPersonList } from './person-list';
 import { MAX_BROWSE_PAGES_PER_LOAD } from './projected-list';
@@ -293,7 +308,33 @@ function page(start: number, count: number, more = false): SearchCachePage {
       : null,
   };
 }
+// A list's `quick_access.search` span ends once it has handled every answer
+// for its query, which tells a test that a superseded query's late answer was
+// dropped.
+const exporter = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  })
+);
+beforeAll(() =>
+  Telemetry.init({
+    serviceName: 'test',
+    environment: 'test',
+    enabled: async () => true,
+  })
+);
+const endedSearches = (query: string) =>
+  exporter
+    .getFinishedSpans()
+    .filter(
+      (span) =>
+        span.name === 'quick_access.search' &&
+        span.attributes['search.query_length'] === query.length
+    ).length;
+
 beforeEach(() => {
+  exporter.reset();
   localDrafts.read = () => [];
   vi.clearAllMocks();
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
@@ -885,11 +926,13 @@ describe('Quick Access source integration', () => {
         expect(mocks.entityFilter).toHaveBeenCalledTimes(2)
       );
       expect(signal?.aborted).toBe(true);
-      first.resolve(sharedPage(['GraphqlSoupEmailThread:shared-thread']));
       await vi.waitFor(() =>
         expect(listed(typed)).toEqual(['acme-notes', 'own-thread'])
       );
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      // The superseded query's search waits on its share read.
+      expect(endedSearches('acme')).toBe(0);
+      first.resolve(sharedPage(['GraphqlSoupEmailThread:shared-thread']));
+      await vi.waitFor(() => expect(endedSearches('acme')).toBe(1));
       expect(listed(typed)).toEqual(['acme-notes', 'own-thread']);
     });
   });
