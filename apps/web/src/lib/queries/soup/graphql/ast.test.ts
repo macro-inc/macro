@@ -6,10 +6,7 @@ import {
   queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
 import { describe, expect, it } from 'vitest';
-import {
-  makeGraphqlGroupedSoupInput,
-  makeGraphqlSoupInput,
-} from './ast';
+import { makeGraphqlGroupedSoupInput, makeGraphqlSoupInput } from './ast';
 
 const UPDATED_AT = '2026-01-01T00:00:00.000Z';
 

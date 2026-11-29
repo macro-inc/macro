@@ -127,23 +127,23 @@ import type { SoupCalendarEventSoupPropertiesField } from './generated/schemas/s
 import type { SoupCalendarEventTime } from './generated/schemas/soupCalendarEventTime';
 import type { SoupPage } from './generated/schemas/soupPage';
 import type { SoupProperty } from './generated/schemas/soupProperty';
-import {
-  type ChannelListItemFieldsFragment,
-  type ChannelListNotificationFieldsFragment,
-  type GraphqlEmailView,
-  type GraphqlNotificationChannelType,
-  type GroupedSoupInput,
-  type GroupSoupQuery,
-  type MailFolderSoupQuery,
-  type SoupAgentSessionFieldsFragment,
-  type SoupBackfillResult,
-  type SoupInitialInput,
-  type SoupInput,
-  type SoupItemPreviewFieldsFragment,
-  type SoupNotificationFieldsFragment,
-  type SoupNotificationNavigationMetadataFieldsFragment,
-  type SoupPropertyFieldsFragment,
-  type SoupQuery,
+import type {
+  ChannelListItemFieldsFragment,
+  ChannelListNotificationFieldsFragment,
+  GraphqlEmailView,
+  GraphqlNotificationChannelType,
+  GroupedSoupInput,
+  GroupSoupQuery,
+  MailFolderSoupQuery,
+  SoupAgentSessionFieldsFragment,
+  SoupBackfillResult,
+  SoupInitialInput,
+  SoupInput,
+  SoupItemPreviewFieldsFragment,
+  SoupNotificationFieldsFragment,
+  SoupNotificationNavigationMetadataFieldsFragment,
+  SoupPropertyFieldsFragment,
+  SoupQuery,
 } from './graphql/generated/graphql';
 import { isActivityUpdatesSubscription } from './graphql-activity-updates';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
