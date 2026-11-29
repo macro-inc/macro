@@ -528,12 +528,14 @@ network itself, as for a stalled paged lane.
 ## App
 
 `useSoupBackfills` (`apps/web/src/lib/queries/soup/backfill.ts`) starts
-nothing until the remote flag `enable-streamed-cache-sync` has loaded. Then
-the leader tab runs the streamed sync (`sync/stream.ts`) when the flag is on
-and the cache host can stream (`CacheHost.sync`), and the paged backfill as
-before otherwise (a paged run first stops any native run a reloaded webview
-left). The calendar flag is read when the sync starts; a change restarts a
-streaming sync. The streamed sync gives way to the paged backfill for the
+nothing until the remote flag `enable-streamed-cache-sync` has loaded, and,
+when it is on, the calendar flag too (either can be set locally, and a local
+value never loads). Then the leader tab runs the streamed sync
+(`sync/stream.ts`) when the flag is on and the cache host can stream
+(`CacheHost.sync`), and the paged backfill as before otherwise (a paged run
+first stops any native run a reloaded webview left, waiting up to 5 s for it
+to finish its page). The calendar flag is read when the sync starts; a change
+restarts a streaming sync. The streamed sync gives way to the paged backfill for the
 rest of that sync (`SyncFallback`, `fallbackFor` in `sync/stream.ts`) when:
 
 - the host cannot stream (`host_unsupported`: a native build older than the

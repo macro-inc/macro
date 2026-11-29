@@ -73,6 +73,12 @@ const BACKFILL_RETRY_COUNT = 5;
 const BACKFILL_RETRY_SCHEDULE = Schedule.exponential('1 second');
 const CACHE_HOST_RETRY_COUNT = 6;
 const CACHE_HOST_RETRY_SCHEDULE = Schedule.exponential('100 millis');
+/**
+ * How long paging waits for a native run that a reloaded page left to stop:
+ * a stop resolves after the page being written. Past it paging starts
+ * anyway, rather than never.
+ */
+const SYNC_STOP_WAIT_MS = 5_000;
 const BACKFILL_PROGRESS_PAGE_INTERVAL = 10;
 const EXCLUDED_ENTITY_ID = '00000000-0000-0000-0000-000000000000';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1178,9 +1184,13 @@ export function runCacheSync(
     );
   const sync = host.sync;
   if (!streamed) {
-    return Effect.sync(() => {
-      if (sync) fireAndForget(sync.stop(), 'graphql-soup-sync-stop');
-    }).pipe(Effect.andThen(paged(FLAG_OFF)));
+    const stopRun = sync
+      ? Effect.tryPromise(() => sync.stop()).pipe(
+          Effect.timeoutOption(SYNC_STOP_WAIT_MS),
+          Effect.ignore
+        )
+      : Effect.void;
+    return stopRun.pipe(Effect.andThen(paged(FLAG_OFF)));
   }
   if (!sync) return paged({ fallback: 'host_unsupported' });
   // A defect in the streamed sync's own code pages too, rather than leaving
@@ -1226,8 +1236,13 @@ export function useSoupBackfills(
 ): void {
   const streamedSyncFlag = useFeatureFlag(enableStreamedCacheSync);
   const calendarFlag = useFeatureFlag(enableGraphqlCalendar);
-  // Both flags load from the same PostHog answer.
-  const flagsLoading = createMemo(() => streamedSyncFlag().loading);
+  // A flag with a local override is never loading, so the other may still
+  // be: wait for each flag the sync reads (calendar only while streaming).
+  const flagsLoading = createMemo(() => {
+    const streamedFlag = streamedSyncFlag();
+    if (streamedFlag.loading) return true;
+    return streamedFlag.enabled && calendarFlag().loading;
+  });
   // Only `enabled` picks the sync, so a refresh that changes nothing else
   // restarts nothing.
   const streamedSync = createMemo(() => streamedSyncFlag().enabled);

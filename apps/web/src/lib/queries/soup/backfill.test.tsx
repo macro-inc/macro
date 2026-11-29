@@ -336,13 +336,43 @@ describe('streamed cache sync', () => {
 
   it('stops a host run left from an earlier page before paging', async () => {
     streamedSync(false);
-    syncCacheHost.sync.stop.mockClear();
+    const stopped = Promise.withResolvers<void>();
+    syncCacheHost.sync.stop.mockClear().mockReturnValueOnce(stopped.promise);
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
     await vi.waitFor(() =>
+      expect(syncCacheHost.sync.stop).toHaveBeenCalledOnce()
+    );
+    // The run writes its current page before it stops; paging waits for it.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
+    stopped.resolve();
+    await vi.waitFor(() =>
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    expect(syncCacheHost.sync.stop).toHaveBeenCalledOnce();
+    rendered.unmount();
+  });
+
+  it('waits for the calendar flag before streaming, though the sync flag is set locally', async () => {
+    const [calendar, setCalendar] = createSignal({
+      enabled: false,
+      payload: undefined,
+      loading: true,
+    });
+    featureFlagMocks.useFeatureFlag
+      .mockReset()
+      .mockImplementation((requested: { key: string }) =>
+        requested.key === 'enable-graphql-calendar'
+          ? calendar
+          : () => ({ enabled: true, payload: undefined, loading: false })
+      );
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(startSyncStream).not.toHaveBeenCalled();
+
+    setCalendar({ enabled: true, payload: undefined, loading: false });
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledOnce());
+    expect(startSyncStream.mock.calls[0]?.[1]).toHaveProperty('calendar');
     rendered.unmount();
   });
 
