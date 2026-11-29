@@ -37,7 +37,7 @@ type DirectOutcome =
   | 'dropped';
 
 /** The server read a cache read starts once the cache misses its deadline. */
-export type DirectRead<Scope> = {
+type DirectRead<Scope> = {
   scope: Scope;
   /** The login session it started in; a new login ends it. */
   session: number;
@@ -50,7 +50,7 @@ export type DirectRead<Scope> = {
   span: Span;
 };
 
-export type CacheReadPolicy<Scope> = {
+type CacheReadPolicy<Scope> = {
   /** The direct read of the current scope and login, once one started. */
   direct: Accessor<DirectRead<Scope> | undefined>;
   /**
