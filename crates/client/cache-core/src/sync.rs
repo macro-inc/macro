@@ -420,6 +420,9 @@ pub struct SyncRun {
     /// The cache's authority generation the run applies under, set by
     /// [`crate::engine::Engine::sync_begin`].
     pub(crate) authority: Option<uuid::Uuid>,
+    /// The account the cache was bound to when the run began, or after the
+    /// run's own last frame; `None` while it was bound to none.
+    pub(crate) identity: Option<String>,
     /// The engine's sync fence when the run began: records a server-confirmed
     /// edit wrote under a later fence keep their cached state.
     pub(crate) fence: u64,
@@ -465,6 +468,7 @@ impl SyncRun {
             queries: args.queries.clone(),
             reset_epoch: uuid::Uuid::nil(),
             authority: None,
+            identity: None,
             fence: 0,
             fence_token: None,
         })

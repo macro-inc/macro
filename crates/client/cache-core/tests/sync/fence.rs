@@ -176,3 +176,72 @@ fn a_run_begun_after_a_clear_applies() {
         assert_eq!(present(&engine, &[task_key(1)]).await, [true]);
     });
 }
+
+/// `soup_page` for another account.
+fn page_for(account: &str, lane: &str, page: u64, ids: &[u128]) -> Json {
+    let mut page = soup_page(lane, page, ids, None);
+    page["response"]["data"]["user"]["id"] = json!(account);
+    page
+}
+
+#[test]
+fn a_run_begun_on_an_unbound_cache_writes_nothing_once_another_account_binds_it() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut run = start(&mut engine, &tasks_plan()).await;
+        // A foreground response binds the cache to another account first.
+        screen_load(&mut engine, "someone-else").await;
+        superseded(
+            run_stream(
+                &mut engine,
+                &mut run,
+                &ndjson(&[page_for("viewer", "tasks", 0, &[7])]),
+            )
+            .await,
+        );
+        assert_eq!(
+            engine.current_identity().await.unwrap().as_deref(),
+            Some("someone-else")
+        );
+        // Nor did the run reset the other account's cache.
+        assert_eq!(
+            present(&engine, &[task_key(1), task_key(7)]).await,
+            [true, false]
+        );
+    });
+}
+
+#[test]
+fn a_run_begun_on_an_unbound_cache_applies_once_its_own_account_binds_it() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut run = start(&mut engine, &tasks_plan()).await;
+        screen_load(&mut engine, "viewer").await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[7], None),
+            lane_done("tasks", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(present(&engine, &[task_key(7)]).await, [true]);
+    });
+}
+
+#[test]
+fn a_run_that_bound_an_unbound_cache_keeps_its_account() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut run = start(&mut engine, &tasks_plan()).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1], Some("c1")),
+            soup_page("tasks", 1, &[2], None),
+            lane_done("tasks", 2, 2),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(
+            present(&engine, &[task_key(1), task_key(2)]).await,
+            [true, true]
+        );
+    });
+}

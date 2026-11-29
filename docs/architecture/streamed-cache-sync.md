@@ -321,7 +321,10 @@ Rules:
   generation (a run begun before the cache had one adopts the first), so a
   permission transition supersedes the run the same way, on every host. A
   new generation the run's own page makes without a reset (binding the
-  account of an authority that already holds a policy) is adopted. A reset
+  account of an authority that already holds a policy) is adopted. It also
+  records the account the cache is bound to: a run begun on an unbound
+  cache that another write then bound is superseded by a page naming a
+  different account, which would otherwise reset the cache to it. A reset
   made by the run's own page (a cache bound to an older account before the
   run began) keeps the page but saves no lane state, and the run ends at its
   next frame: its request was planned from the lane state the reset
