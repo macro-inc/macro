@@ -22,6 +22,7 @@ const COMPLETE: SyncRunOutcome = {
 
 function host() {
   return {
+    platform: 'browser' as const,
     start: vi.fn(async (_args: SyncStartArgs) => COMPLETE),
     stop: vi.fn(async () => {}),
     fence: vi.fn(async () => {}),

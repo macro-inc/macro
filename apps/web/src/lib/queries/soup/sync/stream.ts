@@ -33,6 +33,7 @@ import type {
   SyncRunResult,
 } from '@graphql-cache/sync-protocol';
 import { Telemetry } from '@macro-inc/observability';
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
@@ -466,8 +467,13 @@ export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
       const exit = yield* Effect.exit(runRemainingPasses(host, session));
       if (Exit.isSuccess(exit)) return;
       const failure = Exit.findErrorOption(exit);
-      // A defect or an interruption ends the sync as it is.
-      if (Option.isNone(failure)) return yield* exit;
+      // An interruption or a defect ends the sync as it is.
+      if (Option.isNone(failure)) {
+        const { cause } = exit;
+        return yield* Exit.hasInterrupts(exit)
+          ? Effect.interrupt
+          : Effect.die(Cause.squash(cause));
+      }
       if ('fallback' in failure.value) return yield* Effect.fail(failure.value);
 
       session.stops = session.progressed ? 1 : session.stops + 1;
