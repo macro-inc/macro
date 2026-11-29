@@ -2690,7 +2690,7 @@ impl PendingFacts {
 const INSERT_BATCH_SIZES: [usize; 4] = [64, 16, 4, 1];
 
 /// The row counts `rows` rows are inserted in, largest first.
-fn insert_batches(mut rows: usize) -> impl Iterator<Item = usize> {
+pub(super) fn insert_batches(mut rows: usize) -> impl Iterator<Item = usize> {
     INSERT_BATCH_SIZES.into_iter().flat_map(move |size| {
         let count = rows / size;
         rows %= size;

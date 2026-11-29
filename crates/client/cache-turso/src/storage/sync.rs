@@ -17,14 +17,16 @@ pub(super) const NAMED_INDEXES: [&str; 1] = ["sync_members_record_key_idx"];
 
 const LANES_SELECT: &str = "SELECT id, state FROM sync_lanes ORDER BY id";
 const LANE_UPSERT: &str = "INSERT INTO sync_lanes (id, state) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET state = excluded.state";
-const MEMBER_UPSERT: &str = "INSERT INTO sync_members (lane, record_key) VALUES (?1, ?2) ON CONFLICT (lane, record_key) DO UPDATE SET lane = excluded.lane";
+/// One member row; [`write_lane`] inserts many per statement.
+const MEMBER_INSERT: &str =
+    "INSERT INTO sync_members (lane, record_key) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
 const MEMBERS_SELECT: &str = "SELECT record_key FROM sync_members WHERE lane = ?1";
 const MEMBER_DELETE: &str = "DELETE FROM sync_members WHERE record_key = ?1";
 
 pub(super) const VALIDATED_SQL: [&str; 5] = [
     LANES_SELECT,
     LANE_UPSERT,
-    MEMBER_UPSERT,
+    MEMBER_INSERT,
     MEMBERS_SELECT,
     MEMBER_DELETE,
 ];
@@ -40,11 +42,20 @@ fn write_lane(
         LANE_UPSERT,
         vec![text(&row.id), text(&row.state)],
     )?;
-    if !members.is_empty() {
-        let mut statement = driver::prepare(connection, MEMBER_UPSERT)?;
-        for key in members {
-            driver::execute_prepared(&mut statement, vec![text(&row.id), text(key.as_ref())])?;
-        }
+    // A page's members go in a few multi-row statements (`insert_batches`
+    // sizes), not one per key; a key already a member stays as it is.
+    let mut members = members.iter();
+    for size in insert_batches(members.len()) {
+        let rows = vec!["(?, ?)"; size].join(", ");
+        let sql = format!(
+            "INSERT INTO sync_members (lane, record_key) VALUES {rows} ON CONFLICT DO NOTHING"
+        );
+        let values = members
+            .by_ref()
+            .take(size)
+            .flat_map(|key| [text(&row.id), text(key.as_ref())])
+            .collect();
+        driver::execute(connection, &sql, values)?;
     }
     Ok(())
 }
