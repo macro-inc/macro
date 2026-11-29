@@ -1,5 +1,5 @@
 use super::*;
-use ai_billing::domain::{Entitlement, PayerScope};
+use ai_billing::domain::{Entitlement, PayerScope, PlanTier};
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use hosted_runtimes::domain::rollout::{ComputerRollout, ENABLE_MACRO_COMPUTERS};
 use macro_user_id::cowlike::CowLike;
