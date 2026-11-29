@@ -844,7 +844,10 @@ export async function refetchSoupEntity(
 
 /** Whether any REST Soup list holds pages, mounted or not. A list that never
  * loaded (a GraphQL list keeps a disabled REST query) has nothing a REST
- * insert could land in. */
+ * insert could land in. Expanded groups (`groupedGroup`) are not counted: a
+ * group starts from its grouped parent's first page, an `astItems` list
+ * counted here, and is seeded again from that parent's next read when the
+ * parent has gone. */
 function cachedRestLists(): boolean {
   const cache = queryClient.getQueryCache();
   return [soupKeys.astItems._def, soupKeys.items._def].some(
