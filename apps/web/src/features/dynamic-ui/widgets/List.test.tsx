@@ -1,4 +1,4 @@
-import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
+import type { SoupItemsInput } from '@queries/soup/items';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -41,34 +41,17 @@ vi.mock('@components/app/GlobalAppState', () => ({
   }),
 }));
 
-// The list reads GraphQL Soup only: a request the GraphQL translator rejects
-// is the query's error and returns no rows, as `useSoupAstItemsQuery` does.
-vi.mock('@queries/soup/items', async () => {
-  const { untranslatableSoupList } = await vi.importActual<
-    typeof import('@queries/soup/graphql/untranslatable')
-  >('@queries/soup/graphql/untranslatable');
-  return {
-    useSoupAstItemsQuery: (args: () => SoupAstItemsQueryArgs) => ({
-      get error() {
-        return untranslatableSoupList(args()) ?? null;
-      },
-      get data() {
-        if (untranslatableSoupList(args())) return undefined;
-        const entities = soupRows();
-        return entities ? { entities } : undefined;
-      },
-    }),
-  };
-});
-
-vi.mock('@app/features/next-soup/filters/filter-store', () => ({
-  NIL_UUID: '00000000-0000-0000-0000-000000000000',
-  bothTargetAsts: () => ({}),
-  // The query passes through unchanged, so its mailbox view reaches the body.
-  compileToAst: (query: { emailView?: string }) =>
-    query.emailView ? { emailView: query.emailView } : {},
-  defineQueryFilters: (query: unknown) => query,
-  queryStateFrom: (query: unknown) => query,
+/** The input the list last read with. */
+let lastInput: SoupItemsInput | undefined;
+vi.mock('@queries/soup/items', () => ({
+  useSoupItemsQuery: (input: () => SoupItemsInput) => ({
+    error: null,
+    get data() {
+      lastInput = input();
+      const entities = soupRows();
+      return entities ? { entities } : undefined;
+    },
+  }),
 }));
 
 vi.mock('@app/features/next-soup/filters/query-filters', () => ({
@@ -262,6 +245,7 @@ describe('a grouped query list', () => {
     ));
     expect(screen.getAllByTestId('list-row')).toHaveLength(1);
     expect(shownCount()).toBe('1');
+    expect(lastInput && 'groupBy' in lastInput).toBe(false);
   });
 
   it('keeps the grouping for a query grouped GraphQL Soup can read', () => {
@@ -269,5 +253,6 @@ describe('a grouped query list', () => {
       <List source={{ kind: 'query', query: {} }} groupBy="project" />
     ));
     expect(screen.getAllByTestId('list-row')).toHaveLength(1);
+    expect(lastInput && 'groupBy' in lastInput).toBe(true);
   });
 });

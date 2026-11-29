@@ -14,7 +14,7 @@ import {
 
 /**
  * Reads one page of a Soup list over GraphQL, for imperative callers (exports,
- * preview batches). Reactive lists use `useSoupAstItemsQuery`. Map each record
+ * preview batches). Reactive lists use `useSoupItemsQuery`. Map each record
  * with `graphqlSoupEntity`. Rows come without their notifications, which these
  * readers never show.
  */

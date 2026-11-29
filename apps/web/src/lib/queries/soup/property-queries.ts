@@ -78,7 +78,7 @@ export async function refreshPropertyQueries(
     unmaintainedOnly?: boolean;
   } = {}
 ): Promise<void> {
-  const prefixes = [soupKeys.items._def, soupKeys.search._def];
+  const prefixes = [soupKeys.recentlyViewed._def, soupKeys.search._def];
   const where = (input: unknown) =>
     dependsOnProperty(
       input,

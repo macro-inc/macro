@@ -1,12 +1,10 @@
 import {
   compileGraphqlFilterTrees,
-  compileToAst,
   defineQueryFilters,
-  graphqlFiltersFromTrees,
   queryStateFrom,
+  soupInputFromTrees,
 } from '@app/features/next-soup/filters/filter-store';
-import { literalTree, mapEmailView } from '@queries/soup/graphql/filter-ast';
-import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
+import { literalTree } from '@queries/soup/graphql/filter-ast';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
@@ -28,34 +26,17 @@ const favoriteState = (favorite: FavoriteRef) =>
     defineQueryFilters({ include: favoriteEntityFields(favorite) })
   );
 
-/** The one-row Soup read of a favorite's entity, as REST args. */
-export function favoriteUnreadArgs(
+/** The one-row Soup read of a favorite's entity. */
+export function favoriteUnreadSoupInput(
   favorite: FavoriteRef
-): SoupAstItemsQueryArgs {
-  const body = compileToAst(favoriteState(favorite));
+): SoupInitialInput {
+  const trees = compileGraphqlFilterTrees(favoriteState(favorite));
   // folderId selects children; a favorite targets the folder itself.
-  if (favorite.entityType === 'project') {
-    body.pf = { l: { pids: favorite.entityId } };
-  }
-  return { params: { limit: 1, sort_method: 'updated_at' }, body };
-}
-
-/** `favoriteUnreadArgs` as the GraphQL Soup input. */
-export function favoriteUnreadSoupInput(favorite: FavoriteRef): {
-  initial: SoupInitialInput;
-} {
-  const state = favoriteState(favorite);
-  const trees = compileGraphqlFilterTrees(state);
   if (favorite.entityType === 'project') {
     trees.pf = literalTree({ projectIdSelf: favorite.entityId });
   }
-  return {
-    initial: {
-      limit: 1,
-      expand: true,
-      sortMethod: 'UPDATED_AT',
-      emailView: mapEmailView(state.emailView || undefined),
-      filters: graphqlFiltersFromTrees(trees),
-    },
-  };
+  return soupInputFromTrees(trees, {
+    limit: 1,
+    sort: { method: 'UPDATED_AT' },
+  }).initial;
 }

@@ -792,7 +792,9 @@ export function createBulkCopyDssEntityMutation() {
         startDssAction('drive.copy_items', variables.entities)
       );
       // No optimistic row: the IDs are assigned by the server.
-      await queryClient.cancelQueries({ queryKey: soupKeys.items._def });
+      await queryClient.cancelQueries({
+        queryKey: soupKeys.recentlyViewed._def,
+      });
     },
 
     onSettled: (_data, error, variables) => {
@@ -803,7 +805,9 @@ export function createBulkCopyDssEntityMutation() {
           action.span.error(error);
           console.error('Failed bulk copy', error);
         }
-        queryClient.invalidateQueries({ queryKey: soupKeys.items._def });
+        queryClient.invalidateQueries({
+          queryKey: soupKeys.recentlyViewed._def,
+        });
         queryClient.invalidateQueries({ queryKey: ['entity'] });
       } finally {
         admissions.delete(variables);

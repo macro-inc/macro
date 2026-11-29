@@ -25,7 +25,7 @@ import { ListEntityMetadataQueryProvider } from '@entity';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useWarmAgentSessionQuery } from '@queries/agent-session/warm';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import {
   batch,
   createEffect,
@@ -91,7 +91,7 @@ import { createConversationListView } from '../primitives/conversation-list-view
 import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
-import { agentConversationsQuery } from '../queries/agent-conversations-query';
+import { agentConversationsSoupInput } from '../queries/agent-conversations-query';
 import { createAgentRosterSource } from '../queries/agent-roster-source';
 import { agentsTour } from '../tour';
 import { DesktopAgentsSidebar } from './agents-sidebar/agents-sidebar';
@@ -222,9 +222,9 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   // away instead of in the list.
   const [showUnlistedRuns, setShowUnlistedRuns] = createSignal(false);
   const rosterSource = createAgentRosterSource();
-  const query = useSoupAstItemsQuery(
+  const query = useSoupItemsQuery(
     () =>
-      agentConversationsQuery(userId() ?? '', {
+      agentConversationsSoupInput(userId() ?? '', {
         showUnlistedRuns: showUnlistedRuns(),
         sort: conversationSort(),
       }),

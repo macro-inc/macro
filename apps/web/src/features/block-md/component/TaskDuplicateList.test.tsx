@@ -1,8 +1,15 @@
-import { untranslatableSoupList } from '@queries/soup/graphql/untranslatable';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+  recordedIds,
+} from '@queries/soup/graphql/first-page-golden';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal, type ParentProps } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { SimilarTasksSection, taskDuplicatesArgs } from './TaskDuplicateList';
+import {
+  SimilarTasksSection,
+  taskDuplicatesSoupInput,
+} from './TaskDuplicateList';
 
 type Entity = { id: string; name: string };
 const mocks = vi.hoisted(() => ({
@@ -34,7 +41,7 @@ vi.mock('@queries/storage/task-duplicates', () => ({
   }),
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => ({
+  useSoupItemsQuery: () => ({
     get data() {
       return mocks.soup().data;
     },
@@ -46,11 +53,14 @@ vi.mock('@queries/soup/items', () => ({
 
 afterEach(cleanup);
 
-it('reads the matched tasks over GraphQL, not the REST soup list', () => {
-  expect(
-    untranslatableSoupList(taskDuplicatesArgs(['task-1']))
-  ).toBeUndefined();
-});
+it.each([1, 2])(
+  'sends the first page and input key %i matched tasks sent before',
+  (n) => {
+    expect(
+      firstPageRecord(taskDuplicatesSoupInput(recordedIds('11', n)))
+    ).toEqual(recordedFirstPage(`task-duplicates.${n}`));
+  }
+);
 
 it('keeps the shown matches until the next matches arrive', () => {
   const [title, setTitle] = createSignal('first draft');

@@ -13,8 +13,11 @@ vi.mock('./graphql/soup-entity', () => ({
 }));
 vi.mock('../client', () => ({ queryClient: {} }));
 
-import { makeGraphqlSoupInput } from './graphql/ast';
-import { fetchRecentlyViewed, RECENTLY_VIEWED_ARGS } from './recently-viewed';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from './graphql/first-page-golden';
+import { fetchRecentlyViewed, RECENTLY_VIEWED_INPUT } from './recently-viewed';
 
 beforeEach(() => {
   soup.fetchPage.mockReset();
@@ -48,8 +51,13 @@ it('reads the viewed time of each entity that can be viewed', async () => {
     { id: 'chan', viewedAt: VIEWED },
     { id: 'unseen', viewedAt: undefined },
   ]);
-  expect(soup.fetchPage).toHaveBeenCalledWith(
-    makeGraphqlSoupInput(RECENTLY_VIEWED_ARGS),
-    { requestPolicy: 'network-only' }
+  expect(soup.fetchPage).toHaveBeenCalledWith(RECENTLY_VIEWED_INPUT, {
+    requestPolicy: 'network-only',
+  });
+});
+
+it('sends the first page and input key recently viewed sent before', () => {
+  expect(firstPageRecord(RECENTLY_VIEWED_INPUT.initial)).toEqual(
+    recordedFirstPage('recently-viewed')
   );
 });

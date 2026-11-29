@@ -264,7 +264,7 @@ const soupPageStamps = (
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
  * This is the one GraphQL Soup list source; feature code reads it through
- * `useSoupAstItemsQuery`.
+ * `useSoupItemsQuery`.
  */
 export function createSoupLiveQuery(
   request: Accessor<SoupLiveQueryInput | undefined>,

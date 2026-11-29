@@ -180,7 +180,6 @@ describe('CRM email privacy query adapter', () => {
     });
 
     expect(h.source.query.data?.personalDomains).toEqual(['private.example']);
-    expect(h.client.getQueryState(emailsKey)?.isInvalidated).toBe(true);
     expect(h.client.getQueryState(companyKey)?.isInvalidated).toBe(true);
     expect(h.feedback.failure).not.toHaveBeenCalled();
   });
@@ -509,13 +508,8 @@ it('commits a thread exception through the shared privacy refresh and paginated 
       })
     );
   }
-  const emailsKey = soupKeys.items({
-    params: { limit: 100, sort_method: 'updated_at' },
-    body: { ecd: ['example.com'] },
-  }).queryKey;
-  h.client.setQueryData(emailsKey, ['previously visible thread']);
   const unrelatedKeys = [
-    [...soupKeys._def, 'ordinary-inbox'],
+    soupKeys.recentlyViewed({ limit: 1 }).queryKey,
     crmKeys.company('company').queryKey,
     crmKeys.pipelines('team').queryKey,
     crmKeys.excludedEmailThreads('team', 'other-user', 1, undefined).queryKey,
@@ -535,7 +529,6 @@ it('commits a thread exception through the shared privacy refresh and paginated 
     expect(reader.refresh).toHaveBeenCalledOnce();
   for (const reader of readers.slice(2))
     expect(reader.refresh).not.toHaveBeenCalled();
-  expect(h.client.getQueryState(emailsKey)?.isInvalidated).toBe(true);
   for (const key of unrelatedKeys)
     expect(h.client.getQueryState(key)?.isInvalidated).toBe(false);
   expect(h.privacy.excludedThreads).toHaveBeenCalledTimes(2);
@@ -574,11 +567,6 @@ it('keeps a restoration saved and refreshes exception pages when a contribution 
       },
     })
   );
-  const emailsKey = soupKeys.items({
-    params: { limit: 100, sort_method: 'updated_at' },
-    body: { ecd: ['example.com'] },
-  }).queryKey;
-  h.client.setQueryData(emailsKey, ['previously visible thread']);
 
   await h.source.update.mutateAsync({
     action: 'set_thread_exclusion',
@@ -592,7 +580,6 @@ it('keeps a restoration saved and refreshes exception pages when a contribution 
   });
   expect(h.privacy.update).toHaveBeenCalledOnce();
   expect(h.privacy.excludedThreads).toHaveBeenCalledTimes(2);
-  expect(h.client.getQueryState(emailsKey)?.isInvalidated).toBe(true);
   expect(h.feedback.failure).toHaveBeenCalledOnce();
 });
 

@@ -12,12 +12,9 @@ vi.mock('@queries/client', async () => {
 describe('refreshPropertyQueries', () => {
   it('invalidates recently viewed but refreshes only unmaintained GraphQL lists after a confirmed option write', async () => {
     onTestFinished(() => queryClient.clear());
-    const key = soupKeys.items({
-      params: {
-        sort_method: 'property',
-        sort_property_definition_id: 'tag-definition',
-      },
-      body: {},
+    const key = soupKeys.recentlyViewed({
+      sortMethod: 'PROPERTY',
+      sortPropertyDefinitionId: 'tag-definition',
     }).queryKey;
     queryClient.setQueryData(key, []);
 
@@ -81,14 +78,6 @@ describe('refreshPropertyQueries', () => {
     'refreshes option-filtered readers with unmaintainedOnly=%s without refreshing unrelated lists',
     async (unmaintainedOnly) => {
       onTestFinished(() => queryClient.clear());
-      const filtered = {
-        propf: { l: { pd: 'tag-definition', v: { so: 'tag-option' } } },
-      };
-      const unrelated = {
-        propf: { l: { pd: 'other-definition', v: { so: 'tag-definition' } } },
-      };
-      const ordinary = { df: { l: { dst: 'task' } } };
-      const bodies = [filtered, unrelated, ordinary];
       const property = (definition: string, option: string) => ({
         initial: {
           filters: {
@@ -106,14 +95,14 @@ describe('refreshPropertyQueries', () => {
         property('other-definition', 'tag-definition'),
         {
           initial: {
-            filters: { documentFilter: { literal: { subType: 'TASK' } } },
+            filters: {
+              documentFilter: { literal: { subType: 'TASK' as const } },
+            },
           },
         },
       ];
-      const keys = bodies.map(
-        (body) =>
-          soupKeys.items({ params: { sort_method: 'updated_at' }, body })
-            .queryKey
+      const keys = inputs.map(
+        (input) => soupKeys.recentlyViewed(input.initial).queryKey
       );
       const readers = inputs.map((input) => {
         const refresh = vi.fn(async () => {});

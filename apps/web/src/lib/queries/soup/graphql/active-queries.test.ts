@@ -336,16 +336,17 @@ it.each([undefined, SYSTEM_PROPERTY_IDS.DUE_DATE])(
   'refreshes due-date sorting without a property filter after a date edit (%s)',
   async (definitionId) => {
     onTestFinished(() => queryClient.clear());
-    const dueKey = soupKeys.items({
-      params: {
-        sort_method: 'property',
-        sort_property_definition_id: SYSTEM_PROPERTY_IDS.DUE_DATE,
-      },
-      body: { df: { l: { dst: 'task' } } },
+    const taskFilter = {
+      documentFilter: { literal: { subType: 'TASK' as const } },
+    };
+    const dueKey = soupKeys.recentlyViewed({
+      sortMethod: 'PROPERTY',
+      sortPropertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+      filters: taskFilter,
     }).queryKey;
-    const ordinaryKey = soupKeys.items({
-      params: { sort_method: 'updated_at' },
-      body: { df: { l: { dst: 'task' } } },
+    const ordinaryKey = soupKeys.recentlyViewed({
+      sortMethod: 'UPDATED_AT',
+      filters: taskFilter,
     }).queryKey;
     queryClient.setQueryData(dueKey, []);
     queryClient.setQueryData(ordinaryKey, []);

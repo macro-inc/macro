@@ -252,7 +252,7 @@ vi.mock('@queries/agent-session/warm', () => ({
   useWarmAgentSessionQuery: () => {},
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => ({ isPending: true }),
+  useSoupItemsQuery: () => ({ isPending: true }),
 }));
 vi.mock('../../routines/routines-page', () => ({
   RoutinesPage: () => <div data-testid="routines-list" />,
@@ -410,7 +410,7 @@ vi.mock('../primitives/workspace-mode', () => ({
   createWorkspaceMode: () => ({ mode: () => 'auto', setMode: () => {} }),
 }));
 vi.mock('../queries/agent-conversations-query', () => ({
-  agentConversationsQuery: () => ({}),
+  agentConversationsSoupInput: () => ({}),
 }));
 vi.mock('../queries/agent-roster-source', () => ({
   createAgentRosterSource: () => ({

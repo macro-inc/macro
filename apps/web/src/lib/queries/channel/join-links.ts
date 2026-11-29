@@ -150,9 +150,9 @@ export function joinChannelMutationOptions(
             refreshChannelDirectory([variables.channelId]),
             'channel-list'
           );
-          // Recently viewed is the only query left under soupKeys.items.
+          // Recently viewed is the one TanStack Soup list.
           queryClient.invalidateQueries({
-            queryKey: soupKeys.items._def,
+            queryKey: soupKeys.recentlyViewed._def,
           });
         },
         onError(error) {

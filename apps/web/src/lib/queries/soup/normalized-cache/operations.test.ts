@@ -208,7 +208,7 @@ describe('refetchSoupEntity', () => {
 
 describe('invalidateAllSoup', () => {
   it('marks only the recently viewed lists stale', () => {
-    const itemsKey = [...soupKeys.items._def, 'recent'];
+    const itemsKey = [...soupKeys.recentlyViewed._def, 'recent'];
     testQueryClient.setQueryData(itemsKey, { pages: [], pageParams: [] });
     testQueryClient.setQueryData(searchSeedKey, { pages: [], pageParams: [] });
 

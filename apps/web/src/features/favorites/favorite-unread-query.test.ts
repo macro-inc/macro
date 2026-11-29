@@ -1,13 +1,16 @@
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+  recordedIds,
+} from '@queries/soup/graphql/first-page-golden';
 import type { FavoriteEntityType } from '@service-storage/generated/schemas/favoriteEntityType';
 import { describe, expect, it } from 'vitest';
 import {
   favoriteEntityFields,
-  favoriteUnreadArgs,
   favoriteUnreadSoupInput,
 } from './favorite-unread-query';
 
-const ENTITY_ID = '00000000-0000-4000-8000-0000000000e1';
+const [ENTITY_ID] = recordedIds('13', 1);
 
 // Every favorite type: the indicator builds its input for each, and is only
 // enabled for those `favoriteEntityFields` selects.
@@ -45,18 +48,22 @@ const _everyType: [
   : never = true;
 
 describe('favorite unread reads', () => {
-  it.each(TYPES)('a %s favorite equals the REST translation', (entityType) => {
-    const favorite = { entityId: ENTITY_ID, entityType };
-    expect(JSON.stringify(favoriteUnreadSoupInput(favorite))).toBe(
-      JSON.stringify(makeGraphqlSoupInput(favoriteUnreadArgs(favorite)))
-    );
-  });
+  it.each(TYPES)(
+    'a %s favorite sends the first page and input key it sent before',
+    (entityType) => {
+      expect(
+        firstPageRecord(
+          favoriteUnreadSoupInput({ entityId: ENTITY_ID, entityType })
+        )
+      ).toEqual(recordedFirstPage(`favorite.${entityType}`));
+    }
+  );
 
   it('reads a project favorite as the folder itself', () => {
     const favorite = { entityId: ENTITY_ID, entityType: 'project' as const };
-    expect(
-      favoriteUnreadSoupInput(favorite).initial.filters?.projectFilter
-    ).toEqual({ literal: { projectIdSelf: ENTITY_ID } });
+    expect(favoriteUnreadSoupInput(favorite).filters?.projectFilter).toEqual({
+      literal: { projectIdSelf: ENTITY_ID },
+    });
   });
 
   it('selects no entity for other favorite types', () => {

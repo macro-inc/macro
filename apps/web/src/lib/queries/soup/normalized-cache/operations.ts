@@ -61,7 +61,7 @@ export function invalidateSoupQueriesReferencing(ids: string[]): void {
  * follow the normalized cache and are not affected. */
 export function invalidateAllSoup(): void {
   queryClient.invalidateQueries({
-    queryKey: soupKeys.items._def,
+    queryKey: soupKeys.recentlyViewed._def,
   });
 }
 

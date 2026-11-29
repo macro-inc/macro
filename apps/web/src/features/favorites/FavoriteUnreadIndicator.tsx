@@ -9,13 +9,13 @@ import {
 } from '@notifications/notification-helpers';
 import { queryReadyGate } from '@queries/gate';
 import type { SoupEntityRef } from '@queries/soup/graphql/entity-input';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { createMemo, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   favoriteEntityFields,
-  favoriteUnreadArgs,
+  favoriteUnreadSoupInput,
 } from './favorite-unread-query';
 
 /** Favorite rows share the entity's existing notification read state. */
@@ -23,8 +23,8 @@ export function FavoriteUnreadIndicator(props: { favorite: Favorite }) {
   const source = useGlobalNotificationSource();
   const authenticated = useIsAuthenticated();
   const fields = createMemo(() => favoriteEntityFields(props.favorite));
-  const entityQuery = useSoupAstItemsQuery(
-    () => favoriteUnreadArgs(props.favorite),
+  const entityQuery = useSoupItemsQuery(
+    () => favoriteUnreadSoupInput(props.favorite),
     () => ({
       enabled: authenticated() === true && fields() !== undefined,
       keepPreviousData: false,

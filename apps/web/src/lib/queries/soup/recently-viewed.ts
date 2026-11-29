@@ -1,7 +1,6 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import {
   keepPreviousData,
@@ -9,10 +8,8 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import { queryClient } from '../client';
-import { makeGraphqlSoupInput } from './graphql/ast';
 import { fetchGraphqlSoupPage } from './graphql/fetch-page';
 import { graphqlSoupEntity } from './graphql/soup-entity';
-import type { SoupAstItemsQueryArgs } from './items';
 import { soupKeys } from './keys';
 
 // Only the fields needed to merge viewedAt into history items.
@@ -29,22 +26,16 @@ const RECENTLY_VIEWED_GC_TIME = 10 * 60 * 1000; // 10 minutes
  * Channels, chats, agent sessions, documents, email, folders and CRM
  * companies, most recently viewed first.
  */
-export const RECENTLY_VIEWED_ARGS: SoupAstItemsQueryArgs = {
-  params: { sort_method: 'viewed_at', limit: RECENTLY_VIEWED_LIMIT },
-  body: compileToAst(
-    queryStateFrom(
-      defineQueryFilters(
-        { include: { includeAgentSessions: true } },
-        { skipTargets: ['chanf', 'cf', 'df', 'ef', 'pf', 'ccf'] }
-      )
-    )
+export const RECENTLY_VIEWED_INPUT = soupInputFromQuery(
+  defineQueryFilters(
+    { include: { includeAgentSessions: true } },
+    { skipTargets: ['chanf', 'cf', 'df', 'ef', 'pf', 'ccf'] }
   ),
-};
-
-const RECENTLY_VIEWED_INPUT = makeGraphqlSoupInput(RECENTLY_VIEWED_ARGS);
+  { limit: RECENTLY_VIEWED_LIMIT, sort: { method: 'VIEWED_AT' } }
+);
 
 function recentlyViewedQueryKey() {
-  return soupKeys.items(RECENTLY_VIEWED_ARGS).queryKey;
+  return soupKeys.recentlyViewed(RECENTLY_VIEWED_INPUT.initial).queryKey;
 }
 
 /** The viewed time of each recently viewed item, newest first. */

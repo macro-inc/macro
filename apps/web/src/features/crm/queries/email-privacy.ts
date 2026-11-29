@@ -27,7 +27,6 @@ import { crmKeys } from './keys';
 import {
   inputReadsContributionEmail,
   inputReadsCrmEmail,
-  isContributionEmailRead,
 } from './list-refresh';
 
 function consentFromResponse(data: CrmEmailConsentResponse): EmailConsent {
@@ -212,18 +211,16 @@ export function createEmailPrivacyMutation(
               graphqlFailed = true;
             }
             // A failed reader must not prevent other caches from refreshing.
-            // Thread changes refresh only contribution readers and owner pages;
-            // the PUT response already supplies current settings.
+            // Thread changes refresh only contribution readers, which are all
+            // GraphQL lists, and owner pages; the PUT response already
+            // supplies current settings.
             const invalidations = await Promise.allSettled([
-              deps.client.invalidateQueries(
-                {
-                  queryKey: soupKeys._def,
-                  predicate: threadChange
-                    ? (query) => query.queryKey.some(isContributionEmailRead)
-                    : undefined,
-                },
-                { throwOnError: true }
-              ),
+              threadChange
+                ? undefined
+                : deps.client.invalidateQueries(
+                    { queryKey: soupKeys._def },
+                    { throwOnError: true }
+                  ),
               deps.client.invalidateQueries(
                 {
                   queryKey: threadChange ? excludedThreadsKey : crmKeys._def,
