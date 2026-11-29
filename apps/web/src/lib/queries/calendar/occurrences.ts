@@ -398,6 +398,10 @@ export function useCalendarOccurrencesQuery(
     );
   });
 
+  // The key this viewport read under last, which tells a transport switch
+  // from options or input that recompute.
+  let shownKey: string | undefined;
+
   return useQuery<
     CalendarOccurrencesData,
     Error,
@@ -410,22 +414,21 @@ export function useCalendarOccurrencesQuery(
     const keys = calendarKeys.occurrences(userId ?? '', range);
     // Seed the new transport's cache, rather than an observer-only placeholder,
     // so optimistic edits and rollbacks can update the visible events too. A
-    // transport switched back to (a host that returns after the viewport read
-    // without one) holds what it read before the other did: it shows the
-    // other's newer read too, and reads once, instead of the older events.
+    // transport this viewport switches to shows what the other one showed,
+    // and reads once: what the key held from before (a host that returns
+    // after the viewport read without one) can be older. Otherwise a key is
+    // seeded only while it holds nothing.
     const queryKey = host ? keys._ctx.graphql.queryKey : keys.queryKey;
-    const own = activeQueryClient.getQueryState(queryKey);
-    const previous = activeQueryClient.getQueryState<CalendarOccurrencesData>(
-      host ? keys.queryKey : keys._ctx.graphql.queryKey
-    );
+    const otherKey = host ? keys.queryKey : keys._ctx.graphql.queryKey;
+    const switched = shownKey === hashKey(otherKey);
+    shownKey = hashKey(queryKey);
+    const shown =
+      activeQueryClient.getQueryData<CalendarOccurrencesData>(otherKey);
     if (
-      previous?.data &&
-      (own?.data === undefined ||
-        (own.dataUpdatedAt > 0 && previous.dataUpdatedAt > own.dataUpdatedAt))
+      shown &&
+      (switched || activeQueryClient.getQueryData(queryKey) === undefined)
     ) {
-      activeQueryClient.setQueryData(queryKey, previous.data, {
-        updatedAt: 0,
-      });
+      activeQueryClient.setQueryData(queryKey, shown, { updatedAt: 0 });
     }
 
     return calendarOccurrencesQueryOptions(

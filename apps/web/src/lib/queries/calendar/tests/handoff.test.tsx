@@ -774,6 +774,134 @@ describe('a replaced cache host', () => {
   });
 
   it.each([
+    'an answer in the same millisecond',
+    'an edit that changes nothing on both keys',
+    'a rollback of the cache key',
+  ] as const)(
+    'keeps the newer events read without a host when it returns after %s',
+    async (mode) => {
+      vi.useFakeTimers();
+      const initial = makeHost();
+      const fresh = makeHost();
+      const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+      cacheHost = host;
+      const keys = calendarKeys.occurrences('user-1', range);
+      client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+      const before = client.getQueriesData<typeof initialData>({
+        queryKey: calendarKeys.occurrences._def,
+      });
+      mocks.listOccurrences.mockResolvedValue(
+        ok({ ...updatedData, hasMore: false, nextCursor: null })
+      );
+      try {
+        const query = renderHook(() =>
+          useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+        );
+        await vi.advanceTimersByTimeAsync(
+          mode === 'an answer in the same millisecond' ? 0 : 1
+        );
+        setHost(undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(query.data).toEqual(updatedData);
+        if (mode !== 'an answer in the same millisecond') {
+          await vi.advanceTimersByTimeAsync(2);
+          if (mode === 'a rollback of the cache key') {
+            for (const [key, data] of before) client.setQueryData(key, data);
+          } else {
+            client.setQueriesData(
+              { queryKey: calendarKeys.occurrences._def },
+              (data) => data
+            );
+          }
+        }
+
+        setHost(fresh.host);
+        const shown = query.data;
+        fresh.finish();
+        await vi.advanceTimersByTimeAsync(20);
+        expect({
+          shown,
+          reads: fresh.calendarRange.mock.calls.length,
+          data: query.data,
+        }).toEqual({ shown: updatedData, reads: 1, data: updatedData });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('keeps the newer events read without a host after a read failed on a host before', async () => {
+    vi.useFakeTimers();
+    const failed = makeHost();
+    const fresh = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(undefined);
+    cacheHost = host;
+    mocks.listOccurrences.mockResolvedValue(
+      ok({ ...initialData, hasMore: false, nextCursor: null })
+    );
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(initialData);
+
+      // The host's read fails: its key keeps the events it was seeded with.
+      failed.calendarRange.mockRejectedValueOnce(
+        new Error('cache unavailable')
+      );
+      mocks.listOccurrences.mockRejectedValueOnce(new Error('offline'));
+      setHost(failed.host);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.isError).toBe(true);
+
+      setHost(undefined);
+      mocks.listOccurrences.mockResolvedValue(
+        ok({ ...updatedData, hasMore: false, nextCursor: null })
+      );
+      await query.refetch();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(updatedData);
+
+      setHost(fresh.host);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fresh.calendarRange).toHaveBeenCalledOnce();
+      expect(query.data).toEqual(updatedData);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a mounted cache answer when its options recompute', async () => {
+    vi.useFakeTimers();
+    const ready = makeHost();
+    const [poll, setPoll] = createSignal(true);
+    cacheHost = () => ready.host;
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(
+          () => ({ userId: 'user-1', range }),
+          () => ({ pollWhileSyncing: poll() })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      // Another reader writes the server's key; this viewport stays on its host.
+      client.setQueryData(keys.queryKey, updatedData);
+      setPoll(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect({
+        data: query.data,
+        reads: ready.calendarRange.mock.calls.length,
+      }).toEqual({ data: initialData, reads: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
     ['still starting', false],
     ['already answering', true],
   ] as const)(
