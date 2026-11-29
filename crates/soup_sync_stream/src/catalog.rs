@@ -431,8 +431,10 @@ impl LaneInput {
     }
 }
 
-/// `value` without object fields whose value is null: the filter input types
-/// serialize an absent option as null.
+/// `value` without object fields whose value is null. The filter input types
+/// serialize an absent option as null; GraphQL reads it as absent, but a
+/// client leaves the field out, and a lane's variables (echoed on every page)
+/// read as the client's own would.
 fn without_nulls(value: Value) -> Value {
     match value {
         Value::Object(object) => Value::Object(
@@ -456,7 +458,7 @@ fn excluded_id<I: From<&'static str>>() -> I {
 fn email_tree(tree: GraphqlEmailExpr) -> GraphqlEmailFilterAst {
     GraphqlEmailFilterAst {
         tree: Some(tree),
-        ..GraphqlEmailFilterAst::default()
+        crm_scope: None,
     }
 }
 
@@ -464,19 +466,31 @@ fn excluded_email() -> GraphqlEmailFilterAst {
     email_tree(GraphqlEmailLiteral::ThreadId(excluded_id()).into())
 }
 
-/// The Soup branches other than email, each excluded.
+/// The Soup branches other than email, each excluded. Every field is named,
+/// so a branch Soup adds fails to compile here until the lanes decide it (an
+/// absent filter includes most branches); a `None` keeps that branch's or
+/// option's default, as the lanes have always run it.
 fn non_email_excluded() -> Filters {
     Filters {
+        favorites_only: None,
+        crm_association: None,
         calendar_event_filter: Some(GraphqlCalendarEventLiteral::Id(excluded_id()).into()),
         document_filter: Some(GraphqlDocumentLiteral::Id(excluded_id()).into()),
         project_filter: Some(GraphqlProjectLiteral::ProjectIdSelf(excluded_id()).into()),
         chat_filter: Some(GraphqlChatLiteral::ChatId(excluded_id()).into()),
+        email_filter: None,
         channel_filter: Some(GraphqlChannelLiteral::ChannelId(excluded_id()).into()),
         channel_thread_filter: Some(GraphqlChannelThreadLiteral::ThreadId(excluded_id()).into()),
         call_filter: Some(GraphqlCallLiteral::CallId(excluded_id()).into()),
         crm_company_filter: Some(GraphqlCrmCompanyLiteral::Id(excluded_id()).into()),
+        crm_contact_filter: None,
         foreign_entity_filter: Some(GraphqlForeignEntityLiteral::Id(excluded_id()).into()),
-        ..Filters::default()
+        github_pull_request_filter: None,
+        reminder_filter: None,
+        agent_session_filter: None,
+        initiative_filter: None,
+        database_row_filter: None,
+        properties_filter: None,
     }
 }
 
@@ -544,14 +558,29 @@ fn crm_contact_filters() -> Filters {
     }
 }
 
+/// Every field named, as in [`non_email_excluded`]; a `None` keeps the
+/// branch's default.
 fn core_rest_filters() -> Filters {
     Filters {
+        favorites_only: None,
+        crm_association: None,
         calendar_event_filter: Some(GraphqlCalendarEventLiteral::Id(excluded_id()).into()),
+        document_filter: Some(GraphqlDocumentLiteral::Id(excluded_id()).into()),
+        project_filter: None,
+        chat_filter: None,
         email_filter: Some(excluded_email()),
+        channel_filter: None,
         channel_thread_filter: Some(GraphqlChannelThreadLiteral::ThreadId(excluded_id()).into()),
         call_filter: Some(GraphqlCallLiteral::CallId(excluded_id()).into()),
-        document_filter: Some(GraphqlDocumentLiteral::Id(excluded_id()).into()),
-        ..Filters::default()
+        crm_company_filter: None,
+        crm_contact_filter: None,
+        foreign_entity_filter: None,
+        github_pull_request_filter: None,
+        reminder_filter: None,
+        agent_session_filter: None,
+        initiative_filter: None,
+        database_row_filter: None,
+        properties_filter: None,
     }
 }
 
