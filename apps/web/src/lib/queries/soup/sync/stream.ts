@@ -264,9 +264,13 @@ type SyncSession = {
 };
 
 /**
- * Runs a first-pass `attempt` while keeping the channel lane's checkpoint:
- * touched as it starts and every `CHANNEL_TOUCH_MS` while it runs, completed
- * once the stream (or what a failed one wrote) reports the lane done.
+ * Runs a first-pass `attempt` against the channel lane's checkpoint: touched
+ * as it starts, for the storage generation the stream writes in, and
+ * completed once the lane is done in this pass. It is done when the stream
+ * (or what a failed one wrote) reports it done, and when a stream that
+ * succeeded left it out unasked: the server leaves out a lane that completed
+ * since the pass began, so a result that reported it done was lost (a host
+ * that lost its owner, a failed native call).
  */
 const keepChannelCheckpoint = Effect.fn('keepChannelCheckpoint')(function* (
   channels: NonNullable<SyncSession['channels']>,
@@ -274,22 +278,17 @@ const keepChannelCheckpoint = Effect.fn('keepChannelCheckpoint')(function* (
   attempt: Effect.Effect<StreamAttempt>
 ) {
   const { checkpoint } = channels;
-  const touch = Effect.promise(() => checkpoint.touch());
-  const generation = yield* touch;
+  const generation = yield* Effect.promise(() => checkpoint.touch());
   channels.generation = generation;
-  const ended = yield* Effect.scoped(
-    Effect.gen(function* () {
-      yield* Effect.forkScoped(
-        Effect.forever(touch.pipe(Effect.delay(CHANNEL_TOUCH_MS)))
-      );
-      return yield* attempt;
-    })
-  );
+  const ended = yield* attempt;
   const { outcome } = ended;
   const written = outcome.ok ? outcome.result : outcome.partial;
   const lane = written?.lanes.find(({ id }) => id === STREAMED_CHANNEL_LANE);
+  const skipped = start.skipLanes?.includes(STREAMED_CHANNEL_LANE) ?? false;
+  const doneEarlier = outcome.ok && lane === undefined && !skipped;
+  const done = lane?.done === true || doneEarlier;
   const startedAt = start.completedSince;
-  if (lane?.done && generation !== undefined && startedAt !== undefined) {
+  if (done && generation !== undefined && startedAt !== undefined) {
     yield* Effect.promise(() => checkpoint.complete(generation, startedAt));
     channels.settled = true;
   }
@@ -448,6 +447,30 @@ const runPass = Effect.fn('runPass')(function* (
   }
 });
 
+/**
+ * Runs the first pass `run` while touching the channel lane's checkpoint
+ * every `CHANNEL_TOUCH_MS` until the pass settles the lane, through the
+ * waits between and within streams (busy, retry and lane pauses), so the
+ * channel directory does not page the channels a stream is about to deliver.
+ * Touching ends with the pass: a stop that waits to resume, or a fallback,
+ * leaves the lane to the directory's stall rule or the paged backfill.
+ */
+function touchingChannels<A, E>(
+  session: SyncSession,
+  run: Effect.Effect<A, E>
+): Effect.Effect<A, E> {
+  const channels = session.channels;
+  if (!channels || channels.settled) return run;
+  const touches = Effect.gen(function* () {
+    while (true) {
+      yield* Effect.sleep(CHANNEL_TOUCH_MS);
+      if (channels.settled) return;
+      yield* Effect.promise(() => channels.checkpoint.touch());
+    }
+  });
+  return Effect.scoped(Effect.forkScoped(touches).pipe(Effect.andThen(run)));
+}
+
 /** Ends `trace` with how its pass ended. */
 function endPassTrace(
   trace: SyncPassTrace,
@@ -479,7 +502,8 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
     session.passes[pass] = progress;
     if (progress.complete) continue;
     const trace = traceSyncPass(session.id, pass, session.resumed);
-    yield* runPass(host, session, progress, trace).pipe(
+    const run = runPass(host, session, progress, trace);
+    yield* (pass === 'first' ? touchingChannels(session, run) : run).pipe(
       Effect.onExit((exit) => Effect.sync(() => endPassTrace(trace, exit)))
     );
     progress.complete = true;

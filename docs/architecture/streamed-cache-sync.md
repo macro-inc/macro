@@ -511,15 +511,19 @@ The `channels` lane selects every field the channel directory reads
 (`ChannelDirectoryFields`), since a record missing one is left out of it. The
 directory (`queries/channel/directory.ts`) reads only the paged channel
 lane's checkpoint, whichever way the cache was filled: the leader keeps it
-from the stream (`sync/channel-checkpoint.ts`). While a first-pass stream
-runs and `channels` is not done, it touches the checkpoint when the stream
-starts and every 10 s, so other tabs see progress and the directory's 30 s
-stall rule does not fire; when a stream result reports `channels` done
-(a failed stream's partial result included) it completes the checkpoint with
-the pass's client start time, if the storage generation is still the one the
-stream began against; after three failures of the lane in a pass it marks it
-failed. Without progress for 30 s the directory pages the network itself, as
-for a stalled paged lane.
+from the stream (`sync/channel-checkpoint.ts`). While the first pass runs
+and `channels` is not done, it touches the checkpoint when each stream starts
+and every 10 s, through busy waits, retry backoff and lane pauses too, so
+other tabs see progress and the directory's 30 s stall rule does not fire;
+touching ends when the sync stops to wait for a resume or falls back to
+paging. When a stream result reports `channels` done (a failed stream's
+partial result included), or a first-pass stream succeeds without `channels`
+though it did not skip it (the server leaves out a lane done since the pass
+began, so the result that reported it done was lost), it completes the
+checkpoint with the pass's client start time, if the storage generation is
+still the one the stream began against; after three failures of the lane in a
+pass it marks it failed. Without progress for 30 s the directory pages the
+network itself, as for a stalled paged lane.
 
 ## App
 

@@ -5,12 +5,17 @@
  * checkpoint for its `channels` lane, so the directory needs no second source
  * and works the same whichever of the two filled the cache:
  *
- * - While a first-pass stream runs and has not finished the lane, the leader
- *   touches the checkpoint every `CHANNEL_TOUCH_MS`, so the directory sees the
- *   lane alive (it pages the network itself after 30 s of silence).
- * - When a stream reports the lane done, the checkpoint completes with the
- *   pass's start, on this client's clock, as its watermark: a pass that began
- *   after the page loaded reread every channel.
+ * - While the first pass runs and has not finished the lane, the leader
+ *   touches the checkpoint as each stream starts and every
+ *   `CHANNEL_TOUCH_MS`, through the waits between streams too, so the
+ *   directory sees the lane alive (it pages the network itself after 30 s of
+ *   silence). Touching ends when the sync stops to wait for a resume or hands
+ *   over to the paged backfill.
+ * - When a stream reports the lane done, or succeeds without it (the server
+ *   leaves out a lane done since the pass began, so a result that reported
+ *   it done was lost), the checkpoint completes with the pass's start, on
+ *   this client's clock, as its watermark: a pass that began after the page
+ *   loaded reread every channel.
  * - When the pass gives up on the lane, the lane is marked failed.
  *
  * The stream reports lanes when it ends, so a tab closed between the lane's

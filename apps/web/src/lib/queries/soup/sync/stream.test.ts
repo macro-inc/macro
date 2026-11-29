@@ -1022,6 +1022,55 @@ describe('the channel lane checkpoint', () => {
     expect(checkpoint.touch).toHaveBeenCalledOnce();
   });
 
+  it('keeps being touched while the first pass waits on a busy server', async () => {
+    const checkpoint = channels();
+    startSyncStream
+      .mockResolvedValueOnce({
+        ok: false,
+        failure: { kind: 'http', status: 503 },
+      })
+      .mockReturnValueOnce(new Promise(() => {}));
+    const fiber = await start(
+      runStreamedSyncUntilDone(fakeHost(), true, checkpoint)
+    );
+    // The first stream, every 10 s through the 30 s wait, and the second.
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(startSyncStream).toHaveBeenCalledTimes(2);
+    expect(checkpoint.touch).toHaveBeenCalledTimes(5);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+  });
+
+  it('is left alone while the sync waits to resume', async () => {
+    const checkpoint = channels();
+    startSyncStream.mockResolvedValue(failing);
+    const fiber = await start(
+      runStreamedSyncUntilDone(fakeHost(), true, checkpoint)
+    );
+    await vi.advanceTimersByTimeAsync(PAST_RETRIES_MS);
+    const touches = checkpoint.touch.mock.calls.length;
+    // Touched through the retries' backoff, not only as each stream starts.
+    expect(touches).toBeGreaterThan(6);
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(checkpoint.touch).toHaveBeenCalledTimes(touches);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+  });
+
+  it('completes once a stream succeeds without the lane, the result that reported it done being lost', async () => {
+    const checkpoint = channels();
+    startSyncStream
+      // The host lost the result of the stream that finished the lane.
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'aborted' } })
+      // The retry asks for lanes not done since the pass began: not this one.
+      .mockResolvedValue(complete);
+    await settle(
+      Effect.runPromise(runStreamedSyncUntilDone(fakeHost(), true, checkpoint))
+    );
+    expect(checkpoint.complete).toHaveBeenCalledWith(
+      'g1',
+      '2026-11-02T12:00:00.000Z'
+    );
+  });
+
   it('marks the lane failed once the first pass gives up on it', async () => {
     const checkpoint = channels();
     const failed: SyncRunOutcome = {
