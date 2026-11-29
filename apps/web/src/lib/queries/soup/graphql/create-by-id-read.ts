@@ -14,6 +14,7 @@ import {
   runWithOwner,
   untrack,
 } from 'solid-js';
+import { keepsLiveQueryView } from '../../../graphql-cache/exchange/live-query';
 import { normalizedCacheResultMetadata } from '../../../graphql-cache/exchange/normalized-cache-exchange';
 import { lastSendOrder, sendOrderOf } from '../../../urql-solid/send-order';
 import type { ReadSurface } from '../../cache-read';
@@ -487,11 +488,13 @@ export function createByIdRead({
       // Only a page's whole answer to its request: urql can emit a stale or
       // partial result first, a refresh cancelled after one read nothing
       // again, and the cache rereads a page a write changed. An answer with
-      // errors that carries data is what the page shows now, and no answer.
+      // errors that carries data is what the page shows now, and no answer,
+      // unless the cache exchange kept the page's view through it.
       if (
         result.data &&
         !result.stale &&
         !result.hasNext &&
+        !keepsLiveQueryView(result) &&
         normalizedCacheResultMetadata(result)?.source !==
           'affected-cache-reread'
       )

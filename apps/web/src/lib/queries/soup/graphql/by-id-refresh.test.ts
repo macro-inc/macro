@@ -6,6 +6,8 @@ import {
   CombinedError,
   createClient,
   createRequest,
+  type Exchange,
+  makeResult,
   type Operation,
   type OperationResult,
 } from '@urql/core';
@@ -63,6 +65,8 @@ vi.mock('@queries/client', async () => {
 });
 
 import { networkRevalidationExchange } from '../../../graphql-cache/exchange/network-revalidation-exchange';
+import type { CacheHost } from '../../../graphql-cache/host/types';
+import { INITIAL_CACHE_REVISION } from '../../../graphql-cache/protocol';
 import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
@@ -81,10 +85,13 @@ import { createGraphqlSoupDeletion } from './optimistic-deletions';
 const ids = (read: ReturnType<typeof mountById>) =>
   read.query.data()?.map(({ id }) => id);
 /**
- * A network client under the revalidation exchange whose every send waits
- * for the test's answer; urql hands a key's answers to all its readers.
+ * A network client under the revalidation exchange (or `exchanges`) whose
+ * every send waits for the test's answer; urql hands a key's answers to all
+ * its readers.
  */
-const heldNetwork = () => {
+const heldNetwork = (
+  exchanges: Exchange[] = [networkRevalidationExchange()]
+) => {
   const sends: Array<{
     operation: Operation;
     answer: Subject<OperationResult>;
@@ -92,7 +99,7 @@ const heldNetwork = () => {
   const client = createClient({
     url: 'http://test/graphql',
     exchanges: [
-      networkRevalidationExchange(),
+      ...exchanges,
       () => (operations$) =>
         pipe(
           operations$,
@@ -724,6 +731,85 @@ describe('a refresh read through the cache', () => {
       await expect(refresh).resolves.toBe('answered');
     } finally {
       read.dispose();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a refresh read through the normalized cache exchange', () => {
+  /** A cache with nothing in it, which writes whatever it is given. */
+  const emptyCache = () =>
+    ({
+      readQuery: async () => ({ kind: 'miss' }),
+      writeQuery: async () => ({
+        revision: INITIAL_CACHE_REVISION,
+        revisionAdvanced: true,
+        changed: [],
+        affectedOps: [],
+        reset: false,
+      }),
+      onOpsAffected: () => () => {},
+      onCacheGenerationChanged: () => () => {},
+      onMutationSettled: () => () => {},
+      onCacheChanged: () => () => {},
+      teardown: async () => {},
+      currentRevision: async () => INITIAL_CACHE_REVISION,
+      claimNextMutation: async () => undefined,
+      clientId: 'refresh-test-host',
+    }) as unknown as CacheHost;
+
+  it('answers when a page keeps the refresh’s answer through a failed reply the exchange does not apply', async () => {
+    const { normalizedCacheExchange } = await vi.importActual<
+      typeof import('../../../graphql-cache/exchange/normalized-cache-exchange')
+    >('../../../graphql-cache/exchange/normalized-cache-exchange');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const lifetime = new AbortController();
+    const network = heldNetwork([
+      networkRevalidationExchange(() => false),
+      normalizedCacheExchange(emptyCache(), { signal: lifetime.signal }),
+    ]);
+    const { sends, respond } = network;
+    const firstPage = (...items: unknown[]) =>
+      graphqlSoupPage({ items, next_cursor: 'next' });
+    const lastPage = () => graphqlSoupPage({ items: [], next_cursor: null });
+    const read = mountById(async () => holding([cacheKey]));
+    getGraphqlSoupClientMock.mockReturnValue(network.client);
+    let other: { unsubscribe(): void } | undefined;
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      respond(0, firstPage(newer, directOnly));
+      await vi.advanceTimersByTimeAsync(0);
+      const paging = read.query.fetchNextPage();
+      respond(1, lastPage());
+      await paging;
+
+      const refresh = read.query.refresh();
+      expect(sends).toHaveLength(3);
+      respond(2, firstPage(newer));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(4);
+      // Another reader of the first page's key reads it again while the
+      // refresh reads the second, and its reply has errors. The exchange
+      // keeps the page's view, the refresh's answer, through that reply.
+      other = network.readAgain(2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sends).toHaveLength(5);
+      sends[4].answer.next(
+        makeResult(sends[4].operation, {
+          data: firstPage(newer, directOnly),
+          errors: [{ message: 'Preview unavailable' }],
+        })
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.query.fetchedRecords().map(({ id }) => id)).toEqual([
+        newer.id,
+      ]);
+      respond(3, lastPage());
+      await expect(refresh).resolves.toBe('answered');
+    } finally {
+      other?.unsubscribe();
+      read.dispose();
+      lifetime.abort();
       vi.useRealTimers();
     }
   });

@@ -115,7 +115,12 @@ import {
   compileEntityResolvers,
   type EntityResolverConfig,
 } from './entity-resolvers';
-import { isQueryObject, LiveQuery, withLiveQueryData } from './live-query';
+import {
+  isQueryObject,
+  LiveQuery,
+  withKeptLiveQueryData,
+  withLiveQueryData,
+} from './live-query';
 import { createMutationQueueOwner } from './mutation-queue-owner';
 import {
   createMutationQueueRunner,
@@ -2229,7 +2234,7 @@ export function normalizedCacheExchange(
             result.error !== undefined &&
             normalizedCacheResultMetadata(result)?.source === 'live-network'
           ) {
-            const liveResult = withLiveQueryData(
+            const liveResult = withKeptLiveQueryData(
               { ...result },
               current.view.data
             );
