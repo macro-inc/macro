@@ -16,8 +16,8 @@
 //!   stream merges each inbox's newest threads from
 //!   `idx_email_threads_non_spam_link_ts_id`, up to a window of
 //!   `limit × window_per_row`, which is cheap when the record is common.
-//! - Each streamed thread then gets the full message match and the privacy
-//!   rule, in order, then the reader's veto (`hidden_veto`), until the page
+//! - Each streamed thread then gets the full message match, the reader's veto
+//!   (`hidden_veto`) and the privacy rule, in that order, until the page
 //!   fills.
 //! - A thread stays only when no better copy of its conversation (the
 //!   caller's own inbox first, then the newest, then the highest id) passes
@@ -598,10 +598,34 @@ impl<'a> TeamRead<'a> {
             r#"
                 ) AS stream
                 WHERE EXISTS (
-                    SELECT 1 FROM (SELECT stream.id, stream.link_id) AS t
+                    SELECT 1 FROM (
+                        SELECT t.id, t.link_id FROM (
+                            SELECT t.id, t.link_id
+                            FROM (SELECT stream.id, stream.link_id) AS t
+                            WHERE TRUE"#,
+        );
+        // The match, the reader's veto and the privacy rule, each fenced so
+        // they run in that order whatever their estimates: the match rejects
+        // most of an inbox stream cheaply, and the veto, which stops at the
+        // first vetoed participant, rejects most threads of a record whose
+        // people the team hides before the privacy rule walks them again.
+        self.message_match
+            .clone()
+            .push_into(&mut builder, &self.params.user_id);
+        builder.push(
+            r#"
+                            OFFSET 0
+                        ) AS t
+                        WHERE TRUE"#,
+        );
+        hidden_veto::push_passes(&mut builder, "t", &self.params.link_ids);
+        builder.push(
+            r#"
+                        OFFSET 0
+                    ) AS t
                     WHERE TRUE"#,
         );
-        self.push_match_and_allowed(&mut builder);
+        self.push_allowed(&mut builder);
         builder.push(
             r#"
                     OFFSET 0
@@ -611,10 +635,6 @@ impl<'a> TeamRead<'a> {
             ) AS ranked
             WHERE TRUE"#,
         );
-        // The reader's veto walks every message of a thread, so it runs on the
-        // streamed threads that passed the checks above, not on every
-        // streamed thread: inside that `EXISTS` the planner tests it first.
-        hidden_veto::push_passes(&mut builder, "ranked", &self.params.link_ids);
         // A better copy is any copy in the inboxes that passes the same
         // checks, listed by this stream or not. The superset stream lists
         // every such copy, but only because a message lists only its own
