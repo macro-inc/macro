@@ -59,7 +59,6 @@ const context: CrmContext = {
   createCompanySearch: unused,
   createPropertyValueLabel: unused,
   createPropertyCommands: unused,
-  hydrateCompany: unused,
   createSettingsCommands: unused,
   createReplaceStages: unused,
   createResetStages: unused,

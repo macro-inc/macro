@@ -193,7 +193,6 @@ export type CrmContext = {
     propertyId: string,
     value: unknown
   ) => string | undefined;
-  hydrateCompany(company: CrmCompanyEntity): CrmCompanyEntity;
   createSettingsCommands(): CrmMutation<
     { enabled: boolean; backfill?: boolean },
     { enabled: boolean }

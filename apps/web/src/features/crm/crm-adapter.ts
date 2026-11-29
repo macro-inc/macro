@@ -30,7 +30,6 @@ import {
   type SoupAstItemsQuery,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
-import { getSoupEntityById } from '@queries/soup/normalized-cache';
 import {
   invalidateUserTeams,
   useCurrentTeamQuery,
@@ -388,13 +387,6 @@ export function createAppCrmContext(): CrmContext {
     createCompanySearch: useCrmCompanyPickerSearch,
     createContactSuggestions: useQuickAccessCrmContactsQuery,
     createContactSearch: useCrmContactSearch,
-    hydrateCompany(company) {
-      if (company.properties) return company;
-      const cached = getSoupEntityById(company.id);
-      return cached?.tag === 'crmCompany'
-        ? { ...company, properties: cached.data.properties }
-        : company;
-    },
     createExportDefinitions(enabled) {
       const query = useListPropertiesQuery(
         () => ({

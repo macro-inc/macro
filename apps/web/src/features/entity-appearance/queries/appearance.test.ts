@@ -39,15 +39,8 @@ type UpdateAppearance = Parameters<
 >[0]['update'];
 const patches = vi.hoisted(() => ({
   preview: vi.fn(),
-  soup: vi.fn(),
-  soupRecord: vi.fn(),
 }));
 vi.mock('@queries/preview', () => ({ setPreviewAppearance: patches.preview }));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: patches.soupRecord,
-  hydrateSoupEntity: patches.soup,
-  optimisticUpdateSoupEntity: patches.soup,
-}));
 
 const entity: DocumentEntity = {
   type: 'document',
@@ -74,14 +67,9 @@ const original = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  patches.soupRecord.mockReturnValue({
-    tag: 'document',
-    data: { id: entity.id, appearance: null },
-    frecency_score: 0,
-  });
 });
 
-it('patches readers before REST resolves and restores only appearance on failure', async () => {
+it('patches readers before the write resolves and restores only appearance on failure', async () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(key, original);
   const response =
@@ -100,11 +88,6 @@ it('patches readers before REST resolves and restores only appearance on failure
   await started.promise;
   expect(queryClient.getQueryData(key)).toEqual({ ...original, appearance });
   expect(patches.preview).toHaveBeenCalledWith(entity.id, appearance);
-  expect(patches.soup).toHaveBeenCalledWith({
-    tag: 'document',
-    data: { id: entity.id, appearance },
-    frecency_score: 0,
-  });
   queryClient.setQueryData(key, {
     ...original,
     appearance,
@@ -535,33 +518,6 @@ it.each([true, false])(
     queryClient.clear();
   }
 );
-
-it('does not roll back a Soup entity that was absent when the edit began', async () => {
-  const queryClient = new QueryClient();
-  patches.soupRecord.mockReturnValue(undefined);
-  const started = Promise.withResolvers<void>();
-  const response =
-    Promise.withResolvers<Awaited<ReturnType<UpdateAppearance>>>();
-  const save = createSaveEntityAppearance({
-    queryClient,
-    cacheHost: () => undefined,
-    update: () => {
-      started.resolve();
-      return response.promise;
-    },
-  });
-  const pending = save(entity, appearance, () => true);
-  await started.promise;
-  patches.soupRecord.mockReturnValue({
-    tag: 'document',
-    data: { id: entity.id, appearance },
-    frecency_score: 0,
-  });
-  response.resolve(err([]));
-  await pending;
-  expect(patches.soup).not.toHaveBeenCalled();
-  queryClient.clear();
-});
 
 it('does not send queued writes after the account changes', async () => {
   const queryClient = new QueryClient();

@@ -25,11 +25,7 @@ import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import PhoneCallIcon from '@icon/system/regular/phone-call.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useCallRecordQuery } from '@queries/call/call';
-import {
-  hasSoupEntity,
-  optimisticUpdateSoupItemViewedAt,
-  refetchSoupEntity,
-} from '@queries/soup/cache';
+import { optimisticUpdateSoupItemViewedAt } from '@queries/soup/cache';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
 import { Button } from '@ui';
 import {
@@ -200,9 +196,6 @@ function LoadedCallContent(props: {
   const [, setSearch] = createSearchParams(callDetailSearch);
   onMount(() => {
     optimisticUpdateSoupItemViewedAt(props.callId);
-    if (!hasSoupEntity(props.callId)) {
-      fireAndForget(refetchSoupEntity(props.callId, 'call'), 'call-detail');
-    }
   });
   return (
     <>

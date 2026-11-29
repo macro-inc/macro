@@ -1,7 +1,6 @@
 import { queryClient } from '../client';
 import { fetchGraphqlEmailThread } from '../email/graphql/thread';
 import { emailKeys } from '../email/keys';
-import { refetchSoupEntity } from '../soup/cache';
 import { refreshActiveGraphqlSoupQueries } from '../soup/graphql/active-queries';
 import { invalidateEmailReminderReads } from './email-collection';
 import { reminderKeys } from './keys';
@@ -13,7 +12,6 @@ export async function refreshEmailFollowup(threadId: string) {
     queryClient.invalidateQueries({
       queryKey: reminderKeys.email(threadId).queryKey,
     }),
-    refetchSoupEntity(threadId, 'emailThread'),
     queryClient.invalidateQueries({ queryKey: emailKeys.previews._def }),
     // Reading the thread again updates its cached record, and with it every
     // list the cache maintains; only the others are read again.

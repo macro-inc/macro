@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   preview: vi.fn(),
   history: vi.fn(),
-  soup: vi.fn(),
   toast: vi.fn(),
   renameDatabase: vi.fn(),
   renameAgentSession: vi.fn(),
@@ -49,10 +48,6 @@ vi.mock('@queries/history/history', () => ({
   setHistoryItemName: mocks.history,
 }));
 vi.mock('@queries/preview', () => ({ setPreviewName: mocks.preview }));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: vi.fn(),
-  optimisticUpdateSoupEntity: mocks.soup,
-}));
 vi.mock('@service-storage/client', () => ({
   ChannelTypeEnum: { DirectMessage: 'direct_message' },
 }));
@@ -156,7 +151,6 @@ it.each(['channel', 'call'] as const)(
     expect(result).toEqual({ success: true, queued: true });
     expect(mocks.preview).not.toHaveBeenCalled();
     expect(mocks.history).not.toHaveBeenCalled();
-    expect(mocks.soup).not.toHaveBeenCalled();
     expect(cache.getQueryData(key)).toEqual(original);
     expect(mocks.toast).not.toHaveBeenCalled();
     const context = operations[0].context.optimisticMutation;
@@ -221,7 +215,6 @@ it.each(['After', 'Before', ' Before '])(
       );
     }
     expect(mocks.preview).not.toHaveBeenCalled();
-    expect(mocks.soup).not.toHaveBeenCalled();
   }
 );
 
@@ -241,8 +234,6 @@ it.each([true, false])(
     );
     if (success) mocks.renameAgentSession.mockResolvedValue(undefined);
     else mocks.renameAgentSession.mockRejectedValue(new Error('rename failed'));
-    const rollback = vi.fn();
-    mocks.soup.mockReturnValue({ rollback });
     let mutation!: ReturnType<typeof createBulkRenameDssEntityMutation>;
     dispose = render(
       () => (
@@ -272,15 +263,13 @@ it.each([true, false])(
         },
       ])
     ).toEqual([{ success: !success }, { success }]);
-    if (success) expect(rollback).not.toHaveBeenCalled();
-    else {
-      expect(rollback).toHaveBeenCalledOnce();
-      expect(mocks.preview).toHaveBeenLastCalledWith({
-        itemId: 'session-1',
-        itemType: 'agent_session',
-        name: 'Before',
-      });
-    }
+    const restored = {
+      itemId: 'session-1',
+      itemType: 'agent_session',
+      name: 'Before',
+    };
+    if (success) expect(mocks.preview).not.toHaveBeenCalledWith(restored);
+    else expect(mocks.preview).toHaveBeenLastCalledWith(restored);
     vi.restoreAllMocks();
   }
 );
@@ -466,7 +455,6 @@ it.each([
       authenticated: true,
     });
     mocks.host = undefined;
-    mocks.soup.mockReturnValue({ rollback: vi.fn() });
     const error = new CombinedError({
       graphQLErrors: [
         {

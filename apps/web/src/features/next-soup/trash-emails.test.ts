@@ -21,7 +21,6 @@ const operationMocks = vi.hoisted(() => ({
   getQueriesData: vi.fn(() => []),
   getQueryData: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
-  invalidateSoupEntity: vi.fn(async () => {}),
   setQueryData: vi.fn(),
   refreshGraphqlSoup: vi.fn(async () => {}),
   updateThreadState: vi.fn(
@@ -75,12 +74,6 @@ vi.mock('@queries/notification/entity-mutations', () => ({
 vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: vi.fn(async () => {}),
   bulkMarkNotificationsAsUndone: vi.fn(async () => {}),
-}));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: vi.fn(),
-  invalidateSoupEntity: operationMocks.invalidateSoupEntity,
-  optimisticUpdateSoupEntity: vi.fn(() => ({ rollback: vi.fn() })),
-  removeSoupEntities: vi.fn(() => ({ rollback: vi.fn() })),
 }));
 vi.mock('@service-email/client', () => ({
   emailClient: {

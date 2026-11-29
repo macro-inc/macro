@@ -23,11 +23,7 @@ import {
 } from '@service-storage/graphql-soup';
 import { ResultAsync } from 'neverthrow';
 import { queryClient } from '../client';
-import {
-  invalidateAllSoup,
-  invalidateSoupEntity,
-  refetchSoupEntity,
-} from '../soup/cache';
+import { invalidateAllSoup } from '../soup/cache';
 import {
   draftFailureCode,
   executeGraphqlDeleteEmailDraft,
@@ -220,8 +216,6 @@ function rejection(
     throw new Error(`${message}: network`);
   }
   if (code === 'DRAFT_ALREADY_SENT') {
-    invalidateSoupEntity(threadId);
-    void refetchSoupEntity(threadId, 'emailThread').catch(reportError);
     fireAndForget(fetchAndCacheThread(threadId), 'email-draft-queue');
   } else {
     toast.failure(message);
@@ -304,8 +298,6 @@ export async function readCachedDraftAndThread(
 
 type QueuedSaveInput = {
   args: GraphqlSaveEmailDraftArgs;
-  completingThread?: boolean;
-  previousThreadId?: string;
 };
 
 /**
@@ -431,7 +423,7 @@ export async function saveEmailDraftQueued(
     }
     return { kind: 'queued' };
   }
-  refreshAfterCommittedSave(input, outcome.threadId);
+  refreshAfterCommittedSave();
   return {
     kind: 'committed',
     draftId: outcome.draftId,
@@ -440,21 +432,8 @@ export async function saveEmailDraftQueued(
 }
 
 /** A committed save's cache effects; a failure here never fails the save. */
-function refreshAfterCommittedSave(input: QueuedSaveInput, threadId: string) {
-  try {
-    if (input.previousThreadId && input.previousThreadId !== threadId) {
-      invalidateSoupEntity(input.previousThreadId);
-      void refetchSoupEntity(input.previousThreadId, 'emailThread').catch(
-        reportError
-      );
-    }
-    queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
-    if (!input.completingThread) {
-      void refetchSoupEntity(threadId, 'emailThread').catch(reportError);
-    }
-  } catch (error) {
-    reportError(error);
-  }
+function refreshAfterCommittedSave() {
+  queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
 }
 
 /** Deletes over the queue; a commit mirrors useDeleteDraftMutation's cache effects. */
@@ -518,7 +497,6 @@ export async function deleteEmailDraftQueued(input: {
   try {
     queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
     if (!input.completingThread) {
-      void refetchSoupEntity(input.threadId, 'emailThread').catch(reportError);
       invalidateAllSoup();
     }
   } catch (error) {

@@ -69,7 +69,6 @@ vi.mock('@queries/call/call', () => ({
   useCallRecordQuery: () => mocks.query,
 }));
 vi.mock('@queries/soup/cache', () => ({
-  hasSoupEntity: () => true,
   optimisticUpdateSoupItemViewedAt: vi.fn(),
   refetchSoupEntity: vi.fn(),
 }));

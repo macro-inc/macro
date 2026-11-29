@@ -14,7 +14,6 @@ vi.mock('@queries/client', async () => {
   return { queryClient, useQueryClient: () => queryClient };
 });
 vi.mock('@queries/soup/cache', () => ({
-  hasSoupEntity: () => true,
   optimisticUpdateSoupItemViewedAt: vi.fn(),
   refetchSoupEntity: vi.fn(),
 }));

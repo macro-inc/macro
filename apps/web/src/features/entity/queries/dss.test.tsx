@@ -24,9 +24,7 @@ const mocks = vi.hoisted(() => ({
   cacheHost: vi.fn(),
   moveToFolder: vi.fn(),
   copyItem: vi.fn(),
-  removeSoup: vi.fn(),
   removeSearch: vi.fn(),
-  rollbackSoup: vi.fn(),
   rollbackSearch: vi.fn(),
   refresh: vi.fn(),
   refreshDirectory: vi.fn(),
@@ -62,15 +60,8 @@ vi.mock('@queries/agent-session/entity-mutations', () => ({
   deleteAgentSession: vi.fn(),
 }));
 vi.mock('@queries/soup/cache', () => ({
-  removeSoupEntities: mocks.removeSoup,
   removeSearchEntities: mocks.removeSearch,
-  getSoupEntityById: vi.fn(),
-  optimisticUpdateSoupEntity: vi.fn(() => ({ rollback: vi.fn() })),
-  invalidateSoupEntity: vi.fn(),
   invalidateSoupQueriesReferencing: vi.fn(),
-  removeSoupEntitiesFromQueriesReferencing: vi.fn(() => ({
-    rollback: vi.fn(),
-  })),
 }));
 vi.mock('@queries/soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: mocks.refresh,
@@ -164,7 +155,6 @@ function mount() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.accountSession = 0;
-  mocks.removeSoup.mockReturnValue({ rollback: mocks.rollbackSoup });
   mocks.removeSearch.mockReturnValue({ rollback: mocks.rollbackSearch });
   mocks.refresh.mockResolvedValue(undefined);
   mocks.refreshDirectory.mockResolvedValue(undefined);
@@ -199,8 +189,8 @@ afterEach(() => {
 });
 
 function cacheRows(
-  remove: typeof mocks.removeSoup,
-  rollback: typeof mocks.rollbackSoup,
+  remove: typeof mocks.removeSearch,
+  rollback: typeof mocks.rollbackSearch,
   initial: string[]
 ) {
   let rows = new Set(initial);
@@ -498,14 +488,9 @@ describe('GraphQL Soup membership after list actions', () => {
 
 describe('bulk delete GraphQL optimism', () => {
   it.each(['throw', 'false'] as const)(
-    'restores only failed rows in Soup and search after a partial %s failure',
+    'restores only failed rows in search after a partial %s failure',
     async (failure) => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      const soup = cacheRows(mocks.removeSoup, mocks.rollbackSoup, [
-        'failed',
-        'deleted',
-        'other',
-      ]);
       const search = cacheRows(mocks.removeSearch, mocks.rollbackSearch, [
         'failed',
         'deleted',
@@ -528,15 +513,10 @@ describe('bulk delete GraphQL optimism', () => {
           deletedEntities: [deleted],
           failedEntities: [failed],
         });
-        expect(soup()).toEqual(['failed', 'other']);
         expect(search()).toEqual(['failed', 'other']);
         expect([...pendingKeys()]).toEqual(['GraphqlSoupDocument:deleted']);
         expect(mocks.failure).toHaveBeenCalledWith(
           'Deleted 1 of 2 items; 1 failed'
-        );
-        expect(mocks.removeSoup).toHaveBeenLastCalledWith(
-          new Set(['deleted']),
-          expect.any(Function)
         );
         expect(mocks.removeSearch).toHaveBeenLastCalledWith(
           new Set(['deleted']),
@@ -657,7 +637,6 @@ describe('bulk delete GraphQL optimism', () => {
     await expect(
       mutation.mutateAsync([entity('db-1', 'database')])
     ).rejects.toBeDefined();
-    expect(mocks.rollbackSoup).toHaveBeenCalled();
     expect(mocks.rollbackSearch).toHaveBeenCalled();
     expect(mocks.failure).toHaveBeenCalled();
   });
@@ -690,7 +669,6 @@ describe('bulk delete GraphQL optimism', () => {
     const { mutation } = mount();
     const result = mutation.mutateAsync([entity('failed')]);
     await expect(result).rejects.toThrow('Failed to delete items');
-    expect(mocks.rollbackSoup).toHaveBeenCalledOnce();
     expect(mocks.rollbackSearch).toHaveBeenCalledOnce();
     expect(mocks.failure).toHaveBeenCalledWith('Failed to delete items');
   });
@@ -742,7 +720,6 @@ describe('bulk delete GraphQL optimism', () => {
     );
     network.reject(error);
     await vi.waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
-    expect(mocks.rollbackSoup).toHaveBeenCalledOnce();
     expect(mocks.rollbackSearch).toHaveBeenCalledOnce();
     expect(mocks.failure).toHaveBeenCalledWith('Failed to delete items');
     expect(pendingKeys().has('GraphqlSoupDocument:task')).toBe(false);
@@ -835,7 +812,6 @@ describe('bulk delete GraphQL optimism', () => {
     client.clear();
     network.resolve(false);
     await result;
-    expect(mocks.rollbackSoup).not.toHaveBeenCalled();
     expect(mocks.rollbackSearch).not.toHaveBeenCalled();
     expect(mocks.refresh).not.toHaveBeenCalled();
     expect(client.getQueryCache().getAll()).toEqual([]);
@@ -1004,11 +980,6 @@ describe('moving databases and forms between folders', () => {
 describe('channel deletion', () => {
   it('keeps confirmed channel deletions removed when a sibling fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const soup = cacheRows(mocks.removeSoup, mocks.rollbackSoup, [
-      'deleted-channel',
-      'failed',
-      'other',
-    ]);
     const search = cacheRows(mocks.removeSearch, mocks.rollbackSearch, [
       'deleted-channel',
       'failed',
@@ -1029,13 +1000,11 @@ describe('channel deletion', () => {
       results: [true, false],
     });
     await vi.waitFor(() => expect(mocks.deleteItem).toHaveBeenCalledOnce());
-    expect(soup()).toEqual(['other']);
     expect(search()).toEqual(['other']);
     expect(mutation.isPending).toBe(true);
     failure.reject(new Error('document delete failed'));
     await result;
 
-    expect(soup()).toEqual(['failed', 'other']);
     expect(search()).toEqual(['failed', 'other']);
     expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: channelKeys._def })

@@ -1,9 +1,4 @@
 import { setPreviewAppearance } from '@queries/preview';
-import {
-  getSoupEntityById,
-  hydrateSoupEntity,
-  optimisticUpdateSoupEntity,
-} from '@queries/soup/cache';
 import { databasesKeys, entityKeys, formsKeys } from '@queries/storage/keys';
 import type { ScheduledAction } from '@service-scheduled-action/generated/schemas/scheduledAction';
 import type { AppearanceEntityType as ApiEntityType } from '@service-storage/entity-appearance';
@@ -191,34 +186,6 @@ export function patchAppearanceReaders(
   if (previewBefore !== undefined) {
     rollbacks.push(() => {
       setPreviewAppearance(id, previewBefore.appearance, appearance);
-    });
-  }
-  const soup = adapter.graphql;
-  const current = soup && getSoupEntityById(id);
-  if (
-    soup &&
-    current &&
-    (current.tag === 'document' || current.tag === 'initiative')
-  ) {
-    const previous = current.data.appearance;
-    optimisticUpdateSoupEntity({
-      tag: soup.tag,
-      data: { id, appearance },
-      frecency_score: current.frecency_score,
-    });
-    rollbacks.push(() => {
-      const latest = getSoupEntityById(id);
-      if (
-        latest &&
-        (latest.tag === 'document' || latest.tag === 'initiative') &&
-        sameAppearance(latest.data.appearance, appearance)
-      ) {
-        hydrateSoupEntity({
-          tag: soup.tag,
-          data: { id, appearance: previous ?? null },
-          frecency_score: latest.frecency_score,
-        });
-      }
     });
   }
   return () => {

@@ -13,8 +13,7 @@ import { fetchGraphqlSoupPage } from './graphql/fetch-page';
 import type { SoupAstItemsQueryArgs } from './items';
 import { soupKeys } from './keys';
 
-// NOTE: we only use this for merging viewedAt into history items.
-// This narrower type makes optimistic updates simpler if the item is not already in the normy cache.
+// Only the fields needed to merge viewedAt into history items.
 type RecentlyViewedItem = {
   id: string;
   viewedAt: string | undefined;
