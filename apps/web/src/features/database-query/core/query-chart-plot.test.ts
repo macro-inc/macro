@@ -563,7 +563,7 @@ describe('chart spec to Plot options', () => {
     expect(chart.x?.ticks).toEqual(['Category 000', 'Category 161']);
   });
 
-  it('draws columns too crowded for a bar as rules, unrounded', () => {
+  it('draws columns too crowded for a bar a pixel wide, unrounded', () => {
     const crowded: QueryAnswer = {
       ...daily,
       columns: [
@@ -591,19 +591,23 @@ describe('chart spec to Plot options', () => {
     const chart = plotChart(data, { width: 800, palette });
     expect(chart.fx).toMatchObject({ round: false });
     expect(chart.x).toMatchObject({ round: false });
-    expect(chart.marks[0]).toEqual({
-      mark: 'ruleX',
-      data: data.points,
-      options: {
-        x: 'series',
-        fx: 'label',
-        y1: 0,
-        y2: 'value',
-        stroke: 'series',
-      },
+    const bars = chart.marks[0];
+    if (bars.mark !== 'barY') throw new Error('Expected bars');
+    expect(bars.options).toMatchObject({
+      x: 'series',
+      fx: 'label',
+      y: 'value',
+      fill: 'series',
     });
-    // Rules this close are not pointed at one by one: the pointer picks a
-    // day, at its middle series, and the tip lists the day's values.
+    // 748px over 300 days of five series: each band is about a third of a
+    // pixel, and its bar widens by the rest of a pixel about its middle.
+    const widen = bars.options.insetLeft as number;
+    expect(bars.options.insetRight).toBe(widen);
+    expect(widen).toBeLessThan(-0.3);
+    expect(widen).toBeGreaterThan(-0.5);
+    expect(bars.options).not.toHaveProperty('tip');
+    // Bars this close are not pointed at one by one: each bar's tip lists
+    // its whole day, so the bar nearest the pointer answers for its day.
     const tips = chart.marks[1];
     if (tips.mark !== 'tip') throw new Error('Expected tips');
     expect(tips.options).toEqual({
@@ -613,14 +617,14 @@ describe('chart spec to Plot options', () => {
       title: 'tip',
       ...CHART_TIP,
     });
-    expect(tips.data).toHaveLength(data.categories.length);
-    expect(tips.data[1]).toMatchObject({
-      label: data.categories[1],
-      series: 'C',
-      tip: [data.categories[1], 'A: 1', 'B: 2', 'C: 3', 'D: 4', 'E: 5'].join(
-        '\n'
-      ),
-    });
+    expect(tips.data).toHaveLength(data.points.length);
+    const second = tips.data.filter((tip) => tip.label === data.categories[1]);
+    expect(second.map((tip) => tip.series)).toEqual(['A', 'B', 'C', 'D', 'E']);
+    for (const tip of second) {
+      expect(tip.tip).toBe(
+        [data.categories[1], 'A: 1', 'B: 2', 'C: 3', 'D: 4', 'E: 5'].join('\n')
+      );
+    }
     const roomy = plotChart(
       chartData(daily, 'bar', { x: 'Day', y: ['Signups', 'Churn'] }),
       { width: 400, palette }
@@ -629,7 +633,7 @@ describe('chart spec to Plot options', () => {
     expect(roomy.fx).not.toHaveProperty('round');
   });
 
-  it('stacks crowded stacked columns as rules end to end', () => {
+  it('answers a crowded stack with one tip for the whole column', () => {
     const crowded: QueryAnswer = {
       ...daily,
       rows: Array.from({ length: 60 }, (_, day) => [
@@ -647,27 +651,12 @@ describe('chart spec to Plot options', () => {
       stack: true,
     });
     const chart = plotChart(data, { width: 220, palette });
-    const rule = chart.marks[0];
-    if (rule.mark !== 'ruleX') throw new Error('Expected rules');
-    const ends = data.points.map((point, index) => ({
-      day: point.label,
-      series: point.series,
-      from: (rule.options.y1 as number[])[index],
-      to: (rule.options.y2 as number[])[index],
-    }));
+    // Plot stacks the bars, as it does columns with room.
+    expect(chart.marks[0]).toMatchObject({
+      mark: 'barY',
+      options: { x: 'label', y: 'value', fill: 'series' },
+    });
     const day = (index: number) => data.categories[index];
-    expect(ends.filter((end) => end.day === day(0))).toEqual([
-      { day: day(0), series: 'Signups', from: 0, to: 1 },
-      { day: day(0), series: 'Churn', from: 1, to: 3 },
-    ]);
-    expect(ends.filter((end) => end.day === day(1))).toEqual([
-      { day: day(1), series: 'Signups', from: Number.NaN, to: Number.NaN },
-      { day: day(1), series: 'Churn', from: 0, to: 2 },
-    ]);
-    expect(ends.filter((end) => end.day === day(2))).toEqual([
-      { day: day(2), series: 'Signups', from: 0, to: 1 },
-      { day: day(2), series: 'Churn', from: 0, to: -2 },
-    ]);
     // Hovering anywhere on a stack names all of it, a missing value left out.
     const tips = chart.marks[1];
     if (tips.mark !== 'tip') throw new Error('Expected tips');
@@ -704,7 +693,7 @@ describe('chart spec to Plot options', () => {
       ),
       { width: 220, palette }
     );
-    expect(columns.marks[0].mark).toBe('ruleX');
+    expect(columns.marks[0].mark).toBe('barY');
     expect(columns.y).toMatchObject({ domain: [0, 1] });
     const bars = plotChart(
       chartData(zero(3), 'bar', { x: 'Status', y: ['Count'] }),

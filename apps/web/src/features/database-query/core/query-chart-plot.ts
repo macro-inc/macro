@@ -31,7 +31,7 @@ export type PlotMark =
   | { mark: 'lineY'; data: Points; options: LineYOptions }
   | { mark: 'areaY'; data: Points; options: AreaYOptions }
   | { mark: 'dot'; data: Points; options: DotOptions }
-  | { mark: 'ruleX'; data: Points | readonly number[]; options: RuleXOptions }
+  | { mark: 'ruleX'; data: readonly number[]; options: RuleXOptions }
   | { mark: 'ruleY'; data: readonly number[]; options: RuleYOptions }
   /** A tip for the point nearest the pointer along x (`Plot.pointerX`). */
   | { mark: 'tip'; data: Points; options: TipOptions };
@@ -78,7 +78,7 @@ const POINT_LABEL_ROOM = 90;
 const LABEL_GAP = 12;
 /** Padding at each end of a line's category axis, in steps between points. */
 const POINT_PADDING = 0.4;
-/** Narrower than this, a column's bar would round away; it draws as a rule. */
+/** Narrower than this, a column's bar would round away; its band stays exact. */
 const MIN_BAR_STEP = 3;
 /** Beyond this many points per series, line markers become noise. */
 const MAX_MARKED_POINTS = 40;
@@ -164,40 +164,18 @@ function zeroDomain(points: readonly QueryChartPoint[]) {
     : { domain: [0, 1] };
 }
 
-/**
- * Where each stacked value's rule starts and ends: stacked in series order
- * on its category, positives up from zero and negatives down, as Plot stacks
- * bars. A missing value has no rule.
- */
-function stackedEnds(points: readonly QueryChartPoint[]) {
-  const tops = new Map<string, { up: number; down: number }>();
-  const starts: number[] = [];
-  const ends: number[] = [];
-  for (const point of points) {
-    const top = tops.get(point.label) ?? { up: 0, down: 0 };
-    tops.set(point.label, top);
-    if (point.value === null) {
-      starts.push(Number.NaN);
-      ends.push(Number.NaN);
-    } else if (point.value < 0) {
-      starts.push(top.down);
-      top.down += point.value;
-      ends.push(top.down);
-    } else {
-      starts.push(top.up);
-      top.up += point.value;
-      ends.push(top.up);
-    }
-  }
-  return { y1: starts, y2: ends };
+/** A band's width on a scale padded by `padding` steps, as Plot lays it out. */
+function bandWidth(range: number, count: number, padding: number): number {
+  return (range / Math.max(1, count + padding)) * (1 - padding);
 }
 
 /**
- * One point per column, at its middle series, whose tip lists every value in
- * the column. Hairlines are too close to point at one by one, so the pointer
- * picks a column, and the tip answers for its whole stack or group.
+ * A tip at each bar, or at each stack, that lists every value in its column.
+ * Bars a pixel wide are too close to point at one by one, so whichever bar of
+ * a column the pointer lands nearest answers for the whole column. Each sits
+ * where its bar is drawn, so a column's edge answers for that column.
  */
-function columnTips(data: QueryChartData): QueryChartPoint[] {
+function columnTips(data: QueryChartData, grouped: boolean): QueryChartPoint[] {
   const columns = new Map<string, QueryChartPoint[]>();
   for (const point of data.points) {
     if (point.value === null) continue;
@@ -205,18 +183,19 @@ function columnTips(data: QueryChartData): QueryChartPoint[] {
     if (column) column.push(point);
     else columns.set(point.label, [point]);
   }
-  const middle = data.series[Math.floor((data.series.length - 1) / 2)];
-  return Array.from(columns.values(), ([first, ...rest]) => ({
-    ...first,
-    series: middle,
-    value: 0,
-    tip: [
-      first.label,
-      ...[first, ...rest].map(
+  return Array.from(columns.values()).flatMap((column) => {
+    const tip = [
+      column[0].label,
+      ...column.map(
         (point) => `${point.series}: ${formatQueryValue(point.value)}`
       ),
-    ].join('\n'),
-  }));
+    ].join('\n');
+    return (grouped ? column : column.slice(0, 1)).map((point) => ({
+      ...point,
+      value: 0,
+      tip,
+    }));
+  });
 }
 
 /** Axis numbers read as the grid prints them; large ones shorten to 25K. */
@@ -353,8 +332,14 @@ export function plotChart(
     const rotate = data.categories.length * labelWidth > plotWidth;
     const spacing = plotWidth / data.categories.length;
     // Plot rounds bands to whole pixels, so columns this crowded would all
-    // round to nothing: each value draws as a hairline from zero instead.
+    // round to nothing: their bands stay exact and each bar widens to a pixel
+    // about its band's middle, where the column tips measure from.
     const thin = spacing / (grouped ? data.series.length : 1) < MIN_BAR_STEP;
+    const columnBand = bandWidth(plotWidth, data.categories.length, 0.2);
+    const barBand = grouped
+      ? bandWidth(columnBand, data.series.length, 0.1)
+      : columnBand;
+    const widen = Math.min(0, (barBand - 1) / 2);
     const exact = thin ? { round: false } : {};
     const limit = rotate
       ? 16
@@ -379,19 +364,19 @@ export function plotChart(
     const columns: PlotMark[] = thin
       ? [
           {
-            mark: 'ruleX',
+            mark: 'barY',
             data: data.points,
             options: {
               ...position,
-              ...(data.stack
-                ? stackedEnds(data.points)
-                : { y1: 0, y2: 'value' }),
-              stroke: 'series',
+              y: 'value',
+              fill: 'series',
+              insetLeft: widen,
+              insetRight: widen,
             },
           },
           {
             mark: 'tip',
-            data: columnTips(data),
+            data: columnTips(data, grouped),
             options: { ...position, y: 0, title: 'tip', ...CHART_TIP },
           },
         ]

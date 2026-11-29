@@ -38,59 +38,25 @@ for (const theme of ['light', 'dark'] as const) {
     ]);
 
     // A month of five sources draws all 150 values, as bars at least a pixel
-    // wide or, where columns are too crowded for bars, as one-pixel rules.
+    // wide, each in its own place.
     const crowded = page.getByRole('img', {
       name: 'Trial starts by source. Bar chart.',
     });
     // Plot's own SVG; the legend's swatches are SVGs too.
     const plot = crowded.locator('svg:has(g[aria-label])');
     await expect(plot).toHaveCount(1);
-    const drawn = await plot.evaluate((svg) => {
-      const bars = Array.from(
-        svg.querySelectorAll('g[aria-label="bar"] rect'),
-        (bar) => bar.getBoundingClientRect().width
+    const drawnBars = () =>
+      plot.evaluate((svg) =>
+        Array.from(svg.querySelectorAll('g[aria-label="bar"] rect'), (bar) =>
+          bar.getBoundingClientRect()
+        ).filter((box) => box.height > 0)
       );
-      const rules = Array.from(
-        svg.querySelectorAll('g[aria-label="rule"] line'),
-        (line) => line.getBoundingClientRect()
-      ).filter((rule) => rule.height > 0);
-      return {
-        bars: bars.length,
-        thinnest: Math.min(...bars),
-        rules: rules.length,
-        places: new Set(rules.map((rule) => rule.left.toFixed(1))).size,
-      };
-    });
-    if (drawn.bars > 0) {
-      expect(drawn.bars).toBe(150);
-      expect(drawn.thinnest).toBeGreaterThanOrEqual(1);
-    } else {
-      expect(drawn.rules).toBe(150);
-      expect(drawn.places).toBe(150);
-    }
-    if (isMobile) {
-      expect(drawn.rules).toBe(150);
-      // The tip lists the day under the pointer, with every series' value,
-      // low on a tall rule (Oct 31's Email, 7) or a short one (Direct, 1).
-      // Rules come day by day, each day's in series order.
-      await crowded.scrollIntoViewIfNeeded();
-      const tip = crowded.locator('g[aria-label="tip"]');
-      for (const [index, value] of [
-        [5 + 3, 'Email: 7'],
-        [5 + 4, 'Direct: 1'],
-      ] as const) {
-        const point = await plot.evaluate((svg, index) => {
-          const rule = Array.from(
-            svg.querySelectorAll('g[aria-label="rule"] line'),
-            (line) => line.getBoundingClientRect()
-          ).filter((box) => box.height > 0)[index];
-          return { x: rule.left + rule.width / 2, y: rule.bottom - 3 };
-        }, index);
-        await page.mouse.move(point.x, point.y);
-        await expect(tip).toContainText('Oct 31');
-        await expect(tip).toContainText(value);
-      }
-    }
+    const drawn = await drawnBars();
+    expect(drawn).toHaveLength(150);
+    expect(Math.min(...drawn.map((box) => box.width))).toBeGreaterThan(0.999);
+    expect(
+      new Set(drawn.map((box) => (box.left + box.width / 2).toFixed(2))).size
+    ).toBe(150);
 
     const viewport = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
@@ -119,6 +85,45 @@ for (const theme of ['light', 'dark'] as const) {
         await view.screenshot({
           path: `${SCREENSHOT_DIR}/chart-${index + 1}-${testInfo.project.name}-${theme}.png`,
         });
+      }
+    }
+
+    // At phone width the month crowds into bars a pixel or so wide, on a
+    // 1x desktop display as on a 3x phone. The tip lists the day under the
+    // pointer with every series' value: low on a tall bar (Oct 31's Email,
+    // 7) or a short one (Direct, 1). Bars come day by day, each day's in
+    // series order.
+    if (!isMobile) await page.setViewportSize({ width: 390, height: 844 });
+    await crowded.scrollIntoViewIfNeeded();
+    // Plot redraws the chart for its new width.
+    await expect
+      .poll(async () => (await drawnBars()).at(0)?.width)
+      .toBeLessThan(1.5);
+    const narrow = await drawnBars();
+    expect(narrow).toHaveLength(150);
+    const tip = crowded.locator('g[aria-label="tip"]');
+    for (const [index, value] of [
+      [5 + 3, 'Email: 7'],
+      [5 + 4, 'Direct: 1'],
+    ] as const) {
+      const bar = narrow[index];
+      await page.mouse.move(bar.left + bar.width / 2, bar.bottom - 3);
+      await expect(tip).toContainText('Oct 31');
+      await expect(tip).toContainText(value);
+    }
+    // A day's outermost edges, its first bar's left and its last bar's
+    // right, answer for that day and not the next.
+    for (let day = 0; day < 30; day++) {
+      const middle = narrow[day * 5 + 2];
+      await page.mouse.move(middle.left + middle.width / 2, middle.bottom - 1);
+      await expect(tip).toBeVisible();
+      const answer = await tip.textContent();
+      expect(answer).toContain(`Search: ${1 + ((day * 3) % 7)}`);
+      const first = narrow[day * 5];
+      const last = narrow[day * 5 + 4];
+      for (const x of [first.left + 0.1, last.right - 0.1]) {
+        await page.mouse.move(x, middle.bottom - 1);
+        await expect(tip).toHaveText(answer ?? '');
       }
     }
   });
