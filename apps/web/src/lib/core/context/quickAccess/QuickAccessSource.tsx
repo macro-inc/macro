@@ -40,9 +40,11 @@ import { createContactExclusions } from '@queries/contacts/exclusions';
 import { useContactDirectoryScope } from '@queries/contacts/use-directory';
 import { createLocalDraftSource } from '@queries/email/local-draft-source';
 import {
+  createViewerInboxes,
   type EmailViewer,
   localDraftQuickAccessItems,
   materializeCachedEmailItems,
+  type ReadViewerInboxes,
 } from '@queries/email/quick-access';
 import { queryReadyGate } from '@queries/gate';
 import { materializeCachedGraphqlHistoryItems } from '@queries/history/graphql';
@@ -1246,6 +1248,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
       );
     }
     const [cacheRevision, setCacheRevision] = createSignal(0);
+    // Until the links read answers, one read of the cache's record of the
+    // viewer's inboxes serves every query of a revision.
+    const viewerInboxes: ReadViewerInboxes = projectionHost
+      ? createViewerInboxes(projectionHost)
+      : () => [];
     createEffect(() => {
       if (!projectionHost || cacheHost() !== projectionHost) return;
       // A list that stops reading the cache searches afresh when it starts
@@ -1321,10 +1328,13 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                       rowHost.readRecordsByKeys(args),
                     entityFilter: (args, options) =>
                       projectionHost.entityFilter(args, options),
-                    readQuery: (args) => projectionHost.readQuery(args),
                   },
                   documents,
-                  emailViewer(),
+                  // Its own read, which the other buckets never wait on.
+                  viewerInboxes(
+                    emailViewer(),
+                    cacheRevision() + manualRefreshRevision()
+                  ),
                   // Like its rows, a typed search's share check runs with it.
                   { signal, ...(query ? { priority: 'typed-search' } : {}) }
                 ),

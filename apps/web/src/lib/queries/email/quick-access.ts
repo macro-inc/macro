@@ -8,10 +8,11 @@ import {
   type SearchDocumentWire,
   selectRecords,
 } from '@graphql-cache/index';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   type EmailQuickAccessFieldsFragment,
   EmailQuickAccessFieldsFragmentDoc,
+  QuickAccessViewerInboxesFieldsFragmentDoc,
 } from '@service-storage/graphql/generated/graphql';
 import { sharedThreadsFilters } from '@service-storage/shared-mail-backfill';
 import { ResultAsync } from 'neverthrow';
@@ -21,11 +22,6 @@ import { localDraftEntities } from './local-draft-entities';
 // 500-row query limit, less the row it reads ahead to see whether more follow).
 const MAX_SHARED_THREAD_CHECKS = 499;
 
-// The cache's own record of the viewer's inboxes, which its Mail views scope
-// cached threads with. The Mail accounts read writes it.
-const VIEWER_INBOXES_QUERY =
-  'query QuickAccessViewerInboxes { user { id emailLinks { id } } }';
-
 /** The signed-in account, and its inbox ids once the links read answers
  * (`undefined` until then). */
 export type EmailViewer = {
@@ -33,21 +29,58 @@ export type EmailViewer = {
   linkIds: readonly string[] | undefined;
 };
 
+/** The viewer's inbox ids, or a promise of them while the cache's record of
+ * them is read. */
+export type ViewerInboxes = readonly string[] | Promise<readonly string[]>;
+
+/** The viewer's inboxes as of one cache revision. */
+export type ReadViewerInboxes = (
+  viewer: EmailViewer,
+  revision: number
+) => ViewerInboxes;
+
 type EmailThreadHit = {
   recordKey: string;
   record: EmailQuickAccessFieldsFragment;
   document: SearchDocumentWire;
 };
 
-/** The threads to list at once and, when hits came from other members'
- * inboxes, every thread to list once the cache says which are shared, with
- * the ids of the threads that read decides. Both lists keep the search's
- * order. */
+/** The threads to list at once and, when the rest wait on a slower read
+ * (which inboxes are the viewer's, or which threads are shared with them),
+ * every thread to list once it answers, with the ids of the threads it
+ * decides. Both lists keep the engine's search order. */
 export type CachedEmailItems = {
   items: EntityItem<EmailEntity>[];
   withShared?: Promise<EntityItem<EmailEntity>[]>;
   pendingIds?: readonly string[];
 };
+
+/**
+ * The viewer's inboxes: the links read's answer, or until it answers, the ones
+ * the cache holds on `GraphqlUser:<userId>`, the record MailAccounts writes
+ * and the Mail views' owned scope reads. That read is ranked with the typed
+ * search it serves and made once per user and cache revision, so the queries
+ * typed in one revision share it; a failed read is made again by the next
+ * call. Without a user, or a record for them, the viewer has no inboxes.
+ */
+export function createViewerInboxes(
+  host: Pick<CacheHost, 'readRecordsByKeys'>
+): ReadViewerInboxes {
+  let latest: { key: string; inboxes: ViewerInboxes } | undefined;
+  const readOnce = async (key: string, userId: string) => {
+    const ids = await cachedViewerInboxes(host, userId);
+    if (latest?.key === key) latest = ids ? { key, inboxes: ids } : undefined;
+    return ids ?? [];
+  };
+  return (viewer, revision) => {
+    if (viewer.linkIds) return viewer.linkIds;
+    if (!viewer.userId) return [];
+    const key = JSON.stringify([viewer.userId, revision]);
+    if (latest?.key !== key)
+      latest = { key, inboxes: readOnce(key, viewer.userId) };
+    return latest.inboxes;
+  };
+}
 
 /**
  * Materialize cached thread hits only; matching uses the projection's
@@ -57,22 +90,22 @@ export type CachedEmailItems = {
  * Team email list normalizes every contributor's thread). A thread is listed
  * when it is in one of the viewer's own or delegated inboxes, as the mail views
  * scope them, or when the cache's Mail Shared view admits it as shared with the
- * viewer. Until the links read answers, the inboxes are the ones the cache
- * holds for `viewer.userId`, so a cold start lists the viewer's cached threads
- * at once; with neither, nothing is listed.
+ * viewer. While `inboxes` is still a promise (a cold start, before the links
+ * read answers), every thread waits for it and the caller lists everything
+ * else; with no inboxes, nothing is listed.
  *
  * The viewer's own threads list at once; the shared ones wait for the share
  * read, which `options` ranks and ends. Once `options.signal` aborts, no
  * share read is sent and an answer that arrives after it lists nothing more.
  */
 export async function materializeCachedEmailItems(
-  host: Pick<CacheHost, 'readRecordsByKeys' | 'entityFilter' | 'readQuery'>,
+  host: Pick<CacheHost, 'readRecordsByKeys' | 'entityFilter'>,
   documents: SearchDocumentWire[],
-  viewer: EmailViewer,
+  inboxes: ViewerInboxes,
   options: EntityFilterOptions = {}
 ): Promise<CachedEmailItems> {
-  if (viewer.linkIds ? !viewer.linkIds.length : !viewer.userId)
-    return { items: [] };
+  const pending = inboxes instanceof Promise;
+  if (!pending && !inboxes.length) return { items: [] };
   // The caller's span is current only until the first await.
   const trace = Telemetry.captureContext();
   const emails = new Map(
@@ -85,18 +118,16 @@ export async function materializeCachedEmailItems(
       .map((document) => [document.recordKey, document])
   );
   if (!emails.size) return { items: [] };
-  const [linkIds, records] = await Promise.all([
-    viewer.linkIds ?? cachedViewerInboxes(host, viewer.userId),
-    readRecordsByKeys(host, selectRecords(EmailQuickAccessFieldsFragmentDoc), [
-      ...emails.keys(),
-    ]),
-  ]);
-  if (!linkIds.length) return { items: [] };
-  const viewerLinks = new Set(linkIds);
+  const records = await readRecordsByKeys(
+    host,
+    selectRecords(EmailQuickAccessFieldsFragmentDoc),
+    [...emails.keys()]
+  );
   const byKey = new Map(
     records.records.map(({ recordKey, record }) => [recordKey, record])
   );
-  // In the search's order, which is the order Quick Access ranks them in.
+  // In engine search order: the order the cache's search returned the hits,
+  // before Quick Access merges them with other buckets and ranks names.
   const threads = [...emails].flatMap(
     ([recordKey, document]): EmailThreadHit[] => {
       const record = byKey.get(recordKey);
@@ -104,12 +135,35 @@ export async function materializeCachedEmailItems(
       return [{ recordKey, record, document }];
     }
   );
+  if (!pending) return listThreads(host, threads, inboxes, options, trace);
+  if (!threads.length || options.signal?.aborted) return { items: [] };
+  const listOnceInboxesAnswer = async () => {
+    const listed = listThreads(host, threads, await inboxes, options, trace);
+    return (await listed.withShared) ?? listed.items;
+  };
+  return {
+    items: [],
+    withShared: listOnceInboxesAnswer(),
+    pendingIds: threads.map(({ record }) => record.id),
+  };
+}
+
+function listThreads(
+  host: Pick<CacheHost, 'entityFilter'>,
+  threads: readonly EmailThreadHit[],
+  inboxes: readonly string[],
+  options: EntityFilterOptions,
+  trace: TraceContext
+): CachedEmailItems {
+  if (!inboxes.length) return { items: [] };
+  const viewerLinks = new Set(inboxes);
   const own = (hit: EmailThreadHit) => viewerLinks.has(hit.record.linkId);
   const items = threads.filter(own).map(emailItem);
 
   // Threads outside the viewer's inboxes list only when shared with them,
   // which the cache answers for all of them in one read. Past one page the
-  // best-ranked are checked, so the cap drops the lowest-ranked hits.
+  // first in engine search order are checked, so the cap drops the last of
+  // them in that order, whatever their final rank in Quick Access.
   const outsideIds = threads
     .filter((hit) => !own(hit))
     .map(({ record }) => record.id);
@@ -125,48 +179,37 @@ export async function materializeCachedEmailItems(
   return { items, withShared: listWithShared(), pendingIds: outsideIds };
 }
 
-/** The inbox ids the cache holds for `userId`; none when it holds no such
- * record, or holds another account's. */
+/** The inbox ids the cache holds on `GraphqlUser:<userId>`: none when it holds
+ * no complete record for them, `undefined` when the read fails. */
 async function cachedViewerInboxes(
-  host: Pick<CacheHost, 'readQuery'>,
-  userId: string | undefined
-): Promise<readonly string[]> {
-  if (!userId) return [];
+  host: Pick<CacheHost, 'readRecordsByKeys'>,
+  userId: string
+): Promise<readonly string[] | undefined> {
   return await Telemetry.span('quick_access.viewer_inboxes', async (span) => {
     const read = await ResultAsync.fromPromise(
-      host.readQuery({ query: VIEWER_INBOXES_QUERY, priority: 'user-visible' }),
+      readRecordsByKeys(
+        host,
+        selectRecords(QuickAccessViewerInboxesFieldsFragmentDoc),
+        [`GraphqlUser:${userId}`],
+        { priority: 'typed-search' }
+      ),
       (error) => error
     );
     if (read.isErr()) {
       span.setAttr('search.viewer_inboxes.outcome', 'failed');
       span.error('Quick Access viewer inbox read failed');
+      return undefined;
+    }
+    const user = read.value.records[0]?.record;
+    if (user?.id !== userId) {
+      span.setAttr('search.viewer_inboxes.outcome', user ? 'other' : 'miss');
       return [];
     }
-    if (read.value.kind !== 'hit') {
-      span.setAttr('search.viewer_inboxes.outcome', 'miss');
-      return [];
-    }
-    const ids = inboxIdsOf(read.value.data, userId);
-    span.setAttr('search.viewer_inboxes.outcome', ids ? 'hit' : 'other');
-    span.setAttr('search.viewer_inboxes.count', ids?.length ?? 0);
-    return ids ?? [];
+    const ids = user.emailLinks.map((link) => link.id);
+    span.setAttr('search.viewer_inboxes.outcome', 'hit');
+    span.setAttr('search.viewer_inboxes.count', ids.length);
+    return ids;
   });
-}
-
-/** `data.user.emailLinks` ids when `data.user` is `userId`. */
-function inboxIdsOf(data: unknown, userId: string): string[] | undefined {
-  if (!isObject(data) || !isObject(data.user) || data.user.id !== userId)
-    return undefined;
-  const links = data.user.emailLinks;
-  if (!Array.isArray(links)) return undefined;
-  const ids = links.map((link) =>
-    isObject(link) && typeof link.id === 'string' ? link.id : undefined
-  );
-  return ids.every((id) => id !== undefined) ? ids : undefined;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function emailItem({

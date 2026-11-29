@@ -183,7 +183,8 @@ export function createProjectedList<T extends { id: string }>(options: {
   /** `query` is the typed text the documents answer; empty when browsing.
    * `signal` aborts once another query supersedes this one. A page that
    * returns `complete` lists its `rows` first and stays busy until it
-   * answers; a superseded query drops that answer. */
+   * answers, keeping a shown row among its `pendingIds` until then; a
+   * superseded query drops that answer. */
   materialize: (
     documents: SearchDocumentWire[],
     query: string,
