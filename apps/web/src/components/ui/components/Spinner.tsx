@@ -11,6 +11,8 @@ export type SpinnerProps = {
   label?: string;
   /** Use when nearby content already describes the loading state. */
   decorative?: boolean;
+  /** Disable motion for status markers outside loading content, such as filter tabs. */
+  animated?: boolean;
   class?: string;
 };
 
@@ -43,7 +45,10 @@ export function Spinner(props: SpinnerProps) {
         stroke="currentColor"
         stroke-width="2.5"
         aria-hidden="true"
-        class="size-full motion-safe:animate-spin"
+        class={cn(
+          'size-full',
+          props.animated !== false && 'motion-safe:animate-spin'
+        )}
       >
         <circle
           cx="12"

@@ -15,7 +15,7 @@ when adding context; movement targets own any selection clearing.
 `composed/list-entity/foreign.tsx` exports `CheckStateIcon` and
 `checkDurationText` for the PR page's shared check rows. Keep list-row and
 PR-page check state and duration rendering consistent.
-Use `CheckStateIcon` sizes `xs`/`sm`/`md`/`lg` for 12px/14px/16px/18px glyphs; omitted size preserves existing state-specific defaults. Use `running` for ring-based check indicators; `pending` preserves the existing dot treatment.
+Use `CheckStateIcon` sizes `xs`/`sm`/`md`/`lg` for 12px/14px/16px/18px glyphs; omitted size preserves existing state-specific defaults. Use `running` for ring-based check indicators; `pending` preserves the existing dot treatment. Set `animated={false}` for static filter icons; row indicators animate by default.
 
 ## Checks
 

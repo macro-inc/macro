@@ -9,6 +9,12 @@ function SizesDemo() {
       <Spinner size="md" />
       <Spinner size="lg" />
       <Spinner track="border" class="text-warning" />
+      <Spinner
+        animated={false}
+        label="Running check"
+        track="border"
+        class="text-warning"
+      />
     </div>
   );
 }
@@ -41,6 +47,7 @@ export default defineDoc({
       'Use decorative beside loading text or inside an already-labelled control.',
       'Use a progress bar when the amount of work is known.',
       'Use the border track for running checks with a warning-colored arc.',
+      'Set animated={false} for static state markers in navigation or filter tabs.',
     ],
     dont: [
       'Announce the same loading message from both a spinner and its parent.',

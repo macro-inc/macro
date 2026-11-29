@@ -216,6 +216,8 @@ export function CheckStateIcon(props: {
   state: CheckVisualState;
   circle?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** Running indicators animate by default; filter tabs use a static state marker. */
+  animated?: boolean;
   class?: string;
 }) {
   const iconSize = (normal: string) => {
@@ -251,6 +253,7 @@ export function CheckStateIcon(props: {
       <Show when={props.state === 'running'}>
         <Spinner
           decorative
+          animated={props.animated}
           track="border"
           class={cn(iconSize('size-5'), 'text-alert-ink')}
         />
@@ -262,7 +265,7 @@ export function CheckStateIcon(props: {
               iconSize(props.circle ? 'size-5' : 'size-4'),
               'rounded-full',
               props.circle && [
-                'animate-spin',
+                props.animated !== false && 'animate-spin',
                 'bg-[conic-gradient(from_0deg,var(--color-alert-ink)_0deg,var(--color-alert-ink)_60deg,rgb(from_var(--color-alert-ink)_r_g_b/0.2)_120deg,transparent_260deg,transparent_360deg)]',
                 '[mask:radial-gradient(farthest-side,transparent_calc(100%-1.5px),#000_calc(100%-1.5px))]',
               ]
