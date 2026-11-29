@@ -28,7 +28,8 @@
  * A cache busy as the page loads can fail or time out what an insert asks it.
  * A list it could not answer for takes the insert, and its own read of the
  * row decides whether the row shows; a row it could not read is read by id
- * from the server, unless an own-touch write reads the lists again instead.
+ * from the server, unless an own-touch write reads the lists again instead
+ * or the cache is paused, which could not show it either.
  *
  * The notified sort also filters: the server lists an entity while the
  * viewer holds a notification about it that is not deleted, in any state.
@@ -276,7 +277,8 @@ function holdsInsert(feed: SoupFeedSort, key: string): boolean {
 /**
  * Put the row into the device cache unless it is there already. When the
  * cache fails the read (one busy as the page loads can time it out), the row
- * is read by id from the server, unless `refresh` reads the lists instead.
+ * is read by id from the server, unless `refresh` reads the lists instead or
+ * the cache is paused, which could not show the row either.
  */
 async function readIntoCache(
   span: Span,
@@ -292,7 +294,8 @@ async function readIntoCache(
   if (cached.isErr()) {
     span.error(cached.error);
     span.setAttr('soup.cache_failed', true);
-    if (insert.refresh) return { source: 'cache_error', found: false };
+    if (insert.refresh || host.paused)
+      return { source: 'cache_error', found: false };
   } else if (cached.value.records.length > 0)
     return { source: 'cache', found: true };
 

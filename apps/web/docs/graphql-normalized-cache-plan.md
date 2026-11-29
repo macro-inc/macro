@@ -1074,7 +1074,8 @@ a list decides before the read: whether the row matches it, and its own
 that rejects the row can still have it read. A cache busy as the page loads can
 fail or time out these questions: a list it could not answer for takes the
 insert, its live read of the row deciding, and a row the cache could not read
-is read by id from the server (an own create reads its lists again instead).
+is read by id from the server (an own create reads its lists again instead,
+and a paused cache, which could not show it, reads nothing).
 A list that mounts after the insert misses only that insert; a grouped list
 shows the row from its next page.
 An insert ends for a list once that list fetches a first page that lists

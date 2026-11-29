@@ -268,6 +268,30 @@ describe('insertIntoMissingSoupFeeds', () => {
     ]);
   });
 
+  it('reads nothing more for a notified row while the cache is paused', async () => {
+    const spans = recordSpans();
+    cacheHost.current = {
+      liveQueries: true,
+      paused: true,
+      readRecordsByKeys: vi.fn(async () => {
+        throw new Error('cache paused');
+      }),
+    };
+    answerById();
+    const feed = mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+
+    expect(query).not.toHaveBeenCalled();
+    expect(feed.keys('notified_at')).toEqual([]);
+    expect(spans[0].attrs).toEqual(
+      expect.objectContaining({
+        'soup.cache_failed': true,
+        'soup.read_source': 'cache_error',
+      })
+    );
+  });
+
   it.each(['notified_at', 'touched_by_me'] as const)(
     'inserts into a %s list when the cache could not say whether it takes the row',
     async (sort) => {
