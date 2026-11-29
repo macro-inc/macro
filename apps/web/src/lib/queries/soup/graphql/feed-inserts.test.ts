@@ -263,7 +263,8 @@ describe('insertIntoMissingSoupFeeds', () => {
           'soup.read_source': 'network',
           'soup.found': true,
         }),
-        errors: [failure],
+        // The by-id read recovered the row, so the insert did not fail.
+        errors: [],
       },
     ]);
   });
@@ -290,6 +291,7 @@ describe('insertIntoMissingSoupFeeds', () => {
         'soup.read_source': 'cache_error',
       })
     );
+    expect(spans[0].errors).toHaveLength(1);
   });
 
   it.each(['notified_at', 'touched_by_me'] as const)(
@@ -310,7 +312,12 @@ describe('insertIntoMissingSoupFeeds', () => {
       });
 
       expect(feed.keys(sort)).toEqual([KEY]);
-      expect(feed.refresh).not.toHaveBeenCalled();
+      // A writer that read every list before inserts still reads one the
+      // cache could not answer for, which may not show the row; a notified
+      // feed is never read again.
+      expect(feed.refresh).toHaveBeenCalledTimes(
+        sort === 'touched_by_me' ? 1 : 0
+      );
       expect(spans[0].attrs).toEqual(
         expect.objectContaining({
           'soup.targets': 1,

@@ -3551,7 +3551,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
             name: 'soup.feed_insert.unlisted',
             attrs: expect.objectContaining({
               'soup.feed': 'notified_at',
-              'soup.dropped': 1,
+              'soup.entity_key': expect.stringContaining('inserted'),
             }),
           },
         ]);

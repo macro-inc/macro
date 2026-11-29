@@ -239,16 +239,14 @@ export function settleSoupFeedInserts(
   page: FetchedFirstPage
 ): void {
   let settled = false;
-  let unlisted = 0;
-  let waitedMs = 0;
+  const unlisted: { key: string; waitedMs: number }[] = [];
   const kept = untrack(inserts).flatMap((insert) => {
     if (insert.feed !== feed || !insert.targets.includes(target))
       return [insert];
     const waited = page.requestedAt - insert.insertedAt;
     if (!page.keys.has(insert.key)) {
       if (waited < FEED_INSERT_GRACE_MS) return [insert];
-      unlisted += 1;
-      waitedMs = Math.max(waitedMs, waited);
+      unlisted.push({ key: insert.key, waitedMs: waited });
     }
     settled = true;
     const targets = insert.targets.filter((other) => other !== target);
@@ -256,14 +254,16 @@ export function settleSoupFeedInserts(
   });
   if (!settled) return;
   setInserts(kept);
-  if (unlisted === 0) return;
   // The server left out a row the client was told of: its notification went,
-  // or the row no longer matches the list. Rare enough for a span each.
-  const span = Telemetry.span('soup.feed_insert.unlisted');
-  span.setAttr('soup.feed', feed);
-  span.setAttr('soup.dropped', unlisted);
-  span.setAttr('soup.waited_ms', Math.round(waitedMs));
-  span.end();
+  // or the row no longer matches the list. Rare enough for a span each, found
+  // by the row's opaque key.
+  for (const { key, waitedMs } of unlisted) {
+    const span = Telemetry.span('soup.feed_insert.unlisted');
+    span.setAttr('soup.feed', feed);
+    span.setAttr('soup.entity_key', key);
+    span.setAttr('soup.waited_ms', Math.round(waitedMs));
+    span.end();
+  }
 }
 
 function holdsInsert(feed: SoupFeedSort, key: string): boolean {
@@ -292,10 +292,12 @@ async function readIntoCache(
     (error) => error
   );
   if (cached.isErr()) {
-    span.error(cached.error);
     span.setAttr('soup.cache_failed', true);
-    if (insert.refresh || host.paused)
+    // The read by id below recovers the row; only a read that ends here fails.
+    if (insert.refresh || host.paused) {
+      span.error(cached.error);
       return { source: 'cache_error', found: false };
+    }
   } else if (cached.value.records.length > 0)
     return { source: 'cache', found: true };
 
@@ -392,14 +394,25 @@ async function insertInto(
     lists.targets.filter(({ unanswered }) => unanswered).length
   );
   span.setAttr('soup.untaken', lists.others.length);
-  const refreshes = insert.refresh ? [...lists.others] : [];
+  // A list the cache could not answer for may not be able to show the row
+  // either, so a writer that read every list before inserts reads it too. Its
+  // page inside the grace keeps the insert, and one that lists the row ends it.
+  const refreshes = insert.refresh
+    ? [
+        ...lists.others,
+        ...lists.targets
+          .filter(({ unanswered }) => unanswered)
+          .map(({ refresh }) => refresh),
+      ]
+    : [];
   const refreshed = refreshes.map((refresh) => refresh());
   if (lists.targets.length > 0) {
     const found = await readAndInsert(span, insert, lists);
     // A sign-in or sign-out while the read ran: it belongs to the old session.
     if (insert.session !== session) span.setAttr('soup.discarded', true);
     else if (!found && insert.refresh)
-      for (const { refresh } of lists.targets) refreshed.push(refresh());
+      for (const { refresh, unanswered } of lists.targets)
+        if (!unanswered) refreshed.push(refresh());
   }
   span.setAttr('soup.refreshed', refreshed.length);
   await Promise.all(refreshed);
