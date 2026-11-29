@@ -168,9 +168,11 @@ where
                 EntityType::EmailThread => {
                     let owned = owned_threads.as_ref()?;
                     let id = Uuid::parse_str(&entity.entity_id).ok()?;
-                    owned.contains(&id).then_some(Ok(EntityPermission::AccessLevel {
-                        access_level: AccessLevel::Owner,
-                    }))
+                    owned
+                        .contains(&id)
+                        .then_some(Ok(EntityPermission::AccessLevel {
+                            access_level: AccessLevel::Owner,
+                        }))
                 }
                 _ => None,
             })
