@@ -36,8 +36,9 @@ fixed while state groups scroll. Failed runs lead with a failure tint; Passed
 starts folded in All while checks fail or run, and opens by default when all pass.
 Selecting a state filter immediately opens its group. Group headers toggle
 expansion. Filters show their own empty row. Neutral/skipped runs remain under
-Other in All and never count as passes. Available durations and GitHub run links
-appear; workflow names are omitted because stored runs lack them.
+Other in All and never count as passes. Filter-tab running icons stay static;
+check-row running icons retain their animation. Available durations and GitHub
+run links appear; workflow names are omitted because stored runs lack them.
 Phones use the C1 MobileDrawer: equal-width tabs, group cards, 44px rows, and a
 passed/total summary. No-check pages expose no View all checks action.
 
@@ -53,7 +54,8 @@ insets are concentric, text ends have 12px/14px breathing room, and internal gap
 are 6px. Main values use ink, secondary values muted ink, and feedback uses overlays.
 Only a copy-only branch pill shows a copy icon; popover branches copy inside their
 popover. Touch keeps the same frame rather than a translucent fill.
-GitHub labels keep the standard label-pill styling. Compare states in the
+GitHub labels keep the standard label-pill styling at the same 28px desktop/36px
+touch height, text size, gap and text-end padding as the other header pills. Compare states in the
 [PR component gallery](/app/debug/ui?ui=pr-page).
 Optional backend data stays hidden until available; missing dates or reviewers
 are never guessed.
@@ -99,7 +101,10 @@ reference. Suggested-change fences render as display-only suggestion blocks.
 
 The M2 merge box uses the standard raised Card surface and slots, keeping one
 headline, available conflicting paths, up to four checks ordered failing/running/passed,
-and a footer of shared Badge requirements and Merge.
+and a footer of shared Badge requirements and Merge. When every check passed,
+one **All checks passed** summary row replaces the list and opens the full checks
+dialog. Running, failing, skipped, neutral or unknown checks retain the list;
+zero checks still shows no check section.
 Headline priority is draft, conflicts, failed checks, requested changes, pending
 reviews, running checks, then ready. An unassociated viewer gets the author layout;
 identity-backed reviewer actions never guess who the viewer is. Unknown mergeability

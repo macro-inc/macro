@@ -893,6 +893,86 @@ describe('PR strip scroll to top', () => {
 });
 
 describe('M2 actions and Trial D accessibility', () => {
+  it('summarizes only entirely passed checks and opens their full dialog', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const source = createSamplePrPage('author-ready');
+    const sample = source.page();
+    if (!sample) throw new Error('Missing sample');
+    const passed = sample.pullRequest.checks ?? [];
+    const [checks, setChecks] = createSignal(passed);
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrMergeBox, {
+              get page() {
+                return {
+                  ...sample,
+                  pullRequest: { ...sample.pullRequest, checks: checks() },
+                };
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      const summary = container.querySelector('button[aria-haspopup="dialog"]');
+      expect(summary).toBeInstanceOf(HTMLButtonElement);
+      expect(
+        container.querySelector('[data-slot="card-body"]')?.textContent
+      ).not.toContain(passed[0].name);
+      for (const check of [
+        {
+          id: 801,
+          name: 'Failure',
+          status: 'completed',
+          conclusion: 'failure',
+        },
+        { id: 802, name: 'Running', status: 'in_progress' },
+        {
+          id: 803,
+          name: 'Skipped',
+          status: 'completed',
+          conclusion: 'skipped',
+        },
+        {
+          id: 804,
+          name: 'Neutral',
+          status: 'completed',
+          conclusion: 'neutral',
+        },
+        { id: 805, name: 'Unknown', status: 'completed' },
+      ]) {
+        setChecks([...passed, check]);
+        expect(
+          container.querySelector('button[aria-haspopup="dialog"]')
+        ).toBeNull();
+        expect(
+          container.querySelector('[data-slot="card-body"]')?.textContent
+        ).toContain(passed[0].name);
+      }
+      setChecks([]);
+      expect(container.querySelector('[data-slot="card-body"]')).toBeNull();
+      setChecks(passed);
+      const control = container.querySelector('button[aria-haspopup="dialog"]');
+      if (!(control instanceof HTMLButtonElement))
+        throw new Error('Missing checks summary');
+      control.focus();
+      expect(document.activeElement).toBe(control);
+      control.click();
+      expect(
+        document
+          .querySelector('[role="dialog"]')
+          ?.querySelectorAll('[data-check-id]')
+      ).toHaveLength(passed.length);
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
   it.each(['reviewer-waiting', 'author-draft'] as const)(
     'dispatches the %s header action and opens C1',
     (scenario) => {

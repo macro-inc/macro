@@ -10,6 +10,7 @@ export default {
   details: 'Details',
   checks: 'Checks',
   allChecks: 'All',
+  allChecksPassed: 'All checks passed',
   checkFilters: 'Check filters',
   failing: 'Failing',
   running: 'Running',

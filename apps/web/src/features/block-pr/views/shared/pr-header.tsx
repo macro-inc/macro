@@ -293,7 +293,7 @@ export function PrMetadataPills(props: {
       <GithubLabelPills
         labels={props.page.pullRequest.labels ?? []}
         class="contents"
-        pillClass="h-6 pl-[7px] touch:h-9 touch:pl-[13px]"
+        pillClass="h-7 gap-1.5 pl-1.25 pr-2.75 text-xs touch:h-9 touch:pl-1.75 touch:pr-3.25 touch:text-sm"
       />
       {props.stack}
     </div>

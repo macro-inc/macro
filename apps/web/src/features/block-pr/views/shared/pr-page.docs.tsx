@@ -219,7 +219,10 @@ const MERGE_CASES: {
   scenario: PrSampleScenario;
   change?: PageChange;
 }[] = [
-  { title: 'Author: ready', scenario: 'author-ready' },
+  {
+    title: 'Author: ready / all checks passed summary',
+    scenario: 'author-ready',
+  },
   { title: 'Author: checks pending', scenario: 'author-merge' },
   { title: 'Author: failed checks', scenario: 'author-failing' },
   { title: 'Author: waiting for review', scenario: 'author-waiting' },
@@ -246,6 +249,19 @@ const MERGE_CASES: {
     }),
   },
   { title: 'No checks', scenario: 'author-ready', change: withChecks([]) },
+  {
+    title: 'Passed and skipped checks retain the list',
+    scenario: 'author-ready',
+    change: withChecks([
+      ...SAMPLE_CHECKS.slice(0, 2),
+      {
+        id: 260,
+        name: 'Skipped job',
+        status: 'completed',
+        conclusion: 'skipped',
+      },
+    ]),
+  },
   {
     title: 'Unassociated viewer uses author layout',
     scenario: 'author-waiting',

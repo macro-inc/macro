@@ -45,7 +45,7 @@ function FailingIcon() {
   return <CheckStateIcon state="failure" circle size="xs" />;
 }
 function RunningIcon() {
-  return <CheckStateIcon state="running" circle size="xs" />;
+  return <CheckStateIcon state="running" circle size="xs" animated={false} />;
 }
 function PassedIcon() {
   return <CheckStateIcon state="success" circle size="xs" />;

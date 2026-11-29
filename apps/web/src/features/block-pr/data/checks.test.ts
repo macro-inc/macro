@@ -487,6 +487,22 @@ describe('C1 grouped checks', () => {
         const dialog = document.querySelector('[role="dialog"]');
         if (!(dialog instanceof HTMLElement))
           throw new Error('Missing checks overlay');
+        if (!touch) {
+          const runningTab = dialog.querySelector(
+            'input[value="pending"]'
+          )?.parentElement;
+          if (!(runningTab instanceof HTMLElement))
+            throw new Error('Missing running filter');
+          expect(runningTab.querySelector('svg')).not.toBeNull();
+          expect(
+            runningTab.querySelector('.motion-safe\\:animate-spin')
+          ).toBeNull();
+        }
+        expect(
+          dialog.querySelector(
+            '[data-check-id="502"] .motion-safe\\:animate-spin'
+          )
+        ).not.toBeNull();
         const select = (value: string) => {
           const input = dialog.querySelector(`input[value="${value}"]`);
           if (!(input instanceof HTMLInputElement))

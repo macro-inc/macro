@@ -48,8 +48,8 @@ for reference; the routed page uses the redesigned composition.
 - Keep the normal top bar visible; use option C's full-width status strip after the measured title/pill boundary, never directional hide/reveal.
 - Use one page scroller and background for Overview and Changes; keep toolbars, file headers, and the tree sticky against it.
 - Size title/actions with real DOM flex wrappers; desktop HeaderIsland returns a fragment and drops layout classes.
-- Keep C1 check rows 36px on desktop and 44px in the sheet; fold Passed in All while checks fail or run, open the selected state group immediately, and keep skipped/neutral checks under Other without counting them as passes.
-- Compose M2 from the standard raised Card slots, Badge statuses, CheckStateIcon, and existing Button variants/sizes; preserve its first-line lead, four ordered checks, and footer while hiding unavailable approval counts and conflict paths.
+- Keep C1 check rows 36px on desktop and 44px in the sheet; keep filter icons static and row icons animated, fold Passed in All while checks fail or run, open the selected state group immediately, and keep skipped/neutral checks under Other without counting them as passes.
+- Compose M2 from the standard raised Card slots, Badge statuses, CheckStateIcon, and existing Button variants/sizes; preserve its first-line lead and footer while hiding unavailable approval counts and conflict paths. Replace the four-check list with one checks-dialog summary row only when every check passed.
 - Prioritize draft, conflicts, failed checks, requested changes, pending reviews, then running checks; let unknown mergeability and zero checks pass when no known requirement blocks.
 - Apply the page readiness guard to the header menu and Merge buttons, and recheck requirements, target, and account after confirmation; retain the legacy checks-only policy for other hosts.
 - Use Trial D's 30px/44px rows, 20px avatars, adjacent fixed icon slot, translated accessible state labels, and right-side tooltip; sort by state then name and show observed approved/total progress.
@@ -57,7 +57,7 @@ for reference; the routed page uses the redesigned composition.
 - Start vertical rails below the band and use translucent edge-frame for boundaries over the tint; preserve solid diff-card surfaces.
 - Reuse SidePanel.HeaderActionsOutlet, ShareTrigger, and SidePanel.Toggle in the standard right-aligned header group; keep titles/icons single-line and non-shrinking respectively.
 - Keep full-size mounted Tabs and Merge in the 48px strip and switch layouts instantly through visibility; scroll the owning page from the separate state/number button, respecting reduced motion.
-- Use the accepted FE-66 Layer-depth-2 chip frame at 28px desktop/36px touch with 16px/20px icons and concentric insets; show the pill copy icon only for copy-only branches.
+- Use the accepted FE-66 Layer-depth-2 chip frame at 28px desktop/36px touch with 16px/20px icons and concentric insets; keep GitHub label-pill sizing aligned and show the pill copy icon only for copy-only branches.
 - Keep Discussion collapsible and show an avatar/name/excerpt context line above hidden-bot replies; expand the full root as an indented quote without nesting rails.
 - Keep Unified/Split visible with Split disabled below 802px, use grouped Dropdown controls at 400px, and let diff cards span their full container at every width.
 - Opt PR file headers into whole-header collapse without intercepting nested actions; give folder rows one whole-row toggle and a passive trailing state caret, preserving shared defaults.
