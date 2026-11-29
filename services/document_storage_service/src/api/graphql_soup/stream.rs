@@ -72,6 +72,9 @@ pub(super) async fn sync_stream_handler(
     request_parts: Parts,
     body: Bytes,
 ) -> Response {
+    // The gauges register with the metrics; the counters alone would leave
+    // them unregistered on a task that refuses nothing.
+    LazyLock::force(&METRICS);
     let Some(acting_user) = auth
         .authorization
         .as_ref()

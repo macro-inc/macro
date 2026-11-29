@@ -49,7 +49,10 @@ pub(super) struct StreamMetrics {
     _waiting: ObservableGauge<u64>,
 }
 
-/// Registered on first use, so a task that never streams exports none.
+/// Registered when the task's first stream request arrives
+/// (`sync_stream_handler` forces it), so the gauges report from then on
+/// whether or not a stream is ever refused, and a task that never streams
+/// exports none.
 pub(super) static METRICS: LazyLock<StreamMetrics> = LazyLock::new(|| {
     let meter = opentelemetry::global::meter(METER);
     StreamMetrics {
