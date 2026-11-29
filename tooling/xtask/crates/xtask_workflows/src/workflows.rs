@@ -36,6 +36,7 @@ mod cargo_deny;
 mod cargo_deny_advisories;
 mod cargo_workspace_dependency_check;
 mod channels_e2e;
+mod check_deploy_nix_sources;
 mod check_generated;
 mod check_node_modules_nix;
 mod check_tauri_lockfiles;
@@ -45,6 +46,7 @@ mod ci_gate_label;
 mod ci_gate_reminder;
 mod cla;
 mod cleanup_preview;
+mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
@@ -237,6 +239,13 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "email_e2e_full_stack",
         file_name: "email_e2e_full_stack.yml",
         render_yaml: || render_gh_workflow(email_e2e_full_stack::email_e2e_full_stack)(),
+    },
+    WorkflowFile {
+        slug: "code_check_analytics_proxy",
+        file_name: "code_check_analytics_proxy.yml",
+        render_yaml: || {
+            render_gh_workflow(code_check_analytics_proxy::code_check_analytics_proxy)()
+        },
     },
     WorkflowFile {
         slug: "code_check_infra",
@@ -488,6 +497,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "check_node_modules_nix",
         file_name: "check_node_modules_nix.yml",
         render_yaml: || render_gh_workflow(check_node_modules_nix::check_node_modules_nix)(),
+    },
+    WorkflowFile {
+        slug: "check_deploy_nix_sources",
+        file_name: "check_deploy_nix_sources.yml",
+        render_yaml: || render_gh_workflow(check_deploy_nix_sources::check_deploy_nix_sources)(),
     },
     WorkflowFile {
         slug: "check_tauri_lockfiles",

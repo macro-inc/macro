@@ -914,6 +914,7 @@ where
             write_result: WriteResult {
                 field_changes: None,
                 identity_errors: Vec::new(),
+                unwritable_response: None,
                 revision,
                 revision_advanced,
                 search_changed_buckets: Some(search_changed_buckets),

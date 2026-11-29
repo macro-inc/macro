@@ -346,7 +346,8 @@ Rules:
   fences nothing and costs nothing. This mirrors the exchange, which drops a
   query response that predates a settled mutation (`predatesMutation`).
 - Lane state and members live in the cache database (`sync_lanes`,
-  `sync_members`, storage schema 13) and are wiped with it.
+  `sync_members`, storage schema 14) and are wiped with it, also when a
+  schema change drops any type's records.
 - One run at a time per database; a second start returns `busy`.
 - A run stops on `syncStop`, when the browser engine parks or is disposed, or
   when the native app is suspended. Progress up to the last written page is

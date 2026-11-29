@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use super::*;
 
 mod file_type;
+#[cfg(not(target_arch = "wasm32"))]
+mod schema_cost;
 mod sync_lane_requirements;
 mod sync_minimal_fields;
 
