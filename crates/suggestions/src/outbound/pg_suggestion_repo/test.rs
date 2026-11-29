@@ -51,6 +51,7 @@ fn content(key: &str) -> SuggestionContent {
         importance: 50,
         categories: Vec::new(),
         topic: None,
+        appearance: None,
         about: Vec::new(),
         prompt: Some("Compare them.".to_owned()),
         sends: None,

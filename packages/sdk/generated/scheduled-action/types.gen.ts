@@ -1007,6 +1007,7 @@ export type NewSuggestion = {
      */
     about?: Array<Target>;
     action?: null | EntityAction;
+    appearance?: null | EntityAppearance;
     /**
      * The feed's filters it shows under.
      */
@@ -1185,6 +1186,7 @@ export type RewriteSuggestion = {
      * New items it is about.
      */
     about?: Array<Target> | null;
+    appearance?: null | EntityAppearance;
     /**
      * New categories.
      */
@@ -1973,6 +1975,7 @@ export type Suggestion = SuggestionKind & {
      * The items it is about.
      */
     about: Array<Target>;
+    appearance?: null | EntityAppearance;
     /**
      * The feed's filters it shows under.
      */
