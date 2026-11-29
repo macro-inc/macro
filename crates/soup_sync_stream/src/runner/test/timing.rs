@@ -156,6 +156,48 @@ async fn a_stream_sends_waiting_until_its_turn_and_the_wait_is_not_page_time() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_stream_that_ends_waiting_counts_that_wait() {
+    let (spans, _guard) = super::telemetry::SpanFields::install();
+    let turns = PageTurns::new(1);
+    let _running = turns.stream("other").next().await;
+    let executor = QueuedExecutor {
+        turns: turns.stream("queued"),
+    };
+
+    run(one_lane_plan(), executor).await;
+
+    // It waited from its start to its deadline.
+    assert_eq!(
+        spans.stream("sync.wait_ms"),
+        Some(STREAM_DEADLINE.as_millis().to_string())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_the_client_leaves_while_it_waits_counts_that_wait() {
+    let (spans, _guard) = super::telemetry::SpanFields::install();
+    let turns = PageTurns::new(1);
+    let _running = turns.stream("other").next().await;
+    let executor = QueuedExecutor {
+        turns: turns.stream("queued"),
+    };
+    let mut frames = Box::pin(frames(one_lane_plan(), executor));
+    assert_eq!(frames.next().await, Some(Frame::Waiting));
+    tokio::time::advance(Duration::from_secs(3)).await;
+
+    drop(frames);
+
+    assert_eq!(
+        spans.stream("sync.wait_ms"),
+        Some(
+            (WAITING_INTERVAL + Duration::from_secs(3))
+                .as_millis()
+                .to_string()
+        )
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_stream_still_waiting_at_its_deadline_ends_with_deadline() {
     let turns = PageTurns::new(1);
     let _running = turns.stream("other").next().await;

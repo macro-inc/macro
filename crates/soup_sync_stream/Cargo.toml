@@ -22,3 +22,4 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dev-dependencies]
 apollo-compiler = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+tracing-subscriber = { workspace = true }

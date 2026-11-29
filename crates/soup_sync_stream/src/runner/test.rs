@@ -5,6 +5,7 @@ use futures::StreamExt as _;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
+mod telemetry;
 mod timing;
 
 const PASS_STARTED_AT: &str = "2026-11-02T12:00:00.000Z";

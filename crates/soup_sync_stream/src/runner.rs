@@ -57,6 +57,8 @@ const CALENDAR_AFTER: &str = "after";
 const END_ERROR_LINE: &[u8] = b"{\"type\":\"end\",\"reason\":\"error\"}\n";
 /// Recorded as the end reason when the body is dropped before `end`.
 const INTERRUPTED: &str = "interrupted";
+/// The stream span's status description when the stream ended `error`.
+const STREAM_FAILED: &str = "a frame failed to encode";
 /// The Datadog Agent computes `trace.Internal.*` stats for an internal span
 /// only when this attribute is the OTLP integer 1.
 const DATADOG_MEASURED: i64 = 1;
@@ -184,8 +186,6 @@ struct Runner<E> {
     max_pages: Option<u32>,
     /// When the stream stops starting pages and ends with `deadline`.
     deadline: Instant,
-    /// When the stream began waiting for the turn it has yet to get.
-    waiting_since: Option<Instant>,
     finished: bool,
     telemetry: StreamTelemetry,
 }
@@ -201,7 +201,6 @@ impl<E: PageExecutor> Runner<E> {
             pages_run: 0,
             max_pages: plan.max_pages,
             deadline: Instant::now() + STREAM_DEADLINE,
-            waiting_since: None,
             finished: false,
             telemetry,
         }
@@ -232,7 +231,7 @@ impl<E: PageExecutor> Runner<E> {
             return self.finish(reason);
         }
 
-        let waiting_since = *self.waiting_since.get_or_insert_with(Instant::now);
+        self.telemetry.wait();
         // In the stream's span, which a turn may keep for the charge it owns.
         let turn = self.executor.turn().instrument(self.telemetry.span.clone());
         let Ok(turn) = tokio::time::timeout(WAITING_INTERVAL, turn).await else {
@@ -240,9 +239,7 @@ impl<E: PageExecutor> Runner<E> {
             self.pending.push_back(Frame::Waiting);
             return;
         };
-        self.waiting_since = None;
-        let waited = waiting_since.elapsed();
-        self.telemetry.waited = self.telemetry.waited.saturating_add(waited);
+        let waited = self.telemetry.end_wait();
 
         if !lane.declared {
             lane.declared = true;
@@ -415,6 +412,8 @@ impl<E: PageExecutor> Runner<E> {
     }
 
     fn finish(&mut self, reason: EndReason) {
+        // A stream that ends waiting (at its deadline) waited until now.
+        self.telemetry.end_wait();
         self.pending.push_back(Frame::End { reason });
         self.finished = true;
     }
@@ -569,6 +568,8 @@ struct StreamTelemetry {
     bytes: u64,
     /// Time the stream's pages spent waiting for their turn.
     waited: Duration,
+    /// When the stream began waiting for the turn it has yet to get.
+    waiting_since: Option<Instant>,
     failed_lanes: u32,
     /// The last lane that failed, recorded once when the stream ends.
     last_failed_lane: Option<LaneId>,
@@ -618,6 +619,7 @@ impl StreamTelemetry {
             items: 0,
             bytes: 0,
             waited: Duration::ZERO,
+            waiting_since: None,
             failed_lanes: 0,
             last_failed_lane: None,
             out_of_budget: false,
@@ -647,6 +649,21 @@ impl StreamTelemetry {
         }
     }
 
+    /// The stream waits for a turn, from now unless it already was.
+    fn wait(&mut self) {
+        self.waiting_since.get_or_insert_with(Instant::now);
+    }
+
+    /// The stream's wait ended: adds it to the total and returns it.
+    fn end_wait(&mut self) -> Duration {
+        let waited = self
+            .waiting_since
+            .take()
+            .map_or(Duration::ZERO, |since| since.elapsed());
+        self.waited = self.waited.saturating_add(waited);
+        waited
+    }
+
     fn add_bytes(&mut self, bytes: usize) {
         self.bytes = self
             .bytes
@@ -656,6 +673,8 @@ impl StreamTelemetry {
 
 impl Drop for StreamTelemetry {
     fn drop(&mut self) {
+        // The client hung up while the stream waited.
+        self.end_wait();
         self.span.record("sync.pages", i64::from(self.pages));
         self.span.record("sync.items", span_number(self.items));
         self.span.record("sync.bytes", span_number(self.bytes));
@@ -669,11 +688,21 @@ impl Drop for StreamTelemetry {
         // the first value.
         if let Some(lane) = &self.last_failed_lane {
             self.span.record("sync.last_failed_lane", lane.as_str());
+        }
+        let lanes_failed = self
+            .last_failed_lane
+            .as_ref()
+            .map(|lane| format!("{} lanes failed, the last {lane}", self.failed_lanes));
+        // A stream that failed itself is an error whether or not a lane
+        // failed, so the errored-span retention keeps it.
+        let failure = match (self.end, lanes_failed) {
+            (Some(EndReason::Error), None) => Some(STREAM_FAILED.to_owned()),
+            (Some(EndReason::Error), Some(lanes)) => Some(format!("{STREAM_FAILED}; {lanes}")),
+            (_, lanes) => lanes,
+        };
+        if let Some(description) = failure {
             self.span.record("otel.status_code", "ERROR");
-            self.span.record(
-                "otel.status_description",
-                format!("{} lanes failed, the last {lane}", self.failed_lanes),
-            );
+            self.span.record("otel.status_description", description);
         }
         let end_reason: &'static str = self.end.map_or(INTERRUPTED, <&'static str>::from);
         self.span.record("sync.end_reason", end_reason);
