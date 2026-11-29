@@ -78,8 +78,11 @@ type FakeExecution = {
 function makeFakeClient(): {
   client: Client;
   executions: FakeExecution[];
+  /** Resolves once `count` requests went out. */
+  executed(count: number): Promise<void>;
 } {
   const executions: FakeExecution[] = [];
+  const waiting: Array<{ count: number; resolve: () => void }> = [];
   const execute = (
     request: GraphQLRequest<Page, Variables>,
     context: Partial<OperationContext>
@@ -117,6 +120,8 @@ function makeFakeClient(): {
         return unsubscribed;
       },
     });
+    for (const waiter of waiting)
+      if (executions.length >= waiter.count) waiter.resolve();
     return pipe(
       subject.source,
       onEnd(() => {
@@ -127,6 +132,11 @@ function makeFakeClient(): {
 
   return {
     executions,
+    executed: (count) =>
+      new Promise<void>((resolve) => {
+        if (executions.length >= count) resolve();
+        else waiting.push({ count, resolve });
+      }),
     client: {
       executeQuery: execute,
     } as unknown as Client,
@@ -792,7 +802,8 @@ describe('createUrqlInfiniteQuery', () => {
     await Promise.resolve();
     fake.executions[2]?.next({ values: ['first'], nextCursor: null });
     await earlier;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The queued refetch ends on the resumed read, or sends a read of its own.
+    await Promise.race([queued, fake.executed(4)]);
     const seen = {
       sends: fake.executions.length,
       resumedSubscribed: fake.executions[2]?.unsubscribed === false,
@@ -840,7 +851,7 @@ describe('createUrqlInfiniteQuery', () => {
     const refetching = query.refetch();
     expect(orderOf(2)).toBeGreaterThan(orderOf(1) ?? 0);
     fake.executions[2]?.next({ values: ['first'], nextCursor: 'next' });
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    await fake.executed(4);
     expect(orderOf(3)).toBeGreaterThan(orderOf(2) ?? 0);
     expect(query.lastSendOrder).toBe(orderOf(3));
     fake.executions[3]?.next({ values: ['second'], nextCursor: null });
@@ -881,7 +892,7 @@ describe('createUrqlInfiniteQuery', () => {
     // The first page now points elsewhere: the next one is fetched apart
     // before it replaces the page that is there.
     fake.executions[2]?.next({ values: ['first'], nextCursor: 'moved' });
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    await fake.executed(4);
     expect(fake.executions[3]?.variables).toEqual({ cursor: 'moved' });
     expect(query.lastSendOrder).toBe(orderOf(3));
     // It ends with nothing, so the list keeps the page it had.
@@ -1429,13 +1440,14 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
     // for the second; the write's read queues behind it.
     const earlier = query.refetch({ requestPolicy: 'network-only' });
     fake.executions[2]?.next({ values: ['a', 'removed'], nextCursor: 'b' });
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    await fake.executed(4);
     const revalidation = revalidate();
 
     // The reset keeps the first page as the earlier refetch read it.
     query.resetToInitialPage();
     await earlier;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The write's read sends the first page again, or ends on the cancelled one.
+    await Promise.race([revalidation.done, fake.executed(5)]);
     const seen = {
       sends: fake.executions.length,
       read: revalidation.state.read,
@@ -1457,10 +1469,11 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
 
     // The write's read sends the first page, then the list resets.
     const revalidation = revalidate();
-    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    await fake.executed(3);
     query.resetToInitialPage();
     fake.executions[2]?.next({ values: ['a'], nextCursor: null });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The write's read ends on that answer, or sends the first page again.
+    await Promise.race([revalidation.done, fake.executed(4)]);
     const seen = {
       sends: fake.executions.length,
       read: revalidation.state.read,
