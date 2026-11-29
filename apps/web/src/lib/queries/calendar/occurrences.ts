@@ -31,6 +31,7 @@ import {
 import {
   activeCalendarSyncController,
   type CalendarSyncController,
+  calendarSyncSource,
 } from './graphql/sync-controller';
 import { readCalendarViewport, startDirectRead } from './graphql/viewport';
 import { type CalendarOccurrenceQueryRange, calendarKeys } from './keys';
@@ -189,7 +190,7 @@ async function readCachedCalendarOccurrences(
           direct: fetchCalendarOccurrences,
           span,
           signal,
-          sync: activeCalendarSyncController(),
+          sync: calendarSyncSource(host),
         }),
         (error) => error
       );
