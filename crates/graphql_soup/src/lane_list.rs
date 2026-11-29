@@ -55,6 +55,7 @@ const ITEM_CHUNK: u16 = 5_000;
 /// its timeout, and makes progress where one large statement would time out
 /// every stream.
 const CHUNK_GROWS_UNDER: Duration = Duration::from_secs(2);
+/// How many times as many items a quick statement lets the next fetch.
 const CHUNK_GROWTH: u16 = 4;
 
 /// How long fetched items are served. A stream that waits for its turns sends
@@ -64,6 +65,7 @@ const CHUNK_GROWTH: u16 = 4;
 /// no fields.
 const ITEM_LIST_MAX_AGE: Duration = Duration::from_secs(30);
 
+/// The error for a lane list page whose query is not a timestamp sort.
 const NEEDS_TIMESTAMP_SORT: &str = "a Soup lane list needs a timestamp sort";
 
 /// What a lane's pages select of their items, which decides how its list is
@@ -77,6 +79,7 @@ pub(crate) enum ListedFields {
 }
 
 impl ListedFields {
+    /// The `sync.fields` span value.
     fn as_str(self) -> &'static str {
         match self {
             Self::Ids => "ids",
@@ -98,6 +101,7 @@ impl ListedFields {
 /// continue it starts a new one.
 #[derive(Clone, Default)]
 pub struct SoupLaneLists {
+    /// The current lane's list, taken out while a page is built.
     list: Arc<Mutex<Option<LaneList>>>,
     /// Whether the last page served came from what was already fetched,
     /// without a statement; `None` once read, or before any page.
@@ -161,7 +165,9 @@ struct LaneList {
 /// A listed item, identified and sorted as the Soup service pages it, with
 /// when its statement fetched it.
 struct ListedItem {
+    /// The item, as its statement hydrated it.
     item: SoupProjectionHydration,
+    /// When its statement returned.
     fetched_at: Instant,
 }
 
@@ -337,6 +343,7 @@ impl SoupLaneLists {
         lock(&self.listed).take()
     }
 
+    /// The current lane's list.
     fn lock_list(&self) -> MutexGuard<'_, Option<LaneList>> {
         lock(&self.list)
     }
