@@ -175,7 +175,7 @@ function bandWidth(range: number, count: number, padding: number): number {
 }
 
 /**
- * A tip at each bar, or at each stack, that lists every value in its column.
+ * A tip at each bar, or at each stack, that lists the values in its column.
  * Bars a pixel wide are too close to point at one by one, so whichever bar of
  * a column the pointer lands nearest answers for the whole column. Each sits
  * where its bar is drawn, so a column's edge answers for that column.
