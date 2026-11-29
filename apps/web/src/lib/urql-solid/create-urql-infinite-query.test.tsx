@@ -1,7 +1,12 @@
 import {
   networkRevalidated,
   networkRevalidationExchange,
+  networkRevalidationIncomplete,
+  registerNetworkRevalidation,
 } from '@graphql-cache/exchange/network-revalidation-exchange';
+import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
+import type { CacheHost, CacheReadArgs } from '@graphql-cache/host/types';
+import { INITIAL_CACHE_REVISION } from '@graphql-cache/protocol';
 import {
   type Span,
   Telemetry,
@@ -11,13 +16,16 @@ import {
   type Client,
   CombinedError,
   createClient,
+  createRequest,
+  type Exchange,
   type GraphQLRequest,
   gql,
+  makeResult,
   type Operation,
   type OperationContext,
   type OperationResult,
 } from '@urql/core';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
@@ -32,7 +40,7 @@ import {
 import { createUrqlInfiniteQuery } from './create-urql-infinite-query';
 import { InfiniteQueryObserver } from './infinite-query-observer';
 import { createPagedNetworkRevalidation } from './paged-network-revalidation';
-import { lastSendOrder, sendOrderOf } from './send-order';
+import { lastSendOrder, sendOrderOf, stampSend } from './send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
 
 type Page = {
@@ -46,6 +54,11 @@ type FakeExecution = {
   context: Partial<OperationContext>;
   next(data: Page): void;
   fail(error: CombinedError): void;
+  /**
+   * A reply with no data and no error, one part of a streamed reply, or a
+   * reply marked stale.
+   */
+  reply(data: Page | null, part?: { hasNext?: boolean; stale?: boolean }): void;
   /** Ends the request with no result. */
   complete(): void;
   readonly unsubscribed: boolean;
@@ -73,6 +86,13 @@ function makeFakeClient(): {
         subject.next({ operation, data } as OperationResult<Page, Variables>),
       fail: (error) =>
         subject.next({ operation, error } as OperationResult<Page, Variables>),
+      reply: (data, part) =>
+        subject.next({
+          operation,
+          data,
+          hasNext: part?.hasNext ?? false,
+          stale: part?.stale ?? false,
+        } as OperationResult<Page, Variables>),
       complete: () => subject.complete(),
       get unsubscribed() {
         return unsubscribed;
@@ -179,6 +199,45 @@ describe('createUrqlInfiniteQuery', () => {
 
     observer.destroy();
   });
+
+  it.each([
+    ['no data', 'null'],
+    ['part of a stream that ends', 'partial'],
+    ['rows marked stale and no fresh reply after them', 'stale'],
+  ] as const)(
+    'counts a reply with %s as no read of its send',
+    async (_reply, shape) => {
+      const fake = makeFakeClient();
+      const observer = new InfiniteQueryObserver<
+        Page,
+        Variables,
+        string | null
+      >(fake.client, {
+        query: DOCUMENT,
+        initialPageParam: null,
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      });
+      disposals.push(() => observer.destroy());
+      fake.executions[0]?.next({ values: ['before'], nextCursor: null });
+      const cutoff = lastSendOrder();
+
+      const read = observer.refetch();
+      const reply = fake.executions[1];
+      if (shape === 'null') reply?.reply(null);
+      else {
+        reply?.reply(
+          { values: ['part'], nextCursor: null },
+          shape === 'partial' ? { hasNext: true } : { stale: true }
+        );
+        reply?.complete();
+      }
+      await read;
+
+      // The page shows no whole answer to the send after the cutoff.
+      await expect(observer.readSince(cutoff)).resolves.toBe('unread');
+    }
+  );
 
   it('reselects unchanged pages when the selector changes', () => {
     const fake = makeFakeClient();
@@ -597,6 +656,96 @@ describe('createUrqlInfiniteQuery', () => {
     await refetch;
     expect(query.data).toEqual(['first-refreshed']);
     expect(fake.executions).toHaveLength(4);
+  });
+
+  it('sends nothing when a consumer disposes the query as its refetch starts', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    fake.executions[0]?.next({ values: ['first'], nextCursor: null });
+    // The consumer drops the list while it hears the refetch start.
+    disposals.push(
+      createRoot((stop) => {
+        createComputed(() => {
+          if (query.isRefetching) dispose();
+        });
+        return stop;
+      })
+    );
+
+    const refetching = query.refetch();
+    // A page sent anyway would hold the refetch open until it is answered.
+    const orphan = fake.executions[1];
+    orphan?.next({ values: ['first'], nextCursor: null });
+    await refetching;
+
+    expect({
+      sends: fake.executions.length,
+      subscribed: orphan !== undefined && !orphan.unsubscribed,
+    }).toEqual({ sends: 1, subscribed: false });
+  });
+
+  it('sends nothing for a fresh refetch queued behind one a stop cancelled', async () => {
+    const fake = makeFakeClient();
+    const [enabled, setEnabled] = createSignal(true);
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          enabled: enabled(),
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    fake.executions[0]?.next({ values: ['first'], nextCursor: null });
+
+    const earlier = query.refetch();
+    const queued = query.refetch({
+      fresh: true,
+      requestPolicy: 'network-only',
+    });
+    expect(fake.executions).toHaveLength(2);
+    // A stop cancels both; the reader that resumes at once reads again.
+    setEnabled(false);
+    setEnabled(true);
+    expect(fake.executions).toHaveLength(3);
+    await Promise.resolve();
+    fake.executions[2]?.next({ values: ['first'], nextCursor: null });
+    await earlier;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const seen = {
+      sends: fake.executions.length,
+      resumedSubscribed: fake.executions[2]?.unsubscribed === false,
+    };
+    // Answers a read the queued refetch sent anyway, so it ends.
+    fake.executions[3]?.next({ values: ['first'], nextCursor: null });
+    await queued;
+
+    expect(seen).toEqual({ sends: 3, resumedSubscribed: true });
   });
 
   it('numbers each send, and says the latest', async () => {
@@ -1172,6 +1321,582 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
       // The earlier chain, then the owner's own after it: no third read.
       expect(server.reads).toEqual([null, 'b', null, 'c']);
       expect(before).toHaveBeenCalledOnce();
+    });
+  });
+
+  // A list on two pages whose owner reads it again after a write.
+  function mountRevalidatedList() {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    let owner!: ReturnType<typeof createPagedNetworkRevalidation>;
+    const dispose = createRoot((rootDispose) => {
+      owner = createPagedNetworkRevalidation(() => query, {
+        client: () => fake.client,
+        chain: () => null,
+        reads: () => true,
+      });
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          context: { networkRevalidation: owner() },
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    const revalidate = () => {
+      const state = { read: false };
+      const done = (async () => {
+        await owner().revalidate({ run: (work) => work() });
+        state.read = true;
+      })();
+      return { state, done };
+    };
+    return { fake, query, revalidate };
+  }
+
+  it('reads the first page again when a reset cancels the refetch its read waited on', async () => {
+    const { fake, query, revalidate } = mountRevalidatedList();
+    fake.executions[0]?.next({ values: ['a', 'removed'], nextCursor: 'b' });
+    const more = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['c'], nextCursor: null });
+    await more;
+
+    // A refetch begun before the write has read the first page and waits
+    // for the second; the write's read queues behind it.
+    const earlier = query.refetch({ requestPolicy: 'network-only' });
+    fake.executions[2]?.next({ values: ['a', 'removed'], nextCursor: 'b' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    const revalidation = revalidate();
+
+    // The reset keeps the first page as the earlier refetch read it.
+    query.resetToInitialPage();
+    await earlier;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const seen = {
+      sends: fake.executions.length,
+      read: revalidation.state.read,
+      cursor: fake.executions[4]?.variables.cursor,
+    };
+    fake.executions[4]?.next({ values: ['a'], nextCursor: null });
+    await revalidation.done;
+
+    expect(seen).toEqual({ sends: 5, read: false, cursor: null });
+    expect(query.data).toEqual(['a']);
+  });
+
+  it('keeps the answer of a read that went out before a reset', async () => {
+    const { fake, query, revalidate } = mountRevalidatedList();
+    fake.executions[0]?.next({ values: ['a', 'removed'], nextCursor: 'b' });
+    const more = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['c'], nextCursor: null });
+    await more;
+
+    // The write's read sends the first page, then the list resets.
+    const revalidation = revalidate();
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    query.resetToInitialPage();
+    fake.executions[2]?.next({ values: ['a'], nextCursor: null });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const seen = {
+      sends: fake.executions.length,
+      read: revalidation.state.read,
+    };
+    for (const execution of fake.executions.slice(3)) {
+      execution.next({ values: ['a'], nextCursor: null });
+    }
+    await revalidation.done;
+
+    expect(seen).toEqual({ sends: 3, read: true });
+    expect(query.data).toEqual(['a']);
+  });
+
+  /** A server that answers each request when the test says, behind `exchanges`. */
+  function answeredByHand(
+    exchanges: Exchange[] = [networkRevalidationExchange()]
+  ) {
+    const sends: {
+      operation: Operation;
+      answer: ReturnType<typeof makeSubject<OperationResult>>;
+    }[] = [];
+    const client = createClient({
+      url: 'http://test/graphql',
+      exchanges: [
+        ...exchanges,
+        () => (operations$) =>
+          pipe(
+            operations$,
+            mergeMap((operation) => {
+              if (operation.kind === 'teardown') return empty;
+              const answer = makeSubject<OperationResult>();
+              sends.push({ operation, answer });
+              return answer.source;
+            })
+          ),
+      ],
+    });
+    const answer = (index: number, data: unknown) => {
+      const send = sends[index];
+      send?.answer.next({
+        operation: send.operation,
+        data,
+        stale: false,
+        hasNext: false,
+      } as OperationResult);
+    };
+    const fail = (index: number, message: string) => {
+      const send = sends[index];
+      send?.answer.next(makeResult(send.operation, { errors: [{ message }] }));
+    };
+    return { client, sends, answer, fail };
+  }
+
+  const STALE_FIRST: Page = { values: ['kept', 'removed'], nextCursor: 'next' };
+  const FRESH_FIRST: Page = { values: ['kept'], nextCursor: null };
+
+  /**
+   * A cache host that is down until `recover`, then answers each page from
+   * `cached`: what it held from before the write.
+   */
+  function recoveringCache(cached: (cursor: string | null) => Page) {
+    let disabled = true;
+    const host = {
+      get disabled() {
+        return disabled;
+      },
+      readQuery: async ({ variables }: CacheReadArgs) =>
+        disabled
+          ? { kind: 'miss' }
+          : {
+              kind: 'hit',
+              data: { page: cached((variables?.cursor as string) ?? null) },
+            },
+      writeQuery: async () => ({
+        revision: INITIAL_CACHE_REVISION,
+        revisionAdvanced: true,
+        changed: [],
+        affectedOps: [],
+        reset: false,
+      }),
+      onOpsAffected: () => () => {},
+      onCacheGenerationChanged: () => () => {},
+      onMutationSettled: () => () => {},
+      onCacheChanged: () => () => {},
+      teardown: async () => {},
+      currentRevision: async () => INITIAL_CACHE_REVISION,
+      claimNextMutation: async () => undefined,
+      clientId: 'revalidation-test-host',
+    } as unknown as CacheHost;
+    const lifetime = new AbortController();
+    onTestFinished(() => lifetime.abort());
+    return {
+      host,
+      exchange: normalizedCacheExchange(host, { signal: lifetime.signal }),
+      recover: () => {
+        disabled = false;
+      },
+    };
+  }
+
+  // A list on two pages behind the exchange, and a write that removed a row.
+  async function mountWrittenList(exchanges?: Exchange[]) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const server = answeredByHand(exchanges);
+    const [enabled, setEnabled] = createSignal(true);
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<
+        { page: Page },
+        Variables,
+        string | null,
+        string[]
+      >
+    >;
+    const dispose = createRoot((rootDispose) => {
+      const owner = createPagedNetworkRevalidation(() => query, {
+        client: () => server.client,
+        chain: () => null,
+        reads: enabled,
+      });
+      query = createUrqlInfiniteQuery<
+        { page: Page },
+        Variables,
+        string | null,
+        string[]
+      >(() => ({
+        client: server.client,
+        query: LIST,
+        initialPageParam: null,
+        context: { networkRevalidation: owner() },
+        enabled: enabled(),
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (data) => data.page.nextCursor,
+        select: ({ pages }) => pages.flatMap((data) => data.page.values),
+      }));
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    // A cache exchange sends each request after its own read.
+    await vi.advanceTimersByTimeAsync(0);
+    server.answer(0, { page: STALE_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+    const loaded = query.fetchNextPage();
+    await vi.advanceTimersByTimeAsync(0);
+    server.answer(1, { page: { values: [], nextCursor: null } });
+    await loaded;
+
+    const writes: OperationResult[] = [];
+    const commit = async () => {
+      const index = server.sends.length;
+      const subscription = server.client
+        .mutation(ARCHIVE, {})
+        .subscribe((result) => writes.push(result));
+      onTestFinished(() => subscription.unsubscribe());
+      await vi.advanceTimersByTimeAsync(0);
+      server.answer(index, { archive: true });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    // Copied, so a snapshot keeps what the list showed then.
+    const written = () => ({
+      settled: writes.length > 0,
+      read: writes.some(networkRevalidated),
+      visible: [...(query.data ?? [])],
+    });
+    return { ...server, query, setEnabled, writes, commit, written };
+  }
+
+  it('waits for the first page a refetch after a reset sends before the write reads as read', async () => {
+    const list = await mountWrittenList();
+    // A refetch begun before the write read the first page and waits for
+    // the second; the write's read queues behind it.
+    const earlier = list.query.refetch({ requestPolicy: 'network-only' });
+    list.answer(2, { page: STALE_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+    await list.commit();
+    expect(list.sends).toHaveLength(6);
+
+    // The reset cancels both; another refetch reads the first page.
+    list.query.resetToInitialPage();
+    const later = list.query.refetch({ fresh: true, throwOnError: true });
+    await earlier;
+    await vi.advanceTimersByTimeAsync(0);
+    const seen = {
+      sends: list.sends.length,
+      variables: list.sends[6]?.operation.variables,
+      ...list.written(),
+    };
+    list.answer(6, { page: FRESH_FIRST });
+    await later;
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(seen).toEqual({
+      sends: 7,
+      variables: { cursor: null },
+      settled: false,
+      read: false,
+      visible: ['kept', 'removed'],
+    });
+    expect(list.written()).toEqual({
+      settled: true,
+      read: true,
+      visible: ['kept'],
+    });
+  });
+
+  it('reports the write unread when the first page a reset keeps answers its read with an error', async () => {
+    const list = await mountWrittenList();
+    await list.commit();
+    expect(list.sends[3]?.operation.variables).toEqual({ cursor: null });
+
+    list.query.resetToInitialPage();
+    list.fail(3, 'First page unavailable');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(list.written()).toEqual({
+      settled: true,
+      read: false,
+      visible: ['kept', 'removed'],
+    });
+  });
+
+  it('waits for the first page a list sends as it resumes after a stop and a reset', async () => {
+    const list = await mountWrittenList();
+    await list.commit();
+    expect(list.sends).toHaveLength(4);
+
+    // The stop cancels the write's read of the first page; resumed, the
+    // list sends it again.
+    list.setEnabled(false);
+    list.query.resetToInitialPage();
+    list.setEnabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+    const seen = {
+      sends: list.sends.length,
+      variables: list.sends[4]?.operation.variables,
+      ...list.written(),
+    };
+    list.answer(4, { page: FRESH_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(seen).toEqual({
+      sends: 5,
+      variables: { cursor: null },
+      settled: false,
+      read: false,
+      visible: ['kept', 'removed'],
+    });
+    expect(list.written()).toEqual({
+      settled: true,
+      read: true,
+      visible: ['kept'],
+    });
+  });
+
+  it('stops reading again once the write stops waiting', async () => {
+    const list = await mountWrittenList();
+    const earlier = list.query.refetch({ requestPolicy: 'network-only' });
+    list.answer(2, { page: STALE_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+    await list.commit();
+    expect(list.sends).toHaveLength(6);
+
+    // The reset cancels the write's read queued behind the earlier refetch,
+    // and a Load More that never answers holds the list past the wait.
+    list.query.resetToInitialPage();
+    const loading = list.query.fetchNextPage();
+    await earlier;
+    await vi.advanceTimersByTimeAsync(15_000);
+    const settled = list.written();
+    const incomplete = list.writes.map(networkRevalidationIncomplete);
+
+    // Whatever ends that Load More later starts no read for the write.
+    list.query.resetToInitialPage();
+    await loading;
+    await vi.advanceTimersByTimeAsync(0);
+    const late = list.sends
+      .slice(7)
+      .map(({ operation }) => operation.variables);
+    for (const index of list.sends.keys()) {
+      if (index >= 7) list.answer(index, { page: FRESH_FIRST });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ settled, incomplete, late }).toEqual({
+      settled: { settled: true, read: false, visible: ['kept', 'removed'] },
+      incomplete: [true],
+      late: [],
+    });
+  });
+
+  it('gives up reading again a list that resets as each read starts', async () => {
+    const server = answeredByHand();
+    let observer!: InfiniteQueryObserver<
+      { page: Page },
+      Variables,
+      string | null
+    >;
+    const owner = createRoot((dispose) => {
+      disposals.push(dispose);
+      return createPagedNetworkRevalidation(() => observer.getCurrentResult(), {
+        client: () => server.client,
+        chain: () => null,
+        reads: () => true,
+      });
+    });
+    observer = new InfiniteQueryObserver(server.client, {
+      query: LIST,
+      initialPageParam: null as string | null,
+      context: { networkRevalidation: owner() },
+      variables: (cursor: string | null) => ({ cursor }),
+      getNextPageParam: (data: { page: Page }) => data.page.nextCursor,
+    });
+    onTestFinished(() => observer.destroy());
+    server.answer(0, { page: STALE_FIRST });
+    // A consumer resets the list as it hears each read start. The fuse only
+    // keeps a loop that never yields from hanging the test.
+    let resets = 0;
+    onTestFinished(
+      observer.subscribe((result) => {
+        if (!result.isRefetching || resets >= 64) return;
+        resets += 1;
+        observer.resetToInitialPage();
+      })
+    );
+
+    const timer = new Promise<number>((resolve) => {
+      setTimeout(() => resolve(resets), 0);
+    });
+    const outcome = (async () => {
+      try {
+        await owner().revalidate({ run: (work) => work() });
+        return 'read';
+      } catch {
+        return 'gave up';
+      }
+    })();
+    const resetsBeforeTimer = await timer;
+    for (const index of server.sends.keys()) {
+      if (index > 0) server.answer(index, { page: FRESH_FIRST });
+    }
+
+    expect({ resetsBeforeTimer, outcome: await outcome }).toEqual({
+      resetsBeforeTimer: 3,
+      outcome: 'gave up',
+    });
+  });
+
+  it('starts no read queued behind an earlier refetch once the write stops waiting', async () => {
+    const list = await mountWrittenList();
+    const earlier = list.query.refetch({ requestPolicy: 'network-only' });
+    list.answer(2, { page: STALE_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+    await list.commit();
+    expect(list.sends).toHaveLength(6);
+
+    // The write's read waits for the earlier refetch, which outlasts the wait.
+    await vi.advanceTimersByTimeAsync(15_000);
+    const settled = {
+      ...list.written(),
+      incomplete: list.writes.map(networkRevalidationIncomplete),
+    };
+    list.answer(5, { page: { values: [], nextCursor: null } });
+    await earlier;
+    await vi.advanceTimersByTimeAsync(0);
+    const late = list.sends
+      .slice(6)
+      .map(({ operation }) => operation.variables);
+
+    expect({ settled, late }).toEqual({
+      settled: {
+        settled: true,
+        read: false,
+        visible: ['kept', 'removed'],
+        incomplete: [true],
+      },
+      late: [],
+    });
+  });
+
+  it('reads again a list that resumes onto cached pages from before the write', async () => {
+    const cache = recoveringCache((cursor) =>
+      cursor === null ? STALE_FIRST : { values: [], nextCursor: null }
+    );
+    const list = await mountWrittenList([
+      networkRevalidationExchange(() => cache.host.disabled === true),
+      cache.exchange,
+    ]);
+    await list.commit();
+    expect(list.sends).toHaveLength(4);
+
+    // The stop cancels the write's read of the first page. The list resumes
+    // on the recovered cache, which holds both pages as they were.
+    list.setEnabled(false);
+    cache.recover();
+    list.setEnabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+    const seen = {
+      sends: list.sends.length,
+      variables: list.sends[4]?.operation.variables,
+      ...list.written(),
+    };
+    list.answer(4, { page: FRESH_FIRST });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(seen).toEqual({
+      sends: 5,
+      variables: { cursor: null },
+      settled: false,
+      read: false,
+      visible: ['kept', 'removed'],
+    });
+    expect(list.written()).toEqual({
+      settled: true,
+      read: true,
+      visible: ['kept'],
+    });
+  });
+
+  it('reads a write whose page keeps its answer through a later failed reply', async () => {
+    const cache = recoveringCache(() => STALE_FIRST);
+    const list = await mountWrittenList([
+      networkRevalidationExchange(),
+      cache.exchange,
+    ]);
+    await list.commit();
+    // The write's read of the first page finds a next page.
+    list.answer(3, { page: { values: ['kept'], nextCursor: 'next' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(list.sends[4]?.operation.variables).toEqual({ cursor: 'next' });
+
+    // Another reader of the first page asks again, and that reply fails: the
+    // page keeps the answer it shows.
+    const first = list.sends[3]?.operation;
+    if (!first) throw new Error('the first page was not read again');
+    // Its own send, as an observer of the page would send it.
+    const context = {
+      ...first.context,
+      requestPolicy: 'network-only' as const,
+    };
+    stampSend(context);
+    const other = list.client
+      .executeQuery(createRequest(first.query, first.variables), context)
+      .subscribe(() => {});
+    onTestFinished(() => other.unsubscribe());
+    await vi.advanceTimersByTimeAsync(0);
+    list.fail(5, 'Preview unavailable');
+    await vi.advanceTimersByTimeAsync(0);
+    list.answer(4, { page: { values: [], nextCursor: null } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(list.written()).toEqual({
+      settled: true,
+      read: true,
+      visible: ['kept'],
+    });
+  });
+
+  it('reports a write unread when its list stops reading and resumes before the write settles', async () => {
+    const list = await mountWrittenList();
+    // Another list holds the write open.
+    let finishOther = () => {};
+    const otherRead = new Promise<void>((resolve) => {
+      finishOther = resolve;
+    });
+    onTestFinished(
+      registerNetworkRevalidation(list.client, {
+        gone: () => false,
+        active: () => true,
+        revalidate: () => otherRead,
+      })
+    );
+    onTestFinished(() => finishOther());
+    await list.commit();
+    expect(list.sends).toHaveLength(4);
+
+    list.setEnabled(false);
+    await vi.advanceTimersByTimeAsync(0);
+    list.setEnabled(true);
+    await vi.advanceTimersByTimeAsync(0);
+    finishOther();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({
+      ...list.written(),
+      incomplete: list.writes.map(networkRevalidationIncomplete),
+    }).toEqual({
+      settled: true,
+      read: false,
+      visible: ['kept', 'removed'],
+      incomplete: [true],
     });
   });
 

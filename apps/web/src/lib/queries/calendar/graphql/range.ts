@@ -262,11 +262,13 @@ const occurrenceSelection = selectRecords(
 
 /**
  * Reads the occurrence records behind range keys, one selection page at a
- * time, since a range can hold more keys than one read accepts.
+ * time, since a range can hold more keys than one read accepts. Once `signal`
+ * aborts it selects no further page.
  */
 export async function readOccurrenceRecords(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  keys: readonly string[]
+  keys: readonly string[],
+  signal?: AbortSignal
 ) {
   const records = [];
   for (
@@ -274,6 +276,7 @@ export async function readOccurrenceRecords(
     index < keys.length;
     index += MAX_RECORD_SELECTION_PAGE_SIZE
   ) {
+    signal?.throwIfAborted();
     const page = await readRecordsByKeys(
       host,
       occurrenceSelection,
@@ -291,9 +294,10 @@ export async function readOccurrenceRecords(
  */
 async function readOccurrenceItems(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  keys: readonly string[]
+  keys: readonly string[],
+  signal?: AbortSignal
 ) {
-  const records = await readOccurrenceRecords(host, keys);
+  const records = await readOccurrenceRecords(host, keys, signal);
   const read = new Set(records.map(({ recordKey }) => recordKey));
   return {
     items: records.map(({ record }) => mapCalendarOccurrence(record)),
@@ -351,7 +355,7 @@ async function readViewportItems(
   fetchPage: FetchCalendarOccurrencePage,
   signal?: AbortSignal
 ): Promise<CalendarOccurrencesData['items'] | 'unsupported'> {
-  const read = await readOccurrenceItems(host, occurrenceKeys);
+  const read = await readOccurrenceItems(host, occurrenceKeys, signal);
   // A read nothing waits for any more refetches nothing.
   signal?.throwIfAborted();
   const unreadable = claimUnreadable(host, read.unreadable);
@@ -372,9 +376,16 @@ async function readViewportItems(
         span.error('Refetching unreadable calendar occurrences failed');
         return read.items;
       }
+      // What the refetch read is committed; a read nothing waits for any
+      // more reads none of it back.
+      signal?.throwIfAborted();
       const result = await host.calendarRange(args);
       if (result.kind === 'unsupported') return 'unsupported';
-      const reread = await readOccurrenceItems(host, result.occurrenceKeys);
+      const reread = await readOccurrenceItems(
+        host,
+        result.occurrenceKeys,
+        signal
+      );
       span.setAttr('calendar.cache.refetch_outcome', 'refetched');
       span.setAttr(
         'calendar.cache.still_unreadable_count',
@@ -570,6 +581,8 @@ async function answerRange(
 ): Promise<CalendarRangeRead> {
   let result = first;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
+  // A first answer that comes once nothing waits for it starts no delta.
+  options.signal?.throwIfAborted();
   const catchUp = behind
     ? await catchUpBeforeAnswering(result, options)
     : 'current';
@@ -590,6 +603,9 @@ async function answerRange(
     for (const window of calendarGapWindows(result.gaps)) {
       await fetchCalendarWindow(host, window, fetchPage, options.signal);
     }
+    // A page that answered commits its coverage; a read nothing waits for
+    // any more reads none of it back.
+    options.signal?.throwIfAborted();
     result = await host.calendarRange(args);
     if (result.kind === 'unsupported') return { kind: 'unsupported' };
   }

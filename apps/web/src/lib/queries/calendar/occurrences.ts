@@ -32,6 +32,7 @@ import {
 import {
   activeCalendarSyncController,
   type CalendarSyncController,
+  calendarSyncSource,
 } from './graphql/sync-controller';
 import {
   readCalendarViewport,
@@ -204,7 +205,7 @@ async function readCachedCalendarOccurrences(
           direct: fetchCalendarOccurrences,
           span,
           signal,
-          sync: activeCalendarSyncController(),
+          sync: calendarSyncSource(host),
         }),
         (error) => error
       );
@@ -418,6 +419,10 @@ export function useCalendarOccurrencesQuery(
     );
   });
 
+  // The key this viewport read under last, which tells a transport switch
+  // from options or input that recompute.
+  let shownKey: string | undefined;
+
   return useQuery<
     CalendarOccurrencesData,
     Error,
@@ -429,15 +434,22 @@ export function useCalendarOccurrencesQuery(
     const host = cacheHost();
     const keys = calendarKeys.occurrences(userId ?? '', range);
     // Seed the new transport's cache, rather than an observer-only placeholder,
-    // so optimistic edits and rollbacks can update the visible events too.
+    // so optimistic edits and rollbacks can update the visible events too. A
+    // transport this viewport switches to shows what the other one showed,
+    // and reads once: what the key held from before (a host that returns
+    // after the viewport read without one) can be older. Otherwise a key is
+    // seeded only while it holds nothing.
     const queryKey = host ? keys._ctx.graphql.queryKey : keys.queryKey;
-    if (activeQueryClient.getQueryData(queryKey) === undefined) {
-      const previous = activeQueryClient.getQueryData<CalendarOccurrencesData>(
-        host ? keys.queryKey : keys._ctx.graphql.queryKey
-      );
-      if (previous) {
-        activeQueryClient.setQueryData(queryKey, previous, { updatedAt: 0 });
-      }
+    const otherKey = host ? keys.queryKey : keys._ctx.graphql.queryKey;
+    const switched = shownKey === hashKey(otherKey);
+    shownKey = hashKey(queryKey);
+    const shown =
+      activeQueryClient.getQueryData<CalendarOccurrencesData>(otherKey);
+    if (
+      shown &&
+      (switched || activeQueryClient.getQueryData(queryKey) === undefined)
+    ) {
+      activeQueryClient.setQueryData(queryKey, shown, { updatedAt: 0 });
     }
 
     return calendarOccurrencesQueryOptions(

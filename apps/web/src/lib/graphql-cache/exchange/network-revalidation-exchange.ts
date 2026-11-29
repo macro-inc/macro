@@ -35,8 +35,11 @@ import { optimisticMutationDispositionOf } from './optimistic';
 export type NetworkRevalidation = {
   /** Reads the list again, starting after the write committed. Its requests
    * join `trace`, the span of the exchange's reread, while the exchange waits
-   * for it. */
-  revalidate: (trace: TraceContext) => Promise<unknown>;
+   * for it; `signal` aborts once it stops waiting, and no read may start for
+   * the write after that. It resolves `'stopped'` when the list stopped
+   * reading before it read the write (the write is then unread), and rejects
+   * when a read failed. */
+  revalidate: (trace: TraceContext, signal?: AbortSignal) => Promise<unknown>;
   /** The list reads the network now. One that doesn't (paused) is skipped,
    * and keeps its pages. */
   active: () => boolean;
@@ -59,8 +62,9 @@ export function networkRevalidated(result: OperationResult): boolean {
 
 /**
  * Whether the exchange read the mounted queries again for this committed
- * result and a read failed or timed out. The lists it was to read may be stale
- * even when a durable queue committed the write.
+ * result and a read failed or timed out, or a list stopped reading before it
+ * read the write. The lists it was to read may be stale even when a durable
+ * queue committed the write.
  */
 export function networkRevalidationIncomplete(
   result: OperationResult
@@ -105,34 +109,41 @@ declare module '@urql/core' {
 const REQUEST_CONTEXT_KEY = '__macroNetworkRevalidationRequest';
 const REVALIDATION_WAIT_MS = 15_000;
 
+/** What an owner's re-read for one write came to. */
+type OwnerOutcome = 'read' | 'stopped' | 'failed' | 'timed_out';
+
 /** Waits for an owner's own re-read, at most as long as for one query, though
  * the owner reads its pages one after another. A failed read is the reader's
  * to show; it never fails the write. */
 async function revalidateOwner(
   owner: NetworkRevalidation,
   trace: TraceContext
-): Promise<'read' | 'failed' | 'timed_out'> {
+): Promise<OwnerOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<'timed_out'>((resolve) => {
     timer = setTimeout(() => resolve('timed_out'), REVALIDATION_WAIT_MS);
   });
-  const read = async () => {
-    await owner.revalidate(trace);
-    return 'read' as const;
-  };
+  const waiting = new AbortController();
+  const read = async () =>
+    (await owner.revalidate(trace, waiting.signal)) === 'stopped'
+      ? ('stopped' as const)
+      : ('read' as const);
   const outcome = await ResultAsync.fromPromise(
     Promise.race([read(), expired]),
     () => 'failed' as const
   );
   clearTimeout(timer);
+  // An owner still reading past the wait starts no further read for it.
+  waiting.abort();
   return outcome.isOk() ? outcome.value : outcome.error;
 }
 
-function recordOutcomes(
-  span: Span,
-  outcomes: readonly ('read' | 'failed' | 'timed_out')[]
-): void {
+function recordOutcomes(span: Span, outcomes: readonly OwnerOutcome[]): void {
   span.setAttr('revalidation.lists', outcomes.length);
+  span.setAttr(
+    'revalidation.lists_stopped',
+    outcomes.filter((outcome) => outcome === 'stopped').length
+  );
   span.setAttr(
     'revalidation.lists_failed',
     outcomes.filter((outcome) => outcome === 'failed').length
