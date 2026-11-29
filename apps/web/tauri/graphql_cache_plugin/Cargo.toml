@@ -7,7 +7,6 @@ edition.workspace = true
 async-trait = { workspace = true }
 cache-core = { path = "../../../../crates/client/cache-core" }
 cache-turso = { path = "../../../../crates/client/cache-turso" }
-flate2 = "1"
 predicate-index = { path = "../../../../crates/predicate_index" }
 soup-filter-cache-adapter = { path = "../../../../crates/soup_filter_cache_adapter" }
 serde = { workspace = true, features = ["derive"] }

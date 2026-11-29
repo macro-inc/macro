@@ -3922,6 +3922,7 @@ dependencies = [
  "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -20026,6 +20027,7 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.0",
  "item-filter-index",
+ "maybe_send",
  "pollster",
  "predicate-index",
  "serde",

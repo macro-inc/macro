@@ -174,17 +174,18 @@ fn emit_ops_affected<R: Runtime>(
 }
 
 /// Notifies webviews of one streamed sync frame like the command it stands
-/// in for, so open views update while the stream runs. A sync run carries no
-/// webview's authority generation, so its notifications carry none either.
+/// in for, so open views update while the stream runs. Hydrated pages carry
+/// the authority generation they were written under.
 fn emit_sync_publication<R: Runtime>(app: &AppHandle<R>, publication: engine::SyncPublication) {
     match publication {
         engine::SyncPublication::Recorded => {}
         // Like `graphql_cache_hydrate`: an identity reset reaches every
         // subscriber; other pages reach hydration subscribers only.
-        engine::SyncPublication::Hydrated {
+        engine::SyncPublication::Hydrated(engine::HydratedPages {
             write,
             search_changed_buckets,
-        } => {
+            authority_generation,
+        }) => {
             if write.reset {
                 emit_ops_affected(app, &write.affected_ops, None, None);
                 if write.revision_advanced {
@@ -195,7 +196,9 @@ fn emit_sync_publication<R: Runtime>(app: &AppHandle<R>, publication: engine::Sy
                     app,
                     CACHE_HYDRATED_EVENT,
                     CacheChangedEvent {
-                        authority_generation: None,
+                        // Webviews of this generation take the search hints.
+                        authority_generation: authority_generation
+                            .map(|generation| generation.to_string()),
                         // No window proofs for sync frames: views refresh.
                         unchanged_views: None,
                         search_changed_buckets: Some(search_changed_buckets),

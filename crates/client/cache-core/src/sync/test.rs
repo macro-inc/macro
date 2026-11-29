@@ -14,15 +14,23 @@ fn args(extra: Json) -> SyncStartArgs {
     serde_json::from_value(args).unwrap()
 }
 
-fn run() -> SyncRun {
-    SyncRun::new(&args(json!({})), &[], &[], 10.0).unwrap()
+fn basis() -> RunBasis {
+    RunBasis {
+        reset_epoch: uuid::Uuid::nil(),
+        authority: None,
+    }
 }
 
-fn declare(id: &str, paging: SyncPaging, kind: SyncLaneKind) -> SyncLane {
-    SyncLane {
-        id: id.to_owned(),
-        query: "query Q { user { id } }".to_owned(),
-        operation_name: Some("Q".to_owned()),
+/// A run whose request sent a document for operation `Q`.
+fn run() -> SyncRun {
+    let args = args(json!({"queries": {"Q": "query Q { user { id } }"}}));
+    SyncRun::new(&args, BTreeMap::new(), &[], 10.0, basis()).unwrap()
+}
+
+fn declare(id: &str, paging: SyncPaging, kind: SyncLaneKind) -> LaneDeclaration {
+    LaneDeclaration {
+        lane: id.to_owned(),
+        operation_name: "Q".to_owned(),
         paging,
         kind,
         pass_started_at: "2026-11-01T00:00:00.000Z".to_owned(),
@@ -63,7 +71,7 @@ fn decoder_rejects_a_line_over_the_limit_that_arrives_in_one_chunk() {
     let mut decoder = NdjsonDecoder::default();
     assert!(matches!(
         decoder.push(&stream),
-        Err(SyncStreamError::Stream(message)) if message.contains("exceeds")
+        Err(SyncStreamError::Decode(message)) if message.contains("exceeds")
     ));
 }
 
@@ -121,7 +129,7 @@ fn run_decodes_every_frame_type_and_counts_bytes() {
     let frames = run.pending.iter().cloned().collect::<Vec<_>>();
     assert!(matches!(
         &frames[0],
-        SyncFrame::Lane { lane, operation_name: name, paging: SyncPaging::Soup, .. }
+        SyncFrame::Lane(LaneDeclaration { lane, operation_name: name, paging: SyncPaging::Soup, .. })
             if lane == "tasks" && name == "Q"
     ));
     assert!(
@@ -131,7 +139,6 @@ fn run_decodes_every_frame_type_and_counts_bytes() {
         &frames[2],
         SyncFrame::LaneDone {
             reason: SyncLaneDoneReason::Complete,
-            pages: 1,
             ..
         }
     ));
@@ -178,17 +185,20 @@ fn malformed_frames_and_unterminated_streams_are_stream_errors() {
         let mut run = run();
         assert!(matches!(
             run.push_bytes(line),
-            Err(SyncStreamError::Stream(_))
+            Err(SyncStreamError::Decode(_))
         ));
     }
 
     let mut run = run();
     run.push_bytes(b"{\"type\":\"end\"").unwrap();
-    assert!(matches!(run.finish(1.0), Err(SyncStreamError::Stream(_))));
+    assert!(matches!(
+        run.finish(1.0),
+        Err(SyncStreamError::Truncated(_))
+    ));
 
     assert_eq!(
         self::run().finish(1.0),
-        Err(SyncStreamError::Stream(
+        Err(SyncStreamError::Truncated(
             "stream closed without an end frame".to_owned()
         ))
     );
@@ -198,6 +208,7 @@ fn malformed_frames_and_unterminated_streams_are_stream_errors() {
 fn a_lane_line_that_breaks_the_contract_is_refused() {
     let membership = |scopes: &[&str]| SyncLaneKind::Membership {
         scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        refetch: true,
     };
     let calendar = |start, end| SyncLaneKind::Calendar {
         coverage: vec![CalendarSpan {
@@ -216,7 +227,7 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
     ] {
         let mut run = run();
         assert!(
-            matches!(run.declare(lane.clone()), Err(SyncStreamError::Stream(_))),
+            matches!(run.declare(lane.clone()), Err(SyncStreamError::Decode(_))),
             "{lane:?}"
         );
         assert!(run.lanes.is_empty());
@@ -235,12 +246,12 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
         .unwrap();
     assert!(matches!(
         run.declare(declare("tasks", SyncPaging::Soup, SyncLaneKind::Hydrate)),
-        Err(SyncStreamError::Stream(message)) if message.contains("twice")
+        Err(SyncStreamError::Decode(message)) if message.contains("twice")
     ));
     let ids = run
         .lanes
         .iter()
-        .map(|lane| lane.id.as_str())
+        .map(|lane| lane.declaration.lane.as_str())
         .collect::<Vec<_>>();
     assert_eq!(ids, ["tasks", "tasks-ids", "calendar-1"]);
     // The summary lists lanes in the order they were declared.
@@ -261,7 +272,7 @@ fn arguments_are_checked_before_any_request() {
     ] {
         assert!(
             matches!(
-                SyncRun::new(&args(extra.clone()), &[], &[], 0.0),
+                SyncRun::new(&args(extra.clone()), BTreeMap::new(), &[], 0.0, basis()),
                 Err(SyncStreamError::Plan(_))
             ),
             "{extra}"
@@ -271,7 +282,7 @@ fn arguments_are_checked_before_any_request() {
 
 #[test]
 fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
-    let saved = [
+    let saved: BTreeMap<String, StoredSyncLane> = [
         SyncLaneState {
             id: "documents-recent".to_owned(),
             resume: Some(json!({"cursor": "c1", "items": 500})),
@@ -286,7 +297,17 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             watermark: Some("2026-11-01T00:00:00.000Z".to_owned()),
             ..SyncLaneState::default()
         },
-    ];
+    ]
+    .map(|state| {
+        (
+            state.id.clone(),
+            StoredSyncLane {
+                state,
+                pending_watermark: Vec::new(),
+            },
+        )
+    })
+    .into();
     let coverage = [CalendarSpan {
         kind: CalendarSpanKind::AllDay,
         start: 20_758,
@@ -299,10 +320,12 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             "calendar": {"timeZone": "Europe/Berlin"},
             "completedSince": "2026-11-02T00:00:00.000Z",
             "skipLanes": ["email-older"],
+            "client": {"session": "0193f0c2-6f1b-7a1e-9c55-6f1f0b0f2a10", "stream": 3, "platform": "native"},
         })),
-        &saved,
+        saved,
         &coverage,
         0.0,
+        basis(),
     )
     .unwrap();
     assert_eq!(
@@ -321,10 +344,11 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             "completedSince": "2026-11-02T00:00:00.000Z",
             "skipLanes": ["email-older"],
             "maxPages": 20,
+            "client": {"session": "0193f0c2-6f1b-7a1e-9c55-6f1f0b0f2a10", "stream": 3, "platform": "native"},
         })
     );
     // Without calendar arguments no coverage goes out, whatever is cached.
-    let run = SyncRun::new(&args(json!({})), &[], &coverage, 0.0).unwrap();
+    let run = SyncRun::new(&args(json!({})), BTreeMap::new(), &coverage, 0.0, basis()).unwrap();
     assert_eq!(
         *run.request_body(),
         json!({"protocol": 1, "pass": "first", "lanes": []})
@@ -343,4 +367,12 @@ fn lowest_watermark_keeps_the_per_link_minimum() {
         lowest_watermark([first.as_slice(), second.as_slice(), &[]]),
         vec![link("a", 3), link("b", 2), link("c", 9)]
     );
+}
+
+#[test]
+fn debug_output_leaves_header_values_out() {
+    let args = args(json!({"headers": {"authorization": "Bearer secret-token"}}));
+    let printed = format!("{args:?}");
+    assert!(printed.contains("authorization"), "{printed}");
+    assert!(!printed.contains("secret-token"), "{printed}");
 }

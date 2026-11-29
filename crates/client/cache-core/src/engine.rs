@@ -522,8 +522,8 @@ pub struct Engine<S: Storage> {
     /// began against (`clear`, an account reset, `external_reset`); a run
     /// begun under another epoch applies nothing more.
     reset_epoch: Uuid,
-    /// Records server-confirmed edits wrote, which sync runs begun before
-    /// them leave as they are (see [`sync::SyncFence`]).
+    /// Records server-confirmed edits wrote, which sync pages leave as they
+    /// are until a run begun after them completes (see [`sync::SyncFence`]).
     sync_fence: sync::SyncFence,
 }
 

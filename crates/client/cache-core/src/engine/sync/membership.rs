@@ -1,0 +1,134 @@
+//! Completing a membership listing: deleting members it no longer lists, and
+//! sending its scope lanes back for records none of them delivered.
+
+use super::{SyncApplied, SyncHooks, SyncStateError, SyncWriteError};
+use crate::calendar::CalendarRangeStorage;
+use crate::engine::{Engine, EngineError};
+use crate::predicate::PredicateIndexStorage;
+use crate::revision::Revisioned;
+use crate::store::SyncStorage;
+use crate::sync::{LaneDeclaration, StoredSyncLane, SyncLaneDoneReason, SyncLaneKind, SyncRun};
+use crate::value::EntityKey;
+use std::collections::BTreeSet;
+
+/// Stale members deleted per storage transaction, bounding each write.
+const DELETE_CHUNK: usize = 1_000;
+
+impl<S> Engine<S>
+where
+    S: SyncStorage + CalendarRangeStorage + PredicateIndexStorage,
+{
+    /// A membership lane's `laneDone`. Membership lanes run whole every time
+    /// and save no resume point. A complete listing deletes the members of
+    /// its scopes it did not list; with `refetch`, one that lists a record no
+    /// scope lane holds also sends those lanes back for it.
+    pub(super) async fn finish_membership<H: SyncHooks<S>>(
+        &mut self,
+        run: &mut SyncRun,
+        hooks: &H,
+        declaration: &LaneDeclaration,
+        reason: SyncLaneDoneReason,
+        stored: &mut StoredSyncLane,
+    ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
+        let SyncLaneKind::Membership { scopes, refetch } = &declaration.kind else {
+            return Ok(SyncApplied::Recorded);
+        };
+        let lane = run.lane_mut(&declaration.lane)?;
+        stored.state.pages = lane.pages;
+        stored.state.items = lane.items;
+        let listed = std::mem::take(&mut lane.listed);
+        if reason != SyncLaneDoneReason::Complete {
+            return Ok(SyncApplied::Recorded);
+        }
+        let members = self
+            .storage
+            .load_sync_members(scopes)
+            .await
+            .map_err(EngineError::Storage)?;
+        let unfetched = *refetch && {
+            let members = members.iter().collect::<BTreeSet<_>>();
+            listed.iter().any(|key| !members.contains(key))
+        };
+        let applied = self
+            .delete_unlisted(hooks, &declaration.lane, members, &listed)
+            .await?;
+        if unfetched && self.refetch_scopes(run, scopes).await? {
+            run.refetch = true;
+        }
+        Ok(applied)
+    }
+
+    /// Deletes the `members` the listing did not include, as server cache
+    /// deletions, which drop their member rows with them. A record an edit
+    /// fenced (restored, rejoined) stays: the listing may predate the edit.
+    async fn delete_unlisted<H: SyncHooks<S>>(
+        &mut self,
+        hooks: &H,
+        lane_id: &str,
+        members: Vec<EntityKey<'static>>,
+        listed: &BTreeSet<EntityKey<'static>>,
+    ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
+        let stale = members
+            .into_iter()
+            .filter(|key| !listed.contains(key) && !self.sync_fence.holds(key))
+            .collect::<Vec<_>>();
+        if stale.is_empty() {
+            return Ok(SyncApplied::Recorded);
+        }
+        let mut affected = Revisioned {
+            revision: self.revision,
+            value: BTreeSet::new(),
+        };
+        for chunk in stale.chunks(DELETE_CHUNK) {
+            let projections = hooks
+                .deletion_projections(self, chunk)
+                .await
+                .map_err(SyncWriteError::Hooks)?;
+            let deleted = self
+                .delete_keys_with_projection_changes(chunk, projections)
+                .await?;
+            affected.revision = deleted.revision;
+            affected.value.extend(deleted.value);
+        }
+        Ok(SyncApplied::Deleted {
+            lane: lane_id.to_owned(),
+            keys: stale,
+            affected,
+        })
+    }
+
+    /// A complete listing named records no lane of `scopes` delivered: one
+    /// newly shared with the viewer, say, which a catch-up pass ("changed
+    /// since the watermark") never returns while the record itself is
+    /// unchanged. Once every scope lane has completed a pass, their
+    /// `watermark` and `completedAt` are cleared so the next run fetches them
+    /// whole. While one has not (`documents-recent` holds only the newest
+    /// documents until `documents-rest` completes), its pass still delivers
+    /// them, so nothing changes. Returns whether it cleared them.
+    async fn refetch_scopes(
+        &mut self,
+        run: &mut SyncRun,
+        scopes: &[String],
+    ) -> Result<bool, SyncStateError<S::Error>> {
+        let all_completed = scopes.iter().all(|scope| {
+            run.saved
+                .get(scope)
+                .is_some_and(|stored| stored.state.completed_at.is_some())
+        });
+        if !all_completed {
+            return Ok(false);
+        }
+        for scope in scopes {
+            let Some(stored) = run.saved.get_mut(scope) else {
+                continue;
+            };
+            stored.state.watermark = None;
+            stored.state.completed_at = None;
+            self.storage
+                .save_sync_lane(stored.encode()?, Vec::new())
+                .await
+                .map_err(EngineError::Storage)?;
+        }
+        Ok(true)
+    }
+}

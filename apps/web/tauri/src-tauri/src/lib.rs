@@ -483,7 +483,6 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_sync_start,
             graphql_cache_plugin::commands::graphql_cache_sync_stop,
             graphql_cache_plugin::commands::graphql_cache_sync_fence,
-            graphql_cache_plugin::commands::graphql_cache_sync_state,
             macro_bundle_updater_plugin::inbound::plugin::grant_bundle_update,
             macro_bundle_updater_plugin::inbound::plugin::perform_update,
             macro_bundle_updater_plugin::inbound::plugin::ack_bundle_update_reload,
@@ -661,7 +660,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
     });
 }
 
-/// Gives the native cache its sync stream opener: a client on the HTTP
+/// Gives the native cache its sync stream opener: clients on the HTTP
 /// plugin's cookie jar. Plugins are initialized before setup, so the jar exists.
 fn install_cache_sync_opener<R: Runtime>(handle: &AppHandle<R>) {
     let (Some(http), Some(cache)) = (
@@ -671,12 +670,9 @@ fn install_cache_sync_opener<R: Runtime>(handle: &AppHandle<R>) {
         tracing::error!("graphql cache sync opener needs the HTTP plugin and cache state");
         return;
     };
-    match sync_stream::CookieSyncOpener::new(http.cookies_jar.clone()) {
-        Ok(opener) => cache.install_sync_opener(std::sync::Arc::new(opener)),
-        Err(error) => {
-            tracing::error!(error=?error, "failed to build the graphql cache sync client")
-        }
-    }
+    cache.install_sync_opener(std::sync::Arc::new(sync_stream::CookieSyncOpener::new(
+        http.cookies_jar.clone(),
+    )));
 }
 
 /// fn to merge the headers from the http cookie store into the initial

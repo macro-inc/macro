@@ -2,62 +2,24 @@
 //! response bytes here; each decoded frame is applied as its own engine call so
 //! the worker can schedule foreground reads between frames.
 
-use super::{
-    BrowserEngine, BrowserStorage, CacheEngine, JsWriteResult, err_js, js_write_result, to_js,
-};
-use cache_core::predicate::ProjectionMutation;
+use super::{CacheEngine, JsWriteResult, err_js, js_write_result, to_js};
+use crate::query_telemetry;
 use cache_core::sync::{
-    SyncApplied, SyncHooks, SyncPageWrite, SyncRunResult, SyncStartArgs, SyncStreamError,
-    SyncWriteError,
+    SyncApplied, SyncFailureKind, SyncRunResult, SyncStartArgs, SyncStateError, SyncStreamError,
+    SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
-use cache_turso::TursoStorageError;
 use serde::Serialize;
-use soup_filter_cache_adapter::WriteResponse;
-use soup_filter_cache_adapter::host_projections::{
-    ProjectionFailure, deletion_projections, reuses_stored_identity, write_projections,
-};
+use soup_filter_cache_adapter::host_projections::{SoupSyncHooks, SyncClock};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
 
-/// Browser composition edge: the same projections as `hydrateQuery` and
-/// `deleteKeys`, and the worker's clock.
-struct BrowserSyncHooks;
+/// The worker's clocks: `performance.now()` and the wall clock.
+struct BrowserClock;
 
-impl SyncHooks<BrowserStorage> for BrowserSyncHooks {
-    type Error = ProjectionFailure<TursoStorageError>;
-
-    async fn page_projections(
-        &self,
-        engine: &mut BrowserEngine,
-        page: SyncPageWrite<'_>,
-    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let reuse = reuses_stored_identity(engine, page.identity)
-            .await
-            .map_err(ProjectionFailure::Engine)?;
-        let schema = engine.schema_snapshot();
-        let response = WriteResponse::with_updates(
-            &schema,
-            page.query,
-            page.operation_name,
-            page.variables,
-            page.data,
-            page.updates,
-        );
-        write_projections(engine, page.operation, &response, reuse).await
-    }
-
-    async fn deletion_projections(
-        &self,
-        engine: &mut BrowserEngine,
-        keys: &[EntityKey<'static>],
-    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let keys = keys.iter().map(ToString::to_string).collect::<Vec<_>>();
-        deletion_projections(engine, &keys).await
-    }
-
+impl SyncClock for BrowserClock {
     fn monotonic_ms(&self) -> f64 {
-        js_sys::Date::now()
+        query_telemetry::now_ms()
     }
 
     fn wall_clock_ms(&self) -> i64 {
@@ -97,6 +59,8 @@ enum JsSyncFinish {
     Failed {
         ok: bool,
         message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        class: Option<SyncStreamFailureClass>,
         partial: SyncRunResult,
     },
 }
@@ -113,33 +77,52 @@ fn sync_failure_js(kind: &str, message: impl std::fmt::Display) -> JsValue {
     error.into()
 }
 
+/// A stream error as the worker reads it (`SyncStreamError::kind`): an
+/// `aborted` or `stream` failure, the latter marked with its class
+/// (`cacheSyncFailureClass`) when it has one, or an unmarked write failure.
+fn stream_failure_js(error: &SyncStreamError) -> JsValue {
+    let class = match error.kind() {
+        SyncFailureKind::Aborted => return sync_failure_js("aborted", error),
+        SyncFailureKind::Write => return err_js(error),
+        SyncFailureKind::Stream(class) => class,
+    };
+    let js = sync_failure_js("stream", error);
+    if let Some(class) = class {
+        let class: &'static str = class.into();
+        // Setting a property on a fresh Error object cannot fail.
+        let _ = js_sys::Reflect::set(
+            &js,
+            &JsValue::from_str("cacheSyncFailureClass"),
+            &JsValue::from_str(class),
+        );
+    }
+    js
+}
+
 #[wasm_bindgen]
 impl CacheEngine {
     /// Starts a run from JSON `SyncStartArgs` and resolves to the JSON request
     /// body to POST: the pass, every lane's saved state and, when the run
-    /// syncs calendars, the cache's calendar coverage. One run at a time: a
-    /// second start rejects with `cacheSyncFailure: 'busy'`.
+    /// syncs calendars, the cache's calendar coverage. The worker's driver
+    /// runs one at a time, so a start replaces a run it left behind.
     #[wasm_bindgen(js_name = syncBegin)]
     pub fn sync_begin(&self, args_json: String) -> js_sys::Promise {
         let state = self.state.clone();
         future_to_promise(async move {
             let mut state = state.lock().await;
             state.ensure_callable()?;
-            if state.sync_run.is_some() {
-                return Err(sync_failure_js("busy", "a sync run is already in progress"));
-            }
+            state.sync_run = None;
             let args: SyncStartArgs = serde_json::from_str(&args_json).map_err(|error| {
                 sync_failure_js("stream", format!("invalid sync arguments: {error}"))
             })?;
             let begun = state
                 .engine_mut()?
-                .sync_begin(&args, js_sys::Date::now())
+                .sync_begin(&args, query_telemetry::now_ms())
                 .await;
             let run = match begun {
                 Ok(run) => run,
-                Err(SyncWriteError::Stream(error)) => return Err(sync_failure_js("stream", error)),
-                Err(SyncWriteError::Engine(error)) => return Err(state.engine_error(error)),
-                Err(SyncWriteError::Hooks(never)) => match never {},
+                Err(SyncStateError::Stream(error)) => return Err(stream_failure_js(&error)),
+                Err(SyncStateError::Engine(error)) => return Err(state.engine_error(error)),
             };
             let body = run.request_body().to_string();
             state.sync_run = Some(run);
@@ -164,7 +147,8 @@ impl CacheEngine {
     }
 
     /// Decodes response bytes into pending frames and resolves to how many
-    /// are pending. Never writes.
+    /// are pending. Never writes. A line that does not decode rejects as a
+    /// `stream` failure of class `decode`.
     #[wasm_bindgen(js_name = syncFeed)]
     pub fn sync_feed(&self, bytes: Vec<u8>) -> js_sys::Promise {
         let state = self.state.clone();
@@ -177,7 +161,7 @@ impl CacheEngine {
                 .ok_or_else(|| sync_failure_js("aborted", "no sync run in progress"))?;
             let pending = run
                 .push_bytes(&bytes)
-                .map_err(|error| sync_failure_js("stream", error))?;
+                .map_err(|error| stream_failure_js(&error))?;
             Ok(JsValue::from_f64(pending as f64))
         })
     }
@@ -197,17 +181,21 @@ impl CacheEngine {
                 .sync_run
                 .take()
                 .ok_or_else(|| sync_failure_js("aborted", "no sync run in progress"))?;
-            let result = state
-                .engine_mut()?
-                .sync_apply_next(&mut run, &BrowserSyncHooks)
+            let engine = match state.engine_mut() {
+                Ok(engine) => engine,
+                Err(error) => {
+                    // The run stays for `syncAbort`, which reports its progress.
+                    state.sync_run = Some(run);
+                    return Err(error);
+                }
+            };
+            let result = engine
+                .sync_apply_next(&mut run, &SoupSyncHooks(BrowserClock))
                 .await;
             state.sync_run = Some(run);
             let applied = match result {
                 Ok(applied) => applied,
-                Err(SyncWriteError::Stream(error @ SyncStreamError::Superseded)) => {
-                    return Err(sync_failure_js("aborted", error));
-                }
-                Err(SyncWriteError::Stream(error)) => return Err(sync_failure_js("stream", error)),
+                Err(SyncWriteError::Stream(error)) => return Err(stream_failure_js(&error)),
                 Err(SyncWriteError::Engine(error)) => return Err(state.engine_error(error)),
                 Err(SyncWriteError::Hooks(failure)) => {
                     return Err(state.projection_failure(failure));
@@ -242,8 +230,9 @@ impl CacheEngine {
     }
 
     /// Ends the run once the response body is exhausted. Resolves to
-    /// `{ ok: true, result }`, or `{ ok: false, message, partial }` when the
-    /// stream ended inside a line, without `end`, or with `end: error`.
+    /// `{ ok: true, result }`, or `{ ok: false, message, class, partial }`
+    /// when the stream ended inside a line or without `end` (`truncated`), or
+    /// with `end: error` (`server_end`).
     #[wasm_bindgen(js_name = syncFinish)]
     pub fn sync_finish(&self) -> js_sys::Promise {
         let state = self.state.clone();
@@ -253,12 +242,13 @@ impl CacheEngine {
                 .sync_run
                 .take()
                 .ok_or_else(|| sync_failure_js("aborted", "no sync run in progress"))?;
-            let now = js_sys::Date::now();
+            let now = query_telemetry::now_ms();
             to_js(&match run.finish(now) {
                 Ok(result) => JsSyncFinish::Finished { ok: true, result },
                 Err(error) => JsSyncFinish::Failed {
                     ok: false,
                     message: error.to_string(),
+                    class: error.class(),
                     partial: run.partial(now),
                 },
             })
@@ -273,25 +263,8 @@ impl CacheEngine {
         future_to_promise(async move {
             let mut state = state.lock().await;
             match state.sync_run.take() {
-                Some(run) => to_js(&run.partial(js_sys::Date::now())),
+                Some(run) => to_js(&run.partial(query_telemetry::now_ms())),
                 None => Ok(JsValue::NULL),
-            }
-        })
-    }
-
-    /// Saved state of every lane that has run against this database.
-    #[wasm_bindgen(js_name = syncState)]
-    pub fn sync_state(&self) -> js_sys::Promise {
-        let state = self.state.clone();
-        future_to_promise(async move {
-            let mut state = state.lock().await;
-            state.ensure_callable()?;
-            let result = state.engine_mut()?.sync_lane_states().await;
-            match result {
-                Ok(lanes) => to_js(&lanes),
-                Err(SyncWriteError::Engine(error)) => Err(state.engine_error(error)),
-                Err(SyncWriteError::Stream(error)) => Err(err_js(error)),
-                Err(SyncWriteError::Hooks(never)) => match never {},
             }
         })
     }

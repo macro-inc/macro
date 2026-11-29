@@ -27,7 +27,7 @@ use cache_core::link_patch::{OptimisticLinkPatch, QueryRevalidation};
 use cache_core::meta::Schema;
 use cache_core::query_inspection::{CachedQueryInstance, CachedQueryVariant};
 use cache_core::search::{SearchPage, SearchRequest};
-use cache_core::sync::{SyncLaneState, SyncStartArgs};
+use cache_core::sync::SyncStartArgs;
 use cache_core::{
     engine::HydrationScope,
     people::{
@@ -1406,13 +1406,18 @@ pub async fn graphql_cache_sync_start<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, CacheState>,
     args: SyncStartArgs,
+    traceparent: Option<String>,
 ) -> Result<SyncRunOutcome, String> {
     let engine = engine_handle(&state)?.downgrade();
+    let upstream_trace_id = upstream_trace_id(traceparent.as_deref()).map(str::to_owned);
     Ok(state
         .sync
-        .start(engine, args, move |publication| {
-            emit_sync_publication(&app, publication);
-        })
+        .start(
+            engine,
+            args,
+            move |publication| emit_sync_publication(&app, publication),
+            upstream_trace_id,
+        )
         .await)
 }
 
@@ -1434,12 +1439,4 @@ pub async fn graphql_cache_sync_fence(
 ) -> Result<(), String> {
     engine_handle(&state)?.sync_fence(keys).await;
     Ok(())
-}
-
-/// Saved state of every sync lane that has run against this database.
-#[tauri::command]
-pub async fn graphql_cache_sync_state(
-    state: State<'_, CacheState>,
-) -> Result<Vec<SyncLaneState>, String> {
-    engine_handle(&state)?.sync_lane_states().await
 }

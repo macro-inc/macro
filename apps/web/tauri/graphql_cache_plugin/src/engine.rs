@@ -54,7 +54,10 @@ pub use soup::{
     PredicateFilterResult,
 };
 pub use sync::SyncFailure;
-pub(crate) use sync::{NativeSyncHooks, SyncApplyFailure, SyncPublication, WeakEngineHandle};
+pub(crate) use sync::{
+    HydratedPages, NativeSyncHooks, SyncApplyFailure, SyncPublication, WeakEngineHandle,
+    native_sync_hooks,
+};
 
 /// Mirrors `ReadResult` in `apps/web/src/lib/graphql-cache/protocol.ts`.
 #[derive(Debug, Serialize)]

@@ -443,7 +443,9 @@ pub trait Storage: MaybeSend {
 
 /// Durable streamed-sync state: per-lane progress rows and lane membership
 /// (lane id to record keys). It describes cached records, so `clear`,
-/// `reset_with_records`, and storage replacement wipe it with them.
+/// `reset_with_records`, and storage replacement wipe it with them, and
+/// deleting records (`delete_batch*`) drops their member rows in the same
+/// transaction.
 pub trait SyncStorage: Storage {
     /// Every saved lane row, ordered by lane id.
     fn load_sync_lanes(
@@ -474,11 +476,12 @@ pub trait SyncStorage: Storage {
         lanes: &[String],
     ) -> impl Future<Output = Result<Vec<EntityKey<'static>>, Self::Error>> + MaybeSend;
 
-    /// Removes `keys` from the members of every lane in `lanes`.
-    fn remove_sync_members(
+    /// Upserts `records` and forgets every lane's state and members,
+    /// atomically: a permission change is about to retire records the lanes
+    /// say they fetched, so every lane runs whole next time.
+    fn put_batch_forgetting_sync(
         &mut self,
-        lanes: &[String],
-        keys: &[EntityKey<'static>],
+        records: Vec<(EntityKey<'static>, Record)>,
     ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
 }
 
@@ -745,6 +748,8 @@ impl Storage for InMemoryStorage {
         for key in keys {
             self.remove_record(key);
         }
+        self.sync_members
+            .retain(|(_, member)| !keys.contains(member));
         Ok(())
     }
 
