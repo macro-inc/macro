@@ -141,6 +141,45 @@ function graphqlAttendee(
   };
 }
 
+/** The event's kinds, with the server's defaults where the fixture has none. */
+function graphqlEventKinds(
+  event: Partial<CalendarEvent>
+): Pick<
+  CalendarEventFieldsFragment,
+  'status' | 'visibility' | 'transparency' | 'eventType'
+> {
+  return {
+    status: graphqlEnum(event.status ?? 'confirmed'),
+    visibility: graphqlEnum(event.visibility ?? 'default'),
+    transparency: graphqlEnum(event.transparency ?? 'opaque'),
+    eventType: graphqlEnum(event.eventType ?? 'default'),
+  };
+}
+
+/** The event's organizer, creator and conference, null where left out. */
+function graphqlEventPeople(
+  event: Partial<CalendarEvent>
+): Pick<
+  CalendarEventFieldsFragment,
+  | 'organizerEmail'
+  | 'organizerName'
+  | 'creatorEmail'
+  | 'creatorName'
+  | 'conferenceUrl'
+  | 'conferenceProvider'
+> {
+  return {
+    organizerEmail: event.organizerEmail ?? null,
+    organizerName: event.organizerName ?? null,
+    creatorEmail: event.creatorEmail ?? null,
+    creatorName: event.creatorName ?? null,
+    conferenceUrl: event.conferenceUrl ?? null,
+    conferenceProvider: event.conferenceProvider
+      ? graphqlEnum(event.conferenceProvider)
+      : null,
+  };
+}
+
 function graphqlEvent(
   restEvent: RestOccurrence['event']
 ): CalendarEventFieldsFragment {
@@ -173,20 +212,10 @@ function graphqlEvent(
     title,
     description: event.description ?? null,
     location: event.location ?? null,
-    status: graphqlEnum(event.status ?? 'confirmed'),
-    visibility: graphqlEnum(event.visibility ?? 'default'),
-    transparency: graphqlEnum(event.transparency ?? 'opaque'),
-    eventType: graphqlEnum(event.eventType ?? 'default'),
+    ...graphqlEventKinds(event),
     time: graphqlTime(time),
     recurrenceLines: event.recurrenceLines ?? [],
-    organizerEmail: event.organizerEmail ?? null,
-    organizerName: event.organizerName ?? null,
-    creatorEmail: event.creatorEmail ?? null,
-    creatorName: event.creatorName ?? null,
-    conferenceUrl: event.conferenceUrl ?? null,
-    conferenceProvider: event.conferenceProvider
-      ? graphqlEnum(event.conferenceProvider)
-      : null,
+    ...graphqlEventPeople(event),
     sequence: event.sequence ?? 0,
     isReadOnly: event.isReadOnly ?? false,
     attendees: (event.attendees ?? []).map(graphqlAttendee),
