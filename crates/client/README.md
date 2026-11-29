@@ -252,30 +252,60 @@ does not depend on observing a notification.
 and `apps/web/src/lib/graphql-cache/sync-protocol.ts`). The server plans each
 pass's lanes. Hosts own the network: they start a run with
 `Engine::sync_begin`, whose request (`SyncRun::request_body`) carries the pass,
-every lane's saved state, the app's lane documents and, for calendars, the
-cache's coverage; they feed
-response bytes to `SyncRun::push_bytes` and apply each decoded frame with
-`Engine::sync_apply_next`, one call per frame, scheduling foreground reads
-between frames (a frame is a bounded amount of work: a page and its lane
-state, or a membership deletion in chunks). A run applies frames only to the
-cache it began against: `clear`, an account reset or `external_reset` renews
-the engine's reset epoch, and the run's next frame fails as
-`SyncStreamError::Superseded`, which hosts report as `aborted`. A lane's `lane` line declares its operation and kind before its pages, and its
-pages are written with the document the request sent for that operation. The engine stays I/O-free: a host `SyncHooks` supplies the same Soup
-projection composition it uses for hydration and server deletions, and the
-clocks. Hydrate lanes record delivered keys as lane members; a completed
-membership listing deletes unlisted members like a server deletion, and when it
+every lane's saved state, the app's lane documents, the app's `client` (sync
+session, stream index, platform) and, for calendars, the cache's coverage;
+they feed response bytes to `SyncRun::push_bytes` and apply each decoded
+frame with `Engine::sync_apply_next`, one call per frame, scheduling
+foreground reads between frames (a frame is a bounded amount of work: a page
+and its lane state, or a membership deletion in chunks).
+
+A run keeps one `LaneRun` per declared lane (its `LaneDeclaration`, the
+document the request sent for its operation, its status and counts) and the
+lanes' saved state, read once when it begins (a row that does not decode is
+treated as absent). It applies frames only to the cache it began against (its
+`RunBasis`): `clear`, an account reset or `external_reset` renews the
+engine's reset epoch, a permission transition the authority generation, and
+the run's next frame fails as `SyncStreamError::Superseded`, which hosts
+report as `aborted`. A sync page never switches the account: a page for
+another account than the bound one supersedes the run, and a page for an
+unbound cache binds it. A page the cache cannot write (an item without an
+id, a document or response that does not normalize) refuses its lane: the
+lane's later frames are skipped and its saved state resumes it next run. A
+lane's `laneError` (the server sends no failed page) fails it the same way.
+
+Records a confirmed edit wrote are fenced (`SyncFence`): from the first run
+on, every run leaves them as they are until a run that began after the edit
+completes, so a page read from a replica that lags the edit never writes the
+old state back.
+
+The engine stays I/O-free: both hosts use
+`soup_filter_cache_adapter::host_projections::SoupSyncHooks`, which composes
+a page's projections like ordinary hydration and a membership deletion's like
+a server deletion, with the host's clocks. Hydrate lanes record delivered
+keys as lane members; a completed membership listing deletes unlisted
+members like a server deletion, and when the lane declares `refetch` and it
 lists a record no scope lane delivered, clears those lanes' watermarks (once
 all of them completed a pass) and reports `refetch` on the run result, so the
-host runs the pass again and fetches them whole; calendar
-lanes that complete commit their coverage with the lowest per-link watermark. Lane state and
-members live in `sync_lanes` / `sync_members` (storage schema 14), and `clear`,
-`reset_with_records`, format migration and a schema change that drops any
-type's records wipe them with the records. The
-browser engine worker drives runs (`worker/sync-driver.ts`); the native plugin
-drives them in Rust (`graphql_cache_plugin/src/sync.rs`) through an HTTP opener
-the app installs at setup. Both hosts compose page and deletion projections
-with `soup_filter_cache_adapter::host_projections`.
+host runs the pass again and fetches them whole; calendar lanes that complete
+commit their coverage with the lowest per-link watermark. Lane state and
+members live in `sync_lanes` / `sync_members` (storage schema 14). `clear`,
+`reset_with_records`, format migration, a schema change that drops any type's
+records, and a retiring permission transition (its marker is written with
+`put_batch_forgetting_sync`) drop them, so the next run fetches every lane
+whole; deleting records drops their member rows in the same transaction.
+
+Stream failures carry a class (`SyncStreamFailureClass`: `decode`,
+`truncated`, `server_end`, and the hosts' own `network`), and
+`SyncFailureKind` is the one mapping from an engine failure to what a host
+reports. The browser engine worker drives runs (`worker/sync-driver.ts`); the
+native plugin drives them in Rust (`graphql_cache_plugin/src/sync.rs`)
+through an HTTP opener the app installs at setup, which builds a client per
+stream and decodes gzip.
+
+A run's memory is bounded by the hosts' read-ahead (16 MiB of received but
+unapplied bytes, plus the chunk read while waiting for room), plus one line
+the decoder has not completed (up to `MAX_SYNC_LINE_BYTES`, 64 MiB), plus that
+line's copy and parsed frame: the server caps a page by items, not bytes.
 
 ## Soup page retention
 

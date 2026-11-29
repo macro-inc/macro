@@ -2,7 +2,17 @@
 
 use super::SyncStreamError;
 
-/// Longest accepted line. A Soup page of 500 full rows stays far below it.
+/// Longest accepted line. A Soup page of 500 full rows stays far below it,
+/// but the server caps a page by items, not bytes (an `email-content` page
+/// carries message bodies), so this is the backstop.
+///
+/// It is also part of what a run holds in memory: hosts bound the bytes they
+/// read ahead of the cache (16 MiB plus the chunk read while waiting for
+/// room), but a line the decoder has not completed yet stays in its buffer
+/// until its newline arrives, and a completed line is copied out and parsed
+/// into a frame before the chunk's budget returns. So a run holds at most
+/// the read-ahead, plus one unfinished line of up to this size, plus that
+/// line's copy and parsed frame.
 pub const MAX_SYNC_LINE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Splits a byte stream into newline-terminated lines across chunk boundaries.

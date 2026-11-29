@@ -71,10 +71,12 @@ GraphQL cache — native for tests/Tauri, OPFS-backed on wasm32.
 - Streamed-sync lane state and members (`src/storage/sync.rs`) describe cached
   records: every path that drops records (`reset_with_records`, format
   migration, a schema change that drops any type's records, through
-  `schema_store::DERIVED_STORES`) drops them too. Storage schema 14 adds their
-  tables: a native file upgrades in place (`upgrade_13_to_14`, keeping its
-  records), and a
-  browser build opens a new database, whose name embeds the version.
+  `schema_store::DERIVED_STORES`) drops them too, a retiring authority
+  transition forgets them (`put_batch_forgetting_sync`), and `delete_batch*`
+  drops the deleted records' member rows through `sync_members_record_key_idx`.
+  Storage schema 14 adds their tables and that index: a native file upgrades
+  in place (`upgrade_13_to_14`, keeping its records), and a browser build opens
+  a new database, whose name embeds the version.
 
 - `#![forbid(unsafe_code)]` and `#![deny(missing_docs)]` — this crate is held to
   a stricter bar than most because it's the single physical-disk commit point.
