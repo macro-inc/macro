@@ -1,10 +1,14 @@
 import { t } from '@app/lib/i18n';
+import { useFlow } from '@app/observability/flow';
+import { fireAndForget } from '@core/util/fireAndForget';
+import ArrowLineUp from '@icon/system/regular/arrow-line-up.svg';
 import { Button, cn } from '@ui';
-import { type JSX, Show } from 'solid-js';
-import { PrStatusIcon } from '../component/PrStatus';
+import { Match, Show, Switch } from 'solid-js';
+import { usePrPage } from '../context/pr-page-context';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
+import type { PrActionKey } from '../primitives/create-pr-actions';
 import { prLifecycleStatus } from '../primitives/pr-page-state';
-import { PrChecksStatusIcon, PrStatusFade } from './shared/pr-header';
+import { PrStatusFade } from './shared/pr-header';
 import { PrMergeButton } from './shared/pr-merge-box';
 import { PrTabs } from './shared/pr-tabs';
 
@@ -12,20 +16,28 @@ import { PrTabs } from './shared/pr-tabs';
 export function PrSlimBar(props: {
   page?: PrPageReadModel;
   scrolled: boolean;
-  compact: boolean;
   changesVisible: boolean;
-  onChecks: (trigger: HTMLButtonElement) => void;
   onScrollToTop: () => void;
-  stack?: JSX.Element;
 }) {
+  const { actions } = usePrPage();
+  const flow = useFlow();
   const mergeVisible = () => props.scrolled || props.changesVisible;
+  const run = (key: PrActionKey) => {
+    if (
+      !actions.changeState.run ||
+      actions.pending() ||
+      !actions.changeState.availableFor(key)
+    )
+      return;
+    fireAndForget(
+      flow.task('pr.change-state', async () => {
+        await actions.changeState.run?.(key);
+      }),
+      'pr-change-state'
+    );
+  };
   return (
-    <div
-      class={cn(
-        'relative box-border h-12 border-b border-edge-frame',
-        props.scrolled && 'bg-panel'
-      )}
-    >
+    <div class={cn('relative box-border h-12', props.scrolled && 'bg-panel')}>
       <Show when={props.scrolled}>
         <PrStatusFade page={props.page} strip />
       </Show>
@@ -35,72 +47,75 @@ export function PrSlimBar(props: {
           props.scrolled && '@max-[599px]/pr-page:px-2'
         )}
       >
-        <div class="relative flex h-full items-center gap-2 @max-[599px]/pr-page:gap-1">
+        <div class="relative flex h-full items-center gap-2 @min-[720px]/pr-page:pl-[34px] @max-[599px]/pr-page:gap-1">
+          <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] @max-[599px]/pr-page:gap-1 [&::-webkit-scrollbar]:hidden">
+            <div class="shrink-0">
+              <PrTabs />
+            </div>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              class={cn('shrink-0', !props.scrolled && 'hidden')}
+              inert={!props.scrolled}
+              aria-hidden={!props.scrolled}
+              aria-label={t('prPage.scrollToTop')}
+              tooltip={t('prPage.scrollToTop')}
+              onClick={props.onScrollToTop}
+            >
+              <ArrowLineUp class="size-4" />
+            </Button>
+          </div>
           <div
-            class={cn(
-              'min-w-0 items-center',
-              props.scrolled
-                ? 'flex h-full flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
-                : 'hidden'
-            )}
-            inert={!props.scrolled}
-            aria-hidden={!props.scrolled}
+            class={cn('shrink-0', !mergeVisible() && 'hidden')}
+            inert={!mergeVisible()}
+            aria-hidden={!mergeVisible()}
           >
             <Show when={props.page}>
               {(page) => (
-                <div class="flex shrink-0 items-center gap-2 @max-[599px]/pr-page:gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={t('prPage.scrollToTop')}
-                    tooltip={t('prPage.scrollToTop')}
-                    onClick={props.onScrollToTop}
+                <Switch>
+                  <Match
+                    when={
+                      prLifecycleStatus(page().pullRequest) === 'open' &&
+                      actions.changeState.run
+                    }
                   >
-                    <span class="flex items-center gap-2.5">
-                      <span class="flex w-6 shrink-0 justify-center">
-                        <PrStatusIcon
-                          status={prLifecycleStatus(page().pullRequest)}
-                          class="size-5"
-                        />
-                      </span>
-                      <span class="font-mono text-xs text-ink-subtle">
-                        #{page().prRef.number}
-                      </span>
-                    </span>
-                  </Button>
-                  <PrChecksStatusIcon
-                    page={page()}
-                    size="strip"
-                    onClick={props.onChecks}
-                  />
-                  {props.stack}
-                </div>
+                    <PrMergeButton page={page()} />
+                  </Match>
+                  <Match
+                    when={
+                      prLifecycleStatus(page().pullRequest) === 'draft' &&
+                      actions.changeState.run &&
+                      actions.changeState.availableFor('ready-for-review')
+                    }
+                  >
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={actions.pending()}
+                      onClick={() => run('ready-for-review')}
+                    >
+                      {t('prPage.readyForReview')}
+                    </Button>
+                  </Match>
+                  <Match
+                    when={
+                      prLifecycleStatus(page().pullRequest) === 'closed' &&
+                      actions.changeState.run &&
+                      actions.changeState.availableFor('reopen')
+                    }
+                  >
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={actions.pending()}
+                      onClick={() => run('reopen')}
+                    >
+                      {t('prPage.reopen')}
+                    </Button>
+                  </Match>
+                </Switch>
               )}
             </Show>
-          </div>
-          <div
-            class={cn(
-              'flex shrink-0 items-center gap-2 @max-[599px]/pr-page:gap-1',
-              props.scrolled
-                ? 'justify-end'
-                : 'w-full @min-[720px]/pr-page:pl-[34px]'
-            )}
-          >
-            <div class="shrink-0">
-              <PrTabs compact={props.scrolled && props.compact} />
-            </div>
-            <Show when={!props.scrolled}>
-              <span class="flex-1" />
-            </Show>
-            <div
-              class={cn('shrink-0', !mergeVisible() && 'hidden')}
-              inert={!mergeVisible()}
-              aria-hidden={!mergeVisible()}
-            >
-              <Show when={props.page}>
-                {(page) => <PrMergeButton page={page()} />}
-              </Show>
-            </div>
           </div>
         </div>
       </div>

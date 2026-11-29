@@ -160,15 +160,8 @@ export function PrPageView(props: PrPageViewProps) {
           <PrSlimBar
             page={page()}
             scrolled={scrolled()}
-            compact={width() < 600}
             changesVisible={layout.changesVisible()}
-            onChecks={openChecks}
             onScrollToTop={onScrollToTop}
-            stack={
-              <Show when={page()}>
-                {(current) => <PrStackPopover page={current()} />}
-              </Show>
-            }
           />
         )}
       >
@@ -217,7 +210,7 @@ export function PrPageView(props: PrPageViewProps) {
           <Show when={dockedDetails()}>
             <aside
               aria-label={t('prPage.details')}
-              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-y-auto border-l border-edge-frame bg-panel"
+              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-y-auto bg-panel"
               style={{
                 top: 'var(--pr-tabs-height)',
                 'max-height':

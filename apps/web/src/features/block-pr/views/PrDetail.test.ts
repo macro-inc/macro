@@ -100,6 +100,7 @@ import { SidePanel } from '@components/app/side-panel';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
 import { PrPageProvider } from '../context/pr-page-context';
 import { createSamplePrPage } from '../data/pr-page-samples';
+import type { PrActionKey } from '../primitives/create-pr-actions';
 import { createPrPageLayout } from '../primitives/create-pr-page-layout';
 import {
   createScrollHideReveal,
@@ -117,11 +118,7 @@ import { PrPageTopBar } from './pr-page-top-bar';
 import { PrSlimBar } from './pr-slim-bar';
 import { PrBranchCopyPill } from './shared/pr-branch';
 import { PrChecksList, PrDetailsSection } from './shared/pr-details';
-import {
-  PrGithubLinkPill,
-  PrStackPill,
-  PrStatusFade,
-} from './shared/pr-header';
+import { PrGithubLinkPill, PrStatusFade } from './shared/pr-header';
 import { PrMergeBox } from './shared/pr-merge-box';
 import { PrPageContent } from './shared/pr-page-content';
 import { PrReviewerSection } from './shared/pr-reviewers';
@@ -377,7 +374,7 @@ describe('PR page scroll ownership and top-bar placement', () => {
   });
 });
 
-describe('PR status strip C', () => {
+describe('PR status strip D', () => {
   it('appears only after title and pills leave the page viewport in either direction', () => {
     expect(prSlimBarVisible(0)).toBe(false);
     expect(prSlimBarVisible(85)).toBe(false);
@@ -439,8 +436,8 @@ describe('PR status strip C', () => {
 
 describe('PR band to strip switch', () => {
   it.each([false, true])(
-    'keeps band tabs transparent and retains the same Tabs node when strip chrome takes over (compact: %s)',
-    (compact) => {
+    'retains the same Tabs node when strip chrome takes over (Changes: %s)',
+    (changesVisible) => {
       const container = document.createElement('div');
       const [scrolled, setScrolled] = createSignal(false);
       const dispose = render(() => {
@@ -455,9 +452,7 @@ describe('PR band to strip switch', () => {
               get scrolled() {
                 return scrolled();
               },
-              compact,
-              changesVisible: false,
-              onChecks: () => {},
+              changesVisible,
               onScrollToTop: () => {},
             });
           },
@@ -468,14 +463,14 @@ describe('PR band to strip switch', () => {
         const tabs = container.querySelector('input[type="radio"]');
         expect(tabs).not.toBeNull();
         expect(row?.classList.contains('bg-panel')).toBe(false);
-        expect(row?.classList.contains('border-b')).toBe(true);
+        expect(row?.classList.contains('border-b')).toBe(false);
         setScrolled(true);
         expect(row?.classList.contains('bg-panel')).toBe(true);
-        expect(row?.classList.contains('border-b')).toBe(true);
+        expect(row?.classList.contains('border-b')).toBe(false);
         expect(container.querySelector('input[type="radio"]')).toBe(tabs);
         setScrolled(false);
         expect(row?.classList.contains('bg-panel')).toBe(false);
-        expect(row?.classList.contains('border-b')).toBe(true);
+        expect(row?.classList.contains('border-b')).toBe(false);
         expect(container.querySelector('input[type="radio"]')).toBe(tabs);
       } finally {
         dispose();
@@ -483,7 +478,7 @@ describe('PR band to strip switch', () => {
     }
   );
 
-  it('switches instantly with mounted Tabs, visibility-only regions, and no animation calls', () => {
+  it('switches instantly with mounted controls and no animation calls', () => {
     const container = document.createElement('div');
     const [scrolled, setScrolled] = createSignal(false);
     const animate = vi.fn();
@@ -505,9 +500,7 @@ describe('PR band to strip switch', () => {
             get scrolled() {
               return scrolled();
             },
-            compact: false,
             changesVisible: false,
-            onChecks: () => {},
             onScrollToTop: () => {},
           });
         },
@@ -515,9 +508,12 @@ describe('PR band to strip switch', () => {
     }, container);
     try {
       const tab = container.querySelector('input[type="radio"]');
-      const buttons = [...container.querySelectorAll('button')];
-      const status = buttons[0]?.closest<HTMLElement>('div[aria-hidden]');
-      const merge = buttons.at(-1)?.closest<HTMLElement>('div[aria-hidden]');
+      const status = container.querySelector<HTMLElement>(
+        '[aria-label="Scroll to top"]'
+      );
+      const merge = container
+        .querySelector('[aria-label="Merge"]')
+        ?.closest<HTMLElement>('div[aria-hidden]');
       expect(status?.classList.contains('hidden')).toBe(true);
       expect(merge?.classList.contains('hidden')).toBe(true);
       setScrolled(true);
@@ -582,9 +578,7 @@ describe('PR band to strip switch', () => {
                       get scrolled() {
                         return scrolled();
                       },
-                      compact: false,
                       changesVisible: false,
-                      onChecks: () => {},
                       onScrollToTop: () => {},
                     }),
               children: null,
@@ -812,15 +806,86 @@ describe('PR semantic pill layout', () => {
   });
 });
 
+describe('Slim bar D lifecycle actions', () => {
+  it.each(['draft', 'closed'] as const)(
+    'rechecks permission and pending state before changing a %s PR',
+    (scenario) => {
+      const source = createSamplePrPage(scenario);
+      const [allowed, setAllowed] = createSignal(false);
+      const [pending, setPending] = createSignal(false);
+      const changeState = vi.fn(async (key: PrActionKey) => {
+        await source.actions.changeState.run?.(key);
+      });
+      const container = document.createElement('div');
+      document.body.append(container);
+      const dispose = render(
+        () =>
+          createComponent(PrPageProvider, {
+            value: {
+              ...source,
+              actions: {
+                ...source.actions,
+                pending,
+                changeState: {
+                  ...source.actions.changeState,
+                  availableFor: (key) =>
+                    allowed() && source.actions.changeState.availableFor(key),
+                  run: changeState,
+                },
+              },
+            },
+            get children() {
+              return createComponent(PrSlimBar, {
+                get page() {
+                  return source.page();
+                },
+                scrolled: true,
+                changesVisible: false,
+                onScrollToTop: () => {},
+              });
+            },
+          }),
+        container
+      );
+      try {
+        const action = () =>
+          container.querySelector<HTMLButtonElement>(
+            'button:not([aria-label])'
+          );
+        expect(action()).toBeNull();
+        setAllowed(true);
+        const staleAction = action();
+        if (!staleAction) throw new Error('Missing lifecycle action');
+        setPending(true);
+        expect(staleAction.disabled).toBe(true);
+        staleAction.click();
+        expect(changeState).not.toHaveBeenCalled();
+        setPending(false);
+        setAllowed(false);
+        staleAction.click();
+        expect(changeState).not.toHaveBeenCalled();
+        setAllowed(true);
+        action()?.click();
+        expect(changeState).toHaveBeenCalledExactlyOnceWith(
+          scenario === 'draft' ? 'ready-for-review' : 'reopen'
+        );
+        expect(source.page()?.pullRequest.status).toBe('open');
+        expect(source.page()?.pullRequest.draft).toBe(false);
+      } finally {
+        dispose();
+        container.remove();
+      }
+    }
+  );
+});
 describe('PR strip scroll to top', () => {
   it.each([false, true])(
-    'scrolls the owning page and keeps checks and stack independent (reduced: %s)',
+    'scrolls the owning page without intercepting tab selection (reduced: %s)',
     (reduced) => {
       const container = document.createElement('div');
       document.body.append(container);
       const scroll = vi.fn();
-      const checks = vi.fn();
-      const stack = vi.fn();
+      mocks.openChanges.mockClear();
       let scroller: HTMLDivElement | undefined;
       vi.stubGlobal('matchMedia', (media: string) => ({
         media,
@@ -853,11 +918,8 @@ describe('PR strip scroll to top', () => {
                   get scrolled() {
                     return scrolled();
                   },
-                  compact: false,
                   changesVisible: false,
-                  onChecks: checks,
                   onScrollToTop,
-                  stack: createComponent(PrStackPill, { page, onClick: stack }),
                 }),
             });
           },
@@ -878,10 +940,12 @@ describe('PR strip scroll to top', () => {
           top: 0,
           behavior: reduced ? 'instant' : 'smooth',
         });
-        buttons[1].click();
-        buttons[2].click();
-        expect(checks).toHaveBeenCalledTimes(1);
-        expect(stack).toHaveBeenCalledTimes(1);
+        const changes = container.querySelector<HTMLInputElement>(
+          'input[value="changes"]'
+        );
+        if (!changes) throw new Error('Missing Changes tab');
+        changes.click();
+        expect(mocks.openChanges).toHaveBeenCalledTimes(1);
         expect(scroll).toHaveBeenCalledTimes(1);
       } finally {
         dispose();

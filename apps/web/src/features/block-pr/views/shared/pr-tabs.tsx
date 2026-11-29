@@ -13,7 +13,6 @@ import { Show } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
 
 export function PrTabs(props: {
-  compact?: boolean;
   fullWidth?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg';
 }) {
@@ -61,7 +60,6 @@ export function PrTabs(props: {
           accessory: (
             <Show
               when={
-                !props.compact &&
                 page()?.pullRequest.additions != null &&
                 page()?.pullRequest.deletions != null
               }
