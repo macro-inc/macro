@@ -614,7 +614,7 @@ impl<'a> TeamRead<'a> {
         // The reader's veto walks every message of a thread, so it runs on the
         // streamed threads that passed the checks above, not on every
         // streamed thread: inside that `EXISTS` the planner tests it first.
-        builder.push(hidden_veto::passes("ranked"));
+        hidden_veto::push_passes(&mut builder, "ranked", &self.params.link_ids);
         // A better copy is any copy in the inboxes that passes the same
         // checks, listed by this stream or not. The superset stream lists
         // every such copy, but only because a message lists only its own
@@ -755,13 +755,7 @@ impl<'a> TeamRead<'a> {
         )"#,
         );
         builder.push(",\n        ");
-        hidden_veto::push_ctes(
-            builder,
-            self.team_id,
-            &self.params.user_id,
-            &self.params.link_ids,
-            hidden_veto::Inboxes::Cte("contributing"),
-        );
+        hidden_veto::push_ctes(builder, self.team_id, &self.params.user_id);
         if !self.selected_inboxes.is_empty() {
             builder.push(include_str!("team_scope/selected_targets.sql"));
         }
@@ -915,7 +909,7 @@ impl<'a> TeamRead<'a> {
     fn push_checks(&self, builder: &mut QueryBuilder<'static, Postgres>) {
         self.push_match_and_allowed(builder);
         builder.push("\n");
-        builder.push(hidden_veto::passes("t"));
+        hidden_veto::push_passes(builder, "t", &self.params.link_ids);
     }
 
     /// The message match and the privacy rule on `t`.

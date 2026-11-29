@@ -869,13 +869,7 @@ fn build_query(
         builder.push("\n        WITH ");
         let mut needs_comma = false;
         if let Some(team_id) = params.team_id {
-            hidden_veto::push_ctes(
-                &mut builder,
-                team_id,
-                &params.user_id,
-                &params.link_ids,
-                hidden_veto::Inboxes::Team,
-            );
+            hidden_veto::push_ctes(&mut builder, team_id, &params.user_id);
             needs_comma = true;
         }
         if needs_shared_cte {
@@ -1005,7 +999,7 @@ fn build_query(
         builder.push_bind(team_id);
         builder.push(", unchecked_candidates.id)\n");
         // The reader's veto (`hidden_veto`), as `TeamRead` applies it.
-        builder.push(hidden_veto::passes("unchecked_candidates"));
+        hidden_veto::push_passes(&mut builder, "unchecked_candidates", &params.link_ids);
         builder.push(
             r#"
                 ) AS candidate_threads
