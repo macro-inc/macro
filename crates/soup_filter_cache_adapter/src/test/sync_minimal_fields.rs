@@ -240,16 +240,13 @@ async fn host_projections(
     operation_name: Option<&str>,
     variables: &Map<String, Value>,
     data: &Value,
-    identity: Option<&str>,
+    identity: &str,
 ) -> Result<Vec<ProjectionMutation>, ProjectionError<TursoStorageError>> {
-    let reuse = match identity {
-        Some(observed) => engine
-            .current_identity()
-            .await
-            .map_err(|error| SoupFilterCacheAdapterError(error.to_string()))?
-            .is_none_or(|bound| bound == observed),
-        None => true,
-    };
+    let reuse = engine
+        .current_identity()
+        .await
+        .map_err(|error| SoupFilterCacheAdapterError(error.to_string()))?
+        .is_none_or(|bound| bound == identity);
     let schema = engine.schema_snapshot();
     let storage = engine.storage();
     let mut projections = authoritative_projection_mutations(&schema, query, operation_name, data)?;
@@ -544,7 +541,7 @@ fn a_synced_page_writes_what_hydrating_it_writes() {
             operation,
             &variables(),
             &data,
-            Some(VIEWER),
+            VIEWER,
         )
         .await
         .unwrap();

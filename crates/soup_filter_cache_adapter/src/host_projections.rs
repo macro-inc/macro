@@ -129,7 +129,7 @@ where
         engine: &mut Engine<S>,
         page: SyncPageWrite<'_>,
     ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let reuse = reuses_stored_identity(engine, page.identity)
+        let reuse = reuses_stored_identity(engine, Some(page.identity))
             .await
             .map_err(ProjectionFailure::Engine)?;
         let schema = engine.schema_snapshot();

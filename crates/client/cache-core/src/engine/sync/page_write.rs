@@ -104,7 +104,7 @@ where
             operation_name: Some(&declaration.operation_name),
             variables: &page.variables,
             data: &page.data,
-            identity: page.identity.as_deref(),
+            identity: &page.identity,
             operation: &operation,
             updates: &updates,
         };
@@ -131,12 +131,11 @@ where
                 operation_name: Some(&declaration.operation_name),
                 variables: &page.variables,
                 data: &page.data,
-                identity: page.identity.as_deref(),
+                identity: Some(&page.identity),
             };
             self.sync_write_page_general(input, &fenced, write).await?
         } else {
-            self.sync_write_page(page.identity.as_deref(), updates, write)
-                .await?
+            self.sync_write_page(&page.identity, updates, write).await?
         };
         run.saved.insert(declaration.lane.clone(), stored);
 
@@ -191,7 +190,7 @@ where
     /// refreshed). `sync_page_needs_general_write` said no layers compose.
     async fn sync_write_page(
         &mut self,
-        identity: Option<&str>,
+        identity: &str,
         mut updates: RecordUpdates,
         write: PageWrite,
     ) -> Result<HydrationWriteResult, EngineError<S::Error>> {
@@ -201,10 +200,8 @@ where
             members,
         } = write;
         // `sync_page` already refused a page for another account.
-        if let Some(observed) = identity
-            && self.current_identity().await?.is_none()
-        {
-            self.bind_identity(observed).await?;
+        if self.current_identity().await?.is_none() {
+            self.bind_identity(identity).await?;
         }
         crate::page_retention::omit_hydration_pages(&mut updates);
 
