@@ -4,6 +4,7 @@ use std::{
     collections::{HashMap, HashSet},
     marker::PhantomData,
     str::FromStr,
+    sync::Arc,
 };
 
 use crate::domain::{
@@ -38,7 +39,17 @@ const MAX_CONCURRENT_PERMISSION_LOOKUPS: usize = 16;
 #[derive(Clone)]
 pub struct EntityAccessServiceImpl<R> {
     repo: R,
+    /// Document access levels already read, in a service that answers for one
+    /// read-only request ([`Self::for_one_query`]).
+    read_documents: Option<Arc<ReadDocumentLevels>>,
 }
+
+/// Each document's access level for a user, as one request read it; `None`
+/// is no access. The lock is held across the read that fills it, so a second
+/// batch over the same documents waits for the first and reads only what the
+/// first left out.
+#[derive(Default)]
+struct ReadDocumentLevels(tokio::sync::Mutex<HashMap<(String, String), Option<AccessLevel>>>);
 
 impl<R> EntityAccessServiceImpl<R>
 where
@@ -46,7 +57,60 @@ where
 {
     /// Create a new entity access service.
     pub fn new(repo: R) -> Self {
-        Self { repo }
+        Self {
+            repo,
+            read_documents: None,
+        }
+    }
+
+    /// This service for one request that only reads, such as a streamed sync
+    /// page: a document's access is read once however many of the request's
+    /// loaders ask for it (its permission and its properties), since nothing
+    /// the request reads changes under it. Never keep it past that request,
+    /// or it would miss sharing changes.
+    pub fn for_one_query(&self) -> Self {
+        Self {
+            repo: self.repo.clone(),
+            read_documents: Some(Arc::default()),
+        }
+    }
+
+    /// The repository's [`AccessRepository::get_documents_access`], each
+    /// document read at most once in a service [`Self::for_one_query`].
+    async fn documents_access(
+        &self,
+        document_ids: &[String],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<String, AccessLevel>, AccessError> {
+        let Some(read_documents) = &self.read_documents else {
+            return self.repo.get_documents_access(document_ids, user_id).await;
+        };
+        let user = user_id.as_ref().to_owned();
+        let key = |document_id: &String| (user.clone(), document_id.clone());
+        let mut levels = read_documents.0.lock().await;
+
+        // Read only the documents no earlier batch of the request read; a
+        // failed read records nothing, so the next batch tries again.
+        let unread = document_ids
+            .iter()
+            .filter(|document_id| !levels.contains_key(&key(document_id)))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !unread.is_empty() {
+            let found = self.repo.get_documents_access(&unread, user_id).await?;
+            for document_id in unread {
+                let level = found.get(&document_id).copied();
+                levels.insert(key(&document_id), level);
+            }
+        }
+
+        Ok(document_ids
+            .iter()
+            .filter_map(|document_id| {
+                let level = levels.get(&key(document_id)).copied().flatten()?;
+                Some((document_id.clone(), level))
+            })
+            .collect())
     }
 
     /// Get access level for entity types with dedicated repository queries.
@@ -131,8 +195,7 @@ where
                 if document_ids.is_empty() {
                     return None;
                 }
-                self.repo
-                    .get_documents_access(&document_ids, user_id)
+                self.documents_access(&document_ids, user_id)
                     .await
                     .inspect_err(|error| {
                         tracing::warn!(?error, "bulk document access check failed");
@@ -463,10 +526,7 @@ where
         user_id: &MacroUserId<Lowercase<'_>>,
         document_ids: &[String],
     ) -> Result<HashMap<String, EntityAccessReceipt<ViewAccessLevel>>, AccessError> {
-        let levels = self
-            .repo
-            .get_documents_access(document_ids, user_id)
-            .await?;
+        let levels = self.documents_access(document_ids, user_id).await?;
         let mut receipts = HashMap::with_capacity(levels.len());
         for (document_id, access_level) in levels {
             // The permission check the single-document path makes: a level

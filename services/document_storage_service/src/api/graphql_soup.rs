@@ -204,9 +204,16 @@ fn insert_graphql_context_data(
         return;
     };
 
+    // A stream page's permission and property loaders both check its
+    // documents' access: one read serves both. Only a stream page, a single
+    // query, may share it; a request that mutates must see its own changes.
+    let read_access = match stream_page {
+        Some(_) => std::sync::Arc::new(state.entity_access_service.for_one_query()),
+        None => state.entity_access_service.clone(),
+    };
     let property_reader = complete_graph::PropertiesEntityPropertyReader::new(
         state.properties_service.clone(),
-        state.entity_access_service.clone(),
+        read_access.clone(),
     );
     let property_writer = complete_graph::PropertiesEntityPropertyWriter::new(
         state.properties_service.clone(),
@@ -307,11 +314,8 @@ fn insert_graphql_context_data(
         viewer_id,
         email_content_reader,
     );
-    let permissions = complete_graph::entity_permission_loader(
-        macro_user_id.clone(),
-        organization_id,
-        state.entity_access_service.clone(),
-    );
+    let permissions =
+        complete_graph::entity_permission_loader(macro_user_id.clone(), organization_id, read_access);
     // A stream page is one query (`Some`): a request or subscription
     // (`None`) may also mutate, or outlive what it read.
     if stream_page.is_some() {

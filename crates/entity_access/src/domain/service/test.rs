@@ -5,6 +5,7 @@ use super::*;
 
 mod call_session;
 mod entity_audiences;
+mod one_query;
 mod telemetry;
 use crate::domain::models::{
     AdminParticipantRole, AdminTeamRole, AnyEntityPermission, BotAccessScope, BotId,
