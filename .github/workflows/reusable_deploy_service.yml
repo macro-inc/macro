@@ -279,22 +279,56 @@ jobs:
         if: needs.setup.outputs.has_binaries == 'true' || needs.setup.outputs.has_lambdas == 'true'
         run: |
           set -euo pipefail
+
+          : "${RUN_ID:?RUN_ID is required}"
+          : "${RUN_ATTEMPT:?RUN_ATTEMPT is required}"
+          : "${SERVICE:?SERVICE is required}"
+
           if ! command -v nsc >/dev/null 2>&1; then
             echo "::error::nsc CLI not found — this job expects a Namespace runner (or add namespacelabs/nscloud-setup)"
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/handoff"
-          if [[ "$HAS_BINARIES" == "true" ]]; then
-            nsc artifact download "$BASE/prebuilt-binaries.tar.gz" "$RUNNER_TEMP/handoff/prebuilt-binaries.tar.gz"
+
+          # Each build uploads under the attempt that ran it. "Re-run failed jobs" keeps
+          # the builds that passed on an earlier attempt, so look from this attempt back
+          # to the first and take the newest upload. Only "not found" moves on to an
+          # older attempt; any other failure stops here.
+          download() {
+            local file=$1 attempt key log
+            log=$(mktemp)
+            for ((attempt = RUN_ATTEMPT; attempt >= 1; attempt--)); do
+              key="handoff/$RUN_ID-$attempt/$SERVICE/$file"
+              if nsc artifact download "$key" "$RUNNER_TEMP/handoff/$file" >"$log" 2>&1; then
+                cat "$log"
+                echo "Using $key"
+                return 0
+              fi
+              # The CLI's answer for a missing key: `Failed: <key> not found in namespace "<ns>"`.
+              if ! grep -qF "Failed: $key not found in namespace " "$log"; then
+                cat "$log" >&2
+                echo "::error::Could not download $key"
+                return 1
+              fi
+              echo "Attempt $attempt uploaded no $SERVICE/$file"
+            done
+            echo "::error::No attempt of run $RUN_ID has $SERVICE/$file. Handoffs expire 24 hours after upload: re-run all jobs to rebuild it."
+            return 1
+          }
+
+          if [[ "${HAS_BINARIES:-}" == "true" ]]; then
+            download prebuilt-binaries.tar.gz
           fi
-          if [[ "$HAS_LAMBDAS" == "true" ]]; then
-            nsc artifact download "$BASE/lambda-artifacts.tar.gz" "$RUNNER_TEMP/handoff/lambda-artifacts.tar.gz"
+          if [[ "${HAS_LAMBDAS:-}" == "true" ]]; then
+            download lambda-artifacts.tar.gz
           fi
         shell: bash
         env:
           HAS_BINARIES: ${{ needs.setup.outputs.has_binaries }}
           HAS_LAMBDAS: ${{ needs.setup.outputs.has_lambdas }}
-          BASE: handoff/${{ github.run_id }}-${{ github.run_attempt }}/${{ inputs.service-name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVICE: ${{ inputs.service-name }}
       - name: Cache Pulumi plugins
         uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
         with:
