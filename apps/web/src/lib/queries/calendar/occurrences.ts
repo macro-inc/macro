@@ -349,9 +349,10 @@ async function readAgain(
 }
 
 /**
- * Per occurrence query, when its last fetched answer landed, as a count over
- * every occurrence query's answers. A write that fetched nothing (a seed, an
- * optimistic patch, a rollback) leaves it as it was.
+ * Per occurrence query, when the answer it holds was fetched, as a count over
+ * every occurrence query's answers. An optimistic patch leaves it as it was, a
+ * seed takes the copied answer's, and a failed write's rollback puts back the
+ * one its snapshot had (`snapshotOccurrenceViewports`).
  */
 const fetchedAnswerOrder = new WeakMap<object, number>();
 const countingClients = new WeakSet<QueryClient>();
@@ -369,6 +370,39 @@ function countFetchedAnswers(client: QueryClient) {
     fetchedAnswers += 1;
     fetchedAnswerOrder.set(event.query, fetchedAnswers);
   });
+}
+
+/**
+ * What every cached occurrence viewport holds, and when that answer was
+ * fetched, for a failed write to put back. A viewport that fetched again
+ * while the write was out gets its older answer back with that answer's
+ * order: kept at the newer fetch, the older answer would count as newer than
+ * what the other transport fetched since, and be seeded over it.
+ */
+export function snapshotOccurrenceViewports(client: QueryClient) {
+  const cache = client.getQueryCache();
+  const saved = client
+    .getQueriesData<CalendarOccurrencesData>({
+      queryKey: calendarKeys.occurrences._def,
+    })
+    .map(([queryKey, data]) => {
+      const query = cache.find({ queryKey, exact: true });
+      return {
+        queryKey,
+        data,
+        order: query ? fetchedAnswerOrder.get(query) : undefined,
+      };
+    });
+  return () => {
+    for (const { queryKey, data, order } of saved) {
+      if (data === undefined) continue;
+      client.setQueryData(queryKey, data);
+      const query = cache.find({ queryKey, exact: true });
+      if (!query) continue;
+      if (order === undefined) fetchedAnswerOrder.delete(query);
+      else fetchedAnswerOrder.set(query, order);
+    }
+  };
 }
 
 /**
