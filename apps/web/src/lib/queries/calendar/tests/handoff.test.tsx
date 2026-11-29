@@ -1271,4 +1271,49 @@ describe('a failed write', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each(['removed', 'created again'] as const)(
+    'leaves a viewport %s while it was out as it is',
+    async (change) => {
+      vi.useFakeTimers();
+      cacheHost = () => undefined;
+      const { queryKey } = calendarKeys.occurrences('user-1', range);
+      const refused = deferred<unknown>();
+      const sent = deferred<void>();
+      mocks.deleteCalendarEvent.mockImplementationOnce(() => {
+        sent.resolve();
+        return refused.promise;
+      });
+      const write = renderHook(() => useDeleteCalendarEventMutation());
+      try {
+        await client.fetchQuery({ queryKey, queryFn: async () => initialData });
+        const removal = write.mutateAsync({ eventId: 'another-event' });
+        await sent.promise;
+        // The viewport goes while the write is out, and maybe opens again:
+        // what it reads then has no part of the write in it.
+        client.removeQueries({ queryKey, exact: true });
+        if (change === 'created again') {
+          await client.fetchQuery({
+            queryKey,
+            queryFn: async () => updatedData,
+          });
+        }
+        refused.resolve(err([{ code: 'HTTP_ERROR', message: 'refused' }]));
+        await expect(removal).rejects.toThrow();
+
+        expect({
+          open:
+            client.getQueryCache().find({ queryKey, exact: true }) !==
+            undefined,
+          data: client.getQueryData(queryKey),
+        }).toEqual(
+          change === 'removed'
+            ? { open: false, data: undefined }
+            : { open: true, data: updatedData }
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
 });
