@@ -204,6 +204,20 @@ pub enum SoupQuery<T> {
 }
 
 impl<T> SoupQuery<T> {
+    /// The timestamp sort and the filter of a [`SoupQuery::Simple`] query,
+    /// which its cursors carry; `None` for any other sort.
+    pub fn simple_sort(&self) -> Option<(SimpleSortMethod, &T)> {
+        match self {
+            SoupQuery::Simple(SimpleQueryInner(query)) => {
+                Some((*query.sort_method(), query.filter()))
+            }
+            SoupQuery::Frecency(_)
+            | SoupQuery::Touched(_)
+            | SoupQuery::Notified(_)
+            | SoupQuery::Property(_) => None,
+        }
+    }
+
     pub(crate) fn map<F, U>(self, f: F) -> SoupQuery<U>
     where
         F: FnOnce(T) -> U,

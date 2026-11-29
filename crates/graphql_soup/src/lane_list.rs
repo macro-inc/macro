@@ -33,7 +33,7 @@ use soup::domain::{
 use tokio::time::Instant;
 use tracing::{Instrument as _, field::Empty};
 
-use crate::inputs::{SimpleSortKey, decode_simple_cursor};
+use crate::inputs::decode_simple_cursor;
 
 #[cfg(test)]
 mod test;
@@ -54,6 +54,8 @@ const ITEM_CHUNK: u16 = 5_000;
 /// from where its pages got to. Ids are served whatever their age: they carry
 /// no fields.
 const ITEM_LIST_MAX_AGE: Duration = Duration::from_secs(30);
+
+const NEEDS_TIMESTAMP_SORT: &str = "a Soup lane list needs a timestamp sort";
 
 /// What a lane's pages select of their items, which decides how its list is
 /// fetched.
@@ -99,8 +101,10 @@ struct LaneList {
     next_cursor: String,
     /// The order the list is fetched in.
     direction: SoupSortDirection,
-    /// The sort and filter every page's cursor carries.
-    key: SimpleSortKey,
+    /// The timestamp sort every page's cursor carries.
+    sort: SimpleSortMethod,
+    /// The filter every page's cursor carries, as the request gave it.
+    filter: EntityFilterAst,
     /// What the lane's pages select.
     fields: ListedFields,
     /// Items fetched and not yet served, in page order.
@@ -160,12 +164,11 @@ impl SoupLaneLists {
         &'a self,
         service: &'a S,
         request: SoupRequest<EntityFilterAst>,
-        key: SimpleSortKey,
         fields: ListedFields,
         continuation: Option<&'a str>,
         team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
     ) -> BoxFuture<'a, async_graphql::Result<PaginatedOpaqueCursor<SoupProjectionHydration>>> {
-        Box::pin(self.page_inner(service, request, key, fields, continuation, team_receipt))
+        Box::pin(self.page_inner(service, request, fields, continuation, team_receipt))
     }
 
     /// [`Self::page`], before it is boxed.
@@ -173,11 +176,14 @@ impl SoupLaneLists {
         &self,
         service: &S,
         request: SoupRequest<EntityFilterAst>,
-        key: SimpleSortKey,
         fields: ListedFields,
         continuation: Option<&str>,
         team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
     ) -> async_graphql::Result<PaginatedOpaqueCursor<SoupProjectionHydration>> {
+        let Some((sort, filter)) = request.cursor.simple_sort() else {
+            return Err(async_graphql::Error::new(NEEDS_TIMESTAMP_SORT));
+        };
+        let (sort, filter) = (sort, filter.clone());
         let limit = request.limit.max(1);
         let SoupRequest {
             soup_type,
@@ -205,7 +211,8 @@ impl SoupLaneLists {
             None => LaneList {
                 next_cursor: String::new(),
                 direction: sort_direction,
-                key,
+                sort,
+                filter,
                 fields,
                 remaining: VecDeque::new(),
                 fetched_at: Instant::now(),
@@ -244,9 +251,7 @@ impl SoupLaneLists {
                 .instrument(span.clone())
                 .await?;
             let Some(fetched) = output.into_simple() else {
-                return Err(async_graphql::Error::new(
-                    "a Soup lane list needs a timestamp sort",
-                ));
+                return Err(async_graphql::Error::new(NEEDS_TIMESTAMP_SORT));
             };
             span.record(
                 "sync.fetched",
@@ -306,8 +311,8 @@ impl LaneList {
         let page = self
             .remaining
             .drain(..take)
-            .paginate_on(usize::from(limit), self.key.sort)
-            .filter_on(self.key.filter.clone())
+            .paginate_on(usize::from(limit), self.sort)
+            .filter_on(self.filter.clone())
             .into_page()
             .type_erase()
             .map(|item| item.0);

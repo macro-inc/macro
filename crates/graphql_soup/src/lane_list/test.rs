@@ -207,13 +207,6 @@ fn request(limit: u16, cursor: Option<&str>) -> SoupRequest<EntityFilterAst> {
     }
 }
 
-fn key() -> SimpleSortKey {
-    SimpleSortKey {
-        sort: SimpleSortMethod::CreatedAt,
-        filter: EntityFilterAst::default(),
-    }
-}
-
 fn ids(page: &PaginatedOpaqueCursor<SoupProjectionHydration>) -> Vec<Uuid> {
     page.items.iter().map(|listed| listed.item.id()).collect()
 }
@@ -229,7 +222,6 @@ async fn page_of(
         .page(
             soup,
             request(limit, continuation),
-            key(),
             fields,
             continuation,
             None,

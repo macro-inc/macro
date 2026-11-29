@@ -398,10 +398,7 @@ where
         }
     });
     let continuation = input.continuation_cursor().map(str::to_owned);
-    let (request, sort_key) = match lane_list {
-        Some(_) => input.into_keyed_request(macro_user_id, link_ids)?,
-        None => (input.into_request(macro_user_id, link_ids)?, None),
-    };
+    let request = input.into_request(macro_user_id, link_ids)?;
     span.record("limit", request.limit);
     if channel_reads == SoupChannelReads::Primary && !request.is_channel_directory_page() {
         return Err(async_graphql::Error::new(PRIMARY_CHANNEL_READS_REFUSED));
@@ -419,13 +416,12 @@ where
     // A timestamp-sorted page of a sync stream is a slice of the lane's
     // ordered list.
     let page = if let Some((lists, fields)) = lane_list
-        && let Some(sort_key) = sort_key
+        && request.cursor.simple_sort().is_some()
     {
         let page = lists
             .page(
                 service,
                 request,
-                sort_key,
                 fields,
                 continuation.as_deref(),
                 team_receipt,
