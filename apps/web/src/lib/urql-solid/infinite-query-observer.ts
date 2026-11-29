@@ -146,9 +146,15 @@ export class InfiniteQueryObserver<
     PageData,
     PageParam,
     SelectedData
-  >(() => {
-    if (!this.destroyed) this.emit();
-  });
+  >(
+    {
+      select: () => this.options.select,
+      previousData: () => this.state.previousData,
+    },
+    () => {
+      if (!this.destroyed) this.emit();
+    }
+  );
   private emissionBatchDepth = 0;
   private pendingEmission = false;
   private actionController = new AbortController();
@@ -202,11 +208,7 @@ export class InfiniteQueryObserver<
     SelectedData
   > {
     const infiniteData = this.successfulPages();
-    const selection = this.selection.derive(
-      infiniteData,
-      this.options.select,
-      this.state.previousData
-    );
+    const selection = this.selection.derive(infiniteData);
     const data = selection.data;
     let derivationError = selection.error;
 
