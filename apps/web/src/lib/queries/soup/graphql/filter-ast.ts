@@ -7,10 +7,13 @@ import type {
   GraphqlChannelLiteral,
   GraphqlChannelThreadLiteral,
   GraphqlChatLiteral,
+  GraphqlCrmAssociation,
   GraphqlCrmCompanyLiteral,
   GraphqlCrmContactLiteral,
+  GraphqlCrmScope,
   GraphqlDocumentLiteral,
   GraphqlEmailLiteral,
+  GraphqlEmailValue,
   GraphqlEntityFilterAst,
   GraphqlFilterPropertiesLiteral,
   GraphqlForeignEntityLiteral,
@@ -369,21 +372,95 @@ export type GraphqlTargetTrees = {
   [T in keyof GraphqlTargetLiterals]?: FilterTree<GraphqlTargetLiterals[T]>;
 };
 
+declare const crmScopedEmailBrand: unique symbol;
+
+/**
+ * A CRM scope and the email tree it is sent with. Only `crmScopedEmail` can
+ * build one (the brand is not exported), so the scope is never sent without
+ * its tree.
+ */
+export type CrmScopedEmail = {
+  readonly crmScope: GraphqlCrmScope;
+  readonly tree: FilterTree<GraphqlEmailLiteral>;
+  readonly [crmScopedEmailBrand]: true;
+};
+
+/** Mail with `value` in any direction, shaped as the server's `any_direction`. */
+function anyDirection(
+  value: GraphqlEmailValue
+): FilterTree<GraphqlEmailLiteral> {
+  const leaf = (literal: GraphqlEmailLiteral) => literalTree(literal);
+  return joinTrees(
+    'or',
+    joinTrees('or', leaf({ sender: value }), leaf({ cc: value })),
+    joinTrees('or', leaf({ bcc: value }), leaf({ recipient: value }))
+  );
+}
+
+/**
+ * A CRM-scoped email filter, built as the server's `expand_crm_scope` builds
+ * it for REST: the values lowercased, one any-direction tree per value, ORed
+ * left to right, then ANDed after the caller's tree, so CRM inputs keep the
+ * same scope and filter pair as before. Undefined for an empty list, which
+ * sets no scope; domains and addresses together are refused, as REST refuses
+ * them.
+ */
+export function crmScopedEmail(
+  scope: { domains?: readonly string[]; addresses?: readonly string[] },
+  callerTree?: FilterTree<GraphqlEmailLiteral>
+): CrmScopedEmail | undefined {
+  const domains = scope.domains?.length ? scope.domains : undefined;
+  const addresses = scope.addresses?.length ? scope.addresses : undefined;
+  if (domains && addresses) unsupported('CRM domains and addresses together');
+  const values = (domains ?? addresses)?.map((value) => value.toLowerCase());
+  if (!values) return undefined;
+  const scopeTree = values
+    .map((value) =>
+      anyDirection(domains ? { domain: value } : { complete: value })
+    )
+    .reduce((left, right) => joinTrees('or', left, right));
+  return {
+    crmScope: domains ? { domains: values } : { addresses: values },
+    tree: callerTree ? joinTrees('and', callerTree, scopeTree) : scopeTree,
+  } as CrmScopedEmail;
+}
+
+/** The filters beside the per-target trees. */
+export type GraphqlFilterOptions = {
+  favoritesOnly?: boolean;
+  crmAssociation?: GraphqlCrmAssociation;
+  /** Takes the email target's place; the tree already holds its filter. */
+  crmScopedEmail?: CrmScopedEmail;
+};
+
 /**
  * Encodes each target's filter tree as the GraphQL `filters` input,
  * regrouping any expression over the depth limit. Keys follow the REST
  * translation's order, which live lists' input keys depend on.
  */
 export function graphqlTargetFilters(
-  trees: GraphqlTargetTrees
+  trees: GraphqlTargetTrees,
+  options: GraphqlFilterOptions = {}
 ): GraphqlEntityFilterAst {
   const filters: GraphqlEntityFilterAst = {};
+  if (options.favoritesOnly !== undefined)
+    filters.favoritesOnly = options.favoritesOnly;
+  if (options.crmAssociation) filters.crmAssociation = options.crmAssociation;
   if (trees.calf) filters.calendarEventFilter = graphqlExpr(trees.calf);
   if (trees.df) filters.documentFilter = graphqlExpr(trees.df);
   if (trees.pf) filters.projectFilter = graphqlExpr(trees.pf);
   if (trees.if) filters.initiativeFilter = graphqlExpr(trees.if);
   if (trees.cf) filters.chatFilter = graphqlExpr(trees.cf);
-  if (trees.ef) filters.emailFilter = { tree: graphqlExpr(trees.ef) };
+  const scoped = options.crmScopedEmail;
+  if (scoped) {
+    if (trees.ef) unsupported('a CRM scope beside a separate email filter');
+    filters.emailFilter = {
+      crmScope: scoped.crmScope,
+      tree: graphqlExpr(scoped.tree),
+    };
+  } else if (trees.ef) {
+    filters.emailFilter = { tree: graphqlExpr(trees.ef) };
+  }
   if (trees.chanf) filters.channelFilter = graphqlExpr(trees.chanf);
   if (trees.cthf) filters.channelThreadFilter = graphqlExpr(trees.cthf);
   if (trees.callf) filters.callFilter = graphqlExpr(trees.callf);

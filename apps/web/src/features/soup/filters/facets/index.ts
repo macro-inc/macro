@@ -5,6 +5,7 @@ export type {
   TargetExpr,
 } from './clause';
 export { and, clause, combine, eq, literal, not, or } from './clause';
+export { type FacetTree, joinFacetTrees } from './clause-graphql';
 export {
   compileClause,
   compileFacets,
@@ -16,6 +17,7 @@ export {
 export {
   compileGraphqlClause,
   compileGraphqlFacets,
+  type FacetFilterTrees,
   graphqlFiltersFromFacetTrees,
   mergeGraphqlFacetTrees,
 } from './compile-graphql';

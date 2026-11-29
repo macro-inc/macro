@@ -1,4 +1,5 @@
 import {
+  type GraphqlFilterOptions,
   type GraphqlTargetTrees,
   graphqlTargetFilters,
 } from '@queries/soup/graphql/filter-ast';
@@ -114,15 +115,17 @@ export const mergeGraphqlFacetTrees = (
 };
 
 /**
- * Encodes facet trees as the GraphQL `filters` input, throwing the first
- * rejection among the targets still present.
+ * Encodes facet trees, with any filters beside them, as the GraphQL
+ * `filters` input, throwing the first rejection among the targets still
+ * present.
  */
 export function graphqlFiltersFromFacetTrees(
-  trees: FacetFilterTrees
+  trees: FacetFilterTrees,
+  options?: GraphqlFilterOptions
 ): GraphqlEntityFilterAst {
   for (const target of TARGETS) {
     const tree = trees[target];
     if (tree?.op === 'rejected') throw tree.error;
   }
-  return graphqlTargetFilters(trees as GraphqlTargetTrees);
+  return graphqlTargetFilters(trees as GraphqlTargetTrees, options);
 }
