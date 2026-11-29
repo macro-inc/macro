@@ -2,61 +2,22 @@
 //! response bytes here; each decoded frame is applied as its own engine call so
 //! the worker can schedule foreground reads between frames.
 
-use super::{
-    BrowserEngine, BrowserStorage, CacheEngine, JsWriteResult, err_js, js_write_result, to_js,
-};
+use super::{CacheEngine, JsWriteResult, err_js, js_write_result, to_js};
 use crate::query_telemetry;
-use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
-    SyncApplied, SyncFailureKind, SyncHooks, SyncPageWrite, SyncRunResult, SyncStartArgs,
-    SyncStateError, SyncStreamError, SyncStreamFailureClass, SyncWriteError,
+    SyncApplied, SyncFailureKind, SyncRunResult, SyncStartArgs, SyncStateError, SyncStreamError,
+    SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
-use cache_turso::TursoStorageError;
 use serde::Serialize;
-use soup_filter_cache_adapter::WriteResponse;
-use soup_filter_cache_adapter::host_projections::{
-    ProjectionFailure, deletion_projections, reuses_stored_identity, write_projections,
-};
+use soup_filter_cache_adapter::host_projections::{SoupSyncHooks, SyncClock};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
 
-/// Browser composition edge: the same projections as `hydrateQuery` and
-/// `deleteKeys`, and the worker's clock.
-struct BrowserSyncHooks;
+/// The worker's clocks: `performance.now()` and the wall clock.
+struct BrowserClock;
 
-impl SyncHooks<BrowserStorage> for BrowserSyncHooks {
-    type Error = ProjectionFailure<TursoStorageError>;
-
-    async fn page_projections(
-        &self,
-        engine: &mut BrowserEngine,
-        page: SyncPageWrite<'_>,
-    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let reuse = reuses_stored_identity(engine, page.identity)
-            .await
-            .map_err(ProjectionFailure::Engine)?;
-        let schema = engine.schema_snapshot();
-        let response = WriteResponse::with_updates(
-            &schema,
-            page.query,
-            page.operation_name,
-            page.variables,
-            page.data,
-            page.updates,
-        );
-        write_projections(engine, page.operation, &response, reuse).await
-    }
-
-    async fn deletion_projections(
-        &self,
-        engine: &mut BrowserEngine,
-        keys: &[EntityKey<'static>],
-    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let keys = keys.iter().map(ToString::to_string).collect::<Vec<_>>();
-        deletion_projections(engine, &keys).await
-    }
-
+impl SyncClock for BrowserClock {
     fn monotonic_ms(&self) -> f64 {
         query_telemetry::now_ms()
     }
@@ -228,7 +189,7 @@ impl CacheEngine {
                     return Err(error);
                 }
             };
-            let result = engine.sync_apply_next(&mut run, &BrowserSyncHooks).await;
+            let result = engine.sync_apply_next(&mut run, &SoupSyncHooks(BrowserClock)).await;
             state.sync_run = Some(run);
             let applied = match result {
                 Ok(applied) => applied,

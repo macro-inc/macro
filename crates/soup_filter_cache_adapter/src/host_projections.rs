@@ -1,7 +1,14 @@
-//! Projection composition for the streamed sync's writes in both cache hosts
-//! (`cache-wasm` and the native `graphql_cache_plugin`): what a synced page
-//! and a membership lane's deletions add to the predicate index. They compose
-//! the same projections as the hosts' own hydration and server deletions.
+//! Projection composition both cache hosts (`cache-wasm` and the native
+//! `graphql_cache_plugin`) share: whether a write reuses what storage holds
+//! for its account, a server deletion's projections, and the streamed sync's
+//! hooks ([`SoupSyncHooks`]), which compose a synced page and a membership
+//! lane's deletions like the hosts' own hydration and server deletions.
+//!
+//! A sync page never switches the cache's account (cache-core ends the run
+//! before composing one for another account), so the sync path needs no host
+//! step before an account switch; the browser's queue salvage
+//! (`salvage::forget`), which the hosts' ordinary writes run before one, is
+//! not needed there.
 
 use crate::mail::ProjectionError;
 use crate::{
@@ -11,6 +18,9 @@ use crate::{
 use cache_core::engine::{Engine, EngineError, PassReads};
 use cache_core::predicate::{PredicateIndexStorage, ProjectionMutation};
 use cache_core::store::DurableRead;
+use cache_core::sync::{SyncHooks, SyncPageWrite};
+use cache_core::value::EntityKey;
+use maybe_send::MaybeSync;
 use predicate_index::RecordKey;
 
 /// Why projection composition failed; storage errors keep their reset marker.
@@ -90,4 +100,64 @@ pub async fn deletion_projections<S: PredicateIndexStorage>(
             .map_err(ProjectionFailure::Projection)?,
     );
     Ok(crate::properties::current_mutations(projections))
+}
+
+/// The clocks a sync run reads, from its host.
+pub trait SyncClock {
+    /// Monotonic milliseconds, for write timing.
+    fn monotonic_ms(&self) -> f64;
+
+    /// Unix milliseconds, for `completedAt`.
+    fn wall_clock_ms(&self) -> i64;
+}
+
+/// Both hosts' [`SyncHooks`]: a page composes what ordinary hydration of it
+/// writes ([`write_projections`]), a membership deletion what a server
+/// deletion writes ([`deletion_projections`]); the clocks are the host's.
+pub struct SoupSyncHooks<C>(pub C);
+
+impl<S, C> SyncHooks<S> for SoupSyncHooks<C>
+where
+    S: PredicateIndexStorage + MaybeSync,
+    for<'a> PassReads<'a, S>: DurableRead<Error = S::Error>,
+    C: SyncClock + MaybeSync,
+{
+    type Error = ProjectionFailure<S::Error>;
+
+    async fn page_projections(
+        &self,
+        engine: &mut Engine<S>,
+        page: SyncPageWrite<'_>,
+    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
+        let reuse = reuses_stored_identity(engine, page.identity)
+            .await
+            .map_err(ProjectionFailure::Engine)?;
+        let schema = engine.schema_snapshot();
+        let response = WriteResponse::with_updates(
+            &schema,
+            page.query,
+            page.operation_name,
+            page.variables,
+            page.data,
+            page.updates,
+        );
+        write_projections(engine, page.operation, &response, reuse).await
+    }
+
+    async fn deletion_projections(
+        &self,
+        engine: &mut Engine<S>,
+        keys: &[EntityKey<'static>],
+    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
+        let keys = keys.iter().map(ToString::to_string).collect::<Vec<_>>();
+        deletion_projections(engine, &keys).await
+    }
+
+    fn monotonic_ms(&self) -> f64 {
+        self.0.monotonic_ms()
+    }
+
+    fn wall_clock_ms(&self) -> i64 {
+        self.0.wall_clock_ms()
+    }
 }

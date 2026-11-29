@@ -14,9 +14,11 @@
 pub use crate::engine::SyncFailure;
 use crate::engine::{
     HydratedPages, NativeSyncHooks, SyncApplyFailure, SyncPublication, WeakEngineHandle,
+    native_sync_hooks,
 };
 use async_trait::async_trait;
-use cache_core::sync::{SyncHooks, SyncRun, SyncRunResult, SyncStartArgs, SyncStreamFailureClass};
+use cache_core::sync::{SyncRun, SyncRunResult, SyncStartArgs, SyncStreamFailureClass};
+use soup_filter_cache_adapter::host_projections::SyncClock;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -241,11 +243,11 @@ impl SyncRuns {
         let publish_interval = self.publish_interval;
         let stall_timeout = self.stall_timeout;
         tauri::async_runtime::spawn(active.tracker.track_future(async move {
-            let hooks = NativeSyncHooks::new();
+            let hooks = native_sync_hooks();
             // Reading the saved state is not interrupted: a stop that comes
             // meanwhile ends the run before it opens the stream. A failure
             // here still frees the slot below.
-            let outcome = match engine.sync_begin(&args, hooks.monotonic_ms()).await {
+            let outcome = match engine.sync_begin(&args, hooks.0.monotonic_ms()).await {
                 Ok(run) => {
                     let stream = Stream {
                         opener: opener.as_ref(),
@@ -372,7 +374,7 @@ async fn drive(
     publish: impl Fn(SyncPublication),
 ) -> SyncRunOutcome {
     let read = read_stream(engine, stream, args, &mut run, hooks, publish).await;
-    let now = hooks.monotonic_ms();
+    let now = hooks.0.monotonic_ms();
     let outcome = match read.and_then(|()| run.finish(now).map_err(SyncFailure::from)) {
         Ok(result) => SyncRunOutcome::Completed(result),
         Err(failure) => SyncRunOutcome::Failed {

@@ -5,18 +5,12 @@
 use super::access::EngineAccess;
 use super::authority::AuthorityListener;
 use super::{AffectedOperationsResultWire, EngineState, WriteResultWire, wire_write_result};
-use cache_core::engine::Engine;
-use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
-    SyncApplied, SyncFailureKind, SyncHooks, SyncPageWrite, SyncRun, SyncStartArgs,
-    SyncStateError, SyncStreamError, SyncStreamFailureClass, SyncWriteError,
+    SyncApplied, SyncFailureKind, SyncRun, SyncStartArgs, SyncStateError, SyncStreamError,
+    SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
-use cache_turso::{TursoStorage, TursoStorageError};
-use soup_filter_cache_adapter::WriteResponse;
-use soup_filter_cache_adapter::host_projections::{
-    ProjectionFailure, deletion_projections, reuses_stored_identity, write_projections,
-};
+use soup_filter_cache_adapter::host_projections::{SoupSyncHooks, SyncClock};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Weak};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -87,53 +81,12 @@ impl From<SyncStreamError> for SyncFailure {
     }
 }
 
-/// The native composition edge: the same projections as
-/// `graphql_cache_hydrate` and `graphql_cache_delete_records`, and the host's
-/// clocks. Monotonic time counts from the run's start.
-pub(crate) struct NativeSyncHooks {
+/// The native run's clocks. Monotonic time counts from the run's start.
+pub(crate) struct NativeClock {
     started: Instant,
 }
 
-impl NativeSyncHooks {
-    pub(crate) fn new() -> Self {
-        Self {
-            started: Instant::now(),
-        }
-    }
-}
-
-impl SyncHooks<TursoStorage> for NativeSyncHooks {
-    type Error = ProjectionFailure<TursoStorageError>;
-
-    async fn page_projections(
-        &self,
-        engine: &mut Engine<TursoStorage>,
-        page: SyncPageWrite<'_>,
-    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let reuse = reuses_stored_identity(engine, page.identity)
-            .await
-            .map_err(ProjectionFailure::Engine)?;
-        let schema = engine.schema_snapshot();
-        let response = WriteResponse::with_updates(
-            &schema,
-            page.query,
-            page.operation_name,
-            page.variables,
-            page.data,
-            page.updates,
-        );
-        write_projections(engine, page.operation, &response, reuse).await
-    }
-
-    async fn deletion_projections(
-        &self,
-        engine: &mut Engine<TursoStorage>,
-        keys: &[EntityKey<'static>],
-    ) -> Result<Vec<ProjectionMutation>, Self::Error> {
-        let keys = keys.iter().map(ToString::to_string).collect::<Vec<_>>();
-        deletion_projections(engine, &keys).await
-    }
-
+impl SyncClock for NativeClock {
     fn monotonic_ms(&self) -> f64 {
         self.started.elapsed().as_secs_f64() * 1_000.0
     }
@@ -145,6 +98,18 @@ impl SyncHooks<TursoStorage> for NativeSyncHooks {
                 i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
             })
     }
+}
+
+/// The native composition edge: the same projections as
+/// `graphql_cache_hydrate` and `graphql_cache_delete_records`, and the
+/// native clocks.
+pub(crate) type NativeSyncHooks = SoupSyncHooks<NativeClock>;
+
+/// Hooks for a run starting now.
+pub(crate) fn native_sync_hooks() -> NativeSyncHooks {
+    SoupSyncHooks(NativeClock {
+        started: Instant::now(),
+    })
 }
 
 /// What one applied frame changed, for webview notifications.

@@ -7524,6 +7524,7 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.0",
  "item-filter-index",
+ "maybe_send",
  "predicate-index",
  "serde",
  "serde_json",

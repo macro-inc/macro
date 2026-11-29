@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 cache-core = { path = "../client/cache-core" }
+maybe_send = { path = "../maybe_send" }
 chrono = { workspace = true }
 graphql_soup_filter_input = { path = "../graphql_soup_filter_input" }
 indexmap = { workspace = true }

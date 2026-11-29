@@ -56,6 +56,7 @@ pub use soup::{
 pub use sync::SyncFailure;
 pub(crate) use sync::{
     HydratedPages, NativeSyncHooks, SyncApplyFailure, SyncPublication, WeakEngineHandle,
+    native_sync_hooks,
 };
 
 /// Mirrors `ReadResult` in `apps/web/src/lib/graphql-cache/protocol.ts`.
