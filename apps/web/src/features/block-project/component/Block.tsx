@@ -64,12 +64,7 @@ const Block: Component = () => {
 
       const uploads = results.filter((result) => !result.failed);
 
-      // refetch successfully uploaded documents into soup
       const successfulUploads = uploads.filter((result) => !result.pending);
-      for (const upload of successfulUploads) {
-        if (upload.type === 'document') {
-        }
-      }
       if (successfulUploads.length > 0) {
         refetchResources();
       }
@@ -80,11 +75,7 @@ const Block: Component = () => {
         .filter((result) => result.type === 'folder')
         .map((result) => result.projectId);
       if (pendingFolderUploads.length > 0) {
-        const resolved = await Promise.all(pendingFolderUploads);
-        for (const projectId of resolved) {
-          if (projectId) {
-          }
-        }
+        await Promise.all(pendingFolderUploads);
         refetchResources();
       }
     } catch (error) {

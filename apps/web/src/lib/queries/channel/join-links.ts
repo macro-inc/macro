@@ -150,8 +150,7 @@ export function joinChannelMutationOptions(
             refreshChannelDirectory([variables.channelId]),
             'channel-list'
           );
-          // Refetch recently viewed so the joined channel's is_participant
-          // flips and its Join affordance disappears.
+          // Recently viewed is the only query left under soupKeys.items.
           queryClient.invalidateQueries({
             queryKey: soupKeys.items._def,
           });
