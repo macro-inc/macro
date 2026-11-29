@@ -85,12 +85,16 @@ type FeedInsert = {
 
 type ReadSource = 'cache' | 'network' | 'cache_error' | 'network_error';
 
-// An insert is a bridge until each list it reached fetches a first page
-// requested after it (`settleSoupFeedInserts`); that page then decides
-// whether the list shows the row. Bound what a long session keeps, for
-// a list that never fetches again.
+// An insert is a bridge until each list it reached fetches a first page that
+// lists the row, or one requested long enough after it that the server has
+// the row (`settleSoupFeedInserts`); that page then decides whether the list
+// shows it. Bound what a long session keeps, for a list that never fetches
+// again.
 const MAX_INSERTS = 50;
 export const FEED_INSERT_RETAIN_MS = 60 * 60 * 1000;
+// A page requested sooner after an insert can come from a replica without
+// the row (a list's load-time read, a revalidation as the page loads).
+export const FEED_INSERT_GRACE_MS = 30 * 1000;
 
 const [inserts, setInserts] = createSignal<readonly FeedInsert[]>([]);
 const inFlight = new Map<string, Promise<void>>();
@@ -201,32 +205,52 @@ function addInsert(
   schedulePrune();
 }
 
+/** A list's first page as the server answered it. */
+type FetchedFirstPage = {
+  /** When the request left (epoch milliseconds). */
+  requestedAt: number;
+  /** The `soupItemKey` keys of the rows it lists. */
+  keys: ReadonlySet<string>;
+};
+
 /**
- * `target`'s list fetched its first page of `feed` with a request that left
- * at `requestedAt`: the rows inserted into it before then leave it, so the
- * page alone decides whether it shows them. A page requested before an
- * insert may predate the row, and keeps it.
+ * `target`'s list fetched its first page of `feed`. An inserted row the page
+ * lists leaves the insert for that list at once, so the page decides from
+ * then. A row it lacks leaves only when the request left at least
+ * `FEED_INSERT_GRACE_MS` after the insert: an earlier page may predate the
+ * row, and keeps it.
  */
 export function settleSoupFeedInserts(
   feed: SoupFeedSort,
   target: FeedInsertTarget,
-  requestedAt: number
+  page: FetchedFirstPage
 ): void {
-  setInserts((current) => {
-    let settled = false;
-    const kept = current.flatMap((insert) => {
-      if (
-        insert.feed !== feed ||
-        insert.insertedAt >= requestedAt ||
-        !insert.targets.includes(target)
-      )
-        return [insert];
-      settled = true;
-      const targets = insert.targets.filter((other) => other !== target);
-      return targets.length > 0 ? [{ ...insert, targets }] : [];
-    });
-    return settled ? kept : current;
+  let settled = false;
+  let unlisted = 0;
+  let waitedMs = 0;
+  const kept = untrack(inserts).flatMap((insert) => {
+    if (insert.feed !== feed || !insert.targets.includes(target))
+      return [insert];
+    const waited = page.requestedAt - insert.insertedAt;
+    if (!page.keys.has(insert.key)) {
+      if (waited < FEED_INSERT_GRACE_MS) return [insert];
+      unlisted += 1;
+      waitedMs = Math.max(waitedMs, waited);
+    }
+    settled = true;
+    const targets = insert.targets.filter((other) => other !== target);
+    return targets.length > 0 ? [{ ...insert, targets }] : [];
   });
+  if (!settled) return;
+  setInserts(kept);
+  if (unlisted === 0) return;
+  // The server left out a row the client was told of: its notification went,
+  // or the row no longer matches the list. Rare enough for a span each.
+  const span = Telemetry.span('soup.feed_insert.unlisted');
+  span.setAttr('soup.feed', feed);
+  span.setAttr('soup.dropped', unlisted);
+  span.setAttr('soup.waited_ms', Math.round(waitedMs));
+  span.end();
 }
 
 function holdsInsert(feed: SoupFeedSort, key: string): boolean {

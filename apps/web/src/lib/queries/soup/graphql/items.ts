@@ -123,12 +123,13 @@ export function createGraphqlSoupAstItemsQuery(
   // Rows a new notification or the viewer's own create put at the top of a
   // server-sorted feed before its pages list them (`feed-inserts.ts`), read
   // live from the cache and only while they match this list's filters. A
-  // first page requested after an insert settles it for this list.
+  // first page that lists the row, or one requested well after the insert,
+  // settles it for this list.
   const insertTarget = createFeedInsertTarget();
   const source = createSoupLiveQuery(input, options, {
-    onFirstPageFetched: (requestedAt) => {
+    onFirstPageFetched: (page) => {
       const sort = soupFeedSort(untrack(args).params.sort_method);
-      if (sort) settleSoupFeedInserts(sort, insertTarget, requestedAt);
+      if (sort) settleSoupFeedInserts(sort, insertTarget, page);
     },
   });
   const sortMethod = createMemo(() => args().params.sort_method);

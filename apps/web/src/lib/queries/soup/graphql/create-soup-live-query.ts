@@ -110,13 +110,18 @@ export type SoupLiveQueryOptions = {
   staleTime?: number;
 };
 
+/** A list's first page as the server answered it. */
+export type SoupFetchedFirstPage = {
+  /** When the request left (epoch milliseconds). */
+  requestedAt: number;
+  /** The `soupItemKey` keys of the rows it lists. */
+  keys: ReadonlySet<string>;
+};
+
 /** Calls a list makes back to its owner as its pages arrive. */
 export type SoupLiveQueryHooks = {
-  /**
-   * The server answered the list's first page, for a request that left at
-   * `requestedAt` (epoch milliseconds).
-   */
-  onFirstPageFetched?: (requestedAt: number) => void;
+  /** The server answered the list's first page. */
+  onFirstPageFetched?: (page: SoupFetchedFirstPage) => void;
 };
 
 /** Whether a list may take its cached first page, for one input and client. */
@@ -573,8 +578,15 @@ export function createSoupLiveQuery(
         if (!result.data) return;
         if (metadata?.source === 'live-network' && page.pageIndex === 0) {
           recordSoupNetworkAnswer(client, firstInputKey);
-          if (metadata.requestedAt !== undefined)
-            hooks.onFirstPageFetched?.(metadata.requestedAt);
+          if (metadata.requestedAt !== undefined && hooks.onFirstPageFetched)
+            hooks.onFirstPageFetched({
+              requestedAt: metadata.requestedAt,
+              keys: new Set(
+                hasSoupPage(result.data)
+                  ? result.data.user.soup.items.map(soupItemKey)
+                  : []
+              ),
+            });
         }
         if (metadata?.source !== 'live-network') {
           // An affected/cache result already reflects local state. Its pending

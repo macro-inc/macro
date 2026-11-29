@@ -1069,14 +1069,16 @@ the cache cannot evaluate its calendar events. A list that cannot show the
 row's kind, or whose filters for it the cache cannot evaluate, takes no insert,
 and a row no list can take is not read. A list that mounts after the insert
 misses only that insert; a grouped list shows the row from its next page.
-An insert ends for a list once that list fetches a first page whose request
-left after the insert (`requestedAt` in the exchange's result metadata): that
-page alone then decides whether the list shows the row, so a page read from a
-replica that lags the insert drops it until the next page. A page requested
-before the insert keeps it. An insert no page ends expires after an hour, at
-most 50 are kept, and all are dropped at sign-in and sign-out. An own create
-that inserts reads again only the `touched_by_me` lists it cannot reach, and
-also the lists it would reach when the by-id read fails or finds nothing; a
+An insert ends for a list once that list fetches a first page that lists
+the row, or one whose request left at least 30 seconds after the insert
+(`requestedAt` in the exchange's result metadata, `FEED_INSERT_GRACE_MS`); that
+page then decides whether the list shows the row. A page requested before the
+insert, or sooner after it, can come from a replica that lacks the row (a
+list's load-time read, a revalidation as the page loads), and keeps it; a
+later page that lacks the row records `soup.feed_insert.unlisted`. An insert no
+page ends expires after an hour, at most 50 are kept, and all are dropped at
+sign-in and sign-out. An own create that inserts reads again only the
+`touched_by_me` lists it cannot reach, and also the lists it would reach when the by-id read fails or finds nothing; a
 notified feed is never read again for an insert. The server lists a
 notified entity while the viewer holds a notification about it that is not
 deleted, in any state. The cache evaluates a list's filters but not the sort,
