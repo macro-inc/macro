@@ -29,7 +29,10 @@ import {
   graphqlSoupRecordListed,
   graphqlSoupRecordProperties,
 } from './soup-entity';
-import { fragmentRecordArbitraries } from './soup-record-arbitrary';
+import {
+  fragmentRecordArbitraries,
+  soupItemRecordArbitraries,
+} from './soup-record-arbitrary';
 
 // Both mappers call these; stand-ins keep the UI barrels out and still show
 // what each mapper passed.
@@ -115,6 +118,7 @@ const stampDraws = fc.option(
 );
 
 const RUNS = Number(process.env.SOUP_ENTITY_RUNS ?? 300);
+const FETCHER_SEED = 20_261_129;
 
 // Every fragment a Soup row is selected with.
 describe.each([
@@ -211,3 +215,46 @@ describe.each([
     }
   );
 });
+
+// The documents imperative fetchers read: exports, previews and lookups by id
+// (`SoupPreviewPage`), and a channel opened by id (`ChannelDetailSoup`, which
+// adds the unread edges).
+describe.each(['SoupPreviewPage', 'ChannelDetailSoup'])(
+  'graphqlSoupEntity over %s items',
+  (operation) => {
+    const types = [...soupItemRecordArbitraries(operation)];
+
+    it.each(types)(
+      'equals the two-mapper composition for every %s record',
+      (_type, records) => {
+        fc.assert(
+          fc.property(
+            records,
+            fc.boolean(),
+            fc.constantFrom(
+              undefined,
+              '2031-01-01T00:00:00Z',
+              '2020-01-01T00:00:00Z'
+            ),
+            (raw, touched, notifiedFloor) => {
+              const record = raw as GraphqlSoupItem;
+              const run = (side: () => unknown) => {
+                clearNotifiedFloors();
+                clearOwnTouchFloors();
+                if (touched) ownTouchStamp(record.id);
+                if (notifiedFloor) raiseNotifiedFloor(record.id, notifiedFloor);
+                return outcome(side);
+              };
+              // The fetchers mapped every REST item, then dropped the ones no
+              // view may show; `graphqlSoupEntity` returns none for those.
+              expect(run(() => graphqlSoupEntity(record))).toStrictEqual(
+                run(() => composed(record, undefined))
+              );
+            }
+          ),
+          { numRuns: RUNS, seed: FETCHER_SEED }
+        );
+      }
+    );
+  }
+);
