@@ -2097,8 +2097,13 @@ thread out (`quick_access.shared_mail` span). A revoked share is known only
 once the thread's record is rewritten without it or the Shared backfill's full
 scan invalidates it, which `shared_threads` in
 `crates/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
-check that each evaluation asks again. Before the links load it lists no
-cached thread, and a change of links replays the search. The share read never
+check that each evaluation asks again. Until the links read answers (a cold
+start, or offline), the viewer's links are the ones the cache holds for the
+signed-in account: `GraphqlUser.emailLinks`, which the `MailAccounts` read
+writes and Mail's `owned_scope` reads too, taken through `readQuery` only when
+its `user.id` is the signed-in user (`quick_access.viewer_inboxes` span). With
+neither it lists no cached thread, and a change of links replays the search.
+This needs no new persistence: the record lives and retires with the cache. The share read never
 holds the rest of the page back: the materializer returns the viewer's own
 threads at once with a promise of the shared ones (`withShared`), and
 `createProjectedList` lists the page's other buckets and those threads, marks

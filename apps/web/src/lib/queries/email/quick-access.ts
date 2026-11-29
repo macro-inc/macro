@@ -21,6 +21,18 @@ import { localDraftEntities } from './local-draft-entities';
 // 500-row query limit, less the row it reads ahead to see whether more follow).
 const MAX_SHARED_THREAD_CHECKS = 499;
 
+// The cache's own record of the viewer's inboxes, which its Mail views scope
+// cached threads with. The Mail accounts read writes it.
+const VIEWER_INBOXES_QUERY =
+  'query QuickAccessViewerInboxes { user { id emailLinks { id } } }';
+
+/** The signed-in account, and its inbox ids once the links read answers
+ * (`undefined` until then). */
+export type EmailViewer = {
+  userId: string | undefined;
+  linkIds: readonly string[] | undefined;
+};
+
 type EmailThreadHit = {
   recordKey: string;
   record: EmailQuickAccessFieldsFragment;
@@ -41,24 +53,26 @@ export type CachedEmailItems = {
  *
  * The cache also holds threads from other members' inboxes (a CRM record's
  * Team email list normalizes every contributor's thread). A thread is listed
- * when it is in one of `viewerLinkIds`, the viewer's own or delegated inboxes,
- * as the mail views scope them, or when the cache's Mail Shared view admits it
- * as shared with the viewer. With no inboxes loaded yet nothing is listed.
+ * when it is in one of the viewer's own or delegated inboxes, as the mail views
+ * scope them, or when the cache's Mail Shared view admits it as shared with the
+ * viewer. Until the links read answers, the inboxes are the ones the cache
+ * holds for `viewer.userId`, so a cold start lists the viewer's cached threads
+ * at once; with neither, nothing is listed.
  *
  * The viewer's own threads list at once; the shared ones wait for the share
  * read, which `options` ranks and ends. Once `options.signal` aborts, no
  * share read is sent and an answer that arrives after it lists nothing more.
  */
 export async function materializeCachedEmailItems(
-  host: Pick<CacheHost, 'readRecordsByKeys' | 'entityFilter'>,
+  host: Pick<CacheHost, 'readRecordsByKeys' | 'entityFilter' | 'readQuery'>,
   documents: SearchDocumentWire[],
-  viewerLinkIds: readonly string[],
+  viewer: EmailViewer,
   options: EntityFilterOptions = {}
 ): Promise<CachedEmailItems> {
-  if (!viewerLinkIds.length) return { items: [] };
+  if (viewer.linkIds ? !viewer.linkIds.length : !viewer.userId)
+    return { items: [] };
   // The caller's span is current only until the first await.
   const trace = Telemetry.captureContext();
-  const viewerLinks = new Set(viewerLinkIds);
   const emails = new Map(
     documents
       .filter(
@@ -69,11 +83,14 @@ export async function materializeCachedEmailItems(
       .map((document) => [document.recordKey, document])
   );
   if (!emails.size) return { items: [] };
-  const records = await readRecordsByKeys(
-    host,
-    selectRecords(EmailQuickAccessFieldsFragmentDoc),
-    [...emails.keys()]
-  );
+  const [linkIds, records] = await Promise.all([
+    viewer.linkIds ?? cachedViewerInboxes(host, viewer.userId),
+    readRecordsByKeys(host, selectRecords(EmailQuickAccessFieldsFragmentDoc), [
+      ...emails.keys(),
+    ]),
+  ]);
+  if (!linkIds.length) return { items: [] };
+  const viewerLinks = new Set(linkIds);
   const byKey = new Map(
     records.records.map(({ recordKey, record }) => [recordKey, record])
   );
@@ -104,6 +121,50 @@ export async function materializeCachedEmailItems(
       .map(emailItem);
   };
   return { items, withShared: listWithShared() };
+}
+
+/** The inbox ids the cache holds for `userId`; none when it holds no such
+ * record, or holds another account's. */
+async function cachedViewerInboxes(
+  host: Pick<CacheHost, 'readQuery'>,
+  userId: string | undefined
+): Promise<readonly string[]> {
+  if (!userId) return [];
+  return await Telemetry.span('quick_access.viewer_inboxes', async (span) => {
+    const read = await ResultAsync.fromPromise(
+      host.readQuery({ query: VIEWER_INBOXES_QUERY, priority: 'user-visible' }),
+      (error) => error
+    );
+    if (read.isErr()) {
+      span.setAttr('search.viewer_inboxes.outcome', 'failed');
+      span.error('Quick Access viewer inbox read failed');
+      return [];
+    }
+    if (read.value.kind !== 'hit') {
+      span.setAttr('search.viewer_inboxes.outcome', 'miss');
+      return [];
+    }
+    const ids = inboxIdsOf(read.value.data, userId);
+    span.setAttr('search.viewer_inboxes.outcome', ids ? 'hit' : 'other');
+    span.setAttr('search.viewer_inboxes.count', ids?.length ?? 0);
+    return ids ?? [];
+  });
+}
+
+/** `data.user.emailLinks` ids when `data.user` is `userId`. */
+function inboxIdsOf(data: unknown, userId: string): string[] | undefined {
+  if (!isObject(data) || !isObject(data.user) || data.user.id !== userId)
+    return undefined;
+  const links = data.user.emailLinks;
+  if (!Array.isArray(links)) return undefined;
+  const ids = links.map((link) =>
+    isObject(link) && typeof link.id === 'string' ? link.id : undefined
+  );
+  return ids.every((id) => id !== undefined) ? ids : undefined;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function emailItem({

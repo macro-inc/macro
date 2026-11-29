@@ -166,8 +166,11 @@ longer returns it and invalidates it; until then the thread keeps showing.
 When more than 499 hits come from other members' inboxes, the best-ranked 499
 are checked and the rest stay out. That check never holds back the other rows:
 the viewer's own threads and other kinds of result list first, and shared
-threads join in rank order when it answers. No cached thread shows until the
-viewer's inboxes have loaded. Use full-text search
+threads join in rank order when it answers. Before the inbox list loads (a
+cold start or offline), the viewer's own cached threads still show, from the
+inboxes the cache last held for them; a teammate's never does. A device that
+has never loaded the viewer's inboxes shows no cached thread until they load.
+Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the
 [cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).

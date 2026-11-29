@@ -40,6 +40,7 @@ import { createContactExclusions } from '@queries/contacts/exclusions';
 import { useContactDirectoryScope } from '@queries/contacts/use-directory';
 import { createLocalDraftSource } from '@queries/email/local-draft-source';
 import {
+  type EmailViewer,
   localDraftQuickAccessItems,
   materializeCachedEmailItems,
 } from '@queries/email/quick-access';
@@ -423,15 +424,19 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   const dmActivityByUserId = createMemo(rawDmActivityByUserId, undefined, {
     equals: equalActivityMaps,
   });
-  const { links: emailLinks, isConnectedSecondaryInbox } =
-    useEmailLinksContext();
-  // Cached email lists only threads in these inboxes; the memo keeps its
+  const {
+    links: emailLinks,
+    linkIds: emailLinkIds,
+    isConnectedSecondaryInbox,
+  } = useEmailLinksContext();
+  // Cached email lists only threads in the viewer's inboxes (until the links
+  // read answers, the ones the cache holds for them); the memo keeps its
   // identity while the links query refetches the same set.
-  const viewerLinkIds = createMemo(
-    () =>
-      emailLinks()
-        .map((link) => link.id)
-        .sort(),
+  const emailViewer = createMemo(
+    (): EmailViewer => ({
+      userId: directoryScope().userId,
+      linkIds: emailLinkIds()?.toSorted(),
+    }),
     undefined,
     { equals: deepEqual }
   );
@@ -1270,7 +1275,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
             },
             revision: () => {
               // Inboxes loading or changing decide which cached threads list.
-              if (projectedBuckets().includes('email')) viewerLinkIds();
+              if (projectedBuckets().includes('email')) emailViewer();
               return cacheRevision() + manualRefreshRevision();
             },
             searchTerm: options.searchTerm,
@@ -1316,9 +1321,10 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                       rowHost.readRecordsByKeys(args),
                     entityFilter: (args, options) =>
                       projectionHost.entityFilter(args, options),
+                    readQuery: (args) => projectionHost.readQuery(args),
                   },
                   documents,
-                  viewerLinkIds(),
+                  emailViewer(),
                   // Like its rows, a typed search's share check runs with it.
                   { signal, ...(query ? { priority: 'typed-search' } : {}) }
                 ),
