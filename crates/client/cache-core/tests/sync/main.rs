@@ -320,7 +320,10 @@ fn a_resumed_pass_keeps_counting_and_a_new_pass_restarts_counts() {
         let mut run = start(&mut engine, &plan).await;
         let stream = ndjson(&[soup_page("tasks", 0, &[3], None)]);
         run_stream(&mut engine, &mut run, &stream).await.unwrap();
-        assert!(matches!(run.finish(1.0), Err(SyncStreamError::Stream(_))));
+        assert!(matches!(
+            run.finish(1.0),
+            Err(SyncStreamError::Truncated(_))
+        ));
         let state = &engine.sync_lane_states().await.unwrap()[0];
         assert_eq!((state.pages, state.items), (2, 3));
         assert_eq!(state.resume, Some(json!({"cursor": "c1"})));
@@ -615,7 +618,9 @@ fn broken_streams_fail_the_run() {
             assert!(
                 matches!(
                     result,
-                    Err(SyncWriteError::Stream(SyncStreamError::Stream(_)))
+                    Err(SyncWriteError::Stream(
+                        SyncStreamError::Decode(_) | SyncStreamError::ServerEnd
+                    ))
                 ),
                 "{frames:?}: {result:?}"
             );
@@ -950,7 +955,7 @@ fn frames_of_a_lane_the_stream_never_declared_break_it() {
         .await;
         assert!(matches!(
             result,
-            Err(SyncWriteError::Stream(SyncStreamError::Stream(message))) if message.contains("unknown lane")
+            Err(SyncWriteError::Stream(SyncStreamError::Decode(message))) if message.contains("unknown lane")
         ));
         assert_eq!(present(&engine, &[task_key(1)]).await, [false]);
     });

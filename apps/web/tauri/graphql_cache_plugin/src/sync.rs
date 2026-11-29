@@ -16,7 +16,7 @@ use crate::engine::{
     NativeSyncHooks, SyncApplyFailure, SyncPublication, WeakEngineHandle, WriteResultWire,
 };
 use async_trait::async_trait;
-use cache_core::sync::{SyncHooks, SyncRun, SyncRunResult, SyncStartArgs};
+use cache_core::sync::{SyncHooks, SyncRun, SyncRunResult, SyncStartArgs, SyncStreamFailureClass};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -304,9 +304,7 @@ async fn drive(
     let read = read_stream(engine, stream, args, &mut run, hooks, publish).await;
     let now = hooks.monotonic_ms();
     let outcome = match read.and_then(|()| {
-        run.finish(now).map_err(|error| SyncFailure::Stream {
-            message: error.to_string(),
-        })
+        run.finish(now).map_err(SyncFailure::from)
     }) {
         Ok(result) => SyncRunOutcome::Completed(result),
         Err(failure) => SyncRunOutcome::Failed {
@@ -510,9 +508,7 @@ async fn read_stream(
             };
             let chunk: ReadChunk = chunk?;
             run.push_bytes(&chunk.bytes)
-                .map_err(|error| SyncFailure::Stream {
-                    message: error.to_string(),
-                })?;
+                .map_err(SyncFailure::from)?;
             while run.pending_frames() > 0 {
                 // A write is never interrupted; a stop takes effect between frames.
                 if cancel.is_cancelled() {
@@ -564,6 +560,7 @@ impl BodyDecoder {
             ))),
             Some(encoding) => Err(SyncFailure::Stream {
                 message: format!("unsupported content-encoding `{encoding}`"),
+                class: Some(SyncStreamFailureClass::Decode),
             }),
         }
     }
@@ -599,6 +596,7 @@ impl BodyDecoder {
 fn invalid_gzip(error: std::io::Error) -> SyncFailure {
     SyncFailure::Stream {
         message: format!("invalid gzip body: {error}"),
+        class: Some(SyncStreamFailureClass::Decode),
     }
 }
 
@@ -673,6 +671,10 @@ async fn read_ahead(
     }
 }
 
+/// The opener's transport failed: a `network` stream failure.
 fn stream_failure(error: SyncHttpError) -> SyncFailure {
-    SyncFailure::Stream { message: error.0 }
+    SyncFailure::Stream {
+        message: error.0,
+        class: Some(SyncStreamFailureClass::Network),
+    }
 }

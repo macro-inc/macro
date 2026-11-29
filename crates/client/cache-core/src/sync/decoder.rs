@@ -53,7 +53,7 @@ impl NdjsonDecoder {
         if self.buffer.iter().all(u8::is_ascii_whitespace) {
             Ok(())
         } else {
-            Err(SyncStreamError::Stream(
+            Err(SyncStreamError::Truncated(
                 "stream ended inside a line".to_owned(),
             ))
         }
@@ -61,5 +61,5 @@ impl NdjsonDecoder {
 }
 
 fn too_long() -> SyncStreamError {
-    SyncStreamError::Stream(format!("a line exceeds {MAX_SYNC_LINE_BYTES} bytes"))
+    SyncStreamError::Decode(format!("a line exceeds {MAX_SYNC_LINE_BYTES} bytes"))
 }

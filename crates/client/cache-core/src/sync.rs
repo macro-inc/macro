@@ -383,9 +383,15 @@ pub enum SyncStreamError {
     /// The run's arguments break the contract.
     #[error("invalid sync arguments: {0}")]
     Plan(String),
-    /// The stream breaks the contract, failed as a whole, or ended early.
+    /// A line does not decode, or the stream breaks the contract.
     #[error("{0}")]
-    Stream(String),
+    Decode(String),
+    /// The body ended before the server's `end` line, or inside a line.
+    #[error("{0}")]
+    Truncated(String),
+    /// The server ended the stream with `end: error`.
+    #[error("the stream ended with an error")]
+    ServerEnd,
     /// Saved lane state could not be decoded.
     #[error("invalid saved sync state: {0}")]
     State(String),
@@ -395,6 +401,34 @@ pub enum SyncStreamError {
     /// end it as aborted, and the next run plans from the new cache's state.
     #[error("the cache was reset after the sync run began")]
     Superseded,
+}
+
+impl SyncStreamError {
+    /// The stream failure class hosts report for this error, if it is one.
+    pub fn class(&self) -> Option<SyncStreamFailureClass> {
+        match self {
+            Self::Decode(_) => Some(SyncStreamFailureClass::Decode),
+            Self::Truncated(_) => Some(SyncStreamFailureClass::Truncated),
+            Self::ServerEnd => Some(SyncStreamFailureClass::ServerEnd),
+            Self::Plan(_) | Self::State(_) | Self::Superseded => None,
+        }
+    }
+}
+
+/// What kind of stream failure ended a run (`class` of a `stream` failure in
+/// `sync-protocol.ts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, strum::IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum SyncStreamFailureClass {
+    /// The request or a body read failed (the host's own transport).
+    Network,
+    /// A line did not decode, or the stream broke the contract.
+    Decode,
+    /// The body ended without the server's `end` line.
+    Truncated,
+    /// The server ended the stream with an error.
+    ServerEnd,
 }
 
 /// Where a lane stands in this run.
@@ -516,7 +550,7 @@ impl SyncRun {
         operation: &str,
     ) -> Result<String, SyncStreamError> {
         self.queries.get(operation).cloned().ok_or_else(|| {
-            SyncStreamError::Stream(format!(
+            SyncStreamError::Decode(format!(
                 "lane `{lane}` runs `{operation}`, which the request sent no document for"
             ))
         })
@@ -529,7 +563,7 @@ impl SyncRun {
 
     /// Adds a lane from its `lane` line.
     pub(crate) fn declare(&mut self, lane: SyncLane) -> Result<(), SyncStreamError> {
-        let invalid = |message: String| Err(SyncStreamError::Stream(message));
+        let invalid = |message: String| Err(SyncStreamError::Decode(message));
         if !is_lane_id(&lane.id) {
             return invalid(format!("lane id `{}` is not [a-z0-9-]{{1,64}}", lane.id));
         }
@@ -570,7 +604,7 @@ impl SyncRun {
         self.bytes += bytes.len() as u64;
         for line in self.decoder.push(bytes)? {
             let frame = serde_json::from_slice::<SyncFrame>(&line)
-                .map_err(|error| SyncStreamError::Stream(format!("invalid frame: {error}")))?;
+                .map_err(|error| SyncStreamError::Decode(format!("invalid frame: {error}")))?;
             self.pending.push_back(frame);
         }
         Ok(self.pending.len())
@@ -604,7 +638,7 @@ impl SyncRun {
     pub fn finish(&self, now_ms: f64) -> Result<SyncRunResult, SyncStreamError> {
         self.decoder.finish()?;
         if !self.pending.is_empty() {
-            return Err(SyncStreamError::Stream(
+            return Err(SyncStreamError::Decode(
                 "frames were left unapplied".to_owned(),
             ));
         }
@@ -612,13 +646,9 @@ impl SyncRun {
             Some(SyncEndReason::Complete) => SyncRunReason::Complete,
             Some(SyncEndReason::MaxPages) => SyncRunReason::MaxPages,
             Some(SyncEndReason::Deadline) => SyncRunReason::Deadline,
-            Some(SyncEndReason::Error) => {
-                return Err(SyncStreamError::Stream(
-                    "stream ended with an error".to_owned(),
-                ));
-            }
+            Some(SyncEndReason::Error) => return Err(SyncStreamError::ServerEnd),
             None => {
-                return Err(SyncStreamError::Stream(
+                return Err(SyncStreamError::Truncated(
                     "stream closed without an end frame".to_owned(),
                 ));
             }
@@ -662,7 +692,7 @@ impl SyncRun {
         self.lanes
             .iter()
             .find(|lane| lane.id == id)
-            .ok_or_else(|| SyncStreamError::Stream(format!("frame names unknown lane `{id}`")))
+            .ok_or_else(|| SyncStreamError::Decode(format!("frame names unknown lane `{id}`")))
     }
 }
 

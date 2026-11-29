@@ -8,7 +8,7 @@ use super::{
 use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
     SyncApplied, SyncHooks, SyncPageWrite, SyncRunResult, SyncStartArgs, SyncStreamError,
-    SyncWriteError,
+    SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
 use cache_turso::TursoStorageError;
@@ -97,6 +97,8 @@ enum JsSyncFinish {
     Failed {
         ok: bool,
         message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        class: Option<SyncStreamFailureClass>,
         partial: SyncRunResult,
     },
 }
@@ -111,6 +113,22 @@ fn sync_failure_js(kind: &str, message: impl std::fmt::Display) -> JsValue {
         &JsValue::from_str(kind),
     );
     error.into()
+}
+
+/// A `stream` failure, marked with its class (`cacheSyncFailureClass`) when
+/// it has one.
+fn stream_failure_js(error: &SyncStreamError) -> JsValue {
+    let js = sync_failure_js("stream", error);
+    if let Some(class) = error.class() {
+        let class: &'static str = class.into();
+        // Setting a property on a fresh Error object cannot fail.
+        let _ = js_sys::Reflect::set(
+            &js,
+            &JsValue::from_str("cacheSyncFailureClass"),
+            &JsValue::from_str(class),
+        );
+    }
+    js
 }
 
 #[wasm_bindgen]
@@ -137,7 +155,7 @@ impl CacheEngine {
                 .await;
             let run = match begun {
                 Ok(run) => run,
-                Err(SyncWriteError::Stream(error)) => return Err(sync_failure_js("stream", error)),
+                Err(SyncWriteError::Stream(error)) => return Err(stream_failure_js(&error)),
                 Err(SyncWriteError::Engine(error)) => return Err(state.engine_error(error)),
                 Err(SyncWriteError::Hooks(never)) => match never {},
             };
@@ -164,7 +182,8 @@ impl CacheEngine {
     }
 
     /// Decodes response bytes into pending frames and resolves to how many
-    /// are pending. Never writes.
+    /// are pending. Never writes. A line that does not decode rejects as a
+    /// `stream` failure of class `decode`.
     #[wasm_bindgen(js_name = syncFeed)]
     pub fn sync_feed(&self, bytes: Vec<u8>) -> js_sys::Promise {
         let state = self.state.clone();
@@ -177,7 +196,7 @@ impl CacheEngine {
                 .ok_or_else(|| sync_failure_js("aborted", "no sync run in progress"))?;
             let pending = run
                 .push_bytes(&bytes)
-                .map_err(|error| sync_failure_js("stream", error))?;
+                .map_err(|error| stream_failure_js(&error))?;
             Ok(JsValue::from_f64(pending as f64))
         })
     }
@@ -207,7 +226,7 @@ impl CacheEngine {
                 Err(SyncWriteError::Stream(error @ SyncStreamError::Superseded)) => {
                     return Err(sync_failure_js("aborted", error));
                 }
-                Err(SyncWriteError::Stream(error)) => return Err(sync_failure_js("stream", error)),
+                Err(SyncWriteError::Stream(error)) => return Err(stream_failure_js(&error)),
                 Err(SyncWriteError::Engine(error)) => return Err(state.engine_error(error)),
                 Err(SyncWriteError::Hooks(failure)) => {
                     return Err(state.projection_failure(failure));
@@ -242,8 +261,9 @@ impl CacheEngine {
     }
 
     /// Ends the run once the response body is exhausted. Resolves to
-    /// `{ ok: true, result }`, or `{ ok: false, message, partial }` when the
-    /// stream ended inside a line, without `end`, or with `end: error`.
+    /// `{ ok: true, result }`, or `{ ok: false, message, class, partial }`
+    /// when the stream ended inside a line or without `end` (`truncated`), or
+    /// with `end: error` (`server_end`).
     #[wasm_bindgen(js_name = syncFinish)]
     pub fn sync_finish(&self) -> js_sys::Promise {
         let state = self.state.clone();
@@ -259,6 +279,7 @@ impl CacheEngine {
                 Err(error) => JsSyncFinish::Failed {
                     ok: false,
                     message: error.to_string(),
+                    class: error.class(),
                     partial: run.partial(now),
                 },
             })

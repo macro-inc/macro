@@ -9,7 +9,7 @@ use cache_core::engine::Engine;
 use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
     SyncApplied, SyncHooks, SyncLaneState, SyncPageWrite, SyncRun, SyncStartArgs, SyncStreamError,
-    SyncWriteError,
+    SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
 use cache_turso::{TursoStorage, TursoStorageError};
@@ -45,6 +45,11 @@ pub enum SyncFailure {
     Stream {
         /// Diagnostic.
         message: String,
+        /// What failed: the connection (`network`), a line or the contract
+        /// (`decode`), the body ending without `end` (`truncated`), or the
+        /// server's `end: error` (`server_end`).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        class: Option<SyncStreamFailureClass>,
     },
     /// No response, or no response bytes, for the run's stall timeout.
     Stalled,
@@ -53,6 +58,20 @@ pub enum SyncFailure {
         /// Diagnostic.
         message: String,
     },
+}
+
+impl From<SyncStreamError> for SyncFailure {
+    /// A superseded run stops as on a stop; every other stream error is a
+    /// `stream` failure of its class.
+    fn from(error: SyncStreamError) -> Self {
+        match error {
+            SyncStreamError::Superseded => Self::Aborted,
+            error => Self::Stream {
+                class: error.class(),
+                message: error.to_string(),
+            },
+        }
+    }
 }
 
 /// The native composition edge: the same projections as
@@ -190,9 +209,7 @@ impl WeakEngineHandle {
             .sync_begin(args, started_at_ms)
             .await
             .map_err(|error| match error {
-                SyncWriteError::Stream(error) => SyncFailure::Stream {
-                    message: error.to_string(),
-                },
+                SyncWriteError::Stream(error) => error.into(),
                 SyncWriteError::Engine(error) => SyncFailure::Write {
                     message: error.to_string(),
                 },
@@ -227,18 +244,11 @@ impl WeakEngineHandle {
         }
         let applied = match applied {
             Ok(applied) => applied,
-            // The cache was cleared, reset or given a new authority generation
-            // under the run (logout, another account, a permission change), or
-            // a page is for another account than the cache's: the run stops
-            // without writing, as on a stop.
-            Err(SyncWriteError::Stream(SyncStreamError::Superseded)) => {
-                return Err(SyncFailure::Aborted.into());
-            }
+            // A superseded run (the cache was cleared, reset or given a new
+            // authority generation under it, or a page is for another account
+            // than the cache's) stops without writing, as on a stop.
             Err(SyncWriteError::Stream(error)) => {
-                return Err(SyncFailure::Stream {
-                    message: error.to_string(),
-                }
-                .into());
+                return Err(SyncFailure::from(error).into());
             }
             // A write that fails may already have committed part of the
             // frame, so views refresh against the current revision rather

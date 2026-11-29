@@ -485,13 +485,14 @@ fn failures_keep_written_pages_and_report_progress() {
     let (_, publish) = recorder();
     let outcome = block_on(runs.start(handle.downgrade(), plan, publish));
     let SyncRunOutcome::Failed {
-        failure: SyncFailure::Stream { message },
+        failure: SyncFailure::Stream { message, class },
         partial: Some(partial),
     } = outcome
     else {
         panic!("expected an interrupted stream, got {outcome:?}");
     };
     assert_eq!(message, "stream closed without an end frame");
+    assert_eq!(class, Some(SyncStreamFailureClass::Truncated));
     assert_eq!(partial.lanes[0].pages, 1);
     let state = block_on(handle.sync_lane_states()).unwrap();
     assert_eq!(state[0].resume, Some(json!({"cursor": "c1"})));
@@ -855,13 +856,14 @@ fn a_broken_frame_closes_the_connection_and_keeps_the_resume_point() {
     let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}));
 
     let SyncRunOutcome::Failed {
-        failure: SyncFailure::Stream { message },
+        failure: SyncFailure::Stream { message, class },
         partial: Some(partial),
     } = outcome
     else {
         panic!("expected a stream failure, got {outcome:?}");
     };
     assert!(message.starts_with("invalid frame"), "{message}");
+    assert_eq!(class, Some(SyncStreamFailureClass::Decode));
     assert_eq!(partial.lanes[0].pages, 1);
     // The reader was waiting on the server; failing closed the connection.
     assert_eq!(opener.bodies.dropped(), 1);
@@ -1174,7 +1176,7 @@ fn an_unknown_content_encoding_fails_before_writing() {
     let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}));
 
     let SyncRunOutcome::Failed {
-        failure: SyncFailure::Stream { message },
+        failure: SyncFailure::Stream { message, .. },
         ..
     } = outcome
     else {

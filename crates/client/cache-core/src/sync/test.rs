@@ -63,7 +63,7 @@ fn decoder_rejects_a_line_over_the_limit_that_arrives_in_one_chunk() {
     let mut decoder = NdjsonDecoder::default();
     assert!(matches!(
         decoder.push(&stream),
-        Err(SyncStreamError::Stream(message)) if message.contains("exceeds")
+        Err(SyncStreamError::Decode(message)) if message.contains("exceeds")
     ));
 }
 
@@ -178,17 +178,20 @@ fn malformed_frames_and_unterminated_streams_are_stream_errors() {
         let mut run = run();
         assert!(matches!(
             run.push_bytes(line),
-            Err(SyncStreamError::Stream(_))
+            Err(SyncStreamError::Decode(_))
         ));
     }
 
     let mut run = run();
     run.push_bytes(b"{\"type\":\"end\"").unwrap();
-    assert!(matches!(run.finish(1.0), Err(SyncStreamError::Stream(_))));
+    assert!(matches!(
+        run.finish(1.0),
+        Err(SyncStreamError::Truncated(_))
+    ));
 
     assert_eq!(
         self::run().finish(1.0),
-        Err(SyncStreamError::Stream(
+        Err(SyncStreamError::Truncated(
             "stream closed without an end frame".to_owned()
         ))
     );
@@ -217,7 +220,7 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
     ] {
         let mut run = run();
         assert!(
-            matches!(run.declare(lane.clone()), Err(SyncStreamError::Stream(_))),
+            matches!(run.declare(lane.clone()), Err(SyncStreamError::Decode(_))),
             "{lane:?}"
         );
         assert!(run.lanes.is_empty());
@@ -236,7 +239,7 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
         .unwrap();
     assert!(matches!(
         run.declare(declare("tasks", SyncPaging::Soup, SyncLaneKind::Hydrate)),
-        Err(SyncStreamError::Stream(message)) if message.contains("twice")
+        Err(SyncStreamError::Decode(message)) if message.contains("twice")
     ));
     let ids = run
         .lanes

@@ -388,7 +388,7 @@ where
             SyncFrame::End { reason } => {
                 run.end = Some(reason);
                 if reason == SyncEndReason::Error {
-                    return Err(stream("stream ended with an error"));
+                    return Err(SyncWriteError::Stream(SyncStreamError::ServerEnd));
                 }
                 SyncApplied::Recorded
             }
@@ -1041,7 +1041,7 @@ fn lane_progress<'a>(run: &'a mut SyncRun, lane_id: &str) -> &'a mut LaneProgres
 fn stream<E: std::error::Error + 'static, H: std::error::Error + 'static>(
     message: impl Into<String>,
 ) -> SyncWriteError<E, H> {
-    SyncWriteError::Stream(SyncStreamError::Stream(message.into()))
+    SyncWriteError::Stream(SyncStreamError::Decode(message.into()))
 }
 
 fn storage_error<E: std::error::Error + 'static, H: std::error::Error + 'static>(
