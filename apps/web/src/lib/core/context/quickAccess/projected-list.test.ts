@@ -197,7 +197,8 @@ describe('Quick Access local projection', () => {
     await vi.waitFor(() => expect(list.isLoading()).toBe(false));
     expect(project).toHaveBeenCalledExactlyOnceWith(
       [expect.objectContaining({ recordKey: 'GraphqlSoupDocument:first' })],
-      'fir'
+      'fir',
+      expect.any(AbortSignal)
     );
   });
 
@@ -554,6 +555,83 @@ describe('Quick Access local projection', () => {
     expect(list.isSearching()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     expect(list.isSearching()).toBe(false);
+  });
+
+  it('lists the rows a page has before the ones a slower read adds, then lists them in rank order', async () => {
+    const [revision, setRevision] = createSignal(0);
+    const late = deferred<{ id: string }[]>();
+    const search = vi.fn(async () => page(['a', 'b', 'c']));
+    const project = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [{ id: 'a' }, { id: 'c' }],
+        complete: late.promise,
+      })
+      .mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    const list = root(() =>
+      createProjectedList({
+        host: { search },
+        buckets: ['note', 'email'],
+        revision,
+        searchTerm: () => 'sea',
+        materialize: project,
+      })
+    );
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'a' }, { id: 'c' }])
+    );
+    expect(list.isSearching()).toBe(false);
+    // A cache change waits for the page's late rows, then replays.
+    setRevision(1);
+    expect(search).toHaveBeenCalledOnce();
+
+    late.resolve([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+    );
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(
+      exporter
+        .getFinishedSpans()
+        .filter((span) => span.name === 'quick_access.complete_rows')
+        .map((span) => span.attributes['search.result_count'])
+    ).toEqual([3]);
+  });
+
+  it("drops a superseded query's late rows and tells its row loader it was superseded", async () => {
+    const [query, setQuery] = createSignal('sea');
+    const late = deferred<{ id: string }[]>();
+    const signals: AbortSignal[] = [];
+    const list = root(() =>
+      createProjectedList({
+        host: {
+          search: async ({ query }: SearchCacheArgs) => page([query ?? '']),
+        },
+        buckets: ['note', 'email'],
+        revision: () => 0,
+        searchTerm: query,
+        materialize: async (documents, _query, signal) => {
+          signals.push(signal);
+          const rows = documents.map((document) => ({
+            id: document.recordKey,
+          }));
+          return signals.length === 1 ? { rows, complete: late.promise } : rows;
+        },
+      })
+    );
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:sea' }])
+    );
+    setQuery('seam');
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:seam' }])
+    );
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+
+    late.resolve([{ id: 'shared' }, { id: 'GraphqlSoupDocument:sea' }]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:seam' }]);
   });
 
   it('tells the host to release a search once another query supersedes it', async () => {

@@ -16,6 +16,7 @@ import {
   classifyCacheError,
 } from '@graphql-cache/telemetry';
 import { Telemetry } from '@macro-inc/observability';
+import { type Result, ResultAsync } from 'neverthrow';
 import {
   type Accessor,
   createEffect,
@@ -55,6 +56,33 @@ export const MAX_BROWSE_PAGES_PER_LOAD = 4;
  * up on stops by then and an owner change that never completes still ends.
  */
 export const UNANSWERED_SEARCH_LIMIT_MS = 12_000;
+
+/** A page's rows to list at once and, when a slower read decides others,
+ * all of the page's rows in rank order once it answers. */
+export type MaterializedPage<T> = { rows: T[]; complete?: Promise<T[]> };
+
+type PageCompletion<T> = { index: number; rows: ResultAsync<T[], unknown> };
+
+/** The listed rows of a window: earlier rows first, a duplicate keeping its
+ * first place and its latest value. */
+function mergeRows<T extends { id: string }>(
+  previous: readonly T[],
+  pages: readonly T[][]
+): T[] {
+  const merged = new Map(previous.map((item) => [item.id, item]));
+  for (const rows of pages) {
+    for (const item of rows) merged.set(item.id, item);
+  }
+  return [...merged.values()];
+}
+
+async function settleCompletions<T>(
+  completions: readonly PageCompletion<T>[]
+): Promise<{ index: number; rows: Result<T[], unknown> }[]> {
+  return Promise.all(
+    completions.map(async ({ index, rows }) => ({ index, rows: await rows }))
+  );
+}
 
 type Request = {
   generation: string;
@@ -122,8 +150,15 @@ export function createProjectedList<T extends { id: string }>(options: {
   sourceAttributes?: Accessor<Record<string, number>>;
   /** Keep already-materialized matches visible while a new query is pending. */
   filterPreviousItems?: (items: T[], query: string) => T[];
-  /** `query` is the typed text the documents answer; empty when browsing. */
-  materialize: (documents: SearchDocumentWire[], query: string) => Promise<T[]>;
+  /** `query` is the typed text the documents answer; empty when browsing.
+   * `signal` aborts once another query supersedes this one. A page that
+   * returns `complete` lists its `rows` first and stays busy until it
+   * answers; a superseded query drops that answer. */
+  materialize: (
+    documents: SearchDocumentWire[],
+    query: string,
+    signal: AbortSignal
+  ) => Promise<T[] | MaterializedPage<T>>;
 }) {
   const buckets = () => {
     const requested = options.buckets;
@@ -213,7 +248,9 @@ export function createProjectedList<T extends { id: string }>(options: {
     let cursor = append ? request.cursor : undefined;
     let pages = append ? request.pages : 0;
     const replacementsAtStart = engineReplacements;
-    let phase: 'search_page' | 'materialize' = 'search_page';
+    let phase: 'search_page' | 'materialize' | 'complete' = 'search_page';
+    const pageRows: T[][] = [];
+    const completions: PageCompletion<T>[] = [];
     const span = Telemetry.span('quick_access.search');
     span.setAttr('search.buckets', request.buckets.join(','));
     span.setAttr('search.query_length', request.query.length);
@@ -256,15 +293,31 @@ export function createProjectedList<T extends { id: string }>(options: {
           'quick_access.materialize',
           async (span) => {
             span.setAttr('search.result_count', page.documents.length);
-            return options.materialize(page.documents, request.query);
+            return options.materialize(
+              page.documents,
+              request.query,
+              request.superseded.signal
+            );
           }
         );
+        const { rows, complete } = Array.isArray(materialized)
+          ? { rows: materialized, complete: undefined }
+          : materialized;
+        // Handled from here, so a superseded page's late answer never rejects
+        // unobserved.
+        if (complete) {
+          completions.push({
+            index: pageRows.length,
+            rows: ResultAsync.fromPromise(complete, (error) => error),
+          });
+        }
+        pageRows.push(rows);
         if (
           current !== request ||
           !cacheSessionGeneration.isCurrent(request.generation)
         )
           return;
-        for (const item of materialized) {
+        for (const item of rows) {
           merged.set(item.id, item);
           if (!visibleIds.has(item.id)) foundNewRow = true;
         }
@@ -291,6 +344,35 @@ export function createProjectedList<T extends { id: string }>(options: {
       const rows = [...merged.values()];
       setItems((shown) => (append ? rows : keepUnchangedRows(shown, rows)));
       setHasMore(cursor !== undefined);
+      if (completions.length === 0) return;
+
+      // The query is answered; the rows a slower read decides join later.
+      setSearching(false);
+      phase = 'complete';
+      const completed = await span.span(
+        'quick_access.complete_rows',
+        async (span) => {
+          span.setAttr('search.page_count', completions.length);
+          const settled = await settleCompletions(completions);
+          let failed = 0;
+          for (const { index, rows } of settled) {
+            if (rows.isErr()) failed += 1;
+            else pageRows[index] = rows.value;
+          }
+          const full = mergeRows(previous, pageRows);
+          span.setAttr('search.result_count', full.length);
+          span.setAttr('search.failed_count', failed);
+          // Those pages keep the rows they listed.
+          if (failed > 0) span.error('Quick Access late rows failed');
+          return full;
+        }
+      );
+      if (
+        current !== request ||
+        !cacheSessionGeneration.isCurrent(request.generation)
+      )
+        return;
+      setItems((shown) => keepUnchangedRows(shown, completed));
     } catch (error) {
       if (
         current !== request ||
