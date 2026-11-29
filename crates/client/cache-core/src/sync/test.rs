@@ -360,3 +360,11 @@ fn lowest_watermark_keeps_the_per_link_minimum() {
         vec![link("a", 3), link("b", 2), link("c", 9)]
     );
 }
+
+#[test]
+fn debug_output_leaves_header_values_out() {
+    let args = args(json!({"headers": {"authorization": "Bearer secret-token"}}));
+    let printed = format!("{args:?}");
+    assert!(printed.contains("authorization"), "{printed}");
+    assert!(!printed.contains("secret-token"), "{printed}");
+}

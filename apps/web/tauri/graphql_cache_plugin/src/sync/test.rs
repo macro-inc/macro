@@ -217,7 +217,7 @@ fn describe(publication: SyncPublication) -> String {
                 write.revision_advanced, write.reset
             )
         }
-        SyncPublication::Deleted { keys, .. } => format!("deleted {}", keys.join(",")),
+        SyncPublication::Deleted { .. } => "deleted".to_owned(),
         SyncPublication::CalendarCommitted(_) => "calendar".to_owned(),
         SyncPublication::WriteFailed { .. } => "write failed".to_owned(),
     }
@@ -391,13 +391,20 @@ fn a_membership_lane_deletes_members_the_server_no_longer_lists() {
     );
     assert_eq!(
         *published.lock().unwrap(),
-        [
-            "recorded".to_owned(),
-            "recorded".to_owned(),
-            format!("deleted {}", task_key(2)),
-            "recorded".to_owned()
-        ]
+        ["recorded", "recorded", "deleted", "recorded"]
     );
+    let records = block_on(handle.read_records_by_keys(
+        "fragment Task on GraphqlSoupDocument { id }".to_owned(),
+        "Task".to_owned(),
+        vec![task_key(1), task_key(2), task_key(3)],
+    ))
+    .unwrap();
+    let kept = records
+        .records
+        .iter()
+        .map(|selected| selected.record["id"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(kept, [json!(id(1)), json!(id(3))]);
 }
 
 #[test]

@@ -54,6 +54,18 @@ impl EngineHandle {
             .await
             .unwrap()
     }
+
+    /// Holds the engine as a long command does: `held` fires once it has
+    /// it, and it gives it back when `release` fires.
+    pub(crate) async fn hold(
+        &self,
+        held: tokio::sync::oneshot::Sender<()>,
+        release: tokio::sync::oneshot::Receiver<()>,
+    ) {
+        let _state = self.inner.lock().await;
+        let _ = held.send(());
+        let _ = release.await;
+    }
 }
 
 fn spawn_handle() -> EngineHandle {

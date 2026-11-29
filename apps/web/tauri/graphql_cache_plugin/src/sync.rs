@@ -56,7 +56,7 @@ pub(crate) const PUBLISH_INTERVAL: Duration = Duration::from_millis(250);
 pub(crate) const STALL_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// The stream request: `POST url` with a JSON body.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SyncHttpRequest {
     /// Absolute stream URL from the run's arguments.
     pub url: String,
@@ -64,6 +64,21 @@ pub struct SyncHttpRequest {
     pub headers: Vec<(String, String)>,
     /// JSON request body.
     pub body: Vec<u8>,
+}
+
+/// Header names only: a value may be a bearer token.
+impl std::fmt::Debug for SyncHttpRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SyncHttpRequest")
+            .field("url", &self.url)
+            .field(
+                "headers",
+                &self.headers.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+            )
+            .field("body_bytes", &self.body.len())
+            .finish()
+    }
 }
 
 /// Why opening or reading the stream failed.

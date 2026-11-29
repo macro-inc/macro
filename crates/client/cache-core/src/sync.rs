@@ -113,7 +113,7 @@ pub struct SyncCalendarArgs {
 }
 
 /// A run request: the stream to open and what the server plans it from.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncStartArgs {
     /// Absolute stream URL.
@@ -145,6 +145,25 @@ pub struct SyncStartArgs {
     /// Names the stream for the server's traces; sent as is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<SyncClient>,
+}
+
+/// Header names only (a value may be a bearer token), and the lane
+/// documents by name.
+impl std::fmt::Debug for SyncStartArgs {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SyncStartArgs")
+            .field("url", &self.url)
+            .field("headers", &self.headers.keys().collect::<Vec<_>>())
+            .field("pass", &self.pass)
+            .field("max_pages", &self.max_pages)
+            .field("calendar", &self.calendar)
+            .field("completed_since", &self.completed_since)
+            .field("skip_lanes", &self.skip_lanes)
+            .field("queries", &self.queries.keys().collect::<Vec<_>>())
+            .field("client", &self.client)
+            .finish()
+    }
 }
 
 /// Which host opens the stream.

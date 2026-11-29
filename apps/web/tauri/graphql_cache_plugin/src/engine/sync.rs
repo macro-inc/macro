@@ -158,11 +158,7 @@ pub(crate) enum SyncPublication {
     /// Records the server no longer lists were deleted; notify like
     /// `graphql_cache_delete_records`.
     Deleted {
-        /// Deleted record keys. Webview events no longer carry keys; tests
-        /// read them.
-        #[cfg(test)]
-        keys: Vec<String>,
-        /// Revision and the operations that read the keys.
+        /// Revision and the operations that read the deleted records.
         affected: AffectedOperationsResultWire,
     },
     /// A calendar window was committed; notify like `graphql_cache_calendar_commit`.
@@ -309,14 +305,7 @@ impl WeakEngineHandle {
                 search_changed_buckets: result.search_changed_buckets,
                 authority_generation,
             }),
-            SyncApplied::Deleted {
-                #[cfg(test)]
-                keys,
-                affected,
-                ..
-            } => SyncPublication::Deleted {
-                #[cfg(test)]
-                keys: keys.into_iter().map(|key| key.0.into_owned()).collect(),
+            SyncApplied::Deleted { affected, .. } => SyncPublication::Deleted {
                 affected: AffectedOperationsResultWire {
                     revision: affected.revision.to_string(),
                     affected_ops: ops.names(affected.value),
@@ -347,18 +336,5 @@ impl super::EngineHandle {
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
         self.inner.lock().await.engine.fence_sync_records(&keys);
-    }
-
-    /// Holds the engine as a long command does: `held` fires once it has
-    /// it, and it gives it back when `release` fires.
-    #[cfg(test)]
-    pub(crate) async fn hold(
-        &self,
-        held: tokio::sync::oneshot::Sender<()>,
-        release: tokio::sync::oneshot::Receiver<()>,
-    ) {
-        let _state = self.inner.lock().await;
-        let _ = held.send(());
-        let _ = release.await;
     }
 }
