@@ -72,8 +72,12 @@ import { soupItemKey } from './reconciliation';
 /** The server-sorted feeds a row can be inserted into. */
 export type SoupFeedSort = 'notified_at' | 'touched_by_me';
 
-/** One mounted flat list that can take inserted rows. */
-export type FeedInsertTarget = number;
+/**
+ * One mounted flat list, under one of its inputs, that can take inserted
+ * rows. An insert reaches the input the list showed when it arrived (a Home
+ * tab, a Drive location), and only a page of that input ends it.
+ */
+export type FeedInsertTarget = string;
 
 type FeedInsert = {
   key: string;
@@ -99,7 +103,7 @@ export const FEED_INSERT_GRACE_MS = 30 * 1000;
 const [inserts, setInserts] = createSignal<readonly FeedInsert[]>([]);
 const inFlight = new Map<string, Promise<void>>();
 let session = 0;
-let lastTarget = 0;
+let lastList = 0;
 let prune: { at: number } | undefined;
 
 const isLive = (insert: FeedInsert, now: number) =>
@@ -112,10 +116,11 @@ export function soupFeedSort(sortMethod: unknown): SoupFeedSort | undefined {
     : undefined;
 }
 
-/** A new identity for one mounted list to receive inserts under. */
-export function createFeedInsertTarget(): FeedInsertTarget {
-  lastTarget += 1;
-  return lastTarget;
+/** A new mounted list's insert targets, one for each input key it shows. */
+export function createFeedInsertList(): (inputKey: string) => FeedInsertTarget {
+  lastList += 1;
+  const list = lastList;
+  return (inputKey) => `${list}|${inputKey}`;
 }
 
 /** Keys of the rows inserted into `feed` for `target`, newest first. */

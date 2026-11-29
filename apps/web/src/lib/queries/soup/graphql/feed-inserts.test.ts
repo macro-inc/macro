@@ -17,7 +17,7 @@ vi.mock('@service-storage/graphql-soup', () => ({
 import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
   canInsertIntoSoupFeeds,
-  createFeedInsertTarget,
+  createFeedInsertList,
   feedInsertKeys,
   insertIntoMissingSoupFeeds,
   resetSoupFeedInserts,
@@ -88,7 +88,7 @@ function mountFeed(
   holds: (key: string) => boolean,
   takesInserts: (key: string) => Promise<boolean> = async () => true
 ) {
-  const target = createFeedInsertTarget();
+  const target = createFeedInsertList()('input');
   const refresh = vi.fn(async () => {});
   onTestFinished(
     registerActiveGraphqlSoupQuery({

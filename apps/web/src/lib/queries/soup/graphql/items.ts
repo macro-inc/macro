@@ -28,7 +28,8 @@ import {
 import { createGraphqlSoupDoneProjection } from './done-projection';
 import { createFeedInsertRows } from './feed-insert-rows';
 import {
-  createFeedInsertTarget,
+  createFeedInsertList,
+  type FeedInsertTarget,
   feedInsertKeys,
   settleSoupFeedInserts,
   soupFeedSort,
@@ -84,7 +85,7 @@ export type GraphqlSoupAstItemsQuery = {
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The identity this list takes feed inserts under, while it takes them. */
-  insertTarget?: () => number | undefined;
+  insertTarget?: () => FeedInsertTarget | undefined;
   /** Whether the list could show an inserted row with this key: its filters
    * select the row's kind, and the cache can evaluate them for it. */
   takesInserts?: (key: string) => Promise<boolean>;
@@ -124,12 +125,13 @@ export function createGraphqlSoupAstItemsQuery(
   // server-sorted feed before its pages list them (`feed-inserts.ts`), read
   // live from the cache and only while they match this list's filters. A
   // first page that lists the row, or one requested well after the insert,
-  // settles it for this list.
-  const insertTarget = createFeedInsertTarget();
+  // settles it for this list. Each input the list shows (a tab, a location)
+  // takes and ends its own inserts.
+  const insertList = createFeedInsertList();
   const source = createSoupLiveQuery(input, options, {
     onFirstPageFetched: (page) => {
       const sort = soupFeedSort(untrack(args).params.sort_method);
-      if (sort) settleSoupFeedInserts(sort, insertTarget, page);
+      if (sort) settleSoupFeedInserts(sort, insertList(page.inputKey), page);
     },
   });
   const sortMethod = createMemo(() => args().params.sort_method);
@@ -152,7 +154,7 @@ export function createGraphqlSoupAstItemsQuery(
     (): readonly string[] => {
       const sort = feed();
       return sort && options().enabled
-        ? feedInsertKeys(sort, insertTarget)
+        ? feedInsertKeys(sort, insertList(source.inputKey()))
         : [];
     },
     [],
@@ -306,7 +308,8 @@ export function createGraphqlSoupAstItemsQuery(
   return {
     ...source,
     holds: (key) => byKey().has(key),
-    insertTarget: () => (feed() ? insertTarget : undefined),
+    insertTarget: () =>
+      feed() ? insertList(source.inputKey()) : undefined,
     takesInserts: async (key) =>
       feed() !== undefined && options().enabled && insertRows.takes(key),
     data: createMemo(() =>

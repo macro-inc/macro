@@ -1060,15 +1060,17 @@ create (`refetchSoupEntity` with `ownTouch`), instead insert the entity at the
 top of each mounted flat feed of that sort that does not hold it and can show
 it (`soup/graphql/feed-inserts.ts`): the entity is read once by id into the
 cache, or found there, and never by reading a feed again. An insert keeps only
-the row's key and the lists that lacked it; each list reads the row live
-through the cache against its own filters for the row's kind alone
-(`feed-insert-rows.ts`, `soupFiltersForKind`), so a rename shows, a row that is
-deleted, marked done or outside the list's facets goes, and a list that mixes
-kinds (Home's Signal and Noise) shows a new document or channel even though
-the cache cannot evaluate its calendar events. A list that cannot show the
-row's kind, or whose filters for it the cache cannot evaluate, takes no insert,
-and a row no list can take is not read. A list that mounts after the insert
-misses only that insert; a grouped list shows the row from its next page.
+the row's key and the lists that lacked it, each under the input it showed (a
+Home tab, a Drive location), which alone shows the row and ends the insert;
+each list reads the row live through the cache against its own filters for the
+row's kind alone (`feed-insert-rows.ts`, `soupFiltersForKind`), so a rename
+shows, a row that is deleted, marked done or outside the list's facets goes,
+and a list that mixes kinds (Home's Signal and Noise) shows a new document or
+channel even though the cache cannot evaluate its calendar events. A list that
+cannot show the row's kind, or whose filters for it the cache cannot evaluate,
+takes no insert, and a row no list can take is not read. A list that mounts
+after the insert misses only that insert; a grouped list shows the row from its
+next page.
 An insert ends for a list once that list fetches a first page that lists
 the row, or one whose request left at least 30 seconds after the insert
 (`requestedAt` in the exchange's result metadata, `FEED_INSERT_GRACE_MS`); that

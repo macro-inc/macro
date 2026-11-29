@@ -22,7 +22,7 @@ type ActiveGraphqlSoupQuery = {
   /** Whether the list shows the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The identity this list takes inserted rows under, while it takes them. */
-  insertTarget?: () => number | undefined;
+  insertTarget?: () => string | undefined;
   /** Whether the list could show an inserted row with this key. */
   takesInserts?: (key: string) => Promise<boolean>;
 };
@@ -142,7 +142,7 @@ async function refreshForWrite(query: ActiveGraphqlSoupQuery): Promise<void> {
 /** The mounted lists sorted by a feed that do not show a row. */
 export type GraphqlSoupFeedLists = {
   /** Lists that show the row once it is inserted, by insert target. */
-  targets: readonly { target: number; refresh: () => Promise<void> }[];
+  targets: readonly { target: string; refresh: () => Promise<void> }[];
   /** Lists only their next page can show the row in: grouped lists, lists
    * whose filters exclude its kind or that the cache cannot evaluate. */
   others: readonly (() => Promise<void>)[];
@@ -167,7 +167,7 @@ export async function graphqlSoupFeedLists(
       return { target: takes ? target : undefined, query };
     })
   );
-  const targets: { target: number; refresh: () => Promise<void> }[] = [];
+  const targets: { target: string; refresh: () => Promise<void> }[] = [];
   const others: (() => Promise<void>)[] = [];
   for (const list of lists) {
     if (!list) continue;

@@ -3065,6 +3065,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       sort: FeedSort,
       options: {
         filters?: unknown;
+        /** Filters read reactively, for a list whose input changes. */
+        filtersOf?: () => unknown;
         emailView?: string;
         body?: Record<string, unknown>;
         insertFilter?: (item: unknown) => boolean;
@@ -3072,14 +3074,14 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     ) {
       // A server-sorted input keeps the list's own rows off the local
       // predicate, so only its inserted rows read the device cache.
-      makeGraphqlSoupInputMock.mockReturnValue({
+      makeGraphqlSoupInputMock.mockImplementation(() => ({
         initial: {
           limit: 50,
           sortMethod: 'NOTIFIED_AT',
-          filters: options.filters,
+          filters: options.filtersOf ? options.filtersOf() : options.filters,
           emailView: options.emailView,
         },
-      });
+      }));
       const fake = makeFakeClient();
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
       const { query, dispose } = createRoot((dispose) => {
@@ -3588,6 +3590,57 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         expect(telemetry.spans).toEqual([]);
       } finally {
         telemetry.restore();
+        feed.dispose();
+      }
+    });
+
+    it('keeps an insert to the list input it reached, as a tab or location switches', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      // Two inputs whose filters both show the rows, as two Home tabs can.
+      const [tab, setTab] = createSignal<'all' | 'open'>('all');
+      const feed = mountFeed('notified_at', {
+        filtersOf: () =>
+          tab() === 'open'
+            ? { documentFilter: { literal: { comp: false } } }
+            : { documentFilter: { literal: {} } },
+      });
+      // The page each input fetches next, in order.
+      let answered = 0;
+      const answer = async (requestedAt: number) => {
+        await vi.waitFor(() =>
+          expect(feed.fake.executions.length).toBeGreaterThan(answered)
+        );
+        feed.fake.executions[answered].next(
+          graphqlSoupPage({ items: [], next_cursor: null }),
+          { source: 'live-network', revision: REVISION_1, requestedAt }
+        );
+        answered += 1;
+      };
+      try {
+        await answer(Date.now());
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first']));
+        const insertedAt = Date.now();
+
+        // The other tab never had the row inserted, and its page, however
+        // late, ends nothing for the first.
+        setTab('open');
+        await answer(insertedAt + FEED_INSERT_GRACE_MS);
+        await settle();
+        expect(feed.ids()).toEqual([]);
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['second']));
+
+        // Back on the first tab, its insert shows until a page of its own
+        // decides, and the other tab's does not.
+        setTab('all');
+        await answer(insertedAt + 1);
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first']));
+        await settle();
+        expect(feed.ids()).toEqual(['first']);
+      } finally {
         feed.dispose();
       }
     });

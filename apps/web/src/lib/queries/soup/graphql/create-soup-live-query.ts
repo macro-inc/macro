@@ -112,6 +112,8 @@ export type SoupLiveQueryOptions = {
 
 /** A list's first page as the server answered it. */
 export type SoupFetchedFirstPage = {
+  /** The list input the page was read for (`inputKey`). */
+  inputKey: string;
   /** When the request left (epoch milliseconds). */
   requestedAt: number;
   /** The `soupItemKey` keys of the rows it lists. */
@@ -580,6 +582,7 @@ export function createSoupLiveQuery(
           recordSoupNetworkAnswer(client, firstInputKey);
           if (metadata.requestedAt !== undefined && hooks.onFirstPageFetched)
             hooks.onFirstPageFetched({
+              inputKey: firstInputKey,
               requestedAt: metadata.requestedAt,
               keys: new Set(
                 hasSoupPage(result.data)
@@ -1287,6 +1290,8 @@ export function createSoupLiveQuery(
   usePending('soup.network', isLoading);
   return {
     cacheMaintained,
+    /** The first page input and projection this list reads now. */
+    inputKey,
     revalidationQueries,
     /** Local predicate readiness is separate from network loading and membership completeness. */
     cacheStatus: () =>
