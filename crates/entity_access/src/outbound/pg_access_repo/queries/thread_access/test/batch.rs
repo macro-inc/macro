@@ -386,7 +386,7 @@ async fn batched(
 ) -> anyhow::Result<BTreeMap<Uuid, AccessLevel>> {
     let viewer = user(viewer);
     let source_ids = get_user_source_ids(pool, Some(&viewer)).await?;
-    answered(get_threads_access(pool, ids, &source_ids, &viewer).await?)
+    answered(get_threads_access(pool, ids, &source_ids, &viewer).await)
 }
 
 /// The levels of a batch in which nothing failed.
@@ -426,7 +426,7 @@ async fn batch_without_source_ids_reads_public_links_only(pool: PgPool) -> anyho
             }
         }
         let batched =
-            answered(get_threads_access(&pool, &fixture.requested, &no_sources, &viewer).await?)?;
+            answered(get_threads_access(&pool, &fixture.requested, &no_sources, &viewer).await)?;
         assert_eq!(batched, expected, "viewer {}", viewer.as_ref());
     }
     Ok(())
@@ -567,6 +567,23 @@ async fn chunked_batch_matches_one_at_a_time_at_every_boundary(pool: PgPool) -> 
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// A list longer than one check keeps every answer, with the owned thread
+/// in one check and the others spread over the rest, and repeated ids
+/// answered once.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_list_split_into_checks_matches_one_at_a_time(pool: PgPool) -> anyhow::Result<()> {
+    let (_, _, ids, expected, _) = mixed_list(&pool).await?;
+    let viewer = user(REQUESTER);
+    let source_ids = get_user_source_ids(&pool, Some(&viewer)).await?;
+    for check_len in [1, 2, 3, ids.len() - 1, ids.len()] {
+        let access =
+            threads_access_in_checks(&pool, &ids, &source_ids, &viewer, check_len, CRM_CHUNKS)
+                .await;
+        assert_eq!(answered(access)?, expected, "checks of {check_len}");
     }
     Ok(())
 }

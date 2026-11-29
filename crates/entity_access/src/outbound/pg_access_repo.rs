@@ -255,7 +255,7 @@ impl AccessRepository for PgAccessRepository {
             &source_ids,
             user_id,
         )
-        .await?;
+        .await;
         let span = tracing::Span::current();
         span.record("allowed_count", span_count(access.levels.len()));
         span.record("failed_count", span_count(access.failed.len()));

@@ -315,7 +315,10 @@ const CRM_CHUNKS: usize = 4;
 /// A statement that fails leaves the other statements' answers and lists the
 /// threads it covered as failed, with how it failed and no level: a failure
 /// is never answered from the parts that ran. A failed owned read fails the
-/// whole list, since every answer starts from it.
+/// threads of its check, since each of their answers starts from it.
+///
+/// A list longer than [`MAX_THREADS_PER_CHECK`] is checked in consecutive
+/// checks of at most that many threads.
 ///
 /// The share and CRM statements are [`get_thread_access`]'s, evaluated once
 /// per requested id: change the two together.
@@ -324,8 +327,59 @@ pub async fn get_threads_access(
     thread_ids: &[Uuid],
     source_ids: &SourceIds,
     user_id: &MacroUserId<Lowercase<'_>>,
-) -> Result<EmailThreadsAccess, sqlx::Error> {
-    threads_access_in_chunks(pool, thread_ids, source_ids, user_id, CRM_CHUNKS).await
+) -> EmailThreadsAccess {
+    threads_access_in_checks(
+        pool,
+        thread_ids,
+        source_ids,
+        user_id,
+        MAX_THREADS_PER_CHECK,
+        CRM_CHUNKS,
+    )
+    .await
+}
+
+/// The most threads one check binds into its statements, the largest page a
+/// Soup query returns. A longer list runs as consecutive checks, one at a
+/// time, so no statement grows with the list and a list holds at most
+/// `CRM_CHUNKS + 1` connections at once.
+const MAX_THREADS_PER_CHECK: usize = 500;
+
+/// [`get_threads_access`] in consecutive checks of at most `check_len`
+/// distinct threads, each with its CRM statement in `crm_chunks` chunks.
+async fn threads_access_in_checks(
+    pool: &PgPool,
+    thread_ids: &[Uuid],
+    source_ids: &SourceIds,
+    user_id: &MacroUserId<Lowercase<'_>>,
+    check_len: usize,
+    crm_chunks: usize,
+) -> EmailThreadsAccess {
+    // Each thread lands in one check, so its answer and failure come from one.
+    let mut seen = HashSet::new();
+    let distinct: Vec<Uuid> = thread_ids
+        .iter()
+        .copied()
+        .filter(|id| seen.insert(*id))
+        .collect();
+    let mut access = EmailThreadsAccess::default();
+    for check in distinct.chunks(check_len.max(1)) {
+        match threads_access_in_chunks(pool, check, source_ids, user_id, crm_chunks).await {
+            Ok(part) => {
+                access.levels.extend(part.levels);
+                access.failed.extend(part.failed);
+            }
+            Err(error) => {
+                tracing::error!(
+                    error = ?error,
+                    thread_count = check.len(),
+                    "email thread owned read failed"
+                );
+                mark_failed(&mut access.failed, check, check_failure(&error));
+            }
+        }
+    }
+    access
 }
 
 /// Lists `thread_ids` as failed with `failure`, keeping a thread's worse
@@ -341,8 +395,8 @@ fn mark_failed(
     }
 }
 
-/// [`get_threads_access`] with the CRM statement split into `crm_chunks`
-/// concurrent statements. Every id lands in exactly one chunk and is
+/// One check of [`get_threads_access`], with the CRM statement split into
+/// `crm_chunks` concurrent statements. A failed owned read is `Err`. Every id lands in exactly one chunk and is
 /// evaluated by the same SQL, so the chunk count changes timing only.
 async fn threads_access_in_chunks(
     pool: &PgPool,
