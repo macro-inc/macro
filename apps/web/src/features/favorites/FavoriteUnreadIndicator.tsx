@@ -1,8 +1,3 @@
-import {
-  compileToAst,
-  defineQueryFilters,
-  queryStateFrom,
-} from '@app/features/next-soup/filters/filter-store';
 import { getEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useIsAuthenticated } from '@core/context/user';
@@ -18,30 +13,18 @@ import { useSoupAstItemsQuery } from '@queries/soup/items';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { createMemo, Show } from 'solid-js';
 import { match } from 'ts-pattern';
+import {
+  favoriteEntityFields,
+  favoriteUnreadArgs,
+} from './favorite-unread-query';
 
 /** Favorite rows share the entity's existing notification read state. */
 export function FavoriteUnreadIndicator(props: { favorite: Favorite }) {
   const source = useGlobalNotificationSource();
   const authenticated = useIsAuthenticated();
-  const fields = createMemo(() => {
-    const { entityId, entityType } = props.favorite;
-    return match(entityType)
-      .with('document', () => ({ documentId: [entityId] }))
-      .with('project', () => ({ folderId: [entityId] }))
-      .with('foreign_entity', () => ({ foreignEntityRecordId: [entityId] }))
-      .otherwise(() => undefined);
-  });
+  const fields = createMemo(() => favoriteEntityFields(props.favorite));
   const entityQuery = useSoupAstItemsQuery(
-    () => {
-      const body = compileToAst(
-        queryStateFrom(defineQueryFilters({ include: fields() }))
-      );
-      // folderId selects children; a favorite targets the folder itself.
-      if (props.favorite.entityType === 'project') {
-        body.pf = { l: { pids: props.favorite.entityId } };
-      }
-      return { params: { limit: 1, sort_method: 'updated_at' }, body };
-    },
+    () => favoriteUnreadArgs(props.favorite),
     () => ({
       enabled: authenticated() === true && fields() !== undefined,
       keepPreviousData: false,

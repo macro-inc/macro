@@ -2,14 +2,31 @@ import {
   type BackendAstNode,
   combine,
   compileFacets,
+  compileGraphqlFacets,
+  type FacetFilterTrees,
   type FacetSelection,
+  type FacetTree,
+  graphqlFiltersFromFacetTrees,
+  joinFacetTrees,
   literal,
   NIL_UUID,
   type SortSelection,
+  type Target,
 } from '@app/features/soup';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import {
+  joinTrees,
+  literalTree,
+  notTree,
+} from '@queries/soup/graphql/filter-ast';
 import type { GroupByField } from '@queries/soup/grouped/types';
 import type { SoupAstBody, SoupAstItemsQueryArgs } from '@queries/soup/items';
+import type {
+  GraphqlCrmAssociation,
+  GraphqlDocumentLiteral,
+  GraphqlEntityFilterAst,
+  GraphqlFilterPropertiesLiteral,
+} from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
 import {
   isTaskDateSort,
@@ -271,4 +288,140 @@ export function buildTaskQuery(
           }
         : taskGroupByField(options.groupBy, options.calendar),
   };
+}
+
+type DocumentTree = FacetTree<'df'>;
+type PropertyTree = FacetTree<'propf'>;
+
+/** Joins trees left to right, `(a & b) & c`, as `combine` does. */
+const andAll = <T extends Target>(
+  trees: FacetTree<T>[]
+): FacetTree<T> | undefined =>
+  trees.length
+    ? trees.reduce((left, right) => joinFacetTrees<T>('and', left, right))
+    : undefined;
+
+const entityPropertyTree = (
+  definitionId: string,
+  entityId: string
+): PropertyTree =>
+  literalTree({
+    propertyDefinitionId: definitionId,
+    value: { entityRef: entityId },
+  });
+
+/** `documentScope` as a GraphQL document tree. */
+const documentScopeTree = (
+  tab: TaskTab,
+  userId: string | undefined
+): DocumentTree => {
+  const task = literalTree<GraphqlDocumentLiteral>({ subType: 'TASK' });
+  if ((tab === 'my-tasks' || tab === 'created-by-me') && !userId) {
+    return literalTree({ id: NIL_UUID });
+  }
+  if (tab === 'created-by-me' && userId) {
+    return joinTrees('and', task, literalTree({ owner: userId }));
+  }
+
+  return task;
+};
+
+/** `propertyScope` as a GraphQL properties tree. */
+const propertyScopeTree = (
+  tab: TaskTab,
+  userId: string | undefined,
+  compiledFacets: PropertyTree | undefined,
+  reference: TaskReferenceScope | undefined,
+  dates: { dueDate?: TaskDatePredicate; startDate?: TaskDatePredicate }
+): PropertyTree | undefined => {
+  const groups: PropertyTree[] = [];
+  if (compiledFacets) groups.push(compiledFacets);
+  const dateScope = (definitionId: string, predicate?: TaskDatePredicate) => {
+    if (!predicate) return;
+    const range = 'dateRange' in predicate ? predicate.dateRange : {};
+    const value = literalTree<GraphqlFilterPropertiesLiteral>({
+      propertyDefinitionId: definitionId,
+      entityType: 'TASK',
+      value: { dateRange: { start: range.start, end: range.end } },
+    });
+    groups.push(
+      'hasDate' in predicate && !predicate.hasDate ? notTree(value) : value
+    );
+  };
+  dateScope(SYSTEM_PROPERTY_IDS.DUE_DATE, dates.dueDate);
+  dateScope(SYSTEM_PROPERTY_IDS.START_DATE, dates.startDate);
+
+  if (tab === 'my-tasks' && userId) {
+    groups.push(entityPropertyTree(SYSTEM_PROPERTY_IDS.ASSIGNEES, userId));
+  }
+  if (reference) {
+    groups.push(
+      entityPropertyTree(reference.propertyDefinitionId, reference.entityId)
+    );
+  }
+
+  return andAll<'propf'>(groups);
+};
+
+/** `nonTaskTargets` as GraphQL filter trees. */
+const NON_TASK_TARGET_TREES = {
+  calf: literalTree({ id: NIL_UUID }),
+  callf: literalTree({ callId: NIL_UUID }),
+  ccf: literalTree({ id: NIL_UUID }),
+  cf: literalTree({ chatId: NIL_UUID }),
+  chanf: literalTree({ channelId: NIL_UUID }),
+  cthf: literalTree({ threadId: NIL_UUID }),
+  ef: literalTree({ threadId: NIL_UUID }),
+  fef: literalTree({ id: NIL_UUID }),
+  pf: literalTree({ projectIdSelf: NIL_UUID }),
+} satisfies FacetFilterTrees;
+
+/** `taskCrmAssociation` as the GraphQL CRM association. */
+const taskGraphqlCrmAssociation = (
+  crm: TaskCrmScope
+): GraphqlCrmAssociation => {
+  const association = taskCrmAssociation(crm);
+  return association === 'activity' ? { activity: true } : association;
+};
+
+/**
+ * The GraphQL `filters` input of `buildTaskQuery`: the same task, facet,
+ * property and CRM predicates, for the flat and the grouped read alike.
+ */
+export function buildTaskSoupFilters(
+  options: BuildTaskQueryOptions
+): GraphqlEntityFilterAst {
+  const compiledFacets = compileGraphqlFacets(options.facets, TASK_FACETS, {
+    ...(options.facetContext ?? EMPTY_TASK_FACET_CONTEXT),
+    viewerId: options.userId,
+  });
+  const properties = propertyScopeTree(
+    options.tab,
+    options.userId,
+    compiledFacets.propf,
+    options.reference,
+    { dueDate: options.dueDate, startDate: options.startDate }
+  );
+  const taskDocuments = documentScopeTree(options.tab, options.userId);
+  const documents =
+    andAll<'df'>(
+      [
+        taskDocuments,
+        compiledFacets.df,
+        options.nameContains
+          ? literalTree<GraphqlDocumentLiteral>({
+              nameContains: options.nameContains,
+            })
+          : undefined,
+      ].filter((tree): tree is DocumentTree => tree !== undefined)
+    ) ?? taskDocuments;
+
+  const trees: FacetFilterTrees = { ...NON_TASK_TARGET_TREES, df: documents };
+  if (properties) trees.propf = properties;
+
+  return graphqlFiltersFromFacetTrees(trees, {
+    crmAssociation: options.crm
+      ? taskGraphqlCrmAssociation(options.crm)
+      : undefined,
+  });
 }

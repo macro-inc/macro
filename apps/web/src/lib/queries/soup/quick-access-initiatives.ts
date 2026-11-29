@@ -1,15 +1,19 @@
 import {
+  compileGraphqlFilterTrees,
   compileToAst,
   defineQueryFilters,
+  graphqlFiltersFromTrees,
   queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
 import type { InitiativeEntity } from '@entity';
 import { queryReadyGate } from '@queries/gate';
+import { literalTree, mapEmailView } from '@queries/soup/graphql/filter-ast';
 import {
   QUICK_ACCESS_FEED_OPTIONS,
   type SoupAstItemsQueryArgs,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { createMemo } from 'solid-js';
 
 const STALE_TIME = 5 * 60 * 1000;
@@ -25,6 +29,27 @@ export const QUICK_ACCESS_INITIATIVES_ARGS: SoupAstItemsQueryArgs = {
     if: { l: 'inc' },
   },
 };
+
+/**
+ * `QUICK_ACCESS_INITIATIVES_ARGS` as the GraphQL Soup input, compiled once
+ * when the module loads.
+ */
+export const QUICK_ACCESS_INITIATIVES_SOUP_INPUT: {
+  initial: SoupInitialInput;
+} = (() => {
+  const state = queryStateFrom(defineQueryFilters({}));
+  const trees = compileGraphqlFilterTrees(state);
+  trees.if = literalTree({ include: true });
+  return {
+    initial: {
+      limit: 500,
+      expand: true,
+      sortMethod: 'VIEWED_UPDATED',
+      emailView: mapEmailView(state.emailView || undefined),
+      filters: graphqlFiltersFromTrees(trees),
+    },
+  };
+})();
 
 /**
  * Quick Access feed of the task projects (initiatives) the user can access.

@@ -1,7 +1,14 @@
-import { NIL_UUID, type TagFacetContext } from '@app/features/soup/filters';
+import {
+  type FacetSelection,
+  NIL_UUID,
+  type TagFacetContext,
+} from '@app/features/soup/filters';
+import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { DriveSelection } from '../context/drive-source';
-import { buildDriveQuery } from './drive-query';
+import { DRIVE_FACETS } from '../filters/drive-facets';
+import { buildDriveQuery, buildDriveSoupInput } from './drive-query';
 
 const facetContext: TagFacetContext = {
   tagPropertyDefinitionByOptionId: new Map([['urgent', 'tag-definition']]),
@@ -177,5 +184,85 @@ describe('buildDriveQuery', () => {
     expect(recent.body.ef).toBeUndefined();
     expect(recent.body.chanf).toBeUndefined();
     expect(JSON.stringify(recent.body.df)).toContain('"ft":"pdf"');
+  });
+});
+
+describe('buildDriveSoupInput', () => {
+  const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
+  const SEED = Number(process.env.SOUP_FILTER_SEED ?? 20_261_129);
+  const FOLDER = '00000000-0000-4000-8000-0000000000f1';
+
+  /** JSON, or that the build threw. */
+  const outcome = (run: () => unknown): string => {
+    try {
+      return JSON.stringify(run());
+    } catch {
+      return 'throws';
+    }
+  };
+
+  const facets = fc
+    .record(
+      Object.fromEntries(
+        DRIVE_FACETS.map((facet) => [
+          facet.id,
+          fc.subarray([
+            ...(Array.isArray(facet.options)
+              ? facet.options.map((option) => option.id)
+              : []),
+            ...(facet.id === 'tags' ? ['urgent', 'untracked'] : []),
+            ...(facet.id === 'created-by' ? ['me', FOLDER] : []),
+            'unknown-option',
+          ]),
+        ])
+      ),
+      { requiredKeys: [] }
+    )
+    .map((picked) => picked as FacetSelection);
+
+  const selections: fc.Arbitrary<DriveSelection> = fc.record({
+    location: fc.oneof(
+      fc.record({
+        kind: fc.constant('tab' as const),
+        tab: fc.constantFrom(
+          'owned' as const,
+          'recent' as const,
+          'shared' as const
+        ),
+      }),
+      fc.record({
+        kind: fc.constant('folder' as const),
+        id: fc.constantFrom(null, FOLDER),
+      })
+    ),
+    scope: fc.constantFrom(
+      'default' as const,
+      'all' as const,
+      'attachments' as const
+    ),
+    sort: fc.constantFrom(
+      'updated_at' as const,
+      'created_at' as const,
+      'viewed_at' as const,
+      'name' as const
+    ),
+    search: fc.constant(''),
+    facets,
+  });
+
+  it('equals the REST translation of the Drive query', () => {
+    fc.assert(
+      fc.property(
+        selections,
+        fc.constantFrom(undefined, 'me'),
+        (selected, userId) => {
+          const options = { selection: selected, userId, facetContext };
+          expect(outcome(() => buildDriveSoupInput(options))).toBe(
+            outcome(() => makeGraphqlSoupInput(buildDriveQuery(options)))
+          );
+        }
+      ),
+      { numRuns: RUNS, seed: SEED }
+    );
   });
 });

@@ -2,7 +2,10 @@ import { FIG_LIBRARY_DESIGNS_ARGS } from '@app/features/block-fig/queries/fig-li
 import { expect, it, vi } from 'vitest';
 import type { SoupAstItemsQueryArgs } from '../items';
 import { QUICK_ACCESS_AGENT_SESSIONS_ARGS } from '../quick-access-agent-sessions';
-import { QUICK_ACCESS_INITIATIVES_ARGS } from '../quick-access-initiatives';
+import {
+  QUICK_ACCESS_INITIATIVES_ARGS,
+  QUICK_ACCESS_INITIATIVES_SOUP_INPUT,
+} from '../quick-access-initiatives';
 import { QUICK_ACCESS_SKILLS_ARGS } from '../quick-access-skills';
 import { QUICK_ACCESS_SNIPPETS_ARGS } from '../quick-access-snippets';
 import { RECENTLY_VIEWED_ARGS } from '../recently-viewed';
@@ -33,4 +36,10 @@ const FEEDS: [string, SoupAstItemsQueryArgs][] = [
 it.each(FEEDS)('%s reads over GraphQL', (_name, args) => {
   expect(untranslatableSoupList(args)).toBeUndefined();
   expect(() => makeGraphqlSoupInput(args)).not.toThrow();
+});
+
+it('builds the Quick Access projects input as the REST translation does', () => {
+  expect(JSON.stringify(QUICK_ACCESS_INITIATIVES_SOUP_INPUT)).toBe(
+    JSON.stringify(makeGraphqlSoupInput(QUICK_ACCESS_INITIATIVES_ARGS))
+  );
 });
