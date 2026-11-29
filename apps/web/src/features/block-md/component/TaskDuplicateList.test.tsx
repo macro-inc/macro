@@ -1,4 +1,4 @@
-import { soupRestFallback } from '@queries/soup/graphql/rest-fallback';
+import { untranslatableSoupList } from '@queries/soup/graphql/untranslatable';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal, type ParentProps } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -47,7 +47,9 @@ vi.mock('@queries/soup/items', () => ({
 afterEach(cleanup);
 
 it('reads the matched tasks over GraphQL, not the REST soup list', () => {
-  expect(soupRestFallback(taskDuplicatesArgs(['task-1']))).toBeUndefined();
+  expect(
+    untranslatableSoupList(taskDuplicatesArgs(['task-1']))
+  ).toBeUndefined();
 });
 
 it('keeps the shown matches until the next matches arrive', () => {

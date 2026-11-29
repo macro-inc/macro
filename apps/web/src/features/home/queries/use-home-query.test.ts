@@ -153,7 +153,6 @@ function makeQuery(initial: EntityData[], hasMore = true) {
     isFetchNextPageError: false,
     isPlaceholderData: false,
     isEnabled: true,
-    transport: 'rest',
     fetchNextPage,
     refetch: vi.fn(async () => {}),
     refresh: vi.fn(async () => {}),

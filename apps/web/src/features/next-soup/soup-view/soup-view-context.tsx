@@ -1139,9 +1139,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       )
     : () => [];
 
-  const localDrafts = createLocalDraftSource(
-    () => itemsQuery.transport === 'graphql'
-  );
+  const localDrafts = createLocalDraftSource(() => true);
   const localDraftRows = () => {
     const filters = applyViewFilters(queryFilters.state);
     if (!search.isSearching() && filters.emailView !== 'drafts') return [];
@@ -1380,10 +1378,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       if (!groups || !items) return;
       return { groups, items, cachedMail: itemsSource().data()?.cachedMail };
     }),
-    groupByField: serverGroupByField,
-    soupParams,
-    soupBody,
-    transport: () => itemsQuery.transport,
     queryOptions: () => {
       const view = activeListView();
       const emailImportance = queryFilters.state.include.emailImportance;
@@ -1729,8 +1723,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     initialize,
     source: {
       data: entities,
-      deferRowInteractions: () =>
-        !search.isSearching() && itemsQuery.transport === 'graphql',
+      deferRowInteractions: () => !search.isSearching(),
       cachedMail: () =>
         !search.isSearching() && itemsQueryData()?.cachedMail === true,
       error: () =>
@@ -1794,8 +1787,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           return;
         }
 
-        // This covers both transports: urql pages sit outside the TanStack
-        // invalidation above, and the REST refetch dedupes against it.
+        // urql pages sit outside the TanStack invalidation above.
         await itemsQuery.refresh();
       },
     },

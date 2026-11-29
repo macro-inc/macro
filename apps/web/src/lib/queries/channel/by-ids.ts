@@ -60,7 +60,7 @@ export function registerChannelListNotificationRefresh(
     client: getGraphqlSoupClient(),
     queries: query.revalidationQueries ?? [],
     reader: {
-      enabled: query.transport === 'graphql' && query.isEnabled,
+      enabled: query.isEnabled,
       fetching: query.isFetching,
       channelTypes,
       channelIds: channelIds?.(),

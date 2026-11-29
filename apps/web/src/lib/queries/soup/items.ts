@@ -1,34 +1,14 @@
-import { throwOnErr } from '@core/util/result';
 import type { EntityData } from '@entity';
-import {
-  groupedSortMethod,
-  makeGroupComparator,
-  parseGroupMeta,
-  serializeGroupByField,
-} from '@queries/soup/grouped/api';
 import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
-import { soupKeys } from '@queries/soup/keys';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-  mapSoupPageToEntityList,
-} from '@queries/soup/transform-utils';
-import { storageServiceClient } from '@service-storage/client';
 import type { SoupApiItem } from '@service-storage/generated/schemas';
 import type { ApiEntityFilterAst } from '@service-storage/generated/schemas/apiEntityFilterAst';
 import type { EntityFilters } from '@service-storage/generated/schemas/entityFilters';
 import type { Params } from '@service-storage/generated/schemas/params';
 import type { PostSoupAstRequestAllOf } from '@service-storage/generated/schemas/postSoupAstRequestAllOf';
 import type { PostSoupRequest } from '@service-storage/generated/schemas/postSoupRequest';
-import {
-  type InfiniteData,
-  infiniteQueryOptions,
-  type StaleTime,
-  useInfiniteQuery,
-} from '@tanstack/solid-query';
+import type { StaleTime } from '@tanstack/solid-query';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { QueryRevalidation } from '../../graphql-cache/exchange/optimistic';
-import { queryClient } from '../client';
 import { registerActiveGraphqlSoupQuery } from './graphql/active-queries';
 import type { PredicateQueryStatus } from './graphql/create-predicate-query';
 import type { SoupProjection } from './graphql/create-soup-live-query';
@@ -36,15 +16,9 @@ import type { SoupEntityRef } from './graphql/entity-input';
 import { createGraphqlGroupedSoupAstItemsQuery } from './graphql/grouped-items';
 import { createGraphqlSoupAstItemsQuery } from './graphql/items';
 import {
-  soupRestFallback,
-  traceSoupRestFallback,
-} from './graphql/rest-fallback';
-import { soupPageTimestamp } from './page-timestamp';
-import {
-  createSoupRequestSignal,
-  SOUP_NETWORK_QUERY_OPTIONS,
-} from './request-timeout';
-
+  reportUntranslatableSoupList,
+  untranslatableSoupList,
+} from './graphql/untranslatable';
 export type SoupParams = Params;
 
 export type SoupBody = Omit<PostSoupRequest, keyof SoupParams>;
@@ -59,7 +33,6 @@ export type SoupAstItemsQueryArgs = {
   params: SoupAstParams;
   body: SoupAstBody;
   groupBy?: GroupByField;
-  transport?: 'rest' | 'graphql';
 };
 
 export type SoupApiItemFilter = (item: SoupApiItem) => boolean;
@@ -76,8 +49,6 @@ export interface SoupItemsQueryOptions {
   /** Seed mixed lists from indexed non-email members; keep the full server query. */
   graphqlLocalReconciliation?: 'without-email';
   meta?: {
-    /** Keep view-specific REST previews out of the shared entity normalizer. */
-    normalize?: boolean;
     groupBy?: GroupByField;
     groupKey?: string;
     itemFilter?: (item: SoupApiItem) => boolean;
@@ -132,9 +103,7 @@ export type SoupAstItemsData = {
   itemsById?: SoupAstItemsGroupedPage['items'];
 };
 
-type RestSoupAstItemsMeta = SoupItemsQueryOptions['meta'];
-
-/** The REST insert predicates, applied to rows inserted into GraphQL feeds. */
+/** The list's own predicates, applied to rows inserted into GraphQL feeds. */
 function feedInsertFilter(
   itemFilter: SoupApiItemFilter | undefined,
   insertFilter: SoupApiItemFilter | undefined
@@ -144,211 +113,7 @@ function feedInsertFilter(
     (!itemFilter || itemFilter(item)) && (!insertFilter || insertFilter(item));
 }
 
-async function fetchRestSoupAstItemsPage(
-  args: SoupAstItemsQueryArgs,
-  cursor: string | null,
-  requestSignal: AbortSignal
-): Promise<SoupAstItemsPage> {
-  // An explicit REST transport is a choice, not a fallback; everything else
-  // reads REST only because GraphQL had no translation.
-  const fallback =
-    args.transport === 'rest' ? undefined : soupRestFallback(args);
-  const read = () => readRestSoupAstItemsPage(args, cursor, requestSignal);
-  if (!fallback) return await read();
-  return await traceSoupRestFallback(
-    fallback,
-    args.groupBy ? 'grouped' : 'flat',
-    read,
-    requestSignal
-  );
-}
-
-async function readRestSoupAstItemsPage(
-  { params, body, groupBy }: SoupAstItemsQueryArgs,
-  cursor: string | null,
-  requestSignal: AbortSignal
-): Promise<SoupAstItemsPage> {
-  const signal = createSoupRequestSignal(requestSignal);
-
-  if (groupBy) {
-    const sort_method = groupedSortMethod(params.sort_method);
-
-    const response = await throwOnErr(
-      async () =>
-        await storageServiceClient.getGroupedSoupAstItems({
-          params: {
-            group_by: serializeGroupByField(groupBy),
-            per_group_limit: params.limit,
-            sort_method,
-            sort_property_definition_id: params.sort_property_definition_id,
-            sort_direction: params.sort_direction,
-          },
-          body,
-          signal,
-        })
-    );
-
-    return {
-      kind: 'grouped',
-      items: response.items,
-      groups: response.groups.map(parseGroupMeta),
-      nextCursor: null,
-    };
-  }
-
-  const response = await throwOnErr(
-    async () =>
-      await storageServiceClient.getSoupAstItems({
-        params: { cursor },
-        body: {
-          ...body,
-          ...params,
-        },
-        signal,
-      })
-  );
-
-  return {
-    kind: 'flat',
-    items: response.items,
-    nextCursor: response.next_cursor ?? null,
-    oldestFetchedTimestamp: soupPageTimestamp(
-      response.items.map(mapApiSoupItemToEntity),
-      params.sort_method
-    ),
-  };
-}
-
-function getNextRestSoupAstPageParam(
-  lastPage: SoupAstItemsPage
-): string | null {
-  if (lastPage.kind === 'grouped') return null;
-  return lastPage.nextCursor;
-}
-
-// Cached options outlive the view. Only plain snapshots enter here: no view
-// accessors, option accessors, or query proxies.
-function restSoupAstItemsQueryOptions(
-  args: SoupAstItemsQueryArgs,
-  enabled: boolean | undefined,
-  staleTime: StaleTime | undefined,
-  meta: RestSoupAstItemsMeta,
-  showSupportedForeignEntities: boolean | undefined,
-  keepPrevious: boolean | undefined,
-  gcTime?: number
-) {
-  const { params, body, groupBy, transport } = args;
-
-  return infiniteQueryOptions({
-    queryKey: soupKeys.astItems({ params, body, groupBy, transport }).queryKey,
-    queryFn: (ctx) =>
-      fetchRestSoupAstItemsPage(args, ctx.pageParam, ctx.signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: getNextRestSoupAstPageParam,
-    select: (data): SoupAstItemsData => {
-      const firstPage = data.pages[0];
-
-      if (firstPage?.kind === 'grouped') {
-        const groups = firstPage.groups
-          .slice()
-          .sort(makeGroupComparator(groupBy));
-
-        const itemsById = firstPage.items;
-        const entities: EntityData[] = [];
-
-        for (const g of groups) {
-          for (const id of g.itemIds) {
-            const item = itemsById[id];
-
-            const displayable =
-              item.tag !== 'foreignEntity' ||
-              (showSupportedForeignEntities === true &&
-                item.data.foreignEntitySource === 'github_pull_request');
-            if (displayable && isDisplayableSoupItem(item)) {
-              const mapped = mapApiSoupItemToEntity(item);
-              entities.push(mapped);
-            }
-          }
-        }
-
-        return { entities, groups, itemsById };
-      }
-
-      const entities = data.pages.flatMap((page) => {
-        if (page.kind !== 'flat') return [];
-
-        return mapSoupPageToEntityList(
-          { items: page.items, next_cursor: null },
-          { showSupportedForeignEntities }
-        );
-      });
-
-      const pageTimestamps = data.pages.flatMap((page) =>
-        page.kind === 'flat' && page.oldestFetchedTimestamp !== undefined
-          ? [page.oldestFetchedTimestamp]
-          : []
-      );
-      return {
-        entities,
-        groups: undefined,
-        oldestFetchedTimestamp:
-          pageTimestamps.length > 0 ? Math.min(...pageTimestamps) : undefined,
-      };
-    },
-    enabled,
-    // Do not spin through background retries while the explicit load-error
-    // state is visible. NWPathMonitor lets TanStack pause an offline query
-    // and resume it automatically when the path becomes available again.
-    ...SOUP_NETWORK_QUERY_OPTIONS,
-    // A timed-out native request should reach the view's load-error state.
-    // Retry remains available explicitly from that state.
-    staleTime,
-    ...(gcTime !== undefined ? { gcTime } : {}),
-    placeholderData: (prev, prevQuery) => {
-      if (keepPrevious === false) return undefined;
-      // Keep the previous rows on screen while params/filters change, but
-      // not across a grouping switch — the old groups would render under
-      // the new grouping (e.g. status groups while assignee groups load).
-      const prevGroupBy = (
-        prevQuery?.meta as SoupItemsQueryOptions['meta'] | undefined
-      )?.groupBy;
-
-      if (JSON.stringify(prevGroupBy) !== JSON.stringify(groupBy)) {
-        return undefined;
-      }
-
-      return prev;
-    },
-    meta: {
-      ...meta,
-      groupBy,
-      normalize: meta?.normalize ?? true,
-    },
-  });
-}
-
-/** REST implementation kept private behind {@link useSoupAstItemsQuery}. */
-const useRestSoupAstItemsQuery = (
-  args: Accessor<SoupAstItemsQueryArgs>,
-  options?: Accessor<SoupItemsQueryOptions & { gcTime?: number }>
-) => {
-  return useInfiniteQuery(() =>
-    restSoupAstItemsQueryOptions(
-      args(),
-      options?.().enabled !== false && !options?.().networkPaused,
-      options?.().staleTime,
-      options?.().meta,
-      options?.().showSupportedForeignEntities,
-      options?.().keepPreviousData,
-      options?.().gcTime
-    )
-  );
-};
-
-/** Transport selected by the Soup AST query facade. */
-export type SoupAstItemsQueryTransport = 'rest' | 'graphql';
-
-/** Stable query surface shared by the REST and urql-solid implementations. */
+/** Stable query surface over the flat and grouped urql-solid Soup lists. */
 export type SoupAstItemsQuery = {
   readonly groupedPaging?: import('./graphql/create-grouped-soup-live-query').GroupedSoupPaging;
   readonly data: SoupAstItemsData | undefined;
@@ -369,23 +134,17 @@ export type SoupAstItemsQuery = {
   readonly hasNextPage: boolean;
   /** A cached or fetched page answered; a local predicate alone is not a page. */
   readonly hasPageData: boolean;
-  readonly transport: SoupAstItemsQueryTransport;
   readonly cacheStatus?: PredicateQueryStatus;
-  /** GraphQL reads used by transport-specific revalidation subscribers. */
+  /** GraphQL reads used by revalidation subscribers. */
   readonly revalidationQueries?: readonly QueryRevalidation[];
   fetchNextPage(): Promise<void>;
   refetch(): Promise<void>;
   /** Discards continuation pages while retaining the initial page. */
   resetToInitialPage(): void;
-  /** Forces the selected transport to refetch from the network. */
+  /** Forces the list to refetch from the network. */
   refresh(): Promise<void>;
 };
 
-/**
- * Queries Soup through urql-solid when the current AST has a complete GraphQL
- * translation. Unsupported requests retain the REST behavior. An explicit
- * `rest` transport forces REST.
- */
 /** Lists that show no unread state read their rows without notifications. */
 function graphqlProjection(
   options: SoupItemsQueryOptions | undefined
@@ -401,12 +160,15 @@ function graphqlStaleTime(staleTime: StaleTime | undefined) {
   return typeof staleTime === 'number' ? staleTime : undefined;
 }
 
+/**
+ * Queries Soup through urql-solid. A request with no GraphQL translation
+ * reads nothing and shows its error state.
+ */
 export function useSoupAstItemsQuery(
   args: Accessor<SoupAstItemsQueryArgs>,
   options?: Accessor<SoupItemsQueryOptions>
 ): SoupAstItemsQuery {
   const queryEnabled = () => options?.().enabled !== false;
-  const graphqlRequested = () => args().transport !== 'rest';
   // One combined predicate while the list's own predicates stay the same, so
   // reading its options again does not filter its inserted rows again.
   const itemFilter = createMemo(() => options?.().meta?.itemFilter);
@@ -418,8 +180,7 @@ export function useSoupAstItemsQuery(
   const graphqlFlatQuery = createGraphqlSoupAstItemsQuery(
     () => ({ params: args().params, body: args().body }),
     () => ({
-      enabled:
-        graphqlRequested() && queryEnabled() && args().groupBy === undefined,
+      enabled: queryEnabled() && args().groupBy === undefined,
       networkPaused: options?.().networkPaused,
       keepPreviousData: options?.().keepPreviousData,
       projection: graphqlProjection(options?.()),
@@ -440,36 +201,29 @@ export function useSoupAstItemsQuery(
       groupBy: args().groupBy,
     }),
     () => ({
-      enabled:
-        graphqlRequested() && queryEnabled() && args().groupBy !== undefined,
+      enabled: queryEnabled() && args().groupBy !== undefined,
       networkPaused: options?.().networkPaused,
       keepPreviousData: options?.().keepPreviousData,
       showSupportedForeignEntities: options?.().showSupportedForeignEntities,
     })
   );
 
-  const activeGraphqlQuery = () =>
+  const query = () =>
     args().groupBy === undefined ? graphqlFlatQuery : graphqlGroupedQuery;
-  const usesGraphql = () =>
-    graphqlRequested() && activeGraphqlQuery().isSupported();
-
-  const restQuery = useRestSoupAstItemsQuery(args, () => {
-    const currentOptions = options?.();
-    const usingGraphql = usesGraphql();
-    return {
-      ...currentOptions,
-      enabled: queryEnabled() && !usingGraphql,
-      // Do not retain disabled REST query entries (and large filter AST keys)
-      // in TanStack Query once GraphQL serves the request.
-      gcTime: usingGraphql ? 0 : undefined,
-    };
+  // Translated again only for a request the list could not translate, to name
+  // why in its error state; no other transport reads it.
+  const untranslatable = createMemo(() => {
+    if (query().isSupported()) return undefined;
+    const error = untranslatableSoupList(args());
+    if (error) reportUntranslatableSoupList(error);
+    return error;
   });
 
   onCleanup(
     registerActiveGraphqlSoupQuery({
       isEnabled: () =>
-        usesGraphql() &&
-        activeGraphqlQuery().isEnabled() &&
+        query().isSupported() &&
+        query().isEnabled() &&
         !options?.().networkPaused,
       // The refresh refetches every loaded page in cursor order and keeps the
       // old pages on screen until their replacements arrive, so a mutation
@@ -477,7 +231,7 @@ export function useSoupAstItemsQuery(
       refresh: async (trace) => {
         if (args().groupBy === undefined)
           options?.().onBeforeGraphqlRefresh?.();
-        await activeGraphqlQuery().refresh(trace);
+        await query().refresh(trace);
       },
       body: () => ({
         ...args().body,
@@ -485,7 +239,7 @@ export function useSoupAstItemsQuery(
         groupBy: args().groupBy,
       }),
       // Grouped lists don't report it yet, so writes still read them again.
-      cacheMaintained: () => activeGraphqlQuery().cacheMaintained?.() ?? false,
+      cacheMaintained: () => query().cacheMaintained?.() ?? false,
       // Feed inserts go to flat lists only: a grouped list never takes one
       // (`feed-inserts.ts`), so an own-touch write reads it again.
       holds: (key) =>
@@ -500,130 +254,80 @@ export function useSoupAstItemsQuery(
     })
   );
 
-  const resetRestToInitialPage = () => {
-    const { params, body, groupBy, transport } = args();
-    queryClient.setQueryData<InfiniteData<SoupAstItemsPage, string | null>>(
-      soupKeys.astItems({ params, body, groupBy, transport }).queryKey,
-      (previous) => {
-        if (!previous || previous.pages.length <= 1) return previous;
-        return {
-          ...previous,
-          pages: previous.pages.slice(0, 1),
-          pageParams: previous.pageParams.slice(0, 1),
-        };
-      }
-    );
-  };
-
   return {
     get groupedPaging() {
-      return usesGraphql() ? activeGraphqlQuery().groupedPaging : undefined;
+      return query().groupedPaging;
     },
     get data() {
-      return usesGraphql() ? activeGraphqlQuery().data() : restQuery.data;
+      return query().data();
     },
     get error() {
-      return usesGraphql()
-        ? (activeGraphqlQuery().error() ?? null)
-        : (restQuery.error ?? null);
+      return untranslatable() ?? query().error() ?? null;
     },
     get fetchError() {
-      if (!usesGraphql()) return restQuery.error ?? null;
-      const query = activeGraphqlQuery();
-      return query.fetchError?.() ?? query.error() ?? null;
+      const current = query();
+      return (
+        untranslatable() ?? current.fetchError?.() ?? current.error() ?? null
+      );
     },
     get hasPageData() {
-      if (!usesGraphql())
-        return (
-          !restQuery.isPending &&
-          !restQuery.isPlaceholderData &&
-          restQuery.data !== undefined
-        );
-      return activeGraphqlQuery().hasPageData();
+      return query().hasPageData();
     },
     get isPending() {
-      if (!usesGraphql()) return restQuery.isPending;
-      const query = activeGraphqlQuery();
+      if (untranslatable()) return false;
+      const current = query();
       return (
-        query.isLoading() ||
-        (query.isEnabled() && query.data() === undefined && !query.error())
+        current.isLoading() ||
+        (current.isEnabled() &&
+          current.data() === undefined &&
+          !current.error())
       );
     },
     get isLoading() {
-      return usesGraphql()
-        ? activeGraphqlQuery().isLoading()
-        : restQuery.isLoading;
+      return query().isLoading();
     },
     get isFetching() {
-      return usesGraphql()
-        ? activeGraphqlQuery().isFetching()
-        : restQuery.isFetching;
+      return query().isFetching();
     },
     get isPlaceholderData() {
-      return usesGraphql()
-        ? activeGraphqlQuery().isPlaceholderData()
-        : restQuery.isPlaceholderData;
+      return query().isPlaceholderData();
     },
     get isFetchingNextPage() {
-      return usesGraphql()
-        ? activeGraphqlQuery().isFetchingNextPage()
-        : restQuery.isFetchingNextPage;
+      return query().isFetchingNextPage();
     },
     get isFetchNextPageError() {
-      return usesGraphql()
-        ? activeGraphqlQuery().isFetchNextPageError()
-        : restQuery.isFetchNextPageError;
+      return query().isFetchNextPageError();
     },
     get isEnabled() {
-      return usesGraphql()
-        ? activeGraphqlQuery().isEnabled()
-        : restQuery.isEnabled;
+      return query().isEnabled();
     },
     get hasNextPage() {
-      return usesGraphql()
-        ? activeGraphqlQuery().hasNextPage()
-        : (restQuery.hasNextPage ?? false);
-    },
-    get transport() {
-      return usesGraphql() ? 'graphql' : 'rest';
+      return query().hasNextPage();
     },
     get cacheStatus() {
-      return usesGraphql()
-        ? (activeGraphqlQuery().cacheStatus?.() ?? 'unsupported')
-        : 'unsupported';
+      return query().cacheStatus?.() ?? 'unsupported';
     },
     get revalidationQueries() {
-      return usesGraphql()
-        ? (activeGraphqlQuery().revalidationQueries?.() ?? [])
-        : [];
+      return query().revalidationQueries?.() ?? [];
     },
     async fetchNextPage() {
-      if (usesGraphql()) {
-        await activeGraphqlQuery().fetchNextPage();
-      } else {
-        await restQuery.fetchNextPage();
-      }
+      if (untranslatable()) return;
+      await query().fetchNextPage();
     },
     async refetch() {
-      if (usesGraphql()) {
-        await activeGraphqlQuery().refresh();
-      } else {
-        await restQuery.refetch();
-      }
+      if (untranslatable()) return;
+      await query().refresh();
     },
     resetToInitialPage() {
       // Reset both urql bindings: a grouping switch can reactivate a flat page
       // chain (or vice versa) that was loaded before the current view.
       graphqlFlatQuery.resetToInitialPage();
       graphqlGroupedQuery.resetToInitialPage();
-      if (!usesGraphql()) resetRestToInitialPage();
     },
     async refresh() {
-      if (usesGraphql()) {
-        await activeGraphqlQuery().refresh();
-      } else {
-        await restQuery.refetch({ throwOnError: true });
-      }
+      const error = untranslatable();
+      if (error) throw error;
+      await query().refresh();
     },
   };
 }

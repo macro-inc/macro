@@ -298,9 +298,7 @@ export function useEmailDataSource(
     enabled: listEnabled(),
     ...folderQueryOptions(state.tab),
   }));
-  const localDrafts = createLocalDraftSource(
-    () => query.transport === 'graphql'
-  );
+  const localDrafts = createLocalDraftSource(() => true);
   const isListPending = () =>
     !filtersReady() || query.isPending || query.isPlaceholderData;
 

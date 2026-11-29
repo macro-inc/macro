@@ -120,7 +120,7 @@ export function createGraphqlSoupAstItemsQuery(
     try {
       return makeGraphqlSoupInput({ ...args(), cursor: null }).initial;
     } catch {
-      // The public facade still chooses REST for untranslatable filter ASTs.
+      // No translation: the facade shows the list's error state.
       return undefined;
     }
   });

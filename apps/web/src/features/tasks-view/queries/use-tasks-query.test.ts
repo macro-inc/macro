@@ -636,7 +636,6 @@ it('keeps activity membership in list and grouped paging and excludes optimistic
       expect(
         (call?.args() as { body: { crma: unknown } } | undefined)?.body.crma
       ).toBe('activity');
-      expect(fixture.groupArgs?.soupBody().crma).toBe('activity');
       const meta = call?.options?.() as {
         meta: { insertFilter: (item: unknown) => boolean };
       };

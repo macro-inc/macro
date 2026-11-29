@@ -118,7 +118,7 @@ export function createGraphqlGroupedSoupAstItemsQuery(
     try {
       return makeGraphqlGroupedSoupInput({ params, body, groupBy });
     } catch {
-      // Unsupported GraphQL Soup AST — the public facade falls back to REST.
+      // No translation: the facade shows the list's error state.
       return undefined;
     }
   });

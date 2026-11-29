@@ -347,10 +347,6 @@ export function useTasksDataSource(
       if (!groups || !items) return;
       return { groups, items };
     }),
-    groupByField: () => queryArgs().groupBy,
-    soupParams: () => queryArgs().params,
-    soupBody: () => queryArgs().body,
-    transport: () => query.transport,
     queryOptions: () => ({
       enabled: !search.isSearching() && facetOptionsReady(),
     }),
@@ -499,7 +495,6 @@ export function useTasksDataSource(
       await search.refetch();
       return;
     }
-    if (query.transport !== 'graphql') groupedQueries.resetToInitialPage();
     await query.refresh();
   };
 

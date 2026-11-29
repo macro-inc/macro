@@ -275,7 +275,6 @@ function mount(search = '', keepRowsWhileSearching = false) {
       isFetchingNextPage: false,
       isFetchNextPageError: false,
       isEnabled: true,
-      transport: 'graphql',
       fetchNextPage: listNext,
       refetch: vi.fn(async () => {}),
       refresh: vi.fn(async () => {}),
@@ -303,7 +302,6 @@ function mount(search = '', keepRowsWhileSearching = false) {
         isFetchingNextPage: false,
         isFetchNextPageError: false,
         isEnabled: true,
-        transport: 'graphql',
         fetchNextPage: vi.fn(async () => {}),
         refetch: vi.fn(async () => {}),
         refresh: vi.fn(async () => {}),
@@ -458,11 +456,8 @@ describe('Email list query transitions', () => {
       root.setState({ tab, facets: { read: ['unread'] } });
       root.setEntities([email('folder-result')]);
       expect(ids(root.source)).toEqual(['folder-result']);
-      for (const [args, options] of vi.mocked(useSoupAstItemsQuery).mock
-        .calls) {
-        const request = typeof args === 'function' ? args() : args;
+      for (const [, options] of vi.mocked(useSoupAstItemsQuery).mock.calls) {
         const settings = options?.();
-        expect(request.transport).toBeUndefined();
         expect(settings?.keepPreviousData).toBe(false);
         expect(settings?.graphqlProjection).toBe('mail-folder');
       }
@@ -596,7 +591,6 @@ describe('Email list query transitions', () => {
     expect(source.isLoading()).toBe(false);
     expect(ids(source)).toEqual(['starred']);
     expect(args().body.favorites_only).toBe(true);
-    expect(args().transport).toBeUndefined();
     expect(vi.mocked(useSoupAstItemsQuery).mock.calls[0][1]?.().enabled).toBe(
       true
     );

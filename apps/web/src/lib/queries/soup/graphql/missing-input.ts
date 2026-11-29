@@ -3,7 +3,7 @@ import type { AttributedError } from '@macro-inc/observability';
 /**
  * Why a Soup page was asked for while the list had no network input.
  * - `untranslatable`: the request has no GraphQL translation. The Soup facade
- *   routes these to REST before a page is asked for.
+ *   shows these as the list's error state before a page is asked for.
  * - `by-id-unresolved`: a by-ID list's cache has resolved no IDs to fetch for
  *   its current ID set, either not yet or none left uncached.
  * - `cache-reset`: the IDs were resolved, then the cache generation changed

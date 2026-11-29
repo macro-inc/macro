@@ -105,7 +105,6 @@ describe('buildEmailQuery', () => {
         facets: { read: ['unread'] },
       })
     );
-    expect(args.transport).toBeUndefined();
     expect(args.body.emailView).toBe('all');
     expect(args.body.favorites_only).toBe(true);
     expect(serialize(args.body)).not.toContain('starred-a');
@@ -189,7 +188,6 @@ describe('buildEmailQuery', () => {
           },
         })
       );
-      expect(args.transport).toBeUndefined();
       expect(args.body.emailView).toBe(tab);
       expect(makeGraphqlSoupInput(args).initial?.emailView).toBe(
         tab === 'spam' ? 'SPAM' : 'TRASH'
@@ -470,7 +468,6 @@ describe('buildEmailQuery', () => {
         makeGraphqlSoupInput(args).initial?.filters?.emailFilter
       );
 
-      expect(args.transport).toBeUndefined();
       expect(args.body.emailView).toBe('all');
       for (const direction of ['recipient', 'cc']) {
         expect(tree).toContain(

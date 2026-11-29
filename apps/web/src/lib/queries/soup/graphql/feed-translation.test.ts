@@ -8,7 +8,7 @@ import { QUICK_ACCESS_SNIPPETS_ARGS } from '../quick-access-snippets';
 import { RECENTLY_VIEWED_ARGS } from '../recently-viewed';
 import { SLASH_MENU_PULL_REQUESTS_ARGS } from '../slash-menu-pull-requests';
 import { makeGraphqlSoupInput } from './ast';
-import { soupRestFallback } from './rest-fallback';
+import { untranslatableSoupList } from './untranslatable';
 
 // Only the request constants are under test; keep the feeds' readers out.
 vi.mock('@entity', () => ({}));
@@ -28,8 +28,8 @@ const FEEDS: [string, SoupAstItemsQueryArgs][] = [
 ];
 
 // These feeds moved off the REST soup list; a body GraphQL can't translate
-// would quietly read REST again through the fallback.
+// would leave the feed in its error state.
 it.each(FEEDS)('%s reads over GraphQL', (_name, args) => {
-  expect(soupRestFallback(args)).toBeUndefined();
+  expect(untranslatableSoupList(args)).toBeUndefined();
   expect(() => makeGraphqlSoupInput(args)).not.toThrow();
 });

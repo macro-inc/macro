@@ -1,4 +1,4 @@
-import { soupRestFallback } from '@queries/soup/graphql/rest-fallback';
+import { untranslatableSoupList } from '@queries/soup/graphql/untranslatable';
 import type {
   SoupItemsQueryOptions,
   useSoupAstItemsQuery,
@@ -15,7 +15,7 @@ it.each([
   ['company suggestions', QUICK_ACCESS_CRM_COMPANIES_ARGS],
   ['company export', CRM_EXPORT_COMPANIES_ARGS],
 ])('reads %s over GraphQL, not the REST soup list', (_name, args) => {
-  expect(soupRestFallback(args)).toBeUndefined();
+  expect(untranslatableSoupList(args)).toBeUndefined();
 });
 
 it('reads company suggestions without notifications, which it never shows', () => {

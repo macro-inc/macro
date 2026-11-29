@@ -1,4 +1,4 @@
-import { soupRestFallback } from '@queries/soup/graphql/rest-fallback';
+import { untranslatableSoupList } from '@queries/soup/graphql/untranslatable';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
@@ -96,7 +96,7 @@ it('keeps normal clicks in the source split and opens Shift-clicks in a new spli
 });
 
 it('reads recent chats over GraphQL, not the REST soup list', () => {
-  expect(soupRestFallback(RECENT_CHATS_ARGS)).toBeUndefined();
+  expect(untranslatableSoupList(RECENT_CHATS_ARGS)).toBeUndefined();
 });
 
 it('reads recent chats without notifications, which it never shows', () => {

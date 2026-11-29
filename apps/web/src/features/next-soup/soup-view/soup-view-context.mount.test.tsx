@@ -35,7 +35,6 @@ vi.mock('@queries/soup/items', () => ({
     args();
     mocks.itemsOptionsEvaluated(options?.());
     return {
-      transport: 'rest',
       data: undefined,
       error: null,
       isLoading: false,
@@ -53,18 +52,10 @@ vi.mock('@queries/soup/items', () => ({
 
 vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   createGroupedSoupQueries: (args: {
-    groupByField: () => unknown;
     initialPage: () => unknown;
-    soupParams: () => unknown;
-    soupBody: () => unknown;
-    transport: () => unknown;
     queryOptions: () => { meta?: unknown };
   }) => {
-    args.groupByField();
     args.initialPage();
-    args.soupParams();
-    args.soupBody();
-    args.transport();
     mocks.groupedOptionsEvaluated(args.queryOptions());
     return { map: () => new Map(), resetToInitialPage: vi.fn() };
   },

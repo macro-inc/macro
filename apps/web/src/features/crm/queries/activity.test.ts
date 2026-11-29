@@ -71,7 +71,6 @@ describe('CRM activity queries', () => {
         isEnabled: true,
         hasNextPage: false,
         hasPageData: false,
-        transport: 'graphql',
         fetchNextPage: vi.fn(async () => {}),
         refetch: vi.fn(async () => {}),
         resetToInitialPage: vi.fn(),

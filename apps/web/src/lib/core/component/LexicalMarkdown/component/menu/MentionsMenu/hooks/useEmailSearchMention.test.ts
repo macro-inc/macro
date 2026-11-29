@@ -1,6 +1,6 @@
 import type { EntityItem } from '@core/context/quickAccess';
 import type { EmailEntity } from '@entity';
-import { soupRestFallback } from '@queries/soup/graphql/rest-fallback';
+import { untranslatableSoupList } from '@queries/soup/graphql/untranslatable';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -276,5 +276,5 @@ it('keeps a mixed menu on search, so an empty term lists no threads', () => {
 });
 
 it('reads the recent threads from GraphQL Soup', () => {
-  expect(soupRestFallback(RECENT_EMAIL_THREADS_ARGS)).toBeUndefined();
+  expect(untranslatableSoupList(RECENT_EMAIL_THREADS_ARGS)).toBeUndefined();
 });
