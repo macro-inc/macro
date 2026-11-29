@@ -1265,6 +1265,100 @@ describe('createUrqlInfiniteQuery under the revalidation exchange', () => {
     });
   });
 
+  // A list on two pages whose owner reads it again after a write.
+  function mountRevalidatedList() {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    let owner!: ReturnType<typeof createPagedNetworkRevalidation>;
+    const dispose = createRoot((rootDispose) => {
+      owner = createPagedNetworkRevalidation(() => query, {
+        client: () => fake.client,
+        chain: () => null,
+        reads: () => true,
+      });
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          context: { networkRevalidation: owner() },
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    const revalidate = () => {
+      const state = { read: false };
+      const done = (async () => {
+        await owner().revalidate({ run: (work) => work() });
+        state.read = true;
+      })();
+      return { state, done };
+    };
+    return { fake, query, revalidate };
+  }
+
+  it('reads the first page again when a reset cancels the refetch its read waited on', async () => {
+    const { fake, query, revalidate } = mountRevalidatedList();
+    fake.executions[0]?.next({ values: ['a', 'removed'], nextCursor: 'b' });
+    const more = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['c'], nextCursor: null });
+    await more;
+
+    // A refetch begun before the write has read the first page and waits
+    // for the second; the write's read queues behind it.
+    const earlier = query.refetch({ requestPolicy: 'network-only' });
+    fake.executions[2]?.next({ values: ['a', 'removed'], nextCursor: 'b' });
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(4));
+    const revalidation = revalidate();
+
+    // The reset keeps the first page as the earlier refetch read it.
+    query.resetToInitialPage();
+    await earlier;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const seen = {
+      sends: fake.executions.length,
+      read: revalidation.state.read,
+      cursor: fake.executions[4]?.variables.cursor,
+    };
+    fake.executions[4]?.next({ values: ['a'], nextCursor: null });
+    await revalidation.done;
+
+    expect(seen).toEqual({ sends: 5, read: false, cursor: null });
+    expect(query.data).toEqual(['a']);
+  });
+
+  it('keeps the answer of a read that went out before a reset', async () => {
+    const { fake, query, revalidate } = mountRevalidatedList();
+    fake.executions[0]?.next({ values: ['a', 'removed'], nextCursor: 'b' });
+    const more = query.fetchNextPage();
+    fake.executions[1]?.next({ values: ['c'], nextCursor: null });
+    await more;
+
+    // The write's read sends the first page, then the list resets.
+    const revalidation = revalidate();
+    await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+    query.resetToInitialPage();
+    fake.executions[2]?.next({ values: ['a'], nextCursor: null });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const seen = {
+      sends: fake.executions.length,
+      read: revalidation.state.read,
+    };
+    for (const execution of fake.executions.slice(3)) {
+      execution.next({ values: ['a'], nextCursor: null });
+    }
+    await revalidation.done;
+
+    expect(seen).toEqual({ sends: 3, read: true });
+    expect(query.data).toEqual(['a']);
+  });
+
   it('leaves a page the list moved away from to its other reader', async () => {
     const server = serve(['a', 'b', 'c', 'd', 'e']);
     await createRoot(async (dispose) => {

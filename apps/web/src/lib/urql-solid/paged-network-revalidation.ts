@@ -5,11 +5,16 @@ import {
 import type { TraceContext } from '@macro-inc/observability';
 import type { Client } from '@urql/core';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
+import { lastSendOrder } from './send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
 import type { UrqlInfiniteQueryRefetchOptions } from './types';
 
 type PagedQuery = {
   refetch(options: UrqlInfiniteQueryRefetchOptions): Promise<unknown>;
+  /** How many pagination resets have run (`UrqlInfiniteQueryResult.resets`). */
+  readonly resets: number;
+  /** The latest send when the latest refetch that sent began. */
+  readonly refetchFrom: number;
 };
 
 type PagedNetworkRevalidationOptions = {
@@ -55,12 +60,22 @@ export function createPagedNetworkRevalidation(
           // A refetch already running may have read before the write
           // committed. A failed read rejects, so the write is not reported as
           // read again.
-          await query().refetch({
-            requestPolicy: 'network-only',
-            fresh: true,
-            throwOnError: true,
-            context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context },
-          });
+          for (;;) {
+            const resets = query().resets;
+            const asked = lastSendOrder();
+            await query().refetch({
+              requestPolicy: 'network-only',
+              fresh: true,
+              throwOnError: true,
+              context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context },
+            });
+            // A pagination reset cancels a refetch that waits on another, or
+            // one stopped as it starts, before it sends; it keeps the first
+            // page as an earlier read left it: read again. A refetch that
+            // began after this was asked sent the first page after it.
+            const reset = query().resets !== resets;
+            if (!reset || query().refetchFrom >= asked || !self.active()) break;
+          }
         } finally {
           reread.end();
         }

@@ -1046,7 +1046,11 @@ or a project list reads its loaded pages again in cursor order, through the
 `networkRevalidation` its pages carry (`createPagedNetworkRevalidation`), so a
 moved page boundary neither repeats nor drops a row; a refetch already running
 when the write commits is followed by another, and a page whose request is
-still in flight is sent again, since urql joins a new read onto it. The owner
+still in flight is sent again, since urql joins a new read onto it. A
+pagination reset cancels that read when it has not gone out yet (it was
+waiting on the earlier refetch) and keeps the first page as an earlier read
+left it, so the owner reads again after the reset; a read that did go out
+keeps its first page's answer. The owner
 reads only while its list reads the network (enabled, not paused), and a paused
 list's pages are left alone; once the list leaves a chain, a page key of it is
 sent again for any reader still holding it. Each owner is also registered with

@@ -185,6 +185,8 @@ export class InfiniteQueryObserver<
   private lastSendOrder = 0;
   /** The page's latest send when the latest refetch started. */
   private refetchFrom = 0;
+  /** How many pagination resets have run. */
+  private resets = 0;
   /** Pages fetched apart before they replace one; they send too. */
   private readonly detachedPages = new Set<
     Page<PageData, Variables, PageParam>
@@ -279,6 +281,7 @@ export class InfiniteQueryObserver<
         this.failedNextPage !== undefined,
       lastSendOrder: this.lastSendOrder,
       refetchFrom: this.refetchFrom,
+      resets: this.resets,
       resetToInitialPage: this.resetToInitialPage,
       fetchNextPage: this.fetchNextPage,
       refetch: this.refetch,
@@ -373,6 +376,7 @@ export class InfiniteQueryObserver<
   readonly resetToInitialPage = (): void => {
     if (this.destroyed) return;
 
+    this.resets += 1;
     this.cancelActions();
     this.destroyPages(1);
     this.setState({ paginationError: undefined });
@@ -777,10 +781,6 @@ export class InfiniteQueryObserver<
     if (signal.aborted || this.destroyed || !this.state.enabled) {
       return this.actionResult();
     }
-    // Every send of this run, the pages it reads again and their
-    // replacements, comes after this one.
-    this.refetchFrom = latestSendOnPage();
-
     const targetPageCount = Math.max(1, this.pages.length);
 
     this.failedNextPage = undefined;
@@ -797,6 +797,9 @@ export class InfiniteQueryObserver<
       if (signal.aborted || this.destroyed || !this.state.enabled) {
         return this.actionResult();
       }
+      // Every send of this run, the pages it reads again and their
+      // replacements, comes after this one.
+      this.refetchFrom = latestSendOnPage();
       if (this.pages.length === 0) {
         const firstPage = this.appendPage(
           this.options.initialPageParam,
