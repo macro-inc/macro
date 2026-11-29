@@ -40,12 +40,12 @@ import { match, P } from 'ts-pattern';
 import {
   calendarReminderTimestamp,
   finishSoupEntity,
+  type GraphqlSoupEntity,
   isCalendarAttachment,
-  type mapApiSoupItemToEntity,
   normalizeSentinelTs,
-} from '../transform-utils';
+} from './soup-entity-facts';
 
-export type GraphqlSoupEntity = ReturnType<typeof mapApiSoupItemToEntity>;
+export type { GraphqlSoupEntity } from './soup-entity-facts';
 
 type SoupRecord<T extends GraphqlSoupItem['__typename']> = Extract<
   GraphqlSoupItem,
@@ -512,7 +512,7 @@ export function graphqlSoupEntity(
         } as GraphqlSoupEntity,
         // Calendar sync can update old events long after their reminders
         // fired: date the row by the attached reminder's delivery instead.
-        calendarReminderTimestamp(undefined, notifications)
+        calendarReminderTimestamp(notifications)
       );
     })
     .exhaustive(() => undefined);

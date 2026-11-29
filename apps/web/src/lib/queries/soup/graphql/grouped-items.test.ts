@@ -34,7 +34,6 @@ vi.mock('./ast', () => ({
 vi.mock('../grouped/mail-date-groups', () => ({
   groupCachedMailByDate: (data: unknown) => data,
 }));
-vi.mock('../transform-utils', () => ({ mapSoupPageToEntityList: vi.fn() }));
 
 import type { UrqlQueryRefetchOptions } from '@app/lib/urql-solid';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';

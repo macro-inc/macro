@@ -78,13 +78,6 @@ vi.mock('../client', () => ({
     return client.current;
   },
 }));
-// Row mapping reaches the entity renderers, which jsdom cannot load; no row
-// arrives here anyway.
-vi.mock('@queries/soup/transform-utils', () => ({
-  isDisplayableSoupItem: () => true,
-  mapApiSoupItemToEntity: (item: { data: unknown }) => item.data,
-  mapSoupPageToEntityList: () => [],
-}));
 vi.mock('./graphql/feed-inserts', () => ({
   canInsertIntoSoupFeeds: () => true,
   insertIntoMissingSoupFeeds: async () => undefined,

@@ -6,16 +6,16 @@ import {
   clearOwnTouchFloors,
   ownTouchStamp,
 } from '@queries/soup/normalized-cache/own-touch';
-import { mapGraphqlSoupItem } from '@service-storage/graphql-soup';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import corpus from '../../../../../../../crates/soup_filter_cache_adapter/src/channel_list_row/corpus.json';
-import { mapSoupPageToEntityList } from '../transform-utils';
 import {
   type ChannelListRow,
   channelListRow,
   finishChannelListRow,
   isChannelListRow,
 } from './channel-list-row';
+import { graphqlSoupEntity, graphqlSoupRecordListed } from './soup-entity';
 
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: {},
@@ -26,14 +26,13 @@ vi.mock('@core/user', () => ({ emailToId: vi.fn() }));
 
 type Json = Record<string, unknown>;
 
-/** Today's pipeline: GraphQL record → REST Soup item → entity. */
+/** The entity a list maps a GraphQL record to. */
 function mapped(record: Json) {
-  const item = mapGraphqlSoupItem(record as never);
-  return item
-    ? mapSoupPageToEntityList(
-        { items: [item], next_cursor: undefined },
-        { showSupportedForeignEntities: false }
-      )[0]
+  const soupRecord = record as unknown as GraphqlSoupItem;
+  return graphqlSoupRecordListed(soupRecord, {
+    showSupportedForeignEntities: false,
+  })
+    ? graphqlSoupEntity(soupRecord)
     : undefined;
 }
 

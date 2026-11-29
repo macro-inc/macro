@@ -89,8 +89,6 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
   hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
   graphqlSoupProjectionSupported: () => true,
-  // Insert filters still read the REST item.
-  mapGraphqlSoupItem: (item: unknown) => item,
 }));
 
 vi.mock('./soup-entity', () => ({
@@ -101,10 +99,6 @@ vi.mock('./soup-entity', () => ({
 
 vi.mock('./ast', () => ({
   makeGraphqlSoupInput: makeGraphqlSoupInputMock,
-}));
-
-vi.mock('../transform-utils', () => ({
-  mapApiSoupItemToEntity: vi.fn((item) => item),
 }));
 
 vi.mock('@queries/client', async () => {
