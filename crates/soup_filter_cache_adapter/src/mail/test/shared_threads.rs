@@ -144,8 +144,13 @@ async fn shared_threads<S: PredicateIndexStorage>(storage: S) {
     assert_eq!(shared(&mut engine, &[71]).await, [key(71)], "one id");
     assert!(shared(&mut engine, &[75]).await.is_empty());
 
-    // The filters the web sends, read from the file its own test checks.
-    let expected = [vec![key(71)], vec![key(60), key(71), key(72)]];
+    // The filters the web sends, read from the file its own test checks: for
+    // one id, a few, and a full page of them, most not cached.
+    let expected = [
+        vec![key(71)],
+        vec![key(60), key(71), key(72)],
+        vec![key(60), key(71), key(72), key(73), key(74)],
+    ];
     let cases = web_cases();
     assert_eq!(cases.len(), expected.len());
     for ((threads, filters), expected) in cases.into_iter().zip(expected) {
@@ -191,7 +196,11 @@ fn this_test_builds_the_filters_the_web_sends() {
             .iter()
             .map(|(threads, _)| threads.clone())
             .collect::<Vec<_>>(),
-        [vec![71], vec![1, 60, 61, 71, 72, 75, 999]]
+        [
+            vec![71],
+            vec![1, 60, 61, 71, 72, 75, 999],
+            (1..=MAX_IDS).collect(),
+        ]
     );
     for (threads, filters) in cases {
         assert_eq!(shared_among(&threads), filters, "{threads:?}");

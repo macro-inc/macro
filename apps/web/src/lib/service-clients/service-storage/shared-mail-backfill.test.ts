@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTauriCacheHost } from '@graphql-cache/host/tauri-host';
@@ -231,21 +231,26 @@ vi.mock('@graphql-cache/authority', async (importOriginal) => {
 
 describe('Shared Mail filters for given threads', () => {
   // The cache's test (`shared_threads` in soup_filter_cache_adapter) reads this
-  // hand-kept file, builds the same filters and checks the Shared view answers
-  // them; a change to the builder updates it by hand.
+  // file, builds the same filters and checks the Shared view answers them. A
+  // change to the builder rewrites each case's filters with
+  // `UPDATE_SHARED_THREADS_FIXTURE=1`; the cases' ids are kept by hand.
   it('builds the filters the cache test reads', () => {
-    const cases: { threadIds: string[]; filters: unknown }[] = JSON.parse(
-      readFileSync(
-        resolve(
-          dirname(fileURLToPath(import.meta.url)),
-          '../../../../../../crates/soup_filter_cache_adapter/fixtures',
-          'web-shared-threads-email-filter.json'
-        ),
-        'utf8'
-      )
+    const path = resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../../../crates/soup_filter_cache_adapter/fixtures',
+      'web-shared-threads-email-filter.json'
     );
-    expect(cases.map(({ threadIds }) => threadIds.length)).toEqual([1, 7]);
-    for (const { threadIds, filters } of cases)
-      expect(sharedThreadsFilters(threadIds)).toEqual(filters);
+    const cases: { threadIds: string[]; filters: unknown }[] = JSON.parse(
+      readFileSync(path, 'utf8')
+    );
+    // One id, a few, and a full page of them.
+    expect(cases.map(({ threadIds }) => threadIds.length)).toEqual([1, 7, 499]);
+    const built = cases.map(({ threadIds }) => ({
+      threadIds,
+      filters: sharedThreadsFilters(threadIds),
+    }));
+    const text = `${JSON.stringify(built, null, 2)}\n`;
+    if (process.env.UPDATE_SHARED_THREADS_FIXTURE) writeFileSync(path, text);
+    expect(readFileSync(path, 'utf8')).toBe(text);
   });
 });
