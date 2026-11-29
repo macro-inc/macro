@@ -581,7 +581,9 @@ included). This holds for every failure, a run its host stopped included
 fallback rules above send the sync to paging.
 
 A run is never left without an owner: a tab that leaves with a `sync-start`
-in flight has the coordinator send its `sync-stop`, a start that a stop
+in flight has the coordinator send a `sync-stop` naming that run (the engine
+ignores it when another run holds the engine, such as the next leader's
+that arrived first), a start that a stop
 overtook while it waited for admission (the browser worker) or for the
 native cache to open (the native host) is never sent, and the native host
 stops its run when the start call itself fails. A native stop that returns

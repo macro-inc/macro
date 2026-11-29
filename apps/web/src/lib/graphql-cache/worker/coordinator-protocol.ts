@@ -993,8 +993,12 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
         hasOnlyKeys(value, ['id', 'kind', 'keys']) && isStringArray(value.keys)
       );
     case 'clear':
-    case 'sync-stop':
       return hasOnlyKeys(value, ['id', 'kind']);
+    case 'sync-stop':
+      return (
+        hasOnlyKeys(value, ['id', 'kind', 'run']) &&
+        isOptionalPositiveInteger(value.run)
+      );
     case 'sync-start':
       return (
         hasOnlyKeys(value, ['id', 'kind', 'args']) &&

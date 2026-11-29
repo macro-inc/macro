@@ -300,6 +300,31 @@ describe('CacheSyncDriver', () => {
     expect(sync.running).toBe(false);
   });
 
+  it('leaves a run going when a stop names another run', async () => {
+    const engine = fakeEngine([1]);
+    let fetched!: () => void;
+    const fetchedOnce = new Promise<void>((resolve) => {
+      fetched = resolve;
+    });
+    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      fetched();
+      return new Response(hangingBody(['{}\n'], init!.signal!));
+    });
+    const { sync } = driver(engine, fetch as typeof globalThis.fetch);
+
+    const run = sync.start(ARGS, 8);
+    await fetchedOnce;
+    // A lost tab's run, which this one replaced.
+    await sync.stop(5);
+    expect(sync.running).toBe(true);
+    await sync.stop(8);
+    await expect(run).resolves.toMatchObject({
+      ok: false,
+      failure: { kind: 'aborted' },
+    });
+    expect(sync.running).toBe(false);
+  });
+
   it('classifies engine stream errors and write errors', async () => {
     const streamEngine = fakeEngine([]);
     streamEngine.syncFeed.mockRejectedValue(
