@@ -353,8 +353,12 @@ an answer fetched before the other key's, at once when a viewport already
 shows that key; a key holding the newer answer keeps it and reads nothing.
 Only a fetch counts as an answer: a copy counts as the answer it copied, an
 optimistic patch changes nothing, and a failed write's rollback puts each
-viewport's answer back with when that answer was fetched. Retry takes the same
-path.
+viewport's answer back with when that answer was fetched. A viewport closed
+while the write was out stays closed, and one opened again under the same key
+keeps what it fetched, since neither held the write. Two failed writes whose
+times overlap restore in the order they fail, so the second can put back the
+first one's patch until the settle refresh reads again (a known limit). Retry
+takes the same path.
 Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
@@ -398,8 +402,12 @@ cancelled) stayed in the grid and in Upcoming events, which reads the same
 occurrence viewports, until a reload whenever the poke's delta failed or was
 held behind another tab's database handoff. A week a pending write shaped
 (an edit, RSVP or create still in flight or queued) answers from the cache
-without catching up or reading the week again (`calendar.read.pending_write`),
-since REST cannot show the write; the write's settle refreshes it. Span `calendar.occurrences_refresh`
+without catching up (`calendar.read.pending_write`), since REST cannot show
+the write; the write's settle refreshes it. It still reads the week a second
+time, because the cache can move on while the first read is out (a failed
+write rolls back, another viewport fetches more of the week), and a rollback's
+change notice joins the read already out. A second read that fails answers
+with the first (`calendar.read.pending_write_reread` `failed`). Span `calendar.occurrences_refresh`
 records how the refresh's delta went (`calendar.delta.outcome`: `synced`,
 `failed`, `deadline`, `cache_starting`).
 
