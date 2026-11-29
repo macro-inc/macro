@@ -1,30 +1,11 @@
 import { refreshActiveGraphqlSoupQueries } from './graphql/active-queries';
 import { someGraphqlLiteral, soupInputFilters } from './graphql/input-readers';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Whether a Soup AST names a CRM association literal anywhere in its tree. */
-function treeNamesCrmAssociation(ast: unknown): boolean {
-  if (!isRecord(ast)) return false;
-  if ('l' in ast) return isRecord(ast.l) && 'crm' in ast.l;
-  if (Array.isArray(ast['&'])) return ast['&'].some(treeNamesCrmAssociation);
-  if (Array.isArray(ast['|'])) return ast['|'].some(treeNamesCrmAssociation);
-  return treeNamesCrmAssociation(ast['!']);
-}
-
 /**
- * Whether a Soup AST body is restricted to items associated with a CRM
+ * Whether a registered Soup list is restricted to items associated with a CRM
  * record, through the top-level scope or a document literal. Membership is
  * resolved by the server, so such lists refetch when associations change.
  */
-export function hasCrmAssociation(body: unknown): boolean {
-  if (!isRecord(body)) return false;
-  return body.crma !== undefined || treeNamesCrmAssociation(body.df);
-}
-
-/** `hasCrmAssociation` over a registered list's GraphQL input. */
 export function inputHasCrmAssociation(input: unknown): boolean {
   const filters = soupInputFilters(input);
   if (!filters) return false;

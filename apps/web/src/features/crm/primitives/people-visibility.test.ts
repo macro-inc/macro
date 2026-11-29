@@ -1,7 +1,7 @@
 import type { FilterContext } from '@app/features/next-soup/filters/configs/base';
+import { compileGraphqlFilters } from '@app/features/next-soup/filters/filter-store';
 import type { PredicateConfig } from '@app/features/next-soup/filters/filter-store/predicates-store';
 import type { EntityData } from '@entity';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, expect, it } from 'vitest';
@@ -86,11 +86,7 @@ it('requires an explicit choice, compiles a real hidden/team/search request, and
   expect(queryFilters.state.exclude.crmContactHidden).toBeUndefined();
   expect(predicates.andIds()).toEqual(['crm-contact-active']);
   visibility.setShowRemoved(true);
-  const request = makeGraphqlSoupInput({
-    params: { limit: 25 },
-    body: queryFilters.compile(),
-  });
-  expect(request.initial?.filters?.crmContactFilter).toEqual({
+  expect(compileGraphqlFilters(queryFilters.state).crmContactFilter).toEqual({
     and: {
       left: { literal: { hidden: true } },
       right: {
@@ -179,7 +175,9 @@ it('does not opt contacts into a company request after leaving removed People', 
   visibility.setShowRemoved(true);
   queryFilters.set({ include: { crmContactSearch: undefined } });
   setActiveTab('active');
-  expect(queryFilters.compile().crmf).toBeUndefined();
+  expect(
+    compileGraphqlFilters(queryFilters.state).crmContactFilter
+  ).toBeUndefined();
 });
 
 it('keeps an explicitly selected removed view scoped when a shared filter replaces its team', () => {

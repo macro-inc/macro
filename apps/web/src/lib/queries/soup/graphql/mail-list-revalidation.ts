@@ -8,52 +8,17 @@ import {
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-/** Whether any email literal in a filter tree, negated or not, passes `matches`. */
-function someEmailLiteral(
-  node: unknown,
-  matches: (literal: Record<string, unknown>) => boolean
-): boolean {
-  if (!isRecord(node)) return false;
-  if (isRecord(node.l) && matches(node.l)) return true;
-  const and = node['&'];
-  const or = node['|'];
-  const recurse = (child: unknown) => someEmailLiteral(child, matches);
-  return (
-    (Array.isArray(and) && and.some(recurse)) ||
-    (Array.isArray(or) && or.some(recurse)) ||
-    recurse(node['!'])
-  );
-}
-
-const emailFilter = (body: unknown) => (isRecord(body) ? body.ef : undefined);
-
-export const filtersByImportance = (body: unknown) =>
-  someEmailLiteral(
-    emailFilter(body),
-    (literal) => typeof literal.Importance === 'boolean'
-  );
-
-export const filtersByAttachment = (body: unknown) =>
-  someEmailLiteral(
-    emailFilter(body),
-    (literal) => literal.Attachment !== undefined
-  );
-
 const emailTree = (input: unknown) =>
   soupInputFilters(input)?.emailFilter?.tree;
 
-/** `filtersByImportance` over a registered list's GraphQL input. */
+/** A list filtered by sender importance. */
 export const inputFiltersByImportance = (input: unknown) =>
   someGraphqlLiteral(
     emailTree(input),
     (literal) => typeof literal.importance === 'boolean'
   );
 
-/** `filtersByAttachment` over a registered list's GraphQL input. */
+/** A list filtered by attachment kind. */
 export const inputFiltersByAttachment = (input: unknown) =>
   someGraphqlLiteral(
     emailTree(input),
@@ -94,10 +59,7 @@ export async function revalidateMailAttachmentListsForSoupUpdates(
   await revalidateMailAttachmentLists();
 }
 
-export const listsMailFolder = (body: unknown) =>
-  isRecord(body) && (body.emailView === 'spam' || body.emailView === 'trash');
-
-/** `listsMailFolder` over a registered list's GraphQL input. */
+/** A list of the Spam or Trash folder. */
 export const inputListsMailFolder = (input: unknown) => {
   const emailView = soupInitialOf(input)?.emailView;
   return emailView === 'SPAM' || emailView === 'TRASH';

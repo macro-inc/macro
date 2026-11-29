@@ -62,32 +62,12 @@ async function readSessionRows(
   if (failed?.status === 'rejected') throw failed.reason;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-/** Only a positive nil `id`, possibly AND-ed with anything, proves a session
- * filter selects nothing (`compileClause` excludes a target that way). */
-function excludesAgentSessions(ast: unknown): boolean {
-  if (!isRecord(ast)) return false;
-  const and = ast['&'];
-  if (Array.isArray(and)) return and.some(excludesAgentSessions);
-  return isRecord(ast.l) && ast.l.id === NIL_UUID;
-}
-
 /**
- * Whether a Soup list's filter body can contain agent sessions.
- * Sessions are opt-in: the server lists them only for a present `asf`
- * (`opted_in` in `pg_soup_repo/agent_session.rs`), or for a favorites list,
- * whose favorite session ids it adds itself (`soup` `favorites.rs`).
+ * Whether a registered Soup list can contain agent sessions.
+ * Sessions are opt-in: the server lists them only for a present session
+ * filter (`opted_in` in `pg_soup_repo/agent_session.rs`), or for a favorites
+ * list, whose favorite session ids it adds itself (`soup` `favorites.rs`).
  */
-export function listCanIncludeAgentSessions(body: unknown): boolean {
-  if (!isRecord(body)) return false;
-  if (body.favorites_only === true) return true;
-  return body.asf != null && !excludesAgentSessions(body.asf);
-}
-
-/** `listCanIncludeAgentSessions` over a registered list's GraphQL input. */
 export function inputCanIncludeAgentSessions(input: unknown): boolean {
   const filters = soupInputFilters(input);
   if (!filters) return false;

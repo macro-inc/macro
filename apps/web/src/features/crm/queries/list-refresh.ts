@@ -1,82 +1,8 @@
 import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
 import type { GraphqlEntityFilterAst } from '@service-storage/graphql/generated/graphql';
 
-function excludesCrmRecords(filter: unknown): boolean {
-  if (typeof filter !== 'object' || filter === null) return false;
-  if ('&' in filter && Array.isArray(filter['&']))
-    return filter['&'].some(excludesCrmRecords);
-  return (
-    'l' in filter &&
-    typeof filter.l === 'object' &&
-    filter.l !== null &&
-    'id' in filter.l &&
-    filter.l.id === '00000000-0000-0000-0000-000000000000'
-  );
-}
-
-export function listCanIncludeCrm(body: unknown): boolean {
-  if (typeof body !== 'object' || body === null) return false;
-  const excludesCompanies = 'ccf' in body && excludesCrmRecords(body.ccf);
-  // Contacts are opt-in, unlike companies in a general Soup list.
-  const excludesContacts = !listCanIncludeCrmContacts(body);
-  return !(excludesCompanies && excludesContacts);
-}
-
-/** A CRM email list (a company's or contact's mail) or CRM activity, which
- * show mail by the company's email policy. */
-export function listReadsCrmEmail(body: unknown): boolean {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    ('ecd' in body || 'eca' in body || 'crma' in body)
-  );
-}
-
-/** Contacts are an explicit Soup target; an absent or excluded target cannot change. */
-export function listCanIncludeCrmContacts(body: unknown): boolean {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    'crmf' in body &&
-    body.crmf != null &&
-    !excludesCrmRecords(body.crmf)
-  );
-}
-
-/**
- * A Soup list body that reads email on one of `domains`: the company-email
- * lists built by `useCompanyEmailsQuery` (`company-emails.ts`), the Team
- * view's `ecd` domain widener and the Me view's `ef` tree.
- */
-export function isCompanyEmailBody(body: unknown, domains: string[]): boolean {
-  if (typeof body !== 'object' || body === null) return false;
-  if (
-    'ecd' in body &&
-    Array.isArray(body.ecd) &&
-    body.ecd.some((d) => domains.includes(d as string))
-  ) {
-    return true;
-  }
-  if ('ef' in body && body.ef != null) {
-    const serialized = JSON.stringify(body.ef);
-    // Quote-wrap each domain so "example.com" can't match "sub.example.com".
-    return domains.some((d) => serialized.includes(JSON.stringify(d)));
-  }
-  return false;
-}
-
-/** A list that reads mail by a CRM scope (`ecd` or `eca`). */
-export function isContributionEmailRead(body: unknown): boolean {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    ('ecd' in body || 'eca' in body)
-  );
-}
-
-// The readers below take a GraphQL Soup input (`{ initial: { filters } }`)
-// and answer what the REST-body reader of the same name answers for the
-// body it translates from, except where a reader says otherwise.
+// Each reader takes a GraphQL Soup input (`{ initial: { filters } }`) and
+// answers which mounted lists a CRM write must read again.
 
 function inputFilters(input: unknown): GraphqlEntityFilterAst | undefined {
   if (typeof input !== 'object' || input === null || !('initial' in input))
@@ -89,7 +15,7 @@ function inputFilters(input: unknown): GraphqlEntityFilterAst | undefined {
     : undefined;
 }
 
-/** `excludesCrmRecords` over a GraphQL expression. */
+/** An expression that pins its target to the nil ID matches no record. */
 function graphqlExcludesCrmRecords(expr: unknown): boolean {
   if (typeof expr !== 'object' || expr === null) return false;
   if ('and' in expr && typeof expr.and === 'object' && expr.and !== null) {
@@ -105,13 +31,14 @@ function graphqlExcludesCrmRecords(expr: unknown): boolean {
   );
 }
 
-/** `listCanIncludeCrmContacts` over a GraphQL Soup input. */
+/** Contacts are an explicit Soup target; an absent or excluded target cannot change. */
 export function inputCanIncludeCrmContacts(input: unknown): boolean {
   const contacts = inputFilters(input)?.crmContactFilter;
   return contacts != null && !graphqlExcludesCrmRecords(contacts);
 }
 
-/** `listCanIncludeCrm` over a GraphQL Soup input. */
+/** A list that can show companies or contacts; contacts are opt-in, unlike
+ * companies in a general Soup list. */
 export function inputCanIncludeCrm(input: unknown): boolean {
   const filters = inputFilters(input);
   if (!filters) return false;
@@ -122,16 +49,15 @@ export function inputCanIncludeCrm(input: unknown): boolean {
 }
 
 /**
- * `isContributionEmailRead` over a GraphQL Soup input. An empty `ecd` or
- * `eca` list sets no scope, so this reads false where the REST reader reads
- * true. That is harmless: the CRM mail lists are disabled with no values.
+ * A list that reads mail by a CRM scope. A builder with no domains or
+ * addresses sets no scope; that list is disabled, so it never needs a read.
  */
 export function inputReadsContributionEmail(input: unknown): boolean {
   return inputFilters(input)?.emailFilter?.crmScope != null;
 }
 
-/** `listReadsCrmEmail` over a GraphQL Soup input. An empty `ecd` or `eca`
- * list counts as no scope, as in {@link inputReadsContributionEmail}. */
+/** A CRM email list (a company's or contact's mail) or CRM activity, which
+ * show mail by the company's email policy. */
 export function inputReadsCrmEmail(input: unknown): boolean {
   return (
     inputReadsContributionEmail(input) ||
@@ -140,9 +66,9 @@ export function inputReadsCrmEmail(input: unknown): boolean {
 }
 
 /**
- * `isCompanyEmailBody` over a GraphQL Soup input. The input holds the CRM
- * scope lowercased, so the scope matches `domains` in any case, where the REST
- * reader matches the case it was given: it refreshes more lists, never fewer.
+ * A list that reads email on one of `domains`: the company-email lists
+ * (`company-emails.ts`) by their CRM scope, which the input holds lowercased
+ * and so matches `domains` in any case, and any email tree naming one.
  */
 export function inputReadsCompanyEmail(
   input: unknown,

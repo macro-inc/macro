@@ -16,7 +16,7 @@ import {
   getActiveDocumentTypeFilterIds,
 } from '../../src/features/next-soup/filters/configs/document-type-query';
 import {
-  compileToAst,
+  compileGraphqlFilters,
   queryStateFrom,
 } from '../../src/features/next-soup/filters/filter-store';
 import { mergeQuery } from '../../src/features/next-soup/filters/filter-store/query-store';
@@ -37,7 +37,6 @@ import type {
   EntityFilterCacheArgs,
   EntityFilterCacheResult,
 } from '../../src/lib/graphql-cache/protocol';
-import { makeGraphqlSoupInput } from '../../src/lib/queries/soup/graphql/ast';
 import {
   isCachedMailView,
   materializeMailView,
@@ -46,6 +45,7 @@ import { graphqlSoupEntity } from '../../src/lib/queries/soup/graphql/soup-entit
 import {
   type MailItemFieldsFragment,
   MailItemFieldsFragmentDoc,
+  type SoupInitialInput,
 } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
 import {
   type GraphqlSoupItem,
@@ -158,13 +158,7 @@ type Case = {
   attachments?: string[];
   emailTab?: string;
 };
-function args(
-  input: ReturnType<typeof makeGraphqlSoupInput>
-): EntityFilterCacheArgs {
-  assert(
-    input.initial,
-    'Matrix only evaluates initial, ungrouped filter selections'
-  );
+function args(input: { initial: SoupInitialInput }): EntityFilterCacheArgs {
   const { filters, emailView } = input.initial;
   if (emailView)
     assert(
@@ -178,18 +172,6 @@ function args(
     limit: 100,
     ...(emailView ? { mail: { view: emailView } } : { baseline: [] }),
   };
-}
-function translate(query: Parameters<typeof makeGraphqlSoupInput>[0]) {
-  return args(
-    makeGraphqlSoupInput({
-      params: {
-        ...query.params,
-        sort_method: 'updated_at',
-        sort_direction: 'desc',
-      },
-      body: query.body,
-    })
-  );
 }
 function* cases(scope?: Scope): Generator<Case> {
   const sharedCreators = scope === 'files-shared-creators';
@@ -364,10 +346,9 @@ function* cases(scope?: Scope): Generator<Case> {
           })),
         },
       });
-      const query = {
-        params: { limit: 100 },
-        body: compileToAst(applyDocumentTabScope(state, tab, USER_ID)),
-      };
+      const filters = compileGraphqlFilters(
+        applyDocumentTabScope(state, tab, USER_ID)
+      );
       const expected: FixtureRow[] = [];
       for (const row of corpus) {
         if (!intersects(selection.tags, row.tags)) continue;
@@ -390,7 +371,7 @@ function* cases(scope?: Scope): Generator<Case> {
       yield {
         view: 'files',
         name: `${tab} ${JSON.stringify(selection)}`,
-        args: translate(query),
+        args: args({ initial: { filters } }),
         expected,
       };
     }
