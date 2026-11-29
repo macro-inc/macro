@@ -99,9 +99,9 @@ If a fetched page gives different macrod steps, it is an outdated copy: use thes
 
 1. Install and sign in to Claude Code or Codex on the computer, and have `npm`
    available: macrod installs their adapters with it.
-2. Install macrod: `curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.sh | sh`
+2. Install macrod: `curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/agents/macrod/install/install.sh | sh`
    on macOS and Linux, or
-   `irm https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.ps1 | iex`
+   `irm https://raw.githubusercontent.com/macro-inc/macro/main/crates/agents/macrod/install/install.ps1 | iex`
    in Windows PowerShell. The Macro desktop app already includes it: there,
    **Settings → Machines → This computer → Set up** does every step below.
 3. Run `macrod`. Its **Quickstart** lists the agents it finds; pick one and set
