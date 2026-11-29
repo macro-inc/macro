@@ -545,7 +545,8 @@ rest of that sync (`SyncFallback`, `fallbackFor` in `sync/stream.ts`) when:
 - the sync stopped three times in a row (`repeated_stops`), whatever the
   failure, a 5xx included;
 - the server has been busy (409, 429, 503) for more than 5 minutes, or its
-  `Retry-After` would carry the wait past that (`busy_too_long`).
+  `Retry-After` would carry the wait past that (`busy_too_long`);
+- the app's own sync code failed (`defect`, logged through `Telemetry.error`).
 
 The next sync trigger (a reload, a flag, user or leader change) tries the
 stream again.
@@ -589,11 +590,12 @@ stops its run when the start call itself fails.
 - Each pass is a `graphql_cache.sync.pass` span opened when the pass starts,
   with its streams as children: `cache.sync_mode=streamed`, outcome
   (`complete`, `interrupted` when the app stopped it, `aborted` when the host
-  did, `no_pages` when its streams kept ending without a page, `fallback`
-  with `cache.sync_fallback_reason` and, for `server_refused`,
+  did, `no_pages` when its streams kept ending without a page, `defect` when
+  the app's own sync code failed, `fallback` with
+  `cache.sync_fallback_reason` and, for `server_refused`,
   `cache.sync_refused_status`, or the failure it gave up on: `stalled` for a
-  connection that went silent). Only `http`, `stream`,
-  `stalled` and `write` are errors. A run that follows a stop carries
+  connection that went silent). Only `http`, `stream`, `stalled`, `write` and
+  `defect` are errors. A run that follows a stop carries
   `cache.sync_resumes` and `cache.sync_resumed_by` (`online`, `foreground` or
   `timer`). It carries the pass's streams, busy answers (409, 429, 503, and
   the engine's `busy`), stopped and failed streams, bytes, pages, items, write

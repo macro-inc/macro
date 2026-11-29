@@ -48,7 +48,9 @@ export type SyncFallback =
   /** The sync stopped after its retries this many times in a row. */
   | { fallback: 'repeated_stops' }
   /** The server stayed busy longer than the sync waits. */
-  | { fallback: 'busy_too_long' };
+  | { fallback: 'busy_too_long' }
+  /** The streamed sync's own code failed (a defect, not a stream failure). */
+  | { fallback: 'defect' };
 
 /**
  * A host that cannot stream, or a server that refuses this client's stream,

@@ -386,6 +386,26 @@ describe('streamed cache sync', () => {
     expect(run?.get('cache.sync_mode')).toBe('paged_fallback');
     expect(run?.get('cache.sync_fallback_reason')).toBe('host_unsupported');
   });
+
+  it('falls back to paging when the streamed sync itself fails', async () => {
+    streamedSync(true);
+    // A host answer the app's code cannot read throws inside the sync.
+    startSyncStream.mockResolvedValue(undefined);
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+
+    await vi.waitFor(() =>
+      expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
+    );
+    rendered.unmount();
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill.run')).toHaveLength(1)
+    );
+    expect(
+      anonymousSpans('graphql_cache.backfill.run')[0]?.get(
+        'cache.sync_fallback_reason'
+      )
+    ).toBe('defect');
+  });
 });
 
 describe('runSoupBackfills', () => {

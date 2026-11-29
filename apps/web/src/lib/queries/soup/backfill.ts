@@ -1163,9 +1163,9 @@ export type StreamedSyncOptions = {
  * Keeps the cache synced: through the streamed sync when `streamed` is given
  * and the host can stream, otherwise through the paged backfill. The streamed
  * sync hands over to the paged backfill for the rest of this sync when it
- * cannot stream or keeps failing (`SyncFallback`); the next sync streams
- * again. Paging first stops a native run that outlived the page that started
- * it, so the two never write side by side.
+ * cannot stream, keeps failing or its own code fails (`SyncFallback`); the
+ * next sync streams again. Paging first stops a native run that outlived the
+ * page that started it, so the two never write side by side.
  */
 export function runCacheSync(
   userId: string,
@@ -1183,11 +1183,20 @@ export function runCacheSync(
     }).pipe(Effect.andThen(paged(FLAG_OFF)));
   }
   if (!sync) return paged({ fallback: 'host_unsupported' });
+  // A defect in the streamed sync's own code pages too, rather than leaving
+  // this sync with nothing to keep the cache current.
+  const defect: SyncFallback = { fallback: 'defect' };
   return runStreamedSyncUntilDone(
     sync,
     streamed.calendar,
     channelLaneCheckpoint(userId, host)
-  ).pipe(Effect.catch(paged));
+  ).pipe(
+    Effect.catchDefect((cause) => {
+      Telemetry.error(cause, { 'cache.sync_fallback_reason': 'defect' });
+      return Effect.fail(defect);
+    }),
+    Effect.catch(paged)
+  );
 }
 
 const waitForGraphqlSoupCacheHost = Effect.suspend(() => {

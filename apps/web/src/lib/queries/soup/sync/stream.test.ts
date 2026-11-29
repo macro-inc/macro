@@ -947,6 +947,21 @@ describe('sync traces', () => {
     );
   });
 
+  it('records a defect as a defect, not an interruption', async () => {
+    // A host answer the app's code cannot read throws inside the sync.
+    startSyncStream.mockResolvedValue(undefined);
+    const exit = await Effect.runPromiseExit(sync());
+    expect(Exit.hasDies(exit)).toBe(true);
+    expect(passSpans()).toEqual([
+      expect.objectContaining({
+        failed: true,
+        attributes: expect.objectContaining({
+          'cache.sync_outcome': 'defect',
+        }),
+      }),
+    ]);
+  });
+
   it('records why a pass handed over to the paged backfill', async () => {
     startSyncStream.mockResolvedValue({
       ok: false,

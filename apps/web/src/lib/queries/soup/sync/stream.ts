@@ -16,7 +16,7 @@
  * | time box | `attemptStream`, `nextSecondPassStream` | second pass: stop a stream at 30 s, keeping what it wrote, and size the next from its rate; a stream stopped before its first page, or cut inside a calendar window it cannot resume, leaves the next one unboxed (with twice the pages for the window) | a slow stream's writes |
  * | pass | `runPass` | a lane retried until 3 failures, then skipped; resume on an early end; one `refetch` rerun; stop with `no_pages` after 3 streams in a row ended early without a page | `laneError`, early end, a pass that makes no progress |
  * | resume | `runStreamedSyncUntilDone` | after a stream used up its retries or a pass stopped with `no_pages`, wait for online, foreground or a pause (`resume.ts`), then go on with the pass that stopped; page instead after 3 stops in a row with no stream completing or writing a page between them | whatever stopped the pass |
- * | fallback | `runCacheSync` | page for this sync, and stream again when the next starts | `SyncFallback`: a host or server that cannot stream, repeated stops, a long busy wait |
+ * | fallback | `runCacheSync` | page for this sync, and stream again when the next starts | `SyncFallback`: a host or server that cannot stream, repeated stops, a long busy wait, a defect in this code |
  * | restart | `useSoupBackfills` | a new run | user, leadership, flag or cache generation change |
  *
  * Every stream sends the cache's saved lane state, from which the server
@@ -476,9 +476,13 @@ function endPassTrace(
   trace: SyncPassTrace,
   exit: Exit.Exit<unknown, SyncStopCause | SyncFallback>
 ): void {
-  const failure = Exit.isSuccess(exit) ? undefined : Exit.findErrorOption(exit);
-  if (failure === undefined) trace.end('complete');
-  else if (Option.isNone(failure)) trace.end('interrupted');
+  if (Exit.isSuccess(exit)) {
+    trace.end('complete');
+    return;
+  }
+  const failure = Exit.findErrorOption(exit);
+  if (Exit.hasInterrupts(exit)) trace.end('interrupted');
+  else if (Option.isNone(failure)) trace.end('defect');
   else if ('fallback' in failure.value) trace.end('fallback', failure.value);
   else trace.end(failure.value.kind);
 }
