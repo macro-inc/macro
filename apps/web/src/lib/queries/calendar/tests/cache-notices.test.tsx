@@ -410,6 +410,90 @@ describe('a cache change notice', () => {
     }).toEqual({ data: updatedData, direct: 1 });
   });
 
+  it('keeps waiting for the cache when the query retries a read for a change', async () => {
+    let reads = 0;
+    const { host, notify } = weekHost({
+      readWeek: async () => {
+        reads += 1;
+        if (reads === 2) throw new Error('temporary cache error');
+        if (reads === 3) await wait(1_300);
+        return week([graphqlOccurrence()]);
+      },
+      records: [graphqlOccurrence()],
+    });
+    setActiveCalendarSyncController(caughtUpController(host));
+    client.setDefaultOptions({
+      queries: { retry: (failures) => failures < 1, retryDelay: 1 },
+    });
+    mocks.directPage.mockRejectedValueOnce(
+      new TypeError('first server read refused')
+    );
+    mocks.directPage.mockResolvedValue(serverPage([updatedOccurrence]));
+
+    const query = useWeek();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(query.data).toEqual(initialData);
+
+    // The read for the change fails on both paths, so the query retries it,
+    // and the retry waits for the cache as the first attempt did.
+    notify();
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect({
+      reads,
+      server: mocks.directPage.mock.calls.length,
+    }).toEqual({ reads: 3, server: 1 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(query.data).toEqual(initialData);
+  });
+
+  it('stops reading when a read for a change fails on both paths and the query retries it', async () => {
+    let failNextRange = false;
+    let failNextServer = false;
+    const { host, notify } = weekHost({
+      readWeek: async () => {
+        if (failNextRange) {
+          failNextRange = false;
+          failNextServer = true;
+          throw new Error('temporary cache refusal');
+        }
+        await wait(1_300);
+        return week([updatedOccurrence]);
+      },
+    });
+    vi.mocked(host.calendarCommit).mockImplementation(async () => {
+      failNextRange = true;
+      return { kind: 'committed', revision: notify(), changed: [] };
+    });
+    const fetchChanges = vi.fn(async () => NO_CHANGES);
+    behindController(host, fetchChanges);
+    mocks.directPage.mockImplementation(async () => {
+      if (failNextServer) {
+        failNextServer = false;
+        throw new TypeError('retryable server refusal');
+      }
+      await wait(50);
+      return serverPage([updatedOccurrence]);
+    });
+    // The app's query client retries once, after TanStack's default delay.
+    client.setDefaultOptions({
+      queries: { retry: (failures) => failures < 1 },
+    });
+
+    const query = useWeek();
+    await vi.advanceTimersByTimeAsync(1_550);
+    expect({
+      data: query.data,
+      server: mocks.directPage.mock.calls.length,
+      deltas: fetchChanges.mock.calls.length,
+    }).toEqual({ data: updatedData, server: 2, deltas: 1 });
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect({
+      server: mocks.directPage.mock.calls.length,
+      deltas: fetchChanges.mock.calls.length,
+    }).toEqual({ server: 2, deltas: 1 });
+  });
+
   it('reads a week the server answered from the cache once a delta catches the cache up', async () => {
     const { host } = weekHost({
       readWeek: async () => week([updatedOccurrence]),
@@ -578,6 +662,49 @@ describe('a cache change notice', () => {
       invalidate.mockRestore();
     }
   });
+
+  it.each([
+    'in the same turn',
+    'a microtask later',
+    'once the refresh settled',
+  ] as const)(
+    'races the server when a week nothing showed is shown %s after a change',
+    async (order) => {
+      const { host, notify } = weekHost({
+        readWeek: async () => {
+          await wait(1_300);
+          return week([graphqlOccurrence()]);
+        },
+      });
+      setActiveCalendarSyncController(caughtUpController(host));
+      mocks.directPage.mockResolvedValue(serverPage([updatedOccurrence]));
+      const [enabled, setEnabled] = createSignal(false);
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(
+          () => ({ userId: 'user-1', range }),
+          () => ({ enabled: enabled() })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(host.calendarRange).not.toHaveBeenCalled();
+
+      // The change reads nothing nothing shows, so the read that showing the
+      // week starts is a first read, on the one-second race.
+      notify();
+      if (order === 'a microtask later') await Promise.resolve();
+      if (order === 'once the refresh settled') {
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect({
+        reads: vi.mocked(host.calendarRange).mock.calls.length,
+        server: mocks.directPage.mock.calls.length,
+        data: query.data,
+      }).toEqual({ reads: 1, server: 1, data: updatedData });
+      await vi.advanceTimersByTimeAsync(500);
+    }
+  );
 
   it('reads the week once more for every change that lands during one read', async () => {
     const first = deferred<CalendarRangeCacheResult>();

@@ -409,8 +409,9 @@ instead of racing the server after one second
 (`calendar.read.waits_for_cache`): the change is in the cache, and a direct
 answer would leave the cache behind the week again, so a cache range slower
 than the deadline would otherwise read the server, catch up and commit on every
-change it was told of. One the cache gives no answer in that time, or fails,
-reads the server alone and ends the cache read.
+change it was told of. The query's retry of such a read waits too. One the
+cache gives no answer in that time, or fails, reads the server alone and ends
+the cache read.
 A cache that neither a direct read nor a notice has overtaken reads nothing
 directly and runs no extra delta, even after a failed one.
 Without this, an event a direct read had shown, such as one just created, would drop
@@ -428,7 +429,8 @@ viewport refreshes once more after it settles, as refreshes are spaced: once
 for every change during that read, and only once the tab is visible. A
 viewport nothing shows (its query disabled) has no read to join, so the
 refresh waits for that read to end instead; its next refresh finds it idle and
-marks it stale, and it reads again when shown. While the
+marks it stale, and it reads again when shown, as a first read on the
+one-second race. While the
 cache is behind,
 a week a pending write shaped (an edit, RSVP or create still in flight or
 queued) answers from the cache without catching up

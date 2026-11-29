@@ -250,10 +250,30 @@ const latestReads = new WeakMap<QueryClient, Map<string, HostRead>>();
 const answerSources = new WeakMap<object, CalendarViewportRead['source']>();
 
 /**
- * Occurrence queries a change in the cache is reading again, until the read
+ * Occurrence queries a change in the cache is reading again, until the fetch
  * it starts takes the mark (`rereadFromCache`).
  */
 const cacheRereads = new WeakSet<object>();
+
+/**
+ * Fetches that read for a change in the cache, by their query function's
+ * signal, which every retry of one fetch shares: a retry waits for the cache
+ * too, where racing the server would start the next change.
+ */
+const cacheRereadFetches = new WeakSet<AbortSignal>();
+
+/** Whether this attempt of a fetch reads for a change in the cache. */
+function readsForCacheChange(
+  client: QueryClient,
+  queryKey: QueryKey,
+  signal: AbortSignal
+): boolean {
+  if (cacheRereadFetches.has(signal)) return true;
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (!query || !cacheRereads.delete(query)) return false;
+  cacheRereadFetches.add(signal);
+  return true;
+}
 
 /** Whether `client`'s read of `queryKey` is running on `host`. */
 function readingOn(client: QueryClient, host: CacheHost, queryKey: QueryKey) {
@@ -277,8 +297,7 @@ async function readOnHost(
   }
   const read = { host, signal };
   reads.set(hash, read);
-  const started = client.getQueryCache().find({ queryKey, exact: true });
-  const waitForCache = started ? cacheRereads.delete(started) : false;
+  const waitForCache = readsForCacheChange(client, queryKey, signal);
   try {
     const answer = await readCachedCalendarOccurrences(
       host,
@@ -412,12 +431,14 @@ async function readAgain(
 /**
  * Reads a week again for a change in the cache, from the cache: the read the
  * invalidation starts waits for the cache rather than racing the server
- * (`readCalendarViewport`'s `waitForCache`). Only a read that starts now
- * takes the mark, which is gone once the invalidation settles.
+ * (`readCalendarViewport`'s `waitForCache`), and so do its retries. Only
+ * a fetch the invalidation starts takes the mark, which is gone once the
+ * invalidation settles: a week nothing shows is not read by it, so it is not
+ * marked, and the read that shows it later races the server like a first one.
  */
 async function rereadFromCache(client: QueryClient, queryKey: QueryKey) {
   const query = client.getQueryCache().find({ queryKey, exact: true });
-  const marked = query?.state.fetchStatus === 'idle';
+  const marked = query?.state.fetchStatus === 'idle' && query.isActive();
   if (marked) cacheRereads.add(query);
   try {
     await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
