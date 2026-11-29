@@ -44,7 +44,7 @@ export function TaskSidePanelDependencyRow(props: {
       <span class="min-w-0 self-center truncate text-ink-muted">
         {props.property.displayName}
       </span>
-      <div class="min-w-0 self-center">
+      <div class="min-w-0 max-w-full self-center">
         <TaskDependencyPills
           taskId={props.taskId}
           properties={() => [props.property]}

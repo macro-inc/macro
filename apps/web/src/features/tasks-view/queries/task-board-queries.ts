@@ -8,7 +8,10 @@ import type { TaskEntityWithProperties } from '@entity/types/entity';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
-import { toPropertyDefinitionDomain } from '@property/utils/transforms';
+import {
+  propertyDisplayName,
+  toPropertyDefinitionDomain,
+} from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
@@ -274,7 +277,7 @@ export function createTaskBoardQueries(options: {
     return {
       propertyId: `${id}:${definitionId}`,
       propertyDefinitionId: definitionId,
-      displayName: definition.displayName,
+      displayName: propertyDisplayName(definition.id, definition.displayName),
       isMultiSelect: definition.isMultiSelect,
       isMetadata: definition.isMetadata,
       isSystemProperty: definition.isSystem,

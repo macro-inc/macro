@@ -14,7 +14,10 @@ import type {
   PropertyApiValues,
   PropertyOption,
 } from '@property/types';
-import { toPropertyDefinitionDomain } from '@property/utils/transforms';
+import {
+  propertyDisplayName,
+  toPropertyDefinitionDomain,
+} from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { fetchEntityProperties } from '@queries/properties/entity';
 import { useTagsQuery } from '@queries/properties/tags';
@@ -397,7 +400,7 @@ export function createTaskComposerProperties(args: {
     return {
       propertyId: `compose-${definition.display_name}`,
       propertyDefinitionId: definition.id,
-      displayName: definition.display_name,
+      displayName: propertyDisplayName(definition.id, definition.display_name),
       isMultiSelect: definition.is_multi_select,
       owner: definition.owner,
       specificEntityType: definition.specific_entity_type ?? null,

@@ -1,3 +1,4 @@
+import { propertyDisplayName } from '@property/utils/transforms';
 import { useBulkUpdateEntityPropertyOptionsMutation } from '@queries/properties/entity';
 import { useInFlightEntityPropertyOptions } from '@queries/properties/in-flight-options';
 import {
@@ -33,7 +34,7 @@ function definitionDomain(
 ): PropertyDefinitionDomain {
   return {
     id: definition.id,
-    displayName: definition.displayName,
+    displayName: propertyDisplayName(definition.id, definition.displayName),
     valueType: 'TAG',
     isMultiSelect: true,
     isMetadata: definition.isMetadata,

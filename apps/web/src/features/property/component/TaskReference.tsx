@@ -1,12 +1,13 @@
 import { t } from '@app/lib/i18n';
-import { useFlow } from '@app/observability/flow';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
-import { fireAndForget } from '@core/util/fireAndForget';
-import { buildSimpleEntityUrl } from '@core/util/url';
+import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import LockIcon from '@icon/system/regular/lock.svg';
 import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
+import { Button } from '@ui';
+import type { ParentProps } from 'solid-js';
 import { Match, Show, Switch } from 'solid-js';
 import type { DependencyMember } from '../core/task-dependencies';
+import { usePropertyEntityLink } from '../hooks/usePropertyEntityLink';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 
 /** Never acquire a hidden task's preview or render its identity. */
@@ -47,7 +48,6 @@ function ReadableTaskReference(
     lock: () => import('solid-js').JSX.Element;
   }
 ) {
-  const flow = useFlow();
   const [preview] = useItemPreview(() => ({ type: 'document', id: props.id }));
   const item = () => {
     const value = preview();
@@ -84,7 +84,7 @@ function ReadableTaskReference(
     <>
       {icon()}
       <Show when={!props.iconOnly}>
-        <span class="min-w-0 truncate max-w-37.5">
+        <span class="min-w-0 truncate">
           {item()?.name || t('entityActions.taskUntitled')}
         </span>
       </Show>
@@ -94,26 +94,33 @@ function ReadableTaskReference(
     <Switch>
       <Match when={!item()}>{props.lock()}</Match>
       <Match when={props.link}>
-        <a
-          href={buildSimpleEntityUrl({ type: 'task', id: props.id })}
-          class="inline-flex min-w-0 w-full items-center gap-1.5 px-2 py-0.5 text-xs leading-5 text-ink-muted rounded-sm hover:bg-hover"
-          onClick={() =>
-            fireAndForget(
-              flow.task('tasks.dependencies.open', async (span) => {
-                span.setAttr('task.id', props.id);
-              }),
-              'tasks.dependencies.open'
-            )
-          }
-        >
-          {content()}
-        </a>
+        <TaskReferenceButton taskId={props.id}>{content()}</TaskReferenceButton>
       </Match>
       <Match when={true}>
-        <span class="inline-flex min-w-0 items-center gap-1.5">
+        <span class="inline-flex min-w-0 max-w-full items-center gap-1.5">
           {content()}
         </span>
       </Match>
     </Switch>
+  );
+}
+
+/** Share chip navigation, including focus preservation and Shift-click splits. */
+function TaskReferenceButton(props: ParentProps<{ taskId: string }>) {
+  const { open, canOpen } = usePropertyEntityLink(() => ({
+    entity_id: props.taskId,
+    entity_type: 'TASK',
+  }));
+  const navigation = useSplitNavigationHandler<HTMLButtonElement>(open);
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      class="min-w-0 max-w-full w-full justify-start gap-1.5 px-2 py-0.5 text-xs leading-5 text-ink-muted rounded-sm"
+      disabled={!canOpen()}
+      {...navigation}
+    >
+      {props.children}
+    </Button>
   );
 }

@@ -15,11 +15,26 @@ export function propertyDisplayName(
   serverName: string
 ): string {
   if (definitionId === SYSTEM_PROPERTY_IDS.DEPENDS_ON)
-    return t('entityActions.taskDependsOn');
+    return t('entityActions.taskBlockedBy');
   if (definitionId === SYSTEM_PROPERTY_IDS.BLOCKING)
     return t('entityActions.taskBlocking');
   return serverName;
 }
+
+/** Accept displayed names and unchanged wire names in authored suggestions and builtin matching. */
+export function propertyNameMatches(
+  definitionId: string,
+  serverName: string,
+  name: string
+): boolean {
+  const normalized = name.trim().toLowerCase();
+  return (
+    serverName.trim().toLowerCase() === normalized ||
+    propertyDisplayName(definitionId, serverName).trim().toLowerCase() ===
+      normalized
+  );
+}
+
 /** The property as it reads once `apiValues` is saved. */
 export function withApiValues(
   property: Property,

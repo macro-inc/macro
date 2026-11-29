@@ -12,6 +12,23 @@ const previews = vi.hoisted(() => ({
   reads: vi.fn(),
 }));
 const save = vi.hoisted(() => vi.fn(async () => {}));
+const openDocument = vi.hoisted(() => vi.fn());
+vi.mock('@components/app/split-layout/layout', () => ({
+  useSplitLayout: () => ({}),
+}));
+vi.mock('@core/component/LexicalMarkdown/component/core/BlockLink', () => ({
+  openDocument,
+}));
+vi.mock('@app/features/projects/open-project', () => ({
+  openProject: vi.fn(),
+}));
+vi.mock('@property/hooks/usePropertyEntityDisplay', () => ({
+  usePropertyEntityDisplay: () => ({
+    nativeProjectId: () => undefined,
+    blockOrFileType: () => 'task',
+    linkParams: () => undefined,
+  }),
+}));
 const dependencyProperty: EntityProperty = {
   propertyId: 'dependency-assignment',
   propertyDefinitionId: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
@@ -70,6 +87,7 @@ beforeEach(() => {
   previews.values.clear();
   previews.reads.mockClear();
   save.mockClear();
+  openDocument.mockClear();
   previews.values.set('visible-task', {
     id: 'visible-task',
     type: 'document',
@@ -142,7 +160,7 @@ it('keeps the due date and the empty state without pill text', () => {
   expect(screen.getByText('No Due Date set')).toBeTruthy();
 });
 
-it('links the complete readable task value and never reads a hidden task preview', () => {
+it('opens a readable task through shared navigation, including Shift-click, without reading hidden previews', () => {
   render(() => (
     <PropertyTooltip
       property={dependencyProperty}
@@ -152,14 +170,29 @@ it('links the complete readable task value and never reads a hidden task preview
       ]}
     />
   ));
-  const link = screen.getByRole('link', { name: 'Prerequisite' });
-  expect(link.getAttribute('href')).toContain('visible-task');
-  const activate = vi.fn((event: Event) => event.preventDefault());
-  link.addEventListener('click', activate);
-  fireEvent.click(screen.getByText('Prerequisite'));
-  expect(activate).toHaveBeenCalledOnce();
-  expect(screen.getAllByRole('link')).toHaveLength(1);
-  expect(previews.reads).toHaveBeenCalledExactlyOnceWith('visible-task');
+  const button = screen.getByRole('button', { name: 'Prerequisite' });
+  fireEvent.click(button);
+  expect(openDocument).toHaveBeenLastCalledWith(
+    'task',
+    'visible-task',
+    undefined,
+    false
+  );
+  fireEvent.click(button, { shiftKey: true });
+  expect(openDocument).toHaveBeenLastCalledWith(
+    'task',
+    'visible-task',
+    undefined,
+    true
+  );
+  const press = new MouseEvent('mousedown', {
+    bubbles: true,
+    cancelable: true,
+  });
+  button.dispatchEvent(press);
+  expect(press.defaultPrevented).toBe(true);
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  expect(previews.reads).not.toHaveBeenCalledWith('hidden-task');
   expect(screen.queryByText('Confidential prerequisite')).toBeNull();
 });
 
@@ -178,18 +211,16 @@ it('keeps an inaccessible task unnamed and non-navigating after preview denial',
       }}
     />
   ));
-  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
   expect(screen.queryByText('Prerequisite')).toBeNull();
 });
 
-it('removes one blocker without activating its task link or deleting another membership', async () => {
+it('removes one blocker without opening its task or deleting another membership', async () => {
   render(() => <TaskStatusBlockers taskId="current-task" canEdit />);
-  const link = screen.getByRole('link', { name: 'Prerequisite' });
-  const navigate = vi.fn((event: Event) => event.preventDefault());
-  link.addEventListener('click', navigate);
+  expect(screen.getByRole('button', { name: 'Prerequisite' })).toBeTruthy();
   fireEvent.click(screen.getAllByRole('button', { name: 'Remove blocker' })[0]);
   await Promise.resolve();
-  expect(navigate).not.toHaveBeenCalled();
+  expect(openDocument).not.toHaveBeenCalled();
   expect(save).toHaveBeenCalledExactlyOnceWith({
     properties: [
       {

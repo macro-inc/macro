@@ -8,8 +8,15 @@ export default {
   taskStatusIconLabel: 'Task: {{status}}',
   taskBlockedStatusIconLabel: 'Task: {{status}}, {{blocked}}',
   taskBlockedCompletion: 'Task is blocked',
-  taskDependsOn: 'Blocked by',
+  taskBlockedBy: 'Blocked by',
   taskBlocking: 'Blocking',
+  taskDependencyEditDenied:
+    'You need edit access to “{{name}}” to change this dependency.',
+  taskDependencyAccessDenied:
+    'You need edit access to every task added or removed from this dependency.',
+  taskDependencyCycle:
+    'These tasks would block each other. Remove the opposite dependency first.',
+  taskDependencySelf: 'A task cannot block itself.',
   taskDependenciesGallery: 'Task dependencies',
   taskBlockedByCount: {
     one: 'Blocked by {{count}} task',

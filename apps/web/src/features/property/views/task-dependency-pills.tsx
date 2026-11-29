@@ -43,7 +43,7 @@ function DependencyPill(props: DependencyPillProps) {
   const label = () =>
     t(
       props.direction === 'blockers'
-        ? 'entityActions.taskDependsOn'
+        ? 'entityActions.taskBlockedBy'
         : 'entityActions.taskBlocking'
     );
   const active = () =>
@@ -63,6 +63,7 @@ function DependencyPill(props: DependencyPillProps) {
   return (
     <Property.Root
       property={props.property}
+      class="min-w-0 max-w-full"
       canEdit={props.canEdit}
       onSave={async (property, value) => {
         await flow.task('tasks.dependencies.pick', async (span) => {
@@ -87,7 +88,7 @@ function DependencyPill(props: DependencyPillProps) {
           variant="secondary"
           size="xs"
           aria-label={label()}
-          class="max-w-72 gap-1.5 touch:min-h-9"
+          class="min-w-0 max-w-full gap-1.5 touch:min-h-9"
         >
           {glyph()}
           <Switch>

@@ -1,3 +1,4 @@
+import { propertyDisplayName } from '@property/utils/transforms';
 /** A database table's columns, as the builder knows them. */
 import type { ColumnDetail } from '@service-storage/generated/schemas/columnDetail';
 import { match } from 'ts-pattern';
@@ -61,7 +62,11 @@ export function toFormColumn(column: ColumnDetail): FormColumn | undefined {
   return {
     id: column.column.id,
     name:
-      column.column.display_name ?? column.definition.definition.display_name,
+      column.column.display_name ??
+      propertyDisplayName(
+        column.definition.definition.id,
+        column.definition.definition.display_name
+      ),
     kind,
     percentage: column.column.config?.kind === 'percentage',
     options: column.definition.property_options.map((option) => ({

@@ -1,5 +1,6 @@
 import { SidePanel } from '@components/app/side-panel/SidePanel';
 import CaretUpDownIcon from '@icon/system/regular/caret-up-down.svg';
+import { propertyDisplayName } from '@property/utils/transforms';
 import { cn } from '@ui';
 import {
   createMemo,
@@ -202,9 +203,15 @@ function DroppedValue(props: {
   const context = useActivityContext();
   const definition = context.propertyDefinition(() => props.property);
   const label = () => propertyValueLabel(props.value, definition());
+  const name = () => {
+    const value = definition();
+    return value
+      ? propertyDisplayName(value.id, value.displayName)
+      : 'A property';
+  };
   return (
     <li class="min-w-0 truncate">
-      <span class="text-ink">{definition()?.displayName ?? 'A property'}</span>
+      <span class="text-ink">{name()}</span>
       {': '}
       <Show when={label()} fallback="a value">
         {(text) => <s>{text()}</s>}

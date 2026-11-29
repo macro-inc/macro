@@ -36,9 +36,10 @@ export function TaskDependencyHoverCard(
   return (
     <span
       class="inline-flex size-full shrink-0 items-center overflow-visible"
-      onPointerEnter={() => setActivated(true)}
-      onFocusIn={() => setActivated(true)}
       onPointerLeave={() => {
+        if (model.blockers().length === 0) setRequested(false);
+      }}
+      onFocusOut={() => {
         if (model.blockers().length === 0) setRequested(false);
       }}
     >
@@ -56,7 +57,10 @@ export function TaskDependencyHoverCard(
         }
         taskMembers={model.blockers()}
         open={requested() && model.blockers().length > 0}
-        onOpenChange={setRequested}
+        onOpenChange={(open) => {
+          if (open) setActivated(true);
+          setRequested(open);
+        }}
         disabled={
           !!model.error() || (!!model.state() && model.blockers().length === 0)
         }

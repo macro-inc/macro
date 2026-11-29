@@ -82,7 +82,7 @@ export function TaskStatusBlockers(props: {
     <Show when={blockers().length > 0}>
       <section class="flex flex-col gap-1 border-b border-edge-muted p-1.5">
         <div class="px-2 py-1 text-xs text-ink-muted">
-          {t('entityActions.taskDependsOn')}
+          {t('entityActions.taskBlockedBy')}
         </div>
         <For each={blockers()}>
           {(reference) => (

@@ -1,4 +1,5 @@
 import type { CrmCompanyEntity } from '@entity';
+import { propertyDisplayName } from '@property/utils/transforms';
 import { createMemo, createSignal, onCleanup } from 'solid-js';
 import type {
   DealStages,
@@ -64,7 +65,10 @@ export function createCrmExport(
       )
         return [];
       return [
-        { id: `property:${definition.id}`, label: definition.display_name },
+        {
+          id: `property:${definition.id}`,
+          label: propertyDisplayName(definition.id, definition.display_name),
+        },
       ];
     }),
   ]);

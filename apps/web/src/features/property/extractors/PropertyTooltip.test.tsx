@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
@@ -40,8 +40,26 @@ function context(canEdit: boolean, value = property): PropertyRootContextValue {
 }
 
 afterEach(cleanup);
+const openDocument = vi.hoisted(() => vi.fn());
+vi.mock('@components/app/split-layout/layout', () => ({
+  useSplitLayout: () => ({}),
+}));
+vi.mock('@core/component/LexicalMarkdown/component/core/BlockLink', () => ({
+  openDocument,
+}));
+vi.mock('@app/features/projects/open-project', () => ({
+  openProject: vi.fn(),
+}));
+vi.mock('@property/hooks/usePropertyEntityDisplay', () => ({
+  usePropertyEntityDisplay: () => ({
+    nativeProjectId: () => undefined,
+    blockOrFileType: () => 'task',
+    linkParams: () => undefined,
+  }),
+}));
 const dependencies = vi.hoisted(() => ({
   empty: false,
+  count: 1,
   taskId: undefined as (() => string) | undefined,
 }));
 const blockedBy: EntityProperty = {
@@ -71,7 +89,10 @@ vi.mock('../queries/task-dependencies', () => ({
       state: () => (taskId() ? { isBlocked: true } : undefined),
       blockers: () =>
         taskId() && !dependencies.empty
-          ? [{ id: 'prerequisite', visible: true }]
+          ? Array.from({ length: dependencies.count }, (_, index) => ({
+              id: index === 0 ? 'prerequisite' : `prerequisite-${index}`,
+              visible: true,
+            }))
           : [],
       blocking: () =>
         taskId() && !dependencies.empty
@@ -152,19 +173,23 @@ it('keeps Blocked by and Blocking hovers on separate property values', async () 
   const blockers = screen.getByRole('link', { name: /Prerequisite/ });
   await user.hover(blockers);
   const blockerCard = (
-    await screen.findByText('Prerequisite', { selector: 'a span' })
+    await screen.findByText('Prerequisite', {
+      selector: '[data-popper-positioner] button span',
+    })
   ).closest('[data-popper-positioner]');
   expect(blockerCard).not.toBeNull();
-  expect(blockerCard?.querySelector('a[href*="dependent"]')).toBeNull();
-  expect(blockerCard?.querySelector('a[href*="current-task"]')).toBeNull();
+  expect(blockerCard?.textContent).not.toContain('Dependent');
+  expect(blockerCard?.textContent).not.toContain('current-task');
   await user.unhover(blockers);
   await user.hover(screen.getByRole('button', { name: 'Blocking' }));
   const dependentCard = (
-    await screen.findByText('Dependent', { selector: 'a span' })
+    await screen.findByText('Dependent', {
+      selector: '[data-popper-positioner] button span',
+    })
   ).closest('[data-popper-positioner]');
   expect(dependentCard).not.toBeNull();
-  expect(dependentCard?.querySelector('a[href*="prerequisite"]')).toBeNull();
-  expect(dependentCard?.querySelector('a[href*="current-task"]')).toBeNull();
+  expect(dependentCard?.textContent).not.toContain('Prerequisite');
+  expect(dependentCard?.textContent).not.toContain('current-task');
 });
 
 it('defers badge dependency reads until hover and never opens an empty property card', async () => {
@@ -177,7 +202,45 @@ it('defers badge dependency reads until hover and never opens an empty property 
   ));
   expect(dependencies.taskId?.()).toBe('');
   await user.hover(screen.getByRole('link', { name: 'Blocked status' }));
-  expect(dependencies.taskId?.()).toBe('current-task');
+  expect(dependencies.taskId?.()).toBe('');
+  await waitFor(() => expect(dependencies.taskId?.()).toBe('current-task'));
   expect(screen.queryByText('Blocked by')).toBeNull();
   expect(screen.queryByText('No Blocked by set')).toBeNull();
 });
+
+it('does not start badge reads when the pointer leaves before shared hover intent', async () => {
+  vi.useFakeTimers();
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <TaskDependencyHoverCard taskId="current-task">
+      <span>Quick pass</span>
+    </TaskDependencyHoverCard>
+  ));
+  const trigger = screen.getByRole('link', { name: 'Quick pass' });
+  await user.hover(trigger);
+  await vi.advanceTimersByTimeAsync(249);
+  expect(dependencies.taskId?.()).toBe('');
+  await user.unhover(trigger);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(dependencies.taskId?.()).toBe('');
+  vi.useRealTimers();
+});
+
+it.each([2, 3, 4])(
+  'keeps the %i-task pill summary usable without a single-title value',
+  (count) => {
+    dependencies.empty = false;
+    dependencies.count = count;
+    render(() => (
+      <TaskDependencyPills
+        taskId="current-task"
+        direction="blockers"
+        properties={() => [blockedBy]}
+        canEdit={false}
+        onSave={async () => {}}
+      />
+    ));
+    expect(screen.getByText(`${count} tasks`)).toBeTruthy();
+    dependencies.count = 1;
+  }
+);
