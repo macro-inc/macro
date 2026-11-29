@@ -201,12 +201,13 @@ export function createProjectedList<T extends { id: string }>(options: {
     }, UNANSWERED_SEARCH_LIMIT_MS);
   };
 
+  // Another query replaced this one, or the cache session it read changed.
+  const isStale = (request: Request) =>
+    current !== request ||
+    !cacheSessionGeneration.isCurrent(request.generation);
+
   const finishRequest = (request: Request) => {
-    if (
-      current !== request ||
-      !cacheSessionGeneration.isCurrent(request.generation)
-    )
-      return;
+    if (isStale(request)) return;
     request.busy = false;
     // A read refused while the cache moves between owners is replayed when
     // the replacement engine arrives, so the query is still unanswered.
@@ -283,11 +284,7 @@ export function createProjectedList<T extends { id: string }>(options: {
             return result;
           }
         );
-        if (
-          current !== request ||
-          !cacheSessionGeneration.isCurrent(request.generation)
-        )
-          return;
+        if (isStale(request)) return;
         phase = 'materialize';
         const materialized = await span.span(
           'quick_access.materialize',
@@ -312,11 +309,7 @@ export function createProjectedList<T extends { id: string }>(options: {
           });
         }
         pageRows.push(rows);
-        if (
-          current !== request ||
-          !cacheSessionGeneration.isCurrent(request.generation)
-        )
-          return;
+        if (isStale(request)) return;
         for (const item of rows) {
           merged.set(item.id, item);
           if (!visibleIds.has(item.id)) foundNewRow = true;
@@ -367,18 +360,10 @@ export function createProjectedList<T extends { id: string }>(options: {
           return full;
         }
       );
-      if (
-        current !== request ||
-        !cacheSessionGeneration.isCurrent(request.generation)
-      )
-        return;
+      if (isStale(request)) return;
       setItems((shown) => keepUnchangedRows(shown, completed));
     } catch (error) {
-      if (
-        current !== request ||
-        !cacheSessionGeneration.isCurrent(request.generation)
-      )
-        return;
+      if (isStale(request)) return;
       span.error('Quick Access cache search failed');
       span.setAttr('search.failure_kind', searchFailureKind(error));
       span.setAttr('search.failure_phase', phase);
