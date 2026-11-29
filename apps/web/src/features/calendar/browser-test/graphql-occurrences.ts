@@ -27,7 +27,9 @@ interface GraphqlRequest {
 /**
  * Whether a request is the calendar's read of the viewer's occurrences: the
  * `CalendarOccurrences` operation posted to Soup's GraphQL endpoint, which a
- * calendar without the local cache reads directly.
+ * calendar without the local cache reads directly. A named operation is the
+ * one the server runs, whatever else its document holds; a request without a
+ * name runs the document's only operation.
  */
 export function isCalendarOccurrencesRead(request: GraphqlRequest): boolean {
   if (request.method() !== 'POST') return false;
@@ -37,10 +39,10 @@ export function isCalendarOccurrencesRead(request: GraphqlRequest): boolean {
     operationName?: string | null;
     query?: string;
   };
-  return (
-    parsed.operationName === 'CalendarOccurrences' ||
-    /\bquery\s+CalendarOccurrences\b/.test(parsed.query ?? '')
-  );
+  if (parsed.operationName) {
+    return parsed.operationName === 'CalendarOccurrences';
+  }
+  return /\bquery\s+CalendarOccurrences\b/.test(parsed.query ?? '');
 }
 
 /**
@@ -152,7 +154,9 @@ function graphqlEvent(
     ownerId: event.ownerId ?? 'macro|viewer@example.com',
     linkId: 'link-1',
     icalUid: event.icalUid ?? `${event.id}@example.com`,
-    calendarId: event.calendarId ?? 'calendar-1',
+    // A snapshot can have no calendar: only a field left out takes the default.
+    calendarId:
+      event.calendarId === undefined ? 'calendar-1' : event.calendarId,
     sources: (event.sources ?? []).map((source) => ({
       calendarId: source.calendarId,
       title: source.title,

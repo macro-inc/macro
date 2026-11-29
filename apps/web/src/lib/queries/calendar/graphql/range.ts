@@ -447,12 +447,14 @@ async function withinStartup(
 /**
  * Share the unanswered host's startup wait (the read deadline, in visible
  * time) across concurrent viewports. Each caller then reads its own range; an
- * expired startup falls back immediately.
+ * expired startup falls back immediately. A caller cancelled while it waited
+ * reads no range.
  */
 async function askCalendarRange(
   host: Pick<CacheHost, 'calendarRange'>,
   args: CalendarRangeCacheArgs,
-  headStartMs: number
+  headStartMs: number,
+  signal?: AbortSignal
 ): Promise<CalendarRangeCacheResult | NotReady<CalendarRangeCacheResult>> {
   if (calendarCacheAnswered(host)) return host.calendarRange(args);
   const pending = firstReads.get(host);
@@ -461,6 +463,7 @@ async function askCalendarRange(
       const first = await pending.answer;
       // An engine without calendar ranges is one for every viewport.
       if (first.kind === 'unsupported') return first;
+      if (signal?.aborted) throw signal.reason;
       return host.calendarRange(args);
     };
     if ((await pending.bounded) === 'not-ready')
@@ -528,14 +531,21 @@ export async function readCalendarRange(
   const first = await askCalendarRange(
     host,
     args,
-    options.headStartMs ?? CACHE_READ_DEADLINE_MS
+    options.headStartMs ?? CACHE_READ_DEADLINE_MS,
+    options.signal
   );
   if (first.kind === 'not-ready') {
     const { later } = first;
     return {
       kind: 'not-ready',
-      later: async () =>
-        answerRange(host, args, await later(), behind, options),
+      later: async () => {
+        const late = await later();
+        // Another viewport can show the server while this one waits for a
+        // starting cache, which the cache may not hold yet.
+        const behindNow =
+          behind || (options.sync ? !options.sync.caughtUp() : false);
+        return answerRange(host, args, late, behindNow, options);
+      },
     };
   }
   return answerRange(host, args, first, behind, options);

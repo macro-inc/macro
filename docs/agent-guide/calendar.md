@@ -348,7 +348,8 @@ path answered (`calendar.read.source`) and why it fell back
 `error.type` (a refusal code, `http-<status>`, `graphql`, `network`,
 `timed-out` or the cache failure kind), never the error message. Every outcome counts
 in the tab's `graphql_cache.read.summary` under surface `calendar`, including
-reads with no cache. Deadline and cache-error fallbacks also log
+reads with no cache (an answer as `no_cache`, a failure as `direct.failed` or
+`direct.timed_out`), which have no span. Deadline and cache-error fallbacks also log
 `calendar.occurrences.cache_fallback`. A failed GraphQL fetch of an uncovered
 week also reads the server directly, as `fetch-error`, without that log.
 A week the cache covered is only as current as its last delta, while a direct

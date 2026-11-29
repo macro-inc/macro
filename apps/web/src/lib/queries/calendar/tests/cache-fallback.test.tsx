@@ -17,7 +17,10 @@ import {
   DIRECT_READ_DEADLINE_MS,
 } from '../../cache-read';
 import { mapCalendarOccurrence } from '../graphql/map';
-import { markCalendarCacheAnswered } from '../graphql/readiness';
+import {
+  calendarDirectAnswers,
+  markCalendarCacheAnswered,
+} from '../graphql/readiness';
 import {
   type CalendarChangesPage,
   CalendarSyncController,
@@ -148,6 +151,30 @@ afterEach(() => {
 });
 
 describe('calendar week when the local cache cannot answer', () => {
+  it('counts no server answer for a week whose read was cancelled as the server answered', async () => {
+    cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
+    mocks.directPage.mockResolvedValue(restPage());
+    const before = calendarDirectAnswers();
+    let cancelling: Promise<void> | undefined;
+    // Cancels the query as the viewport read settles from the server,
+    // before the query hears its answer.
+    const record = vi
+      .spyOn(cacheReadSummary, 'record')
+      .mockImplementation((_surface, outcome) => {
+        if (outcome.kind === 'ready') cancelling = client.cancelQueries();
+      });
+    try {
+      const query = renderWeek();
+      await vi.waitFor(() => expect(cancelling).toBeDefined());
+      await cancelling;
+      expect(query.status).toBe('pending');
+      // No answer is on screen, so the cache has nothing to catch up to.
+      expect(calendarDirectAnswers()).toBe(before);
+    } finally {
+      record.mockRestore();
+    }
+  });
+
   it('loads the week from the server once an answering cache stops answering', async () => {
     vi.useFakeTimers();
     cacheHost = answeredHost(() => new Promise(() => {}));
@@ -324,8 +351,9 @@ function staleCoveredCache() {
 }
 
 describe('calendar week without a cache host', () => {
-  it('fails once its server read answers nothing in thirty visible seconds', async () => {
+  it('fails and counts the timeout once its server read answers nothing in thirty visible seconds', async () => {
     vi.useFakeTimers();
+    const record = vi.spyOn(cacheReadSummary, 'record');
     let serverSignal: AbortSignal | undefined;
     mocks.directPage.mockImplementation(
       (_input: CalendarRangeInput, signal: AbortSignal) => {
@@ -346,6 +374,22 @@ describe('calendar week without a cache host', () => {
     await vi.waitFor(() => expect(query.isError).toBe(true));
     expect(mocks.directPage).toHaveBeenCalledOnce();
     expect(serverSignal?.aborted).toBe(true);
+    expect(record.mock.calls).toEqual([
+      ['calendar', { kind: 'direct', event: 'timed-out' }],
+    ]);
+    record.mockRestore();
+  });
+
+  it('counts a failed server read', async () => {
+    const record = vi.spyOn(cacheReadSummary, 'record');
+    mocks.directPage.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const query = renderWeek();
+    await vi.waitFor(() => expect(query.isError).toBe(true));
+    expect(record.mock.calls).toEqual([
+      ['calendar', { kind: 'direct', event: 'failed' }],
+    ]);
+    record.mockRestore();
   });
 
   it('counts nothing for a read its query cancelled as the server answered', async () => {

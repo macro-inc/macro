@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { visibleStopwatch } from '@graphql-cache/host/visible-timeout';
 import type { CacheHost } from '@graphql-cache/index';
 import { Telemetry } from '@macro-inc/observability';
@@ -7,9 +8,14 @@ import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/
 import type { CalendarOccurrenceResponse } from '@service-storage/generated/schemas/calendarOccurrenceResponse';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
+import {
+  type QueryClient,
+  queryOptions,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/solid-query';
 import { type Result, ResultAsync } from 'neverthrow';
-import { type Accessor, createEffect, onCleanup } from 'solid-js';
+import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
   markCalendarCacheUnsupported,
@@ -139,8 +145,8 @@ export async function fetchCalendarOccurrences(
 /**
  * A viewport read from the server while calendars do not read the cache,
  * failed after `DIRECT_READ_DEADLINE_MS` of visible time as a cache fallback
- * is. The read summary counts it with how long it took; a read the query
- * cancelled counts nothing.
+ * is. The read summary counts it with how long it took, or as a failed or
+ * timed-out direct read; a read the query cancelled counts nothing.
  */
 async function fetchDirectViewport(
   range: CalendarOccurrenceQueryRange,
@@ -156,7 +162,15 @@ async function fetchDirectViewport(
     read.release();
     visible.stop();
   }
-  if (result.isErr()) throw result.error;
+  if (result.isErr()) {
+    if (!signal.aborted) {
+      cacheReadSummary.record('calendar', {
+        kind: 'direct',
+        event: read.timedOut() ? 'timed-out' : 'failed',
+      });
+    }
+    throw result.error;
+  }
   signal.throwIfAborted();
   const data = result.value;
   cacheReadSummary.record('calendar', {
@@ -203,9 +217,11 @@ async function readCachedCalendarOccurrences(
         throw read.error;
       }
       if (read.value.source === 'direct') {
-        recordCalendarDirectAnswer();
         if (read.value.fallback === 'unsupported')
           markCalendarCacheUnsupported(host);
+        // A cancelled read shows nothing the cache would have to catch up to.
+        signal.throwIfAborted();
+        recordCalendarDirectAnswer();
       }
       return read.value.data;
     }
@@ -284,6 +300,18 @@ function calendarOccurrencesQueryOptions(
   });
 }
 
+/**
+ * Cancels the read out for `queryKey` and reads it again. A refetch alone
+ * joins a read still out while the query holds no data.
+ */
+async function readAgain(
+  client: QueryClient,
+  queryKey: CalendarOccurrencesQueryKey
+) {
+  await client.cancelQueries({ queryKey, exact: true });
+  await client.refetchQueries({ queryKey, exact: true });
+}
+
 /** Reuses only the current user's date range when the transport changes. */
 export function useCalendarOccurrencesQuery(
   input: Accessor<CalendarOccurrencesQueryInput>,
@@ -291,6 +319,24 @@ export function useCalendarOccurrencesQuery(
 ) {
   const cacheHost = useGraphqlCalendarHost();
   const activeQueryClient = useQueryClient();
+
+  // Both hosts read the viewport under one key, so a read still out on a
+  // host another replaced would answer from the retired one, and the
+  // replacement would never read: cancel it and read on the replacement.
+  createEffect(
+    on(cacheHost, (host, previous) => {
+      if (!host || !previous || host === previous) return;
+      const { userId, range } = untrack(input);
+      const queryKey = calendarKeys.occurrences(userId ?? '', range)._ctx
+        .graphql.queryKey;
+      if (activeQueryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching')
+        return;
+      fireAndForget(
+        readAgain(activeQueryClient, queryKey),
+        'calendar.occurrences.host_replaced'
+      );
+    })
+  );
 
   createEffect(() => {
     const host = cacheHost();
