@@ -57,10 +57,10 @@ export function shouldPersistCalendarQuery(queryKey: QueryKey): boolean {
 }
 
 export function createQueryPersistenceScopes(
-  buster: string
-): readonly PersistScope[] {
+  buster: string,
   // A failed durable logout wipe can rotate this shared scope before relaunch.
-  const accountScope = getOrCreateCacheScope();
+  accountScope: string = getOrCreateCacheScope()
+): readonly PersistScope[] {
   const scopedKey = (store: AccountScopedStore) =>
     accountScopedStoreName(store, accountScope);
   const channels = createPerQueryIDBStore({ dbName: scopedKey('channels') });
