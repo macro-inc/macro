@@ -323,26 +323,15 @@ impl<E: PageExecutor> Runner<E> {
             Err(_) => return self.fail(&span, lane.plan.id, LaneFailure::Timeout),
         };
         self.pages_run = self.pages_run.saturating_add(1);
+        // A page the lane cannot follow is not sent: the cache would refuse
+        // it, and `laneError` says the lane stopped.
+        let (items, cursor) = match lane.read_page(&response) {
+            Ok(read) => read,
+            Err(failure) => return self.fail(&span, lane.plan.id, failure),
+        };
         let page = lane.pages;
         lane.pages = lane.pages.saturating_add(1);
         let variables = std::mem::take(&mut lane.variables);
-
-        let (items, cursor) = match lane.read_page(&response) {
-            Ok(read) => read,
-            Err(failure) => {
-                let items = lane.plan.paging.item_count(&response);
-                span.record("sync.items", i64::from(items));
-                self.pending.push_back(Frame::Page {
-                    lane: lane.plan.id.clone(),
-                    page,
-                    variables,
-                    response,
-                    items,
-                    resume: None,
-                });
-                return self.fail(&span, lane.plan.id, failure);
-            }
-        };
         span.record("sync.items", i64::from(items));
         span.record("sync.page_outcome", PAGE_OK);
         lane.items = lane.items.saturating_add(items);
@@ -517,17 +506,6 @@ impl LaneRun {
         let mut variables = self.plan.variables.clone();
         variables.insert(INPUT_VARIABLE.to_owned(), Value::Object(input));
         variables
-    }
-}
-
-impl LanePaging {
-    /// Items in a page, `0` when the page lacks its item list.
-    fn item_count(&self, response: &Value) -> u32 {
-        let field = match self {
-            Self::Soup { .. } => &SOUP_ITEMS,
-            Self::Calendar { .. } => &CALENDAR_NODES,
-        };
-        array_len(response, field).unwrap_or(0)
     }
 }
 

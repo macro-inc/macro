@@ -101,11 +101,12 @@ whose pages took the least time first.
   keep old engines for months, so lower its start only once none are left.
 - `page.resume` is the client's checkpoint, which it sends back unread: `null`
   on lanes that never resume (membership, restart-on-run, calendar) and when
-  no further page of the lane follows in this stream (complete, `maxItems`, or
-  failure); after `end maxPages` the last page's `resume` is where the next
+  no further page of the lane follows in this stream (complete or
+  `maxItems`); after `end maxPages` the last page's `resume` is where the next
   stream continues. A lane's query change keeps old checkpoints running the
   old cursor until the pass ends.
-- A failing lane sends `laneError` (no `laneDone`) and the next lane runs; `end`
+- A failing lane sends `laneError` (no `laneDone`, and not the page that
+  failed) and the next lane runs; `end`
   is `error` only when the stream itself fails (a frame does not encode).
 - A page runs for at most `PAGE_TIMEOUT` (45 s, under the load balancer's 60 s
   idle timeout) and fails its lane past it; a stream starts no page after

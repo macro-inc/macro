@@ -47,8 +47,7 @@ pub enum Frame {
         items: u32,
         /// What the client sends back to continue the lane after this page;
         /// `None` (`null`) when the lane does not resume across streams or no
-        /// page follows in this lane: it completed, reached `maxItems`, or
-        /// failed.
+        /// page follows in this lane: it completed or reached `maxItems`.
         resume: Option<Value>,
     },
     /// A lane finished.
@@ -63,7 +62,8 @@ pub enum Frame {
         reason: LaneDoneReason,
     },
     /// A lane failed and sends no `LaneDone`; the stream carries on with the
-    /// next lane.
+    /// next lane. A page that failed (its response has errors or lacks its
+    /// list or cursor) is not sent: this line takes its place.
     LaneError {
         /// The lane.
         lane: LaneId,

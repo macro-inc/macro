@@ -302,9 +302,7 @@ async fn calendar_lane_pages_with_after_and_rejects_a_repeated_cursor() {
     let frames = run(plan, executor.clone()).await;
 
     let lane = LaneId::try_from("calendar-0".to_owned()).unwrap();
-    let after_k1 = object(
-        json!({ "input": { "start": "2026-09-01T00:00:00Z", "end": "2026-11-01T00:00:00Z", "first": 1, "after": "k1" } }),
-    );
+    let after_k1 = json!({ "start": "2026-09-01T00:00:00Z", "end": "2026-11-01T00:00:00Z", "first": 1, "after": "k1" });
     assert_eq!(
         frames,
         vec![
@@ -318,14 +316,7 @@ async fn calendar_lane_pages_with_after_and_rejects_a_repeated_cursor() {
                 items: 1,
                 resume: None,
             },
-            Frame::Page {
-                lane: lane.clone(),
-                page: 1,
-                variables: after_k1,
-                response: json!({ "data": { "user": { "calendarOccurrences": { "nodes": [{ "id": "o2" }], "hasNextPage": true, "endCursor": "k1" } } } }),
-                items: 1,
-                resume: None,
-            },
+            // The page that repeated its cursor is not sent.
             Frame::LaneError {
                 lane,
                 message: "calendar page repeated a cursor".to_owned(),
@@ -339,11 +330,9 @@ async fn calendar_lane_pages_with_after_and_rejects_a_repeated_cursor() {
             },
         ]
     );
-    assert_eq!(
-        executor.calls().len(),
-        3,
-        "the next lane runs after the failure"
-    );
+    let calls = executor.calls();
+    assert_eq!(calls[1].1["input"], after_k1);
+    assert_eq!(calls.len(), 3, "the next lane runs after the failure");
 }
 
 #[tokio::test]
@@ -363,7 +352,7 @@ async fn calendar_lane_rejects_a_resumed_cursor_coming_back() {
     let frames = run(plan, executor).await;
 
     assert!(matches!(
-        &frames[1],
+        &frames[0],
         Frame::LaneError { message, .. } if message == "calendar page repeated a cursor"
     ));
 }
@@ -412,7 +401,7 @@ async fn calendar_lane_completes_without_a_next_page_and_fails_without_an_end_cu
         ]
     );
     assert_eq!(
-        failed[1..],
+        failed,
         [
             Frame::LaneError {
                 lane,
@@ -579,17 +568,7 @@ async fn a_page_with_graphql_errors_fails_its_lane_and_the_next_lane_runs() {
     assert_eq!(
         frames,
         vec![
-            Frame::Page {
-                lane: lane.clone(),
-                page: 0,
-                variables: object(json!({ "input": { "initial": {} } })),
-                response: json!({
-                    "data": { "user": { "soup": { "items": [{ "id": "1" }], "nextCursor": "c1" } } },
-                    "errors": [{ "message": "boom", "path": ["user", "soup", "items", 0, "name"] }]
-                }),
-                items: 1,
-                resume: None,
-            },
+            // The page with errors is not sent, only the lane's error.
             Frame::LaneError {
                 lane,
                 message: "page response has GraphQL errors".to_owned(),
@@ -629,16 +608,8 @@ async fn a_page_without_paging_fields_fails_its_lane() {
 
     let frames = run(plan, executor).await;
 
-    assert!(matches!(
-        &frames[0],
-        Frame::Page {
-            items: 0,
-            resume: None,
-            ..
-        }
-    ));
     assert_eq!(
-        frames[1..],
+        frames,
         [
             Frame::LaneError {
                 lane: LaneId::try_from("tasks".to_owned()).unwrap(),
