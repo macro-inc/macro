@@ -131,13 +131,17 @@ pub async fn run(options: ServiceOptions) -> rootcause::Result<()> {
             () = &mut shutdown => break,
             () = tokio::time::sleep(DAEMON_WATCH) => {
                 if !daemon.is_running() {
+                    let logs = daemon.operational_logs().clone();
                     daemon.stop().await;
+                    logs.flush().await;
                     rootcause::bail!("the serving core stopped unexpectedly");
                 }
             }
         }
     }
+    let logs = daemon.operational_logs().clone();
     daemon.stop().await;
+    logs.flush().await;
     Ok(())
 }
 
@@ -195,6 +199,13 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
     let config = Config::load(path)?;
     let harness_id = credentials.harness_id.to_string();
     let daemon = Daemon::start(config, credentials, path, None).await?;
+    crate::update::log::startup(
+        daemon.operational_logs(),
+        crate::telemetry::operational::Mode::Service,
+        false,
+        false,
+        None,
+    );
     emit(&Event::Running { harness_id });
     Ok(daemon)
 }

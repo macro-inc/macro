@@ -35,6 +35,7 @@ struct CapturingWriter {
     affected_task_ids: Vec<Uuid>,
 }
 
+impl crate::PropertyCatalogWriter for CapturingWriter {}
 impl EntityPropertyWriter for CapturingWriter {
     async fn delete_entity_property(
         &self,
@@ -441,6 +442,7 @@ struct RejectingCompletionWriter {
     blocked: bool,
 }
 
+impl crate::PropertyCatalogWriter for RejectingCompletionWriter {}
 impl EntityPropertyWriter for RejectingCompletionWriter {
     async fn delete_entity_property(
         &self,

@@ -187,7 +187,10 @@ operator's name list that operator above the recent searches (`su` gives
 `from:`, `to:`, `cc:` and `bcc:` list the people matching what follows,
 found and ranked as the composer's recipient picker finds them, and finish
 with their address; `label:` lists the person's tags and their inboxes' own
-labels (not system labels such as Inbox), quoting a name with a space.
+labels (not system labels such as Inbox), quoting a name with a space and
+writing it without its own double quotes, as the search matches it (a tag
+named Q3 "Plan" finishes as `label:"Q3 Plan"`); a name an emoji alone makes
+(`label:🔥`, `in:🔥`) is an operator too.
 A plain word that stands for a filter offers it as the first row
 (`unread`, `starred`, `attachment`, `today`, `this week`, and `sent` beside
 other words, since a view alone searches nothing), and a word of three or
@@ -2022,7 +2025,11 @@ live mail with the viewer's access. See `docs/design/saved-views.md`.
   a comma, or leaving the field), Match from (From/To/Cc/Bcc toggle buttons, at
   least one on), Subject contains, Tags (a chip picker over the same team and
   personal tags as Filters, shown when any exist; a tag the viewer can no
-  longer see reads Unavailable tag and stays), and an **Advanced settings** toggle that
+  longer see reads Unavailable tag and stays), Labels (a chip picker over the
+  labels people made, by whole name as Filters' Labels group lists them, with
+  each inbox's avatar when labels span several, shown when any exist; a label
+  the viewer can no longer see reads Unavailable label and stays), and an
+  **Advanced settings** toggle that
   reveals Importance, Read status, Done, Latest activity, Inboxes (with two or more
   linked), and **Has** (Starred, Calendar invite, PDFs, Images, Documents); it starts
   open when the view already sets one of them. Values within one

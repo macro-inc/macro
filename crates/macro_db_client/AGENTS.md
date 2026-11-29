@@ -59,6 +59,10 @@ foreign key: the contacts worker removes them on account deletion.
 `task_dependency_edges` is the indexed Depends On / Blocking graph owned by `properties`. Its endpoint assignment foreign keys cascade on cleanup; JSON compatibility triggers preserve deployed property writers. The backfill uses a standalone procedure CALL with 500-assignment source commits followed by UUID-paged, current-edge projection of touched blockers. Projection locks existing inverse assignments, skips unchanged values, and never recreates deleted roots; same-session retries retain touched IDs and new sessions rescan sources. Legacy JSON writes between phases reconcile through the graph. The legacy JSON bridge retires only after deployed legacy writers drain. `task_completion_guard` applies the owning team's opt-in completion policy to every Status writer.
 - Guard only transitions into Completed; lock conflicting Status assignments before bypassing UPSERT insertion admission and let the actual UPDATE evaluate OLD and NEW.
 
+`agent_runtime_update` stores leased dev operator requests for one
+Firecracker teammate. Unfinished rows hold the computer and keep the
+presigned download URL, which is cleared when an outcome is written.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,
@@ -103,6 +107,10 @@ Task-template rows cascade with personal users or teams; nullable creator attrib
 `password_import_activity` stores only per-batch source format and counts; its
 team foreign key cascades, and the passwords repository includes it in retained
 data checks and explicit vault purge. It does not depend on a successful item.
+
+`import_run.error_kind` (migration `20261122042907`) is nullable TEXT checked
+against the import crate's `RunErrorKind`; NULL while a run has not failed and
+on runs that failed before it existed. Older binaries ignore it.
 
 `import_run.personal_root_folder_id` and `personal_folder_ids` are nullable,
 additive state owned by the import repository. Preserve both when a later run

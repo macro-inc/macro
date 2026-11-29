@@ -106,6 +106,7 @@ import { filter, pipe } from 'wonka';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
 import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { forgetSoupNetworkAnswers } from '../../queries/soup/graphql/network-freshness';
 import {
   cacheResponseErrorCode,
   createCacheErrorThrottle,
@@ -142,6 +143,7 @@ import {
   type SoupBackfillResult,
   type SoupInitialInput,
   type SoupInput,
+  type SoupItemPreviewFieldsFragment,
   type SoupNotificationFieldsFragment,
   type SoupNotificationNavigationMetadataFieldsFragment,
   type SoupPropertyFieldsFragment,
@@ -760,6 +762,15 @@ const [cacheAvailability, setCacheAvailability] = createSignal(0);
 const [sessionActive, setSessionActive] = createSignal(hasLoginCookie());
 
 /**
+ * Whether this tab's signed-in session still runs. A sign-out clears the
+ * login cookie before it wipes the cache and ends the session, so this turns
+ * false before either; it is reactive on the session ending.
+ */
+export function graphqlSoupSessionActive(): boolean {
+  return sessionActive() && hasLoginCookie();
+}
+
+/**
  * Records whether this tab has a signed-in session. Ending one disposes the
  * cached and realtime clients, so their websocket and queue runner stop.
  */
@@ -1094,6 +1105,9 @@ export function getGraphqlSoupClient(): Client {
       const target = host;
       if (!target || cachedCacheHost !== target) return;
       installCrmCacheHost(target);
+      // Lists the network answered meanwhile were not written to the cache,
+      // and what changed was not heard: none may take its cached page.
+      forgetSoupNetworkAnswers();
       fireAndForget(resume(target), 'graphql-cache-recovery');
     };
     const onInitializationError = (error: Error) => {
@@ -1291,7 +1305,8 @@ export type GraphqlGroupedSoupPage = {
 
 export type GraphqlSoupItem =
   | SoupQuery['user']['soup']['items'][number]
-  | (ChannelListItemFieldsFragment & { notifications?: never });
+  | (ChannelListItemFieldsFragment & { notifications?: never })
+  | (SoupItemPreviewFieldsFragment & { notifications?: never });
 type GraphqlSoupEntity = GraphqlSoupItem;
 type GraphqlProperty = Extract<
   GraphqlSoupEntity,

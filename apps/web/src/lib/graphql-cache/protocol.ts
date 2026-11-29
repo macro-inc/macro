@@ -686,8 +686,14 @@ export type RecordFieldChange =
 export type WriteResult = CacheChangeHints & {
   /** Effective view changes. Missing metadata requires a conservative reread. */
   fieldChanges?: RecordFieldChange[];
-  /** Bindings omitted while committing an otherwise normalizable response. */
+  /** Bindings omitted while committing a response. */
   identityErrors?: string[];
+  /**
+   * Why a confirmed response's content was not written: it did not normalize,
+   * so its write settled with only the identities it resolved. Nothing is
+   * applied from that response; its queries are revalidated instead.
+   */
+  unwritableResponse?: string;
   mutationUuid?: string;
   /** Effective-view revision installed by this logical mutation. */
   revision: CacheRevision;
@@ -705,7 +711,15 @@ export type WriteResult = CacheChangeHints & {
   reset: boolean;
   /** Recovery queries for terminal settlement; skip superseded outcomes. */
   revalidations?: QueryRevalidationWire[];
+  /**
+   * How long a queued mutation's enqueue or commit waited for the native
+   * engine and then held it. Absent from the browser engine and older binaries.
+   */
+  engine?: EngineLockTiming;
 };
+
+/** A native engine command's wait for the engine lock and its hold of it. */
+export type EngineLockTiming = { lockWaitMs: number; lockHoldMs: number };
 
 /**
  * Result of installing an optimistic layer. `changed`/`affectedOps` reflect

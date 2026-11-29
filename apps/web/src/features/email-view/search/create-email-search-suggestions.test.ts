@@ -46,6 +46,8 @@ const LABELS = [
   { name: 'Sent', kind: 'label' as const },
   { name: 'Archive', kind: 'label' as const },
   { name: 'Arch review', kind: 'tag' as const },
+  { name: 'Q3 "Plan"', kind: 'tag' as const },
+  { name: '🔥', kind: 'tag' as const },
 ];
 
 function setup(initialSearch = '') {
@@ -349,6 +351,8 @@ it('matches the people found by name without accents or apostrophe spelling', ()
 it('reads a plain word of three letters or more as a name being typed', () => {
   expect(emailSearchNameBeingTyped('budget ana')).toBe('ana');
   expect(emailSearchNameBeingTyped("o'neil")).toBe("o'neil");
+  // An accent typed as a combining mark is still a name.
+  expect(emailSearchNameBeingTyped('Jose\u0301')).toBe('Jose\u0301');
   expect(emailSearchNameBeingTyped('o’neil')).toBe('o’neil');
   for (const text of ['an', 'ana ', 'from:ana', '-ana', '"ana', 'q3x']) {
     expect(emailSearchNameBeingTyped(text)).toBeUndefined();
@@ -634,6 +638,28 @@ it('lists labels and tags after label:, and after the views once in: names one',
     ]);
     setSearch('invoice in:tr');
     expect(recentListed(suggestions)).toEqual(['in:Travel ']);
+    dispose();
+  });
+});
+
+it('offers a tag named by an emoji or holding quotes, written as the search reads it', () => {
+  createRoot((dispose) => {
+    const { search, setSearch, suggestions } = setup();
+    suggestions.setFocused(true);
+
+    setSearch('label:q3');
+    expect(recentListed(suggestions)).toEqual(['label:"Q3 Plan" ']);
+    suggestions.pick(0);
+    expect(search()).toBe('label:"Q3 Plan" ');
+
+    // A phone or a Mac types a curly quote in place of `"`.
+    setSearch('label:“q3');
+    expect(recentListed(suggestions)).toEqual(['label:"Q3 Plan" ']);
+
+    setSearch('budget -in:🔥');
+    expect(recentListed(suggestions)).toEqual(['-in:🔥 ']);
+    suggestions.pick(0);
+    expect(search()).toBe('budget -in:🔥 ');
     dispose();
   });
 });

@@ -60,7 +60,10 @@ iconOnly`, then a menu). Decide those steps from whether the row fits with the
 shared mechanisms, `createLabelCollapse` (`@core/signal/create-label-collapse`;
 Reviews' list header, Email's list header, which hides its view options
 and then its inbox tabs' labels before Search would leave the pane, Tasks' list
-header, which hides its layout group and then its view options, Calendar's
+header, which hides its layout group and then its view options, Drive's list
+header, which hides Sort and then Filter, CRM's list header, which hides its
+view options, Visibility's label, Visibility, its filters and then its title
+before New or Search would leave the pane, Calendar's
 period controls, which show Today as its icon first, Email's phone reply buttons) or the split header's
 `PriorityCollapse`, never a new measurement. Preserve specialized editor toolbars. A touch header
 belongs to its view's mobile view, which lists every island it shows. A new one
@@ -222,10 +225,8 @@ and navigation lists use a linear 32px top fade as content scrolls
 beneath the header. The fade grows with the scroll
 offset and clears at the top; it does not blur content or change mobile fades.
 
-On touch, glass rims stay highlighted around most of the perimeter, with short soft gaps
-at the top-right and bottom-left corners. Light themes keep a soft highlight
-through those corners so they are only slightly dimmer. The iOS app also uses shared
-[glass press feedback](navigation.md#mobile-glass-feedback).
+On touch, glass surfaces draw an even 1px hairline edge with no highlight or
+bevel (see [mobile glass feedback](navigation.md#mobile-glass-feedback)).
 
 ## Selection controls
 

@@ -24,13 +24,15 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `observability-namespace` | `observability` | The namespace the backends and Grafana run in, default-deny NetworkPolicies and the policies they share. |
 | `alloy-node` | `alloy` | One Alloy per node for the cluster's own node, kubelet, cAdvisor and pod-log telemetry. Sends to Mimir and Loki. |
 | `loki` | `observability` | Loki, three single-binary replicas, logs in S3. |
-| `tempo` | `observability` | Tempo (tempo-distributed), three ingesters, traces in S3; its metrics generator writes span metrics and service graphs to Mimir. |
+| `tempo` | `observability` | Tempo (tempo-distributed), three ingesters, traces in S3; its metrics generator keeps recent blocks for TraceQL metrics. |
 | `mimir` | `observability` | Mimir, three monolithic replicas, metrics in S3, in place of the host's Prometheus. |
 | `reloader` | `observability` | Restarts a Deployment when a Secret it names in `secret.reloader.stakater.com/reload` changes (Grafana's rotated database password). |
 | `grafana` | `observability` | Grafana, two replicas on RDS Postgres with HA alerting between them, provisioned from the host's `nixos/grafana-provisioning`. Sends no notification until the switch, except the watchdog heartbeat (below). |
 | `edge` | `observability` | nginx, the only target of the ALB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
-| `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass. |
-| `alloy-ingest` | `observability` | Two Alloys running the host's `nixos/ingest.alloy`: check the OTLP token, send to Loki, Tempo and Mimir. |
+| `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass, and Grafana's alert state history push. |
+| `alloy-ingest` | `observability` | Two Alloys running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
+| `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
+| `alloy-sampler` | `observability` | Three Alloys that each see whole traces: count span metrics and service graphs, keep or drop each trace, send the kept ones to Tempo ("Trace sampling" below). |
 
 Charts are pinned in `charts/<repo>/<chart>/default.nix` (version and hash).
 
@@ -40,10 +42,10 @@ Run from this directory.
 
 | Command | What it does |
 | --- | --- |
-| `nix run .#render` | Renders the modules into `manifests/prod/`. Commit the result with the change. |
-| `nix run .#check` | Fails when `manifests/prod/` differs from a fresh render, then validates. CI runs this (`observability_cluster.yml`). |
+| `nix run .#render` | Renders the modules into `manifests/prod/`, the derived metrics' `MAPPING.md` and the Datadog monitors' `MAPPING.md` (host stack, `grafana-provisioning/datadog/`). Commit the result with the change. |
+| `nix run .#check` | Fails when either differs from a fresh render, then validates. CI runs this (`observability_cluster.yml`). |
 | `nix run .#validate` | Validates the manifests strictly with kubeconform: core kinds against the Kubernetes schemas for the cluster's version, custom resources against the CRDs being installed. |
-| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge` and `alloy-ingest` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
+| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
 | `nix run .#bootstrap -- --context <ctx>` | The one-time bootstrap below. |
 
 ## Bootstrap (once, after the cluster exists)
@@ -138,9 +140,8 @@ Loki, Tempo and Mimir (`modules/backends/`) each keep three copies of recent
 data (replication 3, quorum 2), one replica per zone, and older data in their
 own S3 bucket, so a rollout, a drained node or a lost zone loses neither
 writes nor queries. Two parts keep one copy: Tempo's metrics generators and
-Loki's pattern ingester each own a share of the series or streams, so while a
-replica is down its share of span metrics, service graphs and log patterns
-is missing. Each pod keeps its WAL on a gp3 volume.
+Loki's pattern ingester each own a share of the spans or streams, so while a
+replica is down its share of TraceQL metrics and log patterns is missing. Each pod keeps its WAL on a gp3 volume.
 
 | Backend | Write | Query | Bucket |
 | --- | --- | --- | --- |
@@ -153,7 +154,7 @@ from there. No tenant headers: Loki runs without auth (tenant `fake`), Tempo
 and Mimir without multitenancy.
 
 Retention (logs 30 days, traces 7, metrics 30), limits and features (pattern
-ingestion, level detection, span metrics, service graphs) come from the
+ingestion, level detection, TraceQL metrics) come from the
 single host's `infra/stacks/observability/nixos/backend-config.nix`, so the
 two stay the same while both run; CI re-checks the render when it changes.
 
@@ -189,13 +190,135 @@ Their pods reach the backends at the URLs in `modules/backends/endpoints.nix`;
 label writers `observability.macro.com/telemetry-write: "true"` and readers
 `observability.macro.com/telemetry-read: "true"` (`clientLabels` there).
 
+## Derived metrics
+
+Datadog computes metrics from spans and logs, which its monitors and dashboards read.
+`modules/derived-metrics/` computes the same ones here:
+
+```
+alloy-ingest ── tap: spans and logs some metric reads, before sampling ──▶ derived-metrics ── OTLP, delta ──▶ Mimir
+```
+
+- `spans.nix` and `logs.nix` define them, with Datadog's meaning; `alloy.nix` turns the
+  definitions into the tap and the application's Alloy configuration.
+- [`modules/derived-metrics/MAPPING.md`](modules/derived-metrics/MAPPING.md)
+  (generated) says what each Datadog metric and tag is called in Mimir and how
+  to translate a query. Read it before porting a monitor.
+- Not Loki's ruler: a rule would read every service's logs each minute, and a
+  quantile of logs can't be summed over time.
+- Not Tempo's metrics generator: it sees only the traces the sampler keeps and
+  can measure nothing but a span's duration.
+- The tap drops rather than waits: its queue holds 4 MiB at most and it gives up
+  on what `derived-metrics` can't take for a minute. It isn't free: ingest copies
+  each batch before the tap filters it, about a fifth more memory churn and CPU
+  for a log batch (more for deeply nested ones). The cluster's ingest has twice the
+  host's memory limit to make up for it; look here first if it refuses data. The
+  tap forwards only the attributes the metrics read, and of those only strings
+  (cut at 256 bytes), numbers and booleans, without events or links, and only the
+  known phrases of a log's body, so no prompt or response text.
+- Every 30 s each replica writes one delta sample per series that had any,
+  stored as it comes (`otel_native_delta_ingestion` in Mimir, experimental): no
+  counter resets, no first increment lost, a series that fires once a day counts.
+  A distribution is one native histogram series.
+- Cardinality: each replica writes its own series, so a metric has at most twice
+  its label combinations. The widest labels are `tool` and, on the eight Outlook
+  mailbox metrics, `link_id` (one per connected mailbox, by two flags). Mimir caps
+  any one metric at 20k series (`max_global_series_per_metric`), so a metric
+  stops growing at its cap but several together can still fill the total: watch
+  `cortex_ingester_memory_series` when a sender is added.
+
 ## Grafana, the edge and ingest
 
 ```
 ALB ─▶ edge ─┬─ grafana.* ──▶ grafana ──▶ query-gateway ──▶ Loki, Mimir, Tempo
-             ├─ /v1/{traces,logs,metrics} ──▶ alloy-ingest ──▶ Loki, Tempo, Mimir
+             ├─ /v1/{traces,logs,metrics} ──▶ alloy-ingest ─┬─ logs, metrics ──▶ Loki, Mimir
+             │                                             └─ traces ──▶ alloy-sampler ──▶ Tempo
+             ├─ /awsfirehose/api/v1/push ──▶ alloy-ingest ──▶ Loki
              └─ /api/v1/write, /loki/api/v1/push (basic auth) ──▶ Mimir, Loki
 ```
+
+CloudWatch Logs reach Loki through Amazon Data Firehose (`../aws`,
+`modules/firehose.nix`): a log group in us-east-1, production's region, has a
+subscription filter to the one Firehose stream there, which posts batches to
+the edge with the OTLP token as its access key (a subscription can't cross
+regions). `modules/ingest-firehose.alloy` turns each event into a log record of
+its group (`service.name` is the group's name without `/aws/lambda/`,
+`/aws/vendedlogs/` or a leading `/`, other slashes as dashes, and without the
+`-prod` or `-dev` suffix, which becomes `deployment.environment`) and hands it
+to the OTLP log path, so emails are hashed as in every other log. The group,
+stream and function name are structured metadata (`aws_log_group_names`,
+`aws_log_stream_names`, `faas_name`). An AWS WAF event (`aws-waf-logs-*`, the
+requests WAF blocked or challenged) also gets the trace and span ID of its first
+`traceparent` header, lower-cased as Datadog's WAF pipeline does: the caller's
+trace, so the block shows in the browser's or the calling service's trace. A
+first header that can't name a trace (a value that isn't a string, version
+`ff`, an all-zero ID, anything after the flags in version `00`) gives none; a
+later one isn't read. The event loses its client address:
+`clientIp` and a rate-based rule's `limitValue` read `redacted`, and so does
+every value of a header, custom key or rule match (`matchedData`) unless it is
+a header kept as is (`host`, `user-agent`, `accept-*`, `content-type`,
+`origin`, `x-forwarded-proto`, `x-forwarded-host`, `x-forwarded-port`, the
+trace headers, `sec-fetch-*`, `sec-ch-ua-*`, ...; the full list is in the
+module). Then any IPv4 or IPv6 address standing on its own is redacted (an IPv6 one
+with an IPv4 tail as a whole), and so
+is a run of digits, dots and colons that ends the body, so a record cut off
+mid-value loses its addresses too; a version such as `Chrome/131.0.0.0` or
+`312.1.0.34.111`, a time, WAF's own ARNs and account IDs stay. WAF's
+logging config redacts credential headers, and the path and query string only
+where AWS applies that to the event (see the cloud-storage-service
+`WAF_RUNBOOK.md`), so `uri` and `args` can still show them. The patterns are
+regular expressions over WAF's JSON, whose entries are flat: they allow whitespace, either field order and
+other fields within an entry.
+
+Firehose has its answer once the events are handed on: a batch the memory
+limiter then refuses is lost, not retried (the limiter's
+`otelcol_processor_incoming_items_total` minus `outgoing_items_total`, and the
+error "failed to consume log entries"). Events from Firehose's own log groups
+are dropped, so its delivery errors can't loop back through it.
+
+### Trace sampling
+
+`alloy-ingest` routes every span of a trace to one `alloy-sampler` replica by
+its trace ID, over the headless Service's DNS. Each replica:
+
+- counts `traces_spanmetrics_*` and `traces_service_graph_*` from every span,
+  before anything is dropped. Series carry the replica's name in `sampler`, so
+  sum across it;
+- holds a trace 30 seconds, then keeps it if a policy in
+  `modules/sampler/policies.nix` matches: from prod, every trace with an error,
+  every served request of 1 s or more, and a tenth of the rest; from any
+  environment, every `perf` and Outlook trace; from dev, CI and local stacks,
+  everything, up to the caps below (low for each local service, since one
+  failing in a loop sends as much as the rest of dev). An unnamed environment
+  is sampled like prod. A span that arrives later follows a kept trace; one of
+  a dropped trace is judged again, so a late error is still kept (that part of
+  the trace only);
+- caps each service within each group of policies, in sustained spans a second
+  (a burst of at least 20,000 per replica passes first). A trace is charged to
+  the service of its root span, or, when the root never arrives, to every named
+  service in it, from a separate cap of half the size. A service over its cap
+  loses traces while the others keep theirs. Services named in `policies.nix` have their own; the rest share
+  `other`. Perf and Outlook traces have one cap each, shared by all. The caps
+  bound what is stored, not what is held: spans of every service wait in the
+  same memory, so a flood far above the sized load can push others out early.
+
+Two things are approximate. When a replica starts or stops, about a third of
+trace IDs move to another one, so a trace in flight can be in two parts, each
+decided on its own; a retry after a replica dies abruptly counts and stores
+spans twice for a few seconds. A graceful stop loses up to 30 seconds of the
+replica's unflushed span metrics.
+
+TraceQL metrics and Drilldown → Traces see only the sampled traces; use the
+span metrics for rates and errors. An exemplar can point at a trace that was
+dropped.
+
+A load test of 38,000 spans a second (synthetic, about 1 KB each, on x86) took
+0.7 cores of ingest and 1.5 of sampler over three replicas, each holding 80,000
+traces in 1.8 GiB, with nothing refused or pushed out.
+
+Watch `otelcol_processor_tail_sampling_*` and `otelcol_exporter_*_failed_*`
+(`job="observability/alloy"`): a trace dropped too early means `NUM_TRACES` is
+too small, and refused spans mean the memory limit is reached.
 
 The edge and the query gateway are the full host's nginx rules, ported by
 hand; Alloy ingest runs the host stack's `nixos/ingest.alloy` with the
@@ -219,7 +342,14 @@ rule that pings a GoAlert heartbeat monitor every two minutes, so GoAlert pages 
 this Grafana, its alerting or its path to GoAlert stops. The switch sets
 `notify = true`. The cluster's own rules are the "Observability cluster"
 group in `modules/grafana.nix` (today: Tempo compaction stalled), routed to
-GoAlert notify. Muting covers notification policies only: a contact point's
+GoAlert notify. Datadog's monitors run beside Datadog as shadow rules (folder
+`Datadog shadow`, label `shadow=datadog`, the host stack's
+`grafana-provisioning/datadog/MAPPING.md`): they route to GoAlert notify and
+never page, even critical ones, until the paging moves over group by group.
+Every rule's state changes also go to Loki (`{from="state-history"}`), through
+the query gateway's one write path (basic auth, user `state-history`, password
+`otlp_token`, which only Grafana's historian sends), so they can be compared
+with Datadog's without the Grafana API. Muting covers notification policies only: a contact point's
 **Test** button in the UI sends for real even while muted; don't press it
 before the switch.
 
@@ -227,7 +357,7 @@ before the switch.
 
 | Key | Used by | Missing means |
 | --- | --- | --- |
-| `otlp_token` | `alloy-ingest` (bearer token), `edge` (basic-auth password of user `metrics`) | neither starts: no ingest, and no Grafana either, since it is behind the edge |
+| `otlp_token` | `alloy-ingest` (bearer token), `edge` (basic-auth password of user `metrics`), `grafana` and `query-gateway` (state history's basic auth, user `state-history`) | none of them starts: no ingest and no Grafana |
 | `google_client_id`, `google_client_secret`, `grafana_secret_key` | `grafana` | Grafana doesn't start |
 | `goalert_grafana_integration_key`, `goalert_grafana_notify_integration_key` | `grafana` contact points | they fail once unmuted |
 | `goalert_cluster_heartbeat_id` | the watchdog | it pings a URL that doesn't exist, and GoAlert never pages for it |
@@ -290,7 +420,7 @@ machine with cluster access (`../aws/README.md` "Cluster access"):
     -d '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"switch-test"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"'"$now"'","body":{"stringValue":"switch test"}}]}]}]}'
   curl -fsS http://localhost:8080/v1/traces -H 'Host: otlp.macro-internal.com' \
     -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-    -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"switch-test"}}]},"scopeSpans":[{"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","name":"switch-test","kind":1,"startTimeUnixNano":"'"$now"'","endTimeUnixNano":"'"$((now + 1000000))"'"}]}]}]}'
+    -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"switch-test"}},{"key":"deployment.environment","value":{"stringValue":"dev"}}]},"scopeSpans":[{"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","name":"switch-test","kind":1,"startTimeUnixNano":"'"$now"'","endTimeUnixNano":"'"$((now + 1000000))"'"}]}]}]}'
   ```
   In Grafana, Explore finds `{service_name="switch-test"}` in Loki and trace
   `5b8efff798038103d269b633813fc60c` in Tempo.

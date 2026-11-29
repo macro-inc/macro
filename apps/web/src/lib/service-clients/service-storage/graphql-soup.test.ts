@@ -1905,7 +1905,9 @@ describe('GraphQL Soup browser cache session gate', () => {
       () => inspection.promise
     );
     const retry = soup.retryGraphqlCacheInitialization();
+    // Resuming, but hidden until its queue is readable.
     expect(soup.graphqlDraftQueueBlocked()).toBe(true);
+    expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
     inspection.resolve([]);
     await retry;
     expect(soup.graphqlDraftQueueBlocked()).toBe(false);
@@ -2221,6 +2223,42 @@ describe('GraphQL Soup browser cache session gate', () => {
     expect(soup.getGraphqlCacheHost()).toBeUndefined();
   });
 
+  it('blocks queued writes while its host is out, not while the cache is off', async () => {
+    const soup = await import('./graphql-soup');
+    // Out through an outage: built, but not serving.
+    mocks.createWorkerCacheHost.mockImplementationOnce(() => ({
+      ...mocks.host,
+      disabled: true,
+    }));
+    soup.getGraphqlSoupClient();
+    expect(soup.getGraphqlSoupCacheHost()).toBeUndefined();
+    expect(soup.graphqlDraftQueueBlocked()).toBe(true);
+
+    vi.resetModules();
+    mocks.enabled = false;
+    const off = await import('./graphql-soup');
+    off.getGraphqlSoupClient();
+    expect(off.getGraphqlSoupCacheHost()).toBeUndefined();
+    expect(off.graphqlDraftQueueBlocked()).toBe(false);
+  });
+
+  it('ends the session for its readers once sign-out clears the login cookie', async () => {
+    const soup = await import('./graphql-soup');
+    const { createMemo, createRoot } = await import('solid-js');
+    const reader = createRoot((dispose) => ({
+      dispose,
+      active: createMemo(() => soup.graphqlSoupSessionActive()),
+    }));
+    expect(reader.active()).toBe(true);
+    // Sign-out clears the cookie before it wipes the cache.
+    mocks.signedIn = false;
+    expect(soup.graphqlSoupSessionActive()).toBe(false);
+    mocks.signedIn = true;
+    soup.setGraphqlSoupSessionActive(false);
+    expect(reader.active()).toBe(false);
+    reader.dispose();
+  });
+
   it('retires a failed host so the replaced client degrades instead of rejecting', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const soup = await import('./graphql-soup');
@@ -2372,6 +2410,12 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(soup.graphqlCacheEnabled()).toBe(false);
       expect(visible()).toBeUndefined();
       expect(soup.graphqlCacheRecoveryState()).toBe('unavailable');
+      // A list answered by the network now was never written to the cache.
+      const freshness = await import('@queries/soup/graphql/network-freshness');
+      freshness.recordSoupNetworkAnswer(client, 'list');
+      expect(freshness.soupNetworkAnswerFresh(client, 'list', 60_000)).toBe(
+        true
+      );
 
       const order: string[] = [];
       mocks.subscriptionsConnected.mockImplementation(() => {
@@ -2418,6 +2462,10 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(visible()).toBe(host);
       expect(soup.getGraphqlSoupClient()).toBe(client);
       expect(mocks.createWorkerCacheHost).toHaveBeenCalledOnce();
+      // Its cached page may predate the outage: the list reads the network.
+      expect(freshness.soupNetworkAnswerFresh(client, 'list', 60_000)).toBe(
+        false
+      );
 
       // Offline, what was missed is asked for once there is a network.
       const online = vi.spyOn(navigator, 'onLine', 'get');
