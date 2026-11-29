@@ -437,6 +437,16 @@ export type CalendarRangeRead =
 
 type TraceSpan = Pick<Span, 'setAttr'>;
 
+type CalendarRangeAnswer = Extract<CalendarRangeCacheResult, { kind: 'range' }>;
+
+/**
+ * A read brought as far forward as the cache can come: the range to answer
+ * with, or `behind` with the newest range read, for when REST fails too.
+ */
+type BroughtForward =
+  | { kind: 'current'; range: CalendarRangeCacheResult }
+  | { kind: 'behind'; older: CalendarRangeAnswer };
+
 type RangeHost = Pick<
   CacheHost,
   'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
@@ -511,7 +521,7 @@ async function askCalendarRange(
  * (`pending-write`) starts no delta, which the write is not in yet.
  */
 async function catchUpBeforeAnswering(
-  result: Extract<CalendarRangeCacheResult, { kind: 'range' }>,
+  result: CalendarRangeAnswer,
   behind: boolean,
   options: {
     sync?: Pick<CalendarSyncController, 'catchUp'>;
@@ -538,7 +548,8 @@ async function catchUpBeforeAnswering(
  * told of, `sync` brings it forward first; a cache it cannot bring forward
  * answers `behind`. A week a pending write shaped answers from the cache
  * without catching up: REST cannot show the write, and its settle refreshes
- * the week.
+ * the week. Read again, a week the write no longer shapes catches up as any
+ * other does.
  */
 export async function readCalendarRange(
   host: RangeHost,
@@ -587,25 +598,13 @@ async function answerRange(
   if (first.kind === 'unsupported') return { kind: 'unsupported' };
   // A first answer that comes once nothing waits for it starts no delta.
   options.signal?.throwIfAborted();
-  // Another viewport can show the server while this read waits for its first
-  // answer, ready host or starting, which the cache may not hold yet.
-  const behind =
-    behindBefore || (options.sync ? !options.sync.caughtUp() : false);
-  const catchUp = await catchUpBeforeAnswering(first, behind, options);
-  if (options.signal?.aborted) throw options.signal.reason;
-  const current = await match(catchUp)
-    .with('as-read', () => first)
-    .with('pending-write', () =>
-      readPendingWriteAgain(host, args, first, options.span)
-    )
-    // The cache moved on since the first read whenever it was behind then.
-    .with('current', 'held', 'retried', () => host.calendarRange(args))
-    .with('behind', () => undefined)
-    .exhaustive(() => undefined);
+  const forward = await bringForward(host, args, first, behindBefore, options);
   // A read nothing waits for any more fetches none of the gaps that shows.
   options.signal?.throwIfAborted();
-  if (!current) return olderRange(host, first, options.signal);
-  let result = current;
+  if (forward.kind === 'behind') {
+    return olderRange(host, forward.older, options.signal);
+  }
+  let result = forward.range;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
   const fetchPage = options.fetchPage ?? fetchCalendarOccurrencePage;
   if (result.gaps.length > 0) {
@@ -630,15 +629,64 @@ async function answerRange(
 }
 
 /**
+ * Brings `read` forward when the cache was behind what the server showed,
+ * before it (`behindBefore`) or since.
+ */
+async function bringForward(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  read: CalendarRangeAnswer,
+  behindBefore: boolean,
+  options: RangeReadOptions
+): Promise<BroughtForward> {
+  // Another viewport can show the server while this read waits for its
+  // answer, ready host or starting, which the cache may not hold yet.
+  const behind =
+    behindBefore || (options.sync ? !options.sync.caughtUp() : false);
+  const catchUp = await catchUpBeforeAnswering(read, behind, options);
+  if (options.signal?.aborted) throw options.signal.reason;
+  if (catchUp === 'pending-write') {
+    return bringPendingWriteForward(host, args, read, options);
+  }
+  const range = await match(catchUp)
+    .with('as-read', () => read)
+    // The cache moved on since the read whenever it was behind then.
+    .with('current', 'held', 'retried', () => host.calendarRange(args))
+    .with('behind', () => undefined)
+    .exhaustive(() => undefined);
+  return range ? { kind: 'current', range } : { kind: 'behind', older: read };
+}
+
+/**
  * A week a pending write shaped, read again: the cache can move on while the
  * first read is out (a failed write rolled back, another viewport fetched
  * coverage). A second read that fails answers with the first, which shows the
- * write; the server's answer does not.
+ * write; the server's answer does not. A second read the write no longer
+ * shapes (it settled or rolled back) is brought forward like any other.
  */
+async function bringPendingWriteForward(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  first: CalendarRangeAnswer,
+  options: RangeReadOptions
+): Promise<BroughtForward> {
+  // Asked before the second read, as before the first.
+  const behind = options.sync ? !options.sync.caughtUp() : false;
+  const again = await readPendingWriteAgain(host, args, first, options.span);
+  if (again.kind === 'unsupported' || again.optimistic) {
+    return { kind: 'current', range: again };
+  }
+  options.span?.setAttr('calendar.read.pending_write_reread', 'settled');
+  options.signal?.throwIfAborted();
+  // A read no write shapes never answers `pending-write`, so this ends.
+  return bringForward(host, args, again, behind, options);
+}
+
+/** The week read again, or the first read when that fails. */
 async function readPendingWriteAgain(
   host: RangeHost,
   args: CalendarRangeCacheArgs,
-  first: Extract<CalendarRangeCacheResult, { kind: 'range' }>,
+  first: CalendarRangeAnswer,
   span: TraceSpan | undefined
 ): Promise<CalendarRangeCacheResult> {
   try {
@@ -656,7 +704,7 @@ async function readPendingWriteAgain(
  */
 async function olderRange(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  range: Extract<CalendarRangeCacheResult, { kind: 'range' }>,
+  range: CalendarRangeAnswer,
   signal: AbortSignal | undefined
 ): Promise<CalendarRangeRead> {
   if (range.gaps.length > 0) return { kind: 'behind' };
