@@ -3465,6 +3465,12 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         await entityFilterMock.mock.results.at(-1)?.value.catch(() => {});
         await settle();
         expect(feed.ids()).toEqual(['first', 'listed']);
+
+        // The next cache change reads the new key set again.
+        cache.put(row('unrelated'));
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['second', 'first', 'listed'])
+        );
       } finally {
         feed.dispose();
       }
