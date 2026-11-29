@@ -1,3 +1,4 @@
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import type { PreviewDocumentProperties } from '@queries/preview/types';
 import { render } from '@solidjs/testing-library';
@@ -74,6 +75,7 @@ import {
   TaskPropertiesPreview,
   TaskPropertiesPreviewProvider,
 } from './TaskPropertiesPreview';
+import { TaskStatusIcon } from './TaskStatusIcon';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -339,6 +341,53 @@ describe('task preview data ownership', () => {
     try {
       expect(propertiesQuery).toHaveBeenCalledTimes(2);
       expect(accessQuery).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+    }
+  });
+  it('follows recognized status through terminal and reopened updates before completion hints', () => {
+    const [statusId, setStatusId] = createSignal<string | undefined>(
+      PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS
+    );
+    const [completed, setCompleted] = createSignal(true);
+    const view = render(() => (
+      <TaskStatusIcon
+        statusId={statusId()}
+        completed={completed()}
+        blocked
+        size="xs"
+        badgeSize={16}
+      />
+    ));
+    try {
+      const icon = view.getByRole('img');
+      expect(icon.getAttribute('aria-label')).toBe(
+        'Task: In progress, Blocked'
+      );
+      expect(icon.querySelectorAll('svg')).toHaveLength(2);
+
+      setStatusId(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+      expect(icon.getAttribute('aria-label')).toBe('Task: Completed');
+      expect(icon.querySelectorAll('svg')).toHaveLength(1);
+
+      setStatusId(PROPERTY_OPTION_IDS.STATUS.CANCELED);
+      expect(icon.getAttribute('aria-label')).toBe('Task: Canceled');
+      expect(icon.querySelectorAll('svg')).toHaveLength(1);
+
+      setStatusId(PROPERTY_OPTION_IDS.STATUS.IN_REVIEW);
+      expect(icon.getAttribute('aria-label')).toBe('Task: In review, Blocked');
+      expect(icon.querySelectorAll('svg')).toHaveLength(2);
+
+      setStatusId('unknown-status');
+      expect(icon.getAttribute('aria-label')).toBe('Task: Completed');
+      expect(icon.querySelectorAll('svg')).toHaveLength(1);
+
+      setStatusId(undefined);
+      setCompleted(false);
+      expect(icon.getAttribute('aria-label')).toBe(
+        'Task: Not started, Blocked'
+      );
+      expect(icon.querySelectorAll('svg')).toHaveLength(2);
     } finally {
       view.unmount();
     }
