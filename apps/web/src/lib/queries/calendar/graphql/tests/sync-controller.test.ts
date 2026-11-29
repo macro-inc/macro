@@ -720,6 +720,29 @@ describe('CalendarSyncController catching up a read', () => {
     controller.dispose();
   });
 
+  it('will not be caught up through a pass queued before disposal', async () => {
+    const { fetchChanges, controller } = setup([changes()]);
+    recordCalendarRestAnswer();
+    const started = Promise.withResolvers<void>();
+    const page = Promise.withResolvers<CalendarChangesPage>();
+    fetchChanges.mockImplementationOnce(() => {
+      started.resolve();
+      return page.promise;
+    });
+    const running = controller.runDelta();
+    await started.promise;
+    recordCalendarRestAnswer();
+    const queued = controller.runDelta();
+    expect(controller.willBeCaughtUp()).toBe(true);
+
+    // Disposed, the controller runs no queued pass.
+    controller.dispose();
+    expect(controller.willBeCaughtUp()).toBe(false);
+    page.resolve(changes());
+    await Promise.all([running, queued]);
+    expect(fetchChanges).toHaveBeenCalledOnce();
+  });
+
   it('does not count a run cut short by disposal as caught up', async () => {
     const { host, controller } = setup([changes()]);
     const state = Promise.withResolvers<CalendarRangeCacheResult>();

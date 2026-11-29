@@ -184,7 +184,8 @@ export class CalendarSyncController {
    */
   willBeCaughtUp(): boolean {
     if (this.caughtUp()) return true;
-    if (!this.running) return false;
+    // A disposed controller reads no further page and runs no queued pass.
+    if (this.disposed || !this.running) return false;
     const pass = this.passNotices;
     return this.rerun || pass === undefined || pass >= this.notices();
   }
