@@ -7,7 +7,6 @@ import {
 } from '@app/features/next-soup/filters/filter-store';
 import { describe, expect, it } from 'vitest';
 import {
-  makeGraphqlGroupedSoupContinuationInput,
   makeGraphqlGroupedSoupInput,
   makeGraphqlSoupInput,
 } from './ast';
@@ -222,22 +221,6 @@ describe('makeGraphqlSoupInput', () => {
 
     expect(input).toMatchObject({
       initial: { groupBy: { field: 'ENTITY_TYPE' } },
-    });
-  });
-
-  it('maps grouped cursor continuations to GraphQL input', () => {
-    expect(
-      makeGraphqlGroupedSoupContinuationInput({
-        groupBy: { type: 'entity_type' },
-        groupKey: 'document',
-        cursor: 'opaque-cursor',
-      })
-    ).toEqual({
-      continuation: {
-        groupBy: { field: 'ENTITY_TYPE' },
-        groupKey: 'document',
-        cursor: 'opaque-cursor',
-      },
     });
   });
 

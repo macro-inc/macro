@@ -11,9 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject, onEnd, pipe } from 'wonka';
 
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
-const mapGraphqlGroupedSoupPageMock = vi.hoisted(() =>
-  vi.fn((data: { page: unknown }) => data.page)
-);
 
 vi.mock('@queries/soup/grouped/api', () => ({
   makeGroupComparator: () => (left: { key: string }, right: { key: string }) =>
@@ -34,7 +31,6 @@ vi.mock('@queries/soup/transform-utils', () => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: () => undefined,
   getGraphqlSoupClient: getGraphqlSoupClientMock,
-  mapGraphqlGroupedSoupPage: mapGraphqlGroupedSoupPageMock,
   mapGraphqlSoupItem: (item: unknown) => item,
 }));
 

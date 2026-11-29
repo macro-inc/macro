@@ -15,7 +15,6 @@ vi.mock('@app/lib/graphql-cache', () => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({}),
   getGraphqlSoupCacheHost: () => undefined,
-  mapGraphqlGroupedSoupPage: vi.fn(),
 }));
 vi.mock('./grouped-projection', () => ({
   createGraphqlGroupedSoupProjection:

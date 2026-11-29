@@ -21,7 +21,6 @@ import type {
   GraphqlGithubPullRequestReviewStatus,
   GraphqlGithubPullRequestState,
   GraphqlGroupByInput,
-  GroupedSoupContinuationInput as GraphqlGroupedSoupContinuationInput,
   GroupedSoupInput as GraphqlGroupedSoupInput,
   GraphqlInitiativeLiteral as GraphqlInitiativeLiteralInput,
   GraphqlProjectLiteral as GraphqlProjectLiteralInput,
@@ -1105,18 +1104,4 @@ export function translatesAsGroupedSoup(args: {
   } catch {
     return false;
   }
-}
-
-/** Builds the GraphQL input for continuing one grouped Soup bin. */
-export function makeGraphqlGroupedSoupContinuationInput(args: {
-  groupBy: GroupByField;
-  groupKey: string;
-  cursor: string;
-}): GraphqlGroupedSoupInput {
-  const continuation: GraphqlGroupedSoupContinuationInput = {
-    groupBy: makeGraphqlGroupByInput(args.groupBy),
-    groupKey: args.groupKey,
-    cursor: args.cursor,
-  };
-  return { continuation };
 }

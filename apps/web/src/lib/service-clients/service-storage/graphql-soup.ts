@@ -134,8 +134,6 @@ import {
   type GraphqlNotificationChannelType,
   type GroupedSoupInput,
   type GroupSoupQuery,
-  GroupSoupDocument as GroupSoupQueryDocument,
-  type GroupSoupQueryVariables,
   type MailFolderSoupQuery,
   type SoupAgentSessionFieldsFragment,
   type SoupBackfillResult,
@@ -1292,16 +1290,6 @@ export const getEntityGraphqlClient = getGraphqlSoupClient;
 export type GraphqlSoupInput = SoupInput;
 export type GraphqlSoupInitialInput = SoupInitialInput;
 export type GraphqlGroupedSoupInput = GroupedSoupInput;
-
-export type GraphqlGroupedSoupPage = {
-  items: Record<string, SoupApiItem>;
-  groups: Array<{
-    key: string;
-    totalCount: number;
-    nextCursor: string | null;
-    itemIds: string[];
-  }>;
-};
 
 export type GraphqlSoupItem =
   | SoupQuery['user']['soup']['items'][number]
@@ -2863,32 +2851,6 @@ export function mapGraphqlSoupPage(data: GraphqlSoupPageData): SoupPage {
   };
 }
 
-/** Maps grouped GraphQL bins to the normalized item pool used by Soup views. */
-export function mapGraphqlGroupedSoupPage(
-  data: GroupSoupQuery
-): GraphqlGroupedSoupPage {
-  const items: Record<string, SoupApiItem> = {};
-  const groups = data.user.groupSoup.bins.map((bin) => {
-    const itemIds = bin.items.flatMap((item) => {
-      const mapped = mapGraphqlSoupItem(item);
-      if (!mapped) {
-        return [];
-      }
-      items[item.id] = mapped;
-      return [item.id];
-    });
-
-    return {
-      key: bin.key,
-      totalCount: bin.totalCount,
-      nextCursor: bin.nextCursor ?? null,
-      itemIds,
-    };
-  });
-
-  return { items, groups };
-}
-
 export type GraphqlSoupHydrationPage = {
   nextCursor: string | null;
   /** Explicit membership evidence returned by a complete-scope backfill query. */
@@ -2990,48 +2952,4 @@ export async function fetchGraphqlSoup<
   }
 
   return mapGraphqlSoupPage(result.data);
-}
-
-/** Fetch grouped Soup bins through the GraphQL endpoint. */
-export async function fetchGraphqlGroupedSoup(
-  input: GraphqlGroupedSoupInput,
-  options: FetchGraphqlSoupOptions = {}
-): Promise<GraphqlGroupedSoupPage> {
-  const client = getGraphqlSoupClient();
-  const useCache = graphqlCacheEnabled();
-  const variables = { input };
-  const result = await client
-    .query<GroupSoupQuery, GroupSoupQueryVariables>(
-      GroupSoupQueryDocument,
-      variables,
-      {
-        ...(useCache ? { requestPolicy: 'cache-and-network' as const } : {}),
-        ...(options.signal ? { fetchOptions: { signal: options.signal } } : {}),
-      }
-    )
-    .toPromise();
-
-  if (result.error) {
-    if (
-      options.allowOfflineFallback !== false &&
-      useCache &&
-      result.error.networkError
-    ) {
-      const cached = await client
-        .query<GroupSoupQuery, GroupSoupQueryVariables>(
-          GroupSoupQueryDocument,
-          variables,
-          { requestPolicy: 'cache-only' }
-        )
-        .toPromise();
-      if (cached.data) return mapGraphqlGroupedSoupPage(cached.data);
-    }
-    throw result.error;
-  }
-
-  if (!result.data) {
-    throw new Error('GraphQL grouped Soup query returned no data');
-  }
-
-  return mapGraphqlGroupedSoupPage(result.data);
 }
