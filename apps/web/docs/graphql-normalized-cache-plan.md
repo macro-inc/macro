@@ -2085,7 +2085,10 @@ teammate's thread opened from a CRM record), and the projection is
 viewer-independent, so the materializer lists a
 thread when its `linkId` is one of the viewer's email links
 (`useEmailLinksContext`, the scope Mail's `owned_scope` reads) or when Mail's
-Shared view admits it. The hits outside the viewer's links are checked in one
+Shared view admits it. A typed query takes the search's 500 best hits across every
+kind before this filter runs, so a broad query can list fewer than 500 rows
+while more of the viewer's threads match (a typed search has no continuation
+cursor; a ranked cursor in the engine would let it page). The hits outside the viewer's links are checked in one
 `entityFilter` Mail page per search page, view `ALL`, `shared: ONLY` AND an `or`
 of their thread ids (`sharedThreadsFilters`), so it costs one cache read when
 some hit is outside the links and none when every hit is the viewer's own. A

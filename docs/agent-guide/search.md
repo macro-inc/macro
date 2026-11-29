@@ -164,6 +164,9 @@ viewer, as Mail's Shared tab lists it; one never shared stays out. A revoked
 share drops out once the cache learns of it: when the thread's record is
 rewritten without the share, or when the Shared backfill's next full scan no
 longer returns it and invalidates it; until then the thread keeps showing.
+A typed query takes the cache's 500 best hits across every kind of result
+before this filter, so a broad query can list fewer than 500 rows while more of
+the viewer's threads match; those past the 500 were never listed.
 When more than 499 hits come from other members' inboxes, the first 499 in
 engine search order (the order the cache search returned them, before Quick
 Access ranks names) are checked and the rest stay out. That check never holds
