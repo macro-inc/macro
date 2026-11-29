@@ -81,6 +81,8 @@ export function createPredicateQuery<T extends object>(options: {
   const [data, setData] = createSignal<LiveQuerySnapshot<T>>();
   const [status, setStatus] = createSignal<PredicateQueryStatus>('idle');
   const [error, setError] = createSignal<unknown>();
+  // Bumped as the cache changes generation, with the cleared snapshot.
+  const [generation, setGeneration] = createSignal(0);
   let requestRefresh = () => {};
   // A caller may derive a new request object from a query snapshot even when
   // its actual membership evidence and selection have not changed.
@@ -331,6 +333,7 @@ export function createPredicateQuery<T extends object>(options: {
         latest = undefined;
         observationId = undefined;
         batch(() => {
+          setGeneration((value) => value + 1);
           setData(undefined);
           setStatus('loading');
         });
@@ -359,5 +362,11 @@ export function createPredicateQuery<T extends object>(options: {
   );
   if (options.pendingPhase !== false)
     usePending('soup.cache', () => status() === 'loading');
-  return { data, status, error, refresh: () => requestRefresh() };
+  return {
+    data,
+    status,
+    error,
+    generation,
+    refresh: () => requestRefresh(),
+  };
 }

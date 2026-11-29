@@ -3362,8 +3362,119 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         await vi.waitFor(() =>
           expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
         );
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await entityFilterMock.mock.results.at(-1)?.value.catch(() => {});
+        await settle();
         expect(feed.ids()).toEqual(['inserted', 'listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    /** Hold the device cache's live reads until the returned release. */
+    function holdLiveReads(): () => void {
+      const gate = deferred<void>();
+      const base = entityFilterMock.getMockImplementation();
+      entityFilterMock.mockImplementation(async (args: never) => {
+        await gate.promise;
+        return base?.(args);
+      });
+      return () => gate.resolve();
+    }
+
+    it('keeps a shown inserted row while a second insert of its kind loads', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first', 'listed']));
+        await settle();
+
+        const release = holdLiveReads();
+        const reads = entityFilterMock.mock.calls.length;
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await settle();
+        expect(feed.ids()).toEqual(['first', 'listed']);
+        release();
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['second', 'first', 'listed'])
+        );
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('hides earlier-generation rows when a new generation lands while new keys load', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first', 'listed']));
+        await settle();
+
+        const releaseReads = holdLiveReads();
+        const reads = entityFilterMock.mock.calls.length;
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await settle();
+        const releaseGeneration = cache.newGeneration();
+        await settle();
+        expect(feed.ids()).toEqual(['listed']);
+        releaseGeneration();
+        releaseReads();
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('reads nothing for a repeat of a row the list shows only as an insert before its page', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted', { notifications: [{ id: 'n-1' }] } as never));
+      const [tab, setTab] = createSignal<'all' | 'open'>('all');
+      const feed = mountFeed('notified_at', {
+        filtersOf: () =>
+          tab() === 'open'
+            ? { documentFilter: { literal: { comp: false } } }
+            : { documentFilter: { literal: {} } },
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        // The new input's first page has not arrived.
+        setTab('open');
+        await vi.waitFor(() => expect(feed.fake.executions).toHaveLength(2));
+        await insertIntoMissingSoupFeeds(
+          'document',
+          'inserted',
+          'notified_at',
+          {
+            notificationId: 'n-1',
+          }
+        );
+        await settle();
+        // The list holds its own insert while the page it waits for loads.
+        expect(feed.query.holds?.(keyOf('inserted'))).toBe(true);
+        const reads = readRecordsByKeysMock.mock.calls.length;
+
+        await insertIntoMissingSoupFeeds(
+          'document',
+          'inserted',
+          'notified_at',
+          {
+            notificationId: 'n-2',
+          }
+        );
+        await settle();
+        expect(readRecordsByKeysMock.mock.calls.length).toBe(reads);
       } finally {
         feed.dispose();
       }

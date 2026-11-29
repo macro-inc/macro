@@ -142,17 +142,18 @@ function createKindRows(options: {
       };
     },
   });
-  // The key set of the last answer, so a reload for the same keys (a new
-  // cache generation) shows nothing from the generation before it.
-  let answeredKeys: readonly string[] | undefined;
+  // The cache generation of the rows shown, so none outlives it.
+  let shownGeneration = 0;
   return createMemo(
     (previous: readonly GraphqlSoupItem[]) => {
       const keys = options.keys();
       const status = live.status();
+      const generation = live.generation();
       // A new key set registers a new view: keep the rows already shown
-      // until it answers, instead of blinking them out.
+      // until it answers, instead of blinking them out, unless they were
+      // read under an earlier cache generation.
       if (status === 'loading') {
-        if (!answeredKeys || arrayEquals(answeredKeys, keys)) return NO_ROWS;
+        if (generation !== shownGeneration) return NO_ROWS;
         const wanted = new Set(keys);
         return previous.filter((record) => wanted.has(soupItemKey(record)));
       }
@@ -160,7 +161,7 @@ function createKindRows(options: {
       // A failed refresh keeps the last answer on screen.
       if ((status !== 'ready' && status !== 'error') || !snapshot)
         return NO_ROWS;
-      answeredKeys = keys;
+      shownGeneration = generation;
       const members = new Set(snapshot.keys);
       for (const key of snapshot.retainedKeys) members.delete(key);
       const records = new Map(

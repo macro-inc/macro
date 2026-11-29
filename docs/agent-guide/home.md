@@ -42,8 +42,9 @@ GraphQL, repeat the DM check on Signal: the new notification puts the
 conversation at the top from one by-id read (none when the device cache holds
 it) and never reads the list again (`feed-inserts.ts`). The row stays until a
 first page of the list lists it, or one requested 30 seconds or more after it
-lacks it, and that page then decides (a later page decides nothing); marking it done removes it at once,
-while only seeing it leaves it in place, as the server does.
+lacks it, and that page then decides (a continuation page decides nothing);
+marking it done removes it at once, while only seeing it leaves it in place, as
+the server does.
 
 GraphQL-attached notification rows share the global feed's local seen/done
 overrides: Mark Done and Undo reflect local intent without waiting for an older
