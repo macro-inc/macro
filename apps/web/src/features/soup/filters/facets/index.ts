@@ -13,6 +13,12 @@ export {
   resolveFacetMode,
   resolveFacetOption,
 } from './compile';
+export {
+  compileGraphqlClause,
+  compileGraphqlFacets,
+  graphqlFiltersFromFacetTrees,
+  mergeGraphqlFacetTrees,
+} from './compile-graphql';
 export type {
   DateRangeFilter,
   FieldKey,
