@@ -174,6 +174,9 @@ try {
       VITE_ENABLE_BEARER_TOKEN_AUTH: 'true',
       LOCAL_JWT: 'fixture-only',
       VITE_ENABLE_GRAPHQL_BACKFILL: 'true',
+      // The fixture serves no sync stream, so the app pages as production
+      // does with the flag off.
+      VITE_ENABLE_STREAMED_CACHE_SYNC: 'false',
       VITE_ENABLE_AUTO_UPDATE_UI: 'false',
     }
   );
