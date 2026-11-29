@@ -163,12 +163,16 @@ viewer, as Mail's Shared tab lists it; one never shared stays out. A revoked
 share drops out once the cache learns of it: when the thread's record is
 rewritten without the share, or when the Shared backfill's next full scan no
 longer returns it and invalidates it; until then the thread keeps showing.
-When more than 499 hits come from other members' inboxes, the best-ranked 499
-are checked and the rest stay out. That check never holds back the other rows:
-the viewer's own threads and other kinds of result list first, and shared
-threads join in rank order when it answers. Before the inbox list loads (a
-cold start or offline), the viewer's own cached threads still show, from the
-inboxes the cache last held for them; a teammate's never does. A device that
+When more than 499 hits come from other members' inboxes, the first 499 in
+engine search order (the order the cache search returned them, before Quick
+Access ranks names) are checked and the rest stay out. That check never holds
+back the other rows: the viewer's own threads and other kinds of result list
+first, and shared threads join in rank order when it answers; a shared thread
+already on screen stays put while a cache change or a longer query checks it
+again. Before the inbox list loads (a cold start or offline), the viewer's own
+cached threads still show, from the inboxes the cache last held for them, once
+that read answers; other kinds of result do not wait for it, and a teammate's
+thread never shows. A device that
 has never loaded the viewer's inboxes shows no cached thread until they load.
 Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.

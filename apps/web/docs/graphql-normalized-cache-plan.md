@@ -2087,9 +2087,11 @@ Shared view admits it. The hits outside the viewer's links are checked in one
 `entityFilter` Mail page per search page, view `ALL`, `shared: ONLY` AND an `or`
 of their thread ids (`sharedThreadsFilters`), so it costs one cache read when
 some hit is outside the links and none when every hit is the viewer's own. A
-page answers at most 499 rows, so the outside hits are checked in the search's
-order, the order Quick Access ranks them in, and those past the first 499 stay
-out; a single id is
+page answers at most 499 rows, so the outside hits are checked in engine search
+order, the order the cache search returned them in before Quick Access merges
+buckets and ranks names, and those past the first 499 stay out (a shared thread
+high in the final rank but past 499 in that order stays out too, which fails
+closed); a single id is
 paired with the nil id, because the cache looks a set of ids up by index but
 scans Mail in sort order for one. A missing or revoked share, an invalidated
 row, an `incomplete` or `unsupported` answer and a failed read all keep the
@@ -2102,16 +2104,27 @@ fixture of the filters the web sends
 (`crates/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
 so either side changing alone fails a test. Until the links read answers (a cold
 start, or offline), the viewer's links are the ones the cache holds for the
-signed-in account: `GraphqlUser.emailLinks`, which the `MailAccounts` read
-writes and Mail's `owned_scope` reads too, taken through `readQuery` only when
-its `user.id` is the signed-in user (`quick_access.viewer_inboxes` span). With
-neither it lists no cached thread, and a change of links replays the search.
+signed-in account: the `GraphqlUser:<id>` record's `emailLinks`, which the
+`MailAccounts` read writes and Mail's `owned_scope` reads too, read by key
+(`QuickAccessViewerInboxesFields`) at `typed-search` rank and used only when its
+`id` is the signed-in user (`quick_access.viewer_inboxes` span). One read serves
+a list's queries for one user and cache revision (`createViewerInboxes`), and
+the other buckets never wait on it: the email rows join as a late completion
+when it answers. `viewer_inboxes` in the crate's Mail tests checks that what
+`MailAccounts` writes answers this read, against the fixture
+`crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
+web test keeps equal to the generated documents. With neither it lists no
+cached thread, and a change of links replays the search.
 This needs no new persistence: the record lives and retires with the cache. The share read never
 holds the rest of the page back: the materializer returns the viewer's own
 threads at once with a promise of the shared ones (`withShared`), and
 `createProjectedList` lists the page's other buckets and those threads, marks
 the query answered, then lists the full page in rank order when the read
-answers (`quick_access.complete_rows`). For a typed query the read ranks
+answers (`quick_access.complete_rows`, with `search.completion_count` and
+`search.pending_count`). The materializer names the threads that read decides
+(`pendingIds`): a replay or a narrower query that publishes before its own read
+answers keeps those already on screen in place, so a shared thread does not
+drop and come back on every cache change. For a typed query the read ranks
 `typed-search` with the search's rows; it carries the list's supersede signal,
 so a superseded query sends no share read, and an answer that arrives after it
 lists nothing. Both checks stay in the materializer, which every Quick Access

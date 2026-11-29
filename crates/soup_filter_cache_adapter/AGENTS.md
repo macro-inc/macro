@@ -93,9 +93,18 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   default features; native-only test fixtures live under
   `[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]`.
 - `fixtures/web-shared-threads-email-filter.json` is what the web's
-  `sharedThreadsFilters` (Quick Access's share check) sends. Its web test and
-  `src/mail/test/shared_threads.rs` both read it, so a builder change on
-  either side fails until the file and the other side follow; edit it by hand.
+  `sharedThreadsFilters` (Quick Access's share check) sends for one id, a few
+  and a full page of 499. Its web test and `src/mail/test/shared_threads.rs`
+  both read it, so a builder change on either side fails until the file and
+  the other side follow. The cases' ids are kept by hand; rewrite their
+  filters with `UPDATE_SHARED_THREADS_FIXTURE=1 bun run test --
+  shared-mail-backfill` from `apps/web`.
+- `fixtures/web-viewer-inboxes.json` holds the web's `MailAccounts` document
+  and the `GraphqlUser` record selection Quick Access reads the viewer's
+  inboxes with before the links read answers. `src/mail/test/viewer_inboxes.rs`
+  writes the one and reads with the other through the real engine, and a web
+  test in `apps/web/src/lib/queries/email/quick-access.test.ts` keeps both
+  equal to the generated documents; edit it by hand.
 - Native apps run this crate from their binary while the web bundle updates
   over the air, so web code meets older versions. Requests use
   `deny_unknown_fields`: send a new field only once a result shows the engine
