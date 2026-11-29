@@ -121,15 +121,17 @@ pub(super) async fn sync_stream_handler(
             sync.max_streams = MAX_STREAMS_PER_TASK,
             "soup sync stream refused: every stream slot is taken"
         );
+        // 429, not 503: the server is rationing streams, not failing, and a
+        // 5xx would count against the service's error monitors.
         return (
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::TOO_MANY_REQUESTS,
             [(header::RETRY_AFTER, RETRY_AFTER_SECONDS)],
             "the server holds its most open Soup sync streams; retry later",
         )
             .into_response();
     };
-    // Only a stream that can run spends the budget: a 409 or 503 above
-    // costs nothing.
+    // Only a stream that can run spends the budget: a refusal above costs
+    // nothing.
     let budget = SyncStreamBudget::new(state.sync_stream_budget.clone());
     if let Admission::Refused { retry_after } =
         budget.admit(acting_user.macro_user_id.as_ref()).await
