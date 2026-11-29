@@ -191,4 +191,66 @@ describe('database chart', () => {
     expect(places.size).toBe(1500);
     chart.unmount();
   });
+
+  it('stacks crowded stacked columns end to end and draws zeroes flat', async () => {
+    // 120 days leave each column under 3px at the test's 346px width.
+    const days = (signups: number, churn: number): QueryAnswer => ({
+      ...answer,
+      rows: Array.from({ length: 120 }, (_, day) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+        },
+        { type: 'number', value: signups },
+        { type: 'number', value: churn },
+      ]),
+    });
+    const drawnRules = async (answer: QueryAnswer, stack: boolean) => {
+      const prepared = prepareQueryChart(
+        answer,
+        'bar',
+        { x: 'Day', y: ['Signups', 'Churn'], stack },
+        unknownNames
+      );
+      if (!prepared.data) throw new Error(prepared.error);
+      const data = prepared.data;
+      const chart = render(() => <QueryChart data={data} />);
+      const lines = () =>
+        Array.from(
+          chart.container.querySelectorAll('svg g[aria-label="rule"] line')
+        ).filter((line) => line.getAttribute('x1') === line.getAttribute('x2'));
+      await waitFor(() => expect(lines().length).toBeGreaterThan(0));
+      const rules = lines().map((line) => {
+        const ends = [
+          Number(line.getAttribute('y1')),
+          Number(line.getAttribute('y2')),
+        ];
+        return {
+          x: line.getAttribute('x1'),
+          top: Math.min(...ends),
+          bottom: Math.max(...ends),
+        };
+      });
+      chart.unmount();
+      return rules;
+    };
+
+    const stacked = await drawnRules(days(1, 2), true);
+    expect(stacked.length).toBe(240);
+    const columns = Map.groupBy(stacked, (rule) => rule.x);
+    expect(columns.size).toBe(120);
+    const tops = new Set<number>();
+    for (const rules of columns.values()) {
+      const [lower, upper] = rules.toSorted((a, b) => b.bottom - a.bottom);
+      expect(upper.bottom).toBeCloseTo(lower.top);
+      expect(upper.top).toBeLessThan(upper.bottom);
+      tops.add(upper.top);
+    }
+    // Every column reaches the same total of 3.
+    expect(tops.size).toBe(1);
+
+    const zeroes = await drawnRules(days(0, 0), false);
+    expect(zeroes.length).toBe(240);
+    expect(zeroes.every((rule) => rule.top === rule.bottom)).toBe(true);
+  });
 });

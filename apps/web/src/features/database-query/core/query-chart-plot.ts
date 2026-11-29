@@ -9,7 +9,7 @@ import type {
   RuleYOptions,
   ScaleOptions,
 } from '@observablehq/plot';
-import { eachDayOfInterval } from 'date-fns';
+import { differenceInCalendarDays, eachDayOfInterval } from 'date-fns';
 import { match } from 'ts-pattern';
 import {
   formatAnswerDate,
@@ -69,7 +69,7 @@ const MARGIN_RIGHT = 16;
 const VERTICAL_HEIGHT = 240;
 /** Room between column labels turned 35 degrees, so their lines stay apart. */
 const ROTATED_LABEL_ROOM = 24;
-/** Most room a label takes along a line's axis. */
+/** Room each label wants along a line's axis, which sets how many ticks fit. */
 const POINT_LABEL_ROOM = 90;
 /** Space between labels set side by side. */
 const LABEL_GAP = 12;
@@ -90,22 +90,34 @@ function longest(labels: readonly string[]): number {
 }
 
 /**
- * Every nth category, so labels that each need `room` pixels, on categories
- * `spacing` pixels apart, never overlap. An ordinal axis otherwise labels every
- * category, and a few hundred of them print over each other.
+ * Every nth category, the smallest n at which no two neighbouring labels
+ * overlap, given each label's `room` on categories `spacing` pixels apart.
+ * An ordinal axis otherwise labels every category, and a few hundred of them
+ * print over each other.
  */
 function spacedTicks(
   categories: readonly string[],
   spacing: number,
-  room: number
+  room: (label: string) => number
 ): string[] {
-  const step = Math.max(1, Math.ceil(room / Math.max(spacing, 1)));
+  const rooms = categories.map(room);
+  const fits = (step: number) =>
+    rooms.every(
+      (width, index) =>
+        index % step !== 0 ||
+        index + step >= rooms.length ||
+        (width + rooms[index + step]) / 2 <= step * spacing
+    );
+  let step = 1;
+  while (step < categories.length && !fits(step)) step += 1;
   return categories.filter((_, index) => index % step === 0);
 }
 
 /**
  * Ticks for a date axis, whose labels name days: one on each day when the
  * points span fewer days than `count`, since finer ticks would repeat a day.
+ * The first day may start before its midnight; it is labelled at its first
+ * point when that leaves a tick's room before the next midnight.
  */
 function dayTicks(
   points: readonly QueryChartPoint[],
@@ -117,11 +129,52 @@ function dayTicks(
   if (times.length === 0) return count;
   const start = Math.min(...times);
   const end = Math.max(...times);
-  const days = eachDayOfInterval({ start, end }).filter(
+  if (differenceInCalendarDays(end, start) + 1 > count) return count;
+  const midnights = eachDayOfInterval({ start, end }).filter(
     (day) => day.getTime() >= start
   );
-  if (days.length === 0) return [new Date(start)];
-  return days.length <= count ? days : count;
+  const next = midnights.at(0);
+  return next === undefined || next.getTime() - start > (end - start) / count
+    ? [new Date(start), ...midnights]
+    : midnights;
+}
+
+/**
+ * Pins a value scale to 0–1 when every value is zero: Plot draws bars and
+ * rules on a scale with no extent across the whole plot.
+ */
+function zeroDomain(points: readonly QueryChartPoint[]) {
+  return points.some((point) => point.value !== null && point.value !== 0)
+    ? {}
+    : { domain: [0, 1] };
+}
+
+/**
+ * Where each stacked value's rule starts and ends: stacked in series order
+ * on its category, positives up from zero and negatives down, as Plot stacks
+ * bars. A missing value has no rule.
+ */
+function stackedEnds(points: readonly QueryChartPoint[]) {
+  const tops = new Map<string, { up: number; down: number }>();
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (const point of points) {
+    const top = tops.get(point.label) ?? { up: 0, down: 0 };
+    tops.set(point.label, top);
+    if (point.value === null) {
+      starts.push(Number.NaN);
+      ends.push(Number.NaN);
+    } else if (point.value < 0) {
+      starts.push(top.down);
+      top.down += point.value;
+      ends.push(top.down);
+    } else {
+      starts.push(top.up);
+      top.up += point.value;
+      ends.push(top.up);
+    }
+  }
+  return { y1: starts, y2: ends };
 }
 
 /** Axis numbers read as the grid prints them; large ones shorten to 25K. */
@@ -196,6 +249,7 @@ export function plotChart(
         label: null,
         grid: true,
         nice: true,
+        ...zeroDomain(data.points),
         ticks: Math.max(
           2,
           Math.floor((layout.width - marginLeft - MARGIN_RIGHT) / 80)
@@ -245,6 +299,7 @@ export function plotChart(
       label: null,
       grid: true,
       nice: true,
+      ...zeroDomain(data.points),
       ticks: 5,
       tickFormat: formatValue,
     },
@@ -270,7 +325,11 @@ export function plotChart(
       ...(rotate
         ? {
             tickRotate: -35,
-            ticks: spacedTicks(data.categories, spacing, ROTATED_LABEL_ROOM),
+            ticks: spacedTicks(
+              data.categories,
+              spacing,
+              () => ROTATED_LABEL_ROOM
+            ),
           }
         : {}),
     };
@@ -281,11 +340,14 @@ export function plotChart(
           data: data.points,
           options: {
             ...position,
-            y1: 0,
-            y2: 'value',
+            ...(data.stack ? stackedEnds(data.points) : { y1: 0, y2: 'value' }),
             stroke: 'series',
             title: 'tip',
-            tip: CHART_TIP,
+            // Rules sit a pixel apart, so the tip follows the pointer across
+            // them. Across facets Plot measures to each rule's middle, which
+            // low on a tall rule finds a short neighbour's: grouped rules all
+            // answer at zero instead.
+            tip: { ...CHART_TIP, pointer: 'x', ...(grouped ? { py: 0 } : {}) },
           },
         }
       : {
@@ -322,10 +384,6 @@ export function plotChart(
         4,
         Math.floor(plotWidth / ticks / CHARACTER_WIDTH)
       );
-      const room = Math.min(
-        POINT_LABEL_ROOM,
-        Math.min(longest(data.categories), limit) * CHARACTER_WIDTH + LABEL_GAP
-      );
       const spacing =
         plotWidth / Math.max(1, data.categories.length - 1 + 2 * POINT_PADDING);
       return {
@@ -333,7 +391,11 @@ export function plotChart(
         label: null,
         domain: data.categories,
         padding: POINT_PADDING,
-        ticks: spacedTicks(data.categories, spacing, room),
+        ticks: spacedTicks(
+          data.categories,
+          spacing,
+          (label) => truncate(label, limit).length * CHARACTER_WIDTH + LABEL_GAP
+        ),
         tickFormat: (label: string) => truncate(label, limit),
       };
     })

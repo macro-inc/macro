@@ -530,6 +530,39 @@ describe('chart spec to Plot options', () => {
     expect(chart.x?.ticks).toEqual(['A', 'B']);
   });
 
+  it('labels short categories beside a long one', () => {
+    const mixed: QueryAnswer = {
+      ...status,
+      rows: ['Long category', 'A', 'B'].map((name) => [
+        { type: 'text', value: name },
+        { type: 'number', value: 1 },
+        { type: 'number', value: 1 },
+      ]),
+    };
+    const chart = plotChart(
+      chartData(mixed, 'line', { x: 'Status', y: ['Count'] }),
+      { width: 220, palette }
+    );
+    expect(chart.x?.ticks).toEqual(['Long category', 'A', 'B']);
+  });
+
+  it('spaces labels on points under a pixel apart by their full width', () => {
+    const dense: QueryAnswer = {
+      ...status,
+      rows: Array.from({ length: 300 }, (_, index) => [
+        { type: 'text', value: `Category ${String(index).padStart(3, '0')}` },
+        { type: 'number', value: 1 },
+        { type: 'number', value: 1 },
+      ]),
+    };
+    const chart = plotChart(
+      chartData(dense, 'line', { x: 'Status', y: ['Count'] }),
+      { width: 220, palette }
+    );
+    // 168px over 300 points; "Category 000" takes 90px with its gap.
+    expect(chart.x?.ticks).toEqual(['Category 000', 'Category 161']);
+  });
+
   it('draws columns too crowded for a bar as rules, unrounded', () => {
     const crowded: QueryAnswer = {
       ...daily,
@@ -568,7 +601,7 @@ describe('chart spec to Plot options', () => {
         y2: 'value',
         stroke: 'series',
         title: 'tip',
-        tip: CHART_TIP,
+        tip: { ...CHART_TIP, pointer: 'x', py: 0 },
       },
     });
     const roomy = plotChart(
@@ -577,5 +610,113 @@ describe('chart spec to Plot options', () => {
     );
     expect(roomy.marks[0].mark).toBe('barY');
     expect(roomy.fx).not.toHaveProperty('round');
+  });
+
+  it('stacks crowded stacked columns as rules end to end', () => {
+    const crowded: QueryAnswer = {
+      ...daily,
+      rows: Array.from({ length: 60 }, (_, day) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+        },
+        day === 1 ? null : { type: 'number', value: 1 },
+        { type: 'number', value: day === 2 ? -2 : 2 },
+      ]),
+    };
+    const data = chartData(crowded, 'bar', {
+      x: 'Day',
+      y: ['Signups', 'Churn'],
+      stack: true,
+    });
+    const chart = plotChart(data, { width: 220, palette });
+    const rule = chart.marks[0];
+    if (rule.mark !== 'ruleX') throw new Error('Expected rules');
+    const ends = data.points.map((point, index) => ({
+      day: point.label,
+      series: point.series,
+      from: (rule.options.y1 as number[])[index],
+      to: (rule.options.y2 as number[])[index],
+    }));
+    const day = (index: number) => data.categories[index];
+    expect(ends.filter((end) => end.day === day(0))).toEqual([
+      { day: day(0), series: 'Signups', from: 0, to: 1 },
+      { day: day(0), series: 'Churn', from: 1, to: 3 },
+    ]);
+    expect(ends.filter((end) => end.day === day(1))).toEqual([
+      { day: day(1), series: 'Signups', from: Number.NaN, to: Number.NaN },
+      { day: day(1), series: 'Churn', from: 0, to: 2 },
+    ]);
+    expect(ends.filter((end) => end.day === day(2))).toEqual([
+      { day: day(2), series: 'Signups', from: 0, to: 1 },
+      { day: day(2), series: 'Churn', from: 0, to: -2 },
+    ]);
+  });
+
+  it('keeps a scale where every value is zero', () => {
+    const zero = (rows: number): QueryAnswer => ({
+      ...status,
+      rows: Array.from({ length: rows }, (_, index) => [
+        { type: 'text', value: `Team ${index}` },
+        { type: 'number', value: 0 },
+        { type: 'number', value: index },
+      ]),
+    });
+    const columns = plotChart(
+      chartData(
+        {
+          ...zero(60),
+          columns: [{ name: 'Day', kind: 'date' }, ...status.columns.slice(1)],
+          rows: zero(60).rows.map(([, ...values], day) => [
+            {
+              type: 'date',
+              value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+            },
+            ...values,
+          ]),
+        },
+        'bar',
+        { x: 'Day', y: ['Count'] }
+      ),
+      { width: 220, palette }
+    );
+    expect(columns.marks[0].mark).toBe('ruleX');
+    expect(columns.y).toMatchObject({ domain: [0, 1] });
+    const bars = plotChart(
+      chartData(zero(3), 'bar', { x: 'Status', y: ['Count'] }),
+      { width: 400, palette }
+    );
+    expect(bars.x).toMatchObject({ domain: [0, 1] });
+    const counted = plotChart(
+      chartData(zero(3), 'bar', { x: 'Status', y: ['Hours'] }),
+      { width: 400, palette }
+    );
+    expect(counted.x).not.toHaveProperty('domain');
+  });
+
+  it('labels the first day of a time axis that starts after midnight', () => {
+    const evening: QueryAnswer = {
+      ...daily,
+      rows: [
+        [
+          { type: 'date', value: new Date(2026, 10, 20, 18).toISOString() },
+          { type: 'number', value: 2 },
+          { type: 'number', value: 1 },
+        ],
+        [
+          { type: 'date', value: new Date(2026, 10, 21, 6).toISOString() },
+          { type: 'number', value: 4 },
+          { type: 'number', value: 1 },
+        ],
+      ],
+    };
+    const chart = plotChart(
+      chartData(evening, 'line', { x: 'Day', y: ['Signups'] }),
+      { width: 400, palette }
+    );
+    expect(chart.x?.ticks).toEqual([
+      new Date(2026, 10, 20, 18),
+      new Date(2026, 10, 21),
+    ]);
   });
 });

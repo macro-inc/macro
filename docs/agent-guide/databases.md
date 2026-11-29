@@ -769,9 +769,11 @@ label and value. Categories draw as horizontal bars, and dates draw on a time ax
 rows without a date are left off that axis with a note saying how many. When
 column or line-category labels would print over each other, the axis labels every
 nth one, and the tip still names each point. Columns too crowded for each bar to
-keep a pixel draw as hairlines from zero, and a line over a few days ticks each
-day once. Missing
-values remain empty, and an unavailable chart falls back to the table with an
+keep a pixel draw as hairlines from zero, stacked end to end when the chart
+stacks, and the tip names the hairline under the pointer. A chart whose values
+are all zero keeps a 0 to 1 scale. A line over a few days ticks each day once,
+labelling the first day at its first point when that falls after midnight.
+Missing values remain empty, and an unavailable chart falls back to the table with an
 explanation. Charts copied
 into documents stay live: only their query and chart settings are saved, never a
 copy of the reader's results. **Insert answer** saves a new answer. In a document,

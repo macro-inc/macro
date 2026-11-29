@@ -68,7 +68,29 @@ for (const theme of ['light', 'dark'] as const) {
       expect(drawn.rules).toBe(150);
       expect(drawn.places).toBe(150);
     }
-    if (isMobile) expect(drawn.rules).toBe(150);
+    if (isMobile) {
+      expect(drawn.rules).toBe(150);
+      // The tip names the rule under the pointer, even low on a tall rule
+      // beside a short one: Oct 31's Email (7), then Direct (1). Rules come
+      // day by day, each day's in series order.
+      await crowded.scrollIntoViewIfNeeded();
+      const tip = crowded.locator('g[aria-label="tip"]');
+      for (const [index, value] of [
+        [5 + 3, 'Email: 7'],
+        [5 + 4, 'Direct: 1'],
+      ] as const) {
+        const point = await plot.evaluate((svg, index) => {
+          const rule = Array.from(
+            svg.querySelectorAll('g[aria-label="rule"] line'),
+            (line) => line.getBoundingClientRect()
+          ).filter((box) => box.height > 0)[index];
+          return { x: rule.left + rule.width / 2, y: rule.bottom - 3 };
+        }, index);
+        await page.mouse.move(point.x, point.y);
+        await expect(tip).toContainText('Oct 31');
+        await expect(tip).toContainText(value);
+      }
+    }
 
     const viewport = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
