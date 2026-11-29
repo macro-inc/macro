@@ -871,9 +871,27 @@ export class CoordinatorCore {
       );
     }
 
+    const orphanedSync = [...this.inFlight.values()].find(
+      (inFlight) =>
+        inFlight.tabId === tabId && inFlight.request.kind === 'sync-start'
+    );
     const actions: CoordinatorAction[] = [{ kind: 'drop-tab', tabId }];
     this.removeTabRecord(tabId);
     this.retiringTabs.delete(tabId);
+    // A sync run writes until its stream ends; nobody is left to stop it or
+    // read its outcome, and the next leader's start would find it busy.
+    if (orphanedSync && state.kind === 'active') {
+      actions.push(
+        this.route(
+          {
+            tabId,
+            request: { id: orphanedSync.request.id, kind: 'sync-stop' },
+            queuedAt: orphanedSync.queuedAt,
+          },
+          state
+        )
+      );
+    }
     if (this.repliesInFlight() === 0) {
       actions.push(...this.broadcastCacheChanges(this.cacheChanges.flush()));
     }

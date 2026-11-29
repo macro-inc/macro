@@ -1,12 +1,9 @@
 /**
- * The parts of the sync runner the startup path needs. No runtime imports:
- * `backfill.ts` loads the pass runner only when it streams.
+ * How the streamed sync reads a host's answers and sizes its streams: which
+ * HTTP statuses mean wait, retry or page instead, and how many pages each
+ * second-pass stream asks for.
  */
-import type {
-  SyncFailure,
-  SyncHost,
-  SyncRunResult,
-} from '@graphql-cache/sync-protocol';
+import type { SyncFailure, SyncRunResult } from '@graphql-cache/sync-protocol';
 
 /**
  * Statuses that tell this client to wait, not that the stream failed: the
@@ -19,9 +16,10 @@ export const isServerBusy = (failure: SyncFailure): boolean =>
   failure.kind === 'http' && SYNC_BUSY_STATUSES.includes(failure.status);
 
 /**
- * Client errors this client may outlast: an expired session (401, refreshed
- * before the next attempt), a request the server or a proxy timed out (408),
- * and a busy server (`SYNC_BUSY_STATUSES`).
+ * Client errors this client may outlast: an expired session (401: the cookie
+ * is refreshed before the next attempt, `start-stream.ts`), a request the
+ * server or a proxy timed out (408), and a busy server
+ * (`SYNC_BUSY_STATUSES`).
  */
 const SYNC_TRANSIENT_CLIENT_STATUSES: readonly number[] = [
   401,
@@ -41,16 +39,29 @@ const isRefused = (status: number): boolean =>
   status < 500 &&
   !SYNC_TRANSIENT_CLIENT_STATUSES.includes(status);
 
+/** Why a sync pages instead of streaming, until the next sync starts. */
+export type SyncFallback =
+  /** The host cannot stream (an older native build, a retired host). */
+  | { fallback: 'host_unsupported' }
+  /** The server refused the stream with `status` (`isRefused`). */
+  | { fallback: 'server_refused'; status: number }
+  /** The sync stopped after its retries this many times in a row. */
+  | { fallback: 'repeated_stops' }
+  /** The server stayed busy longer than the sync waits. */
+  | { fallback: 'busy_too_long' };
+
 /**
- * A server that refuses this client's stream leaves it unable to stream, as a
- * host that cannot stream does: `unsupported`, so the paged backfill takes
+ * A host that cannot stream, or a server that refuses this client's stream,
+ * leaves it unable to stream however often it asks: the paged backfill takes
  * over instead of retrying. Network errors, 5xx, 401, 408 and a busy server
  * (`isServerBusy`) stay failures the sync retries.
  */
-export const unsupportedWhenRefused = (failure: SyncFailure): SyncFailure =>
-  failure.kind === 'http' && isRefused(failure.status)
-    ? { kind: 'unsupported' }
-    : failure;
+export function fallbackFor(failure: SyncFailure): SyncFallback | undefined {
+  if (failure.kind === 'unsupported') return { fallback: 'host_unsupported' };
+  if (failure.kind === 'http' && isRefused(failure.status))
+    return { fallback: 'server_refused', status: failure.status };
+  return undefined;
+}
 
 /**
  * Second-pass streams are sized by time and bytes, not a fixed page count:
@@ -72,12 +83,13 @@ export const SECOND_PASS_STREAM = {
 } as const;
 
 /** Pages the first second-pass stream asks for (no rate known yet). */
-export const SECOND_PASS_MAX_PAGES = 20;
+const SECOND_PASS_MAX_PAGES = 20;
 
 /**
  * Pages the next second-pass stream asks for, from the previous stream's
- * pages, duration and bytes; `undefined` (no stream yet) or a stream stopped
- * at `stopAfterMs` (`stopped`) halves the previous size.
+ * pages, duration and bytes. With no stream yet it asks for
+ * `SECOND_PASS_MAX_PAGES`; after a stream stopped at `stopAfterMs` (no
+ * `result`) it asks for half the previous size.
  */
 export function nextSecondPassPages(
   previous: { pages: number; result?: SyncRunResult } | undefined
@@ -94,16 +106,4 @@ export function nextSecondPassPages(
   const byBytes =
     result.bytes > 0 ? (pages / result.bytes) * maxBytes : Infinity;
   return clamp(Math.min(byTime, byBytes));
-}
-
-/** Hosts built before the sync capability lack these methods. */
-export function isSyncHost<H extends object>(host: H): host is H & SyncHost {
-  return (
-    'syncStart' in host &&
-    typeof host.syncStart === 'function' &&
-    'syncStop' in host &&
-    typeof host.syncStop === 'function' &&
-    'syncState' in host &&
-    typeof host.syncState === 'function'
-  );
 }

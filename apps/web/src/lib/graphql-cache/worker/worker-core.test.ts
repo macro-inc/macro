@@ -4766,7 +4766,6 @@ describe('CacheWorkerCore', () => {
         }),
         syncFinish: vi.fn().mockResolvedValue({ ok: true, result }),
         syncAbort: vi.fn(),
-        syncState: vi.fn().mockResolvedValue([{ id: 'tasks' }]),
       };
       vi.stubGlobal(
         'fetch',
@@ -4775,7 +4774,6 @@ describe('CacheWorkerCore', () => {
       const { core, port, messages } = await startedCore(engine);
 
       await core.handleRequest(port, { id: 2, kind: 'sync-start', args });
-      await core.handleRequest(port, { id: 3, kind: 'sync-state' });
 
       expect(messages).toContainEqual({
         authorityGeneration: TEST_AUTHORITY_GENERATION,
@@ -4787,12 +4785,6 @@ describe('CacheWorkerCore', () => {
         id: 2,
         ok: true,
         result: { ok: true, result },
-      });
-      expect(messages).toContainEqual({
-        authorityGeneration: TEST_AUTHORITY_GENERATION,
-        id: 3,
-        ok: true,
-        result: [{ id: 'tasks' }],
       });
     });
 
@@ -4833,11 +4825,10 @@ describe('CacheWorkerCore', () => {
         syncApplyNext: vi.fn(),
         syncFinish: vi.fn(),
         syncAbort: vi.fn().mockResolvedValue({ ...result, reason: 'maxPages' }),
-        syncState: vi.fn(),
       };
     }
 
-    it('aborts a run when the engine drains, replying before the engine closes', async () => {
+    it('ends a run the runtime aborts before the drain, replying before the engine closes', async () => {
       let messages: unknown[] = [];
       // The run's reply must reach the tab before the engine goes away.
       const close = vi.fn(async () => {
@@ -4850,6 +4841,8 @@ describe('CacheWorkerCore', () => {
 
       const run = core.handleRequest(port, { id: 2, kind: 'sync-start', args });
       await fetched;
+      // As the runtime does on drain-engine.
+      core.abortSync();
       await core.drain();
       await run;
 

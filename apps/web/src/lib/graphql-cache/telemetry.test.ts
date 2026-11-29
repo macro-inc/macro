@@ -289,6 +289,8 @@ describe('cache telemetry privacy contract', () => {
       'delete-records': 'invalidation',
       teardown: 'lifecycle',
       clear: 'lifecycle',
+      'sync-start': 'sync',
+      'sync-stop': 'sync',
     } as const;
 
     for (const [kind, expected] of Object.entries(cases)) {

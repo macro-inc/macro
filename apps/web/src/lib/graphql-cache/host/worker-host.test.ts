@@ -828,7 +828,7 @@ describe('createWorkerCacheHost', () => {
       requestTimeoutMs: 10,
     });
     let stopped = false;
-    const stop = host.syncStop!().then(() => {
+    const stop = host.sync!.stop().then(() => {
       stopped = true;
     });
     await vi.advanceTimersByTimeAsync(1_000);
@@ -839,6 +839,37 @@ describe('createWorkerCacheHost', () => {
     adapter.respond(request!.id, null);
     await stop;
     expect(stopped).toBe(true);
+    host.dispose();
+  });
+
+  it('never sends a sync start that a stop overtook while it waited to be sent', async () => {
+    vi.useFakeTimers();
+    configureAdapter = (fake) => fake.ignoredKinds.add('init');
+    const host = createWorkerCacheHost({
+      scope: 'scope-1',
+      requestTimeoutMs: 10,
+    });
+    const started = host.sync!.start({
+      url: 'https://dss.example/items/soup/graphql/stream',
+      headers: {},
+      pass: 'first',
+      queries: {},
+    });
+    // The stop waits like a read and gives up while the cache starts.
+    const stopped = host.sync!.stop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await stopped;
+
+    const adapter = requireAdapter();
+    const init = adapter.requests.find(({ kind }) => kind === 'init');
+    adapter.respond(init!.id, null);
+    await expect(started).resolves.toEqual({
+      ok: false,
+      failure: { kind: 'aborted' },
+    });
+    expect(adapter.requests.map(({ kind }) => kind)).not.toContain(
+      'sync-start'
+    );
     host.dispose();
   });
 

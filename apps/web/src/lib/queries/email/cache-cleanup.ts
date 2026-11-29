@@ -30,16 +30,19 @@ export async function refreshEmailThreadCache(threadId: string): Promise<void> {
 }
 
 /**
- * A REST edit changed the thread outside the cache's writes. Fencing its
- * record keeps a sync run that began before from writing back the state the
- * server read before the edit. Without a run the cache does nothing, and the
- * edit never waits for it.
+ * A REST edit changes the thread outside the cache's writes. Fencing its
+ * record keeps a sync run from writing back the state the server read before
+ * the edit: once before the request, for a page read before the edit and
+ * applied while it is in flight, and again after it succeeds, for a run that
+ * began meanwhile. A fence for an edit that then fails costs nothing: the
+ * record waits for the next run. Without a run the cache does nothing, and
+ * the edit never waits for it.
  */
 function fenceEditedThread(threadId: string): void {
   const host = getGraphqlCacheHost();
-  if (!host?.syncFence) return;
+  if (!host?.sync) return;
   fireAndForget(
-    host.syncFence([`GraphqlSoupEmailThread:${threadId}`]),
+    host.sync.fence([`GraphqlSoupEmailThread:${threadId}`]),
     'email-thread-sync-fence'
   );
 }
@@ -48,6 +51,7 @@ function fenceEditedThread(threadId: string): void {
 export async function updateEmailThreadLabel(
   args: Parameters<typeof emailClient.updateThreadLabel>[0]
 ) {
+  fenceEditedThread(args.thread_id);
   const result = await emailClient.updateThreadLabel(args);
   if (result.isOk()) fenceEditedThread(args.thread_id);
   if (
@@ -63,6 +67,7 @@ export async function updateEmailThreadLabel(
 export async function updateEmailThreadState(
   args: Parameters<typeof emailClient.updateThreadState>[0]
 ) {
+  fenceEditedThread(args.thread_id);
   const result = await emailClient.updateThreadState(args);
   if (result.isOk()) fenceEditedThread(args.thread_id);
   if (

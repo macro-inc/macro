@@ -74,7 +74,6 @@ export function operationsOf(request: CacheRequest): readonly string[] {
             'contact-reconcile',
             'sync-start',
             'sync-stop',
-            'sync-state',
             'sync-fence'
           ),
         },

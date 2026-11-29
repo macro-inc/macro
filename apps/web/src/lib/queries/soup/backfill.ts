@@ -1,12 +1,13 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   ENABLE_GRAPHQL_BACKFILL,
+  enableGraphqlCalendar,
   enableStreamedCacheSync,
 } from '@core/constant/featureFlags';
 import { createTabLeaderSignal } from '@core/cross-tab/tab-leader';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CacheHost } from '@graphql-cache/host/types';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   type GraphqlEmailExpr,
   SoupBackfillDocument,
@@ -60,7 +61,8 @@ import {
   soupBackfillLaneContract,
   soupBackfillLaneLocks,
 } from './backfill-contract';
-import { isSyncHost } from './sync/host';
+import { channelLaneCheckpoint } from './sync/channel-checkpoint';
+import type { SyncFallback } from './sync/policy';
 import { runStreamedSyncUntilDone } from './sync/stream';
 
 const PAGE_LIMIT = 100;
@@ -341,8 +343,29 @@ type SoupBackfillTelemetryState =
   | 'completed'
   | 'failed';
 
+/**
+ * Why the leader pages instead of streaming: the streamed sync flag is off,
+ * or the streamed sync handed over (`SyncFallback`).
+ */
+export type PagedSyncReason = { fallback: 'flag_off' } | SyncFallback;
+
+const FLAG_OFF: PagedSyncReason = { fallback: 'flag_off' };
+
+/** `cache.sync_mode` and why it pages, on every paged backfill span: the
+ * streamed sync's pass spans carry `streamed`. */
+function setPagedSyncAttributes(span: Span, reason: PagedSyncReason): void {
+  span.setAttr(
+    'cache.sync_mode',
+    reason.fallback === 'flag_off' ? 'paged' : 'paged_fallback'
+  );
+  span.setAttr('cache.sync_fallback_reason', reason.fallback);
+  if (reason.fallback === 'server_refused')
+    span.setAttr('cache.sync_refused_status', reason.status);
+}
+
 function recordSoupBackfillTelemetry(input: {
   lane: SoupBackfillParams;
+  paging: PagedSyncReason;
   durationMs?: number;
   /** Time spent waiting for another tab to finish this lane. */
   lockWaitMs?: number;
@@ -352,6 +375,7 @@ function recordSoupBackfillTelemetry(input: {
 }): void {
   try {
     const span = Telemetry.anonymousSpan('graphql_cache.backfill');
+    setPagedSyncAttributes(span, input.paging);
     span.setAttr('cache.backfill_lane', input.lane.checkpointId);
     span.setAttr('cache.backfill_version', BACKFILL_VERSION);
     span.setAttr(
@@ -855,7 +879,8 @@ const runTrackedSoupBackfill = (
   userId: string,
   host: SoupBackfillCacheHost,
   lane: SoupBackfillParams,
-  attempt: Pick<SoupBackfillRunOptions, 'ifAvailable' | 'revisit' | 'claim'>
+  attempt: Pick<SoupBackfillRunOptions, 'ifAvailable' | 'revisit' | 'claim'>,
+  run: PagedRun
 ) =>
   Effect.gen(function* () {
     const startedAt = Date.now();
@@ -890,6 +915,7 @@ const runTrackedSoupBackfill = (
     ) =>
       recordSoupBackfillTelemetry({
         lane,
+        paging: run.reason,
         ...(state === 'started' ? {} : { durationMs: Date.now() - startedAt }),
         lockWaitMs,
         pagesFetched,
@@ -921,6 +947,7 @@ const runTrackedSoupBackfill = (
         }),
       onCheckpoint: (checkpoint) => {
         pagesFetched += 1;
+        run.pages += 1;
         if (
           !checkpoint.completed &&
           pagesFetched % BACKFILL_PROGRESS_PAGE_INTERVAL === 0
@@ -993,21 +1020,28 @@ const runTrackedSoupBackfill = (
 const runFirstFreeLane = (
   userId: string,
   host: SoupBackfillCacheHost,
-  left: readonly { lane: SoupBackfillParams; saved: string | null }[]
+  left: readonly { lane: SoupBackfillParams; saved: string | null }[],
+  run: PagedRun
 ) =>
   Effect.gen(function* () {
     let turn: number | null = null;
     const gaveUp: number[] = [];
     const exit = yield* Effect.raceAll(
       left.map(({ lane, saved }, index) =>
-        runTrackedSoupBackfill(userId, host, lane, {
-          revisit: { saved },
-          // A lane granted after another took the turn gives its locks back.
-          claim: () => {
-            if (turn === null) turn = index;
-            return turn === index;
+        runTrackedSoupBackfill(
+          userId,
+          host,
+          lane,
+          {
+            revisit: { saved },
+            // A lane granted after another took the turn gives its locks back.
+            claim: () => {
+              if (turn === null) turn = index;
+              return turn === index;
+            },
           },
-        }).pipe(
+          run
+        ).pipe(
           Effect.exit,
           Effect.flatMap((exit) => {
             if (turn === index || Exit.isFailure(exit)) {
@@ -1027,26 +1061,82 @@ const runFirstFreeLane = (
     return turn === null ? gaveUp : [turn, ...gaveUp];
   });
 
+/** One paged run: why it pages, and the pages it fetched so far. */
+type PagedRun = { reason: PagedSyncReason; pages: number };
+
+/** Records one paged run as a whole (`graphql_cache.backfill.run`), the paged
+ * counterpart of the streamed sync's pass spans. */
+function recordPagedRun(
+  run: PagedRun,
+  lanes: number,
+  startedAt: number,
+  outcome: 'complete' | 'interrupted' | 'failed'
+): void {
+  try {
+    const span = Telemetry.anonymousSpan('graphql_cache.backfill.run');
+    setPagedSyncAttributes(span, run.reason);
+    span.setAttr('cache.sync_outcome', outcome);
+    span.setAttr('cache.duration_ms', Date.now() - startedAt);
+    span.setAttr('cache.sync_pages', run.pages);
+    span.setAttr('cache.backfill_lanes', lanes);
+    span.end();
+  } catch {
+    // Observability must never affect cache hydration.
+  }
+}
+
 /**
  * Runs each backfill lane to completion before starting the next lane. A lane
  * another tab is running is left to it. Once the others are done, the left
  * lanes run one at a time, each as soon as its locks are free, so a stalled
  * tab holds back only the lanes it holds. A left lane that tab completed in
- * the meantime is skipped, unless it restarts every run.
+ * the meantime is skipped, unless it restarts every run. `reason` says why
+ * the app pages rather than streams, for the run's telemetry.
  */
 export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   userId: string,
   host: SoupBackfillCacheHost,
-  lanes: readonly SoupBackfillParams[] = DEFAULT_SOUP_BACKFILL_LANES
+  lanes: readonly SoupBackfillParams[] = DEFAULT_SOUP_BACKFILL_LANES,
+  reason: PagedSyncReason = FLAG_OFF
+) {
+  const run: PagedRun = { reason, pages: 0 };
+  const startedAt = Date.now();
+  yield* runPagedLanes(userId, host, lanes, run).pipe(
+    Effect.onExit((exit) =>
+      Effect.sync(() =>
+        recordPagedRun(
+          run,
+          lanes.length,
+          startedAt,
+          Exit.isSuccess(exit)
+            ? 'complete'
+            : Exit.hasInterrupts(exit)
+              ? 'interrupted'
+              : 'failed'
+        )
+      )
+    )
+  );
+});
+
+const runPagedLanes = Effect.fn('runPagedLanes')(function* (
+  userId: string,
+  host: SoupBackfillCacheHost,
+  lanes: readonly SoupBackfillParams[],
+  run: PagedRun
 ) {
   const left: { lane: SoupBackfillParams; saved: string | null }[] = [];
   yield* Effect.forEach(
     lanes,
     (lane) => {
       const saved = readSoupBackfillCheckpoint(userId, lane).stored;
-      return runTrackedSoupBackfill(userId, host, lane, {
-        ifAvailable: true,
-      }).pipe(
+      return runTrackedSoupBackfill(
+        userId,
+        host,
+        lane,
+        { ifAvailable: true },
+        run
+      ).pipe(
         Effect.tap((ran) =>
           Effect.sync(() => {
             if (!ran) left.push({ lane, saved });
@@ -1058,28 +1148,46 @@ export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   );
   let waiting = left;
   while (waiting.length > 0) {
-    const finished = yield* runFirstFreeLane(userId, host, waiting);
+    const finished = yield* runFirstFreeLane(userId, host, waiting, run);
     waiting = waiting.filter((_left, index) => !finished.includes(index));
   }
 });
 
+/** How the leader streams the sync; absent when it pages. */
+export type StreamedSyncOptions = {
+  /** Sync calendar windows; off while calendars read REST. */
+  calendar: boolean;
+};
+
 /**
- * Keeps the cache synced: through the streamed sync when `streamed` is on and
- * the host can stream, otherwise through the paged backfill. A host that
- * reports it cannot stream (an older native build), or a server that refuses
- * the stream (`unsupportedWhenRefused`), falls back to the paged backfill
- * too. A streamed sync that stops after its retries runs again once
- * the device is back online, the app is back in the foreground, or a pause
- * ran out.
+ * Keeps the cache synced: through the streamed sync when `streamed` is given
+ * and the host can stream, otherwise through the paged backfill. The streamed
+ * sync hands over to the paged backfill for the rest of this sync when it
+ * cannot stream or keeps failing (`SyncFallback`); the next sync streams
+ * again. Paging first stops a native run that outlived the page that started
+ * it, so the two never write side by side.
  */
 export function runCacheSync(
   userId: string,
   host: CacheHost,
-  streamed: boolean
+  streamed: StreamedSyncOptions | undefined
 ): Effect.Effect<void> {
-  const paged = runSoupBackfills(userId, host).pipe(Effect.ignore);
-  if (!streamed || !isSyncHost(host)) return paged;
-  return runStreamedSyncUntilDone(host).pipe(Effect.catch(() => paged));
+  const paged = (reason: PagedSyncReason) =>
+    runSoupBackfills(userId, host, DEFAULT_SOUP_BACKFILL_LANES, reason).pipe(
+      Effect.ignore
+    );
+  const sync = host.sync;
+  if (!streamed) {
+    return Effect.sync(() => {
+      if (sync) fireAndForget(sync.stop(), 'graphql-soup-sync-stop');
+    }).pipe(Effect.andThen(paged(FLAG_OFF)));
+  }
+  if (!sync) return paged({ fallback: 'host_unsupported' });
+  return runStreamedSyncUntilDone(
+    sync,
+    streamed.calendar,
+    channelLaneCheckpoint(userId, host)
+  ).pipe(Effect.catch(paged));
 }
 
 const waitForGraphqlSoupCacheHost = Effect.suspend(() => {
@@ -1096,7 +1204,9 @@ const waitForGraphqlSoupCacheHost = Effect.suspend(() => {
 
 /**
  * Keeps the signed-in user's cache synced while this tab owns leadership;
- * waits while `userId` is unknown. A user, leadership, flag or cache
+ * waits while `userId` is unknown or PostHog has not answered, so a flagged
+ * user never starts paging only to be switched to the stream. A user,
+ * leadership, flag (streamed sync, or calendar while streaming) or cache
  * generation change interrupts the run (stopping the host's stream) and starts
  * another, which resumes from the state saved in the cache database.
  * `directoryChannels` feeds contact facts: the complete channel directory.
@@ -1106,9 +1216,13 @@ export function useSoupBackfills(
   directoryChannels: Accessor<readonly ContextChannel[] | undefined>
 ): void {
   const streamedSyncFlag = useFeatureFlag(enableStreamedCacheSync);
-  // Only `enabled` picks the sync: the flag's value also changes when
-  // PostHog finishes loading, which must not restart a running backfill.
+  const calendarFlag = useFeatureFlag(enableGraphqlCalendar);
+  // Both flags load from the same PostHog answer.
+  const flagsLoading = createMemo(() => streamedSyncFlag().loading);
+  // Only `enabled` picks the sync, so a refresh that changes nothing else
+  // restarts nothing.
   const streamedSync = createMemo(() => streamedSyncFlag().enabled);
+  const calendar = createMemo(() => calendarFlag().enabled);
   const isLeader = createTabLeaderSignal(
     soupBackfillCoordinatorKey(DEFAULT_SOUP_BACKFILL_LANES)
   );
@@ -1153,10 +1267,12 @@ export function useSoupBackfills(
   createEffect(() => {
     const host = cacheHost();
     const id = userId();
-    if (!host || !id) return;
+    if (!host || !id || flagsLoading()) return;
     cacheGeneration();
 
-    const fiber = Effect.runFork(runCacheSync(id, host, streamedSync()));
+    // Calendar is read only while streaming, so its flag restarts no paging.
+    const streamed = streamedSync() ? { calendar: calendar() } : undefined;
+    const fiber = Effect.runFork(runCacheSync(id, host, streamed));
     onCleanup(() => {
       Effect.runFork(Fiber.interrupt(fiber));
     });

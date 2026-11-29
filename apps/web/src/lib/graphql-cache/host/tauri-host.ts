@@ -52,17 +52,12 @@ import type {
 } from '../protocol';
 import {
   isRecordFieldChanges,
-  isValidSyncStartArgs,
   parseCacheRevision,
   parseStorageGeneration,
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
 } from '../protocol';
-import type {
-  SyncLaneState,
-  SyncRunOutcome,
-  SyncStartArgs,
-} from '../sync-protocol';
+import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
 import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
 import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
@@ -141,7 +136,6 @@ const INSPECT_MUTATIONS_COMMAND = 'graphql_cache_inspect_mutations';
 const SYNC_START_COMMAND = 'graphql_cache_sync_start';
 const SYNC_STOP_COMMAND = 'graphql_cache_sync_stop';
 const SYNC_FENCE_COMMAND = 'graphql_cache_sync_fence';
-const SYNC_STATE_COMMAND = 'graphql_cache_sync_state';
 
 const INIT_COMMAND = 'graphql_cache_init_with_schema';
 const ABANDON_COMMAND = 'graphql_cache_abandon';
@@ -306,9 +300,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         generation: args.generation ?? UNKNOWN_CACHE_GENERATION,
       };
     if (command !== 'graphql_cache_read') pendingReads.clear();
-    const span = Telemetry.span('graphql_cache.ipc.request', {
-      sampling: 'perf',
-    });
+    // A sync run lasts as long as its stream (minutes): its own stream span
+    // times it, so its call stays out of the perf class's latency numbers.
+    const span = Telemetry.span(
+      'graphql_cache.ipc.request',
+      command === SYNC_START_COMMAND ? {} : { sampling: 'perf' }
+    );
     span.setAttr('graphql_cache.ipc.command', command);
     const traceparent = span.traceparent();
     const wireArgs = traceparent ? { ...args, traceparent } : args;
@@ -627,6 +624,23 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   }
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
+
+  /** Stops the native sync run, if any; resolves once it has stopped, which
+   * can take one page write. */
+  async function stopNativeSync(): Promise<void> {
+    try {
+      await ready;
+    } catch {
+      // No native cache, so no run to stop.
+      return;
+    }
+    try {
+      await request<void>(SYNC_STOP_COMMAND, {});
+    } catch (error) {
+      // An older native build never started a run.
+      if (!isMissingCommand(error, SYNC_STOP_COMMAND)) throw error;
+    }
+  }
 
   return {
     clientId,
@@ -1242,67 +1256,41 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     // The native plugin opens the stream and writes every page itself; this
     // webview only starts the run and reads its outcome. Pages arrive as
     // ordinary cache-change and hydration events.
-    async syncStart(args: SyncStartArgs): Promise<SyncRunOutcome> {
-      if (!isValidSyncStartArgs(args)) {
-        return {
-          ok: false,
-          failure: { kind: 'stream', message: 'invalid sync arguments' },
-        };
-      }
-      try {
-        await ready;
-        // A run lasts as long as its stream, so it has no IPC timeout.
-        return await request<SyncRunOutcome>(SYNC_START_COMMAND, { args });
-      } catch (error) {
-        // An older native build has no sync; the app keeps its paged backfill.
-        if (isMissingCommand(error, SYNC_START_COMMAND)) {
-          return { ok: false, failure: { kind: 'unsupported' } };
+    sync: {
+      platform: 'native',
+      async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+        try {
+          await ready;
+          // A run lasts as long as its stream, so it has no IPC timeout.
+          return await request<SyncRunOutcome>(SYNC_START_COMMAND, { args });
+        } catch (error) {
+          // An older native build has no sync; the app keeps its paged backfill.
+          if (isMissingCommand(error, SYNC_START_COMMAND)) {
+            return { ok: false, failure: { kind: 'unsupported' } };
+          }
+          // No initialized cache, or the IPC call failed. A native run that did
+          // start would keep writing with nobody to read its outcome: stop it.
+          // Its saved state resumes the next start.
+          fireAndForget(stopNativeSync(), 'graphql-cache-sync-stop');
+          return { ok: false, failure: { kind: 'aborted' } };
         }
-        // No initialized cache, or the IPC call failed. A native run that did
-        // start keeps writing; its saved state resumes the next start.
-        return { ok: false, failure: { kind: 'aborted' } };
-      }
-    },
+      },
 
-    async syncFence(keys: string[]): Promise<void> {
-      if (syncFenceUnavailable) return;
-      try {
-        await ready;
-        await request<void>(SYNC_FENCE_COMMAND, { keys });
-      } catch (error) {
-        // An older build without the command runs no streamed sync, and a
-        // cache that cannot answer holds no run: either way no run can write
-        // the records back.
-        if (isMissingCommand(error, SYNC_FENCE_COMMAND))
-          syncFenceUnavailable = true;
-      }
-    },
+      async fence(keys: string[]): Promise<void> {
+        if (syncFenceUnavailable) return;
+        try {
+          await ready;
+          await request<void>(SYNC_FENCE_COMMAND, { keys });
+        } catch (error) {
+          // An older build without the command runs no streamed sync, and a
+          // cache that cannot answer holds no run: either way no run can write
+          // the records back.
+          if (isMissingCommand(error, SYNC_FENCE_COMMAND))
+            syncFenceUnavailable = true;
+        }
+      },
 
-    async syncStop(): Promise<void> {
-      try {
-        await ready;
-      } catch {
-        // No native cache, so no run to stop.
-        return;
-      }
-      try {
-        // Resolves once the run has stopped, which can take one page write.
-        await request<void>(SYNC_STOP_COMMAND, {});
-      } catch (error) {
-        // An older native build never started a run.
-        if (!isMissingCommand(error, SYNC_STOP_COMMAND)) throw error;
-      }
-    },
-
-    async syncState(): Promise<SyncLaneState[]> {
-      await ready;
-      try {
-        return await request<SyncLaneState[]>(SYNC_STATE_COMMAND, {});
-      } catch (error) {
-        // An older native build has no saved sync state.
-        if (isMissingCommand(error, SYNC_STATE_COMMAND)) return [];
-        throw error;
-      }
+      stop: stopNativeSync,
     },
 
     onOpsAffected(cb: AffectedOperationsListener): () => void {

@@ -4,7 +4,10 @@
  * A sync whose stream used up its retries stops. It runs again when the device
  * comes back online, when the app returns to the foreground, or when a pause
  * runs out, whichever is first. The pause is what covers a server that was
- * unreachable while the device stayed online, which raises no event.
+ * unreachable while the device stayed online, which raises no event. A pause
+ * that runs out while the app is hidden waits for it to return (or the device
+ * to come online): a hidden tab's engine may be parked, and nothing there
+ * needs the sync sooner.
  */
 
 /** What ended the wait before a resumed run. */
@@ -18,8 +21,8 @@ export type SyncResume = {
 };
 
 /** Pause after the first stop; doubled per further stop, up to the cap. */
-export const SYNC_RESUME_PAUSE_MS = 60_000;
-export const SYNC_RESUME_PAUSE_MAX_MS = 5 * 60_000;
+const SYNC_RESUME_PAUSE_MS = 60_000;
+const SYNC_RESUME_PAUSE_MAX_MS = 5 * 60_000;
 
 /**
  * The pause after the sync's `stops`-th stop in a row, spread by a fifth
@@ -35,8 +38,9 @@ export function syncResumePauseMs(stops: number, random = Math.random): number {
 
 /**
  * Resolves with what makes the sync worth running again: the device came
- * back online, the app returned to the foreground, or `pauseMs` ran out.
- * Aborting `signal` stops waiting; the promise then never resolves.
+ * back online, the app returned to the foreground, or `pauseMs` ran out while
+ * it was visible. Aborting `signal` stops waiting; the promise then never
+ * resolves.
  */
 export function waitToResumeSync(
   pauseMs: number,
@@ -47,7 +51,10 @@ export function waitToResumeSync(
     const visible = () => {
       if (document.visibilityState === 'visible') finish('foreground');
     };
-    const timer = setTimeout(() => finish('timer'), pauseMs);
+    // Hidden when it runs out, the pause leaves the wait to `visible`.
+    const timer = setTimeout(() => {
+      if (document.visibilityState !== 'hidden') finish('timer');
+    }, pauseMs);
     const stop = () => {
       clearTimeout(timer);
       window.removeEventListener('online', online);

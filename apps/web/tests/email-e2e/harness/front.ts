@@ -18,6 +18,7 @@ import { connect } from 'node:net';
 import { extname, join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { connect as connectSecurely } from 'node:tls';
+import type { Page } from '@playwright/test';
 import type { CatalogPage } from '../../../src/lib/service-clients/service-cognition/generated/schemas/catalogPage';
 import type { Connector } from '../../../src/lib/service-clients/service-cognition/generated/schemas/connector';
 import { developmentAuthority, STACK_ADDRESS_FAMILY, send } from './http';
@@ -116,22 +117,39 @@ export type Front = {
   close(): Promise<void>;
 };
 
-/** The front each test's page talks to, for helpers that are given the page. */
-const PAGE_FRONTS = new WeakMap<object, Front>();
+/**
+ * The front each test's page talks to, and how many of its sync streams had
+ * ended when the page last navigated, for helpers that are given the page.
+ */
+const PAGE_FRONTS = new WeakMap<
+  object,
+  { front: Front; streamsBefore: number }
+>();
 
-/** Records that `page` is served by `front`. */
-export function servesPage(front: Front, page: object): void {
-  PAGE_FRONTS.set(page, front);
+/**
+ * Records that `page` is served by `front`. A navigation starts the page's
+ * sync over, so streams that ended before it no longer count for it.
+ */
+export function servesPage(front: Front, page: Page): void {
+  const served = { front, streamsBefore: 0 };
+  PAGE_FRONTS.set(page, served);
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame())
+      served.streamsBefore = front.syncStreams.length;
+  });
 }
 
-/** The streams of the streamed cache sync that `page`'s front passed on. */
+/** The streams of the streamed cache sync that `page`'s front passed on
+ * since the page last navigated. */
 export function syncStreamsOf(page: object): readonly SyncStream[] {
-  return PAGE_FRONTS.get(page)?.syncStreams ?? [];
+  const served = PAGE_FRONTS.get(page);
+  return served?.front.syncStreams.slice(served.streamsBefore) ?? [];
 }
 
 /**
- * Whether the streamed cache sync filled the cache: a stream of its second
- * (last) pass ended complete with no failed lane, so every lane has run.
+ * Whether the streamed cache sync filled the cache since the page last
+ * navigated: a stream of its second (last) pass ended complete with no
+ * failed lane, so every lane has run.
  */
 export function streamedSyncFinished(page: object): boolean {
   return syncStreamsOf(page).some(

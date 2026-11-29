@@ -136,6 +136,9 @@ export type CacheEngineHydrationResult = WriteResult &
   };
 
 export interface CacheEngine extends SyncEngine {
+  /** Keeps the sync run in progress, if any, from writing these records
+   * back. */
+  syncFence(keys: string[]): Promise<void>;
   currentAuthority(
     identity: string
   ): Promise<import('../authority').CacheAuthority>;

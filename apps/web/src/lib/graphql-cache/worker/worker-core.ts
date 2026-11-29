@@ -53,6 +53,7 @@ import {
   type SyncAppliedWire,
   type SyncEngine,
   type SyncStep,
+  syncFailureKindOf,
 } from './sync-driver';
 import {
   type CacheEngine,
@@ -118,6 +119,11 @@ type QueuedEngineRequest = {
   waiters: RequestWaiter[];
   /** When the first of its waiters arrived, on the core's monotonic clock. */
   enqueuedAt: number;
+  /** Changes no storage (`isReadOnlyCacheRequest`); a sync step never is. */
+  readOnly: boolean;
+  /** One storage transaction (`isStorageTransactionRequest`); a sync step
+   * reports its own writes. */
+  storageTransaction: boolean;
 };
 
 // A page gives up on a request after 10 s; reporting from 1 s shows what held
@@ -505,10 +511,13 @@ export class CacheWorkerCore {
     this.sync.abort();
   }
 
-  /** Stops admission, drains every earlier request/response, then closes OPFS. */
+  /**
+   * Stops admission, drains every earlier request/response, then closes OPFS.
+   * The runtime ends a sync run first (`abortSync`): its request would hold
+   * the drain until its stream ended.
+   */
   async drain(): Promise<void> {
     this.acceptingRequests = false;
-    this.sync.abort();
     // A best-effort observation may never delay correctness teardown.
     this.cancelQueueDiagnostics?.();
     this.cancelIdleCheckpoint?.();
@@ -574,23 +583,34 @@ export class CacheWorkerCore {
   }
 
   /** Publishes one sync frame like the request it stands in for. */
+  /**
+   * Publishes a background write (`hydrate`, a sync page) and parses its
+   * revision in place. Only cache-only consumers opt into hydration: it does
+   * not invalidate foreground Soup queries or switch their authority
+   * mid-backfill. Identity changes remain ordinary cache resets for every
+   * subscriber.
+   */
+  private publishHydration(write: WriteResult): void {
+    write.revision = parseCacheRevision(write.revision);
+    if (write.reset) this.fanOut(write, true);
+    else if (write.revisionAdvanced) {
+      this.push({
+        kind: 'cache-hydrated',
+        revision: write.revision,
+        ...(write.searchChangedBuckets !== undefined
+          ? { searchChangedBuckets: write.searchChangedBuckets }
+          : {}),
+        ...(write.unchangedViews !== undefined
+          ? { unchangedViews: write.unchangedViews }
+          : {}),
+      });
+    }
+  }
+
   private publishSync(applied: SyncAppliedWire): void {
     match(applied)
       .with({ kind: 'idle' }, { kind: 'recorded' }, () => undefined)
-      .with({ kind: 'hydrated' }, ({ write }) => {
-        write.revision = parseCacheRevision(write.revision);
-        // Like `hydrate`: only cache-only consumers observe background pages.
-        if (write.reset) this.fanOut(write, true);
-        else if (write.revisionAdvanced) {
-          this.push({
-            kind: 'cache-hydrated',
-            revision: write.revision,
-            ...(write.searchChangedBuckets !== undefined
-              ? { searchChangedBuckets: write.searchChangedBuckets }
-              : {}),
-          });
-        }
-      })
+      .with({ kind: 'hydrated' }, ({ write }) => this.publishHydration(write))
       .with({ kind: 'deleted' }, (deleted) => {
         // Like `delete-records`: a server-confirmed deletion.
         this.fanOut(
@@ -648,11 +668,17 @@ export class CacheWorkerCore {
         request,
         priority,
         readSignature: signature,
-        // A sync run's steps are about no operation a teardown removes.
-        ops: request.kind === 'sync-task' ? [] : operationsOf(request),
         seq: this.nextSeq,
         waiters: [{ resolve, reject }],
         enqueuedAt: this.now(),
+        // A sync run's steps are about no operation a teardown removes.
+        ...(request.kind === 'sync-task'
+          ? { ops: [], readOnly: false, storageTransaction: false }
+          : {
+              ops: operationsOf(request),
+              readOnly: isReadOnlyCacheRequest(request.kind),
+              storageTransaction: isStorageTransactionRequest(request),
+            }),
       };
       this.nextSeq += 1;
       this.queue.push(queued);
@@ -731,10 +757,7 @@ export class CacheWorkerCore {
           this.recordSlowRequest(queued, startedAt, queueDepth);
           // Resolve the cache result before the bounded observation checkpoint.
           for (const waiter of queued.waiters) waiter.resolve(result);
-          if (
-            queued.request.kind !== 'sync-task' &&
-            isStorageTransactionRequest(queued.request)
-          ) {
+          if (queued.storageTransaction) {
             await this.refreshQueueDiagnostics(false);
           }
         },
@@ -745,12 +768,7 @@ export class CacheWorkerCore {
       )
       .finally(() => {
         this.running = false;
-        if (
-          queued.request.kind === 'sync-task' ||
-          !isReadOnlyCacheRequest(queued.request.kind)
-        ) {
-          this.checkpointPending = true;
-        }
+        if (!queued.readOnly) this.checkpointPending = true;
         this.collectArrivalsThenDrain();
         this.scheduleIdleCheckpoint();
         this.resolveDrainWaitersIfIdle();
@@ -1016,11 +1034,7 @@ export class CacheWorkerCore {
     const search = this.typedSearchBeforeTeardown(segmentEnd, pick);
     if (search !== undefined) index = search;
     const picked = this.queue[index];
-    return picked &&
-      picked.request.kind !== 'sync-task' &&
-      isReadOnlyCacheRequest(picked.request.kind)
-      ? index
-      : undefined;
+    return picked?.readOnly ? index : undefined;
   }
 
   /**
@@ -1206,12 +1220,7 @@ export class CacheWorkerCore {
     engine: CacheEngine,
     error: unknown
   ): Promise<void> {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'cacheSyncFailure' in error
-    )
-      return;
+    if (syncFailureKindOf(error) !== undefined) return;
     let revision: CacheRevision;
     try {
       revision = parseCacheRevision(await engine.currentRevision());
@@ -1450,23 +1459,7 @@ export class CacheWorkerCore {
       })
       .with({ kind: 'hydrate' }, async (request) => {
         const result = await this.hydrate(request);
-        result.revision = parseCacheRevision(result.revision);
-        // Only cache-only consumers opt into hydration. Do not invalidate
-        // foreground Soup queries or switch their authority mid-backfill.
-        // Identity changes remain ordinary cache resets for every subscriber.
-        if (result.reset) this.fanOut(result, true);
-        else if (result.revisionAdvanced) {
-          this.push({
-            kind: 'cache-hydrated',
-            revision: result.revision,
-            ...(result.searchChangedBuckets !== undefined
-              ? { searchChangedBuckets: result.searchChangedBuckets }
-              : {}),
-            ...(result.unchangedViews !== undefined
-              ? { unchangedViews: result.unchangedViews }
-              : {}),
-          });
-        }
+        this.publishHydration(result);
         const hydration: HydrationResult & Pick<WriteResult, 'reset'> =
           result.data === null
             ? { kind: 'void', revision: result.revision, reset: result.reset }
@@ -1692,10 +1685,6 @@ export class CacheWorkerCore {
         this.push({ kind: 'cache-changed', revision, reset: true });
         return revision;
       })
-      .with(
-        { kind: 'sync-state' },
-        async () => await this.requireEngine().syncState()
-      )
       .with({ kind: 'sync-fence' }, async (request) => {
         await this.requireEngine().syncFence(request.keys);
         return undefined;

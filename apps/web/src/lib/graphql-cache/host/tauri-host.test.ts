@@ -28,11 +28,7 @@ import {
   type EntityFilterCacheResult,
   INITIAL_CACHE_REVISION,
 } from '../protocol';
-import type {
-  SyncLaneState,
-  SyncRunOutcome,
-  SyncStartArgs,
-} from '../sync-protocol';
+import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
 import { CacheWriteSupersededError } from './errors';
 import {
   createTauriCacheHost,
@@ -2011,7 +2007,7 @@ describe('createTauriCacheHost', () => {
             ? run.promise
             : Promise.resolve(null)
         );
-        const outcome = host.syncStart!(syncArgs);
+        const outcome = host.sync!.start(syncArgs);
         await vi.dynamicImportSettled();
         // Longer than the IPC timeout every other command has.
         await vi.advanceTimersByTimeAsync(60);
@@ -2027,7 +2023,7 @@ describe('createTauriCacheHost', () => {
       }
     });
 
-    it('answers invalid plans and failed calls with failures', async () => {
+    it('answers a failed call as stopped and stops the run it may have started', async () => {
       invokeMock.mockImplementation(async (command: string) => {
         if (command === 'graphql_cache_sync_start')
           throw 'graphql cache not initialized';
@@ -2035,46 +2031,25 @@ describe('createTauriCacheHost', () => {
       });
       const host = createTauriCacheHost({ scope: 'sync-failures' });
       try {
-        await expect(
-          host.syncStart!({ ...syncArgs, url: 'ftp://example.test/stream' })
-        ).resolves.toEqual({
-          ok: false,
-          failure: { kind: 'stream', message: 'invalid sync arguments' },
-        });
-        expect(invokeMock).not.toHaveBeenCalledWith(
-          'graphql_cache_sync_start',
-          expect.anything()
-        );
-        await expect(host.syncStart!(syncArgs)).resolves.toEqual({
+        await expect(host.sync!.start(syncArgs)).resolves.toEqual({
           ok: false,
           failure: { kind: 'aborted' },
         });
+        // A run the failed call may have started would have no owner.
+        await vi.waitFor(() =>
+          expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_stop', {})
+        );
       } finally {
         host.dispose();
       }
     });
 
-    it('stops runs and reads lane state through the native commands', async () => {
-      const lanes: SyncLaneState[] = [
-        {
-          id: 'tasks',
-          resume: { cursor: 'c1', items: 2 },
-          pages: 1,
-          items: 2,
-          passStartedAt: '2026-11-01T00:00:00.000Z',
-          completedAt: null,
-          watermark: null,
-        },
-      ];
-      invokeMock.mockImplementation(async (command: string) =>
-        command === 'graphql_cache_sync_state' ? lanes : null
-      );
-      const host = createTauriCacheHost({ scope: 'sync-state' });
+    it('stops runs through the native command', async () => {
+      invokeMock.mockImplementation(async () => null);
+      const host = createTauriCacheHost({ scope: 'sync-stop' });
       try {
-        await host.syncStop!();
-        await expect(host.syncState!()).resolves.toEqual(lanes);
+        await host.sync!.stop();
         expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_stop', {});
-        expect(invokeMock).toHaveBeenCalledWith('graphql_cache_sync_state', {});
       } finally {
         host.dispose();
       }
@@ -2091,8 +2066,8 @@ describe('createTauriCacheHost', () => {
       const host = createTauriCacheHost({ scope: 'sync-fence-missing' });
       try {
         const keys = ['GraphqlSoupEmailThread:thread-1'];
-        await expect(host.syncFence!(keys)).resolves.toBeUndefined();
-        await expect(host.syncFence!(keys)).resolves.toBeUndefined();
+        await expect(host.sync!.fence(keys)).resolves.toBeUndefined();
+        await expect(host.sync!.fence(keys)).resolves.toBeUndefined();
         expect(
           invokeMock.mock.calls.filter(
             ([command]) => command === 'graphql_cache_sync_fence'
@@ -2114,7 +2089,7 @@ describe('createTauriCacheHost', () => {
         onInitializationError: () => {},
       });
       try {
-        await expect(host.syncStop!()).resolves.toBeUndefined();
+        await expect(host.sync!.stop()).resolves.toBeUndefined();
         expect(invokeMock).not.toHaveBeenCalledWith(
           'graphql_cache_sync_stop',
           expect.anything()

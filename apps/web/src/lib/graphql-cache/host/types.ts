@@ -185,6 +185,9 @@ export interface CacheHost {
   ): Promise<ReadRecordsByKeysResult>;
   /** Context-aware contact policy; absent on disabled/older host adapters. */
   readonly people?: PeopleCache;
+  /** The streamed cache sync (`sync-protocol.ts`); absent on hosts that
+   * cannot stream. */
+  readonly sync?: SyncHost;
   /** Searches the compact write-through materialized projection. Aborting
    * `signal` releases a search the caller has superseded. */
   search(
@@ -261,22 +264,6 @@ export interface CacheHost {
   teardown(opKey: number): Promise<void>;
   /** Wipe all cached state (logout). */
   clear(): Promise<CacheRevision>;
-
-  /**
-   * Streamed cache sync (see `sync-protocol.ts`): the cache opens the stream
-   * and writes it itself. Absent on hosts that cannot stream.
-   */
-  syncStart?: SyncHost['syncStart'];
-  /** Stops the run in progress, if any; written pages are kept. */
-  syncStop?: SyncHost['syncStop'];
-  /** Saved lane state from the cache database. */
-  syncState?: SyncHost['syncState'];
-  /**
-   * Keeps a sync run in progress from writing these records back: the app
-   * changed them outside the cache's writes (an edit made through REST).
-   * Resolves whether or not a run exists; never rejects.
-   */
-  syncFence?: (keys: string[]) => Promise<void>;
 
   /**
    * Subscribes to "these urql operation keys must re-execute" pushes

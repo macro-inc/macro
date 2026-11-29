@@ -113,12 +113,11 @@ vi.mock('@core/constant/featureFlags', () => ({
   ENABLE_GRAPHQL_BACKFILL: true,
   enableGraphqlCalendar: { key: 'enable-graphql-calendar' },
   enableStreamedCacheSync: { key: 'enable-streamed-cache-sync' },
-  isFeatureEnabled: () => false,
 }));
 
 // The streamed sync's plans and host calls are mocked here.
-const runSyncPass = vi.hoisted(() => vi.fn());
-vi.mock('./sync/run', () => ({ runSyncPass }));
+const startSyncStream = vi.hoisted(() => vi.fn());
+vi.mock('./sync/start-stream', () => ({ startSyncStream }));
 
 vi.mock('@core/cross-tab/tab-leader', () => ({
   createTabLeaderSignal: leaderMocks.createTabLeaderSignal,
@@ -128,6 +127,8 @@ vi.mock('@macro-inc/observability', () => ({
   Telemetry: {
     anonymousSpan: telemetryMocks.anonymousSpan,
     span: telemetryMocks.span,
+    warn: () => {},
+    error: () => {},
   },
 }));
 
@@ -215,10 +216,22 @@ function BackfillRunner(props: { userId: string }) {
 /** A cache host that can stream, as the browser worker host is. */
 const syncCacheHost = {
   ...mockCacheHost,
-  syncStart: vi.fn(),
-  syncStop: vi.fn(async () => {}),
-  syncState: vi.fn(async () => []),
+  sync: {
+    start: vi.fn(),
+    stop: vi.fn(async () => {}),
+    fence: vi.fn(async () => {}),
+  },
 };
+
+/** The attributes of each `name` span recorded so far. */
+function anonymousSpans(name: string) {
+  return telemetryMocks.anonymousSpan.mock.results
+    .filter(
+      (_result, index) =>
+        telemetryMocks.anonymousSpan.mock.calls[index]?.[0] === name
+    )
+    .map((result) => new Map(result.value.setAttr.mock.calls));
+}
 
 describe('streamed cache sync', () => {
   /** Turns the streamed sync flag on or off; every other flag stays on. */
@@ -248,7 +261,7 @@ describe('streamed cache sync', () => {
       setAttr: vi.fn(),
       end: vi.fn(),
     }));
-    runSyncPass.mockReset().mockReturnValue(new Promise(() => {}));
+    startSyncStream.mockReset().mockReturnValue(new Promise(() => {}));
   });
 
   afterEach(() => {
@@ -259,9 +272,11 @@ describe('streamed cache sync', () => {
     streamedSync(true);
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
-    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalled());
-    expect(runSyncPass.mock.calls[0]?.[0]).toBe(syncCacheHost);
-    expect(runSyncPass.mock.calls[0]?.[1]).toBe('first');
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalled());
+    expect(startSyncStream.mock.calls[0]?.[0]).toBe(syncCacheHost.sync);
+    expect(startSyncStream.mock.calls[0]?.[1]).toMatchObject({
+      pass: 'first',
+    });
     expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
     rendered.unmount();
   });
@@ -273,12 +288,29 @@ describe('streamed cache sync', () => {
     await vi.waitFor(() =>
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    expect(runSyncPass).not.toHaveBeenCalled();
+    expect(startSyncStream).not.toHaveBeenCalled();
+    // Each lane, and the run as a whole once it ends, says why it pages.
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill').length).toBeGreaterThan(0)
+    );
     rendered.unmount();
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill.run')).toHaveLength(1)
+    );
+    for (const span of [
+      ...anonymousSpans('graphql_cache.backfill'),
+      ...anonymousSpans('graphql_cache.backfill.run'),
+    ]) {
+      expect(span.get('cache.sync_mode')).toBe('paged');
+      expect(span.get('cache.sync_fallback_reason')).toBe('flag_off');
+    }
+    expect(
+      anonymousSpans('graphql_cache.backfill.run')[0]?.get('cache.sync_outcome')
+    ).toBe('interrupted');
   });
 
-  it('keeps paging when only the flag finishes loading', async () => {
-    // PostHog answers `loading` first and then the same `enabled` value.
+  it('starts nothing until the flag has loaded, then only what it picked', async () => {
+    // PostHog answers `loading` first, read as off, and then the user's value.
     const [flag, setFlag] = createSignal({
       enabled: false,
       payload: undefined,
@@ -291,26 +323,52 @@ describe('streamed cache sync', () => {
           ? flag
           : () => ({ enabled: true, payload: undefined })
       );
-    graphqlMocks.hydrateGraphqlSoup
-      .mockReset()
-      .mockReturnValue(new Promise(() => {}));
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
+    expect(startSyncStream).not.toHaveBeenCalled();
+
+    setFlag({ enabled: true, payload: undefined, loading: false });
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledOnce());
+    expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
+    rendered.unmount();
+  });
+
+  it('stops a host run left from an earlier page before paging', async () => {
+    streamedSync(false);
+    syncCacheHost.sync.stop.mockClear();
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
     await vi.waitFor(() =>
-      expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalledOnce()
+      expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    setFlag({ enabled: false, payload: undefined, loading: false });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    // A restarted backfill would ask for the channel lane's first page again.
-    expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalledOnce();
-    expect(runSyncPass).not.toHaveBeenCalled();
+    expect(syncCacheHost.sync.stop).toHaveBeenCalledOnce();
+    rendered.unmount();
+  });
+
+  it('restarts the stream when the calendar flag changes', async () => {
+    const [calendar, setCalendar] = createSignal(false);
+    featureFlagMocks.useFeatureFlag
+      .mockReset()
+      .mockImplementation((requested: { key: string }) =>
+        requested.key === 'enable-graphql-calendar'
+          ? () => ({ enabled: calendar(), payload: undefined })
+          : () => ({ enabled: true, payload: undefined })
+      );
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledOnce());
+    expect(startSyncStream.mock.calls[0]?.[1]).not.toHaveProperty('calendar');
+
+    setCalendar(true);
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledTimes(2));
+    expect(startSyncStream.mock.calls[1]?.[1]).toHaveProperty('calendar');
     rendered.unmount();
   });
 
   it('falls back to paging when the host cannot stream', async () => {
     streamedSync(true);
     // An older native build answers that it has no sync.
-    runSyncPass.mockResolvedValue({
+    startSyncStream.mockResolvedValue({
       ok: false,
       failure: { kind: 'unsupported' },
     });
@@ -319,8 +377,14 @@ describe('streamed cache sync', () => {
     await vi.waitFor(() =>
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    expect(runSyncPass).toHaveBeenCalledOnce();
+    expect(startSyncStream).toHaveBeenCalledOnce();
     rendered.unmount();
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill.run')).toHaveLength(1)
+    );
+    const run = anonymousSpans('graphql_cache.backfill.run')[0];
+    expect(run?.get('cache.sync_mode')).toBe('paged_fallback');
+    expect(run?.get('cache.sync_fallback_reason')).toBe('host_unsupported');
   });
 });
 
@@ -1714,10 +1778,14 @@ describe('soup backfill checkpoint locks', () => {
     expect(secondTab.mock.calls.map(([input]) => input)).toEqual([
       { continuation: { cursor: 'page-2', expand: true } },
     ]);
-    const spans = telemetryMocks.anonymousSpan.mock.results.map(
-      (result) => new Map(result.value.setAttr.mock.calls)
-    );
-    // Only the revisit that ran records spans; the skip records none.
+    const spans = telemetryMocks.anonymousSpan.mock.results
+      .filter(
+        (_result, index) =>
+          telemetryMocks.anonymousSpan.mock.calls[index]?.[0] ===
+          'graphql_cache.backfill'
+      )
+      .map((result) => new Map(result.value.setAttr.mock.calls));
+    // Only the revisit that ran records lane spans; the skip records none.
     expect(spans.map((span) => span.get('cache.backfill_state'))).toEqual([
       'started',
       'completed',
