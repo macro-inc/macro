@@ -1,7 +1,22 @@
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import type {
+  GraphqlAgentSessionLiteral,
+  GraphqlCalendarEventLiteral,
+  GraphqlCallLiteral,
   GraphqlCallStatus,
+  GraphqlChannelLiteral,
+  GraphqlChannelThreadLiteral,
+  GraphqlChatLiteral,
+  GraphqlCrmCompanyLiteral,
+  GraphqlCrmContactLiteral,
   GraphqlDocumentLiteral,
+  GraphqlEmailLiteral,
+  GraphqlEntityFilterAst,
+  GraphqlFilterPropertiesLiteral,
+  GraphqlForeignEntityLiteral,
+  GraphqlGithubPullRequestLiteral,
+  GraphqlInitiativeLiteral,
+  GraphqlProjectLiteral,
   SoupInitialInput as GraphqlSoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
@@ -297,4 +312,56 @@ export function mapEmailView(
     .with('trash', () => 'TRASH' as const)
     .with(undefined, () => undefined)
     .otherwise(() => unsupported('email view', view));
+}
+
+/** The literal each target's GraphQL filter holds, keyed as REST bodies are. */
+export type GraphqlTargetLiterals = {
+  calf: GraphqlCalendarEventLiteral;
+  df: GraphqlDocumentLiteral;
+  pf: GraphqlProjectLiteral;
+  if: GraphqlInitiativeLiteral;
+  cf: GraphqlChatLiteral;
+  ef: GraphqlEmailLiteral;
+  chanf: GraphqlChannelLiteral;
+  cthf: GraphqlChannelThreadLiteral;
+  callf: GraphqlCallLiteral;
+  ccf: GraphqlCrmCompanyLiteral;
+  crmf: GraphqlCrmContactLiteral;
+  fef: GraphqlForeignEntityLiteral;
+  ghprf: GraphqlGithubPullRequestLiteral;
+  asf: GraphqlAgentSessionLiteral;
+  propf: GraphqlFilterPropertiesLiteral;
+};
+
+/** Each target's filter before it is encoded. */
+export type GraphqlTargetTrees = {
+  [T in keyof GraphqlTargetLiterals]?: FilterTree<GraphqlTargetLiterals[T]>;
+};
+
+/**
+ * Encodes each target's filter tree as the GraphQL `filters` input,
+ * regrouping any expression over the depth limit. Keys follow the REST
+ * translation's order, which live lists' input keys depend on.
+ */
+export function graphqlTargetFilters(
+  trees: GraphqlTargetTrees
+): GraphqlEntityFilterAst {
+  const filters: GraphqlEntityFilterAst = {};
+  if (trees.calf) filters.calendarEventFilter = graphqlExpr(trees.calf);
+  if (trees.df) filters.documentFilter = graphqlExpr(trees.df);
+  if (trees.pf) filters.projectFilter = graphqlExpr(trees.pf);
+  if (trees.if) filters.initiativeFilter = graphqlExpr(trees.if);
+  if (trees.cf) filters.chatFilter = graphqlExpr(trees.cf);
+  if (trees.ef) filters.emailFilter = { tree: graphqlExpr(trees.ef) };
+  if (trees.chanf) filters.channelFilter = graphqlExpr(trees.chanf);
+  if (trees.cthf) filters.channelThreadFilter = graphqlExpr(trees.cthf);
+  if (trees.callf) filters.callFilter = graphqlExpr(trees.callf);
+  if (trees.ccf) filters.crmCompanyFilter = graphqlExpr(trees.ccf);
+  if (trees.crmf) filters.crmContactFilter = graphqlExpr(trees.crmf);
+  if (trees.fef) filters.foreignEntityFilter = graphqlExpr(trees.fef);
+  if (trees.ghprf)
+    filters.githubPullRequestFilter = graphqlExpr(trees.ghprf);
+  if (trees.asf) filters.agentSessionFilter = graphqlExpr(trees.asf);
+  if (trees.propf) filters.propertiesFilter = graphqlExpr(trees.propf);
+  return filters;
 }

@@ -3,7 +3,9 @@ import {
   chainTrees,
   type FilterTree,
   fileAssociationExpr,
+  type GraphqlTargetLiterals,
   graphqlExpr,
+  graphqlTargetFilters,
   leafTree,
   literalTree,
   mapBoolean,
@@ -17,23 +19,11 @@ import {
   unsupported,
 } from '@queries/soup/graphql/filter-ast';
 import type {
-  GraphqlAgentSessionLiteral,
-  GraphqlCalendarEventLiteral,
-  GraphqlCallLiteral,
-  GraphqlChannelLiteral,
-  GraphqlChannelThreadLiteral,
-  GraphqlChatLiteral,
-  GraphqlCrmCompanyLiteral,
-  GraphqlCrmContactLiteral,
   GraphqlDateLiteral,
   GraphqlDocumentExpr,
   GraphqlDocumentLiteral,
-  GraphqlEmailLiteral,
   GraphqlEntityFilterAst,
   GraphqlFilterPropertiesLiteral,
-  GraphqlForeignEntityLiteral,
-  GraphqlInitiativeLiteral,
-  GraphqlProjectLiteral,
   GraphqlSimpleSortMethod,
   GraphqlSortDirection,
   SoupInitialInput,
@@ -59,22 +49,7 @@ import type {
 } from './types';
 
 /** The literal each target's GraphQL filter expression holds. */
-type GraphqlLiterals = {
-  df: GraphqlDocumentLiteral;
-  calf: GraphqlCalendarEventLiteral;
-  ef: GraphqlEmailLiteral;
-  chanf: GraphqlChannelLiteral;
-  cthf: GraphqlChannelThreadLiteral;
-  cf: GraphqlChatLiteral;
-  pf: GraphqlProjectLiteral;
-  if: GraphqlInitiativeLiteral;
-  callf: GraphqlCallLiteral;
-  fef: GraphqlForeignEntityLiteral;
-  ccf: GraphqlCrmCompanyLiteral;
-  crmf: GraphqlCrmContactLiteral;
-  asf: GraphqlAgentSessionLiteral;
-  propf: GraphqlFilterPropertiesLiteral;
-};
+type GraphqlLiterals = Omit<GraphqlTargetLiterals, 'ghprf'>;
 
 /**
  * A compiled query before it is encoded: each target's filter as a tree, so
@@ -622,22 +597,7 @@ export function bothGraphqlFilterTrees(
 export function graphqlFiltersFromTrees(
   trees: GraphqlFilterTrees
 ): GraphqlEntityFilterAst {
-  const filters: GraphqlEntityFilterAst = {};
-  if (trees.calf) filters.calendarEventFilter = graphqlExpr(trees.calf);
-  if (trees.df) filters.documentFilter = graphqlExpr(trees.df);
-  if (trees.pf) filters.projectFilter = graphqlExpr(trees.pf);
-  if (trees.if) filters.initiativeFilter = graphqlExpr(trees.if);
-  if (trees.cf) filters.chatFilter = graphqlExpr(trees.cf);
-  if (trees.ef) filters.emailFilter = { tree: graphqlExpr(trees.ef) };
-  if (trees.chanf) filters.channelFilter = graphqlExpr(trees.chanf);
-  if (trees.cthf) filters.channelThreadFilter = graphqlExpr(trees.cthf);
-  if (trees.callf) filters.callFilter = graphqlExpr(trees.callf);
-  if (trees.ccf) filters.crmCompanyFilter = graphqlExpr(trees.ccf);
-  if (trees.crmf) filters.crmContactFilter = graphqlExpr(trees.crmf);
-  if (trees.fef) filters.foreignEntityFilter = graphqlExpr(trees.fef);
-  if (trees.asf) filters.agentSessionFilter = graphqlExpr(trees.asf);
-  if (trees.propf) filters.propertiesFilter = graphqlExpr(trees.propf);
-  return filters;
+  return graphqlTargetFilters(trees);
 }
 
 /** A query state as the GraphQL Soup `filters` input. */
