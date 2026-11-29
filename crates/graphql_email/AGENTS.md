@@ -47,9 +47,12 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 - Build one `EmailServiceEmailContentReader` per request and clone it into the
   metadata, Mail projection and content loaders: its access loader merges the
   threads they ask for at the same time into one
-  `generate_email_thread_view_access_receipts` call. It keeps no answers
-  (subscription data outlives a payload) and its span records the opaque
-  `viewer_id`, never the email-bearing user id.
+  `generate_email_thread_view_access_receipts` call. Its dispatch threshold
+  (`THREAD_ACCESS_DISPATCH_KEYS`) stays above the largest Soup page
+  (`PAGE_THREADS`, the metadata and Mail projection loaders' batch size), so
+  a full page's readers share one check; raise them together. It keeps no
+  answers (subscription data outlives a payload) and its span records the
+  opaque `viewer_id`, never the email-bearing user id.
 
 ## Related
 

@@ -12,9 +12,18 @@ use uuid::Uuid;
 
 use super::spawn_in_current_span;
 
-/// The most threads one access batch checks, the metadata and Mail
-/// projection loaders' batch size.
-const MAX_THREAD_ACCESS_KEYS: usize = 500;
+/// The most threads a Soup page holds (its `limit` clamps to 500), and the
+/// metadata and Mail projection loaders' batch size: each of those readers
+/// asks this loader for at most one page of threads at a time.
+const PAGE_THREADS: usize = 500;
+
+/// How many distinct threads make an access batch dispatch before its delay
+/// ends. A batch that dispatched on a full page would leave the next reader
+/// of that page to start a second batch for the same threads, so this stays
+/// above a page: every reader of one page joins one check. Raise it with
+/// `PAGE_THREADS`. entity_access checks a longer batch in checks of at most
+/// a page each, so no statement grows with it.
+const THREAD_ACCESS_DISPATCH_KEYS: usize = 2 * PAGE_THREADS;
 
 /// A viewer's View access to one email thread.
 #[derive(Debug, Clone)]
@@ -61,7 +70,7 @@ where
         ThreadAccessLoader { access, viewer_id },
         spawn_in_current_span,
     )
-    .max_batch_size(MAX_THREAD_ACCESS_KEYS);
+    .max_batch_size(THREAD_ACCESS_DISPATCH_KEYS);
     // Subscription data outlives one payload, and access can change between
     // update events: coalesce concurrent fields, but keep no answers.
     loader.enable_all_cache(false);

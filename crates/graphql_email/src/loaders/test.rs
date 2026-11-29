@@ -826,6 +826,34 @@ async fn concurrent_readers_share_one_thread_access_check() {
 }
 
 #[tokio::test]
+async fn readers_of_a_full_page_share_one_thread_access_check() {
+    let content = Arc::new(RecordingContentService::default());
+    let access = TestAccessService {
+        allow: true,
+        ..Default::default()
+    };
+    let batches = access.thread_batches.clone();
+    let reader = EmailServiceEmailContentReader::new(content.clone(), Arc::new(access), None);
+    let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
+    // The largest page a Soup query returns.
+    let threads = (1..=500).map(Uuid::from_u128).collect::<Vec<_>>();
+
+    let (metadata, projections) = tokio::join!(
+        reader.get_email_thread_metadata(&user_id, threads.clone()),
+        reader.get_email_thread_mail_projections(&user_id, threads.clone()),
+    );
+
+    assert_eq!(batches.load(Ordering::SeqCst), 1);
+    assert_eq!(metadata.len(), threads.len());
+    assert_eq!(projections.len(), threads.len());
+    assert!(
+        metadata
+            .values()
+            .all(|load| matches!(load, EmailThreadMetadataLoad::Found(_)))
+    );
+}
+
+#[tokio::test]
 async fn refused_threads_stay_unavailable_through_the_shared_check() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
