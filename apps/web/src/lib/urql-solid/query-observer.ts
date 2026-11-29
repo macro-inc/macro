@@ -159,9 +159,10 @@ export class QueryObserver<
    * with it: its latest reply, unless that reply kept the live view it failed
    * over or carried neither data nor an error, which leaves the answer the
    * view shows, as does urql's replay of the shown answer marked stale. A
-   * cache answer (a hit, a patch, a reread of the cache), one part of a
-   * streamed reply or another send's rows marked stale leave none: their rows
-   * can predate any send, are not the whole answer, or wait for a fresher one.
+   * cache answer (a hit, a patch, a reread of the cache), even one under the
+   * shown send's order, one part of a streamed reply or another send's rows
+   * marked stale leave none: their rows can predate any send, are not the
+   * whole answer, or wait for a fresher one.
    */
   shownAnswer(): ShownAnswer | undefined {
     return this.shown;
@@ -503,6 +504,10 @@ export class QueryObserver<
     // One part of a streamed reply is no whole answer, even once the stream
     // ends without the rest.
     if (result.hasNext) return undefined;
+    // Rows from the cache can predate any send, also under the order of the
+    // send whose answer the page shows: a re-executed operation keeps it.
+    const source = normalizedCacheResultMetadata(result)?.source;
+    if (source !== undefined && source !== 'live-network') return undefined;
     const order = sendOrderOf(result.operation);
     // urql replays the answer a page shows, marked stale, while another send
     // of its query is out: the rows are still that answer. Rows marked stale
@@ -512,8 +517,6 @@ export class QueryObserver<
       return order !== undefined && order === this.shown?.order
         ? this.shown
         : undefined;
-    const source = normalizedCacheResultMetadata(result)?.source;
-    if (source !== undefined && source !== 'live-network') return undefined;
     return order === undefined ? undefined : { order, error };
   }
 

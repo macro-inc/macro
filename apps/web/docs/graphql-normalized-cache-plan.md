@@ -1486,9 +1486,10 @@ errors that the cache exchange does not apply, because the page already shows
 a view it keeps through a failed reply (`keepsLiveQueryView`), changes
 nothing, and so do a reply with neither data nor an error and urql's replay
 of the answer a page shows, which it marks stale while another request of the
-same query is out. One part of a streamed
-reply, or another request's rows marked stale, leaves the page no answer, also
-when that request ends without the rest. A page counts by its position and
+same query is out. One part of a streamed reply, another request's rows
+marked stale, or the cache's rows, also under the order of the request whose
+answer the page shows (a re-executed operation keeps it), leave the page no
+answer, also when that request ends without the rest. A page counts by its position and
 its cursor: a page the refresh's own first page moved to another cursor is
 replaced, and what the old page is handed before the replacement takes its
 place is not the replacement's answer. A

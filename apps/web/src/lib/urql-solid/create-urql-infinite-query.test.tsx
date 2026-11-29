@@ -1,4 +1,8 @@
 import {
+  type NormalizedCacheResultMetadata,
+  withResultMetadata,
+} from '@graphql-cache/exchange/cache-result-metadata';
+import {
   networkRevalidated,
   networkRevalidationExchange,
   networkRevalidationIncomplete,
@@ -56,9 +60,16 @@ type FakeExecution = {
   fail(error: CombinedError): void;
   /**
    * A reply with no data and no error, one part of a streamed reply, or a
-   * reply marked stale.
+   * reply marked stale, from where the cache exchange says it came.
    */
-  reply(data: Page | null, part?: { hasNext?: boolean; stale?: boolean }): void;
+  reply(
+    data: Page | null,
+    part?: {
+      hasNext?: boolean;
+      stale?: boolean;
+      source?: NormalizedCacheResultMetadata['source'];
+    }
+  ): void;
   /** Ends the request with no result. */
   complete(): void;
   readonly unsubscribed: boolean;
@@ -86,13 +97,21 @@ function makeFakeClient(): {
         subject.next({ operation, data } as OperationResult<Page, Variables>),
       fail: (error) =>
         subject.next({ operation, error } as OperationResult<Page, Variables>),
-      reply: (data, part) =>
-        subject.next({
+      reply: (data, part) => {
+        const result = {
           operation,
           data,
           hasNext: part?.hasNext ?? false,
           stale: part?.stale ?? false,
-        } as OperationResult<Page, Variables>),
+        } as OperationResult<Page, Variables>;
+        subject.next(
+          part?.source
+            ? (withResultMetadata(result, {
+                source: part.source,
+              }) as OperationResult<Page, Variables>)
+            : result
+        );
+      },
       complete: () => subject.complete(),
       get unsubscribed() {
         return unsubscribed;
@@ -235,6 +254,43 @@ describe('createUrqlInfiniteQuery', () => {
       await read;
 
       // The page shows no whole answer to the send after the cutoff.
+      await expect(observer.readSince(cutoff)).resolves.toBe('unread');
+    }
+  );
+
+  it.each(['normalized-cache-hit', 'affected-cache-reread'] as const)(
+    'counts no read once a %s marked stale replaces the answer of the same send',
+    async (source) => {
+      const fake = makeFakeClient();
+      const observer = new InfiniteQueryObserver<
+        Page,
+        Variables,
+        string | null
+      >(fake.client, {
+        query: DOCUMENT,
+        initialPageParam: null,
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      });
+      disposals.push(() => observer.destroy());
+      fake.executions[0]?.next({ values: ['before'], nextCursor: null });
+      const cutoff = lastSendOrder();
+
+      const read = observer.refetch();
+      const reply = fake.executions[1];
+      reply?.next({ values: ['after'], nextCursor: null });
+      await read;
+      // A re-executed operation keeps its send's order; the cache answers it
+      // with older rows, and the request ends without a fresh reply.
+      reply?.reply(
+        { values: ['before'], nextCursor: null },
+        { stale: true, source }
+      );
+      reply?.complete();
+
+      expect(observer.getCurrentResult().data?.pages[0]?.values).toEqual([
+        'before',
+      ]);
       await expect(observer.readSince(cutoff)).resolves.toBe('unread');
     }
   );
