@@ -1,5 +1,6 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
+  enableEmailLabeledTrigger,
   enableEventRoutines,
   enableRoutineWebhooks,
 } from '@core/constant/featureFlags';
@@ -14,6 +15,7 @@ import {
   type EventTriggerDraft,
   eventScopeKind,
   hasWebhookTrigger,
+  type RoutineEventName,
   type RoutineTriggerDraft,
   taskTriggerProperty,
   withPropertyValues,
@@ -21,6 +23,14 @@ import {
 import { createGithubConnection } from './queries/github-link';
 import { createGithubRepositoryOptions } from './queries/github-repositories';
 import { createRoutineWebhook } from './queries/webhook';
+import {
+  RoutineEmailLabels,
+  RoutineEmailLabelsLabel,
+} from './routine-email-labels';
+import {
+  RoutineInboxesLabel,
+  RoutineInboxPicker,
+} from './routine-event-inboxes';
 import {
   RoutineEventPropertyValues,
   RoutineEventValueLabel,
@@ -46,6 +56,9 @@ function RepositoryScopeLabel(props: { trigger: EventTriggerDraft }) {
   return <span title={label()}>{label()}</span>;
 }
 
+const NONE_HIDDEN: RoutineEventName[] = [];
+const EMAIL_LABELS_HIDDEN: RoutineEventName[] = ['email.labeled'];
+
 export function RoutineTriggers(props: {
   triggers: RoutineTriggerDraft[];
   onChange: (triggers: RoutineTriggerDraft[]) => void;
@@ -55,6 +68,7 @@ export function RoutineTriggers(props: {
 }) {
   const eventRoutines = useFeatureFlag(enableEventRoutines);
   const webhooks = useFeatureFlag(enableRoutineWebhooks);
+  const emailLabels = useFeatureFlag(enableEmailLabeledTrigger);
   const github = createGithubConnection();
   const repositories = createGithubRepositoryOptions(
     () =>
@@ -92,6 +106,7 @@ export function RoutineTriggers(props: {
         layout={props.layout === 'add' ? 'add' : 'rows'}
         offerEvents={eventRoutines().enabled}
         offerWebhooks={webhooks().enabled}
+        hiddenEvents={emailLabels().enabled ? NONE_HIDDEN : EMAIL_LABELS_HIDDEN}
         renderEventGroup={(group, options) => (
           <Show
             when={group !== 'GitHub' || github().linked !== false}
@@ -105,8 +120,22 @@ export function RoutineTriggers(props: {
         renderEventCondition={(trigger, onChange) => (
           <RoutineEventCondition trigger={trigger()} onChange={onChange} />
         )}
+        renderInboxPicker={(inboxes, onChange) => (
+          <RoutineInboxPicker inboxes={inboxes} onChange={onChange} />
+        )}
+        renderInboxesLabel={(inboxes) => (
+          <RoutineInboxesLabel inboxes={inboxes} />
+        )}
         renderEventSettings={(trigger, onChange) => (
           <>
+            <Show when={trigger().events.includes('email.labeled')}>
+              <RoutineEmailLabels
+                labels={trigger().labels ?? []}
+                onChange={(labels) =>
+                  onChange({ labels: labels.length ? labels : undefined })
+                }
+              />
+            </Show>
             <Show when={taskTriggerProperty(trigger())}>
               {(property) => (
                 <RoutineEventPropertyValues
@@ -169,26 +198,33 @@ export function RoutineTriggers(props: {
         )}
         renderEventLabel={(trigger) => (
           <Show
-            when={entityKind(trigger())}
-            fallback={<RepositoryScopeLabel trigger={trigger()} />}
+            when={!trigger().events.includes('email.labeled')}
+            fallback={
+              <RoutineEmailLabelsLabel labels={trigger().labels ?? []} />
+            }
           >
-            {(kind) => (
-              <Suspense fallback={<span>Selected items</span>}>
-                <Show when={taskTriggerProperty(trigger())}>
-                  {(property) => (
-                    <RoutineEventValueLabel
-                      property={property()}
-                      values={trigger().property?.values ?? []}
-                    />
-                  )}
-                </Show>
-                <RoutineEventScopeLabel
-                  kind={kind()}
-                  ids={trigger().ids}
-                  events={trigger().events}
-                />
-              </Suspense>
-            )}
+            <Show
+              when={entityKind(trigger())}
+              fallback={<RepositoryScopeLabel trigger={trigger()} />}
+            >
+              {(kind) => (
+                <Suspense fallback={<span>Selected items</span>}>
+                  <Show when={taskTriggerProperty(trigger())}>
+                    {(property) => (
+                      <RoutineEventValueLabel
+                        property={property()}
+                        values={trigger().property?.values ?? []}
+                      />
+                    )}
+                  </Show>
+                  <RoutineEventScopeLabel
+                    kind={kind()}
+                    ids={trigger().ids}
+                    events={trigger().events}
+                  />
+                </Suspense>
+              )}
+            </Show>
           </Show>
         )}
         renderEventScope={(trigger, onChange) => (

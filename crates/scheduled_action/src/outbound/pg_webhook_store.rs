@@ -205,13 +205,15 @@ impl WebhookStore for PgWebhookStore {
         }
         sqlx::query!(
             r#"
-            INSERT INTO scheduled_action_event_run (action_id, event_id, configuration_revision, event_context)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO scheduled_action_event_run (action_id, event_id, configuration_revision, event_context, traceparent)
+            VALUES ($1, $2, $3, $4, $5)
             "#,
             admission.action_id,
             admission.event.event_id().as_uuid(),
             routine.configuration_revision,
             context,
+            // The run joins the delivery's trace.
+            crate::trace_context::current(),
         )
         .execute(&mut *tx)
         .await?;

@@ -86,7 +86,7 @@ async fn fixture_with(pool: PgPool, filter: Value) -> Fixture {
     let mut action = sample_action(user_owner(USER_A), "webhook routine");
     action.trigger = webhook_and_cron(&action, filter);
     action.event_activated_at = Some(Utc::now() - chrono::Duration::minutes(1));
-    let action = repo.create_action(action).await.unwrap();
+    let action = repo.create_action(action, None).await.unwrap();
     let webhooks = RoutineWebhooks::new(
         Arc::clone(&repo),
         PgWebhookStore::new(pool.clone()),
@@ -255,6 +255,36 @@ async fn a_delivery_is_claimed_with_its_body_as_a_webhook_event(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_delivery_run_keeps_the_trace_of_its_request(pool: PgPool) {
+    use tracing::Instrument as _;
+    let _recorded = crate::trace_context::testing::Recorded::start();
+    let fixture = fixture(pool).await;
+    let minted = fixture.mint().await;
+    let request = tracing::info_span!(parent: None, "delivery");
+    let delivered_in = request.in_scope(crate::trace_context::current);
+    assert!(delivered_in.is_some());
+    let traced = fixture
+        .post(&minted, "{}", None)
+        .instrument(request)
+        .await
+        .unwrap();
+
+    let kept = sqlx::query_scalar!(
+        "SELECT traceparent FROM scheduled_action_event_run WHERE event_id = $1",
+        run_id(traced),
+    )
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    // The run's parent is the delivery's span, inside the request's trace.
+    let trace_of = |traceparent: Option<String>| {
+        traceparent.and_then(|value| value.split('-').nth(1).map(str::to_owned))
+    };
+    assert!(kept.is_some());
+    assert_eq!(trace_of(kept), trace_of(delivered_in));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_body_failing_the_payload_tests_starts_nothing(pool: PgPool) {
     let fixture = fixture_with(
         pool,
@@ -352,7 +382,7 @@ async fn saving_without_the_trigger_revokes_the_url_for_good(pool: PgPool) {
     cron_only.trigger = sample_action(user_owner(USER_A), "cron").trigger;
     cron_only.event_activated_at = None;
     cron_only.configuration_revision = cron_only.configuration_revision.next().unwrap();
-    let saved = fixture.repo.update_action(cron_only).await.unwrap();
+    let saved = fixture.repo.update_action(cron_only, None).await.unwrap();
     assert_eq!(fixture.hooks().await, 0);
     assert!(matches!(
         fixture.post(&minted, "{}", None).await,
@@ -363,7 +393,7 @@ async fn saving_without_the_trigger_revokes_the_url_for_good(pool: PgPool) {
     restored.trigger = webhook_and_cron(&restored, json!({}));
     restored.event_activated_at = Some(Utc::now() - chrono::Duration::minutes(1));
     restored.configuration_revision = restored.configuration_revision.next().unwrap();
-    fixture.repo.update_action(restored).await.unwrap();
+    fixture.repo.update_action(restored, None).await.unwrap();
     assert!(matches!(
         fixture.post(&minted, "{}", None).await,
         Err(DeliveryError::NotFound)
@@ -372,7 +402,7 @@ async fn saving_without_the_trigger_revokes_the_url_for_good(pool: PgPool) {
     let store = PgWebhookStore::new(fixture.pool.clone());
     let cron = fixture
         .repo
-        .create_action(sample_action(user_owner(USER_A), "cron"))
+        .create_action(sample_action(user_owner(USER_A), "cron"), None)
         .await
         .unwrap();
     let hook_id = crate::domain::webhook::HookId::generate();
@@ -396,7 +426,7 @@ async fn saving_with_the_trigger_keeps_the_url(pool: PgPool) {
     let mut renamed = fixture.action.clone();
     renamed.name = "renamed".into();
     renamed.configuration_revision = renamed.configuration_revision.next().unwrap();
-    fixture.repo.update_action(renamed).await.unwrap();
+    fixture.repo.update_action(renamed, None).await.unwrap();
     fixture.post(&minted, "{}", None).await.unwrap();
 }
 

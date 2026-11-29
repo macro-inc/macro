@@ -13,6 +13,7 @@ use super::*;
 use crate::domain::event_runs::{ClaimToken, ConfigurationRevision};
 use crate::domain::event_trigger::{ActionTrigger, EventName, EventSource};
 use crate::domain::models::{ActionExecutionRecord, ActionKind, RunVisibility, ScheduledAction};
+use crate::domain::routine_limit::RoutineLimit;
 
 const OWNER: &str = "macro|webhook-owner@macro.com";
 const OTHER: &str = "macro|someone-else@macro.com";
@@ -80,7 +81,11 @@ impl ScheduledActionRepo for Repo {
     ) -> Result<crate::domain::appearance::AppearanceSet> {
         unimplemented!()
     }
-    async fn create_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn create_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn get_owned_actions(&self, _: &MacroUserIdStr<'static>) -> Result<Vec<ScheduledAction>> {
@@ -95,7 +100,11 @@ impl ScheduledActionRepo for Repo {
     async fn get_next_unclaimed_actions(&self, _: i64) -> Result<Vec<ScheduledAction>> {
         unimplemented!()
     }
-    async fn update_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn delete_action(&self, _: &Uuid) -> Result<()> {

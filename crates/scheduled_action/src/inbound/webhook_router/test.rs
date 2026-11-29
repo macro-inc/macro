@@ -463,7 +463,7 @@ async fn the_secret_is_never_traced(pool: sqlx::PgPool) {
             .unwrap();
     action.next_run_at = None;
     action.event_activated_at = Some(chrono::Utc::now() - chrono::Duration::minutes(1));
-    let action = repo.create_action(action).await.unwrap();
+    let action = repo.create_action(action, None).await.unwrap();
     let service = Arc::new(RoutineWebhooks::new(
         Arc::clone(&repo),
         PgWebhookStore::new(pool.clone()),

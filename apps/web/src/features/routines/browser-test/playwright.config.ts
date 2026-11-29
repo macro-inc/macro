@@ -1,35 +1,27 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
-const directory = fileURLToPath(new URL('.', import.meta.url));
-const webDirectory = fileURLToPath(new URL('../../../../', import.meta.url));
-const port = Number(process.env.ROUTINE_TRIGGERS_BROWSER_PORT ?? 3097);
+const WEB_DIRECTORY = fileURLToPath(new URL('../../../../', import.meta.url));
+const PORT = process.env.ROUTINE_CODE_BROWSER_PORT ?? '3076';
 export default defineConfig({
-  testDir: directory,
+  testDir: '.',
   testMatch: '*.browser.e2e.ts',
-  outputDir: `${directory}/test-results`,
-  timeout: 60_000,
-  fullyParallel: true,
+  workers: 1,
+  // The first page load on a fresh checkout pre-bundles the app's dependencies.
+  timeout: 240_000,
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    baseURL: `http://localhost:${PORT}`,
+    headless: true,
+    permissions: ['clipboard-read', 'clipboard-write'],
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     },
   },
   webServer: {
-    command: `bunx vite --config src/features/routines/browser-test/vite.config.ts --port ${port}`,
-    cwd: webDirectory,
-    url: `http://127.0.0.1:${port}`,
+    command: `MACRO_DEV_HTTPS=false bunx vite --config src/features/routines/browser-test/vite.config.ts --port ${PORT} --strictPort`,
+    cwd: WEB_DIRECTORY,
+    url: `http://localhost:${PORT}/app/`,
     reuseExistingServer: false,
-    timeout: 120_000,
+    timeout: 90_000,
   },
-  projects: [
-    { name: 'desktop', use: { viewport: { width: 1280, height: 860 } } },
-    {
-      name: 'phone',
-      use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
-    },
-  ],
 });
