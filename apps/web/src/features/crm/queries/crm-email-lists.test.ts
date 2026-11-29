@@ -1,5 +1,3 @@
-import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import {
   type CrmScopedEmail,
   crmScopedEmail,
@@ -7,11 +5,16 @@ import {
   jsonDepth,
   literalTree,
 } from '@queries/soup/graphql/filter-ast';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { buildCrmActivitySoupInput } from './activity-options';
-import { companyEmailsArgs, companyEmailsSoupInput } from './company-emails';
-import { contactEmailsArgs, contactEmailsSoupInput } from './contact-emails';
+import { companyEmailsSoupInput } from './company-emails';
+import { contactEmailsSoupInput } from './contact-emails';
+import { crmEmailListCases } from './crm-input-cases.fixtures';
 import type { CrmEmailListState } from './email-filter';
 import {
   noRecordItemsSoupInput,
@@ -46,28 +49,6 @@ const ALL_STATES: CrmEmailListState[] = (['team', 'me'] as const).flatMap(
       }))
     )
 );
-
-const rest = (args: Parameters<typeof makeGraphqlSoupInput>[0]) =>
-  JSON.stringify(makeGraphqlSoupInput(args));
-
-/** The REST translation of a mail list with every target pinned to nil. */
-const restMatchNothing = () =>
-  rest({
-    params: { limit: 100, sort_method: 'updated_at' },
-    body: {
-      calf: { l: { id: NIL_UUID } },
-      df: { l: { id: NIL_UUID } },
-      chanf: { l: { ChannelId: NIL_UUID } },
-      cthf: { l: { ThreadId: NIL_UUID } },
-      cf: { l: { cid: NIL_UUID } },
-      pf: { l: { pid: NIL_UUID } },
-      callf: { l: { CallId: NIL_UUID } },
-      ccf: { l: { id: NIL_UUID } },
-      fef: { l: { id: NIL_UUID } },
-      emailView: 'all',
-      ef: { l: { ThreadId: NIL_UUID } },
-    },
-  });
 
 const value = fc.oneof(
   fc.constantFrom('example.com', 'Example.COM', 'mail.example.org'),
@@ -123,48 +104,32 @@ function expectScopeCarriesTree(value: unknown): number {
 }
 
 describe('CRM email list inputs', () => {
-  it.each([
-    ['company', 20],
-    ['company', 40],
-    ['contact', 250],
-    ['contact', 500],
-  ] as const)(
-    'a %s list of %i values equals the REST translation',
-    (kind, count) => {
-      for (const state of ALL_STATES) {
-        const graphql =
+  it('sends the first page and input key each mail list sent before', () => {
+    const cases = Object.entries(crmEmailListCases());
+    expect(cases.length).toBe(48);
+    for (const [name, { kind, values, state }] of cases)
+      expect(
+        firstPageRecord(
           kind === 'company'
-            ? companyEmailsSoupInput(domains(count), state)
-            : contactEmailsSoupInput(addresses(count), state);
-        const args =
-          kind === 'company'
-            ? companyEmailsArgs(domains(count), state)
-            : contactEmailsArgs(addresses(count), state);
-        expect(JSON.stringify(graphql)).toBe(rest(args));
-        expect(expectScopeCarriesTree(graphql)).toBe(1);
-      }
-    }
-  );
+            ? companyEmailsSoupInput(values, state)
+            : contactEmailsSoupInput(values, state)
+        ),
+        name
+      ).toEqual(recordedFirstPage(name));
+  });
 
-  it('equals the REST translation for any list and view', () => {
+  it('sends the CRM scope with its tree for any list and view', () => {
     fc.assert(
       fc.property(
         fc.constantFrom('company' as const, 'contact' as const),
         fc.array(value, { maxLength: 80 }),
         states,
         (kind, values, state) => {
-          const graphql =
+          const input =
             kind === 'company'
               ? companyEmailsSoupInput(values, state)
               : contactEmailsSoupInput(values, state);
-          const args =
-            kind === 'company'
-              ? companyEmailsArgs(values, state)
-              : contactEmailsArgs(values, state);
-          expect(JSON.stringify(graphql)).toBe(
-            values.length ? rest(args) : restMatchNothing()
-          );
-          expect(expectScopeCarriesTree(graphql)).toBe(values.length ? 1 : 0);
+          expect(expectScopeCarriesTree(input)).toBe(values.length ? 1 : 0);
         }
       ),
       { numRuns: RUNS, seed: SEED }
@@ -175,11 +140,11 @@ describe('CRM email list inputs', () => {
     'a %s list with no values matches nothing in every view',
     (kind) => {
       for (const state of ALL_STATES) {
-        const graphql =
+        const input =
           kind === 'company'
             ? companyEmailsSoupInput([], state)
             : contactEmailsSoupInput([], state);
-        expect(JSON.stringify(graphql)).toBe(restMatchNothing());
+        expect(input.filters).toEqual(noRecordItemsSoupInput().filters);
       }
     }
   );
@@ -188,9 +153,9 @@ describe('CRM email list inputs', () => {
     'regroups a scope of %i addresses within the depth limit',
     (count) => {
       const input = contactEmailsSoupInput(addresses(count), ALL_STATES[0]);
-      expect(
-        jsonDepth(input.initial.filters?.emailFilter?.tree)
-      ).toBeLessThanOrEqual(62);
+      expect(jsonDepth(input.filters?.emailFilter?.tree)).toBeLessThanOrEqual(
+        62
+      );
     }
   );
 });

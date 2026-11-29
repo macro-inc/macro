@@ -4,7 +4,7 @@ import type { FacetFilterTrees } from '../../soup';
 
 /**
  * Every Soup target but email pinned to an id that cannot exist, as GraphQL
- * filter trees: the CRM lists' `NO_*` REST bodies without `ef`.
+ * filter trees.
  */
 export const NO_OTHER_TARGET_TREES = {
   calf: literalTree({ id: NIL_UUID }),

@@ -16,8 +16,8 @@ vi.mock('@service-storage/crm-access-authority', () => ({
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@queries/soup/items', () => ({
   QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
-  useSoupAstItemsQuery: (
-    _args: unknown,
+  useSoupItemsQuery: (
+    _input: unknown,
     options: typeof state.companyOptions
   ) => {
     state.companyOptions = options;

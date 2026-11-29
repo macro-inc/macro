@@ -1,10 +1,11 @@
 import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import type { SoupAstBody } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { crmActivityBody } from './activity-filter';
-import { companyEmailsArgs, companyEmailsSoupInput } from './company-emails';
-import { contactEmailsArgs, contactEmailsSoupInput } from './contact-emails';
+import { buildCrmActivitySoupInput } from './activity-options';
+import { companyEmailsSoupInput } from './company-emails';
+import { contactEmailsSoupInput } from './contact-emails';
 import {
   inputCanIncludeCrm,
   inputCanIncludeCrmContacts,
@@ -18,9 +19,9 @@ import {
   listReadsCrmEmail,
 } from './list-refresh';
 import {
-  recordCallsBody,
-  recordFilesBody,
-  recordReferencesBody,
+  recordCallsSoupInput,
+  recordFilesSoupInput,
+  recordReferencesSoupInput,
 } from './record-items';
 
 const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
@@ -72,28 +73,93 @@ const bodies: fc.Arbitrary<SoupAstBody> = fc
 
 const STATE = { view: 'team', signalView: 'all', primaryLinkId: undefined };
 
-/** The REST bodies the CRM builders send. */
-const BUILT: [string, SoupAstBody][] = [
-  ['company emails', companyEmailsArgs(DOMAINS, STATE as never).body],
+const COMPANY = { type: 'company' as const, id: ID, domains: DOMAINS };
+const CONTACT = { type: 'contact' as const, id: ID, emails: ['a@example.com'] };
+
+/**
+ * What each CRM builder's input reads: whether it can include CRM records
+ * and contacts, reads CRM mail, reads mail by a CRM scope, and which of
+ * `DOMAINS` it reads company mail on.
+ */
+const BUILT: [
+  string,
+  SoupInitialInput,
+  boolean,
+  boolean,
+  boolean,
+  boolean,
+  string[],
+][] = [
+  [
+    'company emails',
+    companyEmailsSoupInput(DOMAINS, STATE as never),
+    false,
+    false,
+    true,
+    true,
+    DOMAINS,
+  ],
   [
     'company emails, Me and Signal',
-    companyEmailsArgs(DOMAINS, {
+    companyEmailsSoupInput(DOMAINS, {
       view: 'me',
       signalView: 'signal',
       primaryLinkId: ID,
-    }).body,
+    }),
+    false,
+    false,
+    true,
+    true,
+    DOMAINS,
   ],
-  ['contact emails', contactEmailsArgs(['a@example.com'], STATE as never).body],
+  [
+    'contact emails',
+    contactEmailsSoupInput(['a@example.com'], STATE as never),
+    false,
+    false,
+    true,
+    true,
+    [],
+  ],
   ...(['tasks', 'notes', 'calls', 'email'] as const).map(
-    (tab): [string, SoupAstBody] => [`${tab} activity`, crmActivityBody(tab)]
+    (tab): (typeof BUILT)[number] => [
+      `${tab} activity`,
+      buildCrmActivitySoupInput(tab),
+      false,
+      false,
+      true,
+      false,
+      [],
+    ]
   ),
-  ...[
-    { type: 'company' as const, id: ID, domains: DOMAINS },
-    { type: 'contact' as const, id: ID, emails: ['a@example.com'] },
-  ].flatMap((scope): [string, SoupAstBody][] => [
-    [`${scope.type} files`, recordFilesBody(scope)],
-    [`${scope.type} calls`, recordCallsBody(scope)],
-    [`${scope.type} references`, recordReferencesBody(scope)],
+  ...[COMPANY, CONTACT].flatMap((scope): (typeof BUILT)[number][] => [
+    [
+      `${scope.type} files`,
+      recordFilesSoupInput(scope),
+      false,
+      false,
+      false,
+      false,
+      [],
+    ],
+    [
+      `${scope.type} calls`,
+      recordCallsSoupInput(scope),
+      false,
+      false,
+      true,
+      false,
+      [],
+    ],
+    [
+      `${scope.type} references`,
+      recordReferencesSoupInput(scope),
+      true,
+      true,
+      true,
+      false,
+      [],
+    ],
   ]),
 ];
 
@@ -118,9 +184,21 @@ function expectReadersAgree(body: SoupAstBody) {
 }
 
 describe('CRM list readers over GraphQL input', () => {
-  it.each(BUILT)('agree with the REST readers for %s', (_name, body) => {
-    expectReadersAgree(body);
-  });
+  it.each(BUILT)(
+    'read %s',
+    (_name, input, crm, contacts, crmEmail, contribution, companyDomains) => {
+      const firstPage = { initial: input };
+      expect(inputCanIncludeCrm(firstPage)).toBe(crm);
+      expect(inputCanIncludeCrmContacts(firstPage)).toBe(contacts);
+      expect(inputReadsCrmEmail(firstPage)).toBe(crmEmail);
+      expect(inputReadsContributionEmail(firstPage)).toBe(contribution);
+      for (const domain of DOMAINS)
+        expect(inputReadsCompanyEmail(firstPage, [domain])).toBe(
+          companyDomains.includes(domain)
+        );
+      expect(inputReadsCompanyEmail(firstPage, [])).toBe(false);
+    }
+  );
 
   it('agree with the REST readers for any lowercase body', () => {
     fc.assert(fc.property(bodies, expectReadersAgree), {
@@ -130,11 +208,16 @@ describe('CRM list readers over GraphQL input', () => {
   });
 
   it('match a company scope in any case, where REST matches only its own', () => {
-    const body = companyEmailsArgs(['Example.COM'], STATE as never).body;
+    const body: SoupAstBody = { ecd: ['Example.COM'] };
+    const built = {
+      initial: companyEmailsSoupInput(['Example.COM'], STATE as never),
+    };
     expect(isCompanyEmailBody(body, ['example.com'])).toBe(false);
     expect(inputReadsCompanyEmail(input(body), ['example.com'])).toBe(true);
+    expect(inputReadsCompanyEmail(built, ['example.com'])).toBe(true);
     expect(isCompanyEmailBody(body, ['Example.COM'])).toBe(true);
     expect(inputReadsCompanyEmail(input(body), ['Example.COM'])).toBe(true);
+    expect(inputReadsCompanyEmail(built, ['Example.COM'])).toBe(true);
   });
 
   it.each([
@@ -153,11 +236,10 @@ describe('CRM list readers over GraphQL input', () => {
 
   it("read the builders' empty-scope inputs as no scope", () => {
     const state = STATE as never;
-    for (const [args, graphql] of [
-      [companyEmailsArgs([], state), companyEmailsSoupInput([], state)],
-      [contactEmailsArgs([], state), contactEmailsSoupInput([], state)],
-    ] as const) {
-      expect(isContributionEmailRead(args.body)).toBe(true);
+    for (const graphql of [
+      { initial: companyEmailsSoupInput([], state) },
+      { initial: contactEmailsSoupInput([], state) },
+    ]) {
       expect(inputReadsContributionEmail(graphql)).toBe(false);
       expect(inputReadsCrmEmail(graphql)).toBe(false);
       expect(inputReadsCompanyEmail(graphql, DOMAINS)).toBe(false);

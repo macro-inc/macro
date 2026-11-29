@@ -186,7 +186,8 @@ editor stops that so Tab reaches each action. Only committed responses update co
 and company eligibility included), both company lists, address lookups and
 normalized contact fields, with session and stale-response fences. A lookup
 keeps naming the contact only while the contact holds the looked-up address.
-The Emails tab sends every address in `eca`, and Files adds one
+The Emails tab sends every address as the CRM scope (`crmScope.addresses`),
+and Files adds one
 email-attachment participant leaf per address; the server rejects the whole
 Emails request when an address is no longer the contact's, so both read the
 committed list.
@@ -275,8 +276,8 @@ context; later flag, focus or record changes leave the open draft unchanged.
 The Soup and email SQL optimizations are independent of this frontend gate.
 
 The workspace activity feeds are CRM-linked, not unfiltered app shortcuts.
-`queries/activity.ts` sends a constant-size `crma: 'activity'` association
-selector. CRM resolves every visible company and contact on the server before
+`queries/activity.ts` sends a constant-size `crmAssociation: { activity: true }`
+association selector. CRM resolves every visible company and contact on the server before
 Soup filters and paginates the result; the browser does not prefetch the full
 CRM or enumerate record IDs in filter trees. The scope excludes hidden records,
 including for administrators, and keeps distinct contact IDs even when their

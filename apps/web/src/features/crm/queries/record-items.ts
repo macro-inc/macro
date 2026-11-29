@@ -5,10 +5,7 @@ import {
   literalTree,
   notTree,
 } from '@queries/soup/graphql/filter-ast';
-import type {
-  SoupAstItemsQuery,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import type { SoupAstItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import type {
   GraphqlDocumentLiteral,
   GraphqlEntityFilterAst,
@@ -18,26 +15,6 @@ import type { Accessor } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { CrmRecordScope } from '../core/record';
 import { NO_MATCH_TREES } from './no-match-trees';
-
-type AstNode = Record<string, unknown>;
-
-const leaf = (literal: AstNode | string): AstNode => ({ l: literal });
-const or = (nodes: AstNode[]): AstNode =>
-  nodes.reduce((acc, node) => ({ '|': [acc, node] }));
-
-/** Every soup target pinned to an id that cannot exist. */
-const NO_ITEMS = {
-  calf: leaf({ id: NIL_UUID }),
-  df: leaf({ id: NIL_UUID }),
-  chanf: leaf({ ChannelId: NIL_UUID }),
-  cthf: leaf({ ThreadId: NIL_UUID }),
-  cf: leaf({ cid: NIL_UUID }),
-  pf: leaf({ pid: NIL_UUID }),
-  callf: leaf({ CallId: NIL_UUID }),
-  ccf: leaf({ id: NIL_UUID }),
-  fef: leaf({ id: NIL_UUID }),
-  ef: leaf({ ThreadId: NIL_UUID }),
-};
 
 /**
  * The record as a Soup CRM association: items whose Companies or Contacts
@@ -50,56 +27,6 @@ export function crmAssociation(scope: CrmRecordScope) {
     .with({ type: 'company' }, ({ id }) => ({ company: id }))
     .with({ type: 'contact' }, ({ id }) => ({ contact: id }))
     .exhaustive(() => ({ company: NIL_UUID }));
-}
-
-/** Email addresses or domains of the people at the record. */
-const participants = (scope: CrmRecordScope): AstNode[] =>
-  match(scope)
-    .with({ type: 'company' }, ({ domains }) =>
-      domains.map((domain) => leaf({ eap: { Domain: domain } }))
-    )
-    .with({ type: 'contact' }, ({ emails }) =>
-      emails.map((email) => leaf({ eap: { Complete: email } }))
-    )
-    .exhaustive(() => []);
-
-/**
- * Non-task documents associated with the record, plus attachments of emails
- * exchanged with its people.
- */
-export function recordFilesBody(scope: CrmRecordScope) {
-  return {
-    ...NO_ITEMS,
-    df: {
-      '&': [
-        { '!': leaf({ dst: 'task' }) },
-        or([leaf({ crm: crmAssociation(scope) }), ...participants(scope)]),
-      ],
-    },
-  };
-}
-
-/**
- * Calls associated with the record. Calls are linked to the CRM records of
- * their participants when they end, and call threads can mention the record.
- */
-export function recordCallsBody(scope: CrmRecordScope) {
-  const { callf: _calls, ...others } = NO_ITEMS;
-  return { ...others, crma: crmAssociation(scope) };
-}
-
-/**
- * Items of any type associated with the record: files, tasks, chats,
- * projects, email threads, channels, channel messages, calls, events, and
- * other CRM records whose discussions reference it. Initiatives and database
- * rows are opt-in Soup sources this body does not request.
- */
-export function recordReferencesBody(scope: CrmRecordScope) {
-  return {
-    crma: crmAssociation(scope),
-    crmf: leaf('include'),
-    emailView: 'all' as const,
-  };
 }
 
 /**
@@ -118,60 +45,7 @@ export function recordListFailure(
   };
 }
 
-const PARAMS = { limit: 100, sort_method: 'updated_at' } as const;
-
-/** Files associated with a CRM record, via `/soup/ast`. */
-export function useRecordFilesQuery(
-  createQuery: typeof useSoupAstItemsQuery,
-  scope: Accessor<CrmRecordScope | undefined>
-) {
-  return createQuery(
-    () => {
-      const current = scope();
-      return {
-        params: PARAMS,
-        body: current ? recordFilesBody(current) : NO_ITEMS,
-      };
-    },
-    () => ({ enabled: !!scope() })
-  );
-}
-
-/** Items of any type associated with a CRM record, via `/soup/ast`. */
-export function useRecordReferencesQuery(
-  createQuery: typeof useSoupAstItemsQuery,
-  scope: Accessor<CrmRecordScope | undefined>
-) {
-  return createQuery(
-    () => {
-      const current = scope();
-      return {
-        params: PARAMS,
-        body: current ? recordReferencesBody(current) : NO_ITEMS,
-      };
-    },
-    () => ({ enabled: !!scope() })
-  );
-}
-
-/** Calls associated with a CRM record, via `/soup/ast`. */
-export function useRecordCallsQuery(
-  createQuery: typeof useSoupAstItemsQuery,
-  scope: Accessor<CrmRecordScope | undefined>
-) {
-  return createQuery(
-    () => {
-      const current = scope();
-      return {
-        params: PARAMS,
-        body: current ? recordCallsBody(current) : NO_ITEMS,
-      };
-    },
-    () => ({ enabled: !!scope() })
-  );
-}
-
-/** `participants` as GraphQL document trees. */
+/** Email addresses or domains of the people at the record, as document trees. */
 const participantTrees = (scope: CrmRecordScope) =>
   match(scope)
     .with({ type: 'company' }, ({ domains }) =>
@@ -190,21 +64,22 @@ const participantTrees = (scope: CrmRecordScope) =>
     )
     .exhaustive(() => []);
 
-/** The first page of a record list, as `PARAMS` reads it. */
+/** The first page of a record list: the newest 100 items. */
 const recordSoupInput = (
   filters: GraphqlEntityFilterAst,
   emailView?: 'ALL'
-): { initial: SoupInitialInput } => ({
-  initial: {
-    limit: PARAMS.limit,
-    expand: true,
-    sortMethod: 'UPDATED_AT',
-    emailView,
-    filters,
-  },
+): SoupInitialInput => ({
+  limit: 100,
+  expand: true,
+  sortMethod: 'UPDATED_AT',
+  emailView,
+  filters,
 });
 
-/** `recordFilesBody` as the GraphQL Soup input. */
+/**
+ * Non-task documents associated with the record, plus attachments of emails
+ * exchanged with its people.
+ */
 export function recordFilesSoupInput(scope: CrmRecordScope) {
   const associated = [
     literalTree<GraphqlDocumentLiteral>({
@@ -224,7 +99,10 @@ export function recordFilesSoupInput(scope: CrmRecordScope) {
   );
 }
 
-/** `recordCallsBody` as the GraphQL Soup input. */
+/**
+ * Calls associated with the record. Calls are linked to the CRM records of
+ * their participants when they end, and call threads can mention the record.
+ */
 export function recordCallsSoupInput(scope: CrmRecordScope) {
   const { callf: _calls, ...others } = NO_MATCH_TREES;
   return recordSoupInput(
@@ -232,7 +110,12 @@ export function recordCallsSoupInput(scope: CrmRecordScope) {
   );
 }
 
-/** `recordReferencesBody` as the GraphQL Soup input. */
+/**
+ * Items of any type associated with the record: files, tasks, chats,
+ * projects, email threads, channels, channel messages, calls, events, and
+ * other CRM records whose discussions reference it. Initiatives and database
+ * rows are opt-in Soup sources this input does not request.
+ */
 export function recordReferencesSoupInput(scope: CrmRecordScope) {
   return recordSoupInput(
     graphqlTargetFilters(
@@ -246,3 +129,39 @@ export function recordReferencesSoupInput(scope: CrmRecordScope) {
 /** The input of a record list with no record: every target matches nothing. */
 export const noRecordItemsSoupInput = () =>
   recordSoupInput(graphqlTargetFilters(NO_MATCH_TREES));
+
+/**
+ * A record list over `build`. With no record the list is disabled and its
+ * input matches nothing.
+ */
+function useRecordItemsQuery(
+  createQuery: typeof useSoupItemsQuery,
+  scope: Accessor<CrmRecordScope | undefined>,
+  build: (scope: CrmRecordScope) => SoupInitialInput
+) {
+  return createQuery(
+    () => {
+      const current = scope();
+      return current ? build(current) : noRecordItemsSoupInput();
+    },
+    () => ({ enabled: !!scope() })
+  );
+}
+
+/** Files associated with a CRM record. */
+export const useRecordFilesQuery = (
+  createQuery: typeof useSoupItemsQuery,
+  scope: Accessor<CrmRecordScope | undefined>
+) => useRecordItemsQuery(createQuery, scope, recordFilesSoupInput);
+
+/** Items of any type associated with a CRM record. */
+export const useRecordReferencesQuery = (
+  createQuery: typeof useSoupItemsQuery,
+  scope: Accessor<CrmRecordScope | undefined>
+) => useRecordItemsQuery(createQuery, scope, recordReferencesSoupInput);
+
+/** Calls associated with a CRM record. */
+export const useRecordCallsQuery = (
+  createQuery: typeof useSoupItemsQuery,
+  scope: Accessor<CrmRecordScope | undefined>
+) => useRecordItemsQuery(createQuery, scope, recordCallsSoupInput);

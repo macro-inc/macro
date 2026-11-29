@@ -1,8 +1,7 @@
-import type { useSoupAstItemsQuery } from '@queries/soup/items';
+import type { useSoupItemsQuery } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
 import {
   type CrmEmailListState,
-  crmEmailListArgs,
   crmEmailListSoupInput,
   type EmailSignalView,
   type EmailView,
@@ -10,13 +9,7 @@ import {
 
 export type { EmailSignalView, EmailView } from './email-filter';
 
-/** The company's mail as REST args: its domains as the CRM scope (`ecd`). */
-export const companyEmailsArgs = (
-  domains: string[],
-  state: CrmEmailListState
-) => crmEmailListArgs({ ecd: domains }, state);
-
-/** `companyEmailsArgs` as the GraphQL Soup input. */
+/** The company's mail: its domains as the CRM scope. */
 export const companyEmailsSoupInput = (
   domains: string[],
   state: CrmEmailListState
@@ -24,10 +17,10 @@ export const companyEmailsSoupInput = (
 
 /**
  * Email threads the team has exchanged with a company, read over GraphQL
- * Soup. See `crmEmailListArgs` for the Team, Me and Signal views.
+ * Soup. See `crmEmailListSoupInput` for the Team, Me and Signal views.
  */
 export function useCompanyEmailsQuery(
-  createQuery: typeof useSoupAstItemsQuery,
+  createQuery: typeof useSoupItemsQuery,
   domains: Accessor<string[]>,
   view: Accessor<EmailView>,
   signalView: Accessor<EmailSignalView>,
@@ -35,7 +28,7 @@ export function useCompanyEmailsQuery(
 ) {
   return createQuery(
     () =>
-      companyEmailsArgs(domains(), {
+      companyEmailsSoupInput(domains(), {
         view: view(),
         signalView: signalView(),
         primaryLinkId: primaryLinkId(),

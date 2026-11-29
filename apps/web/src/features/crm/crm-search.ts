@@ -7,14 +7,14 @@ export { materializeCachedGraphqlCrmCompanies } from './queries/graphql';
 
 import { debouncedDependent } from '@core/util/debounce';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { validateSearchServiceText } from '@queries/soup/search';
 import { useInfiniteQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { crmCompanySearchQueryOptions } from './queries/company-search';
 import { useQuickAccessCrmCompaniesQuery as createSuggestions } from './queries/company-suggestions';
 export function useQuickAccessCrmCompaniesQuery() {
-  return createSuggestions(useSoupAstItemsQuery, crmAccessAllowed);
+  return createSuggestions(useSoupItemsQuery, crmAccessAllowed);
 }
 
 /** Companies the search service matches by name or domain, beyond the

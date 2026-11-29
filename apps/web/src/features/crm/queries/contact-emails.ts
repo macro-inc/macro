@@ -1,8 +1,7 @@
-import type { useSoupAstItemsQuery } from '@queries/soup/items';
+import type { useSoupItemsQuery } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
 import {
   type CrmEmailListState,
-  crmEmailListArgs,
   crmEmailListSoupInput,
   type EmailSignalView,
   type EmailView,
@@ -10,11 +9,7 @@ import {
 
 export type { EmailSignalView, EmailView } from './email-filter';
 
-/** A contact's mail as REST args: its addresses as the CRM scope (`eca`). */
-export const contactEmailsArgs = (emails: string[], state: CrmEmailListState) =>
-  crmEmailListArgs({ eca: emails }, state);
-
-/** `contactEmailsArgs` as the GraphQL Soup input. */
+/** A contact's mail: its addresses as the CRM scope. */
 export const contactEmailsSoupInput = (
   emails: string[],
   state: CrmEmailListState
@@ -22,10 +17,11 @@ export const contactEmailsSoupInput = (
 
 /**
  * Email threads involving any address of a single CRM contact, read over
- * GraphQL Soup. See `crmEmailListArgs` for the Team, Me and Signal views.
+ * GraphQL Soup. See `crmEmailListSoupInput` for the Team, Me and Signal
+ * views.
  */
 export function useContactEmailsQuery(
-  createQuery: typeof useSoupAstItemsQuery,
+  createQuery: typeof useSoupItemsQuery,
   emails: Accessor<string[]>,
   view: Accessor<EmailView>,
   signalView: Accessor<EmailSignalView>,
@@ -33,7 +29,7 @@ export function useContactEmailsQuery(
 ) {
   return createQuery(
     () =>
-      contactEmailsArgs(emails(), {
+      contactEmailsSoupInput(emails(), {
         view: view(),
         signalView: signalView(),
         primaryLinkId: primaryLinkId(),
