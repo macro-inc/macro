@@ -1406,13 +1406,18 @@ pub async fn graphql_cache_sync_start<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, CacheState>,
     args: SyncStartArgs,
+    traceparent: Option<String>,
 ) -> Result<SyncRunOutcome, String> {
     let engine = engine_handle(&state)?.downgrade();
+    let upstream_trace_id = upstream_trace_id(traceparent.as_deref()).map(str::to_owned);
     Ok(state
         .sync
-        .start(engine, args, move |publication| {
-            emit_sync_publication(&app, publication);
-        })
+        .start(
+            engine,
+            args,
+            move |publication| emit_sync_publication(&app, publication),
+            upstream_trace_id,
+        )
         .await)
 }
 

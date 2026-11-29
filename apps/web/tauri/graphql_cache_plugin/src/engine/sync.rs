@@ -60,6 +60,21 @@ pub enum SyncFailure {
     },
 }
 
+impl SyncFailure {
+    /// The wire `kind`, for telemetry.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::Busy => "busy",
+            Self::Unsupported => "unsupported",
+            Self::Aborted => "aborted",
+            Self::Http { .. } => "http",
+            Self::Stream { .. } => "stream",
+            Self::Stalled => "stalled",
+            Self::Write { .. } => "write",
+        }
+    }
+}
+
 impl From<SyncStreamError> for SyncFailure {
     /// A superseded run stops as on a stop; every other stream error is a
     /// `stream` failure of its class.

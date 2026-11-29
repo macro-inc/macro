@@ -276,7 +276,7 @@ fn a_run_writes_every_page_natively_and_publishes_it_like_hydration() {
     let (published, publish) = recorder();
     let plan = args();
 
-    let outcome = block_on(runs.start(handle.downgrade(), plan, publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, publish, None));
 
     let SyncRunOutcome::Completed(result) = &outcome else {
         panic!("expected a completed run, got {outcome:?}");
@@ -377,13 +377,13 @@ fn a_membership_lane_deletes_members_the_server_no_longer_lists() {
     let (_, publish) = recorder();
     let hydrate = args();
     assert!(matches!(
-        block_on(runs.start(handle.downgrade(), hydrate, publish)),
+        block_on(runs.start(handle.downgrade(), hydrate, publish, None)),
         SyncRunOutcome::Completed(_)
     ));
 
     let (published, publish) = recorder();
     let listing = args();
-    let outcome = block_on(runs.start(handle.downgrade(), listing, publish));
+    let outcome = block_on(runs.start(handle.downgrade(), listing, publish, None));
 
     assert!(
         matches!(outcome, SyncRunOutcome::Completed(_)),
@@ -432,7 +432,7 @@ fn a_page_for_another_account_ends_the_run_without_switching_the_cache() {
     let runs = runs_with(&opener);
     let (published, publish) = recorder();
 
-    let outcome = block_on(runs.start(handle.downgrade(), args(), publish));
+    let outcome = block_on(runs.start(handle.downgrade(), args(), publish, None));
 
     // The page is from a stale run: it stops, as on a stop.
     assert!(
@@ -481,7 +481,7 @@ fn failures_keep_written_pages_and_report_progress() {
     let plan = args();
 
     let (_, publish) = recorder();
-    let outcome = block_on(runs.start(handle.downgrade(), plan.clone(), publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan.clone(), publish, None));
     let wire = serde_json::to_value(&outcome).unwrap();
     assert_eq!(wire["ok"], false);
     assert_eq!(wire["failure"], json!({"kind": "http", "status": 401}));
@@ -489,7 +489,7 @@ fn failures_keep_written_pages_and_report_progress() {
     assert_eq!(wire["partial"]["lanes"], json!([]));
 
     let (_, publish) = recorder();
-    let outcome = block_on(runs.start(handle.downgrade(), plan, publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, publish, None));
     let SyncRunOutcome::Failed {
         failure: SyncFailure::Stream { message, class },
         partial: Some(partial),
@@ -526,7 +526,7 @@ fn a_failed_page_write_refreshes_every_view_before_the_run_fails() {
     runs.install_opener(opener.clone());
     let (published, publish) = recorder();
 
-    let outcome = block_on(runs.start(handle.downgrade(), args(), publish));
+    let outcome = block_on(runs.start(handle.downgrade(), args(), publish, None));
 
     assert!(
         matches!(
@@ -566,7 +566,7 @@ fn a_body_that_goes_silent_is_given_up_as_stalled_keeping_written_pages() {
     let plan = args();
 
     let (_, publish) = recorder();
-    let outcome = block_on(runs.start(handle.downgrade(), plan, publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, publish, None));
     assert_eq!(
         serde_json::to_value(&outcome).unwrap()["failure"],
         json!({"kind": "stalled"})
@@ -597,7 +597,7 @@ fn a_request_that_never_answers_is_given_up_as_stalled() {
     let plan = args();
 
     let (_, publish) = recorder();
-    let outcome = block_on(runs.start(handle.downgrade(), plan.clone(), publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan.clone(), publish, None));
     assert!(matches!(
         outcome,
         SyncRunOutcome::Failed {
@@ -607,7 +607,7 @@ fn a_request_that_never_answers_is_given_up_as_stalled() {
     ));
     // The slot is free: the next run starts instead of answering busy.
     let (_, publish) = recorder();
-    let outcome = block_on(runs.start(handle.downgrade(), plan, publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, publish, None));
     assert!(matches!(
         outcome,
         SyncRunOutcome::Failed {
@@ -644,7 +644,7 @@ fn stop_ends_a_waiting_run_while_reads_proceed_between_pages() {
                 if matches!(publication, SyncPublication::Hydrated(_)) {
                     let _ = written_tx.send(());
                 }
-            })
+            }, None)
             .await
         }
     });
@@ -656,7 +656,7 @@ fn stop_ends_a_waiting_run_while_reads_proceed_between_pages() {
     let state = block_on(handle.sync_lane_states());
     assert_eq!(state[0].pages, 1);
     assert_eq!(
-        block_on(runs.start(handle.downgrade(), plan.clone(), |_| {})),
+        block_on(runs.start(handle.downgrade(), plan.clone(), |_| {}, None)),
         SyncRunOutcome::Failed {
             failure: SyncFailure::Busy,
             partial: None
@@ -677,7 +677,7 @@ fn stop_ends_a_waiting_run_while_reads_proceed_between_pages() {
     assert_eq!(opener.bodies.dropped(), 1);
     // Stopping frees the slot.
     assert!(matches!(
-        block_on(runs.start(handle.downgrade(), plan, |_| {})),
+        block_on(runs.start(handle.downgrade(), plan, |_| {}, None)),
         SyncRunOutcome::Completed(_)
     ));
 }
@@ -702,12 +702,12 @@ fn stop_reaches_a_run_that_is_still_reading_its_saved_state() {
     });
     block_on(held_rx).unwrap();
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
-    let mut starting = Box::pin(runs.start(handle.downgrade(), plan.clone(), |_| {}));
+    let mut starting = Box::pin(runs.start(handle.downgrade(), plan.clone(), |_| {}, None));
     assert!(starting.as_mut().poll(&mut context).is_pending());
 
     // The starting run already holds the slot.
     assert_eq!(
-        block_on(runs.start(handle.downgrade(), plan, |_| {})),
+        block_on(runs.start(handle.downgrade(), plan, |_| {}, None)),
         SyncRunOutcome::Failed {
             failure: SyncFailure::Busy,
             partial: None
@@ -744,7 +744,7 @@ fn a_run_that_cannot_start_frees_the_slot() {
     let closed = engine().downgrade();
 
     assert_eq!(
-        block_on(runs.start(closed, args(), |_| {})),
+        block_on(runs.start(closed, args(), |_| {}, None)),
         SyncRunOutcome::Failed {
             failure: SyncFailure::Aborted,
             partial: None
@@ -753,7 +753,7 @@ fn a_run_that_cannot_start_frees_the_slot() {
 
     let handle = engine();
     assert!(matches!(
-        block_on(runs.start(handle.downgrade(), args(), |_| {})),
+        block_on(runs.start(handle.downgrade(), args(), |_| {}, None)),
         SyncRunOutcome::Completed(_)
     ));
 }
@@ -773,7 +773,7 @@ fn a_run_that_panics_frees_the_slot_and_reports_a_failure() {
     let handle = engine();
 
     assert!(matches!(
-        block_on(runs.start(handle.downgrade(), args(), |_| {})),
+        block_on(runs.start(handle.downgrade(), args(), |_| {}, None)),
         SyncRunOutcome::Failed {
             failure: SyncFailure::Write { .. },
             partial: None
@@ -781,7 +781,7 @@ fn a_run_that_panics_frees_the_slot_and_reports_a_failure() {
     ));
     // The next start is not refused as busy.
     assert!(matches!(
-        block_on(runs.start(handle.downgrade(), args(), |_| {})),
+        block_on(runs.start(handle.downgrade(), args(), |_| {}, None)),
         SyncRunOutcome::Completed(_)
     ));
 }
@@ -815,7 +815,7 @@ fn the_body_is_read_ahead_while_pages_are_written() {
     });
     let plan = args();
 
-    let outcome = block_on(runs.start(handle.downgrade(), plan, publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, publish, None));
 
     assert!(
         matches!(outcome, SyncRunOutcome::Completed(_)),
@@ -887,7 +887,7 @@ fn a_broken_frame_closes_the_connection_and_keeps_the_resume_point() {
     let runs = runs_with(&opener);
     let plan = args();
 
-    let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}, None));
 
     let SyncRunOutcome::Failed {
         failure: SyncFailure::Stream { message, class },
@@ -922,7 +922,7 @@ fn a_failed_lane_is_reported_and_the_other_lanes_finish() {
     let runs = runs_with(&opener);
     let plan = args();
 
-    let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}, None));
 
     let wire = serde_json::to_value(&outcome).unwrap();
     assert_eq!(wire["ok"], true, "{wire}");
@@ -965,7 +965,7 @@ fn cache_shutdown_stops_the_run_and_still_closes_storage() {
     let plan = args();
     let running = tauri::async_runtime::spawn({
         let state = state.clone();
-        async move { state.sync.start(weak, plan, |_| {}).await }
+        async move { state.sync.start(weak, plan, |_| {}, None).await }
     });
     block_on(reached_rx).unwrap();
 
@@ -984,7 +984,7 @@ fn cache_shutdown_stops_the_run_and_still_closes_storage() {
 fn a_host_without_an_opener_cannot_stream() {
     let handle = engine();
     let plan = args();
-    let outcome = block_on(SyncRuns::default().start(handle.downgrade(), plan, |_| {}));
+    let outcome = block_on(SyncRuns::default().start(handle.downgrade(), plan, |_| {}, None));
     assert_eq!(
         serde_json::to_value(&outcome).unwrap(),
         json!({"ok": false, "failure": {"kind": "unsupported"}})
@@ -1025,7 +1025,7 @@ fn hydrated_pages_coalesce_into_one_publication_per_interval() {
     };
     let plan = args();
 
-    let outcome = block_on(runs.start(handle.downgrade(), plan, publish));
+    let outcome = block_on(runs.start(handle.downgrade(), plan, publish, None));
 
     assert!(
         matches!(outcome, SyncRunOutcome::Completed(_)),
@@ -1078,7 +1078,7 @@ fn a_held_back_page_publishes_when_its_interval_ends_without_more_bytes() {
                 if let SyncPublication::Hydrated(HydratedPages { write, .. }) = publication {
                     let _ = hydrated_tx.send(write.revision.parse::<u64>().unwrap());
                 }
-            })
+            }, None)
             .await
         }
     });
@@ -1120,7 +1120,7 @@ fn hydrated_pages_carry_the_authority_generation_they_were_written_under() {
         if let SyncPublication::Hydrated(pages) = publication {
             sink.lock().unwrap().push(pages.authority_generation);
         }
-    }));
+    }, None));
 
     assert!(matches!(outcome, SyncRunOutcome::Completed(_)), "{outcome:?}");
     // Webviews of this generation take the pages' search hints.

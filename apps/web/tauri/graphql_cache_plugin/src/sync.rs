@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use tracing::Instrument;
 
 #[cfg(test)]
 mod test;
@@ -192,11 +193,16 @@ impl SyncRuns {
     /// started it reloads. It takes the slot before it waits for anything, so
     /// a stop, suspension, clear or shutdown also reaches a run that is still
     /// reading its saved lane state.
+    ///
+    /// `upstream_trace_id` is the trace id of the webview span that started
+    /// the run, recorded on the run's span: native spans stay on the device,
+    /// and the webview's stream span gets the outcome.
     pub(crate) async fn start(
         &self,
         engine: WeakEngineHandle,
         args: SyncStartArgs,
         publish: impl Fn(SyncPublication) + Send + 'static,
+        upstream_trace_id: Option<String>,
     ) -> SyncRunOutcome {
         let Some(opener) = self.opener.get().cloned() else {
             return SyncRunOutcome::failed(SyncFailure::Unsupported);
@@ -233,7 +239,9 @@ impl SyncRuns {
                         stall_timeout,
                         cancel: &cancel,
                     };
-                    drive(&engine, stream, &args, run, &hooks, publish).await
+                    drive(&engine, stream, &args, run, &hooks, publish)
+                        .instrument(run_span(&args, upstream_trace_id.as_deref()))
+                        .await
                 }
                 Err(failure) => SyncRunOutcome::failed(failure),
             };
@@ -317,16 +325,29 @@ impl Drop for RunSlot {
     }
 }
 
-/// One run: reads the stream, then checks that it ended cleanly.
-#[tracing::instrument(
-    name = "graphql_cache.sync_run",
-    skip_all,
-    fields(
+/// The span of one run: `outcome` is `complete`, `maxPages` or `deadline`
+/// for a stream that ended cleanly, `stopped` for a stop (`aborted`), or
+/// `failed`, with the failure's `failure` kind, `failure_class` and
+/// `http_status`; `pages`, `items`, `lanes` and `failed_lanes` count what it
+/// wrote.
+fn run_span(args: &SyncStartArgs, upstream_trace_id: Option<&str>) -> tracing::Span {
+    tracing::info_span!(
+        "graphql_cache.sync_run",
         pass = ?args.pass,
+        upstream.trace_id = upstream_trace_id,
+        outcome = tracing::field::Empty,
+        failure = tracing::field::Empty,
+        failure_class = tracing::field::Empty,
+        http_status = tracing::field::Empty,
         bytes = tracing::field::Empty,
-        outcome = tracing::field::Empty
+        pages = tracing::field::Empty,
+        items = tracing::field::Empty,
+        lanes = tracing::field::Empty,
+        failed_lanes = tracing::field::Empty,
     )
-)]
+}
+
+/// One run: reads the stream, then checks that it ended cleanly.
 async fn drive(
     engine: &WeakEngineHandle,
     stream: Stream<'_>,
@@ -337,32 +358,60 @@ async fn drive(
 ) -> SyncRunOutcome {
     let read = read_stream(engine, stream, args, &mut run, hooks, publish).await;
     let now = hooks.monotonic_ms();
-    let outcome = match read.and_then(|()| {
-        run.finish(now).map_err(SyncFailure::from)
-    }) {
+    let outcome = match read.and_then(|()| run.finish(now).map_err(SyncFailure::from)) {
         Ok(result) => SyncRunOutcome::Completed(result),
         Err(failure) => SyncRunOutcome::Failed {
             failure,
             partial: Some(run.partial(now)),
         },
     };
-    let span = tracing::Span::current();
-    match &outcome {
+    record_outcome(&tracing::Span::current(), &outcome);
+    outcome
+}
+
+fn record_outcome(span: &tracing::Span, outcome: &SyncRunOutcome) {
+    let result = match outcome {
         SyncRunOutcome::Completed(result) => {
-            span.record("bytes", result.bytes);
-            span.record("outcome", "completed");
+            let reason: &'static str = result.reason.into();
+            span.record("outcome", reason);
+            Some(result)
         }
         SyncRunOutcome::Failed { failure, partial } => {
-            if let Some(partial) = partial {
-                span.record("bytes", partial.bytes);
+            let stopped = *failure == SyncFailure::Aborted;
+            span.record("outcome", if stopped { "stopped" } else { "failed" });
+            span.record("failure", failure.kind());
+            match failure {
+                SyncFailure::Stream {
+                    class: Some(class), ..
+                } => {
+                    let class: &'static str = (*class).into();
+                    span.record("failure_class", class);
+                }
+                SyncFailure::Http { status, .. } => {
+                    span.record("http_status", status);
+                }
+                _ => {}
             }
-            span.record("outcome", "failed");
-            if *failure != SyncFailure::Aborted {
-                tracing::warn!(?failure, "graphql cache sync run failed");
+            if !stopped {
+                tracing::warn!(failure = failure.kind(), "graphql cache sync run failed");
             }
+            partial.as_ref()
         }
+    };
+    if let Some(result) = result {
+        let pages = result.lanes.iter().map(|lane| lane.pages).sum::<u64>();
+        let items = result.lanes.iter().map(|lane| lane.items).sum::<u64>();
+        let failed = result
+            .lanes
+            .iter()
+            .filter(|lane| lane.error.is_some())
+            .count();
+        span.record("bytes", result.bytes);
+        span.record("pages", pages);
+        span.record("items", items);
+        span.record("lanes", result.lanes.len());
+        span.record("failed_lanes", failed);
     }
-    outcome
 }
 
 /// How a run reaches the network.

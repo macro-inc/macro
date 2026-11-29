@@ -384,8 +384,9 @@ pub struct SyncLaneRunSummary {
 }
 
 /// How a successful run ended, as reported to the caller.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, strum::IntoStaticStr)]
 #[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
 pub enum SyncRunReason {
     /// Every lane finished or failed (see [`SyncLaneRunSummary::error`]).
     Complete,
