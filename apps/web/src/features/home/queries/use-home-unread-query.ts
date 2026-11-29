@@ -7,7 +7,6 @@ import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
 } from '@queries/soup/graphql/active-queries';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import {
   HomeUnreadPresenceDocument,
   type HomeUnreadPresenceQuery,
@@ -17,7 +16,7 @@ import {
   hasGraphqlCacheHost,
 } from '@service-storage/graphql-soup';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
-import { buildHomeQuery } from './home-query';
+import { buildHomeSoupInput } from './home-query';
 import { hasHomeUnreadWitness } from './home-unread';
 import { useHomeEntitiesQuery } from './use-home-query';
 
@@ -40,12 +39,10 @@ export function useHomeUnreadQuery(): Accessor<boolean> {
     if (!enabled()) return undefined;
     const context = legacy.viewContext();
     return {
-      input: makeGraphqlSoupInput(
-        buildHomeQuery({
-          ...context,
-          capabilities: { ...context.capabilities, notifiedSort: false },
-        })
-      ),
+      input: buildHomeSoupInput({
+        ...context,
+        capabilities: { ...context.capabilities, notifiedSort: false },
+      }),
     };
   });
   const query = createLiveQuery(HomeUnreadPresenceDocument, variables, () => ({

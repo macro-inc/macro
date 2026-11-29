@@ -2,13 +2,18 @@ import {
   clause,
   compileClause,
   compileFacets,
+  compileGraphqlClause,
+  compileGraphqlFacets,
   confine,
   type FacetClause,
   type FacetSelection,
+  graphqlFiltersFromFacetTrees,
   mergeAst,
+  mergeGraphqlFacetTrees,
   NIL_UUID,
 } from '@app/features/soup/filters';
 import type { SoupAstBody, SoupAstItemsQueryArgs } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { startOfDay, subWeeks } from 'date-fns';
 import { match } from 'ts-pattern';
 import { HOME_FACETS, type HomeFacetContext } from '../home-facets';
@@ -126,6 +131,20 @@ export const homeTabOrdersByNotification = (
 ): boolean =>
   context.capabilities.notifiedSort && homeTabIsNotificationFeed(context.tab);
 
+// Type facets exclude entity targets by nil-filling their ids; projects are
+// opt-in instead, so a type selection without them drops their clause, and so
+// does Noise, which lists emails only: a facet's own project clause would
+// otherwise be the opt-in.
+const homeDropsInitiatives = (
+  context: Pick<HomeViewContext, 'tab' | 'facets'>
+): boolean => {
+  const types = context.facets.type ?? [];
+  return (
+    context.tab === 'noise' ||
+    (types.length > 0 && !types.includes('initiatives'))
+  );
+};
+
 /** Builds the heterogeneous Soup AST for the composable Home view. */
 export function buildHomeQuery(
   context: HomeViewContext,
@@ -145,22 +164,8 @@ export function buildHomeQuery(
     context.facetContext
   );
   const body: SoupAstBody = mergeAst(base, refinements);
-
-  // Type facets exclude entity targets by nil-filling their ids; projects are
-  // opt-in instead, so a type selection without them drops their clause, and
-  // so does Noise, which lists emails only: a facet's own project clause
-  // would otherwise be the opt-in.
-  const types = context.facets.type ?? [];
-  if (
-    context.tab === 'noise' ||
-    (types.length > 0 && !types.includes('initiatives'))
-  ) {
-    delete body.if;
-  }
-
-  if (context.tab === 'signal' || context.tab === 'noise') {
-    body.emailView = 'inbox';
-  }
+  if (homeDropsInitiatives(context)) delete body.if;
+  if (homeTabIsNotificationFeed(context.tab)) body.emailView = 'inbox';
 
   return {
     params: {
@@ -172,5 +177,41 @@ export function buildHomeQuery(
       sort_direction: 'desc',
     },
     body,
+  };
+}
+
+/**
+ * Home's first-page GraphQL Soup input, compiled from the same tab clause and
+ * facets as `buildHomeQuery`. Its JSON equals that query's REST translation,
+ * which live lists key their freshness and persisted pages on.
+ */
+export function buildHomeSoupInput(
+  context: HomeViewContext,
+  options: { now?: Date } = {}
+): { initial: SoupInitialInput } {
+  const trees = mergeGraphqlFacetTrees(
+    compileGraphqlClause(
+      tabClause(
+        context.tab,
+        context.capabilities,
+        options.now ?? new Date(),
+        context.userId
+      )
+    ),
+    compileGraphqlFacets(context.facets, HOME_FACETS, context.facetContext)
+  );
+  if (homeDropsInitiatives(context)) delete trees.if;
+
+  return {
+    initial: {
+      limit: 100,
+      expand: true,
+      sortMethod: homeTabOrdersByNotification(context)
+        ? 'NOTIFIED_AT'
+        : 'UPDATED_AT',
+      sortDirection: 'DESC',
+      emailView: homeTabIsNotificationFeed(context.tab) ? 'INBOX' : undefined,
+      filters: graphqlFiltersFromFacetTrees(trees),
+    },
   };
 }
