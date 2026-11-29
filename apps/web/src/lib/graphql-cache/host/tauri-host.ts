@@ -58,13 +58,13 @@ import {
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
 } from '../protocol';
-import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
-import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
   SyncLaneState,
   SyncRunOutcome,
   SyncStartArgs,
 } from '../sync-protocol';
+import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
+import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
   AffectedOperationsListener,
   CacheChangeListener,
