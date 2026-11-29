@@ -77,6 +77,17 @@ describe('waitToResumeSync', () => {
     expect(state.reason).toBe('foreground');
   });
 
+  it('waits for the foreground when the pause runs out while hidden', async () => {
+    const { state, done } = waiting(1_000);
+    visibility = 'hidden';
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(state.reason).toBeUndefined();
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await done;
+    expect(state.reason).toBe('foreground');
+  });
+
   it('stops waiting when aborted', async () => {
     const controller = new AbortController();
     const { state } = waiting(1_000, controller.signal);
