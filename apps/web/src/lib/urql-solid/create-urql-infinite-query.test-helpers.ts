@@ -21,7 +21,7 @@ export type Page = {
 };
 export type Variables = { cursor: string | null };
 
-export type FakeExecution = {
+type FakeExecution = {
   variables: Variables;
   context: Partial<OperationContext>;
   next(data: Page): void;
