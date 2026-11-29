@@ -232,6 +232,21 @@ describe('runStreamedSyncUntilDone', () => {
     ]);
   });
 
+  it('drops the time box of a stream it interrupts, so it cannot stop a later run', async () => {
+    // The host never settles the second-pass stream, even once stopped.
+    startSyncStream
+      .mockResolvedValueOnce(complete)
+      .mockReturnValueOnce(new Promise(() => {}));
+    const host = fakeHost();
+    const fiber = await start(sync(host));
+    expect(passes()).toEqual(['first', 'second']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(host.stop).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(host.stop).toHaveBeenCalledOnce();
+  });
+
   it('starts nothing more once interrupted during the second-pass pause', async () => {
     startSyncStream
       .mockResolvedValueOnce(complete)

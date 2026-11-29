@@ -185,11 +185,6 @@ function attemptStream(
     // run has not started yet never starts one (the stop found none).
     let stop: SyncStop | undefined;
     const stopped = new AbortController();
-    const interrupted = () => {
-      stop ??= 'interrupt';
-      stopped.abort();
-    };
-    signal.addEventListener('abort', interrupted, { once: true });
     const timer =
       stopAfterMs === undefined
         ? undefined
@@ -198,6 +193,15 @@ function attemptStream(
             stopped.abort();
             fireAndForget(host.stop(), 'graphql-soup-sync-stop');
           }, stopAfterMs);
+    // The sync moves on without waiting for the host to settle this attempt,
+    // so its time box goes with the interruption: firing later, it would
+    // stop whatever run is in progress then.
+    const interrupted = () => {
+      clearTimeout(timer);
+      stop ??= 'interrupt';
+      stopped.abort();
+    };
+    signal.addEventListener('abort', interrupted, { once: true });
     try {
       const outcome = await trace
         .stream(
