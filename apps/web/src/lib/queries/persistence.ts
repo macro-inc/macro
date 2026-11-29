@@ -231,6 +231,8 @@ export function setupQueryPersistence(
   let generation = 0;
   let clearing = false;
   let disposed = false;
+  // Set by dispose(): its stores are closed, so a later clear has nothing to do.
+  let released = false;
   const retiring = new Map<(key: QueryKey) => boolean, object>();
   let retirement = Promise.resolve();
   const isRetiring = (key: QueryKey) =>
@@ -360,6 +362,7 @@ export function setupQueryPersistence(
       );
     },
     async clear() {
+      if (released) return 0;
       generation += 1;
       clearing = true;
       restores = new WeakMap();
@@ -382,9 +385,13 @@ export function setupQueryPersistence(
     },
     flush: pruneRetired,
     dispose() {
+      if (released) return;
+      released = true;
       disposed = true;
       cacheUnsubscribe();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      // Fence writes already queued; none may reopen a store after this.
+      for (const scope of scopes) scope.store.dispose();
     },
   };
 }
