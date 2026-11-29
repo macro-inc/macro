@@ -25,7 +25,8 @@ import { Timeline } from './widgets/Timeline';
  * dispatches to its real-props component, spreading the schema node directly.
  * The `container` arm recurses through {@link Container}. There is no registry
  * and no `<Dynamic>`: adding a widget means adding one arm here (and the
- * `.exhaustive()` keeps it honest).
+ * `.exhaustive()` keeps it honest). A widget from a newer server than this
+ * build draws nothing rather than failing the whole view.
  */
 export function Render(props: { node: Widget }): JSX.Element {
   return match(props.node)
@@ -40,7 +41,7 @@ export function Render(props: { node: Widget }): JSX.Element {
     .with({ type: 'botCredential' }, (n) => <BotCredential {...n} />)
     .with({ type: 'chart' }, (n) => <Chart {...n} />)
     .with({ type: 'container' }, (n) => <Container node={n} />)
-    .exhaustive();
+    .exhaustive(() => null);
 }
 
 /**
