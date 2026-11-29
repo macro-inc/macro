@@ -1,10 +1,10 @@
 //! The channel-list row: what the Chat sidebar's three channel lists read of a
 //! channel, shaped from its complete `ChannelListItemFields` record.
 //!
-//! Field names and meanings are the web's `ChannelEntity`, as today's
-//! `mapGraphqlSoupItem` then `mapChannelToEntity` produce them. A value they
-//! turn into `undefined` is left out here; the web fills in only the name's
-//! fallback and the own-touch and notified floors. `channelListRow` in
+//! Field names and meanings are the web's `ChannelEntity`, as
+//! `graphqlSoupEntity` produces them. A value it turns into `undefined` is
+//! left out here; the web fills in only the name's fallback and the
+//! own-touch and notified floors. `channelListRow` in
 //! `apps/web/src/lib/queries/soup/graphql/channel-list-row.ts` is the same
 //! function in TypeScript, for hosts without this shape, and the committed
 //! corpus pins the two to the same rows.

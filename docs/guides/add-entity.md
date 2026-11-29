@@ -451,10 +451,9 @@ so grep for the sibling kind.
   `client.ts`.
 - **Soup kind:** `soup.graphql` fragment, the GraphQL entity mapper
   `lib/queries/soup/graphql/soup-entity.ts` (`graphqlSoupEntity` and its record
-  helpers; its exhaustive match fails the build for a new union member), the
-  `graphql-soup.ts` mapper (until the REST page fetchers move off it),
-  `lib/queries/soup/transform-utils.ts`, `graphql/entity-input.ts`,
-  `normalized-cache/operations.ts` (mirror the server's opt-in rule), and
+  helpers; its exhaustive match fails the build for a new union member),
+  `graphql/entity-input.ts`, `normalized-cache/operations.ts` (mirror the
+  server's opt-in rule), and
   `features/next-soup/filters/{query-filters,inbox-filters}.ts`. A missing
   fragment, mapper, or filter branch shows an empty list, not an error.
 - **Own catalog:** a Drive source like `features/drive-view/queries/drive-forms.ts`,

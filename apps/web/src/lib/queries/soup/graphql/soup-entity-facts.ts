@@ -108,8 +108,8 @@ export function finishSoupEntity<T extends GraphqlSoupEntity>(
   const touched = touchedAt ? { ...entity, touchedAt } : entity;
   // Calendar sync can update old events long after their reminders fired.
   // Without the server's notified_at sort, the caller passes the attached
-  // reminder's delivery time rather than that metadata update. The explicit server stamp and newer websocket floor
-  // still take priority.
+  // reminder's delivery time rather than that metadata update. The explicit
+  // server stamp and newer websocket floor still take priority.
   const notifiedAt = resolveNotifiedAt(entity.id, facts.serverNotifiedAt);
   const notified = notifiedAt ? { ...touched, notifiedAt } : touched;
   const finished = { ...notified, isFavorited: facts.isFavorited };
