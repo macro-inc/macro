@@ -101,9 +101,15 @@ export function soupFiltersForKind(
 
 export type OrExpr<T> = T | { or: { left: OrExpr<T>; right: OrExpr<T> } };
 
+/**
+ * The entity types an exact Soup lookup takes: the properties service's,
+ * plus agent sessions, which that service has no type for.
+ */
+export type SoupLookupEntityType = EntityType | 'AGENT_SESSION';
+
 /** A Soup entity with a known identity, independent of list membership. */
 export type SoupEntityRef = {
-  entityType: Exclude<EntityType, 'USER' | 'CONTACT'>;
+  entityType: Exclude<SoupLookupEntityType, 'USER' | 'CONTACT'>;
   entityId: string;
 };
 
@@ -126,10 +132,12 @@ export function soupTagEntityType(
       .with('initiative', () => 'INITIATIVE' as const)
       .with('crmCompany', () => 'COMPANY' as const)
       .with('databaseRow', () => 'DATABASE_ROW' as const)
+      // An agent session is read by id only when a caller names it with
+      // `AGENT_SESSION`; its tag reads nothing, so feeds read again instead.
+      .with('agentSession', () => undefined)
       // No by-id Soup input reads these.
       .with(
         'channelThread',
-        'agentSession',
         'foreignEntity',
         'crmContact',
         'harness',
@@ -154,6 +162,7 @@ export function soupEntityRefKey(entity: SoupEntityRef): string | undefined {
     .with('CALENDAR_EVENT', () => 'GraphqlSoupCalendarEvent')
     .with('INITIATIVE', () => 'GraphqlSoupInitiative')
     .with('DATABASE_ROW', () => 'GraphqlSoupDatabaseRow')
+    .with('AGENT_SESSION', () => 'GraphqlSoupAgentSession')
     .exhaustive(() => undefined);
   return typename ? `${typename}:${entity.entityId}` : undefined;
 }
@@ -208,9 +217,12 @@ export function balancedOr<T>(items: T[]): OrExpr<T> | undefined {
 
 /** Exact multi-entity lookup, with every non-target entity branch excluded. */
 export function buildGraphqlEntitiesSoupInput(
-  entities: ReadonlyArray<{ entityType: EntityType; entityId: string }>
+  entities: ReadonlyArray<{
+    entityType: SoupLookupEntityType;
+    entityId: string;
+  }>
 ): SoupInput | undefined {
-  const ids = (...types: EntityType[]) =>
+  const ids = (...types: SoupLookupEntityType[]) =>
     [
       ...new Set(
         entities
@@ -227,9 +239,13 @@ export function buildGraphqlEntitiesSoupInput(
   const databaseRowFilter = balancedOr(
     ids('DATABASE_ROW').map((id) => ({ literal: { id } }))
   );
+  const agentSessionFilter = balancedOr(
+    ids('AGENT_SESSION').map((id) => ({ literal: { id } }))
+  );
   const filters: GraphqlEntityFilterAst = {
     ...base,
     ...(databaseRowFilter ? { databaseRowFilter } : {}),
+    ...(agentSessionFilter ? { agentSessionFilter } : {}),
     documentFilter:
       balancedOr(ids('DOCUMENT', 'TASK').map((id) => ({ literal: { id } }))) ??
       base.documentFilter,
@@ -277,7 +293,7 @@ export function buildGraphqlEntitiesSoupInput(
 
 /** Builds an exact single-entity Soup query with every non-target branch excluded. */
 export function buildGraphqlEntitySoupInput(
-  entityType: EntityType,
+  entityType: SoupLookupEntityType,
   entityId: string
 ): SoupInput | undefined {
   const targetFilter: Partial<GraphqlEntityFilterAst> | undefined = match(
@@ -312,6 +328,9 @@ export function buildGraphqlEntitySoupInput(
     }))
     .with('DATABASE_ROW', () => ({
       databaseRowFilter: { literal: { id: entityId } },
+    }))
+    .with('AGENT_SESSION', () => ({
+      agentSessionFilter: { literal: { id: entityId } },
     }))
     // Users and CRM contacts are not Soup items.
     .with('USER', 'CONTACT', () => undefined)
