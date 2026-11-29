@@ -1,7 +1,14 @@
+import {
+  joinTrees,
+  literalTree,
+  notTree,
+} from '@queries/soup/graphql/filter-ast';
 import type { SoupAstBody } from '@queries/soup/items';
+import type { GraphqlDocumentLiteral } from '@service-storage/graphql/generated/graphql';
 import { NIL_UUID } from '../../next-soup/filters/filter-store';
-import type { BackendAstMap } from '../../soup';
+import type { BackendAstMap, FacetFilterTrees } from '../../soup';
 import type { CrmActivityTab } from '../core/navigation';
+import { NO_MATCH_TREES } from './no-match-trees';
 
 const NO_CRM_ACTIVITY = {
   calf: { l: { id: NIL_UUID } },
@@ -51,3 +58,41 @@ export function crmActivityBody(
           },
   };
 }
+
+const subType = (value: 'TASK' | 'SNIPPET' | 'SKILL') =>
+  literalTree<GraphqlDocumentLiteral>({ subType: value });
+
+/**
+ * `crmActivityBody` as GraphQL filter trees. The CRM association and email
+ * view travel beside the trees, as `crmActivityFilterOptions` gives them.
+ */
+export function crmActivityTrees(tab: CrmActivityTab): FacetFilterTrees {
+  if (tab === 'email') {
+    const { ef: _email, ...others } = NO_MATCH_TREES;
+    return others;
+  }
+  if (tab === 'calls') {
+    const { callf: _calls, ...others } = NO_MATCH_TREES;
+    return others;
+  }
+  return {
+    ...NO_MATCH_TREES,
+    df:
+      tab === 'tasks'
+        ? subType('TASK')
+        : joinTrees(
+            'and',
+            literalTree<GraphqlDocumentLiteral>({ fileType: 'md' }),
+            notTree(
+              joinTrees(
+                'or',
+                subType('TASK'),
+                joinTrees('or', subType('SNIPPET'), subType('SKILL'))
+              )
+            )
+          ),
+  };
+}
+
+/** Activity across every visible CRM record. */
+export const CRM_ACTIVITY_ASSOCIATION = { activity: true } as const;

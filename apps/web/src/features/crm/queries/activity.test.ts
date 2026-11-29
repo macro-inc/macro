@@ -3,15 +3,23 @@ import type {
   SoupAstItemsQuery,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
+import fc from 'fast-check';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPTY_TAG_FACET_CONTEXT } from '../../soup';
+import { DRIVE_FACETS } from '../../drive-view/filters/drive-facets';
+import { EMAIL_FACETS } from '../../email-view/filters/email-facets';
+import {
+  EMPTY_TAG_FACET_CONTEXT,
+  type FacetSelection,
+  type TagFacetContext,
+} from '../../soup';
 import type { CrmActivityViewState } from '../core/activity-view';
 import type { CrmActivityTab } from '../core/navigation';
 import { useCrmActivityQuery } from './activity';
 import { crmActivityBody } from './activity-filter';
 import {
   buildCrmActivityQuery,
+  buildCrmActivitySoupInput,
   crmActivityItemMatches,
 } from './activity-options';
 
@@ -176,6 +184,91 @@ describe('CRM activity queries', () => {
     ).toBe(false);
     expect(buildCrmActivityQuery('email', options).body).toEqual(
       crmActivityBody('email')
+    );
+  });
+});
+
+const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
+const SEED = Number(process.env.SOUP_FILTER_SEED ?? 20_261_129);
+
+const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+
+const TAG_IDS = [uuid(30), uuid(31)];
+
+const tagContext: TagFacetContext = {
+  tagPropertyDefinitionByOptionId: new Map([[TAG_IDS[0], uuid(32)]]),
+};
+
+/** JSON, or that the build threw. */
+function outcome(run: () => unknown): string {
+  try {
+    return JSON.stringify(run());
+  } catch {
+    return 'throws';
+  }
+}
+
+function selections(
+  facets: { id: string; options: unknown }[],
+  ids: Record<string, string[]>
+): fc.Arbitrary<FacetSelection> {
+  return fc
+    .record(
+      Object.fromEntries(
+        facets.map((facet) => [
+          facet.id,
+          fc.subarray([
+            ...(Array.isArray(facet.options)
+              ? facet.options.map((option: { id: string }) => option.id)
+              : []),
+            ...(ids[facet.id] ?? []),
+            'unknown-option',
+          ]),
+        ])
+      ),
+      { requiredKeys: [] }
+    )
+    .map((picked) => picked as FacetSelection);
+}
+
+describe('buildCrmActivitySoupInput', () => {
+  const states = (facets: fc.Arbitrary<FacetSelection>) =>
+    fc.record({
+      search: fc.constant(''),
+      facets,
+      sort: fc.constantFrom(
+        'updated_at' as const,
+        'created_at' as const,
+        'viewed_at' as const
+      ),
+      direction: fc.constantFrom('desc' as const, 'asc' as const),
+      groupBy: fc.constant('none' as const),
+    });
+  const email = states(
+    selections(EMAIL_FACETS, { tags: TAG_IDS, labels: ['label-1'] })
+  );
+  const drive = states(
+    selections(DRIVE_FACETS, { 'created-by': [uuid(1)], tags: TAG_IDS })
+  );
+
+  it.each(tabs)('equals the REST translation of the %s tab', (tab) => {
+    fc.assert(
+      fc.property(
+        fc.option(tab === 'email' ? email : drive, { nil: undefined }),
+        (options) => {
+          expect(
+            outcome(() => buildCrmActivitySoupInput(tab, options, tagContext))
+          ).toBe(
+            outcome(() =>
+              makeGraphqlSoupInput(
+                buildCrmActivityQuery(tab, options, tagContext)
+              )
+            )
+          );
+        }
+      ),
+      { numRuns: RUNS, seed: SEED }
     );
   });
 });

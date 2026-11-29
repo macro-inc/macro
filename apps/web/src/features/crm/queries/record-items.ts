@@ -1,11 +1,23 @@
 import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
+import {
+  graphqlTargetFilters,
+  joinTrees,
+  literalTree,
+  notTree,
+} from '@queries/soup/graphql/filter-ast';
 import type {
   SoupAstItemsQuery,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
+import type {
+  GraphqlDocumentLiteral,
+  GraphqlEntityFilterAst,
+  SoupInitialInput,
+} from '@service-storage/graphql/generated/graphql';
 import type { Accessor } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { CrmRecordScope } from '../core/record';
+import { NO_MATCH_TREES } from './no-match-trees';
 
 type AstNode = Record<string, unknown>;
 
@@ -158,3 +170,79 @@ export function useRecordCallsQuery(
     () => ({ enabled: !!scope() })
   );
 }
+
+/** `participants` as GraphQL document trees. */
+const participantTrees = (scope: CrmRecordScope) =>
+  match(scope)
+    .with({ type: 'company' }, ({ domains }) =>
+      domains.map((domain) =>
+        literalTree<GraphqlDocumentLiteral>({
+          emailAttachmentParticipant: { domain },
+        })
+      )
+    )
+    .with({ type: 'contact' }, ({ emails }) =>
+      emails.map((email) =>
+        literalTree<GraphqlDocumentLiteral>({
+          emailAttachmentParticipant: { complete: email },
+        })
+      )
+    )
+    .exhaustive(() => []);
+
+/** The first page of a record list, as `PARAMS` reads it. */
+const recordSoupInput = (
+  filters: GraphqlEntityFilterAst,
+  emailView?: 'ALL'
+): { initial: SoupInitialInput } => ({
+  initial: {
+    limit: PARAMS.limit,
+    expand: true,
+    sortMethod: 'UPDATED_AT',
+    emailView,
+    filters,
+  },
+});
+
+/** `recordFilesBody` as the GraphQL Soup input. */
+export function recordFilesSoupInput(scope: CrmRecordScope) {
+  const associated = [
+    literalTree<GraphqlDocumentLiteral>({
+      crmAssociated: crmAssociation(scope),
+    }),
+    ...participantTrees(scope),
+  ].reduce((left, right) => joinTrees('or', left, right));
+  return recordSoupInput(
+    graphqlTargetFilters({
+      ...NO_MATCH_TREES,
+      df: joinTrees(
+        'and',
+        notTree(literalTree<GraphqlDocumentLiteral>({ subType: 'TASK' })),
+        associated
+      ),
+    })
+  );
+}
+
+/** `recordCallsBody` as the GraphQL Soup input. */
+export function recordCallsSoupInput(scope: CrmRecordScope) {
+  const { callf: _calls, ...others } = NO_MATCH_TREES;
+  return recordSoupInput(
+    graphqlTargetFilters(others, { crmAssociation: crmAssociation(scope) })
+  );
+}
+
+/** `recordReferencesBody` as the GraphQL Soup input. */
+export function recordReferencesSoupInput(scope: CrmRecordScope) {
+  return recordSoupInput(
+    graphqlTargetFilters(
+      { crmf: literalTree({ include: true }) },
+      { crmAssociation: crmAssociation(scope) }
+    ),
+    'ALL'
+  );
+}
+
+/** The input of a record list with no record: every target matches nothing. */
+export const noRecordItemsSoupInput = () =>
+  recordSoupInput(graphqlTargetFilters(NO_MATCH_TREES));

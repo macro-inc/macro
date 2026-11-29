@@ -1,20 +1,28 @@
-import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
 import type { useSoupAstItemsQuery } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
-import { andEmailFilters, emailFilterForSignal } from './email-filter';
+import {
+  type CrmEmailListState,
+  crmEmailListArgs,
+  crmEmailListSoupInput,
+  type EmailSignalView,
+  type EmailView,
+} from './email-filter';
 
-export type EmailView = 'team' | 'me';
-export type EmailSignalView = 'signal' | 'all';
+export type { EmailSignalView, EmailView } from './email-filter';
+
+/** A contact's mail as REST args: its addresses as the CRM scope (`eca`). */
+export const contactEmailsArgs = (emails: string[], state: CrmEmailListState) =>
+  crmEmailListArgs({ eca: emails }, state);
+
+/** `contactEmailsArgs` as the GraphQL Soup input. */
+export const contactEmailsSoupInput = (
+  emails: string[],
+  state: CrmEmailListState
+) => crmEmailListSoupInput({ addresses: emails }, state);
 
 /**
- * Email threads involving any address of a single CRM contact, read over GraphQL
- * Soup.
- *
- * - `team` (default): widens visibility to every teammate's mailbox via
- *   the CRM-scoped address filter (`eca`).
- * - `me`: retains CRM consent/exclusions and narrows to the caller's mailbox.
- * - `signal`: ANDs an Importance leaf into `ef` (the translator ANDs
- *   the CRM scope tree after `ef`, as REST does, so it composes with `eca`).
+ * Email threads involving any address of a single CRM contact, read over
+ * GraphQL Soup. See `crmEmailListArgs` for the Team, Me and Signal views.
  */
 export function useContactEmailsQuery(
   createQuery: typeof useSoupAstItemsQuery,
@@ -24,36 +32,12 @@ export function useContactEmailsQuery(
   primaryLinkId: Accessor<string | undefined>
 ) {
   return createQuery(
-    () => {
-      const base = {
-        calf: { l: { id: NIL_UUID } },
-        df: { l: { id: NIL_UUID } },
-        chanf: { l: { ChannelId: NIL_UUID } },
-        cthf: { l: { ThreadId: NIL_UUID } },
-        cf: { l: { cid: NIL_UUID } },
-        pf: { l: { pid: NIL_UUID } },
-        callf: { l: { CallId: NIL_UUID } },
-        ccf: { l: { id: NIL_UUID } },
-        fef: { l: { id: NIL_UUID } },
-        emailView: 'all',
-      };
-      const signal =
-        signalView() === 'signal' ? emailFilterForSignal() : undefined;
-      const body = {
-        ...base,
-        eca: emails(),
-        ef: andEmailFilters(
-          signal,
-          view() === 'me'
-            ? { l: { Owner: primaryLinkId() ?? NIL_UUID } }
-            : undefined
-        ),
-      };
-      return {
-        params: { limit: 100, sort_method: 'updated_at' },
-        body,
-      };
-    },
+    () =>
+      contactEmailsArgs(emails(), {
+        view: view(),
+        signalView: signalView(),
+        primaryLinkId: primaryLinkId(),
+      }),
     () => ({
       enabled: emails().length > 0 && (view() !== 'me' || !!primaryLinkId()),
     })

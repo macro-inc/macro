@@ -1,10 +1,18 @@
 import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
+import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
+import type { SoupAstBody } from '@queries/soup/items';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import type { CrmRecordScope } from '../core/record';
 import {
+  noRecordItemsSoupInput,
   recordCallsBody,
+  recordCallsSoupInput,
   recordFilesBody,
+  recordFilesSoupInput,
   recordListFailure,
   recordReferencesBody,
+  recordReferencesSoupInput,
 } from './record-items';
 
 describe('CRM record item queries', () => {
@@ -141,5 +149,77 @@ describe('CRM record item queries', () => {
     expect(
       recordListFailure({ error: null, isFetchNextPageError: false })
     ).toEqual({ isError: false, isFetchNextPageError: false });
+  });
+});
+
+describe('CRM record item inputs', () => {
+  const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
+  const SEED = Number(process.env.SOUP_FILTER_SEED ?? 20_261_129);
+  const PARAMS = { limit: 100, sort_method: 'updated_at' } as const;
+  const rest = (body: SoupAstBody) =>
+    JSON.stringify(makeGraphqlSoupInput({ params: PARAMS, body }));
+  const scopeOf = (
+    type: 'company' | 'contact',
+    values: string[]
+  ): CrmRecordScope =>
+    type === 'company'
+      ? { type, id: '00000000-0000-4000-8000-0000000000c1', domains: values }
+      : { type, id: '00000000-0000-4000-8000-0000000000c2', emails: values };
+
+  const expectTwins = (scope: CrmRecordScope) => {
+    expect(JSON.stringify(recordFilesSoupInput(scope))).toBe(
+      rest(recordFilesBody(scope))
+    );
+    expect(JSON.stringify(recordCallsSoupInput(scope))).toBe(
+      rest(recordCallsBody(scope))
+    );
+    expect(JSON.stringify(recordReferencesSoupInput(scope))).toBe(
+      rest(recordReferencesBody(scope))
+    );
+  };
+
+  it.each([
+    ['company', 20],
+    ['company', 40],
+    ['contact', 250],
+    ['contact', 500],
+  ] as const)(
+    'a %s with %i participants equals the REST translation',
+    (type, count) => {
+      const values = Array.from({ length: count }, (_, i) =>
+        type === 'company' ? `team-${i}.example.com` : `person.${i}@example.com`
+      );
+      expectTwins(scopeOf(type, values));
+    }
+  );
+
+  it('equals the REST translation for any record', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('company' as const, 'contact' as const),
+        fc.array(fc.stringMatching(/^[A-Za-z0-9.@-]{1,24}$/), {
+          maxLength: 80,
+        }),
+        (type, values) => expectTwins(scopeOf(type, values))
+      ),
+      { numRuns: RUNS, seed: SEED }
+    );
+  });
+
+  it('matches nothing without a record', () => {
+    expect(JSON.stringify(noRecordItemsSoupInput())).toBe(
+      rest({
+        calf: { l: { id: NIL_UUID } },
+        df: { l: { id: NIL_UUID } },
+        chanf: { l: { ChannelId: NIL_UUID } },
+        cthf: { l: { ThreadId: NIL_UUID } },
+        cf: { l: { cid: NIL_UUID } },
+        pf: { l: { pid: NIL_UUID } },
+        callf: { l: { CallId: NIL_UUID } },
+        ccf: { l: { id: NIL_UUID } },
+        fef: { l: { id: NIL_UUID } },
+        ef: { l: { ThreadId: NIL_UUID } },
+      })
+    );
   });
 });
