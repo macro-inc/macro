@@ -677,19 +677,46 @@ describe('CalendarSyncController catching up a read', () => {
     controller.dispose();
   });
 
-  it('lets reads try the cache only while a delta can bring it forward', async () => {
+  it('will be caught up only through a pass that reads the server after every answer', async () => {
+    const { fetchChanges, controller } = setup([changes()]);
+    recordCalendarDirectAnswer();
+    expect(controller.willBeCaughtUp()).toBe(false);
+
+    // A pass that has yet to read the server will cover the answer.
+    const started = Promise.withResolvers<void>();
+    const page = Promise.withResolvers<CalendarChangesPage>();
+    fetchChanges.mockImplementationOnce(() => {
+      started.resolve();
+      return page.promise;
+    });
+    const covering = controller.runDelta();
+    expect(controller.willBeCaughtUp()).toBe(true);
+    await started.promise;
+    expect(controller.willBeCaughtUp()).toBe(true);
+
+    // A later answer it read the server before, until it is asked to run
+    // again.
+    recordCalendarDirectAnswer();
+    expect(controller.willBeCaughtUp()).toBe(false);
+    const again = controller.runDelta();
+    expect(controller.willBeCaughtUp()).toBe(true);
+    page.resolve(changes());
+    await Promise.all([covering, again]);
+    expect(fetchChanges).toHaveBeenCalledTimes(2);
+    expect(controller.caughtUp()).toBe(true);
+    controller.dispose();
+  });
+
+  it('will not be caught up while a failed delta backs off', async () => {
     const { fetchChanges, controller } = setup([changes()]);
     fetchChanges.mockRejectedValueOnce(new Error('owner handoff'));
-    expect(controller.canCatchUp()).toBe(true);
     recordCalendarDirectAnswer();
-    expect(controller.canCatchUp()).toBe(true);
     await expect(controller.runDelta()).rejects.toThrow('owner handoff');
 
-    expect(controller.canCatchUp()).toBe(false);
+    expect(controller.willBeCaughtUp()).toBe(false);
     vi.setSystemTime(Date.now() + DELTA_RETRY_BASE_MS);
-    expect(controller.canCatchUp()).toBe(true);
     await expect(controller.catchUp()).resolves.toBe('retried');
-    expect(controller.canCatchUp()).toBe(true);
+    expect(controller.willBeCaughtUp()).toBe(true);
     controller.dispose();
   });
 

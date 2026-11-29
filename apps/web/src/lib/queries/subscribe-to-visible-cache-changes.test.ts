@@ -17,7 +17,7 @@ function setVisibility(value: DocumentVisibilityState) {
 }
 
 function setup(
-  refresh = vi.fn<() => void | Promise<unknown>>(),
+  refresh = vi.fn<(refreshAgain: () => void) => void | Promise<unknown>>(),
   options?: Parameters<typeof subscribeToVisibleCacheChanges>[2]
 ) {
   let notify: CacheChangeListener = () => {};
@@ -53,6 +53,29 @@ afterEach(() => {
 });
 
 describe('subscribeToVisibleCacheChanges', () => {
+  it('refreshes once more after a refresh that asks, only while visible', async () => {
+    const read = Promise.withResolvers<void>();
+    const refresh = vi.fn(async (refreshAgain: () => void) => {
+      if (refresh.mock.calls.length > 1) return;
+      await read.promise;
+      refreshAgain();
+    });
+    const { notify } = setup(refresh);
+    notify();
+    expect(refresh).toHaveBeenCalledOnce();
+
+    setVisibility('hidden');
+    read.resolve();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(refresh).toHaveBeenCalledOnce();
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it('only remembers changes while not live, and refreshes once when live turns on', async () => {
     const [live, setLive] = createSignal(false);
     const { notify, refresh } = createRoot((disposeRoot) => {

@@ -394,10 +394,15 @@ host it reads, when it needs one: a returning host's first read can start
 before that controller is installed, or while the retiring host's still is,
 and still waits for its own host's delta. With no controller for its host, a
 cache counts as `behind` once the server has answered a viewport directly on
-this page. While a failed delta backs off or has used its retries, a change in
-the cache does not refetch the viewports, since they would only read the server
-again. A cache that neither a direct read nor a notice has overtaken reads
-nothing directly and runs no extra delta, even after a failed one.
+this page. A change in the cache rereads a week the server answered directly
+only once the cache holds what that answer showed: the last complete delta, or
+the one running, read the server after it. Until then a reread would run a
+delta and, were that slow, answer directly again, and that delta's commit
+would be the next change; such a week therefore misses another tab's pending
+write to it until a delta that read the server since commits. A week the cache
+answered rereads on every change, and when it cannot catch up reads the server.
+A cache that neither a direct read nor a notice has overtaken reads nothing
+directly and runs no extra delta, even after a failed one.
 Without this, an event a direct read had shown, such as one just created, would drop
 off the grid until a later delta. A notice refetches the viewports once its
 delta finishes, or after one second of visible time while it is still running
@@ -409,7 +414,9 @@ cancelled) stayed in the grid and in Upcoming events, which reads the same
 occurrence viewports, until a reload whenever the poke's delta failed or was
 held behind another tab's database handoff. A notice that arrives while a
 viewport's read is out joins that read, which may predate the change, so the
-viewport reads the week once more when it settles. While the cache is behind,
+viewport refreshes once more after it settles, as refreshes are spaced: once
+for every change during that read, and only once the tab is visible. While the
+cache is behind,
 a week a pending write shaped (an edit, RSVP or create still in flight or
 queued) answers from the cache without catching up
 (`calendar.read.pending_write`), since the server cannot show the write; the
