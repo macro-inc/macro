@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   refreshedKeys: undefined as (() => readonly unknown[]) | undefined,
   width: (): number | undefined => undefined,
   copyText: vi.fn(async (_text: string) => true),
+  openChanges: vi.fn(),
   notify: vi.fn(),
   resizes: [] as (() => void)[],
 }));
@@ -73,7 +74,11 @@ vi.mock('@app/features/changes/changes', () => ({
   ChangesSplit: () => null,
   ChangesToggle: () => null,
   useChanges: () => ({
-    layout: { changesVisible: () => false, open: () => {}, close: () => {} },
+    layout: {
+      changesVisible: () => false,
+      open: mocks.openChanges,
+      close: () => {},
+    },
     context: { host: { copyText: mocks.copyText, notify: mocks.notify } },
   }),
 }));
@@ -117,7 +122,9 @@ import {
   PrStackPill,
   PrStatusFade,
 } from './shared/pr-header';
+import { PrMergeBox } from './shared/pr-merge-box';
 import { PrPageContent } from './shared/pr-page-content';
+import { PrReviewerSection } from './shared/pr-reviewers';
 import { PrTabs } from './shared/pr-tabs';
 import { PrTimeline } from './shared/pr-timeline';
 
@@ -883,4 +890,99 @@ describe('PR strip scroll to top', () => {
       }
     }
   );
+});
+
+describe('M2 actions and Trial D accessibility', () => {
+  it.each(['reviewer-waiting', 'author-draft'] as const)(
+    'dispatches the %s header action and opens C1',
+    (scenario) => {
+      const container = document.createElement('div');
+      document.body.append(container);
+      const source = createSamplePrPage(scenario);
+      mocks.openChanges.mockClear();
+      const dispose = render(
+        () =>
+          createComponent(PrPageProvider, {
+            value: source,
+            get children() {
+              return createComponent(PrMergeBox, {
+                get page() {
+                  const page = source.page();
+                  if (!page) throw new Error('Missing sample');
+                  return page;
+                },
+              });
+            },
+          }),
+        container
+      );
+      try {
+        const action = container.querySelector(
+          '[data-slot="card-header"] button'
+        );
+        if (!(action instanceof HTMLButtonElement))
+          throw new Error('Missing header action');
+        action.click();
+        if (scenario === 'reviewer-waiting')
+          expect(mocks.openChanges).toHaveBeenCalledOnce();
+        else expect(source.page()?.pullRequest.draft).toBe(false);
+        const merge = container.querySelector(
+          '[data-slot="card-footer"] button'
+        );
+        if (!(merge instanceof HTMLButtonElement))
+          throw new Error('Missing merge button');
+        expect(merge.disabled).toBe(scenario === 'reviewer-waiting');
+        const checks = container.querySelector(
+          '[data-slot="card-body"] button'
+        );
+        if (!(checks instanceof HTMLButtonElement))
+          throw new Error('Missing checks action');
+        checks.click();
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      } finally {
+        dispose();
+        container.remove();
+      }
+    }
+  );
+
+  it('exposes sorted reviewer states to keyboard and accessibility without separate row actions', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const sample = createSamplePrPage().page();
+    if (!sample) throw new Error('Missing sample');
+    const page = {
+      ...sample,
+      reviewers: [
+        {
+          githubUserId: '102',
+          login: 'example-approved',
+          state: 'approved' as const,
+        },
+        {
+          githubUserId: '101',
+          login: 'example-requester',
+          state: 'changes_requested' as const,
+        },
+      ],
+    };
+    const dispose = render(
+      () => createComponent(PrReviewerSection, { page }),
+      container
+    );
+    try {
+      const rows = container.querySelectorAll('li');
+      expect([...rows].map((row) => row.getAttribute('aria-label'))).toEqual([
+        'example-requester, Changes requested',
+        'example-approved, Approved',
+      ]);
+      rows[0].focus();
+      expect(document.activeElement).toBe(rows[0]);
+      expect(rows[0].querySelector('button')).toBeNull();
+      expect(rows[0].querySelector('[aria-hidden="true"]')).not.toBeNull();
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
 });

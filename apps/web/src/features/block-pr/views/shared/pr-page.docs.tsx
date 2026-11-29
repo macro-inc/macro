@@ -15,15 +15,11 @@ import { PrChecksDialog } from '../../pr-checks-dialog';
 import { prPageTimeline } from '../../primitives/pr-page-timeline';
 import { PrSlimBar } from '../pr-slim-bar';
 import { PrBranchPopover } from './pr-branch';
-import {
-  PrChecksList,
-  PrDetailsColumn,
-  PrMergeBox,
-  PrMergeButton,
-  PrReviewerList,
-} from './pr-details';
+import { PrChecksList, PrDetailsColumn } from './pr-details';
 import { PrMetadataPills, PrStackPill, PrTitleRow } from './pr-header';
+import { PrMergeBox, PrMergeButton } from './pr-merge-box';
 import { PrPageContent } from './pr-page-content';
+import { PrReviewerSection } from './pr-reviewers';
 import { PrTimeline } from './pr-timeline';
 
 type PageChange = (page: PrPageReadModel) => PrPageReadModel;
@@ -162,14 +158,12 @@ function ChecksDialogDemo() {
     },
     {
       title: 'Missing duration and run URL',
-      checks: mixed
-        .slice(0, 4)
-        .map(({ id, name, status, conclusion }) => ({
-          id,
-          name,
-          status,
-          conclusion,
-        })),
+      checks: mixed.slice(0, 4).map(({ id, name, status, conclusion }) => ({
+        id,
+        name,
+        status,
+        conclusion,
+      })),
     },
     {
       title: 'Neutral completed checks are not passes',
@@ -232,14 +226,35 @@ const MERGE_CASES: {
   { title: 'Reviewer: ready', scenario: 'reviewer-ready' },
   { title: 'Reviewer: checks pending', scenario: 'reviewer-merge' },
   { title: 'Reviewer: failed checks', scenario: 'reviewer-failing' },
+  { title: 'Reviewer: waiting for own review', scenario: 'reviewer-waiting' },
+  { title: 'Author: changes requested', scenario: 'author-changes-requested' },
   {
-    title: 'Requested changes block merge',
-    scenario: 'changes-requested',
+    title: 'Reviewer: requested changes',
+    scenario: 'reviewer-changes-requested',
   },
+  { title: 'Author: conflicts', scenario: 'author-conflicts' },
+  { title: 'Reviewer: conflicts', scenario: 'reviewer-conflicts' },
+  { title: 'Author: draft', scenario: 'author-draft' },
+  { title: 'Reviewer: draft', scenario: 'reviewer-draft' },
   {
-    title: 'Conflicting',
-    scenario: 'reviewer-ready',
-    change: (page) => ({ ...page, mergeState: 'conflicting' }),
+    title: 'Missing conflict paths / approval requirements',
+    scenario: 'author-conflicts',
+    change: (page) => ({
+      ...page,
+      conflictingFiles: undefined,
+      requiredApprovals: undefined,
+    }),
+  },
+  { title: 'No checks', scenario: 'author-ready', change: withChecks([]) },
+  {
+    title: 'Unassociated viewer uses author layout',
+    scenario: 'author-waiting',
+    change: (page) => ({
+      ...page,
+      viewerIsAuthor: false,
+      viewerGithubUserId: undefined,
+      viewerIsReviewer: undefined,
+    }),
   },
   {
     title: 'Unknown mergeability',
@@ -423,7 +438,10 @@ function ReviewersDemo() {
               ...page,
               reviewers: REVIEW_STATES.map((state, index) => ({
                 githubUserId: String(index + 100),
-                login: `reviewer-${index + 1}`,
+                login:
+                  index === 2
+                    ? 'example-reviewer-with-a-long-name-to-truncate'
+                    : `reviewer-${index + 1}`,
                 state,
               })),
             })}
@@ -431,7 +449,7 @@ function ReviewersDemo() {
             {(page) => (
               <div class="rounded-lg border border-edge-frame p-4">
                 <h3 class="mb-3 text-sm">{density} reviewer rows</h3>
-                <PrReviewerList page={page()} density={density} />
+                <PrReviewerSection page={page()} density={density} />
               </div>
             )}
           </SamplePreview>

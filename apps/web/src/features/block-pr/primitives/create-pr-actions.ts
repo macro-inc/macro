@@ -41,7 +41,7 @@ export type PrAction = {
   label: string;
   icon: Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
   run: () => void;
-  /** Why the action can't run yet; only Merge waits, on checks. */
+  /** Why an offered action cannot run yet. */
   disabledReason?: string;
 };
 
@@ -67,7 +67,8 @@ export function createPrActions(
   confirmMerge: (
     target: MergePullRequestTarget,
     owner: Owner | null
-  ) => Promise<boolean>
+  ) => Promise<boolean>,
+  mergeBlockedReason?: Accessor<string | undefined>
 ): PrActions {
   const owner = getOwner();
   // The routes patch the stored pull request first, so refetches see the
@@ -78,7 +79,16 @@ export function createPrActions(
     queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
   };
   const merge = createMergePullRequestAction({
-    confirm: (target) => confirmMerge(target, owner),
+    confirm: async (target) => {
+      const confirmed = await confirmMerge(target, owner);
+      if (!confirmed || mergeBlockedReason?.()) return false;
+      const current = detail()?.prRef;
+      return (
+        current?.owner === target.owner &&
+        current.repo === target.repo &&
+        current.number === target.number
+      );
+    },
     onMerged: refresh,
   });
   const setDraft = useSetGithubPullRequestDraftMutation();
@@ -140,22 +150,29 @@ export function createPrActions(
           }),
       });
     } else {
-      actions.push({
-        key: 'merge',
-        label: t('entityActions.prMerge'),
-        icon: GitMerge,
-        run: () =>
-          fireAndForget(
-            merge.merge({ ...prRef, title: pullRequest.name }),
-            'pr-merge'
-          ),
-        disabledReason: pullRequestReadyToMerge({
+      // The redesigned page owns readiness when it supplies a guard; legacy hosts retain their checks-only policy.
+      let disabledReason: string | undefined;
+      if (mergeBlockedReason) disabledReason = mergeBlockedReason();
+      else if (
+        !pullRequestReadyToMerge({
           status: pullRequest.status,
           draft: pullRequest.draft,
           checks: pullRequest.checks,
         })
-          ? undefined
-          : t('entityActions.prMergeWaitsOnChecksTooltip'),
+      )
+        disabledReason = t('entityActions.prMergeWaitsOnChecksTooltip');
+      actions.push({
+        key: 'merge',
+        label: t('entityActions.prMerge'),
+        icon: GitMerge,
+        run: () => {
+          if (mergeBlockedReason?.()) return;
+          fireAndForget(
+            merge.merge({ ...prRef, title: pullRequest.name }),
+            'pr-merge'
+          );
+        },
+        disabledReason,
       });
     }
     // Draft state unknown: offer neither direction rather than guess.

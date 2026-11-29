@@ -1,3 +1,5 @@
+import { t } from '@app/lib/i18n';
+import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useRefreshGithubPullRequest } from '@queries/storage/github-pull-requests';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
@@ -22,7 +24,11 @@ import {
   type PrActions,
 } from '../primitives/create-pr-actions';
 import { createPrPageActions } from '../primitives/create-pr-page-actions';
-import { prSamplesEnabled } from '../primitives/pr-page-state';
+import { prPageReviewers } from '../primitives/pr-merge-state';
+import {
+  prPageReadyToMerge,
+  prSamplesEnabled,
+} from '../primitives/pr-page-state';
 import { prPageTimeline } from '../primitives/pr-page-timeline';
 import { prLinksTarget, usePrLinksQuery } from './pr-links-query';
 
@@ -45,10 +51,18 @@ type UpcomingPrData = PrForeignEntityData &
 export function adaptPrPage(
   data: UpcomingPrData,
   changes: PrPageReadModel['changes'],
-  links?: PrPageReadModel['links']
+  links?: PrPageReadModel['links'],
+  viewerMacroUserId?: string
 ): PrPageReadModel {
   const comments = data.pullRequest.comments ?? [];
   const checks = data.pullRequest.checks ?? [];
+  const linkedIdentities = viewerMacroUserId
+    ? Object.entries(data.linkedMacroUsers ?? {}).filter(
+        ([, macroUserId]) => macroUserId === viewerMacroUserId
+      )
+    : [];
+  const viewerGithubUserId =
+    linkedIdentities.length === 1 ? linkedIdentities[0][0] : undefined;
   return {
     id: data.id,
     prRef: data.prRef,
@@ -64,6 +78,16 @@ export function adaptPrPage(
     assignees: data.assignees,
     linkedMacroUsers: data.linkedMacroUsers,
     mergeState: data.mergeState,
+    viewerGithubUserId,
+    viewerIsReviewer: viewerGithubUserId
+      ? data.requestedReviewers?.some(
+          (reviewer) => reviewer.githubUserId === viewerGithubUserId
+        )
+      : undefined,
+    viewerIsAuthor:
+      viewerGithubUserId && data.authorGithubUserId
+        ? viewerGithubUserId === data.authorGithubUserId
+        : undefined,
     checks: summarizeChecks(checks),
     comments,
     timeline: prPageTimeline(comments),
@@ -95,6 +119,7 @@ export function usePrPageContext(
     }
     return createSamplePrPage(prSampleScenario(search));
   }
+  const userId = useUserId();
   const query = usePrForeignEntityQuery(id);
   const changes = createPrChangesSource(id);
   useRefreshGithubPullRequest(
@@ -134,11 +159,30 @@ export function usePrPageContext(
       : adaptPrPage(
           query.data,
           changes,
-          links.linksFor(query.data.pullRequest.url)
+          links.linksFor(query.data.pullRequest.url),
+          userId()
         )
   );
   const detail = () => (query.isPending ? undefined : query.data);
-  const lifecycle = createPrActions(detail, confirmMerge);
+  const lifecycle = createPrActions(
+    detail,
+    async (target, owner) => {
+      const viewer = userId();
+      const confirmed = await confirmMerge(target, owner);
+      return confirmed && userId() === viewer;
+    },
+    () => {
+      const current = page();
+      if (!current) return t('prPage.mergeUnavailable');
+      const ready = prPageReadyToMerge({
+        ...current.pullRequest,
+        mergeState: current.mergeState,
+        reviewers: prPageReviewers(current),
+        requiredApprovals: current.requiredApprovals,
+      });
+      return ready ? undefined : t('prPage.mergeUnavailable');
+    }
+  );
   const actions = createPrPageActions(lifecycle);
   return {
     page,

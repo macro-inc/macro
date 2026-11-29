@@ -231,6 +231,7 @@ describe('PR page samples', () => {
     });
     expect(sample.page()?.reviewers).toMatchObject([
       { githubUserId: '101', state: 'requested' },
+      { githubUserId: '102', state: 'approved' },
     ]);
   });
 

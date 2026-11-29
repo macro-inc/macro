@@ -54,8 +54,16 @@ export type PrPageReadModel = {
   assignees?: GithubPullRequestUser[];
   linkedMacroUsers?: Record<string, string>;
   mergeState?: 'mergeable' | 'conflicting' | 'unknown';
-  /** Stub: viewer GitHub role cannot be inferred without a linked identity. */
+  /** Live when a linked identity identifies the PR author. */
   viewerIsAuthor?: boolean;
+  /** Live when linked identities identify the signed-in GitHub user. */
+  viewerGithubUserId?: string;
+  /** Known requested-reviewer association; completed reviewer roles are sample-only. */
+  viewerIsReviewer?: boolean;
+  /** Stub: branch-protection approval requirements are not stored. */
+  requiredApprovals?: number;
+  /** Stub: GitHub mergeability does not include the conflicting paths. */
+  conflictingFiles?: readonly string[];
   /** Stub: automatic merge preferences are local to sample mode. */
   mergeWhenReady?: boolean;
   /** Live: checks and conversation, including comments' optional review state. */

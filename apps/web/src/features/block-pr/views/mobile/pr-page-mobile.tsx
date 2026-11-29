@@ -22,8 +22,6 @@ import {
   PrFileList,
   PrLabelList,
   PrLinkedWorkList,
-  PrMergeBox,
-  PrReviewerList,
   PrStackList,
 } from '../shared/pr-details';
 import {
@@ -33,9 +31,11 @@ import {
   PrStatusFade,
   PrTitleRow,
 } from '../shared/pr-header';
+import { PrMergeBox } from '../shared/pr-merge-box';
 import { PrPageContent } from '../shared/pr-page-content';
 import type { PrPageViewProps } from '../shared/pr-page-view-props';
 import { PrCommentForm, PrReviewForm } from '../shared/pr-review';
+import { PrReviewerSection } from '../shared/pr-reviewers';
 import { PrTabs } from '../shared/pr-tabs';
 import { PrDescription, PrTimeline } from '../shared/pr-timeline';
 
@@ -260,9 +260,7 @@ export function PrPageMobile(props: PrPageViewProps) {
                     >
                       <SheetGroup>
                         <div class="px-3">
-                          <PrDetailsSection title={t('prPage.reviewers')}>
-                            <PrReviewerList page={current()} density="touch" />
-                          </PrDetailsSection>
+                          <PrReviewerSection page={current()} density="touch" />
                         </div>
                       </SheetGroup>
                     </Show>

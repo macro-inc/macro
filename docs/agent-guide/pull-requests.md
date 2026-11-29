@@ -66,7 +66,12 @@ the remembered docked-column choice. On phones, the Info island
 opens Details in a drawer. The drawer reuses the same checks, reviewer, stack,
 label, and linked-work lists with touch-size rows. Missing sections stay hidden.
 Details section headers use unmodified sidebar spacing and caret behavior, with
-neutral CountBadge counts. Container inset variables align titles with row content.
+neutral CountBadge counts except Reviewer progress. Container inset variables align titles with row content.
+Reviewer sections use Trial D: observed approved/total progress, compact or touch
+rows, and a state icon immediately after each truncated name. Rows sort by changes
+requested, approved, commented, requested, and dismissed, then by name. The icon's
+state appears in a right-side tooltip on hover or keyboard focus and in the row's
+accessible label; no separate state label or action occupies the row's end.
 Pending-first checks
 show at most five rows; **View all checks** opens the dialog. Rows keep their text
 inset inside rounded hover shapes.
@@ -91,14 +96,27 @@ clicking again collapses it, without extra nesting lines. Submitted reviews show
 body-free events. Stored review comments retain their thread grouping and file
 reference. Suggested-change fences render as display-only suggestion blocks.
 
-The merge box summarizes checks and opens the checks dialog from **View all checks**.
-Each list row shows status, duration, and an external link. Its merge
-action stays gray and disabled while unavailable; only an active merge is green.
-An author's pending reviewers appear when reviewer data is available. Existing
-merge, draft, close, and reopen actions keep GitHub's permission and branch
-protection checks. Merge asks for confirmation, and refusals use the existing
-toast feedback. **Ask Macro**, sharing, and the title menu retain their existing
-app actions. The standard header action outlet, shared Share action, and shared
+The M2 merge box keeps one headline, the available conflicting paths, up to four
+checks ordered failing/running/passed, and a footer of requirement chips and Merge.
+Headline priority is draft, conflicts, failed checks, requested changes, pending
+reviews, running checks, then ready. An unassociated viewer gets the author layout;
+identity-backed reviewer actions never guess who the viewer is. Unknown mergeability
+and zero checks do not block an otherwise eligible merge; unknown branch status
+gets no positive No conflicts chip. Approval requirements and conflicting paths
+remain hidden when absent, rather than inferred from other data.
+
+Header actions navigate to Changes, follow available GitHub run/review/conflict
+links, or use the existing Ready for review action. View all checks opens C1.
+The lead icon/avatar aligns to the heading's first line while action pills center
+against the text. Footer chips wrap at narrow widths. Only active Merge uses the
+filled success treatment; disabled Merge keeps secondary material and disabled ink.
+The page's menu and Merge buttons share readiness. Confirmation rechecks requirements,
+PR identity, and account before allowing the existing merge operation. Existing
+merge, draft, close, and reopen actions keep GitHub's permission and branch-protection
+checks; refusals retain the existing feedback.
+
+**Ask Macro**, sharing, and the title menu retain their existing app actions.
+The standard header action outlet, shared Share action, and shared
 right-panel toggle sit at the top bar's right end with normal app spacing.
 Phone title menus also include Ask Macro and existing lifecycle actions.
 PRs remain separate from Tasks and cannot be favorited.

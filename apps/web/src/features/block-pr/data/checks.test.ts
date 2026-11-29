@@ -4,6 +4,7 @@ import { render } from 'solid-js/web';
 import { describe, expect, it, vi } from 'vitest';
 import { PrChecksDialog } from '../pr-checks-dialog';
 import { createPrPageActions } from '../primitives/create-pr-page-actions';
+import { prMergeState } from '../primitives/pr-merge-state';
 import {
   parsePrSuggestion,
   prAdjacentUnviewedFile,
@@ -15,8 +16,11 @@ import {
   prStatusBand,
   prVisibleChecks,
 } from '../primitives/pr-page-state';
+import { orderPrReviewers } from '../primitives/pr-reviewer-state';
+import { adaptPrPage } from '../queries/pr-page-source';
+import { PrChecksStatusIcon } from '../views/shared/pr-header';
 import { groupChecks, orderChecks, summarizeChecks } from './checks';
-import { createSamplePrPage } from './pr-page-samples';
+import { createSamplePrPage, samplePrPage } from './pr-page-samples';
 
 const device = vi.hoisted(() => ({ touch: false }));
 vi.mock('@core/mobile/isTouchDevice', () => ({
@@ -275,8 +279,21 @@ describe('PR page state', () => {
 
   it('blocks known conflicts and unfinished requirements without blocking unknown mergeability', () => {
     expect(prPageReadyToMerge({ status: 'open', draft: false })).toBe(true);
-    expect(prPageReadyToMerge({ status: 'open', draft: false, mergeState: 'unknown' })).toBe(true);
-    expect(prPageReadyToMerge({ status: 'open', draft: false, requiredApprovals: 2, reviewers: [{ githubUserId: '1', state: 'approved' }] })).toBe(false);
+    expect(
+      prPageReadyToMerge({
+        status: 'open',
+        draft: false,
+        mergeState: 'unknown',
+      })
+    ).toBe(true);
+    expect(
+      prPageReadyToMerge({
+        status: 'open',
+        draft: false,
+        requiredApprovals: 2,
+        reviewers: [{ githubUserId: '1', state: 'approved' }],
+      })
+    ).toBe(false);
     expect(
       prPageReadyToMerge({
         status: 'open',
@@ -552,6 +569,189 @@ describe('C1 grouped checks', () => {
       expect(dialog?.textContent).toContain('No failing checks');
       setChecks([]);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
+});
+
+describe('M2 merge policy', () => {
+  it('keeps headline priority aligned with every independent blocker', () => {
+    const sample = samplePrPage('author-ready');
+    const page = {
+      ...sample,
+      mergeState: 'conflicting' as const,
+      reviewers: [{ githubUserId: '101', state: 'changes_requested' as const }],
+      pullRequest: {
+        ...sample.pullRequest,
+        draft: true,
+        checks: [
+          {
+            id: 601,
+            name: 'Failure',
+            status: 'completed',
+            conclusion: 'failure',
+          },
+          { id: 602, name: 'Running', status: 'queued' },
+        ],
+      },
+    };
+    expect(prMergeState(page).blocker).toBe('draft');
+    const opened = {
+      ...page,
+      pullRequest: { ...page.pullRequest, draft: false },
+    };
+    expect(prMergeState(opened).blocker).toBe('conflicts');
+    const unknown = { ...opened, mergeState: 'unknown' as const };
+    expect(prMergeState(unknown).blocker).toBe('checks-failed');
+    const running = {
+      ...unknown,
+      pullRequest: {
+        ...unknown.pullRequest,
+        checks: unknown.pullRequest.checks.slice(1),
+      },
+    };
+    expect(prMergeState(running).blocker).toBe('changes-requested');
+    const waiting = {
+      ...running,
+      reviewers: [{ githubUserId: '101', state: 'requested' as const }],
+    };
+    expect(prMergeState(waiting).blocker).toBe('review-requested');
+    const reviewed = { ...running, reviewers: sample.reviewers };
+    expect(prMergeState(reviewed).blocker).toBe('checks-running');
+    expect(
+      prMergeState({
+        ...reviewed,
+        pullRequest: { ...reviewed.pullRequest, checks: [] },
+      }).blocker
+    ).toBe('ready');
+  });
+
+  it('does not impersonate a requested reviewer or invent review metadata', () => {
+    expect(prMergeState(samplePrPage('reviewer-waiting')).viewerRequested).toBe(
+      true
+    );
+    expect(prMergeState(samplePrPage('author-waiting')).viewerRequested).toBe(
+      false
+    );
+    const page = samplePrPage('author-changes-requested');
+    const state = prMergeState(page);
+    expect(state.viewerRequestedChanges).toBe(false);
+    expect(state.review?.id).toBe(10);
+    expect(state.reviewComments).toBe(1);
+    expect(
+      prMergeState(samplePrPage('reviewer-changes-requested'))
+        .viewerRequestedChanges
+    ).toBe(true);
+    expect(
+      prMergeState({ ...page, comments: [] }).reviewComments
+    ).toBeUndefined();
+    expect(
+      prMergeState({
+        ...samplePrPage('reviewer-waiting'),
+        viewerGithubUserId: undefined,
+        viewerIsReviewer: undefined,
+      }).viewerReviewer
+    ).toBe(false);
+  });
+
+  it('uses linked identities only for the current viewer and keeps unknown identities absent', () => {
+    const page = samplePrPage('author-waiting');
+    const data = {
+      id: page.id,
+      prRef: page.prRef,
+      pullRequest: page.pullRequest,
+      authorGithubUserId: '100',
+      requestedReviewers: page.requestedReviewers,
+      linkedMacroUsers: { '100': 'example-author', '101': 'example-reviewer' },
+    };
+    const author = adaptPrPage(data, page.changes, undefined, 'example-author');
+    expect(author.viewerIsAuthor).toBe(true);
+    expect(author.viewerIsReviewer).toBe(false);
+    const reviewer = adaptPrPage(
+      data,
+      page.changes,
+      undefined,
+      'example-reviewer'
+    );
+    expect(reviewer.viewerIsAuthor).toBe(false);
+    expect(reviewer.viewerIsReviewer).toBe(true);
+    const unknown = adaptPrPage(
+      data,
+      page.changes,
+      undefined,
+      'example-unlinked'
+    );
+    expect(unknown.viewerGithubUserId).toBeUndefined();
+    expect(unknown.viewerIsAuthor).toBeUndefined();
+    expect(unknown.requiredApprovals).toBeUndefined();
+    expect(unknown.conflictingFiles).toBeUndefined();
+  });
+});
+
+describe('Trial D reviewer ordering', () => {
+  it('orders by review state then name without mutating received records', () => {
+    const reviewers = [
+      { githubUserId: '1', login: 'zeta', state: 'approved' as const },
+      { githubUserId: '2', login: 'delta', state: 'dismissed' as const },
+      { githubUserId: '3', login: 'gamma', state: 'requested' as const },
+      { githubUserId: '4', login: 'alpha', state: 'approved' as const },
+      { githubUserId: '5', login: 'beta', state: 'commented' as const },
+      {
+        githubUserId: '6',
+        login: 'epsilon',
+        state: 'changes_requested' as const,
+      },
+    ];
+    expect(
+      orderPrReviewers(reviewers).map((reviewer) => reviewer.githubUserId)
+    ).toEqual(['6', '4', '1', '5', '3', '2']);
+    expect(reviewers[0].githubUserId).toBe('1');
+  });
+});
+
+describe('empty check triggers', () => {
+  it('does not queue an overlay intent from a zero-check title icon', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const sample = samplePrPage();
+    const [checks, setChecks] = createSignal<typeof CHECKS>([]);
+    const [open, setOpen] = createSignal(false);
+    const page = () => ({
+      ...sample,
+      checks: summarizeChecks(checks()),
+      pullRequest: { ...sample.pullRequest, checks: checks() },
+    });
+    const dispose = render(
+      () => [
+        createComponent(PrChecksStatusIcon, {
+          get page() {
+            return page();
+          },
+          onClick: () => setOpen(true),
+        }),
+        createComponent(PrChecksDialog, {
+          get page() {
+            return page();
+          },
+          get open() {
+            return open();
+          },
+          onOpenChange: setOpen,
+        }),
+      ],
+      container
+    );
+    try {
+      const button = container.querySelector('button');
+      if (!button) throw new Error('Missing checks trigger');
+      button.click();
+      expect(open()).toBe(false);
+      setChecks([check('Completed', 'completed', 'success')]);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      button.click();
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     } finally {
       dispose();
       container.remove();

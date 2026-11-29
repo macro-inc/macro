@@ -4,8 +4,8 @@ import { type JSX, Show } from 'solid-js';
 import { PrStatusIcon } from '../component/PrStatus';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
 import { prLifecycleStatus } from '../primitives/pr-page-state';
-import { PrMergeButton } from './shared/pr-details';
 import { PrChecksStatusIcon, PrStatusFade } from './shared/pr-header';
+import { PrMergeButton } from './shared/pr-merge-box';
 import { PrTabs } from './shared/pr-tabs';
 
 /** Instant band/strip layouts share mounted, full-size controls and one opaque cover. */

@@ -80,7 +80,7 @@ export default {
   hideBots: 'Hide bots',
   mergeWhenReady: 'Merge when ready',
   mergeUnavailable:
-    'Merge is not available while checks are failing or pending.',
+    'Merge is not available while pull request requirements are unmet.',
   review: 'Finish review',
   reviewBody: 'Review summary',
   approve: 'Approve',

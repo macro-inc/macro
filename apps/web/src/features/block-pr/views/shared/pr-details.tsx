@@ -2,7 +2,6 @@ import { DiffCounts, StatusLetter } from '@app/components/diff-view';
 import { CollapsibleSection } from '@app/components/view-shell';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
-import { useFlow } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { GithubLabelPills } from '@entity/components/GithubLabelPill';
 import {
@@ -12,17 +11,8 @@ import {
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import Chat from '@icon/system/regular/chat.svg';
-import GitMerge from '@icon/system/regular/git-merge.svg';
-import { Button, Card, CountBadge, cn, ToggleSwitch } from '@ui';
-import {
-  createMemo,
-  createSignal,
-  For,
-  type JSX,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js';
+import { Button, CountBadge, cn } from '@ui';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
 import { PrPriorityIcon } from '../../component/PrLinks';
@@ -34,10 +24,9 @@ import { PrChecksDialog } from '../../pr-checks-dialog';
 import {
   type PrListDensity,
   prFileCommentCounts,
-  prPageReadyToMerge,
   prVisibleChecks,
 } from '../../primitives/pr-page-state';
-import { PrGithubAvatar } from './pr-header';
+import { PrReviewerSection } from './pr-reviewers';
 
 type PrChecksDialogState = { open: boolean; trigger?: HTMLButtonElement };
 
@@ -129,7 +118,7 @@ export function PrChecksList(props: {
             const outcome = checkOutcome(check);
             if (outcome === 'failed') return 'failure';
             if (outcome === 'passed') return 'success';
-            if (outcome === 'pending') return 'pending';
+            if (outcome === 'pending') return 'running';
             return 'skipped';
           };
           return (
@@ -205,64 +194,6 @@ export function PrChecksList(props: {
           returnFocus={dialog.trigger}
         />
       </Show>
-    </div>
-  );
-}
-
-export function PrReviewerList(props: {
-  page: PrPageReadModel;
-  density?: PrListDensity;
-}) {
-  const reviewers = () =>
-    props.page.reviewers ??
-    props.page.requestedReviewers?.map((person) => ({
-      ...person,
-      state: 'requested' as const,
-    }));
-  return (
-    <div class="flex flex-col">
-      <For each={reviewers()}>
-        {(reviewer) => (
-          <PrListRow density={props.density}>
-            <Show when={reviewer.login}>
-              {(login) => <PrGithubAvatar login={login()} />}
-            </Show>
-            <span class="min-w-0 flex-1 truncate">
-              {reviewer.login ?? reviewer.githubUserId}
-            </span>
-            <Switch>
-              <Match when={reviewer.state === 'approved'}>
-                <CheckStateIcon state="success" circle size="md" />
-                <span class="text-xs text-ink-muted">
-                  {t('prPage.approved')}
-                </span>
-              </Match>
-              <Match when={reviewer.state === 'changes_requested'}>
-                <CheckStateIcon state="failure" circle size="md" />
-                <span class="text-xs text-ink-muted">
-                  {t('prPage.changesRequested')}
-                </span>
-              </Match>
-              <Match when={reviewer.state === 'requested'}>
-                <CheckStateIcon state="pending" circle size="md" />
-                <span class="text-xs text-ink-muted">
-                  {t('prPage.requested')}
-                </span>
-              </Match>
-              <Match when={reviewer.state === 'dismissed'}>
-                <span class="text-xs text-ink-muted">
-                  {t('prPage.dismissed')}
-                </span>
-              </Match>
-              <Match when={reviewer.state === 'commented'}>
-                <span class="text-xs text-ink-muted">
-                  {t('prPage.commented')}
-                </span>
-              </Match>
-            </Switch>
-          </PrListRow>
-        )}
-      </For>
     </div>
   );
 }
@@ -409,15 +340,7 @@ export function PrDetailsColumn(props: {
         <PrChecksList page={props.page} />
       </PrDetailsSection>
       <Show when={props.page.reviewers || props.page.requestedReviewers}>
-        <PrDetailsSection
-          title={t('prPage.reviewers')}
-          count={
-            props.page.reviewers?.length ??
-            props.page.requestedReviewers?.length
-          }
-        >
-          <PrReviewerList page={props.page} />
-        </PrDetailsSection>
+        <PrReviewerSection page={props.page} />
       </Show>
       <Show when={props.page.stack}>
         <PrDetailsSection title={t('prPage.stack')}>
@@ -443,171 +366,5 @@ export function PrDetailsColumn(props: {
         </PrDetailsSection>
       </Show>
     </div>
-  );
-}
-
-export function PrMergeBox(props: { page: PrPageReadModel }) {
-  const { actions } = usePrPage();
-  const [checks, setChecks] = createStore<PrChecksDialogState>({ open: false });
-  const ready = () =>
-    prPageReadyToMerge({
-      ...props.page.pullRequest,
-      reviewers: props.page.reviewers,
-      mergeState: props.page.mergeState,
-    }) && actions.changeState.availableFor('merge');
-  const waiting = () =>
-    props.page.reviewers?.filter((reviewer) => reviewer.state === 'requested');
-  const summary = () => {
-    if (props.page.checks.failed)
-      return t('prPage.failedChecks', { count: props.page.checks.failed });
-    if (props.page.checks.pending)
-      return t('prPage.runningChecks', { count: props.page.checks.pending });
-    if (ready()) return t('prPage.readyToMerge');
-    if (props.page.checks.passed)
-      return t('prPage.passedChecks', { count: props.page.checks.passed });
-    return t('prPage.noChecks');
-  };
-  const checkState = () => {
-    if (props.page.checks.failed) return 'failure';
-    if (props.page.checks.pending) return 'pending';
-    if (props.page.checks.passed) return 'success';
-    return 'none';
-  };
-  return (
-    <Show when={props.page.pullRequest.status === 'open'}>
-      <Card variant="raised">
-        <Show when={props.page.viewerIsAuthor && waiting()?.length}>
-          <Card.Header>
-            <span class="text-sm">
-              {t('prPage.waitingOn', {
-                name:
-                  waiting()
-                    ?.map((person) => person.login ?? person.githubUserId)
-                    .join(', ') ?? '',
-              })}
-            </span>
-          </Card.Header>
-        </Show>
-        <Card.Body class="flex flex-col gap-3">
-          <div class="flex w-full items-center gap-2 text-sm">
-            <div class="flex min-w-0 flex-1 items-start gap-2">
-              <span class="flex h-lh shrink-0 items-center">
-                <CheckStateIcon state={checkState()} circle size="md" />
-              </span>
-              <div class="flex min-w-0 flex-col items-start">
-                <span class={ready() ? 'text-success' : undefined}>
-                  {summary()}
-                </span>
-                <Show
-                  when={
-                    props.page.checks.pending > 0 ||
-                    props.page.checks.failed > 0
-                  }
-                >
-                  <span class="text-ink-muted">
-                    {t('prPage.passedChecks', {
-                      count: props.page.checks.passed,
-                    })}
-                  </span>
-                </Show>
-              </div>
-            </div>
-            <Show when={props.page.pullRequest.checks?.length}>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={(event) => {
-                  setChecks({ open: true, trigger: event.currentTarget });
-                }}
-              >
-                {t('prPage.viewAllChecks')}
-              </Button>
-            </Show>
-          </div>
-          <Show when={checks.open}>
-            <PrChecksDialog
-              page={props.page}
-              open={checks.open}
-              onOpenChange={(open) => setChecks('open', open)}
-              returnFocus={checks.trigger}
-            />
-          </Show>
-          <Show
-            when={
-              props.page.mergeState === 'mergeable' && props.page.baseBranch
-            }
-          >
-            <div class="flex items-center gap-2 text-sm text-ink-muted">
-              <CheckStateIcon state="success" size="md" />
-              <span>
-                {t('prPage.noConflicts', {
-                  branch: props.page.baseBranch ?? '',
-                })}
-              </span>
-            </div>
-          </Show>
-          <Show when={props.page.mergeState === 'conflicting'}>
-            <div class="text-sm text-failure">{t('prPage.conflicts')}</div>
-          </Show>
-        </Card.Body>
-        <Card.Footer class="flex items-center justify-between gap-3">
-          <Show when={!ready() && actions.mergeWhenReady.available()}>
-            <ToggleSwitch
-              size="sm"
-              label={t('prPage.mergeWhenReady')}
-              checked={props.page.mergeWhenReady ?? false}
-              onChange={(enabled) =>
-                fireAndForget(
-                  Promise.resolve(actions.mergeWhenReady.run?.(enabled)),
-                  'pr-auto-merge'
-                )
-              }
-            />
-          </Show>
-          <span class="flex-1" />
-          <PrMergeButton page={props.page} />
-        </Card.Footer>
-      </Card>
-    </Show>
-  );
-}
-
-export function PrMergeButton(props: {
-  page: PrPageReadModel;
-  compact?: boolean;
-  size?: 'xs' | 'sm';
-}) {
-  const { actions } = usePrPage();
-  const flow = useFlow();
-  const enabled = () =>
-    prPageReadyToMerge({
-      ...props.page.pullRequest,
-      mergeState: props.page.mergeState,
-      reviewers: props.page.reviewers,
-    }) &&
-    actions.changeState.availableFor('merge') &&
-    !actions.pending();
-  const size = () => {
-    if (props.compact) return props.size === 'xs' ? 'icon-xs' : 'icon-sm';
-    return props.size ?? 'sm';
-  };
-  return (
-    <Button
-      size={size()}
-      variant={enabled() ? 'success' : 'secondary'}
-      disabled={!enabled()}
-      aria-label={t('prPage.merge')}
-      onClick={() =>
-        fireAndForget(
-          flow.task('pr.merge', async () => {
-            await actions.changeState.run?.('merge');
-          }),
-          'pr-merge'
-        )
-      }
-    >
-      <GitMerge class="size-4" />
-      <Show when={!props.compact}>{t('prPage.merge')}</Show>
-    </Button>
   );
 }

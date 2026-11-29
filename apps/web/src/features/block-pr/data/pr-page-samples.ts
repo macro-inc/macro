@@ -28,6 +28,13 @@ export type PrSampleScenario =
   | 'reviewer-ready'
   | 'reviewer-failing'
   | 'review-draft'
+  | 'reviewer-waiting'
+  | 'reviewer-changes-requested'
+  | 'author-changes-requested'
+  | 'reviewer-conflicts'
+  | 'author-conflicts'
+  | 'author-draft'
+  | 'reviewer-draft'
   | 'file-progress';
 
 const SAMPLE_SCENARIOS: readonly PrSampleScenario[] = [
@@ -45,6 +52,13 @@ const SAMPLE_SCENARIOS: readonly PrSampleScenario[] = [
   'reviewer-ready',
   'reviewer-failing',
   'review-draft',
+  'reviewer-waiting',
+  'reviewer-changes-requested',
+  'author-changes-requested',
+  'reviewer-conflicts',
+  'author-conflicts',
+  'author-draft',
+  'reviewer-draft',
   'file-progress',
 ];
 
@@ -87,20 +101,55 @@ export function samplePrPage(
   const failing =
     scenario === 'failing-checks' || scenario.endsWith('-failing');
   const running = scenario === 'author-merge' || scenario === 'reviewer-merge';
-  const waiting = viewerIsAuthor && scenario !== 'author-ready';
+  const waiting =
+    scenario.endsWith('-waiting') || scenario === 'reviewer-draft';
+  const changesRequested =
+    scenario === 'changes-requested' || scenario.endsWith('-changes-requested');
+  const mergeExample =
+    scenario.startsWith('author-') || scenario.startsWith('reviewer-');
   const checks = [
     {
       id: 1,
       name: 'Example check',
       status: running ? 'in_progress' : 'completed',
       conclusion: running ? undefined : failing ? 'failure' : 'success',
+      startedAt: running
+        ? new Date(Date.now() - 252_000).toISOString()
+        : '2026-01-02T00:00:00Z',
+      completedAt: running ? undefined : '2026-01-02T00:06:21Z',
+      url: 'https://github.com/example/example-repo/actions/runs/1',
     },
-    { id: 2, name: 'Type check', status: 'completed', conclusion: 'success' },
-    { id: 3, name: 'Unit tests', status: 'completed', conclusion: 'success' },
-    { id: 4, name: 'Build', status: 'completed', conclusion: 'success' },
+    {
+      id: 2,
+      name: 'Type check',
+      status: 'completed',
+      conclusion: 'success',
+      startedAt: '2026-01-02T00:00:00Z',
+      completedAt: '2026-01-02T00:02:14Z',
+      url: 'https://github.com/example/example-repo/actions/runs/2',
+    },
+    {
+      id: 3,
+      name: 'Unit tests',
+      status: 'completed',
+      conclusion: 'success',
+      startedAt: '2026-01-02T00:00:00Z',
+      completedAt: '2026-01-02T00:03:02Z',
+      url: 'https://github.com/example/example-repo/actions/runs/3',
+    },
+    {
+      id: 4,
+      name: 'Build',
+      status: 'completed',
+      conclusion: 'success',
+      startedAt: '2026-01-02T00:00:00Z',
+      completedAt: '2026-01-02T00:00:48Z',
+      url: 'https://github.com/example/example-repo/actions/runs/4',
+    },
     { id: 5, name: 'Lint', status: 'completed', conclusion: 'success' },
     { id: 6, name: 'Format', status: 'completed', conclusion: 'success' },
   ];
+  if (mergeExample) checks.splice(4);
   const comments: PrPageComment[] = [
     {
       id: 1,
@@ -122,6 +171,19 @@ export function samplePrPage(
       createdAt: '2026-01-02T01:00:00Z',
     },
   ];
+  if (changesRequested) {
+    comments.push({
+      id: 10,
+      source: 'review',
+      authorLogin: 'example-user',
+      authorId: 101,
+      reviewState: 'changes_requested',
+      body: 'Please update the example.',
+      createdAt: '2026-01-02T00:00:00Z',
+      url: 'https://github.com/example/example-repo/pull/2#pullrequestreview-10',
+    });
+    comments[0] = { ...comments[0], pullRequestReviewId: 10 };
+  }
   const prRef = { owner: 'example', repo: 'example-repo', number: 2 };
   const changes: ChangesSource = {
     summary: () =>
@@ -167,7 +229,10 @@ export function samplePrPage(
       url: 'https://github.com/example/example-repo/pull/2',
       name: 'Example change',
       status,
-      draft: scenario === 'draft',
+      draft:
+        scenario === 'draft' ||
+        scenario === 'author-draft' ||
+        scenario === 'reviewer-draft',
       authorLogin: 'octocat',
       description: 'An example pull request.',
       checks,
@@ -185,21 +250,34 @@ export function samplePrPage(
       {
         githubUserId: '101',
         login: 'example-user',
-        state:
-          scenario === 'changes-requested'
-            ? 'changes_requested'
-            : waiting
-              ? 'requested'
-              : 'approved',
+        state: changesRequested
+          ? 'changes_requested'
+          : waiting
+            ? 'requested'
+            : 'approved',
         submittedAt: waiting ? undefined : '2026-01-02T00:00:00Z',
       },
+      ...(mergeExample
+        ? [
+            {
+              githubUserId: '102',
+              login: 'example-reviewer',
+              state: 'approved' as const,
+              submittedAt: '2026-01-02T00:00:00Z',
+            },
+          ]
+        : []),
     ],
     requestedReviewers: waiting
       ? [{ githubUserId: '101', login: 'example-user' }]
       : [],
     assignees: [{ githubUserId: '100', login: 'octocat' }],
     linkedMacroUsers: {},
-    mergeState: 'mergeable',
+    mergeState: scenario.endsWith('-conflicts') ? 'conflicting' : 'mergeable',
+    conflictingFiles: scenario.endsWith('-conflicts')
+      ? ['src/example.ts', 'src/config.ts']
+      : undefined,
+    requiredApprovals: mergeExample ? 2 : undefined,
     checks: summarizeChecks(checks),
     comments,
     timeline: prPageTimeline(comments),
@@ -244,6 +322,8 @@ export function samplePrPage(
       ],
     },
     viewerIsAuthor,
+    viewerGithubUserId: viewerIsAuthor ? '100' : '101',
+    viewerIsReviewer: scenario.startsWith('reviewer-') ? true : undefined,
     mergeWhenReady: false,
     pushes: [
       {
@@ -329,6 +409,7 @@ export function createSamplePrPage(
         ...pr,
         mergeState: current.mergeState,
         reviewers: current.reviewers,
+        requiredApprovals: current.requiredApprovals,
       })
     );
   };

@@ -13,6 +13,13 @@ import { confirmDialog } from '@ui';
 import { err, ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PrForeignEntityData } from '../data/queries';
+import type { MergePullRequestTarget } from '../primitives/create-merge-pull-request-action';
+import * as mergeActionModule from '../primitives/create-merge-pull-request-action';
+import {
+  createPrActions,
+  type PrActions,
+} from '../primitives/create-pr-actions';
 import type { PullRequestCheck } from '../primitives/pull-request-ready-to-merge';
 import { MergePullRequestButton } from './MergePullRequestButton';
 
@@ -202,4 +209,111 @@ describe('MergePullRequestButton', () => {
       screen.getByRole('button', { name: 'Merge pull request #6369' })
     ).toBeTruthy();
   });
+});
+
+const EMPTY_CHECKS_PR: PrForeignEntityData = {
+  id: 'example-pr',
+  prRef: { owner: 'example', repo: 'example-repo', number: 1 },
+  pullRequest: {
+    owner: 'example',
+    repo: 'example-repo',
+    number: 1,
+    displayName: 'example/example-repo#1',
+    githubKey: 'example/example-repo/pull/1',
+    url: 'https://github.com/example/example-repo/pull/1',
+    name: 'Example change',
+    status: 'open',
+    draft: false,
+    checks: [],
+  },
+};
+
+function ActionsHarness(props: {
+  detail: () => PrForeignEntityData;
+  confirm: (target: MergePullRequestTarget) => Promise<boolean>;
+  blocked: () => string | undefined;
+  capture: (actions: PrActions) => void;
+}) {
+  props.capture(createPrActions(props.detail, props.confirm, props.blocked));
+  return null;
+}
+
+describe('page-owned merge guards', () => {
+  it('allows zero-check PRs and blocks a stale menu action when a requirement changes', () => {
+    const merge = vi.fn(async () => {});
+    const spy = vi
+      .spyOn(mergeActionModule, 'createMergePullRequestAction')
+      .mockReturnValue({ merge, pending: () => false });
+    let actions: PrActions | undefined;
+    let reason: string | undefined;
+    try {
+      render(() => (
+        <QueryClientProvider client={queryClient}>
+          <ActionsHarness
+            detail={() => EMPTY_CHECKS_PR}
+            confirm={async () => true}
+            blocked={() => reason}
+            capture={(value) => {
+              actions = value;
+            }}
+          />
+        </QueryClientProvider>
+      ));
+      if (!actions) throw new Error('Missing actions');
+      const stale = actions.primary();
+      expect(stale?.disabledReason).toBeUndefined();
+      reason = 'Unfinished review';
+      expect(actions.primary()?.disabledReason).toBe(reason);
+      stale?.run();
+      expect(merge).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it.each(['requirement', 'target'])(
+    'rechecks %s changes after confirmation',
+    async (change) => {
+      let confirm:
+        | ((target: MergePullRequestTarget) => Promise<boolean>)
+        | undefined;
+      const spy = vi
+        .spyOn(mergeActionModule, 'createMergePullRequestAction')
+        .mockImplementation((options) => {
+          confirm = options.confirm;
+          return { merge: async () => {}, pending: () => false };
+        });
+      let resolve: ((value: boolean) => void) | undefined;
+      const answer = new Promise<boolean>((finish) => {
+        resolve = finish;
+      });
+      let detail = EMPTY_CHECKS_PR;
+      let reason: string | undefined;
+      try {
+        render(() => (
+          <QueryClientProvider client={queryClient}>
+            <ActionsHarness
+              detail={() => detail}
+              confirm={() => answer}
+              blocked={() => reason}
+              capture={() => {}}
+            />
+          </QueryClientProvider>
+        ));
+        if (!confirm || !resolve) throw new Error('Missing confirmation');
+        const result = confirm(EMPTY_CHECKS_PR.prRef);
+        if (change === 'requirement') reason = 'New conflict';
+        else
+          detail = {
+            ...EMPTY_CHECKS_PR,
+            prRef: { ...EMPTY_CHECKS_PR.prRef, number: 2 },
+          };
+        resolve(true);
+        expect(await result).toBe(false);
+        expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  );
 });
