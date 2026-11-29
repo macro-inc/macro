@@ -249,8 +249,8 @@ describe('Shared Mail filters for given threads', () => {
   // The cache's test (`shared_threads` in soup_filter_cache_adapter) reads this
   // file, builds the same filters and checks the Shared view answers them. A
   // change to the builder rewrites each case's filters with
-  // `UPDATE_SHARED_THREADS_FIXTURE=1`; the cases' ids and the full page's range
-  // are kept by hand.
+  // `UPDATE_SHARED_THREADS_FIXTURE=1`, which a CI run ignores so the test still
+  // compares; the cases' ids and the full page's range are kept by hand.
   it('builds the filters the cache test reads', () => {
     const { cases, fullPage } = fixture();
     // One id, a few, and enough for several levels of `or`.
@@ -260,8 +260,8 @@ describe('Shared Mail filters for given threads', () => {
     );
     // A case to a line keeps the file small and a diff to the cases it changes.
     const text = `{"cases":[\n${built.join(',\n')}\n],"fullPage":${JSON.stringify(fullPage)}}\n`;
-    if (process.env.UPDATE_SHARED_THREADS_FIXTURE)
-      writeFileSync(SHARED_THREADS_FIXTURE, text);
+    const update = process.env.UPDATE_SHARED_THREADS_FIXTURE && !process.env.CI;
+    if (update) writeFileSync(SHARED_THREADS_FIXTURE, text);
     expect(readFileSync(SHARED_THREADS_FIXTURE, 'utf8')).toBe(text);
   });
 
