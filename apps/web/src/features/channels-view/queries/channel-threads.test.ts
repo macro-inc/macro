@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({ query: undefined as unknown }));
 
 // Keep the Soup client (and its socket) out of jsdom; the test drives the query.
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => state.query,
+  useSoupItemsQuery: () => state.query,
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
 vi.mock('@entity', () => ({
@@ -34,7 +34,7 @@ describe('useChannelThreadsQuery', () => {
       );
       expect(hook.threads().map((thread) => thread.id)).toEqual(['a1']);
 
-      // Switching keeps the old rows as placeholder data on the REST path.
+      // Switching can keep the old rows as placeholder data.
       setQuery({ isPlaceholderData: true });
       expect(hook.isPending()).toBe(true);
       expect(hook.threads()).toEqual([]);

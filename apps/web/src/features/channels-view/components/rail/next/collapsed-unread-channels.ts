@@ -1,13 +1,12 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isChannelEntity } from '@entity';
 import { registerChannelListNotificationRefresh } from '@queries/channel/by-ids';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { type Accessor, createEffect } from 'solid-js';
 import { channelTypesShownBy } from '../../../core/channel-types';
 
@@ -15,13 +14,19 @@ const UNREAD_CHANNEL_FILTERS = defineQueryFilters({
   include: { channelSeen: false, channelIsParticipant: [true] },
 });
 
+/** Joined channels with something unseen, newest activity first. */
+export const UNREAD_CHANNELS_INPUT = soupInputFromQuery(
+  UNREAD_CHANNEL_FILTERS,
+  {
+    limit: 100,
+    sort: { method: 'UPDATED_AT' },
+  }
+).initial;
+
 /** Read unread membership directly instead of exhausting every collapsed channel list. */
 export function useCollapsedUnreadChannels(enabled: Accessor<boolean>) {
-  const query = useSoupAstItemsQuery(
-    () => ({
-      params: { limit: 100, sort_method: 'updated_at' },
-      body: compileToAst(queryStateFrom(UNREAD_CHANNEL_FILTERS)),
-    }),
+  const query = useSoupItemsQuery(
+    () => UNREAD_CHANNELS_INPUT,
     () => ({
       enabled: enabled(),
       staleTime: 30_000,

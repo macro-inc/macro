@@ -43,7 +43,7 @@ fn balanced(ids: &[(String, String)]) -> serde_json::Value {
     serde_json::json!({ "or": { "left": balanced(left), "right": balanced(right) } })
 }
 
-/// The filters `channelsByIdsQueryArgs` compiles: every other entity type
+/// The filters `channelsByIdsSoupInput` compiles: every other entity type
 /// excluded, and the IDs `or`ed together.
 fn by_ids_filters(ids: &[(String, String)]) -> serde_json::Value {
     let chain = balanced(ids);

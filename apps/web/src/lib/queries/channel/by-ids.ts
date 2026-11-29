@@ -1,11 +1,11 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { arrayEquals } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type ChannelEntity, isChannelEntity } from '@entity';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import {
   type Accessor,
@@ -21,29 +21,26 @@ import {
 } from 'solid-js';
 import { useQueryAccount } from '../auth/use-query-account';
 import { queryReadyGate } from '../gate';
-import {
-  type SoupAstItemsQuery,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '../soup/items';
+import { type SoupAstItemsQuery, useSoupItemsQuery } from '../soup/items';
 import { registerChannelNotificationRefresh } from './register-notification-refresh';
 
 const BATCH_SIZE = 500;
 
-export function channelsByIdsQueryArgs(
+/**
+ * The Soup input for one batch of channel IDs, or none for an empty batch,
+ * which loads nothing.
+ */
+export function channelsByIdsSoupInput(
   channelIds: readonly string[]
-): SoupAstItemsQueryArgs {
-  return {
-    params: {
-      limit: Math.min(BATCH_SIZE, Math.max(1, channelIds.length)),
-      sort_method: 'created_at',
-    },
-    body: compileToAst(
-      queryStateFrom(
-        defineQueryFilters({ include: { channelId: [...channelIds] } })
-      )
-    ),
-  };
+): SoupInitialInput | undefined {
+  if (channelIds.length === 0) return undefined;
+  return soupInputFromQuery(
+    defineQueryFilters({ include: { channelId: [...channelIds] } }),
+    {
+      limit: Math.min(BATCH_SIZE, channelIds.length),
+      sort: { method: 'CREATED_AT' },
+    }
+  ).initial;
 }
 
 /**
@@ -91,15 +88,14 @@ export function useChannelsByIdsQuery(
     return {
       ids,
       idSet: new Set(ids),
-      args: channelsByIdsQueryArgs(ids),
+      input: channelsByIdsSoupInput(ids),
     };
   });
-  const query = useSoupAstItemsQuery(
-    () => membership().args,
+  const query = useSoupItemsQuery(
+    () => membership().input,
     () => {
       const ids = membership().ids;
       return {
-        enabled: ids.length > 0,
         staleTime: 30_000,
         graphqlProjection: 'channel-list',
         graphqlCacheFirstEntities: options().cacheFirst

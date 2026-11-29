@@ -14,7 +14,7 @@ import { useChannelListSearchPool } from './channel-list-search-pool';
 import { createChannelSearchSource } from './channel-search-source';
 
 const queryMock = vi.hoisted(() => vi.fn());
-const astQueryMock = vi.hoisted(() => vi.fn());
+const itemsQueryMock = vi.hoisted(() => vi.fn());
 const hydratedSearch = vi.hoisted(() => ({
   channels: (): ChannelEntity[] => [],
 }));
@@ -33,7 +33,7 @@ vi.mock('@queries/soup/search', () => ({
   validateSearchServiceText: (text: string) =>
     text.replaceAll('"', '').trim().length > 0,
 }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: astQueryMock }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: itemsQueryMock }));
 vi.mock('@queries/channel/detail', () => ({
   createChannelDetailQuery: vi.fn(),
 }));
@@ -495,7 +495,7 @@ describe('shared channel search source', () => {
     expect(s.source.error()).toBeUndefined();
   });
   it('hydrates unknown search membership before grouping a server-only channel', async () => {
-    astQueryMock.mockReturnValue({
+    itemsQueryMock.mockReturnValue({
       isEnabled: true,
       isPending: false,
       isLoading: false,

@@ -8,11 +8,11 @@ import {
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { type EntityData, isCallEntity, type WithNotification } from '@entity';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { type Accessor, createMemo } from 'solid-js';
 import {
-  buildChannelCallsQuery,
   buildChannelCallsSearchRequest,
+  channelCallsSoupInput,
 } from './channel-calls-query';
 
 export type ChannelCallsRow = SoupRow<WithNotification<EntityData>>;
@@ -25,7 +25,7 @@ export function useChannelCallsSource(
   searchText: Accessor<string>
 ): ChannelCallsSource {
   const notificationSource = useGlobalNotificationSource();
-  const query = useSoupAstItemsQuery(() => buildChannelCallsQuery(channelId()));
+  const query = useSoupItemsQuery(() => channelCallsSoupInput(channelId()));
 
   // The quick-access pool is not this channel's calls, so matches come from
   // the search service.

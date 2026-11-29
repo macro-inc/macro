@@ -3,7 +3,7 @@
 import { print } from 'graphql';
 import {
   CHANNELS_QUERY_DEFINITIONS,
-  channelsQueryArgs,
+  channelsSoupInput,
 } from '../../src/features/channels-view/queries';
 import { EMAIL_TABS } from '../../src/features/email-view/constants';
 import {
@@ -402,7 +402,7 @@ function* cases(scope?: Scope): Generator<Case> {
     yield {
       view: 'channels',
       name: scope,
-      args: translate(channelsQueryArgs(scope)),
+      args: args({ initial: channelsSoupInput(scope) }),
       expected: corpus.filter(
         (row) =>
           row.kind === 'channel' &&
