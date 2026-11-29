@@ -67,8 +67,8 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
    * Never join a refetch that started earlier: wait for it, then read again.
    * A read that must see a write committed after that refetch began sets it.
    * A stop or a pagination reset while it waits cancels it, as it cancels
-   * the refetch it waits for: it then reads nothing, and a caller that still
-   * needs the read after a reset reads again (`resets`).
+   * the refetch it waits for: it then reads nothing. A caller that needs the
+   * read whatever happened meanwhile asks `readSince` whether it happened.
    */
   fresh?: boolean;
 };
@@ -235,11 +235,16 @@ export type UrqlInfiniteQueryResult<
    */
   readonly refetchFrom: number;
   /**
-   * How many times `resetToInitialPage` has run. A reset cancels a refetch,
-   * perhaps before it went out, and keeps the first page as it was: a caller
-   * that needs a read after a moment reads again when this changed meanwhile.
+   * Waits until every page on the list shows an answer to a request sent
+   * after `order` (a `lastSendOrder()` reading), then resolves 'read'. It
+   * waits while a refetch or Load More runs, or while a page's latest
+   * request, sent after `order`, is unanswered. It resolves 'unread' once a
+   * page shows the answer to an earlier request, or still waits on one (a
+   * pagination reset or a stop cancelled the read that would have replaced
+   * it), when `signal` aborts, or once the query is destroyed. A page that
+   * answers a later request with an error rejects with that error.
    */
-  readonly resets: number;
+  readSince(order: number, signal?: AbortSignal): Promise<'read' | 'unread'>;
   /** Discards every continuation page while retaining the live initial page. */
   resetToInitialPage(): void;
   fetchNextPage(

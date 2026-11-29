@@ -1282,14 +1282,25 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       read.query.resetToInitialPage();
       const refreshing = read.query.refresh();
       expect(read.network.executions).toHaveLength(3);
+      let reread = false;
+      const rereadDone = (async () => {
+        await rereading;
+        reread = true;
+      })();
       await vi.advanceTimersByTimeAsync(0);
-      await Promise.all([paging, rereading]);
-      // The cancelled reread wakes after the refresh's read went out; the
-      // refresh's own whole answer still answers it.
+      await paging;
+      // The cancelled reread waits for the refresh's read, which went out
+      // after the write; the refresh's own whole answer answers both.
+      const beforeAnswer = { reread, sends: read.network.executions.length };
       read.network.executions[2].nextFromNetwork(
         graphqlSoupPage({ items: [newer], next_cursor: null })
       );
       await expect(refreshing).resolves.toBe('answered');
+      await rereadDone;
+      expect({ beforeAnswer, sends: read.network.executions.length }).toEqual({
+        beforeAnswer: { reread: false, sends: 3 },
+        sends: 3,
+      });
     } finally {
       read.dispose();
       vi.useRealTimers();

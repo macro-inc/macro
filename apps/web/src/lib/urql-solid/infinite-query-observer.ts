@@ -7,13 +7,14 @@ import {
   type OperationResult,
 } from '@urql/core';
 import { ResultAsync } from 'neverthrow';
+import { match } from 'ts-pattern';
 import type { UrqlObserver } from './observer';
 import { QueryObserver } from './query-observer';
 import {
   createReactiveSelection,
   type ReactiveSelection,
 } from './reactive-selection';
-import { lastSendOrder as latestSendOnPage } from './send-order';
+import { lastSendOrder as latestSendOnPage, sendOrderOf } from './send-order';
 import type {
   UrqlInfiniteData,
   UrqlInfiniteQueryOptions,
@@ -23,6 +24,13 @@ import type {
   UrqlQueryRefetchOptions,
 } from './types';
 import { getQueryStatus, ObserverResult, toCombinedError } from './utils';
+
+/** What the pages on a list show of the sends after a moment (`readSince`). */
+type ReadSince =
+  | { kind: 'read' }
+  | { kind: 'unread' }
+  | { kind: 'waiting' }
+  | { kind: 'failed'; error: CombinedError };
 
 type InfiniteOptions<
   PageData,
@@ -185,8 +193,8 @@ export class InfiniteQueryObserver<
   private lastSendOrder = 0;
   /** The page's latest send when the latest refetch started. */
   private refetchFrom = 0;
-  /** How many pagination resets have run. */
-  private resets = 0;
+  /** Each pending `readSince`, judged again on every emission. */
+  private readonly readWaiters = new Set<() => void>();
   /** Pages fetched apart before they replace one; they send too. */
   private readonly detachedPages = new Set<
     Page<PageData, Variables, PageParam>
@@ -281,7 +289,7 @@ export class InfiniteQueryObserver<
         this.failedNextPage !== undefined,
       lastSendOrder: this.lastSendOrder,
       refetchFrom: this.refetchFrom,
-      resets: this.resets,
+      readSince: this.readSince,
       resetToInitialPage: this.resetToInitialPage,
       fetchNextPage: this.fetchNextPage,
       refetch: this.refetch,
@@ -371,17 +379,68 @@ export class InfiniteQueryObserver<
     this.cancelActions();
     this.destroyPages();
     this.result.clear();
+    for (const judge of this.readWaiters) judge();
   }
 
   readonly resetToInitialPage = (): void => {
     if (this.destroyed) return;
 
-    this.resets += 1;
     this.cancelActions();
     this.destroyPages(1);
     this.setState({ paginationError: undefined });
     this.emit();
   };
+
+  readonly readSince = (
+    order: number,
+    signal?: AbortSignal
+  ): Promise<'read' | 'unread'> =>
+    new Promise((resolve, reject) => {
+      const judge = () => {
+        const now =
+          signal?.aborted || this.destroyed
+            ? ({ kind: 'unread' } as const)
+            : this.readSinceNow(order);
+        if (now.kind === 'waiting') return;
+        this.readWaiters.delete(judge);
+        signal?.removeEventListener('abort', judge);
+        match(now)
+          .with({ kind: 'read' }, { kind: 'unread' }, ({ kind }) =>
+            resolve(kind)
+          )
+          .with({ kind: 'failed' }, ({ error }) => reject(error))
+          .exhaustive();
+      };
+      this.readWaiters.add(judge);
+      signal?.addEventListener('abort', judge, { once: true });
+      judge();
+    });
+
+  /** What the pages show now of the sends after `order` (see `readSince`). */
+  private readSinceNow(order: number): ReadSince {
+    // A refetch or Load More still running may replace or add a page.
+    if (this.state.refetching || this.state.fetchingNextPage) {
+      return { kind: 'waiting' };
+    }
+    let now: ReadSince = { kind: 'read' };
+    for (const page of this.pages) {
+      const result = page.observer.getCurrentResult();
+      if (result.fetching || result.stale || result.hasNext) {
+        // The answer to a send from before `order` can predate it.
+        if ((page.observer.lastSendOrder() ?? 0) <= order) {
+          return { kind: 'unread' };
+        }
+        now = { kind: 'waiting' };
+        continue;
+      }
+      const answered = result.operation && sendOrderOf(result.operation);
+      // A cancelled send leaves the answer of an earlier one.
+      if (answered === undefined || answered <= order)
+        return { kind: 'unread' };
+      if (result.error) return { kind: 'failed', error: result.error };
+    }
+    return now;
+  }
 
   readonly fetchNextPage = (
     refetchOptions: UrqlQueryRefetchOptions = {}
@@ -957,6 +1016,7 @@ export class InfiniteQueryObserver<
   private emitNow(): void {
     this.currentResult = this.buildResult();
     this.result.notify();
+    for (const judge of this.readWaiters) judge();
   }
 }
 

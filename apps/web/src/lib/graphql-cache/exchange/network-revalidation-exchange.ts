@@ -35,8 +35,9 @@ import { optimisticMutationDispositionOf } from './optimistic';
 export type NetworkRevalidation = {
   /** Reads the list again, starting after the write committed. Its requests
    * join `trace`, the span of the exchange's reread, while the exchange waits
-   * for it. */
-  revalidate: (trace: TraceContext) => Promise<unknown>;
+   * for it; `signal` aborts once it stops waiting, and no read may start for
+   * the write after that. */
+  revalidate: (trace: TraceContext, signal?: AbortSignal) => Promise<unknown>;
   /** The list reads the network now. One that doesn't (paused) is skipped,
    * and keeps its pages. */
   active: () => boolean;
@@ -116,8 +117,9 @@ async function revalidateOwner(
   const expired = new Promise<'timed_out'>((resolve) => {
     timer = setTimeout(() => resolve('timed_out'), REVALIDATION_WAIT_MS);
   });
+  const waiting = new AbortController();
   const read = async () => {
-    await owner.revalidate(trace);
+    await owner.revalidate(trace, waiting.signal);
     return 'read' as const;
   };
   const outcome = await ResultAsync.fromPromise(
@@ -125,6 +127,8 @@ async function revalidateOwner(
     () => 'failed' as const
   );
   clearTimeout(timer);
+  // An owner still reading past the wait starts no further read for it.
+  waiting.abort();
   return outcome.isOk() ? outcome.value : outcome.error;
 }
 
