@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { rankCommandSearchItems } from '@app/features/command/rank-command-search-items';
 import {
   filterQuickAccessItems,
@@ -7,6 +10,8 @@ import type { EntityItem } from '@core/context/quickAccess/types';
 import type { EmailEntity } from '@entity';
 import type { CacheHost, SearchDocumentWire } from '@graphql-cache/index';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
+import { MailAccountsDocument } from '@service-storage/graphql/generated/graphql';
+import { stringifyDocument } from '@urql/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createViewerInboxes,
@@ -313,6 +318,40 @@ describe('cached email before the links read answers', () => {
     const own = await listed(withoutShares(read), [hit, teammateHit], answered);
     expect(own.map((item) => item.id)).toEqual(['thread']);
     expect(user).not.toHaveBeenCalled();
+  });
+});
+
+describe('the documents the cache test reads', () => {
+  // `viewer_inboxes` in soup_filter_cache_adapter's Mail tests writes this
+  // MailAccounts document into the real engine and reads the viewer's record
+  // with this selection; a change to either updates the hand-kept file.
+  it('are the MailAccounts query and the selection the inbox read sends', async () => {
+    const fixture = JSON.parse(
+      readFileSync(
+        resolve(
+          dirname(fileURLToPath(import.meta.url)),
+          '../../../../../../crates/soup_filter_cache_adapter/fixtures',
+          'web-viewer-inboxes.json'
+        ),
+        'utf8'
+      )
+    );
+    expect(fixture.mailAccounts).toEqual({
+      document: stringifyDocument(MailAccountsDocument),
+      operationName: 'MailAccounts',
+    });
+    const read = vi
+      .fn<CacheHost['readRecordsByKeys']>()
+      .mockResolvedValue({ revision: INITIAL_CACHE_REVISION, records: [] });
+    await createViewerInboxes({ readRecordsByKeys: read })(
+      { userId: 'viewer', linkIds: undefined },
+      0
+    );
+    expect(read).toHaveBeenCalledExactlyOnceWith({
+      ...fixture.viewerInboxes,
+      keys: ['GraphqlUser:viewer'],
+      priority: 'typed-search',
+    });
   });
 });
 
