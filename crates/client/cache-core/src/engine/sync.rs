@@ -152,7 +152,8 @@ pub trait SyncHooks<S: Storage> {
         keys: &[EntityKey<'static>],
     ) -> impl Future<Output = Result<Vec<ProjectionMutation>, Self::Error>> + MaybeSend;
 
-    /// Monotonic milliseconds, for write timing.
+    /// Monotonic milliseconds, for write timing. A clock that steps back or
+    /// fails (`NaN`) counts a write as taking no time.
     fn monotonic_ms(&self) -> f64;
 
     /// Unix milliseconds, for `completedAt`.
@@ -621,7 +622,7 @@ where
         let progress = lane_progress(run, lane_id);
         progress.pages += 1;
         progress.items += item_count;
-        progress.write_ms += hooks.monotonic_ms() - started;
+        progress.write_ms += (hooks.monotonic_ms() - started).max(0.0);
         Ok(SyncApplied::Hydrated {
             lane: lane.id,
             result,
@@ -718,7 +719,7 @@ where
         run.saved.insert(lane.id.clone(), stored);
         let progress = lane_progress(run, lane_id);
         progress.status = LaneStatus::Done;
-        progress.write_ms += hooks.monotonic_ms() - started;
+        progress.write_ms += (hooks.monotonic_ms() - started).max(0.0);
         Ok(applied)
     }
 

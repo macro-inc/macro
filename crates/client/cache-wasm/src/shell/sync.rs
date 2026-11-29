@@ -13,6 +13,7 @@ use cache_core::sync::{
 use cache_core::value::EntityKey;
 use cache_turso::TursoStorageError;
 use serde::Serialize;
+use crate::query_telemetry;
 use soup_filter_cache_adapter::WriteResponse;
 use soup_filter_cache_adapter::host_projections::{
     ProjectionFailure, deletion_projections, reuses_stored_identity, write_projections,
@@ -57,7 +58,7 @@ impl SyncHooks<BrowserStorage> for BrowserSyncHooks {
     }
 
     fn monotonic_ms(&self) -> f64 {
-        js_sys::Date::now()
+        query_telemetry::now_ms()
     }
 
     fn wall_clock_ms(&self) -> i64 {
@@ -135,23 +136,21 @@ fn stream_failure_js(error: &SyncStreamError) -> JsValue {
 impl CacheEngine {
     /// Starts a run from JSON `SyncStartArgs` and resolves to the JSON request
     /// body to POST: the pass, every lane's saved state and, when the run
-    /// syncs calendars, the cache's calendar coverage. One run at a time: a
-    /// second start rejects with `cacheSyncFailure: 'busy'`.
+    /// syncs calendars, the cache's calendar coverage. The worker's driver
+    /// runs one at a time, so a start replaces a run it left behind.
     #[wasm_bindgen(js_name = syncBegin)]
     pub fn sync_begin(&self, args_json: String) -> js_sys::Promise {
         let state = self.state.clone();
         future_to_promise(async move {
             let mut state = state.lock().await;
             state.ensure_callable()?;
-            if state.sync_run.is_some() {
-                return Err(sync_failure_js("busy", "a sync run is already in progress"));
-            }
+            state.sync_run = None;
             let args: SyncStartArgs = serde_json::from_str(&args_json).map_err(|error| {
                 sync_failure_js("stream", format!("invalid sync arguments: {error}"))
             })?;
             let begun = state
                 .engine_mut()?
-                .sync_begin(&args, js_sys::Date::now())
+                .sync_begin(&args, query_telemetry::now_ms())
                 .await;
             let run = match begun {
                 Ok(run) => run,
@@ -216,10 +215,15 @@ impl CacheEngine {
                 .sync_run
                 .take()
                 .ok_or_else(|| sync_failure_js("aborted", "no sync run in progress"))?;
-            let result = state
-                .engine_mut()?
-                .sync_apply_next(&mut run, &BrowserSyncHooks)
-                .await;
+            let engine = match state.engine_mut() {
+                Ok(engine) => engine,
+                Err(error) => {
+                    // The run stays for `syncAbort`, which reports its progress.
+                    state.sync_run = Some(run);
+                    return Err(error);
+                }
+            };
+            let result = engine.sync_apply_next(&mut run, &BrowserSyncHooks).await;
             state.sync_run = Some(run);
             let applied = match result {
                 Ok(applied) => applied,
@@ -273,7 +277,7 @@ impl CacheEngine {
                 .sync_run
                 .take()
                 .ok_or_else(|| sync_failure_js("aborted", "no sync run in progress"))?;
-            let now = js_sys::Date::now();
+            let now = query_telemetry::now_ms();
             to_js(&match run.finish(now) {
                 Ok(result) => JsSyncFinish::Finished { ok: true, result },
                 Err(error) => JsSyncFinish::Failed {
@@ -294,7 +298,7 @@ impl CacheEngine {
         future_to_promise(async move {
             let mut state = state.lock().await;
             match state.sync_run.take() {
-                Some(run) => to_js(&run.partial(js_sys::Date::now())),
+                Some(run) => to_js(&run.partial(query_telemetry::now_ms())),
                 None => Ok(JsValue::NULL),
             }
         })
