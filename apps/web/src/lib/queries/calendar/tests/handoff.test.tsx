@@ -10,7 +10,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/solid-query';
-import { type Ok, ok } from 'neverthrow';
+import { err, type Ok, ok } from 'neverthrow';
 import { type Accessor, batch, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,7 @@ import {
 } from '../graphql/tests/fixtures';
 import { useCalendarCache } from '../graphql/use-calendar-cache';
 import { calendarKeys } from '../keys';
+import { useDeleteCalendarEventMutation } from '../mutations';
 import {
   type CalendarOccurrencesQueryInput,
   useCalendarOccurrencesQuery,
@@ -37,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   directPage: vi.fn(),
   listCalendars: vi.fn(),
   graphqlQuery: vi.fn(),
+  deleteCalendarEvent: vi.fn(),
 }));
 
 let cacheHost: Accessor<CacheHost | undefined>;
@@ -48,6 +50,7 @@ vi.mock('@core/context/user', () => ({
 }));
 vi.mock('../graphql/flag', () => ({
   useGraphqlCalendarHost: () => () => cacheHost(),
+  answeringGraphqlCalendarHost: () => undefined,
   markCalendarCacheUnsupported: vi.fn(),
 }));
 vi.mock('../graphql/network', async (importOriginal) => ({
@@ -76,7 +79,10 @@ vi.mock('../graphql/network', async (importOriginal) => ({
   }),
 }));
 vi.mock('@service-email/client', () => ({
-  emailClient: { listCalendars: mocks.listCalendars },
+  emailClient: {
+    listCalendars: mocks.listCalendars,
+    deleteCalendarEvent: mocks.deleteCalendarEvent,
+  },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
@@ -1041,6 +1047,110 @@ describe('a replaced cache host', () => {
         reads: ready.calendarRange.mock.calls.length,
       }).toEqual({ data: initialData, reads: 0 });
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads a mounted cache key at once when its options recompute and seed it with a newer fetched answer', async () => {
+    vi.useFakeTimers();
+    const ready = makeHost();
+    const [poll, setPoll] = createSignal(true);
+    cacheHost = () => ready.host;
+    setActiveCalendarSyncController(caughtUpController(ready.host));
+    const keys = calendarKeys.occurrences('user-1', range);
+    client.setQueryData(keys._ctx.graphql.queryKey, initialData);
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(
+          () => ({ userId: 'user-1', range }),
+          () => ({ pollWhileSyncing: poll() })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      // Another reader fetches the server's answer, newer than the cache's.
+      await client.fetchQuery({
+        queryKey: keys.queryKey,
+        queryFn: async () => updatedData,
+      });
+      setPoll(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const shown = query.data;
+      ready.finish();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect({
+        shown,
+        reads: ready.calendarRange.mock.calls.length,
+        read:
+          (client.getQueryState(keys._ctx.graphql.queryKey)?.dataUpdatedAt ??
+            0) > 0,
+      }).toEqual({ shown: updatedData, reads: 1, read: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("seeds no failed write's restored answer over a newer one the other transport fetched", async () => {
+    vi.useFakeTimers();
+    const ready = makeHost();
+    cacheHost = () => ready.host;
+    setActiveCalendarSyncController({
+      ...caughtUpController(ready.host),
+      answering: () => false,
+      noticeChange: () => {},
+    } as unknown as CalendarSyncController);
+    const keys = calendarKeys.occurrences('user-1', range);
+    const intermediate = {
+      ...updatedData,
+      items: [
+        mapCalendarOccurrence(
+          graphqlOccurrence({ overrideTitle: 'Intermediate' })
+        ),
+      ],
+    };
+    const refused = deferred<unknown>();
+    mocks.deleteCalendarEvent.mockReturnValue(refused.promise);
+    const write = renderHook(() => {
+      // A mounted calendar counts fetched answers from here on.
+      useCalendarOccurrencesQuery(
+        () => ({ userId: 'user-1', range: nextRange }),
+        () => ({ enabled: false })
+      );
+      return useDeleteCalendarEventMutation();
+    });
+    const closeWriter = dispose;
+    dispose = undefined;
+    try {
+      await client.fetchQuery({
+        queryKey: keys.queryKey,
+        queryFn: async () => initialData,
+      });
+      const removal = write.mutateAsync({ eventId: 'another-event' });
+      await vi.waitFor(() =>
+        expect(mocks.deleteCalendarEvent).toHaveBeenCalled()
+      );
+      // While the write is out, both transports fetch newer answers.
+      await client.fetchQuery({
+        queryKey: keys._ctx.graphql.queryKey,
+        queryFn: async () => intermediate,
+      });
+      await client.fetchQuery({
+        queryKey: keys.queryKey,
+        queryFn: async () => updatedData,
+      });
+      refused.resolve(err([{ code: 'HTTP_ERROR', message: 'refused' }]));
+      await expect(removal).rejects.toThrow();
+      // The rollback puts the server key's older answer back.
+      expect(client.getQueryData(keys.queryKey)).toEqual(initialData);
+
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data?.items[0]?.event.title).toBe('Intermediate');
+    } finally {
+      closeWriter?.();
+      ready.finish();
       vi.useRealTimers();
     }
   });

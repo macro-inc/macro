@@ -1007,6 +1007,41 @@ describe('readCalendarViewport after the server showed newer data', () => {
     });
   });
 
+  it.each([
+    ['before its read', true],
+    ['while it read', false],
+  ] as const)(
+    'answers a week a pending write shaped as the cache holds it when the server showed newer %s',
+    async (_, behindFirst) => {
+      const host = answeredHost();
+      const first = deferred<CalendarRangeCacheResult>();
+      // A second read of the cache would fail in an owner handoff.
+      host.calendarRange
+        .mockReturnValueOnce(first.promise)
+        .mockRejectedValueOnce(handoffBlocked());
+      let caughtUp = !behindFirst;
+      const catchUp = vi.fn(async (): Promise<CalendarCatchUp> => 'held');
+      const { result, span, direct } = read(host, {
+        sync: { caughtUp: () => caughtUp, catchUp },
+      });
+      // Another viewport shows the server's answer, which lacks the write.
+      caughtUp = false;
+      first.resolve(covered({ optimistic: true }));
+
+      const settled = await result;
+      expect({
+        source: settled.source,
+        items: settled.data.items.length,
+        deltas: catchUp.mock.calls.length,
+        reads: host.calendarRange.mock.calls.length,
+        direct: vi.mocked(direct).mock.calls.length,
+      }).toEqual({ source: 'cache', items: 1, deltas: 0, reads: 1, direct: 0 });
+      expect(span.attributes).toMatchObject({
+        'calendar.read.pending_write': true,
+      });
+    }
+  );
+
   it.each(['cancelled', 'past its wait'] as const)(
     'brings nothing forward for a late cache answer to a read %s',
     async (end) => {

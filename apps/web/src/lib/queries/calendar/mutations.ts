@@ -43,6 +43,7 @@ import { invalidateCalendarEventPreviews } from './mention-preview';
 import {
   type CalendarOccurrencesData,
   invalidateCalendarOccurrences,
+  snapshotOccurrenceViewports,
 } from './occurrences';
 
 export type {
@@ -72,17 +73,9 @@ async function patchOccurrenceCaches(
   await queryClient.cancelQueries({
     queryKey: calendarKeys.occurrences._def,
   });
-  const previous = queryClient.getQueriesData<CalendarOccurrencesData>({
-    queryKey: calendarKeys.occurrences._def,
-  });
+  const rollback = snapshotOccurrenceViewports(queryClient);
   patchOccurrenceQueries(update);
-  return {
-    rollback: () => {
-      for (const [queryKey, data] of previous) {
-        queryClient.setQueryData(queryKey, data);
-      }
-    },
-  };
+  return { rollback };
 }
 
 /**
