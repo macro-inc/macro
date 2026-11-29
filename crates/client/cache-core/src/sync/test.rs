@@ -15,7 +15,7 @@ fn args(extra: Json) -> SyncStartArgs {
 }
 
 fn run() -> SyncRun {
-    SyncRun::new(&args(json!({})), &[], &[], 10.0).unwrap()
+    SyncRun::new(&args(json!({})), BTreeMap::new(), &[], 10.0).unwrap()
 }
 
 fn declare(id: &str, paging: SyncPaging, kind: SyncLaneKind) -> SyncLane {
@@ -265,7 +265,7 @@ fn arguments_are_checked_before_any_request() {
     ] {
         assert!(
             matches!(
-                SyncRun::new(&args(extra.clone()), &[], &[], 0.0),
+                SyncRun::new(&args(extra.clone()), BTreeMap::new(), &[], 0.0),
                 Err(SyncStreamError::Plan(_))
             ),
             "{extra}"
@@ -275,7 +275,7 @@ fn arguments_are_checked_before_any_request() {
 
 #[test]
 fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
-    let saved = [
+    let saved: BTreeMap<String, StoredSyncLane> = [
         SyncLaneState {
             id: "documents-recent".to_owned(),
             resume: Some(json!({"cursor": "c1", "items": 500})),
@@ -290,7 +290,17 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             watermark: Some("2026-11-01T00:00:00.000Z".to_owned()),
             ..SyncLaneState::default()
         },
-    ];
+    ]
+    .map(|state| {
+        (
+            state.id.clone(),
+            StoredSyncLane {
+                state,
+                pending_watermark: Vec::new(),
+            },
+        )
+    })
+    .into();
     let coverage = [CalendarSpan {
         kind: CalendarSpanKind::AllDay,
         start: 20_758,
@@ -305,7 +315,7 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             "skipLanes": ["email-older"],
             "client": {"session": "0193f0c2-6f1b-7a1e-9c55-6f1f0b0f2a10", "stream": 3, "platform": "native"},
         })),
-        &saved,
+        saved,
         &coverage,
         0.0,
     )
@@ -330,7 +340,7 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
         })
     );
     // Without calendar arguments no coverage goes out, whatever is cached.
-    let run = SyncRun::new(&args(json!({})), &[], &coverage, 0.0).unwrap();
+    let run = SyncRun::new(&args(json!({})), BTreeMap::new(), &coverage, 0.0).unwrap();
     assert_eq!(
         *run.request_body(),
         json!({"protocol": 1, "pass": "first", "lanes": []})

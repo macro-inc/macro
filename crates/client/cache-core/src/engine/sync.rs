@@ -220,14 +220,15 @@ struct SyncPageFrame {
         reason = "returned once per page and matched at once, never stored"
     )
 )]
-enum SyncPageWritten<F> {
+enum SyncPageWritten {
     /// Written with its lane state in one transaction.
     Written(HydrationWriteResult),
     /// Pending optimistic layers: the general network write must compose
     /// them. Nothing was written.
     NeedsNetworkWrite {
         projections: Vec<ProjectionMutation>,
-        advance: F,
+        row: SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
     },
 }
 
@@ -246,7 +247,12 @@ impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
             .authority_generation()
             .await
             .map_err(SyncWriteError::Engine)?;
-        let saved = self.sync_lane_states().await?;
+        let rows = self
+            .storage
+            .load_sync_lanes()
+            .await
+            .map_err(|error| SyncWriteError::Engine(EngineError::Storage(error)))?;
+        let saved = StoredSyncLane::decode_all(rows);
         let coverage = match args.calendar {
             Some(_) => self
                 .storage
@@ -255,7 +261,7 @@ impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
                 .map_err(|error| SyncWriteError::Engine(EngineError::Storage(error)))?,
             None => Vec::new(),
         };
-        let mut run = SyncRun::new(args, &saved, &coverage, started_at_ms)?;
+        let mut run = SyncRun::new(args, saved, &coverage, started_at_ms)?;
         run.reset_epoch = reset_epoch;
         run.authority = authority;
         let (fence, token) = self.sync_fence.begin();
@@ -286,17 +292,18 @@ impl<S: SyncStorage> Engine<S> {
         self.sync_fence.fence(keys.into_iter().cloned());
     }
 
-    /// Saved state of every lane that has run against this database.
-    pub async fn sync_lane_states(
-        &self,
-    ) -> Result<Vec<SyncLaneState>, SyncWriteError<S::Error, Infallible>> {
-        self.storage
+    /// Saved state of every lane that has run against this database and
+    /// still decodes.
+    pub async fn sync_lane_states(&self) -> Result<Vec<SyncLaneState>, EngineError<S::Error>> {
+        let rows = self
+            .storage
             .load_sync_lanes()
             .await
-            .map_err(|error| SyncWriteError::Engine(EngineError::Storage(error)))?
-            .iter()
-            .map(|row| Ok(StoredSyncLane::decode(row)?.state))
-            .collect()
+            .map_err(EngineError::Storage)?;
+        Ok(StoredSyncLane::decode_all(rows)
+            .into_values()
+            .map(|stored| stored.state)
+            .collect())
     }
 }
 
@@ -538,36 +545,36 @@ where
                 .any(|key| key.as_ref() == mutation.record_key().as_str())
         });
         // The lane's saved state after this page.
-        let advance = |mut stored: StoredSyncLane| {
-            stored.state.pages += 1;
-            stored.state.items += item_count;
-            // The server sends `null` whenever no further page of the lane follows
-            // in this stream (done, capped, or failed), and on lanes that never
-            // resume. Only `laneDone` clears the checkpoint, so an interrupted
-            // pass resumes from its last good page.
-            if resume.is_some() {
-                stored.state.resume = resume.clone();
+        let mut stored = stored_lane(run, &lane);
+        stored.state.pages += 1;
+        stored.state.items += item_count;
+        // The server sends `null` whenever no further page of the lane follows
+        // in this stream (done, capped, or failed), and on lanes that never
+        // resume. Only `laneDone` clears the checkpoint, so an interrupted
+        // pass resumes from its last good page.
+        if resume.is_some() {
+            stored.state.resume = resume;
+        }
+        let members = match lane.kind {
+            SyncLaneKind::Hydrate => keys,
+            _ => {
+                stored.pending_watermark = lowest_watermark([
+                    stored.pending_watermark.as_slice(),
+                    watermark.as_slice(),
+                ]);
+                Vec::new()
             }
-            let members = match lane.kind {
-                SyncLaneKind::Hydrate => keys.clone(),
-                _ => {
-                    stored.pending_watermark = lowest_watermark([
-                        stored.pending_watermark.as_slice(),
-                        watermark.as_slice(),
-                    ]);
-                    Vec::new()
-                }
-            };
-            (stored.encode(), members)
         };
+        let row = stored.encode()?;
         let result = match self
-            .sync_write_page(identity.as_deref(), updates, projections, &lane, advance)
+            .sync_write_page(identity.as_deref(), updates, projections, row, members)
             .await?
         {
             SyncPageWritten::Written(result) => result,
             SyncPageWritten::NeedsNetworkWrite {
                 projections,
-                advance,
+                row,
+                members,
             } => {
                 // Pending optimistic layers: the general network write composes
                 // them, then the lane state follows.
@@ -602,7 +609,6 @@ where
                     }
                 }
                 .map_err(SyncWriteError::Engine)?;
-                let (row, members) = advance(self.stored_lane::<H::Error>(&lane).await?);
                 self.storage
                     .save_sync_lane(row, members)
                     .await
@@ -610,6 +616,7 @@ where
                 result
             }
         };
+        run.saved.insert(lane.id.clone(), stored);
 
         let progress = lane_progress(run, lane_id);
         progress.pages += 1;
@@ -643,7 +650,7 @@ where
             }
         }
         let started = hooks.monotonic_ms();
-        let mut stored = self.stored_lane::<H::Error>(&lane).await?;
+        let mut stored = stored_lane(run, &lane);
         let applied = match &lane.kind {
             SyncLaneKind::Hydrate => SyncApplied::Recorded,
             SyncLaneKind::Membership { scopes, refetch } => {
@@ -665,7 +672,7 @@ where
                     let applied = self
                         .delete_unlisted(hooks, run.fence, &lane.id, members, &listed)
                         .await?;
-                    if unfetched && self.refetch_scopes::<H::Error>(scopes).await? {
+                    if unfetched && self.refetch_scopes::<H::Error>(run, scopes).await? {
                         run.refetch = true;
                     }
                     applied
@@ -705,9 +712,10 @@ where
         stored.state.watermark = Some(lane.pass_started_at.clone());
         stored.state.resume = None;
         self.storage
-            .save_sync_lane(stored.encode(), Vec::new())
+            .save_sync_lane(stored.encode()?, Vec::new())
             .await
             .map_err(storage_error)?;
+        run.saved.insert(lane.id.clone(), stored);
         let progress = lane_progress(run, lane_id);
         progress.status = LaneStatus::Done;
         progress.write_ms += hooks.monotonic_ms() - started;
@@ -767,38 +775,33 @@ where
     /// them, so nothing changes. Returns whether it cleared them.
     async fn refetch_scopes<H: std::error::Error + 'static>(
         &mut self,
+        run: &mut SyncRun,
         scopes: &[String],
     ) -> Result<bool, SyncWriteError<S::Error, H>> {
-        let rows = self
-            .storage
-            .load_sync_lanes()
-            .await
-            .map_err(storage_error)?;
-        let mut completed = Vec::with_capacity(scopes.len());
-        for scope in scopes {
-            let Some(row) = rows.iter().find(|row| &row.id == scope) else {
-                return Ok(false);
-            };
-            let stored = StoredSyncLane::decode(row)?;
-            if stored.state.completed_at.is_none() {
-                return Ok(false);
-            }
-            completed.push(stored);
+        let all_completed = scopes.iter().all(|scope| {
+            run.saved
+                .get(scope)
+                .is_some_and(|stored| stored.state.completed_at.is_some())
+        });
+        if !all_completed {
+            return Ok(false);
         }
-        for mut stored in completed {
+        for scope in scopes {
+            let Some(stored) = run.saved.get_mut(scope) else {
+                continue;
+            };
             stored.state.watermark = None;
             stored.state.completed_at = None;
             self.storage
-                .save_sync_lane(stored.encode(), Vec::new())
+                .save_sync_lane(stored.encode()?, Vec::new())
                 .await
                 .map_err(storage_error)?;
         }
         Ok(true)
     }
 
-    /// Writes one hydrate or calendar page and its lane state (`advance`
-    /// maps the saved state to the row and new members to store) in one
-    /// storage transaction, doing only what a background page needs. Records
+    /// Writes one hydrate or calendar page and its lane state (`row`, and
+    /// `members` to add) in one storage transaction, doing only what a background page needs. Records
     /// still merge with what is cached (screen loads write the same keys), and
     /// projections and live queries see the write like any authoritative one.
     /// Left out, because hosts publish a sync page only as "hydrated" with its
@@ -806,18 +809,14 @@ where
     /// viewer fields, dependency fan-out, and new hot-tier entries (a
     /// background fill would evict the records open screens use; entries
     /// already hot are refreshed).
-    async fn sync_write_page<H, F>(
+    async fn sync_write_page<H: std::error::Error + 'static>(
         &mut self,
         identity: Option<&str>,
         mut updates: RecordUpdates,
         projections: Vec<ProjectionMutation>,
-        lane: &SyncLane,
-        advance: F,
-    ) -> Result<SyncPageWritten<F>, SyncWriteError<S::Error, H>>
-    where
-        H: std::error::Error + 'static,
-        F: FnOnce(StoredSyncLane) -> (SyncLaneRow, Vec<EntityKey<'static>>),
-    {
+        row: SyncLaneRow,
+        members: Vec<EntityKey<'static>>,
+    ) -> Result<SyncPageWritten, SyncWriteError<S::Error, H>> {
         self.ensure_revision_can_advance()
             .map_err(SyncWriteError::Engine)?;
         self.hydrate_optimistic()
@@ -826,7 +825,8 @@ where
         if !self.optimistic.is_empty() {
             return Ok(SyncPageWritten::NeedsNetworkWrite {
                 projections,
-                advance,
+                row,
+                members,
             });
         }
         // `sync_page` already refused a page for another account.
@@ -842,7 +842,6 @@ where
                 .map_err(SyncWriteError::Engine)?;
         }
         crate::page_retention::omit_hydration_pages(&mut updates);
-        let (row, members) = advance(self.stored_lane::<H>(lane).await?);
 
         let mut existing: HashMap<EntityKey<'static>, crate::value::Record> = HashMap::new();
         let mut missing = Vec::new();
@@ -950,25 +949,15 @@ where
             data: None,
         }))
     }
+}
 
-    /// The lane's saved state, counting a new pass when the lane starts one.
-    async fn stored_lane<H: std::error::Error + 'static>(
-        &self,
-        lane: &SyncLane,
-    ) -> Result<StoredSyncLane, SyncWriteError<S::Error, H>> {
-        let rows = self
-            .storage
-            .load_sync_lanes()
-            .await
-            .map_err(storage_error)?;
-        let mut stored = match rows.iter().find(|row| row.id == lane.id) {
-            Some(row) => StoredSyncLane::decode(row)?,
-            None => StoredSyncLane::default(),
-        };
-        stored.state.id = lane.id.clone();
-        stored.begin_pass(&lane.pass_started_at);
-        Ok(stored)
-    }
+/// The lane's saved state as the run holds it, counting a new pass when the
+/// lane starts one.
+fn stored_lane(run: &SyncRun, lane: &SyncLane) -> StoredSyncLane {
+    let mut stored = run.saved.get(&lane.id).cloned().unwrap_or_default();
+    stored.state.id = lane.id.clone();
+    stored.begin_pass(&lane.pass_started_at);
+    stored
 }
 
 /// The lane's query operation, parsed on the lane's first page of the run.

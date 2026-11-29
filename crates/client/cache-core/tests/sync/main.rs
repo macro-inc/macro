@@ -4,7 +4,7 @@ use cache_core::calendar::{
 use cache_core::engine::Engine;
 use cache_core::predicate::ProjectionMutation;
 use cache_core::record_selection::RecordSelection;
-use cache_core::store::{InMemoryStorage, Storage};
+use cache_core::store::{InMemoryStorage, Storage, SyncStorage};
 use cache_core::sync::{
     SyncApplied, SyncCalendarArgs, SyncHooks, SyncPageWrite, SyncRun, SyncRunReason, SyncStartArgs,
     SyncStreamError, SyncWriteError,
@@ -958,5 +958,42 @@ fn frames_of_a_lane_the_stream_never_declared_break_it() {
             Err(SyncWriteError::Stream(SyncStreamError::Decode(message))) if message.contains("unknown lane")
         ));
         assert_eq!(present(&engine, &[task_key(1)]).await, [false]);
+    });
+}
+
+#[test]
+fn an_undecodable_lane_row_is_treated_as_absent() {
+    block_on(async {
+        let mut storage = InMemoryStorage::new();
+        storage
+            .save_sync_lane(
+                cache_core::sync::SyncLaneRow {
+                    id: "tasks".to_owned(),
+                    state: "{\"pages\": \"many\"}".to_owned(),
+                },
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        let mut engine = Engine::new(storage);
+        let plan = args(vec![lane(
+            "tasks",
+            TASKS,
+            "soup",
+            json!({"kind": "hydrate"}),
+        )]);
+        // The run starts and asks for the lane from scratch.
+        let mut run = start(&mut engine, &plan).await;
+        assert_eq!(run.request_body()["lanes"], json!([]));
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1], None),
+            lane_done("tasks", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        // Its first save replaced the row.
+        let states = engine.sync_lane_states().await.unwrap();
+        assert_eq!(states[0].pages, 1);
+        assert!(states[0].completed_at.is_some());
     });
 }

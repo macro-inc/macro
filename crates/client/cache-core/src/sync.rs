@@ -212,19 +212,32 @@ pub(crate) struct StoredSyncLane {
 }
 
 impl StoredSyncLane {
-    pub(crate) fn decode(row: &SyncLaneRow) -> Result<Self, SyncStreamError> {
-        let mut stored: Self = serde_json::from_str(&row.state)
-            .map_err(|error| SyncStreamError::State(format!("lane `{}`: {error}", row.id)))?;
-        stored.state.id = row.id.clone();
-        Ok(stored)
+    /// Every saved lane that decodes, by id. A row that does not (written by
+    /// a build with another shape) is treated as absent, so its lane starts
+    /// over and its next save replaces the row, instead of failing every
+    /// run's start.
+    pub(crate) fn decode_all(rows: Vec<SyncLaneRow>) -> BTreeMap<String, Self> {
+        rows.into_iter()
+            .filter_map(|row| match serde_json::from_str::<Self>(&row.state) {
+                Ok(mut stored) => {
+                    stored.state.id = row.id.clone();
+                    Some((row.id, stored))
+                }
+                Err(error) => {
+                    tracing::warn!(lane = %row.id, error = %error, "undecodable sync lane state treated as absent");
+                    None
+                }
+            })
+            .collect()
     }
 
-    pub(crate) fn encode(&self) -> SyncLaneRow {
-        SyncLaneRow {
+    pub(crate) fn encode(&self) -> Result<SyncLaneRow, SyncStreamError> {
+        let state = serde_json::to_string(self)
+            .map_err(|error| SyncStreamError::State(format!("lane `{}`: {error}", self.state.id)))?;
+        Ok(SyncLaneRow {
             id: self.state.id.clone(),
-            // Serializing owned JSON-compatible data cannot fail.
-            state: serde_json::to_string(self).unwrap_or_default(),
-        }
+            state,
+        })
     }
 
     /// Starts counting a new pass when the lane names a different one.
@@ -418,8 +431,8 @@ pub enum SyncStreamError {
     /// The server ended the stream with `end: error`.
     #[error("the stream ended with an error")]
     ServerEnd,
-    /// Saved lane state could not be decoded.
-    #[error("invalid saved sync state: {0}")]
+    /// Lane state could not be encoded for saving.
+    #[error("invalid sync lane state: {0}")]
     State(String),
     /// The cache was cleared or reset (a wipe, another account, a reset by
     /// another engine) after the run began, so its frames would write into a
@@ -523,6 +536,9 @@ pub struct SyncRun {
     pub(crate) fence: u64,
     /// Keeps the engine's fence recording edits while this run lives.
     pub(crate) fence_token: Option<std::sync::Arc<()>>,
+    /// Every lane's saved state, read once when the run began; the run keeps
+    /// it current as it saves lanes (it is their only writer meanwhile).
+    pub(crate) saved: BTreeMap<String, StoredSyncLane>,
 }
 
 impl SyncRun {
@@ -530,9 +546,9 @@ impl SyncRun {
     /// and, when the run syncs calendars, the cache's calendar coverage, and
     /// starts the run at `started_at_ms` (the host's monotonic clock, the same
     /// one later passed to [`Self::finish`]).
-    pub fn new(
+    pub(crate) fn new(
         args: &SyncStartArgs,
-        saved: &[SyncLaneState],
+        saved: BTreeMap<String, StoredSyncLane>,
         coverage: &[CalendarSpan],
         started_at_ms: f64,
     ) -> Result<Self, SyncStreamError> {
@@ -553,7 +569,7 @@ impl SyncRun {
         Ok(Self {
             lanes: Vec::new(),
             operations: BTreeMap::new(),
-            request: request_body(args, saved, coverage),
+            request: request_body(args, &saved, coverage),
             decoder: NdjsonDecoder::default(),
             pending: VecDeque::new(),
             progress: BTreeMap::new(),
@@ -566,6 +582,7 @@ impl SyncRun {
             refetch: false,
             fence: 0,
             fence_token: None,
+            saved,
         })
     }
 
@@ -724,10 +741,14 @@ impl SyncRun {
 
 /// The request body: the pass, every lane's saved state, and what the server
 /// plans calendar windows from.
-fn request_body(args: &SyncStartArgs, saved: &[SyncLaneState], coverage: &[CalendarSpan]) -> Json {
+fn request_body(
+    args: &SyncStartArgs,
+    saved: &BTreeMap<String, StoredSyncLane>,
+    coverage: &[CalendarSpan],
+) -> Json {
     let lanes = saved
-        .iter()
-        .map(|state| {
+        .values()
+        .map(|StoredSyncLane { state, .. }| {
             let mut lane = Map::new();
             lane.insert("id".into(), Json::String(state.id.clone()));
             if let Some(resume) = &state.resume {
