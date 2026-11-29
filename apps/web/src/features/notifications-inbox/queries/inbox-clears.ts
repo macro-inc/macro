@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { Client } from '@urql/core';
 import {
   type Accessor,
+  batch,
   createEffect,
   createSignal,
   on,
@@ -32,8 +33,12 @@ export type InboxClearsOptions = {
   onClearUpdated?: (listener: (clearId: string) => void) => void;
   /** Subscribes to transport reconnects, after which hints may be missed. */
   onReconnected?: (listener: () => void) => () => void;
-  /** A clear or its undo finished on the server; the inbox is read again. */
-  onSettled: () => void;
+  /**
+   * A clear or its undo finished on the server, as it ended, or undefined
+   * when the server has forgotten it; the inbox is read again. Runs in the
+   * same update that stops hiding the clear's rows as one at work.
+   */
+  onSettled: (clear: InboxClearState | undefined) => void;
 };
 
 /**
@@ -50,22 +55,29 @@ export function createInboxClears(options: InboxClearsOptions) {
     ((clear: InboxClearState | undefined) => void)[]
   >();
 
-  const settle = (id: string, clear: InboxClearState | undefined) => {
-    setRunning((current) => current.filter((held) => held.id !== id));
-    for (const resolve of waiting.get(id) ?? []) resolve(clear);
-    waiting.delete(id);
-  };
+  // The last revision of each clear that ended, so a copy from before it,
+  // read late, doesn't start it again.
+  const ended = new Map<string, number>();
+
+  const settle = (id: string, clear: InboxClearState | undefined) =>
+    batch(() => {
+      if (clear) ended.set(id, clear.revision);
+      setRunning((current) => current.filter((held) => held.id !== id));
+      options.onSettled(clear);
+      for (const resolve of waiting.get(id) ?? []) resolve(clear);
+      waiting.delete(id);
+    });
 
   /** Take in a copy of a clear, unless a newer one is already held. */
   const observe = (clear: InboxClearState) => {
     const held = running().find((candidate) => candidate.id === clear.id);
     if (held && held.revision > clear.revision) return;
+    if ((ended.get(clear.id) ?? -1) > clear.revision) return;
     if (isClearRunning(clear.status)) {
       setRunning((current) => withClear(current, clear));
       return;
     }
     settle(clear.id, clear);
-    options.onSettled();
   };
 
   /** Read one clear, or without an id every clear still at work. */
@@ -81,7 +93,6 @@ export function createInboxClears(options: InboxClearsOptions) {
     // The server has forgotten a clear it finished long ago.
     if (id !== undefined && clears.length === 0 && waiting.has(id)) {
       settle(id, undefined);
-      options.onSettled();
     }
   };
 

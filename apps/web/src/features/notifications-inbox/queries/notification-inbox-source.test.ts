@@ -1,6 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createFakeAttentionFeedClient } from '@queries/attention-feed/tests/fake-client';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   InboxFeedSource,
@@ -135,14 +135,32 @@ async function loaded(mutationData: Record<string, unknown> = {}) {
   return context;
 }
 
-/** A clear of task rows as the server reports it, started at 10:30. */
+/** Every row id the feed lists, as each change lists them. */
+function watchRowIds(feed: InboxFeedSource) {
+  const listed: string[][] = [];
+  createRoot((dispose) => {
+    disposals.push(dispose);
+    createComputed(() => {
+      const ids = feed.rows()?.map((row) => row.id);
+      if (ids) listed.push(ids);
+    });
+  });
+  return { ever: () => new Set(listed.flat()) };
+}
+
+/** A clear as the server reports it, of task rows unless told, started at 10:30. */
 const wireClear = (
   status: string,
-  fields: { rowCount?: number; revision?: number; clearId?: string } = {}
+  fields: {
+    rowCount?: number;
+    revision?: number;
+    clearId?: string;
+    rowTypes?: string[];
+  } = {}
 ) => ({
   clearId: fields.clearId ?? CLEAR_ID,
   status,
-  rowTypes: ['TASK'],
+  rowTypes: fields.rowTypes ?? ['TASK'],
   unreadOnly: false,
   since: null,
   asOf: '2026-02-01T10:30:00+00:00',
@@ -414,6 +432,34 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).toContain('document:doc-a#task');
   });
 
+  it('keeps the rows an undo restored when an older copy of the clear is read late', async () => {
+    vi.useFakeTimers();
+    const { feed, hintClear, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      UndoNotificationInboxClear: {
+        undoNotificationInboxClear: {
+          clear: wireClear('UNDONE', { revision: 2 }),
+        },
+      },
+      NotificationInboxClears: clearReads(
+        // Nothing at work when the inbox opens.
+        [],
+        // A hint sent when the clear finished, read after the undo.
+        [wireClear('DONE')]
+      ),
+    });
+
+    const cleared = await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    await cleared.undo();
+    expect(rowIds()).toContain('document:doc-a#task');
+
+    hintClear(CLEAR_ID);
+    await flush();
+    expect(rowIds()).toContain('document:doc-a#task');
+  });
+
   it('hides a row listed under a cleared kind besides its own', async () => {
     vi.useFakeTimers();
     const mentioned = inboxEntry({
@@ -430,7 +476,9 @@ describe('createNotificationInboxSource', () => {
     });
     const { fake, feed, rowIds } = setup({
       ClearNotificationInbox: {
-        clearNotificationInbox: { clear: wireClear('DONE') },
+        clearNotificationInbox: {
+          clear: wireClear('DONE', { rowTypes: ['DISCUSSION_MESSAGES'] }),
+        },
       },
     });
     await flush();
@@ -510,6 +558,122 @@ describe('createNotificationInboxSource', () => {
     expect(finished).toBeUndefined();
     await vi.advanceTimersByTimeAsync(2_000);
     expect(finished).toBe(90);
+  });
+
+  it('keeps hiding what a clear takes from a page read while it runs, until the inbox is read after it', async () => {
+    vi.useFakeTimers();
+    let reply: (data: unknown) => void = () => {};
+    const { fake, feed, rowIds } = setup({
+      ClearNotificationInbox: () =>
+        new Promise((resolve) => {
+          reply = resolve;
+        }),
+    });
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB], 'cursor-2'));
+    await flush();
+    const older = inboxEntry({
+      docId: 'doc-old',
+      sortAt: '2026-02-01T10:01:00Z',
+      rows: [
+        { id: 'document:doc-old#top_level', latestAt: '2026-02-01T10:01:00Z' },
+      ],
+    });
+
+    const clearing = feed.clear({
+      rowTypes: ['discussion_messages', 'task'],
+      unreadOnly: false,
+    });
+    const watched = watchRowIds(feed);
+    await flush();
+    expect(rowIds()).toEqual([]);
+
+    // Every loaded row is hidden, so the view reads the next page, which the
+    // server has not reached yet.
+    fireAndForget(feed.loadMore(), 'test');
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([older]));
+    await flush();
+    expect(rowIds()).toEqual([]);
+
+    // A notification that arrives after the clear started is not cleared.
+    const arrived = inboxEntry({
+      docId: 'doc-new',
+      sortAt: '2030-01-01T00:00:00Z',
+      rows: [
+        { id: 'document:doc-new#top_level', latestAt: '2030-01-01T00:00:00Z' },
+      ],
+    });
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(arrived)],
+    });
+    await flush();
+    expect(rowIds()).toEqual(['document:doc-new#top_level']);
+
+    const reads = fake.queries.length;
+    reply({
+      clearNotificationInbox: {
+        clear: wireClear('DONE', { rowTypes: ['DISCUSSION_MESSAGES', 'TASK'] }),
+      },
+    });
+    const cleared = await clearing;
+    await flush();
+    expect(cleared).toMatchObject({ complete: true });
+    // The inbox is read again; until that read lands the rows stay hidden.
+    expect(fake.queries.length).toBeGreaterThan(reads);
+    expect(rowIds()).toEqual(['document:doc-new#top_level']);
+    fake.queries.at(-1)?.resolve(inboxPage([arrived]));
+    await flush();
+
+    expect(rowIds()).toEqual(['document:doc-new#top_level']);
+    expect([...watched.ever()]).toEqual(['document:doc-new#top_level']);
+  });
+
+  it('keeps hiding what a clear at work took until the inbox is read after it ends', async () => {
+    vi.useFakeTimers();
+    const everything = ['DISCUSSION_MESSAGES', 'TASK'];
+    const { fake, feed, hintClear, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: {
+          clear: wireClear('APPLYING', { rowTypes: everything }),
+        },
+      },
+      NotificationInboxClears: clearReads(
+        // Nothing at work when the inbox opens.
+        [],
+        [wireClear('DONE', { rowTypes: everything, revision: 3 })]
+      ),
+    });
+    const clearing = feed.clear({
+      rowTypes: ['discussion_messages', 'task'],
+      unreadOnly: false,
+    });
+    const watched = watchRowIds(feed);
+    const cleared = await clearing;
+    let finished: number | undefined;
+    fireAndForget(
+      (async () => {
+        finished = await cleared.finished;
+      })(),
+      'test'
+    );
+    // The inbox read after the reply: the server has not reached doc-c yet.
+    fake.queries.at(-1)?.resolve(inboxPage([docC]));
+    await flush();
+    expect(rowIds()).toEqual([]);
+
+    // The clear ends; its end is announced, and the inbox read again.
+    const reads = fake.queries.length;
+    hintClear(CLEAR_ID);
+    await flush();
+    expect(finished).toBe(6);
+    expect(fake.queries.length).toBeGreaterThan(reads);
+    expect(rowIds()).toEqual([]);
+
+    fake.queries.at(-1)?.resolve(inboxPage([]));
+    await flush();
+    expect(rowIds()).toEqual([]);
+    expect(watched.ever().size).toBe(0);
   });
 
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {

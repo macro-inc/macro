@@ -14,6 +14,7 @@ import {
 import { type Client, stringifyDocument } from '@urql/core';
 import {
   type Accessor,
+  batch,
   createComputed,
   createMemo,
   createSignal,
@@ -26,7 +27,13 @@ import type {
   InboxScope,
   NotificationInboxRow,
 } from '../context/notifications-inbox-context';
-import { clearHides, isClearRunning } from '../core/inbox-clear';
+import {
+  clearHides,
+  clearTakes,
+  type InboxClearState,
+  isClearRunning,
+  withClear,
+} from '../core/inbox-clear';
 import { clearIncludes, type InboxClear } from '../core/inbox-filters';
 import {
   compareInboxRows,
@@ -229,6 +236,19 @@ export function createNotificationInboxSource(
       'notifications-inbox'
     );
 
+  // Clears whose rows stay hidden until the inbox is read after them: one
+  // this tab is starting, and one that finished. Until that read lands, a
+  // page or patch read while the clear was at work can still hold its rows.
+  const [settling, setSettling] = createSignal<readonly InboxClearState[]>([]);
+  const hideUntilRead = (clear: InboxClearState) =>
+    setSettling((current) => withClear(current, clear));
+  const stopHiding = (id: string) =>
+    setSettling((current) => current.filter((clear) => clear.id !== id));
+  const readAfter = async (clear: InboxClearState) => {
+    await live.refetch();
+    stopHiding(clear.id);
+  };
+
   // Clears the server is still working through, from this device or
   // another. Their rows are hidden at once; when one ends, or is undone,
   // the inbox is read again.
@@ -237,8 +257,15 @@ export function createNotificationInboxSource(
     enabled,
     onClearUpdated: options.onClearUpdated,
     onReconnected: options.onReconnected,
-    onSettled: () => {
+    onSettled: (ended) => {
       revalidate(options.client());
+      if (ended?.status === 'done') {
+        // In the same update that stops hiding it as at work.
+        hideUntilRead(ended);
+        fireAndForget(readAfter(ended), 'notifications-inbox');
+        return;
+      }
+      if (ended) stopHiding(ended.id);
       fireAndForget(live.refetch(), 'notifications-inbox');
     },
   });
@@ -246,6 +273,7 @@ export function createNotificationInboxSource(
   const rows = createMemo(() => {
     if (query.data === undefined) return undefined;
     const running = clears.running();
+    const ending = settling();
     const shown = withSeenRows(
       withoutDoneNotifications(
         withoutDoneRows(listed(), done()),
@@ -253,9 +281,12 @@ export function createNotificationInboxSource(
       ),
       seen()
     ).filter((row) => options.includeRow?.(row) ?? true);
-    return running.length === 0
-      ? shown
-      : shown.filter((row) => !running.some((clear) => clearHides(clear, row)));
+    if (running.length === 0 && ending.length === 0) return shown;
+    return shown.filter(
+      (row) =>
+        !running.some((clear) => clearHides(clear, row)) &&
+        !ending.some((clear) => clearTakes(clear, row))
+    );
   });
 
   /** Patches for a filter that has since changed would add rows it hides. */
@@ -356,6 +387,16 @@ export function createNotificationInboxSource(
     // The id makes the clear the server's from the first request: sent
     // again, or read back after a lost reply, it is the same clear.
     const clearId = uuid7();
+    // Rows a page or patch brings in before the reply are hidden too; the
+    // server's copy replaces this one.
+    hideUntilRead({
+      id: clearId,
+      status: 'applying',
+      takes: request,
+      asOf: Date.now(),
+      rows: 0,
+      revision: -1,
+    });
     let cleared: Awaited<ReturnType<typeof clearInbox>>;
     try {
       cleared = await clearInbox(client, {
@@ -373,17 +414,28 @@ export function createNotificationInboxSource(
       // The reply may be all that was lost; the server then has the clear.
       const [started] = await readInboxClears(client, clearId).catch(() => []);
       if (!started) {
-        setDone((current) => unmarkRows(current, hiddenIds));
+        batch(() => {
+          setDone((current) => unmarkRows(current, hiddenIds));
+          stopHiding(clearId);
+        });
         fireAndForget(live.refetch(), 'notifications-inbox');
         throw error;
       }
       cleared = started;
     }
     const complete = !isClearRunning(cleared.status);
-    if (!complete) clears.observe(cleared);
-    revalidate(client);
-    // Pages past those loaded may hold what moves up into view.
-    fireAndForget(live.refetch(), 'notifications-inbox');
+    // A finished clear keeps its rows hidden until the inbox is read again,
+    // which also brings up what pages past those loaded hold; one still at
+    // work hides them as the server's.
+    batch(() => {
+      clears.observe(cleared);
+      if (!complete) stopHiding(clearId);
+    });
+    if (!complete) {
+      revalidate(client);
+      // Pages past those loaded may hold what moves up into view.
+      fireAndForget(live.refetch(), 'notifications-inbox');
+    }
     return {
       count: cleared.rows,
       complete,
@@ -398,7 +450,10 @@ export function createNotificationInboxSource(
       undo: async () => {
         // The rows come back at once; the server restores each to the state
         // it had, and stops the clear first if it is still at work.
-        setDone((current) => unmarkRows(current, hiddenIds));
+        batch(() => {
+          setDone((current) => unmarkRows(current, hiddenIds));
+          stopHiding(clearId);
+        });
         let undone: Awaited<ReturnType<typeof undoInboxClear>>;
         try {
           undone = await undoInboxClear(client, clearId);
