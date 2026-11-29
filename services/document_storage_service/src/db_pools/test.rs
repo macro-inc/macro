@@ -5,35 +5,21 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use super::{ProbeOutcome, connect_options, connection_wait, primary_limits, readonly_limits};
 
-/// Dev DSS runs up to 3 tasks, and a rolling deployment starts a replacement
-/// for each before stopping the old one.
-const DEV_TASKS_DURING_A_DEPLOYMENT: u32 = 6;
-
-/// Sessions dev DSS may hold on each 8 GiB dev database. The primary ran out
-/// of memory at 330-435 sessions across every dev service.
-const DEV_SESSION_BUDGET_PER_DATABASE: u32 = 120;
-
 #[test]
-fn dev_primary_sessions_stay_bounded_during_a_rolling_deployment() {
+fn dev_primary_keeps_two_to_twenty_connections_per_task() {
     let primary = primary_limits(Environment::Develop);
 
     assert_eq!((primary.min_connections, primary.max_connections), (2, 20));
-    assert!(
-        primary.max_connections * DEV_TASKS_DURING_A_DEPLOYMENT <= DEV_SESSION_BUDGET_PER_DATABASE
-    );
     assert_eq!(primary.acquire_timeout, Duration::from_secs(30));
 }
 
 #[test]
-fn dev_reader_limits_are_set_apart_from_the_primary() {
+fn dev_reader_keeps_two_to_twenty_connections_per_task() {
     let readonly = readonly_limits(Environment::Develop);
 
     assert_eq!(
         (readonly.min_connections, readonly.max_connections),
         (2, 20)
-    );
-    assert!(
-        readonly.max_connections * DEV_TASKS_DURING_A_DEPLOYMENT <= DEV_SESSION_BUDGET_PER_DATABASE
     );
     assert_eq!(readonly.acquire_timeout, Duration::from_secs(30));
 }

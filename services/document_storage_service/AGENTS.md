@@ -170,7 +170,9 @@ threads, pins, recents, notifications, folders, activity.
   tasks allow 60 sessions on each database, or 120 while a rolling deployment
   overlaps all three. Keep dev's primary there: it shares an 8 GiB instance
   with every other dev service. Production's keep 10–50, so 7 tasks allow 350
-  and a deployment 700. Both pools wait 30 s for a connection.
+  and a deployment 700. Both pools wait 30 s for a connection. The email
+  follow-up lock pool (`followup_lock_capacity` in `server.rs`) opens up to
+  16 more primary sessions a task in dev and 32 in production.
 - A read is never retried on the primary. The only fallback is at startup: a
   task that cannot reach the replica reads the primary for its lifetime and
   reports no `readonly` pool metrics.
