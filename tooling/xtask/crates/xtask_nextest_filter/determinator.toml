@@ -3,12 +3,13 @@ use-default-rules = false
 [[path-rule]]
 globs = ["static_assets/**"]
 mark-changed = [
+  "cache-core",
   "cache-diff-fuzz",
   "cache-schema",
   "cache-wasm",
-  "collab_surface",
+  "collab_surface_outbound",
   "complete_graph",
-  "documents",
+  "documents_outbound",
   "graphql_calendar",
   "seed_cli",
   "xtask_email_coverage",
