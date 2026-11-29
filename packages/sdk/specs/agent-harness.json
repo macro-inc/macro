@@ -7702,7 +7702,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "The sessions to preview. Duplicates are collapsed server-side; at most\n[`MAX_PREVIEW_SESSION_IDS`](crate::domain::model::MAX_PREVIEW_SESSION_IDS)\ndistinct ids per request."
+            "description": "The sessions to preview. Duplicates are collapsed server-side; at most\n[`MAX_PREVIEW_SESSION_IDS`](agent_session_core::model::MAX_PREVIEW_SESSION_IDS)\ndistinct ids per request."
           }
         }
       },

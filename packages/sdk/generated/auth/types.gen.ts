@@ -2437,10 +2437,22 @@ export type Team = {
      * bookkeeping (no seat counts, no subscription backfill, no paying check).
      */
     enterprise: boolean;
+    /**
+     * The team identifier.
+     */
     id: string;
     language?: null | Language;
+    /**
+     * The team display name.
+     */
     name: string;
+    /**
+     * The team owner.
+     */
     owner_id: string;
+    /**
+     * The team slug.
+     */
     slug: string;
 };
 

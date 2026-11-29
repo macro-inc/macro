@@ -2428,7 +2428,7 @@ export type PresentView = {
 export type PreviewAgentSessionsRequest = {
     /**
      * The sessions to preview. Duplicates are collapsed server-side; at most
-     * [`MAX_PREVIEW_SESSION_IDS`](crate::domain::model::MAX_PREVIEW_SESSION_IDS)
+     * [`MAX_PREVIEW_SESSION_IDS`](agent_session_core::model::MAX_PREVIEW_SESSION_IDS)
      * distinct ids per request.
      */
     sessionIds: Array<string>;
