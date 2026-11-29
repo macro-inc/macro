@@ -402,11 +402,12 @@ const firstReads = new WeakMap<object, FirstRead>();
 /**
  * A starting host that has not answered within the startup wait. `later`
  * reads the viewport once the host answers, for when the server cannot answer
- * either; nothing reads it otherwise.
+ * either; nothing reads it otherwise. Once `stop` aborts (the query cancelled,
+ * or its wait for the cache ended) it reads nothing more.
  */
 interface NotReady<T> {
   kind: 'not-ready';
-  later: () => Promise<T>;
+  later: (stop?: AbortSignal) => Promise<T>;
 }
 
 export type CalendarRangeRead =
@@ -459,11 +460,11 @@ async function askCalendarRange(
   if (calendarCacheAnswered(host)) return host.calendarRange(args);
   const pending = firstReads.get(host);
   if (pending) {
-    const ownRange = async () => {
+    const ownRange = async (stop = signal) => {
       const first = await pending.answer;
       // An engine without calendar ranges is one for every viewport.
       if (first.kind === 'unsupported') return first;
-      if (signal?.aborted) throw signal.reason;
+      stop?.throwIfAborted();
       return host.calendarRange(args);
     };
     if ((await pending.bounded) === 'not-ready')
@@ -538,13 +539,18 @@ export async function readCalendarRange(
     const { later } = first;
     return {
       kind: 'not-ready',
-      later: async () => {
-        const late = await later();
+      later: async (stop) => {
+        const late = await later(stop);
+        // A read nothing waits for any more starts no delta or fetch.
+        stop?.throwIfAborted();
         // Another viewport can show the server while this one waits for a
         // starting cache, which the cache may not hold yet.
         const behindNow =
           behind || (options.sync ? !options.sync.caughtUp() : false);
-        return answerRange(host, args, late, behindNow, options);
+        return answerRange(host, args, late, behindNow, {
+          ...options,
+          ...(stop ? { signal: stop } : {}),
+        });
       },
     };
   }
