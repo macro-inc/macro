@@ -1,0 +1,37 @@
+import { mapCalendarOccurrence } from '@queries/calendar/graphql/map';
+import { describe, expect, it } from 'vitest';
+import { organizedEvent } from './calendar-routes';
+import { calendarOccurrencesAnswer } from './graphql-occurrences';
+
+const fixture = () =>
+  organizedEvent({
+    id: 'event-1',
+    title: 'Planning',
+    startsAt: '2030-03-10T15:00:00Z',
+    endsAt: '2030-03-10T16:00:00Z',
+  });
+
+const answered = (item: ReturnType<typeof fixture>) => {
+  const [node] = calendarOccurrencesAnswer([item]).data.user.calendarOccurrences
+    .nodes;
+  if (!node) throw new Error('no occurrence answered');
+  return mapCalendarOccurrence(node).event;
+};
+
+describe('calendarOccurrencesAnswer', () => {
+  it('keeps a snapshot the fixture gives no calendar without one', () => {
+    const item = fixture();
+    item.event.calendarId = null;
+    item.event.isSnapshot = true;
+    expect(answered(item)).toMatchObject({
+      calendarId: null,
+      isSnapshot: true,
+    });
+  });
+
+  it('puts an event the fixture leaves the calendar out of on the viewer’s calendar', () => {
+    const item = fixture();
+    delete item.event.calendarId;
+    expect(answered(item).calendarId).toBe('calendar-1');
+  });
+});

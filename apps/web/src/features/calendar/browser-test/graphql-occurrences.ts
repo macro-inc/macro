@@ -152,7 +152,9 @@ function graphqlEvent(
     ownerId: event.ownerId ?? 'macro|viewer@example.com',
     linkId: 'link-1',
     icalUid: event.icalUid ?? `${event.id}@example.com`,
-    calendarId: event.calendarId ?? 'calendar-1',
+    // A snapshot can have no calendar: only a field left out takes the default.
+    calendarId:
+      event.calendarId === undefined ? 'calendar-1' : event.calendarId,
     sources: (event.sources ?? []).map((source) => ({
       calendarId: source.calendarId,
       title: source.title,
