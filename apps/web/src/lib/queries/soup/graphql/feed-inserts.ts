@@ -24,6 +24,14 @@
  * before inserts, that read is now (`refresh`), and so is the read of a list
  * the insert would have reached when the row cannot be read. A notified
  * feed is read again by no write: it lists the row on its next page.
+ *
+ * The notified sort also filters: the server lists an entity while the
+ * viewer holds a notification about it that is not deleted, in any state.
+ * The cache evaluates a list's filters, not that sort, so a notification
+ * marked seen or done elsewhere drops the row only from a list whose
+ * filters leave it out, and a deleted notification (a `GraphqlCacheDeletion`
+ * of the `GraphqlNotification`, the entity's record staying) leaves it, as
+ * it leaves the rows the list's pages listed, until the list's next page.
  */
 
 import {

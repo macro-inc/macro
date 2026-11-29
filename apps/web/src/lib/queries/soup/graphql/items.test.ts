@@ -137,6 +137,8 @@ type CachedDocument = {
   name?: string;
   facet?: string;
   done?: boolean;
+  /** The state of the viewer's notification about it, none if deleted. */
+  notificationState?: 'UNSEEN' | 'SEEN' | 'DONE';
   createdAt: string;
   updatedAt: string;
 };
@@ -2931,7 +2933,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
     // engine evaluates neither kind; the real rules are pinned in
     // `soup_filter_cache_adapter`). A record matches a list when its kind's
     // filter is not the excluding one, it has the facet the list's filters
-    // name, and it is not done when they exclude done rows.
+    // name, it is not done when they exclude done rows, and its notification
+    // is in a state they name, when they name any.
     function deviceCache() {
       const records = new Map<string, CachedDocument>();
       const listeners = new Set<(revision: CacheRevision) => void>();
@@ -2955,7 +2958,18 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         filters: Record<string, unknown>,
         record: CachedDocument
       ) => {
-        if (excludes(filters[PARTITIONS[record.__typename]])) return false;
+        const partition = filters[PARTITIONS[record.__typename]];
+        if (excludes(partition)) return false;
+        const states = [
+          ...JSON.stringify(partition ?? null).matchAll(
+            /"notificationState":"(\w+)"/g
+          ),
+        ].map(([, state]) => state);
+        if (
+          states.length > 0 &&
+          !states.includes(record.notificationState ?? 'NONE')
+        )
+          return false;
         if (record.__typename !== 'GraphqlSoupDocument') return true;
         const literal = (
           filters as {
@@ -3165,9 +3179,15 @@ describe('createGraphqlSoupAstItemsQuery', () => {
 
     it('shows the documents and channels notified into a Home list, reading nothing for kinds it cannot show', async () => {
       const cache = deviceCache();
-      cache.put(row('doc'));
+      // Each is notified, so Home's notification-state filters keep it.
+      const unseen = { notificationState: 'UNSEEN' } as const;
+      cache.put(row('doc', unseen));
       cache.put(
-        row('chan', { __typename: 'GraphqlSoupChannel', type: 'channel' })
+        row('chan', {
+          __typename: 'GraphqlSoupChannel',
+          type: 'channel',
+          ...unseen,
+        })
       );
       cache.put(
         row('event', {
@@ -3339,6 +3359,62 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         feed.dispose();
       }
     });
+
+    // The server's notified sort lists an entity while the viewer holds a
+    // notification about it that is not deleted, in any state. The cache
+    // evaluates a list's notification-state filter but not the sort, so a
+    // notification marked done elsewhere drops the row only from a list
+    // whose filters name the states, and a deleted one (a
+    // `GraphqlCacheDeletion` of the notification, the entity's record
+    // staying) leaves the row, like the rows the list's pages listed, until
+    // the list's next page.
+    it.each([
+      {
+        list: 'names no notification state',
+        filters: undefined,
+        afterDone: ['inserted', 'listed'],
+        afterDelete: ['inserted', 'listed'],
+      },
+      {
+        list: 'shows active notifications',
+        filters: { documentFilter: ACTIVE },
+        afterDone: ['listed'],
+        afterDelete: ['listed'],
+      },
+    ])(
+      'follows its notification as the server does, in a notified list that $list',
+      async ({ filters, afterDone, afterDelete }) => {
+        const cache = deviceCache();
+        cache.put(row('inserted', { notificationState: 'UNSEEN' }));
+        const feed = mountFeed('notified_at', { filters });
+        try {
+          feed.firstPage([{ id: 'listed' }]);
+          await insertIntoMissingSoupFeeds(
+            'document',
+            'inserted',
+            'notified_at'
+          );
+          await vi.waitFor(() =>
+            expect(feed.ids()).toEqual(['inserted', 'listed'])
+          );
+
+          cache.put(row('inserted', { notificationState: 'SEEN' }));
+          await settle();
+          expect(feed.ids()).toEqual(['inserted', 'listed']);
+
+          cache.put(row('inserted', { notificationState: 'DONE' }));
+          await settle();
+          expect(feed.ids()).toEqual(afterDone);
+
+          cache.put(row('inserted'));
+          await settle();
+          expect(feed.ids()).toEqual(afterDelete);
+          expect(feed.fake.executions).toHaveLength(1);
+        } finally {
+          feed.dispose();
+        }
+      }
+    );
 
     it('shows no inserted row outside the list facet', async () => {
       const cache = deviceCache();

@@ -37,6 +37,13 @@ Also test a stale response that entirely omits a just-restored, previously done
 row: the row must stay visible. Marking it done again must override that restore,
 and other filter scopes must not inherit the retained membership.
 
+When Home's notified-at list (`enable-inbox-notified-sort`) reads through
+GraphQL, repeat the DM check on Signal: the new notification puts the
+conversation at the top from one by-id read (none when the device cache holds
+it) and never reads the list again (`feed-inserts.ts`). The row stays until the
+list's next page, which then decides; marking it done removes it at once,
+while only seeing it leaves it in place, as the server does.
+
 GraphQL-attached notification rows share the global feed's local seen/done
 overrides: Mark Done and Undo reflect local intent without waiting for an older
 cached notification snapshot to be replaced. These display overrides do not turn

@@ -1077,7 +1077,15 @@ before the insert keeps it. An insert no page ends expires after an hour, at
 most 50 are kept, and all are dropped at sign-in and sign-out. An own create
 that inserts reads again only the `touched_by_me` lists it cannot reach, and
 also the lists it would reach when the by-id read fails or finds nothing; a
-notified feed is never read again for an insert. An own create that cannot
+notified feed is never read again for an insert. The server lists a
+notified entity while the viewer holds a notification about it that is not
+deleted, in any state. The cache evaluates a list's filters but not the sort,
+so a notification marked seen or done elsewhere drops an inserted row only
+from a list whose filters leave it out (one excluding done rows, as Home's
+Signal does, or naming other notification states), and a deleted
+notification (a `GraphqlCacheDeletion` of the
+`GraphqlNotification`) leaves the row, as it leaves the rows the list's pages
+listed, until the list's next page. An own create that cannot
 insert (an entity kind with no by-id read, no cache host, or a server that
 cannot answer the cache's projection) reads every mounted list again as before.
 
