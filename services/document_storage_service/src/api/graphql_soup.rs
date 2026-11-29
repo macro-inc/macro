@@ -315,7 +315,10 @@ fn insert_graphql_context_data(
     // A stream page is one query (`Some`): a request or subscription
     // (`None`) may also mutate, or outlive what it read.
     if stream_page.is_some() {
-        // A stream page is one query: nothing it reads changes under it.
+        // A stream page is one query: nothing it reads changes under it. The
+        // marker and these caches go together: `complete_graph` prefetches a
+        // page's items into these loaders, which is wasted on a loader that
+        // does not cache.
         metadata.enable_all_cache(true);
         projections.enable_all_cache(true);
         permissions.enable_all_cache(true);

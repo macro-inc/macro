@@ -29,8 +29,8 @@ use crate::{
     lane_list::{ListedFields, SoupLaneLists, selects_ids_only},
     loaders::{AgentSessionEntityLoader, PrimarySoupItemLoader, SoupItemDataLoader},
     objects::{
-        EmailThreadPrefetch, EntityPrefetch, GraphqlSoupAgentSession, GraphqlSoupEmailThread,
-        GraphqlSoupEntity, GroupedSoup, SoupEntityEdges, SoupPage, SoupPagePrefetch, SoupPatch,
+        GraphqlSoupAgentSession, GraphqlSoupEmailThread, GraphqlSoupEntity, GroupedSoup,
+        SoupEntityEdges, SoupPage, SoupPagePrefetch, SoupPatch,
     },
 };
 
@@ -440,44 +440,20 @@ where
         SoupPage::new_with_projection(page.type_erase())
     };
     if ctx.data_opt::<SoupPagePrefetch>().is_some() {
-        let entities = EntityPrefetch::for_soup_items(ctx);
-        let threads = EmailThreadPrefetch::for_soup_items(ctx);
-        let thread_ids = page.email_thread_ids();
-        tokio::join!(
-            async {
-                if entities.any() {
-                    prefetch_entities::<Edges>(ctx, page.edges(), entities).await;
-                }
-            },
-            async {
-                if threads.any() && !thread_ids.is_empty() {
-                    prefetch_email_threads::<Edges>(ctx, thread_ids, threads).await;
-                }
-            },
-        );
+        prefetch_page::<Edges>(ctx, page.edges(), page.email_thread_ids()).await;
     }
     Ok(page)
 }
 
-/// Loads the page's entities' per-entity data in one batch per loader. Boxed
-/// for the reason [`prefetch_email_threads`] is.
-fn prefetch_entities<'a, Edges: SoupEntityEdges>(
+/// Loads the page's items' per-item data in one batch per loader. Boxed so
+/// its loaders' futures get no slot in the resolver's poll frame (see
+/// `SoupLaneLists::page`).
+fn prefetch_page<'a, Edges: SoupEntityEdges>(
     ctx: &'a Context<'_>,
     edges: Vec<Edges>,
-    prefetch: EntityPrefetch,
+    email_thread_ids: Vec<uuid::Uuid>,
 ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
-    Box::pin(Edges::prefetch_entities(ctx, edges, prefetch))
-}
-
-/// Loads the page's email threads' per-thread data in one batch per loader.
-/// Boxed so its loaders' futures get no slot in the resolver's poll frame
-/// (see `SoupLaneLists::page`).
-fn prefetch_email_threads<'a, Edges: SoupEntityEdges>(
-    ctx: &'a Context<'_>,
-    thread_ids: Vec<uuid::Uuid>,
-    prefetch: EmailThreadPrefetch,
-) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
-    Box::pin(Edges::prefetch_email_threads(ctx, thread_ids, prefetch))
+    Box::pin(Edges::prefetch_page(ctx, edges, email_thread_ids))
 }
 
 #[cfg(test)]
