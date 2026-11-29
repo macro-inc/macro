@@ -764,19 +764,23 @@ describe('normalizedCacheExchange', () => {
 
   it('dates a network answer by when its request left', async () => {
     const h = controlledQueryHarness(host);
-    const before = Date.now();
-    h.ops.next(makeOp(705, 'network-only'));
-    await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
-    const after = Date.now();
-    h.network.next(queryResult(h.forwarded[0]));
-    await vi.waitFor(() => expect(h.results).toHaveLength(1));
+    // The answer arrives at a later clock reading than its request left at.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      h.ops.next(makeOp(705, 'network-only'));
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+      now.mockReturnValue(2_000);
+      h.network.next(queryResult(h.forwarded[0]));
+      await vi.waitFor(() => expect(h.results).toHaveLength(1));
+    } finally {
+      now.mockRestore();
+    }
 
     const metadata = normalizedCacheResultMetadata(h.results[0]!);
     expect(metadata?.source).toBe('live-network');
-    const requestedAt =
-      metadata?.source === 'live-network' ? metadata.requestedAt : undefined;
-    expect(requestedAt).toBeGreaterThanOrEqual(before);
-    expect(requestedAt).toBeLessThanOrEqual(after);
+    expect(
+      metadata?.source === 'live-network' ? metadata.requestedAt : undefined
+    ).toBe(1_000);
   });
 
   it('removes the generation listener when its client lifetime ends', () => {

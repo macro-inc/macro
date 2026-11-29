@@ -2942,6 +2942,9 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       const listeners = new Set<(revision: CacheRevision) => void>();
       let revision = 0;
       let readsHeld: Promise<void> | undefined;
+      const generationListeners = new Set<() => void>();
+      let filtersHeld: Promise<void> | undefined;
+      let filtersFail = false;
       const current = () => parseCacheRevision(String(revision));
       const excludes = (expr: unknown) =>
         JSON.stringify(expr ?? null).includes(NIL_ID);
@@ -2987,6 +2990,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
           filters: Record<string, unknown>;
           baseline?: { key: string }[];
         }) => {
+          await filtersHeld;
+          if (filtersFail) throw new Error('cache read failed');
           if (!supported(args.filters)) return { kind: 'unsupported' };
           if (!args.baseline)
             return {
@@ -3035,7 +3040,10 @@ describe('createGraphqlSoupAstItemsQuery', () => {
           listeners.add(listener);
           return () => listeners.delete(listener);
         },
-        onCacheGenerationChanged: () => () => {},
+        onCacheGenerationChanged: (listener: () => void) => {
+          generationListeners.add(listener);
+          return () => generationListeners.delete(listener);
+        },
       });
       const changed = () => {
         revision += 1;
@@ -3057,6 +3065,21 @@ describe('createGraphqlSoupAstItemsQuery', () => {
             readsHeld = undefined;
             held.resolve();
           };
+        },
+        // A new cache generation, whose reads wait until released.
+        newGeneration: () => {
+          const held = deferred<void>();
+          filtersHeld = held.promise;
+          for (const listener of [...generationListeners]) listener();
+          return () => {
+            filtersHeld = undefined;
+            held.resolve();
+          };
+        },
+        // Later filter reads fail, as a refresh can.
+        failFilters: () => {
+          filtersFail = true;
+          changed();
         },
       };
     }
@@ -3290,6 +3313,51 @@ describe('createGraphqlSoupAstItemsQuery', () => {
 
         cache.put(row('inserted', { name: 'Final' }));
         await vi.waitFor(() => expect(feed.names()).toEqual(['Final']));
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('shows no inserted row from the cache generation before a new one answers', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+
+        const release = cache.newGeneration();
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        release();
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+      } finally {
+        feed.dispose();
+      }
+    });
+
+    it('keeps an inserted row on screen when a cache refresh fails', async () => {
+      const cache = deviceCache();
+      cache.put(row('inserted'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
+        await vi.waitFor(() =>
+          expect(feed.ids()).toEqual(['inserted', 'listed'])
+        );
+        const reads = entityFilterMock.mock.calls.length;
+
+        cache.failFilters();
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(feed.ids()).toEqual(['inserted', 'listed']);
       } finally {
         feed.dispose();
       }
