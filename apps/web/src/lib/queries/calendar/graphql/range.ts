@@ -505,11 +505,26 @@ async function askCalendarRange(
   return first;
 }
 
-/** Brings a cache that may be behind forward. */
-async function catchUpBeforeAnswering(options: {
-  sync?: Pick<CalendarSyncController, 'catchUp'>;
-  span?: TraceSpan;
-}): Promise<CalendarCatchUp> {
+/**
+ * Brings a cache that was `behind` forward before a read answers, or says to
+ * answer as first read (`as-read`). A week a pending write shaped answers as
+ * read: neither a delta nor a second read of the cache can show it newer, and
+ * a second read that failed would leave the viewport on a server answer
+ * without the write.
+ */
+async function catchUpBeforeAnswering(
+  result: Extract<CalendarRangeCacheResult, { kind: 'range' }>,
+  behind: boolean,
+  options: {
+    sync?: Pick<CalendarSyncController, 'catchUp'>;
+    span?: TraceSpan;
+  }
+): Promise<CalendarCatchUp | 'as-read'> {
+  if (!behind) return 'as-read';
+  if (result.optimistic) {
+    options.span?.setAttr('calendar.read.pending_write', true);
+    return 'as-read';
+  }
   if (!options.sync) return 'current';
   // Stays on a read whose deadline passes while the delta runs.
   options.span?.setAttr('calendar.read.catch_up', 'waiting');
@@ -579,20 +594,12 @@ async function answerRange(
   // answer, ready host or starting, which the cache may not hold yet.
   const behind =
     behindBefore || (options.sync ? !options.sync.caughtUp() : false);
-  // A week a pending write shaped answers as the cache holds it: neither a
-  // delta nor a second read of the cache can show it newer, and a second read
-  // that failed would leave the viewport on a server answer without the write.
-  if (behind && result.optimistic)
-    options.span?.setAttr('calendar.read.pending_write', true);
-  const catchingUp = behind && !result.optimistic;
-  const catchUp = catchingUp
-    ? await catchUpBeforeAnswering(options)
-    : 'current';
+  const catchUp = await catchUpBeforeAnswering(result, behind, options);
   if (options.signal?.aborted) throw options.signal.reason;
   const current = await match(catchUp)
+    .with('as-read', () => result)
     // The cache moved on since the first read whenever it was behind then.
-    .with('current', () => (catchingUp ? host.calendarRange(args) : result))
-    .with('held', 'retried', () => host.calendarRange(args))
+    .with('current', 'held', 'retried', () => host.calendarRange(args))
     .with('behind', () => undefined)
     .exhaustive(() => undefined);
   // A read nothing waits for any more fetches none of the gaps that shows.
