@@ -398,9 +398,18 @@ tools — hexagonal, heavily feature-gated.
   set-based, and the contributing inboxes in `dynamic/resolve.rs` restate its
   mailbox conditions (`allowed_restates_the_privacy_function` and
   `contributing_inboxes_restate_the_privacy_function` compare them); change
-  them together. Selected mode also resolves the active policy's live targets
-  once per page, retaining bounded IDs for per-thread indexed probes. Its
-  positive-target probe runs before the record probe and
+  them together. `dynamic/query/hidden_veto.rs` restates the reader's part
+  of direct thread access (`crm_fut` in `entity_access`'s
+  `thread_access.rs`) for the optimized and the general Team read alike:
+  outside the reader's own inboxes, a participant of any message, drafts
+  included, who is a contact of a sync-off company, or a hidden contact or
+  one of a hidden company for a plain member, leaves the thread out; change
+  it with `crm_fut` (`test/crm_team_read/hidden.rs`). It resolves the vetoed
+  contacts once per page and tests each thread against them; per-thread CRM
+  lookups cost several times the page. Selected mode also resolves the
+  active policy's live targets once per page, retaining bounded IDs for
+  per-thread indexed probes. Its positive-target probe runs before the
+  record probe and
   resolves live company domains once against each selected mailbox's
   contacts. All-mail-only reads skip selected-rule discovery.
   Keep selected-policy contact resolution within the requested mailboxes;

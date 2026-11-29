@@ -17,11 +17,12 @@
 //!   `idx_email_threads_non_spam_link_ts_id`, up to a window of
 //!   `limit × window_per_row`, which is cheap when the record is common.
 //! - Each streamed thread then gets the full message match and the privacy
-//!   rule, in order, until the page fills.
+//!   rule, in order, then the reader's veto (`hidden_veto`), until the page
+//!   fills.
 //! - A thread stays only when no better copy of its conversation (the
 //!   caller's own inbox first, then the newest, then the highest id) passes
-//!   the same checks. The representative never depends on the cursor, so
-//!   pages neither repeat nor skip a conversation.
+//!   the same checks, the veto included. The representative never depends
+//!   on the cursor, so pages neither repeat nor skip a conversation.
 //!
 //! A probe counts the superset up to `superset_limit` to choose the stream.
 //! For non-viewed sorts, the inbox stream's page is final when its window
@@ -51,6 +52,7 @@ use super::super::filters::{
     build_thread_message_exists_filter, get_sort_timestamp_field, top_level_owners,
 };
 use super::super::resolve::{can_short_circuit, resolve_filters_on};
+use super::hidden_veto;
 use super::{
     QueryParams, begin_snapshot, build_query, dedupe_key_sql, filter_uses_view_history,
     limit_statement_time, map_row, push_page_head, push_page_tail,
@@ -599,7 +601,20 @@ impl<'a> TeamRead<'a> {
                     SELECT 1 FROM (SELECT stream.id, stream.link_id) AS t
                     WHERE TRUE"#,
         );
-        self.push_checks(&mut builder);
+        self.push_match_and_allowed(&mut builder);
+        builder.push(
+            r#"
+                    OFFSET 0
+                )
+                ORDER BY stream.effective_ts DESC, stream.id DESC
+                OFFSET 0
+            ) AS ranked
+            WHERE TRUE"#,
+        );
+        // The reader's veto walks every message of a thread, so it runs on the
+        // streamed threads that passed the checks above, not on every
+        // streamed thread: inside that `EXISTS` the planner tests it first.
+        builder.push(hidden_veto::passes("ranked"));
         // A better copy is any copy in the inboxes that passes the same
         // checks, listed by this stream or not. The superset stream lists
         // every such copy, but only because a message lists only its own
@@ -611,12 +626,7 @@ impl<'a> TeamRead<'a> {
         // root-message lookups for each returned row.
         builder.push(
             r#"
-                    OFFSET 0
-                )
-                ORDER BY stream.effective_ts DESC, stream.id DESC
-                OFFSET 0
-            ) AS ranked
-            WHERE NOT EXISTS (
+              AND NOT EXISTS (
                 SELECT 1 FROM (
                     SELECT km.thread_id AS id FROM email_messages km
                     WHERE km.link_id = ANY("#,
@@ -743,6 +753,14 @@ impl<'a> TeamRead<'a> {
         builder.push(
             r#" AND b.user_id IN (SELECT macro_id FROM contributing)
         )"#,
+        );
+        builder.push(",\n        ");
+        hidden_veto::push_ctes(
+            builder,
+            self.team_id,
+            &self.params.user_id,
+            &self.params.link_ids,
+            hidden_veto::Inboxes::Cte("contributing"),
         );
         if !self.selected_inboxes.is_empty() {
             builder.push(include_str!("team_scope/selected_targets.sql"));
@@ -893,8 +911,15 @@ impl<'a> TeamRead<'a> {
         }
     }
 
-    /// The message match and the privacy rule on `t`.
+    /// The message match, the privacy rule and the reader's veto on `t`.
     fn push_checks(&self, builder: &mut QueryBuilder<'static, Postgres>) {
+        self.push_match_and_allowed(builder);
+        builder.push("\n");
+        builder.push(hidden_veto::passes("t"));
+    }
+
+    /// The message match and the privacy rule on `t`.
+    fn push_match_and_allowed(&self, builder: &mut QueryBuilder<'static, Postgres>) {
         self.message_match
             .clone()
             .push_into(builder, &self.params.user_id);

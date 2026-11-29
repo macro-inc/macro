@@ -1,3 +1,4 @@
+mod hidden_veto;
 mod owned_scope;
 mod team_scope;
 
@@ -864,10 +865,23 @@ fn build_query(
     };
 
     let mut builder = sqlx::QueryBuilder::new("");
-    if needs_shared_cte || matching_threads.is_some() {
+    if needs_shared_cte || matching_threads.is_some() || params.team_id.is_some() {
         builder.push("\n        WITH ");
         let mut needs_comma = false;
+        if let Some(team_id) = params.team_id {
+            hidden_veto::push_ctes(
+                &mut builder,
+                team_id,
+                &params.user_id,
+                &params.link_ids,
+                hidden_veto::Inboxes::Team,
+            );
+            needs_comma = true;
+        }
         if needs_shared_cte {
+            if needs_comma {
+                builder.push(",\n        ");
+            }
             push_shared_cte(&mut builder, &params);
             needs_comma = true;
         }
@@ -989,8 +1003,11 @@ fn build_query(
                 WHERE crm_email_thread_allowed("#,
         );
         builder.push_bind(team_id);
+        builder.push(", unchecked_candidates.id)\n");
+        // The reader's veto (`hidden_veto`), as `TeamRead` applies it.
+        builder.push(hidden_veto::passes("unchecked_candidates"));
         builder.push(
-            r#", unchecked_candidates.id)
+            r#"
                 ) AS candidate_threads
                 ORDER BY dedupe_key, is_own_link DESC, effective_ts DESC, id DESC
             ) AS deduped_threads
