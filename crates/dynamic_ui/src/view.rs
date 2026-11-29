@@ -118,11 +118,11 @@ pub enum Widget {
         kind: ChartKind,
         title: String,
         /// The points along the axis in order, one per value: calendar days as
-        /// ISO dates ("2026-11-20") draw a time axis, any other text one
-        /// category each.
+        /// ISO dates ("2026-11-20") read as dates in calendar order, on a time
+        /// axis for a line; any other text is one category each.
         #[schemars(length(min = 1, max = MAX_CHART_LABELS))]
         labels: Vec<String>,
-        /// Each series is one set of bars or one line, named in the legend.
+        /// Each series is one set of bars or one line; several get a legend.
         #[schemars(length(min = 1, max = MAX_CHART_SERIES))]
         series: Vec<ChartSeries>,
     },

@@ -1561,7 +1561,7 @@ expression: schema
               "description": "\"bar\" compares amounts, a few dozen at most; \"line\" shows a trend\nover time and suits a longer series."
             },
             "labels": {
-              "description": "The points along the axis in order, one per value: calendar days as\nISO dates (\"2026-11-20\") draw a time axis, any other text one\ncategory each.",
+              "description": "The points along the axis in order, one per value: calendar days as\nISO dates (\"2026-11-20\") read as dates in calendar order, on a time\naxis for a line; any other text is one category each.",
               "items": {
                 "type": "string"
               },
@@ -1570,7 +1570,7 @@ expression: schema
               "type": "array"
             },
             "series": {
-              "description": "Each series is one set of bars or one line, named in the legend.",
+              "description": "Each series is one set of bars or one line; several get a legend.",
               "items": {
                 "$ref": "#/$defs/ChartSeries"
               },
