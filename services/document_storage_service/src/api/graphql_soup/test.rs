@@ -82,12 +82,12 @@ fn only_no_send_reaches_the_sync_stream_where_it_is_mounted() {
 
 #[test]
 fn only_an_email_content_stream_page_loads_more_than_one_operation_may() {
-    use super::{ContextScope, email_content_limits};
+    use super::email_content_limits;
     use complete_graph::EmailContentLimits;
     use soup_sync_stream::PageBudget;
 
     assert_eq!(
-        email_content_limits(ContextScope::SyncStreamPage(PageBudget::EmailContent {
+        email_content_limits(Some(PageBudget::EmailContent {
             threads: 200,
             messages: 4_000,
         })),
@@ -97,11 +97,7 @@ fn only_an_email_content_stream_page_loads_more_than_one_operation_may() {
         }
     );
     // A document sent for any other lane runs as it would on `/soup/graphql`.
-    for scope in [
-        ContextScope::SyncStreamPage(PageBudget::Operation),
-        ContextScope::Request,
-        ContextScope::Subscription,
-    ] {
+    for scope in [Some(PageBudget::Operation), None] {
         assert_eq!(
             email_content_limits(scope),
             EmailContentLimits::PER_OPERATION

@@ -14,7 +14,7 @@ mod metrics;
 mod open_streams;
 pub(crate) mod switch;
 
-use super::{ContextScope, graphql_query_context_data, opaque_viewer_id, telemetry};
+use super::{graphql_query_context_data, opaque_viewer_id, telemetry};
 use crate::api::context::{ApiContext, AuthorizationService};
 use axum::{
     body::{Body, Bytes},
@@ -251,7 +251,7 @@ impl PageExecutor for SchemaPageExecutor {
                 Some(self.macro_user_id.clone()),
                 self.organization_id,
                 self.viewer_id,
-                ContextScope::SyncStreamPage(budget),
+                Some(budget),
             );
             self.state.graphql_soup_schema.execute(
                 request

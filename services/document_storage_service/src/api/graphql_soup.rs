@@ -81,7 +81,7 @@ async fn graphql_handler(
             acting_user.map(|user| user.macro_user_id.clone()),
             acting_user.and_then(|user| user.user_context.organization_id.map(i64::from)),
             acting_user.and_then(opaque_viewer_id),
-            ContextScope::Request,
+            None,
         );
         state.graphql_soup_schema.execute(
             request
@@ -148,39 +148,23 @@ fn graphql_subscription_context_data(
         Some(user),
         organization_id,
         viewer_id,
-        ContextScope::Subscription,
+        None,
     );
     data
-}
-
-/// What the GraphQL context data serves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ContextScope {
-    /// One `POST /soup/graphql` request: queries or mutations.
-    Request,
-    /// One page of a streamed sync: a query only. Email loaders cache, so a
-    /// Soup page prefetches its threads' data in one batch. The page's lane
-    /// sets its email-content budget: one operation's, or the email-content
-    /// lane's whole page.
-    SyncStreamPage(PageBudget),
-    /// A subscription connection, whose data outlives each payload.
-    Subscription,
 }
 
 /// The email-content budget of one request: a stream page of the
 /// email-content lane loads that lane's page, everything else one
 /// operation's.
-fn email_content_limits(scope: ContextScope) -> complete_graph::EmailContentLimits {
-    match scope {
-        ContextScope::SyncStreamPage(PageBudget::EmailContent { threads, messages }) => {
+fn email_content_limits(stream_page: Option<PageBudget>) -> complete_graph::EmailContentLimits {
+    match stream_page {
+        Some(PageBudget::EmailContent { threads, messages }) => {
             complete_graph::EmailContentLimits {
                 max_keys: threads as usize,
                 max_messages: messages as usize,
             }
         }
-        ContextScope::SyncStreamPage(PageBudget::Operation)
-        | ContextScope::Request
-        | ContextScope::Subscription => complete_graph::EmailContentLimits::PER_OPERATION,
+        Some(PageBudget::Operation) | None => complete_graph::EmailContentLimits::PER_OPERATION,
     }
 }
 
@@ -190,7 +174,7 @@ fn graphql_query_context_data(
     macro_user_id: Option<MacroUserIdStr<'static>>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
-    scope: ContextScope,
+    stream_page: Option<PageBudget>,
 ) -> async_graphql::Request {
     insert_graphql_context_data(
         &mut req.data,
@@ -198,7 +182,7 @@ fn graphql_query_context_data(
         macro_user_id,
         organization_id,
         viewer_id,
-        scope,
+        stream_page,
     );
     req
 }
@@ -209,7 +193,7 @@ fn insert_graphql_context_data(
     macro_user_id: Option<MacroUserIdStr<'static>>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
-    scope: ContextScope,
+    stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
     let saved_views: std::sync::Arc<dyn saved_views::domain::SavedViewApi> =
@@ -306,13 +290,12 @@ fn insert_graphql_context_data(
             OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(state.db.clone()))),
         ),
     ));
-    let stream_page = matches!(scope, ContextScope::SyncStreamPage(_));
     let properties =
         complete_graph::entity_properties_loader(macro_user_id.clone(), property_reader);
     data.insert(complete_graph::email_content_loader(
         macro_user_id.clone(),
         email_content_reader.clone(),
-        email_content_limits(scope),
+        email_content_limits(stream_page),
     ));
     let metadata = complete_graph::email_thread_metadata_loader(
         macro_user_id.clone(),
@@ -329,7 +312,9 @@ fn insert_graphql_context_data(
         organization_id,
         state.entity_access_service.clone(),
     );
-    if stream_page {
+    // A stream page is one query (`Some`): a request or subscription
+    // (`None`) may also mutate, or outlive what it read.
+    if stream_page.is_some() {
         // A stream page is one query: nothing it reads changes under it.
         metadata.enable_all_cache(true);
         projections.enable_all_cache(true);
