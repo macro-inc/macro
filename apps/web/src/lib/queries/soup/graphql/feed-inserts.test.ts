@@ -1,4 +1,4 @@
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -392,10 +392,16 @@ describe('insertIntoMissingSoupFeeds', () => {
   it('runs the insert in the trace of the write that caused it', async () => {
     deviceCache([RECORD]);
     mountFeed('touched_by_me', () => false);
-    const run = vi.fn(<T>(operation: () => T) => operation());
+    const run = vi.fn();
+    const context: TraceContext = {
+      run: (operation) => {
+        run();
+        return operation();
+      },
+    };
 
     await insertIntoMissingSoupFeeds('document', DOC_ID, 'touched_by_me', {
-      context: { run },
+      context,
     });
 
     expect(run).toHaveBeenCalledOnce();
