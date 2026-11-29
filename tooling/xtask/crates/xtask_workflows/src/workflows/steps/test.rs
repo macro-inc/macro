@@ -157,7 +157,11 @@ fn run_download(
         .env_clear()
         .env(
             "PATH",
-            format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
+            std::env::join_paths(
+                std::iter::once(bin.clone())
+                    .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+            )
+            .unwrap(),
         )
         .env("FAKE_NSC_STORE", &store)
         .env("RUNNER_TEMP", &temp)
