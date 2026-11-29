@@ -18,7 +18,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 #[cfg(feature = "explain_binary")]
 use model_entity::EntityType;
-use sqlx::{PgExecutor, PgPool};
+use sqlx::PgPool;
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
@@ -37,7 +37,7 @@ struct OwnedEmailThreadRow {
     reason = "runtime query is covered by the repository integration test"
 )]
 pub async fn get_owned_email_thread_ids(
-    executor: impl PgExecutor<'_>,
+    pool: &PgPool,
     thread_ids: &[Uuid],
     user_id: &MacroUserId<Lowercase<'_>>,
 ) -> Result<Vec<Uuid>, sqlx::Error> {
@@ -60,7 +60,7 @@ pub async fn get_owned_email_thread_ids(
     )
     .bind(thread_ids)
     .bind(user_id.as_ref())
-    .fetch_all(executor)
+    .fetch_all(pool)
     .await?;
 
     Ok(rows.into_iter().map(|row| row.id).collect())
@@ -299,13 +299,12 @@ pub async fn get_thread_access(
 }
 
 /// How many statements, on separate connections, a batched check splits its
-/// CRM statement into. The statement walks each requested thread's messages
-/// (about a millisecond a thread on a production-size database) and a single
-/// statement does that serially in one backend, so a page waits for the sum.
-/// Four concurrent chunks cut a warm 100-row page's wait to about a third,
-/// below the one-thread path this replaced (which ran up to eight checks at
-/// once), while holding at most four connections for the CRM part. More
-/// chunks wait less but add database time and connections per page.
+/// CRM statement into. The statement walks each requested thread's messages,
+/// and one statement does that serially in one backend, so a page waits for
+/// the sum. On a production-size seed each of four chunks of a 100-row page
+/// took about 25 ms, against about 80 ms for one statement over the page,
+/// while holding at most four connections for the CRM part. More chunks wait
+/// less but add database time and connections per page.
 const CRM_CHUNKS: usize = 4;
 
 /// The highest access level a signed-in user has on each requested email
@@ -460,7 +459,7 @@ fn split_evenly(ids: &[Uuid], parts: usize) -> Vec<&[Uuid]> {
 /// Index lookups per id (a few milliseconds a page), so it runs without the
 /// CRM statement's timeout, as the one-thread statement does.
 async fn threads_share_levels(
-    executor: impl PgExecutor<'_>,
+    pool: &PgPool,
     thread_ids: &[Uuid],
     source_ids: &SourceIds,
 ) -> Result<Vec<(Uuid, AccessLevel)>, sqlx::Error> {
@@ -514,7 +513,7 @@ async fn threads_share_levels(
         thread_ids,
         &source_ids.0,
     )
-    .fetch_all(executor)
+    .fetch_all(pool)
     .await?;
 
     Ok(rows
