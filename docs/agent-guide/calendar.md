@@ -395,7 +395,8 @@ server after it. Until then a reread would run a delta first, and that delta's
 commit would be the next change; such a week therefore misses another tab's
 pending write to it until a delta that read the server since commits. A week
 the cache answered rereads on every change, and when it cannot catch up reads
-REST. A reread a change in the cache starts waits for the cache,
+REST. A failed write's rollback puts back which path answered each viewport
+with its answer. A reread a change in the cache starts waits for the cache,
 for up to ten seconds of visible time, instead of racing REST after one
 second (`calendar.read.waits_for_cache`): the change is in the cache, and a
 REST answer would leave the cache behind the week again, so a cache range

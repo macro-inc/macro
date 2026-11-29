@@ -460,13 +460,14 @@ function countFetchedAnswers(client: QueryClient) {
 }
 
 /**
- * What every cached occurrence viewport holds, and when that answer was
- * fetched, for a failed write to put back. A viewport that fetched again
- * while the write was out gets its older answer back with that answer's
- * order: kept at the newer fetch, the older answer would count as newer than
- * what the other transport fetched since, and be seeded over it. A viewport
- * removed while the write was out stays removed, and one created again under
- * its key keeps what it fetched: neither held the write.
+ * What every cached occurrence viewport holds, when that answer was fetched
+ * and which path answered it, for a failed write to put back. A viewport that
+ * fetched again while the write was out gets its older answer back with that
+ * answer's order and path: kept at the newer fetch, the older answer would
+ * count as newer than what the other transport fetched since, and be seeded
+ * over it; kept as the server's, a cache answer would stop rereading on
+ * changes. A viewport removed while the write was out stays removed, and one
+ * created again under its key keeps what it fetched: neither held the write.
  */
 export function snapshotOccurrenceViewports(client: QueryClient) {
   const cache = client.getQueryCache();
@@ -476,9 +477,10 @@ export function snapshotOccurrenceViewports(client: QueryClient) {
       query,
       data: client.getQueryData<CalendarOccurrencesData>(query.queryKey),
       order: fetchedAnswerOrder.get(query),
+      source: answerSources.get(query),
     }));
   return () => {
-    for (const { query, data, order } of saved) {
+    for (const { query, data, order, source } of saved) {
       if (data === undefined) continue;
       if (cache.find({ queryKey: query.queryKey, exact: true }) !== query) {
         continue;
@@ -486,6 +488,8 @@ export function snapshotOccurrenceViewports(client: QueryClient) {
       client.setQueryData(query.queryKey, data);
       if (order === undefined) fetchedAnswerOrder.delete(query);
       else fetchedAnswerOrder.set(query, order);
+      if (source === undefined) answerSources.delete(query);
+      else answerSources.set(query, source);
     }
   };
 }

@@ -15,7 +15,10 @@ import {
 } from '../graphql/sync-controller';
 import { graphqlOccurrence } from '../graphql/tests/fixtures';
 import { calendarKeys } from '../keys';
-import { useCalendarOccurrencesQuery } from '../occurrences';
+import {
+  snapshotOccurrenceViewports,
+  useCalendarOccurrencesQuery,
+} from '../occurrences';
 import {
   caughtUpController,
   deferred,
@@ -477,6 +480,59 @@ describe('a cache change notice', () => {
       expect(query.data?.items).toHaveLength(2);
     } finally {
       selecting.resolve();
+    }
+  });
+
+  it('reads again on a change a cache answer that a failed write put back', async () => {
+    const cached = graphqlOccurrence();
+    const pending = graphqlOccurrence({
+      overrideTitle: 'Pending edit from another tab',
+    });
+    let changed = false;
+    const { host, notify } = weekHost({
+      readWeek: async () =>
+        week(changed ? [pending] : [cached], { optimistic: changed }),
+      records: [cached],
+    });
+    vi.mocked(host.readRecordsByKeys).mockImplementation(async () => ({
+      revision: parseCacheRevision(changed ? '2' : '1'),
+      records: [
+        { recordKey: recordKey(cached), record: changed ? pending : cached },
+      ],
+    }));
+    const fetchChanges = vi.fn(async () => NO_CHANGES);
+    const controller = behindController(host, fetchChanges);
+    await controller.runDelta();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const query = useWeek();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(query.data).toEqual(initialData);
+      const rollback = snapshotOccurrenceViewports(client);
+
+      // A write's refresh finds the cache behind, and the server answers.
+      controller.noticeChange();
+      fetchChanges.mockRejectedValueOnce(new Error('delta refused'));
+      mocks.listOccurrences.mockResolvedValue(restPage([updatedOccurrence]));
+      await client.invalidateQueries({ queryKey: weekKey() });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(updatedData);
+
+      // The write fails, and its rollback puts back the cache's answer,
+      // which a change in the cache reads again.
+      rollback();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(initialData);
+      changed = true;
+      notify();
+      await vi.advanceTimersByTimeAsync(600);
+      expect({
+        title: query.data?.items[0]?.event.title,
+        rest: mocks.listOccurrences.mock.calls.length,
+      }).toEqual({ title: 'Pending edit from another tab', rest: 1 });
+    } finally {
+      warn.mockRestore();
     }
   });
 
