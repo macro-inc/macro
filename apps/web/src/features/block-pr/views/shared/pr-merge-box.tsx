@@ -182,11 +182,11 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
       <Card
         variant="filled"
         depth={2}
-        class="overflow-hidden rounded-lg border-edge-muted text-base leading-normal"
+        class="overflow-hidden rounded-lg border-edge-muted"
       >
         <Card.Header
           class={cn(
-            'flex-row items-center gap-3 py-3 pl-3.5',
+            'flex-row items-center gap-3 py-3 pl-3.5 text-sm leading-normal',
             hasAction() ? 'pr-2' : 'pr-3.5'
           )}
         >
@@ -227,12 +227,10 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
             </Show>
           </span>
           <div class="flex min-w-0 flex-1 self-start flex-col gap-0.5">
-            <div class="text-base font-semibold text-ink wrap-break-word">
-              {heading()}
-            </div>
+            <div class="font-medium text-ink wrap-break-word">{heading()}</div>
             <Show when={subline()}>
               {(text) => (
-                <div class="text-sm text-ink-extra-muted wrap-break-word">
+                <div class="text-xs leading-normal text-ink-extra-muted wrap-break-word">
                   {text()}
                 </div>
               )}
