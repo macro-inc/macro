@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import type { EntityData } from '@entity';
 import {
   clearNotifiedFloors,
@@ -22,6 +24,7 @@ import {
   mapSoupPageToEntityList,
 } from '../transform-utils';
 import { soupEntityKey } from './entity-input';
+import { goldenFileText, readGoldenGroups } from './golden-codec';
 import {
   graphqlSoupEntity,
   graphqlSoupRecordDisplayable,
@@ -285,6 +288,290 @@ describe('graphqlSoupEntity over MailFolderSoup items', () => {
         ),
         { numRuns: RUNS, seed: FETCHER_SEED }
       );
+    }
+  );
+});
+
+// Goldens: fixed records per Soup document with what the REST-item
+// composition produced for them, recorded once from that composition. They
+// pin the mapping without it. Re-recording writes what `goldenOracle` returns
+// now, so review every changed case before committing one.
+const GOLDENS = 'src/lib/queries/soup/graphql/soup-entity.goldens.json';
+const GOLDEN_SEED = 12_406;
+const GOLDENS_PER_TYPE = 12;
+// The fetcher documents select the fragments above, plus unread edges.
+const FETCHER_GOLDENS_PER_TYPE = 6;
+const GOLDEN_DOCUMENTS = [
+  ['SoupItemFields', fragmentRecordArbitraries],
+  ['SoupItemPreviewFields', fragmentRecordArbitraries],
+  ['MailItemFields', fragmentRecordArbitraries],
+  ['ChannelListItemFields', fragmentRecordArbitraries],
+  ['SoupPreviewPage', soupItemRecordArbitraries],
+  ['ChannelDetailSoup', soupItemRecordArbitraries],
+] as const;
+
+type GoldenInput = {
+  record: GraphqlSoupItem;
+  emailView: GraphqlEmailView | null | undefined;
+  touched: boolean;
+  notifiedFloor: string | undefined;
+  showForeign: boolean;
+  stamps: Stamps | undefined;
+};
+
+type GoldenExpected = {
+  entity: Outcome;
+  stamped?: Outcome;
+  /** With `includeHidden`, when it differs from `entity`. */
+  hidden?: Outcome;
+  hasRow?: boolean;
+  displayable?: boolean;
+  properties?: unknown;
+  listed?: boolean;
+  /** The pending-delete key of the row, by its REST item tag. */
+  key?: string;
+  /** The cached-Mail date group of the thread's raw sort stamp. */
+  mailBucket?: string | undefined;
+};
+
+/**
+ * What a golden file holds of `GoldenExpected`: the stamped entity as the
+ * fields its stamps changed, and properties only where they differ from the
+ * entity's.
+ */
+type PackedExpected = Omit<GoldenExpected, 'stamped' | 'properties'> & {
+  stamped?:
+    | { outcome: Outcome }
+    | { changes: Record<string, unknown>; removed: string[] };
+  properties?: { value: unknown };
+};
+
+type GoldenCase = GoldenInput & { expected: PackedExpected };
+
+const plainObject = (result: Outcome | undefined) =>
+  result &&
+  'value' in result &&
+  result.value &&
+  typeof result.value === 'object'
+    ? (result.value as Record<string, unknown>)
+    : undefined;
+
+function packExpected(expected: GoldenExpected): PackedExpected {
+  const { stamped, properties, ...rest } = expected;
+  const packed: PackedExpected = rest;
+  const base = plainObject(expected.entity);
+  const after = plainObject(stamped);
+  if (base && after)
+    packed.stamped = {
+      changes: Object.fromEntries(
+        Object.entries(after).filter(
+          ([key, value]) =>
+            !(key in base) || !isDeepStrictEqual(base[key], value)
+        )
+      ),
+      removed: Object.keys(base).filter((key) => !(key in after)),
+    };
+  else if (stamped) packed.stamped = { outcome: stamped };
+  if (
+    'properties' in expected &&
+    !isDeepStrictEqual(properties, base?.properties)
+  )
+    packed.properties = { value: properties };
+  return packed;
+}
+
+function unpackExpected(packed: PackedExpected): GoldenExpected {
+  const { stamped, properties, ...rest } = packed;
+  const expected: GoldenExpected = rest;
+  const base = plainObject(packed.entity);
+  if (stamped && 'outcome' in stamped) expected.stamped = stamped.outcome;
+  else if (stamped && base) {
+    const value: Record<string, unknown> = { ...base, ...stamped.changes };
+    for (const key of stamped.removed) delete value[key];
+    expected.stamped = { value };
+  }
+  if ('hasRow' in packed)
+    expected.properties = properties ? properties.value : base?.properties;
+  return expected;
+}
+
+/** Floors as the case had them when each side ran. */
+function replay(input: GoldenInput, side: () => unknown): Outcome {
+  clearNotifiedFloors();
+  clearOwnTouchFloors();
+  if (input.touched) ownTouchStamp(input.record.id);
+  if (input.notifiedFloor)
+    raiseNotifiedFloor(input.record.id, input.notifiedFloor);
+  return outcome(side);
+}
+
+/** What the goldens hold for an input. */
+function goldenOracle(input: GoldenInput): GoldenExpected {
+  const { record, emailView, stamps } = input;
+  const entity = replay(input, () => composed(record, emailView));
+  const stamped = stamps
+    ? replay(input, () => composed(record, emailView, stamps))
+    : undefined;
+  if ('error' in entity) return { entity, stamped };
+  const item = mapGraphqlSoupItem(record, { emailView });
+  const displayable = item !== null && isDisplayableSoupItem(item);
+  const value = entity.value as EntityData | undefined;
+  return {
+    entity,
+    stamped,
+    hidden: displayable
+      ? undefined
+      : replay(input, () => (item ? mapApiSoupItemToEntity(item) : undefined)),
+    hasRow: item !== null,
+    displayable,
+    properties: soupItemGroupProperties(item ?? undefined),
+    listed:
+      item !== null &&
+      mapSoupPageToEntityList(
+        { items: [item], next_cursor: undefined },
+        { showSupportedForeignEntities: input.showForeign }
+      ).length === 1,
+    key:
+      item && value
+        ? soupEntityKey({ type: item.tag, id: record.id })
+        : undefined,
+    ...(item?.tag === 'emailThread' && value
+      ? { mailBucket: mailBucket({ ...value, sortTs: item.data.sortTs }) }
+      : {}),
+  };
+}
+
+function goldenInputs(
+  records: fc.Arbitrary<unknown>,
+  perType: number
+): GoldenInput[] {
+  return fc
+    .sample(
+      fc.tuple(
+        records,
+        fc.constantFrom(...emailViews),
+        fc.boolean(),
+        fc.constantFrom(
+          undefined,
+          '2031-01-01T00:00:00Z',
+          '2020-01-01T00:00:00Z'
+        ),
+        fc.boolean(),
+        stampDraws
+      ),
+      { numRuns: perType, seed: GOLDEN_SEED }
+    )
+    .map(
+      ([record, emailView, touched, notifiedFloor, showForeign, stamps]) => ({
+        record: record as GraphqlSoupItem,
+        emailView,
+        touched,
+        notifiedFloor,
+        showForeign,
+        stamps,
+      })
+    );
+}
+
+describe('the recorded Soup entity goldens', () => {
+  it('records or reads one case set per document', async () => {
+    if (process.env.RECORD_SOUP_ENTITY_GOLDENS) {
+      const groups = Object.fromEntries(
+        GOLDEN_DOCUMENTS.map(([document, arbitraries]) => [
+          document,
+          [...arbitraries(document)].flatMap(([, records]) =>
+            goldenInputs(
+              records,
+              arbitraries === soupItemRecordArbitraries
+                ? FETCHER_GOLDENS_PER_TYPE
+                : GOLDENS_PER_TYPE
+            ).map(
+              (input): GoldenCase => ({
+                ...input,
+                expected: packExpected(goldenOracle(input)),
+              })
+            )
+          ),
+        ])
+      );
+      await writeFile(
+        GOLDENS,
+        goldenFileText(
+          {
+            seed: GOLDEN_SEED,
+            perType: GOLDENS_PER_TYPE,
+            fetcherPerType: FETCHER_GOLDENS_PER_TYPE,
+          },
+          groups
+        )
+      );
+      return;
+    }
+    const { groups } = readGoldenGroups<GoldenCase>(
+      await readFile(GOLDENS, 'utf8')
+    );
+    expect(Object.keys(groups)).toEqual(
+      GOLDEN_DOCUMENTS.map(([document]) => document)
+    );
+  });
+
+  describe.each(GOLDEN_DOCUMENTS.map(([document]) => document))(
+    '%s',
+    (document) => {
+      it('maps every recorded record as the goldens say', async () => {
+        const { groups } = readGoldenGroups<GoldenCase>(
+          await readFile(GOLDENS, 'utf8')
+        );
+        const cases = groups[document] ?? [];
+        expect(cases.length).toBeGreaterThan(0);
+        for (const { expected: packed, ...input } of cases) {
+          const expected = unpackExpected(packed);
+          const { record, emailView, stamps } = input;
+          const at = `${record.__typename} ${record.id}`;
+          expect(
+            replay(input, () => graphqlSoupEntity(record, { emailView })),
+            at
+          ).toStrictEqual(expected.entity);
+          if (stamps)
+            expect(
+              replay(input, () =>
+                graphqlSoupEntity(record, { emailView, stamps })
+              ),
+              at
+            ).toStrictEqual(expected.stamped);
+          if ('error' in expected.entity) continue;
+          expect(
+            replay(input, () =>
+              graphqlSoupEntity(record, { emailView, includeHidden: true })
+            ),
+            at
+          ).toStrictEqual(expected.hidden ?? expected.entity);
+          expect(graphqlSoupRecordHasRow(record), at).toBe(expected.hasRow);
+          expect(graphqlSoupRecordDisplayable(record), at).toBe(
+            expected.displayable
+          );
+          expect(graphqlSoupRecordProperties(record), at).toStrictEqual(
+            expected.properties
+          );
+          expect(
+            graphqlSoupRecordListed(record, {
+              showSupportedForeignEntities: input.showForeign,
+            }),
+            at
+          ).toBe(expected.listed);
+          const entity = (
+            'value' in expected.entity ? expected.entity.value : undefined
+          ) as EntityData | undefined;
+          if (!entity) continue;
+          // Pending deletes key the row pool by entity type.
+          expect(soupEntityKey({ type: entity.type, id: record.id }), at).toBe(
+            expected.key
+          );
+          // Cached Mail buckets by the entity's sort stamp.
+          if ('mailBucket' in expected)
+            expect(mailBucket(entity), at).toBe(expected.mailBucket);
+        }
+      });
     }
   );
 });
