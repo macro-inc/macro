@@ -957,7 +957,7 @@ describe('PR strip scroll to top', () => {
 });
 
 describe('M2 actions and Trial D accessibility', () => {
-  it('summarizes only entirely passed checks and opens their full dialog', () => {
+  it('summarizes completed checks without failures and opens their full dialog', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const source = createSamplePrPage('author-ready');
@@ -990,13 +990,6 @@ describe('M2 actions and Trial D accessibility', () => {
       ).not.toContain(passed[0].name);
       for (const check of [
         {
-          id: 801,
-          name: 'Failure',
-          status: 'completed',
-          conclusion: 'failure',
-        },
-        { id: 802, name: 'Running', status: 'in_progress' },
-        {
           id: 803,
           name: 'Skipped',
           status: 'completed',
@@ -1013,6 +1006,24 @@ describe('M2 actions and Trial D accessibility', () => {
         setChecks([...passed, check]);
         expect(
           container.querySelector('button[aria-haspopup="dialog"]')
+        ).toBeInstanceOf(HTMLButtonElement);
+        expect(
+          container.querySelector('[data-slot="card-body"]')?.textContent
+        ).not.toContain(passed[0].name);
+      }
+      for (const check of [
+        {
+          id: 801,
+          name: 'Failure',
+          status: 'completed',
+          conclusion: 'failure',
+        },
+        { id: 802, name: 'Running', status: 'in_progress' },
+        { id: 806, name: 'Queued', status: 'queued' },
+      ]) {
+        setChecks([...passed, check]);
+        expect(
+          container.querySelector('button[aria-haspopup="dialog"]')
         ).toBeNull();
         expect(
           container.querySelector('[data-slot="card-body"]')?.textContent
@@ -1020,7 +1031,21 @@ describe('M2 actions and Trial D accessibility', () => {
       }
       setChecks([]);
       expect(container.querySelector('[data-slot="card-body"]')).toBeNull();
-      setChecks(passed);
+      setChecks([
+        ...passed,
+        {
+          id: 803,
+          name: 'Skipped',
+          status: 'completed',
+          conclusion: 'skipped',
+        },
+        {
+          id: 804,
+          name: 'Neutral',
+          status: 'completed',
+          conclusion: 'neutral',
+        },
+      ]);
       const control = container.querySelector('button[aria-haspopup="dialog"]');
       if (!(control instanceof HTMLButtonElement))
         throw new Error('Missing checks summary');
@@ -1031,7 +1056,10 @@ describe('M2 actions and Trial D accessibility', () => {
         document
           .querySelector('[role="dialog"]')
           ?.querySelectorAll('[data-check-id]')
-      ).toHaveLength(passed.length);
+      ).toHaveLength(passed.length + 2);
+      expect(
+        document.querySelectorAll('[data-check-group="other"] [data-check-id]')
+      ).toHaveLength(2);
     } finally {
       dispose();
       container.remove();
