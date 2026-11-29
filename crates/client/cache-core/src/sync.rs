@@ -142,6 +142,32 @@ pub struct SyncStartArgs {
     /// lane's pages with it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub queries: BTreeMap<String, String>,
+    /// Names the stream for the server's traces; sent as is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<SyncClient>,
+}
+
+/// Which host opens the stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncPlatform {
+    /// The browser's engine worker.
+    Browser,
+    /// The native app.
+    Native,
+}
+
+/// Names a stream for the server's traces and logs (`SyncClient` in
+/// `sync-protocol.ts`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncClient {
+    /// The sync the stream belongs to, the same across its stops and passes.
+    pub session: String,
+    /// The stream's index within the sync.
+    pub stream: u32,
+    /// The host that opened the stream.
+    pub platform: SyncPlatform,
 }
 
 /// Saved per-lane state, read from the cache database.
@@ -749,6 +775,12 @@ fn request_body(args: &SyncStartArgs, saved: &[SyncLaneState], coverage: &[Calen
     }
     if let Some(max_pages) = args.max_pages {
         body.insert("maxPages".into(), Json::from(max_pages));
+    }
+    if let Some(client) = &args.client {
+        body.insert(
+            "client".into(),
+            serde_json::to_value(client).unwrap_or(Json::Null),
+        );
     }
     Json::Object(body)
 }

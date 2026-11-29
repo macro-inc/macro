@@ -303,6 +303,7 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             "calendar": {"timeZone": "Europe/Berlin"},
             "completedSince": "2026-11-02T00:00:00.000Z",
             "skipLanes": ["email-older"],
+            "client": {"session": "0193f0c2-6f1b-7a1e-9c55-6f1f0b0f2a10", "stream": 3, "platform": "native"},
         })),
         &saved,
         &coverage,
@@ -325,6 +326,7 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             "completedSince": "2026-11-02T00:00:00.000Z",
             "skipLanes": ["email-older"],
             "maxPages": 20,
+            "client": {"session": "0193f0c2-6f1b-7a1e-9c55-6f1f0b0f2a10", "stream": 3, "platform": "native"},
         })
     );
     // Without calendar arguments no coverage goes out, whatever is cached.
