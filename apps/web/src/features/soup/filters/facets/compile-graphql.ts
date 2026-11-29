@@ -28,11 +28,10 @@ function setTree<T extends Target>(
 }
 
 /**
- * The GraphQL twin of `compileFacets`: each target's active options combine
- * by their facet's mode, the facets AND together, and targets a restricting
- * facet leaves out match only the nil ID. Encoded with
- * `graphqlFiltersFromFacetTrees`, the result is the JSON the REST compiler's
- * body translates to.
+ * Compiles a facet selection to GraphQL filter trees: each target's active
+ * options combine by their facet's mode, the facets AND together, and targets
+ * a restricting facet leaves out match only the nil ID. Encode the result with
+ * `graphqlFiltersFromFacetTrees`.
  */
 export const compileGraphqlFacets = <
   TItem,
@@ -75,7 +74,7 @@ export const compileGraphqlFacets = <
   return result;
 };
 
-/** The GraphQL twin of `compileClause`. */
+/** Compiles one option clause to GraphQL filter trees, per target. */
 export const compileGraphqlClause = (
   optionClause: FacetClause
 ): FacetFilterTrees => {
@@ -92,7 +91,7 @@ export const compileGraphqlClause = (
   return out;
 };
 
-/** The GraphQL twin of `mergeAst`: `a`'s filter AND `b`'s, per target. */
+/** `a`'s filter AND `b`'s, per target. */
 export const mergeGraphqlFacetTrees = (
   a: FacetFilterTrees,
   b: FacetFilterTrees

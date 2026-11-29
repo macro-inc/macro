@@ -1,20 +1,9 @@
+import { clause, eq, type TargetExpr } from './clause';
 import {
-  AST,
-  type BackendAstMap,
-  type BackendAstNode,
-  clause,
-  compileExpr,
-  eq,
-  isBackendAstNode,
-  type TargetExpr,
-} from './clause';
-import {
-  ENTITY_ID_BACKENDS,
   ENTITY_ID_FIELDS,
   ENTITY_TARGETS,
   type EntityTarget,
   NIL_ID,
-  TARGETS,
   type Target,
 } from './constants';
 import type {
@@ -135,83 +124,4 @@ export const activeFacets = <
   }
 
   return { active, allowed };
-};
-
-// per target: combine each facet's active options by mode, then AND the facets.
-// Keep `confine`d NIL leaves inside each facet's expression so OR semantics
-// preserve targets admitted by another active option.
-export const compileFacets = <
-  TItem,
-  TContext,
-  TOption extends FacetOption<TItem, TContext>,
->(
-  selection: FacetSelection,
-  facets: Facet<TItem, TContext, TOption>[],
-  context: TContext
-): BackendAstMap => {
-  const byTarget = new Map<Target, BackendAstNode[]>();
-  const { active, allowed } = activeFacets(selection, facets, context);
-
-  for (const { mode, exprsByTarget } of active) {
-    for (const [target, exprs] of exprsByTarget) {
-      const combined: TargetExpr =
-        mode === 'or' ? { or: exprs } : { and: exprs };
-      const ast = compileExpr(target, combined);
-
-      if (!ast) continue;
-
-      const list = byTarget.get(target) ?? [];
-      list.push(ast);
-      byTarget.set(target, list);
-    }
-  }
-
-  const result: BackendAstMap = {};
-
-  for (const target of TARGETS) {
-    const asts = byTarget.get(target);
-    if (!asts?.length) continue;
-
-    const combined = AST.and(asts);
-    if (isBackendAstNode(combined)) result[target] = combined;
-  }
-
-  if (allowed !== undefined) {
-    for (const target of ENTITY_TARGETS) {
-      if (allowed.has(target)) continue;
-      result[target] = {
-        l: { [ENTITY_ID_BACKENDS[target]]: NIL_ID },
-      };
-    }
-  }
-
-  return result;
-};
-
-export const compileClause = (optionClause: FacetClause): BackendAstMap => {
-  const out: BackendAstMap = {};
-
-  for (const target of Object.keys(optionClause) as Target[]) {
-    const expr = optionClause[target];
-    if (!expr) continue;
-
-    const ast = compileExpr(target, expr);
-    if (ast) out[target] = ast;
-  }
-
-  return out;
-};
-
-export const mergeAst = (a: BackendAstMap, b: BackendAstMap): BackendAstMap => {
-  const out: BackendAstMap = { ...a };
-
-  for (const target of Object.keys(b) as Target[]) {
-    const incoming = b[target];
-    if (!incoming) continue;
-
-    const existing = out[target];
-    out[target] = existing ? { '&': [existing, incoming] } : incoming;
-  }
-
-  return out;
 };

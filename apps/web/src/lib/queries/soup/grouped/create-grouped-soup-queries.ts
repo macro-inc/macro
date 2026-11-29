@@ -1,5 +1,5 @@
 import type { GroupMeta } from '@queries/soup/grouped/types';
-import type { SoupItemsData, SoupEntityFilter } from '@queries/soup/items';
+import type { SoupEntityFilter, SoupItemsData } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
 import type { GroupedSoupPaging } from '../graphql/create-grouped-soup-live-query';
 import { createGraphqlGroupedSoupQueries } from './graphql/create-graphql-grouped-soup-queries';

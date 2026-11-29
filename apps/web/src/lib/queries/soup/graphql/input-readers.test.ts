@@ -72,17 +72,14 @@ describe('list readers over registered GraphQL input', () => {
     );
   });
 
-  it.each(Object.keys(READERS))(
-    '%s matches the lists its REST-body reader matched',
-    (name) => {
-      const read = READERS[name];
-      const matched = entries
-        .filter(({ input }) => read(input))
-        .map(({ index }) => index);
-      const intended = INTENDED[name] ?? [];
-      expect(matched).toEqual(
-        recorded.readers[name].filter((index) => !intended.includes(index))
-      );
-    }
-  );
+  it.each(Object.keys(READERS))('%s matches its recorded lists', (name) => {
+    const read = READERS[name];
+    const matched = entries
+      .filter(({ input }) => read(input))
+      .map(({ index }) => index);
+    const intended = INTENDED[name] ?? [];
+    expect(matched).toEqual(
+      recorded.readers[name].filter((index) => !intended.includes(index))
+    );
+  });
 });

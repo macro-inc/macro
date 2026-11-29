@@ -12,7 +12,7 @@ import type {
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { createKeyedProjection } from '../create-keyed-projection';
 import { soupQueryExcludesDone } from '../excludes-done';
-import type { SoupItemsData, SoupEntityFilter } from '../items';
+import type { SoupEntityFilter, SoupItemsData } from '../items';
 import { soupEntityTimestamp } from '../page-timestamp';
 import type { GraphqlSoupInsertAnswer } from './active-queries';
 import { finishChannelListRow, isChannelListRow } from './channel-list-row';

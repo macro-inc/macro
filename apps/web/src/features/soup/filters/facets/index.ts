@@ -1,16 +1,8 @@
-export type {
-  BackendAstMap,
-  BackendAstNode,
-  Leaf,
-  TargetExpr,
-} from './clause';
-export { and, clause, combine, eq, literal, not, or } from './clause';
+export type { Leaf, TargetExpr } from './clause';
+export { and, clause, eq, not, or } from './clause';
 export { type FacetTree, joinFacetTrees } from './clause-graphql';
 export {
-  compileClause,
-  compileFacets,
   confine,
-  mergeAst,
   resolveFacetMode,
   resolveFacetOption,
 } from './compile';

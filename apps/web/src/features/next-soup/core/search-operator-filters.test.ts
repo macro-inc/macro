@@ -1,11 +1,8 @@
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { describe, expect, it } from 'vitest';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
   bothGraphqlFilterTrees,
-  bothTargetAsts,
   compileGraphqlFilterTrees,
-  compileToAst,
   graphqlFiltersFromTrees,
   NIL_UUID,
   queryStateFrom,
@@ -16,7 +13,6 @@ import {
   searchFiltersOperatorText,
   searchOperatorFilters,
   searchOperatorQuery,
-  searchOperatorTagAst,
   searchOperatorTagFilterTrees,
   withSearchOperatorQuery,
 } from './search-operator-filters';
@@ -27,16 +23,22 @@ import {
   splitSearchTerms,
 } from './search-operators';
 
-/** Whether an item holding the tag options `held` meets a tag filter AST. */
-function holdsTags(ast: unknown, held: string[]): boolean {
-  const node = ast as {
-    '&'?: unknown[];
-    '|'?: unknown[];
-    l?: { v: { so: string } };
+type Pair = { left: unknown; right: unknown };
+
+/** Whether an item holding the tag options `held` meets a tag filter tree. */
+function holdsTags(tree: unknown, held: string[]): boolean {
+  const node = tree as {
+    and?: Pair;
+    or?: Pair;
+    literal?: { value: { selectOption: string } };
   };
-  if (node['&']) return node['&'].every((child) => holdsTags(child, held));
-  if (node['|']) return node['|'].some((child) => holdsTags(child, held));
-  return node.l !== undefined && held.includes(node.l.v.so);
+  if (node.and)
+    return holdsTags(node.and.left, held) && holdsTags(node.and.right, held);
+  if (node.or)
+    return holdsTags(node.or.left, held) || holdsTags(node.or.right, held);
+  return (
+    node.literal !== undefined && held.includes(node.literal.value.selectOption)
+  );
 }
 
 const LOOKUP: SearchOperatorLookup = {
@@ -64,7 +66,7 @@ describe('searchOperatorQuery', () => {
   it('keeps the feed to the types the operators leave, as one type does', () => {
     // `in:#` alone reads channels and calls: the feed is asked for those
     // only, so the channel lists rather than a page of other kinds.
-    const targets = compileToAst(
+    const targets = compileGraphqlFilterTrees(
       queryStateFrom(searchOperatorQuery(compile('in:#launch')))
     );
     const open = (target: keyof typeof targets) =>
@@ -75,7 +77,7 @@ describe('searchOperatorQuery', () => {
       expect(open(target)).toBe(false);
 
     // Tasks and docs share their target, which stays open.
-    const work = compileToAst(
+    const work = compileGraphqlFilterTrees(
       queryStateFrom(searchOperatorQuery(compile('type:task OR type:doc')))
     );
     expect(JSON.stringify(work.df ?? {})).not.toContain(NIL_UUID);
@@ -134,18 +136,20 @@ describe('searchOperatorFilters', () => {
       'legal-1',
     ]);
 
-    const feed = bothTargetAsts(
-      compileToAst(queryStateFrom(searchOperatorQuery(grouped))),
-      searchOperatorTagAst(grouped)
+    const feed = graphqlFiltersFromTrees(
+      bothGraphqlFilterTrees(
+        compileGraphqlFilterTrees(queryStateFrom(searchOperatorQuery(grouped))),
+        searchOperatorTagFilterTrees(grouped)
+      )
     );
-    const listed = (held: string[]) => holdsTags(feed.propf, held);
+    const listed = (held: string[]) => holdsTags(feed.propertiesFilter, held);
     expect(listed(['finance-1', 'q3-1'])).toBe(true);
     expect(listed(['legal-1', 'q3-1'])).toBe(true);
     expect(listed(['q3-1'])).toBe(false);
     expect(listed(['finance-1', 'legal-1'])).toBe(false);
 
     const oneList = compile('tag:finance tag:legal');
-    expect(searchOperatorTagAst(oneList)).toEqual({});
+    expect(searchOperatorTagFilterTrees(oneList)).toEqual({});
   });
 
   it('keeps every condition, whichever types are left', () => {
@@ -388,7 +392,8 @@ describe('searchOperatorTagFilterTrees', () => {
     'tag:finance OR tag:legal tag:q3 OR tag:legal tag:finance',
     'type:task tag:q3 OR tag:finance tag:legal',
     'tag:travel tag:q3',
-  ])('joins the tag groups of %s as the REST translation does', (text) => {
+  ])('joins the tag groups of %s to their recorded filters', (text) => {
+    // The JSON is pinned: live lists key on it.
     const operators = compile(text);
     const query = queryStateFrom(searchOperatorQuery(operators));
     expect(
@@ -400,16 +405,6 @@ describe('searchOperatorTagFilterTrees', () => {
           )
         )
       )
-    ).toBe(
-      JSON.stringify(
-        makeGraphqlSoupInput({
-          params: {},
-          body: bothTargetAsts(
-            compileToAst(query),
-            searchOperatorTagAst(operators)
-          ),
-        }).initial?.filters
-      )
-    );
+    ).toMatchSnapshot();
   });
 });

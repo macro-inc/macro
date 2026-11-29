@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { jsonDepth } from '@queries/soup/graphql/filter-ast';
-import type { SoupParams } from '@queries/soup/items';
+import {
+  type CorpusEntry,
+  type CorpusParams,
+  corpusInputOptions,
+  readInputCorpus,
+  SORT_METHODS,
+} from '@queries/soup/graphql/input-corpus.fixtures';
 import type {
   GraphqlEntityFilterAst,
   SoupInitialInput,
@@ -11,21 +14,15 @@ import type {
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  bothTargetAsts,
-  compileDocumentExpressionToAst,
-  compileToAst,
   defineQueryFilters,
   type QueryTarget,
   queryStateFrom,
-  type TargetAstMap,
 } from './compile';
 import {
   bothGraphqlFilterTrees,
-  compileGraphqlDocumentExpression,
   compileGraphqlFilters,
   compileGraphqlFilterTrees,
   graphqlFiltersFromTrees,
-  type SoupInputOptions,
   soupContinuationInput,
   soupInputFromQuery,
 } from './compile-graphql';
@@ -38,11 +35,10 @@ import type {
 } from './types';
 
 /**
- * The GraphQL filter compiler against the REST translator it replaces: for
- * every Query state, the JSON of `compileGraphqlFilters` equals the JSON of
- * `compileToAst` translated by `makeGraphqlSoupInput`, key order and depth-62
- * regrouping included, and one throws exactly when the other does. Live
- * lists key their freshness and the persisted normalized cache on this JSON.
+ * Properties of the GraphQL filter compiler over generated Query states, and
+ * the Soup inputs it was recorded building (`input-corpus.fixtures.json`).
+ * Live lists key their freshness and the persisted normalized cache on this
+ * JSON, so the corpus holds it byte for byte.
  */
 const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
 const SEED = Number(process.env.SOUP_FILTER_SEED ?? 20_261_129);
@@ -64,42 +60,21 @@ function outcome(run: () => unknown): string {
   }
 }
 
-/** The errors that reject an input value, as opposed to a crash. */
-const INPUT_REJECTIONS = new Set([
-  'throws:Error',
-  'throws:UnsupportedGraphqlSoupError',
-]);
-
-function outcomeKind(result: string): string {
-  return INPUT_REJECTIONS.has(result) ? 'throws:rejected input' : result;
-}
-
 /**
- * Asserts that the GraphQL compile ends as the REST translation does: the same
- * JSON, or the same kind of error. Both reject a bad value (`Error` or
- * `UnsupportedGraphqlSoupError`, whichever check reaches it first) and crash on
- * a value of the wrong shape (`TypeError`), in different orders:
- * `compileToAst` builds every value before the translation checks any, while
- * the GraphQL compiler checks each value as it compiles it. So with several
- * bad values the GraphQL compiler can reject one before REST reaches a shape it
- * crashes on. It never crashes where REST rejects or succeeds.
+ * Each expression of the filters, encoded within the depth limit. A state of
+ * the wrong shape may crash (`TypeError`); a bad value is rejected.
  */
-function expectSameOutcome(graphql: () => unknown, rest: () => unknown) {
-  const actual = outcomeKind(outcome(graphql));
-  const expected = outcomeKind(outcome(rest));
-  if (expected === 'throws:TypeError' && actual === 'throws:rejected input')
+function expectEncodedOrRejected(run: () => unknown) {
+  const result = outcome(run);
+  if (result.startsWith('throws:')) {
+    expect(result).toMatch(
+      /^throws:(Error|UnsupportedGraphqlSoupError|TypeError)$/
+    );
     return;
-  expect(actual).toBe(expected);
+  }
+  for (const expr of Object.values(JSON.parse(result) as object))
+    expect(jsonDepth(expr)).toBeLessThanOrEqual(62);
 }
-
-/** The REST filters without the email view, which is not a filter. */
-function filtersOnly(ast: TargetAstMap) {
-  const { emailView: _emailView, ...body } = ast;
-  return makeGraphqlSoupInput({ params: {}, body }).initial?.filters;
-}
-
-const restFilters = (query: Query) =>
-  filtersOnly(compileToAst(queryStateFrom(query)));
 
 // Values a persisted state can hold that no picker writes.
 const invalid = fc.constantFrom<unknown>('bogus', 7, null, ['bogus'], [7], {});
@@ -351,35 +326,9 @@ const queries: fc.Arbitrary<Query> = fc
     })
   );
 
-const SORT_METHODS = {
-  viewed_at: 'VIEWED_AT',
-  created_at: 'CREATED_AT',
-  updated_at: 'UPDATED_AT',
-  viewed_updated: 'VIEWED_UPDATED',
-  touched_by_me: 'TOUCHED_BY_ME',
-  notified_at: 'NOTIFIED_AT',
-  property: 'PROPERTY',
-  name: 'NAME',
-} as const satisfies Partial<
-  Record<NonNullable<SoupParams['sort_method']>, SoupInitialInput['sortMethod']>
->;
+const inputOptions = corpusInputOptions;
 
-const SORT_DIRECTIONS = { asc: 'ASC', desc: 'DESC', none: undefined } as const;
-
-/** The REST params as the options `soupInputFromQuery` takes. */
-function inputOptions(params: SoupParams): SoupInputOptions {
-  const method = params.sort_method as keyof typeof SORT_METHODS | undefined;
-  return {
-    limit: params.limit ?? undefined,
-    sort: {
-      method: method && SORT_METHODS[method],
-      direction: SORT_DIRECTIONS[params.sort_direction ?? 'none'],
-      propertyDefinitionId: params.sort_property_definition_id ?? undefined,
-    },
-  };
-}
-
-const params: fc.Arbitrary<SoupParams> = fc.record(
+const params: fc.Arbitrary<CorpusParams> = fc.record(
   {
     limit: fc.constantFrom(1, 25, 500),
     sort_method: fc.constantFrom(
@@ -392,13 +341,11 @@ const params: fc.Arbitrary<SoupParams> = fc.record(
 );
 
 describe('compileGraphqlFilters', () => {
-  it('equals the REST translation for every Query state', () => {
+  it('encodes every Query state within the depth limit, or rejects it', () => {
     fc.assert(
       fc.property(queries, (query) => {
-        const state = queryStateFrom(query);
-        expectSameOutcome(
-          () => compileGraphqlFilters(state),
-          () => restFilters(query)
+        expectEncodedOrRejected(() =>
+          compileGraphqlFilters(queryStateFrom(query))
         );
       }),
       { numRuns: RUNS, seed: SEED }
@@ -406,7 +353,7 @@ describe('compileGraphqlFilters', () => {
   });
 
   it.each(LIST_SIZES)(
-    'equals the REST translation for %i ids on one target',
+    'encodes %i ids on one target within the depth limit',
     (count) => {
       for (const query of [
         defineQueryFilters({ include: { channelId: ids(count) } }),
@@ -419,10 +366,9 @@ describe('compileGraphqlFilters', () => {
           },
         },
       ]) {
-        expectSameOutcome(
-          () => compileGraphqlFilters(queryStateFrom(query)),
-          () => restFilters(query)
-        );
+        const filters = compileGraphqlFilters(queryStateFrom(query));
+        for (const expr of Object.values(filters))
+          expect(jsonDepth(expr)).toBeLessThanOrEqual(62);
       }
     }
   );
@@ -439,43 +385,34 @@ describe('compileGraphqlFilters', () => {
     expect(jsonDepth(channelFilter(31))).toBe(13);
   });
 
-  it('compiles documentWhere expressions as the REST translation does', () => {
+  it('encodes documentWhere expressions within the depth limit, or rejects them', () => {
     fc.assert(
       fc.property(documentExpression, (expression) => {
-        expectSameOutcome(
-          () => compileGraphqlDocumentExpression(expression),
-          () => {
-            const ast = compileDocumentExpressionToAst(expression);
-            return ast
-              ? makeGraphqlSoupInput({ params: {}, body: { df: ast } }).initial
-                  ?.filters?.documentFilter
-              : undefined;
-          }
+        expectEncodedOrRejected(() =>
+          compileGraphqlFilters(queryStateFrom({ documentWhere: expression }))
         );
       }),
       { numRuns: RUNS, seed: SEED }
     );
   });
 
-  it('joins two compiled queries as bothTargetAsts does', () => {
+  it('joins a query with no filters as the query alone', () => {
     fc.assert(
-      fc.property(queries, queries, (first, second) => {
-        expectSameOutcome(
-          () =>
-            graphqlFiltersFromTrees(
-              bothGraphqlFilterTrees(
-                compileGraphqlFilterTrees(queryStateFrom(first)),
-                compileGraphqlFilterTrees(queryStateFrom(second))
-              )
-            ),
-          () =>
-            filtersOnly(
-              bothTargetAsts(
-                compileToAst(queryStateFrom(first)),
-                compileToAst(queryStateFrom(second))
-              )
-            )
-        );
+      fc.property(queries, (query) => {
+        const trees = (() => {
+          try {
+            return compileGraphqlFilterTrees(queryStateFrom(query));
+          } catch {
+            return undefined;
+          }
+        })();
+        fc.pre(trees !== undefined);
+        const { emailView: _emailView, ...filterTrees } = trees!;
+        expect(
+          outcome(() =>
+            graphqlFiltersFromTrees(bothGraphqlFilterTrees(filterTrees, {}))
+          )
+        ).toBe(outcome(() => graphqlFiltersFromTrees(filterTrees)));
       }),
       { numRuns: Math.ceil(RUNS / 2), seed: SEED }
     );
@@ -483,48 +420,48 @@ describe('compileGraphqlFilters', () => {
 });
 
 describe('soupInputFromQuery', () => {
-  it('equals the REST translation of the whole first page input', () => {
+  it('puts the compiled filters beside the page options', () => {
     fc.assert(
-      fc.property(queries, params, (query, restParams) => {
-        expectSameOutcome(
-          () => soupInputFromQuery(query, inputOptions(restParams)),
-          () =>
-            makeGraphqlSoupInput({
-              params: restParams,
-              body: compileToAst(queryStateFrom(query)),
-            })
+      fc.property(queries, params, (query, recorded) => {
+        const filters = outcome(() =>
+          compileGraphqlFilters(queryStateFrom(query))
         );
+        fc.pre(!filters.startsWith('throws:'));
+        // The page options can still reject the input: an unknown email view
+        // or an ascending feed sort.
+        const input = outcome(
+          () => soupInputFromQuery(query, inputOptions(recorded)).initial
+        );
+        if (input.startsWith('throws:')) {
+          expect(input).toBe('throws:UnsupportedGraphqlSoupError');
+          return;
+        }
+        const initial = JSON.parse(input) as SoupInitialInput;
+        expect(JSON.stringify(initial.filters)).toBe(filters);
+        expect(initial.limit).toBe(recorded.limit ?? undefined);
+        expect(initial.expand).toBe(true);
       }),
       { numRuns: RUNS, seed: SEED }
     );
   });
 
-  it('continues a page as the REST translation does', () => {
-    fc.assert(
-      fc.property(params, (restParams) => {
-        const query = defineQueryFilters({ include: { channelSeen: false } });
-        // A continuation follows a first page the server accepted.
-        fc.pre(
-          !outcome(() =>
-            soupInputFromQuery(query, inputOptions(restParams))
-          ).startsWith('throws')
-        );
-        expectSameOutcome(
-          () =>
-            soupContinuationInput(
-              soupInputFromQuery(query, inputOptions(restParams)).initial,
-              'cursor-1'
-            ),
-          () =>
-            makeGraphqlSoupInput({
-              params: restParams,
-              body: compileToAst(queryStateFrom(query)),
-              cursor: 'cursor-1',
-            })
-        );
-      }),
-      { numRuns: Math.ceil(RUNS / 4), seed: SEED }
-    );
+  it('continues a page with its cursor, email view and direction', () => {
+    const query = defineQueryFilters({
+      include: { channelSeen: false },
+      emailView: 'inbox',
+    });
+    const { initial } = soupInputFromQuery(query, {
+      limit: 20,
+      sort: { method: 'UPDATED_AT', direction: 'ASC' },
+    });
+    expect(soupContinuationInput(initial, 'cursor-1')).toEqual({
+      continuation: {
+        cursor: 'cursor-1',
+        expand: true,
+        emailView: 'INBOX',
+        sortDirection: 'ASC',
+      },
+    });
   });
 
   it('keeps calendar events and channel threads scoped out by default', () => {
@@ -541,30 +478,10 @@ describe('soupInputFromQuery', () => {
   });
 });
 
-type CorpusEntry = {
-  source: string;
-  name?: string;
-  kind: 'flat' | 'grouped';
-  query?: Query;
-  define?: Parameters<typeof defineQueryFilters>[1] | null;
-  params?: SoupParams;
-  json?: string;
-  bytes?: number;
-  sha256?: string;
-};
-
-const corpus: { entries: CorpusEntry[] } = JSON.parse(
-  readFileSync(
-    createRequire(import.meta.url).resolve(
-      '../../../../lib/queries/soup/graphql/input-corpus.fixtures.json'
-    ),
-    { encoding: 'utf8' }
-  )
-);
+const corpus = readInputCorpus();
 
 describe('mapped field values', () => {
-  // Fixed GraphQL literals for each value the shared mappers translate: the
-  // differential above compares two compilers that share those mappers.
+  // Fixed GraphQL literals for each value the shared mappers translate.
   const filtersOf = (include: Query['include']) =>
     compileGraphqlFilters(queryStateFrom(defineQueryFilters({ include })));
 

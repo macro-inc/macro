@@ -7,7 +7,6 @@ const {
   reportUntranslatableSoupList,
   resetUntranslatableSoupListLog,
   untranslatableSoupInput,
-  untranslatableSoupList,
 } = await import('./untranslatable');
 const {
   mapChannelType,
@@ -76,19 +75,4 @@ it('logs each reason once', () => {
     expect.objectContaining({ name: 'UntranslatableSoupListError' }),
     { surface: 'soup-list' }
   );
-});
-
-it('has no error for a REST request GraphQL can answer', () => {
-  expect(
-    untranslatableSoupList({
-      params: { limit: 10, sort_method: 'updated_at' },
-      body: { df: { l: { id: SECRET_ID } } },
-    })
-  ).toBeUndefined();
-  expect(
-    untranslatableSoupList({
-      params: { limit: 10, sort_method: 'frecency' },
-      body: {},
-    })?.telemetryAttributes
-  ).toEqual({ 'soup.untranslatable.reason': 'sort_method frecency' });
 });

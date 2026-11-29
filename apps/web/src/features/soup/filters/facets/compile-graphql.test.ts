@@ -1,24 +1,25 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { DRIVE_FACETS } from '@app/features/drive-view/filters/drive-facets';
 import { EMAIL_FACETS } from '@app/features/email-view/filters/email-facets';
 import { HOME_FACETS } from '@app/features/home/home-facets';
 import {
+  groupedSoupInputFromTrees,
+  soupInputFromTrees,
+} from '@app/features/next-soup/filters/filter-store';
+import {
   TASK_FACETS,
   TASK_VIEWER,
 } from '@app/features/tasks-view/filters/task-facets';
-import {
-  makeGraphqlGroupedSoupInput,
-  makeGraphqlSoupInput,
-} from '@queries/soup/graphql/ast';
 import { jsonDepth } from '@queries/soup/graphql/filter-ast';
-import type { GroupByField } from '@queries/soup/grouped/types';
-import type { SoupAstBody, SoupParams } from '@queries/soup/items';
+import {
+  type CorpusFacetCase,
+  corpusInputOptions,
+  readInputCorpus,
+} from '@queries/soup/graphql/input-corpus.fixtures';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { and, eq, not, or, type TargetExpr } from './clause';
-import { compileClause, compileFacets, confine, mergeAst } from './compile';
+import { confine } from './compile';
 import {
   compileGraphqlClause,
   compileGraphqlFacets,
@@ -30,12 +31,10 @@ import { FILTER_TARGETS, TARGETS, type Target } from './constants';
 import type { Facet, FacetClause, FacetSelection } from './types';
 
 /**
- * The GraphQL facet compiler against the REST compiler and translator it
- * replaces: for every facet state, the JSON of the GraphQL filters equals the
- * JSON of the REST body translated by `makeGraphqlSoupInput`, key order and
- * depth-62 regrouping included, and one fails exactly when the other does, in the same way (`expectSameOutcome`).
+ * Properties of the GraphQL facet compiler over generated facet states, and
+ * the Soup inputs it was recorded building (`input-corpus.fixtures.json`).
  * Live lists key their freshness and the persisted normalized cache on this
- * JSON.
+ * JSON, so the corpus holds it byte for byte.
  */
 const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
 const SEED = Number(process.env.SOUP_FILTER_SEED ?? 20_261_129);
@@ -52,36 +51,21 @@ function outcome(run: () => unknown): string {
   }
 }
 
-/** The errors that reject an input value, as opposed to a crash. */
-const INPUT_REJECTIONS = new Set([
-  'throws:Error',
-  'throws:UnsupportedGraphqlSoupError',
-]);
-
-function outcomeKind(result: string): string {
-  return INPUT_REJECTIONS.has(result) ? 'throws:rejected input' : result;
-}
-
 /**
- * Asserts that the GraphQL compile ends as the REST translation does: the same
- * JSON, or the same kind of error. Both reject a bad value (`Error` or
- * `UnsupportedGraphqlSoupError`, whichever check reaches it first) and crash on
- * a value of the wrong shape (`TypeError`), in different orders:
- * `compileToAst` builds every value before the translation checks any, while
- * the GraphQL compiler checks each value as it compiles it. So with several
- * bad values the GraphQL compiler can reject one before REST reaches a shape it
- * crashes on. It never crashes where REST rejects or succeeds.
+ * Each expression of the filters, encoded within the depth limit. A clause of
+ * the wrong shape may crash (`TypeError`); a bad value is rejected (`RangeError` for a GitHub repository ID out of range).
  */
-function expectSameOutcome(graphql: () => unknown, rest: () => unknown) {
-  const actual = outcomeKind(outcome(graphql));
-  const expected = outcomeKind(outcome(rest));
-  if (expected === 'throws:TypeError' && actual === 'throws:rejected input')
+function expectEncodedOrRejected(run: () => unknown) {
+  const result = outcome(run);
+  if (result.startsWith('throws:')) {
+    expect(result).toMatch(
+      /^throws:(Error|RangeError|UnsupportedGraphqlSoupError|TypeError)$/
+    );
     return;
-  expect(actual).toBe(expected);
+  }
+  for (const expr of Object.values(JSON.parse(result) as object))
+    expect(jsonDepth(expr)).toBeLessThanOrEqual(62);
 }
-
-const restFilters = (body: SoupAstBody) =>
-  makeGraphqlSoupInput({ params: {}, body }).initial?.filters;
 
 // Values a persisted or hand-built clause can hold that no picker writes.
 const invalid = fc.constantFrom<unknown>(
@@ -289,20 +273,6 @@ function baseClause(state: FacetState): FacetClause | undefined {
   return state.base.confine ? confine(state.base.clause) : state.base.clause;
 }
 
-function restBody(state: FacetState): SoupAstBody {
-  const facets = state.facets.map(({ facet }) => facet);
-  const compiled = compileFacets(selectionOf(state.facets), facets, undefined);
-  const clause = baseClause(state);
-  const body: SoupAstBody = { ...compiled };
-  const merged = clause
-    ? state.baseFirst
-      ? mergeAst(compileClause(clause), compiled)
-      : mergeAst(compiled, compileClause(clause))
-    : body;
-  for (const target of state.drop) delete merged[target];
-  return merged;
-}
-
 function graphqlTrees(state: FacetState): FacetFilterTrees {
   const facets = state.facets.map(({ facet }) => facet);
   const compiled = compileGraphqlFacets(
@@ -321,25 +291,23 @@ function graphqlTrees(state: FacetState): FacetFilterTrees {
 }
 
 describe('compileGraphqlFacets', () => {
-  it('equals the REST translation for every facet state', () => {
+  it('encodes every facet state within the depth limit, or rejects it', () => {
     fc.assert(
       fc.property(facetState, (state) => {
-        expectSameOutcome(
-          () => graphqlFiltersFromFacetTrees(graphqlTrees(state)),
-          () => restFilters(restBody(state))
+        expectEncodedOrRejected(() =>
+          graphqlFiltersFromFacetTrees(graphqlTrees(state))
         );
       }),
       { numRuns: RUNS, seed: SEED }
     );
   });
 
-  it('equals the REST translation for clauses alone, confined or not', () => {
+  it('encodes clauses alone, confined or not, or rejects them', () => {
     fc.assert(
       fc.property(facetClause, fc.boolean(), (clause, confined) => {
         const input = confined ? confine(clause) : clause;
-        expectSameOutcome(
-          () => graphqlFiltersFromFacetTrees(compileGraphqlClause(input)),
-          () => restFilters(compileClause(input))
+        expectEncodedOrRejected(() =>
+          graphqlFiltersFromFacetTrees(compileGraphqlClause(input))
         );
       }),
       { numRuns: RUNS, seed: SEED }
@@ -347,7 +315,7 @@ describe('compileGraphqlFacets', () => {
   });
 
   it.each([0, 1, 30, 31, 61, 62, 63, 500])(
-    'equals the REST translation for %i options on one target',
+    'encodes %i options on one target within the depth limit',
     (count) => {
       const facet: Facet = {
         id: 'channels',
@@ -364,13 +332,11 @@ describe('compileGraphqlFacets', () => {
       const selection = {
         channels: Array.from({ length: count }, (_, i) => uuid(i)),
       };
-      expectSameOutcome(
-        () =>
-          graphqlFiltersFromFacetTrees(
-            compileGraphqlFacets(selection, [facet], undefined)
-          ),
-        () => restFilters(compileFacets(selection, [facet], undefined))
+      const filters = graphqlFiltersFromFacetTrees(
+        compileGraphqlFacets(selection, [facet], undefined)
       );
+      for (const expr of Object.values(filters))
+        expect(jsonDepth(expr)).toBeLessThanOrEqual(62);
     }
   );
 
@@ -415,8 +381,7 @@ describe('compileGraphqlFacets', () => {
 });
 
 describe('mapped facet values', () => {
-  // Fixed GraphQL literals for each value the shared mappers translate: the
-  // differentials compare two compilers that share those mappers.
+  // Fixed GraphQL literals for each value the shared mappers translate.
   it.each([
     [
       { ef: eq('emailShared', 'exclude') },
@@ -558,18 +523,13 @@ describe.each(VIEW_FACETS)('the $name facets', (view) => {
     )
     .map((picked) => picked as FacetSelection);
 
-  it('compile as the REST translation does', () => {
+  it('encode within the depth limit, or reject the selection', () => {
     fc.assert(
       fc.property(selection, (picked: FacetSelection) => {
-        expectSameOutcome(
-          () =>
-            graphqlFiltersFromFacetTrees(
-              compileGraphqlFacets(picked, view.facets, view.context as never)
-            ),
-          () =>
-            restFilters(
-              compileFacets(picked, view.facets, view.context as never)
-            )
+        expectEncodedOrRejected(() =>
+          graphqlFiltersFromFacetTrees(
+            compileGraphqlFacets(picked, view.facets, view.context as never)
+          )
         );
       }),
       { numRuns: RUNS, seed: SEED }
@@ -577,41 +537,10 @@ describe.each(VIEW_FACETS)('the $name facets', (view) => {
   });
 });
 
-type FacetCase =
-  | { clause: FacetClause; confine: boolean }
-  | {
-      facets: {
-        mode: 'and' | 'or';
-        restrict: boolean;
-        options: FacetClause[];
-        pick: number[];
-      }[];
-      merge?: FacetClause;
-    };
-
-type CorpusEntry = {
-  source: string;
-  name?: string;
-  kind: 'flat' | 'grouped';
-  facet?: FacetCase;
-  params?: SoupParams;
-  groupBy?: GroupByField;
-  json?: string;
-  bytes?: number;
-  sha256?: string;
-};
-
-const corpus: { entries: CorpusEntry[] } = JSON.parse(
-  readFileSync(
-    createRequire(import.meta.url).resolve(
-      '../../../../lib/queries/soup/graphql/input-corpus.fixtures.json'
-    ),
-    { encoding: 'utf8' }
-  )
-);
+const corpus = readInputCorpus();
 
 /** A recorded facet case through the GraphQL compiler. */
-function corpusTrees(facetCase: FacetCase): FacetFilterTrees {
+function corpusTrees(facetCase: CorpusFacetCase): FacetFilterTrees {
   if ('clause' in facetCase) {
     return compileGraphqlClause(
       facetCase.confine ? confine(facetCase.clause) : facetCase.clause
@@ -647,12 +576,12 @@ describe('the recorded Soup input corpus', () => {
       const filters = graphqlFiltersFromFacetTrees(corpusTrees(entry.facet!));
       // The page arguments around the filters, which this compiler does not
       // build; `filters` is the input's last key.
-      const args = { params: entry.params!, body: {} };
+      const options = corpusInputOptions(entry.params!);
       const input =
         entry.kind === 'grouped'
-          ? makeGraphqlGroupedSoupInput({ ...args, groupBy: entry.groupBy! })
-          : makeGraphqlSoupInput(args);
-      input.initial!.filters = filters;
+          ? { initial: groupedSoupInputFromTrees({}, entry.groupBy!, options) }
+          : soupInputFromTrees({}, options);
+      input.initial.filters = filters;
       const json = JSON.stringify(input);
       const actual =
         entry.json === undefined

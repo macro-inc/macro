@@ -3,9 +3,7 @@ import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
   bothGraphqlFilterTrees,
-  bothTargetAsts,
   compileGraphqlFilterTrees,
-  compileToAst,
   defineQueryFilters,
   type GraphqlFilterTrees,
   type Query,
@@ -94,12 +92,10 @@ export type SearchOperatorFilters = {
   matchesNothing: boolean;
   /**
    * Tag groups beyond the one `state.tags` holds, each matched by any of its
-   * tags, which every item must also meet (`searchOperatorTagAst`).
+   * tags, which every item must also meet (`searchOperatorTagFilterTrees`).
    */
   moreTagGroups: SearchFiltersState['tags'][];
 };
-
-type TargetAstMap = ReturnType<typeof compileToAst>;
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
@@ -256,28 +252,9 @@ function tagFilters(tags: SearchOperatorTag[]): SearchFiltersState['tags'] {
 }
 
 /**
- * The tag groups `searchOperatorQuery` can't hold, compiled to join the
- * query it compiles (`bothTargetAsts`): each group matched by any of its
- * tags, every group required. Empty when there are none.
- */
-export function searchOperatorTagAst({
-  matchesNothing,
-  moreTagGroups,
-}: SearchOperatorFilters): TargetAstMap {
-  if (matchesNothing) return {};
-  let joined: TargetAstMap = {};
-  for (const tags of moreTagGroups) {
-    const { propf } = compileToAst(
-      queryStateFrom({ include: { tagFilters: tags } })
-    );
-    if (propf) joined = bothTargetAsts(joined, { propf });
-  }
-  return joined;
-}
-
-/**
- * `searchOperatorTagAst` as GraphQL filter trees, to join the query it
- * compiles with `bothGraphqlFilterTrees`.
+ * The tag groups `searchOperatorQuery` can't hold, as GraphQL filter trees to
+ * join the query it compiles with `bothGraphqlFilterTrees`: each group matched
+ * by any of its tags, every group required. Empty when there are none.
  */
 export function searchOperatorTagFilterTrees({
   matchesNothing,

@@ -24,10 +24,14 @@ afterEach(() => {
 });
 
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { parseSearchFilters } from '../core/search-filters';
 import { compileSearchQuery } from '../core/search-query';
-import { compileToAst, queryStateFrom } from '../filters/filter-store/compile';
+import {
+  compileGraphqlFilters,
+  compileGraphqlFilterTrees,
+  queryStateFrom,
+  soupInputFromTrees,
+} from '../filters/filter-store';
 import { VIEW_TAB_LISTS } from '../soup-view/tab-lists';
 import { getViewPreset, VIEW_TAB_PRESETS } from './soup-filter-presets';
 
@@ -62,6 +66,18 @@ describe('mail view presets', () => {
   });
 });
 
+const SORT_METHODS = {
+  viewed_at: 'VIEWED_AT',
+  created_at: 'CREATED_AT',
+  updated_at: 'UPDATED_AT',
+  viewed_updated: 'VIEWED_UPDATED',
+  touched_by_me: 'TOUCHED_BY_ME',
+  notified_at: 'NOTIFIED_AT',
+  property: 'PROPERTY',
+  name: 'NAME',
+} as const;
+const DIRECTIONS = { asc: 'ASC', desc: 'DESC' } as const;
+
 describe('documents view GraphQL input contract', () => {
   const context = { userId: 'macro|phase-0@example.com', isTeamAdmin: false };
   const tabs = ['owned', 'shared', 'attachments', 'all'] as const;
@@ -74,16 +90,17 @@ describe('documents view GraphQL input contract', () => {
 
         return [
           tab,
-          makeGraphqlSoupInput({
-            params: {
+          soupInputFromTrees(
+            compileGraphqlFilterTrees(queryStateFrom(preset.filters)),
+            {
               limit: 100,
-              sort_method: preset.sortMethod ?? 'updated_at',
-              ...(preset.sortDirection
-                ? { sort_direction: preset.sortDirection }
-                : {}),
-            },
-            body: compileToAst(queryStateFrom(preset.filters)),
-          }),
+              sort: {
+                method: SORT_METHODS[preset.sortMethod ?? 'updated_at'],
+                direction:
+                  preset.sortDirection && DIRECTIONS[preset.sortDirection],
+              },
+            }
+          ),
         ];
       })
     );
@@ -108,13 +125,19 @@ describe('task view presets', () => {
       or: ['task-not-started', 'task-in-progress', 'task-in-review'],
     });
     expect(preset?.groupBy).toBe(`property:${SYSTEM_PROPERTY_IDS.PRIORITY}`);
-    expect(compileToAst(queryStateFrom(preset?.filters ?? {})).df).toEqual({
-      '&': [
-        { l: { dst: 'task' } },
-        {
-          '|': [{ l: { o: 'user-1' } }, { l: { imp: true } }],
+    expect(
+      compileGraphqlFilters(queryStateFrom(preset?.filters ?? {}))
+        .documentFilter
+    ).toEqual({
+      and: {
+        left: { literal: { subType: 'TASK' } },
+        right: {
+          or: {
+            left: { literal: { owner: 'user-1' } },
+            right: { literal: { importance: true } },
+          },
         },
-      ],
+      },
     });
   });
 });
@@ -151,12 +174,17 @@ describe('calendar event scoping', () => {
 describe('inbox view presets', () => {
   it('opts the signal tab into alarmed calendar events', () => {
     const filters = getViewPreset('home', 'signal')?.filters;
-    const ast = compileToAst(queryStateFrom(filters!));
+    const { calendarEventFilter } = compileGraphqlFilters(
+      queryStateFrom(filters!)
+    );
 
     // Referencing `calf` lifts the nil-id exclusion; only events with a
     // not-done notification come back.
-    expect(ast.calf).toEqual({
-      '|': [{ l: { ns: 'unseen' } }, { l: { ns: 'seen' } }],
+    expect(calendarEventFilter).toEqual({
+      or: {
+        left: { literal: { notificationState: 'UNSEEN' } },
+        right: { literal: { notificationState: 'SEEN' } },
+      },
     });
   });
 });
@@ -214,10 +242,10 @@ describe('inbox view presets', () => {
     // The touched-by-me query rejects channel/email trees with a 400, so
     // even the NIL-id opt-in trees other views send must be absent.
     const filters = getViewPreset('recent')?.filters;
-    const ast = compileToAst(queryStateFrom(filters!));
-    expect(ast.chanf).toBeUndefined();
-    expect(ast.ef).toBeUndefined();
-    expect(ast.emailView).toBeUndefined();
+    const trees = compileGraphqlFilterTrees(queryStateFrom(filters!));
+    expect(trees.chanf).toBeUndefined();
+    expect(trees.ef).toBeUndefined();
+    expect(trees.emailView).toBeUndefined();
   });
 
   it('keeps documents, chats, and folders unrestricted', () => {
@@ -229,12 +257,12 @@ describe('inbox view presets', () => {
 
   it('excludes the types the touched feed can never return', () => {
     const filters = getViewPreset('recent')?.filters;
-    const ast = compileToAst(queryStateFrom(filters!));
+    const trees = compileGraphqlFilterTrees(queryStateFrom(filters!));
     // Calendar events, CRM companies, foreign entities, and channel threads
     // keep their match-nothing trees; the touched query ignores them.
-    expect(ast.calf).toBeDefined();
-    expect(ast.ccf).toBeDefined();
-    expect(ast.fef).toBeDefined();
-    expect(ast.cthf).toBeDefined();
+    expect(trees.calf).toBeDefined();
+    expect(trees.ccf).toBeDefined();
+    expect(trees.fef).toBeDefined();
+    expect(trees.cthf).toBeDefined();
   });
 });

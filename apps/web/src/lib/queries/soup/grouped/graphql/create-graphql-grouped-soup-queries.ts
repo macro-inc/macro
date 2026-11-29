@@ -8,7 +8,7 @@ import {
   usePendingGraphqlSoupDeleteKeys,
   withoutPendingSoupEntities,
 } from '../../graphql/optimistic-deletions';
-import type { SoupItemsData, SoupEntityFilter } from '../../items';
+import type { SoupEntityFilter, SoupItemsData } from '../../items';
 import type { GroupMeta } from '../types';
 
 export type GroupQueryData = { entities: EntityData[] };

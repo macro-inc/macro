@@ -4,7 +4,6 @@ import {
   type FilterTree,
   fileAssociationExpr,
   type GraphqlTargetLiterals,
-  graphqlExpr,
   graphqlTargetFilters,
   leafTree,
   literalTree,
@@ -22,7 +21,6 @@ import { graphqlGroupByInput } from '@queries/soup/grouped/group-by-input';
 import type { GroupByField } from '@queries/soup/grouped/types';
 import type {
   GraphqlDateLiteral,
-  GraphqlDocumentExpr,
   GraphqlDocumentLiteral,
   GraphqlEntityFilterAst,
   GraphqlFilterPropertiesLiteral,
@@ -82,8 +80,7 @@ type CompilingFieldConfig = {
 
 /**
  * How one field compiles: `value` builds the tree for one picked value and
- * checks it, as the REST translation's literal parsers do; `unit` is the
- * literal an opt-in field sets when true.
+ * checks it; `unit` is the literal an opt-in field sets when true.
  */
 type GraphqlFieldConfig = {
   [T in QueryTarget]:
@@ -463,7 +460,7 @@ function pushGraphqlPropertyFilters(
     }
   }
 
-  // Tags: one group across every selected tag, as `compileToAst` builds it.
+  // Tags: one group across every selected tag.
   const includeTags = state.include.tagFilters ?? [];
   if (includeTags.length) {
     lists.propf.push(
@@ -503,18 +500,9 @@ function compileGraphqlDocumentTree(
     : undefined;
 }
 
-/** A `documentWhere` expression as a GraphQL document filter. */
-export function compileGraphqlDocumentExpression(
-  expression: DocumentFilterExpression
-): GraphqlDocumentExpr | undefined {
-  const tree = compileGraphqlDocumentTree(expression);
-  return tree && graphqlExpr(tree);
-}
-
 /**
- * A query state as GraphQL filter trees: the same filters, in the same
- * order and nesting, as `compileToAst`, with each value checked as the REST
- * translation checks it.
+ * A query state as GraphQL filter trees, one per target, with each value
+ * checked against what its target can hold.
  */
 export function compileGraphqlFilterTrees(
   state: QueryState
@@ -536,7 +524,7 @@ export function compileGraphqlFilterTrees(
   }
 
   // Calendar events and channel threads stay scoped out unless a filter
-  // names them, as in `compileToAst`.
+  // names them.
   if (
     !('calendarEventId' in state.include) &&
     !('calendarEventId' in state.exclude)
@@ -572,7 +560,7 @@ function joinInto(
 
 /**
  * Two compiled queries' filters as one that keeps only what both keep, each
- * target's filters joined by AND (`bothTargetAsts` for GraphQL trees).
+ * target's filters joined by AND.
  */
 export function bothGraphqlFilterTrees(
   first: GraphqlFilterTrees,
@@ -594,8 +582,8 @@ export function bothGraphqlFilterTrees(
 
 /**
  * Encodes compiled filter trees as the GraphQL filters input, regrouping any
- * expression over the depth limit. Keys follow the REST translation's order,
- * which live lists' input keys depend on.
+ * expression over the depth limit. Keys keep a fixed order, which live lists'
+ * input keys depend on.
  */
 export function graphqlFiltersFromTrees(
   trees: GraphqlFilterTrees

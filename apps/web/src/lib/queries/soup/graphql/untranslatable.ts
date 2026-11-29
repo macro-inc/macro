@@ -1,12 +1,5 @@
 import { type AttributedError, Telemetry } from '@macro-inc/observability';
-import type { SoupAstItemsQueryArgs } from '../items';
-import { makeGraphqlGroupedSoupInput, makeGraphqlSoupInput } from './ast';
-import { UnsupportedGraphqlSoupError } from './filter-ast';
-
-type SoupListRequest = Pick<
-  SoupAstItemsQueryArgs,
-  'params' | 'body' | 'groupBy'
->;
+import type { UnsupportedGraphqlSoupError } from './filter-ast';
 
 const MAX_REASON_LENGTH = 120;
 /** Bounds the per-session set of reasons already logged. */
@@ -38,31 +31,6 @@ export function untranslatableSoupInput(
   return new UntranslatableSoupListError(
     error.reason.slice(0, MAX_REASON_LENGTH)
   );
-}
-
-/**
- * Why a REST-shaped request has no GraphQL translation, or undefined when it
- * has one.
- */
-export function untranslatableSoupList(
-  args: SoupListRequest
-): UntranslatableSoupListError | undefined {
-  try {
-    if (args.groupBy) {
-      makeGraphqlGroupedSoupInput({
-        params: args.params,
-        body: args.body,
-        groupBy: args.groupBy,
-      });
-    } else {
-      makeGraphqlSoupInput({ params: args.params, body: args.body });
-    }
-    return undefined;
-  } catch (error) {
-    return error instanceof UnsupportedGraphqlSoupError
-      ? untranslatableSoupInput(error)
-      : new UntranslatableSoupListError('translator error');
-  }
 }
 
 const loggedReasons = new Set<string>();

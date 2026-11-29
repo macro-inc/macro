@@ -1,12 +1,6 @@
-export {
-  bothTargetAsts,
-  compileToAst,
-  defineQueryFilters,
-  queryStateFrom,
-} from './compile';
+export { defineQueryFilters, queryStateFrom } from './compile';
 export {
   bothGraphqlFilterTrees,
-  compileGraphqlDocumentExpression,
   compileGraphqlFilters,
   compileGraphqlFilterTrees,
   type GraphqlFilterTrees,

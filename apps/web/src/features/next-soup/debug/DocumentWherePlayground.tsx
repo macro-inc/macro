@@ -1,16 +1,15 @@
 import {
-  compileToAst,
   type DocumentFieldFilters,
   type DocumentFilterExpression,
   type Query,
-  queryStateFrom,
+  soupContinuationInput,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import {
   ListEntity,
   ListEntityMetadataQueryProvider,
   ListLayoutProvider,
 } from '@entity';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { fetchGraphqlSoupPage } from '@queries/soup/graphql/fetch-page';
 import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
@@ -193,7 +192,7 @@ const EXAMPLES: {
   },
 ];
 
-const AST_SOUP_DOCUMENT_ONLY_FILTERS: Query['include'] = {
+const DOCUMENT_ONLY_FILTERS: Query['include'] = {
   calendarEventId: [NIL_UUID],
   callId: [NIL_UUID],
   channelId: [NIL_UUID],
@@ -308,15 +307,21 @@ export default function DocumentWherePlayground() {
   );
 
   const query = createMemo<Query>(() => ({
-    include: AST_SOUP_DOCUMENT_ONLY_FILTERS,
+    include: DOCUMENT_ONLY_FILTERS,
     documentWhere: parsedExpression(),
   }));
 
-  const compiled = createMemo(() => compileToAst(queryStateFrom(query())));
-  const requestArgs = createMemo(() => ({
-    params: { limit: limit(), sort_method: 'viewed_updated' as const },
-    body: compiled(),
-  }));
+  /** The first-page input, or why the expression cannot be read. */
+  const input = createMemo(() => {
+    try {
+      return soupInputFromQuery(query(), {
+        limit: limit(),
+        sort: { method: 'VIEWED_UPDATED' },
+      });
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
   const entities = createMemo(() =>
     items().flatMap((record) => graphqlSoupEntity(record) ?? [])
   );
@@ -330,8 +335,10 @@ export default function DocumentWherePlayground() {
         throw new Error('Expression JSON is not valid');
       }
 
+      const built = input();
+      if ('error' in built) throw new Error(built.error);
       const page = await fetchGraphqlSoupPage(
-        makeGraphqlSoupInput({ ...requestArgs(), cursor }),
+        cursor ? soupContinuationInput(built.initial, cursor) : built,
         { requestPolicy: 'network-only', allowOfflineFallback: false }
       );
       setItems((prev) => (cursor ? [...prev, ...page.items] : page.items));
@@ -524,9 +531,9 @@ export default function DocumentWherePlayground() {
             <pre class="mb-4 whitespace-pre-wrap rounded-sm border border-edge-muted bg-surface p-3 font-mono text-xs">
               {JSON.stringify(parsedExpression(), null, 2)}
             </pre>
-            <div class="mb-2 text-sm font-medium">GraphQL Soup arguments</div>
+            <div class="mb-2 text-sm font-medium">GraphQL Soup input</div>
             <pre class="whitespace-pre-wrap rounded-sm border border-edge-muted bg-surface p-3 font-mono text-xs">
-              {JSON.stringify(requestArgs(), null, 2)}
+              {JSON.stringify(input(), null, 2)}
             </pre>
             <Show when={error()}>
               <div class="mt-3 rounded-sm border border-failure/50 bg-failure/10 p-2 text-failure text-sm">

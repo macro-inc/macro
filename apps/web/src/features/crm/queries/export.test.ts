@@ -1,14 +1,9 @@
-import {
-  compileToAst,
-  defineQueryFilters,
-  queryStateFrom,
-} from '@app/features/next-soup/filters/filter-store';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fetchCrmExportCompanies } from './export';
 
 type Page = { items: unknown[]; nextCursor: string | null };
 
+const NIL = '00000000-0000-0000-0000-000000000000';
 const MAX_REQUESTS = 10;
 
 const soup = vi.hoisted(() => ({
@@ -169,27 +164,38 @@ it('sends nothing once aborted', async () => {
   expect(soup.requests).toHaveLength(0);
 });
 
-it('sends the inputs the REST translation built, byte for byte', async () => {
+it('sends its recorded inputs, byte for byte', async () => {
   soup.pages.set(null, { items: [company(1)], nextCursor: 'page-2' });
   soup.pages.set('page-2', { items: [company(2)], nextCursor: null });
-  const params = { limit: 500, sort_method: 'updated_at' } as const;
-  const body = compileToAst(
-    queryStateFrom(
-      defineQueryFilters(
-        { include: { crmCompanyHidden: false } },
-        { skipTargets: ['ccf'] }
-      )
-    )
-  );
 
   await fetchCrmExportCompanies(new AbortController().signal, () => {});
 
   expect(
     soup.requests.map((request) => JSON.stringify(request.variables))
-  ).toEqual(
-    [
-      makeGraphqlSoupInput({ params, body }),
-      makeGraphqlSoupInput({ params, body, cursor: 'page-2' }),
-    ].map((input) => JSON.stringify({ input }))
-  );
+  ).toEqual([
+    JSON.stringify({
+      input: {
+        initial: {
+          limit: 500,
+          expand: true,
+          sortMethod: 'UPDATED_AT',
+          filters: {
+            calendarEventFilter: { literal: { id: NIL } },
+            documentFilter: { literal: { id: NIL } },
+            projectFilter: { literal: { projectId: NIL } },
+            chatFilter: { literal: { chatId: NIL } },
+            emailFilter: { tree: { literal: { threadId: NIL } } },
+            channelFilter: { literal: { channelId: NIL } },
+            channelThreadFilter: { literal: { threadId: NIL } },
+            callFilter: { literal: { callId: NIL } },
+            crmCompanyFilter: { literal: { hidden: false } },
+            foreignEntityFilter: { literal: { id: NIL } },
+          },
+        },
+      },
+    }),
+    JSON.stringify({
+      input: { continuation: { cursor: 'page-2', expand: true } },
+    }),
+  ]);
 });

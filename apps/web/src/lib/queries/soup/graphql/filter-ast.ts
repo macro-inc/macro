@@ -348,7 +348,7 @@ export function mapEmailView(
     .otherwise(() => unsupported('email view', view));
 }
 
-/** The literal each target's GraphQL filter holds, keyed as REST bodies are. */
+/** The literal each target's GraphQL filter holds, by target (`df`, `ef`, ...). */
 export type GraphqlTargetLiterals = {
   calf: GraphqlCalendarEventLiteral;
   df: GraphqlDocumentLiteral;
@@ -399,11 +399,11 @@ function anyDirection(
 
 /**
  * A CRM-scoped email filter, built as the server's `expand_crm_scope` builds
- * it for REST: the values lowercased, one any-direction tree per value, ORed
+ * it: the values lowercased, one any-direction tree per value, ORed
  * left to right, then ANDed after the caller's tree, so CRM inputs keep the
  * same scope and filter pair as before. Undefined for an empty list, which
- * sets no scope; domains and addresses together are refused, as REST refuses
- * them.
+ * sets no scope; domains and addresses together are refused, as the server
+ * refuses them.
  */
 export function crmScopedEmail(
   scope: { domains?: readonly string[]; addresses?: readonly string[] },
@@ -435,8 +435,8 @@ export type GraphqlFilterOptions = {
 
 /**
  * Encodes each target's filter tree as the GraphQL `filters` input,
- * regrouping any expression over the depth limit. Keys follow the REST
- * translation's order, which live lists' input keys depend on.
+ * regrouping any expression over the depth limit. Keys keep a fixed order,
+ * which live lists' input keys depend on.
  */
 export function graphqlTargetFilters(
   trees: GraphqlTargetTrees,

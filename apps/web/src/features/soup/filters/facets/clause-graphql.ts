@@ -36,9 +36,9 @@ import {
 type FacetLiterals = Pick<GraphqlTargetLiterals, Target>;
 
 /**
- * A target whose filter has no GraphQL translation. It is kept, not thrown,
- * because the REST translation it mirrors fails only when the target is sent:
- * a restricting facet or a caller can still replace or drop it.
+ * A target whose filter GraphQL Soup cannot read. It is kept, not thrown,
+ * and fails only when the target is sent: a restricting facet or a caller can
+ * still replace or drop it.
  */
 type RejectedTree = {
   readonly op: 'rejected';
@@ -57,7 +57,7 @@ type LeafMappers = { [T in Target]: Record<string, LeafMapper<T>> };
 
 const literal = <TLiteral>(value: TLiteral) => ({ literal: value });
 
-/** A date bound, `{gt: '2026-…'}`; the first string bound wins, as on REST. */
+/** A date bound, `{gt: '2026-…'}`; the first string bound wins. */
 function dateBound(value: unknown) {
   const bound = value as DateRangeFilter;
   if (typeof bound.gt === 'string') return { gt: bound.gt };
@@ -104,8 +104,8 @@ function agentSessionLiteral<TValue>(
 
 /**
  * Each target's GraphQL literal by the facet field's backend key, from the
- * value the field compiles to (`true` for a unit field or no value). The
- * checks are the REST translation's, so both reject the same values.
+ * value the field compiles to (`true` for a unit field or no value). A value
+ * the target cannot hold is rejected.
  */
 const LEAF_MAPPERS: LeafMappers = {
   df: {
@@ -267,7 +267,7 @@ function rejectedOr<T extends Target>(build: () => FacetTree<T>): FacetTree<T> {
   }
 }
 
-/** One field's GraphQL leaf; `value` is what the REST literal would hold. */
+/** One field's GraphQL leaf, from the value the field compiles to. */
 function fieldTree<T extends Target>(
   target: T,
   backend: string,
@@ -291,7 +291,7 @@ function propertyTree<T extends Target>(
   target: T,
   property: PropertyFilter
 ): FacetTree<T> {
-  // Read as the REST compiler reads them: a missing property throws here.
+  // A missing property throws here, before the target is checked.
   const select = property.type === 'select';
   const propertyId = property.propertyId;
   const value = property.value;
@@ -325,7 +325,7 @@ export function joinFacetTrees<T extends Target>(
   return joinTrees(op, left, right);
 }
 
-/** Joins `trees` right-nested, `a op (b op c)`, as the REST compiler does. */
+/** Joins `trees` right-nested, `a op (b op c)`. */
 export function chainFacetTrees<T extends Target>(
   op: 'and' | 'or',
   trees: FacetTree<T>[]
@@ -380,7 +380,7 @@ function compileGraphqlLeaf<T extends Target>(
   }
 
   const formatted = config.formatValue ? config.formatValue(value) : value;
-  // A REST literal with no value names its field alone, which reads as true.
+  // A field with no value reads as true.
   return fieldTree(
     target,
     config.backend,
@@ -389,10 +389,9 @@ function compileGraphqlLeaf<T extends Target>(
 }
 
 /**
- * The GraphQL twin of `compileExpr`: the same tree, step for step, with
- * GraphQL literals at the leaves. A value the REST compiler throws on throws
- * here too; a value only the REST translation rejects becomes a rejected
- * tree.
+ * Compiles one target's clause expression to a GraphQL filter tree, with
+ * GraphQL literals at the leaves. A malformed clause throws; a value GraphQL
+ * Soup cannot read becomes a rejected tree.
  */
 export function compileGraphqlExpr<T extends Target>(
   target: T,

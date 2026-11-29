@@ -1,7 +1,10 @@
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { describe, expect, it } from 'vitest';
-import { compileFacets } from './compile';
+import {
+  compileGraphqlFacets,
+  graphqlFiltersFromFacetTrees,
+} from './compile-graphql';
 import { testFacets } from './evaluate';
 import {
   createTagFacetContext,
@@ -86,17 +89,25 @@ describe('tagFacetOption', () => {
   });
 
   it('compiles the selection to one property filter per tag', () => {
-    const ast = compileFacets(
-      { tags: ['urgent', 'launch'] },
-      [TAG_FACET],
-      context
+    const filters = graphqlFiltersFromFacetTrees(
+      compileGraphqlFacets({ tags: ['urgent', 'launch'] }, [TAG_FACET], context)
     );
 
-    expect(ast.propf).toEqual({
-      '|': [
-        { l: { pd: 'team-definition', v: { so: 'launch' } } },
-        { l: { pd: 'personal-definition', v: { so: 'urgent' } } },
-      ],
+    expect(filters.propertiesFilter).toEqual({
+      or: {
+        left: {
+          literal: {
+            propertyDefinitionId: 'team-definition',
+            value: { selectOption: 'launch' },
+          },
+        },
+        right: {
+          literal: {
+            propertyDefinitionId: 'personal-definition',
+            value: { selectOption: 'urgent' },
+          },
+        },
+      },
     });
   });
 

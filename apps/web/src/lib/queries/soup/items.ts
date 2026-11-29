@@ -1,9 +1,7 @@
 import type { EntityData } from '@entity';
 import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
-import type { ApiEntityFilterAst } from '@service-storage/generated/schemas/apiEntityFilterAst';
 import type { EntityFilters } from '@service-storage/generated/schemas/entityFilters';
 import type { Params } from '@service-storage/generated/schemas/params';
-import type { PostSoupAstRequestAllOf } from '@service-storage/generated/schemas/postSoupAstRequestAllOf';
 import type { PostSoupRequest } from '@service-storage/generated/schemas/postSoupRequest';
 import type {
   GroupedSoupInitialInput,
@@ -13,10 +11,6 @@ import type { StaleTime } from '@tanstack/solid-query';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { QueryRevalidation } from '../../graphql-cache/exchange/optimistic';
 import { registerActiveGraphqlSoupQuery } from './graphql/active-queries';
-import {
-  makeGraphqlGroupedSoupInput,
-  makeGraphqlSoupInput,
-} from './graphql/ast';
 import type { PredicateQueryStatus } from './graphql/create-predicate-query';
 import type { SoupProjection } from './graphql/create-soup-live-query';
 import type { SoupEntityRef } from './graphql/entity-input';
@@ -28,21 +22,9 @@ import {
   type UntranslatableSoupListError,
   untranslatableSoupInput,
 } from './graphql/untranslatable';
-export type SoupParams = Params;
-
-export type SoupBody = Omit<PostSoupRequest, keyof SoupParams>;
+export type SoupBody = Omit<PostSoupRequest, keyof Params>;
 
 export type SoupItemsQueryFilters = EntityFilters;
-
-export type SoupAstParams = Params;
-
-export type SoupAstBody = ApiEntityFilterAst & PostSoupAstRequestAllOf;
-
-export type SoupAstItemsQueryArgs = {
-  params: SoupAstParams;
-  body: SoupAstBody;
-  groupBy?: GroupByField;
-};
 
 /** A Soup view's membership test for a mapped row. */
 export type SoupEntityFilter = (entity: EntityData) => boolean;
@@ -344,20 +326,4 @@ export function useSoupItemsQuery(
       await query().refresh();
     },
   };
-}
-
-/**
- * The REST-shaped facade, while its callers move to {@link useSoupItemsQuery}:
- * the same list, over the translation of its arguments.
- */
-export function useSoupAstItemsQuery(
-  args: Accessor<SoupAstItemsQueryArgs>,
-  options?: Accessor<SoupItemsQueryOptions>
-): SoupItemsQuery {
-  return useSoupItemsQuery(() => {
-    const { params, body, groupBy } = args();
-    return groupBy
-      ? makeGraphqlGroupedSoupInput({ params, body, groupBy }).initial
-      : makeGraphqlSoupInput({ params, body }).initial;
-  }, options);
 }
