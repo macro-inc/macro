@@ -166,10 +166,11 @@ threads, pins, recents, notifications, folders, activity.
   their pools. Only channel directory pages are admitted; see
   `crates/graphql_soup`.
 - Pool limits live in `src/db_pools.rs`, per task, with the readonly pool set
-  apart from the primary. Dev's readonly pool keeps 2–20 connections: three
-  tasks allow 60 replica sessions, or 120 while a rolling deployment overlaps
-  all three. Production's keeps 10–50, so 7 tasks allow 350 and a deployment
-  700. Both pools wait 30 s for a connection.
+  apart from the primary. In dev both pools keep 2–20 connections: three
+  tasks allow 60 sessions on each database, or 120 while a rolling deployment
+  overlaps all three. Keep dev's primary there: it shares an 8 GiB instance
+  with every other dev service. Production's keep 10–50, so 7 tasks allow 350
+  and a deployment 700. Both pools wait 30 s for a connection.
 - A read is never retried on the primary. The only fallback is at startup: a
   task that cannot reach the replica reads the primary for its lifetime and
   reports no `readonly` pool metrics.

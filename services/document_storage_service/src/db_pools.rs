@@ -52,7 +52,10 @@ pub(crate) fn connect_options(database_url: &str) -> Result<PgConnectOptions, sq
 pub(crate) fn primary_limits(environment: Environment) -> PoolLimits {
     let (min_connections, max_connections) = match environment {
         Environment::Production => (10, 50),
-        Environment::Develop => (25, 100),
+        // 3 tasks hold at most 60 sessions, 6 tasks in a rolling deployment
+        // 120, leaving the 8 GiB dev primary room for the other dev services.
+        // At 100 a task it reached 330-435 sessions and ran out of memory.
+        Environment::Develop => (2, 20),
         Environment::Local => (15, 50),
     };
 
