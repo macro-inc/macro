@@ -314,8 +314,11 @@ fn insert_graphql_context_data(
         viewer_id,
         email_content_reader,
     );
-    let permissions =
-        complete_graph::entity_permission_loader(macro_user_id.clone(), organization_id, read_access);
+    let permissions = complete_graph::entity_permission_loader(
+        macro_user_id.clone(),
+        organization_id,
+        read_access,
+    );
     // A stream page is one query (`Some`): a request or subscription
     // (`None`) may also mutate, or outlive what it read.
     if stream_page.is_some() {
