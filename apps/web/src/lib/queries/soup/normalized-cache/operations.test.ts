@@ -433,6 +433,32 @@ describe('refetchSoupEntity', () => {
       }
     });
 
+    it('reads the REST row for an own-touch write while a REST list reads its first page', async () => {
+      // The list's response can predate the write, so the write still reads
+      // the row and has the list, which is not sorted by touch, read again.
+      const firstRead = Promise.withResolvers<
+        ReturnType<typeof mockSoupCache>
+      >();
+      const unmount = new QueryObserver(testQueryClient, {
+        queryKey: soupSeedKey,
+        queryFn: () => firstRead.promise,
+      }).subscribe(() => {});
+      try {
+        expect(testQueryClient.getQueryState(soupSeedKey)?.fetchStatus).toBe(
+          'fetching'
+        );
+        await refetchSoupEntity('doc-new', 'document', { ownTouch: true });
+
+        expect(getSoupItemsMock).toHaveBeenCalledOnce();
+        expect(testQueryClient.getQueryState(soupSeedKey)?.isInvalidated).toBe(
+          true
+        );
+      } finally {
+        firstRead.resolve(mockSoupCache([[mockDocumentItem('d-1')]]));
+        unmount();
+      }
+    });
+
     it('still inserts own-touch creations into REST lists', async () => {
       seedSoupQuery(mockSoupCache([[mockDocumentItem('d-1')]]));
 

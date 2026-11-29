@@ -785,7 +785,8 @@ export async function refetchSoupEntity(
   }
 
   // GraphQL lists never read this cache, so a miss means no REST list shows
-  // the entity, and a REST insert lands only where a REST list is cached.
+  // the entity, and a REST insert lands only where a REST list is cached or
+  // loading.
   if (options?.ownTouch && !cachedRestLists() && !hasSoupEntity(entityId))
     return;
   if (
@@ -842,19 +843,23 @@ export async function refetchSoupEntity(
   }
 }
 
-/** Whether any REST Soup list holds pages, mounted or not. A list that never
- * loaded (a GraphQL list keeps a disabled REST query) has nothing a REST
- * insert could land in. Expanded groups (`groupedGroup`) are not counted: a
- * group starts from its grouped parent's first page, an `astItems` list
- * counted here, and is seeded again from that parent's next read when the
- * parent has gone. */
+/** Whether any REST Soup list holds pages, mounted or not, or is reading its
+ * first page. That response can predate the write, so the write still reads
+ * the row, and a row new to the REST cache has the lists not sorted by touch
+ * read again. A list that never loaded and is not loading (a GraphQL list
+ * keeps a disabled REST query) has nothing a REST insert could land in.
+ * Expanded groups (`groupedGroup`) are not counted: a group starts from its
+ * grouped parent's first page, an `astItems` list counted here, and is seeded
+ * again from that parent's next read when the parent has gone. */
 function cachedRestLists(): boolean {
   const cache = queryClient.getQueryCache();
   return [soupKeys.astItems._def, soupKeys.items._def].some(
     (queryKey) =>
       cache.findAll({
         queryKey,
-        predicate: (query) => query.state.data !== undefined,
+        predicate: (query) =>
+          query.state.data !== undefined ||
+          query.state.fetchStatus === 'fetching',
       }).length > 0
   );
 }
