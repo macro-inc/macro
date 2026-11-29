@@ -712,35 +712,6 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         user_org_id: Option<i64>,
     ) -> impl Future<Output = Result<EntityPermission, AccessError>> + Send;
 
-    /// Mint view receipts for a batch of entities, in their order.
-    ///
-    /// Implementations may override this to share authorization work across
-    /// the batch. The default preserves correctness for test and alternate
-    /// adapters by delegating to the single-entity API.
-    fn generate_view_access_receipts<'a>(
-        &'a self,
-        user_id: &'a MacroUserId<Lowercase<'_>>,
-        user_org_id: Option<i64>,
-        entities: &'a [model_entity::Entity<'_>],
-    ) -> impl Future<Output = Vec<Result<EntityAccessReceipt<ViewAccessLevel>, AccessError>>> + Send + 'a
-    {
-        async move {
-            let mut receipts = Vec::with_capacity(entities.len());
-            for entity in entities {
-                receipts.push(
-                    self.generate_entity_access_receipt::<ViewAccessLevel>(
-                        user_id,
-                        user_org_id,
-                        &entity.entity_id,
-                        entity.entity_type,
-                    )
-                    .await,
-                );
-            }
-            receipts
-        }
-    }
-
     /// Get the user's permission for each of `entities`, in their order.
     ///
     /// Every result is what [`Self::get_entity_permission`] returns for that

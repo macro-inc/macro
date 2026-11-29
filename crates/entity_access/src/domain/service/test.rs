@@ -1815,36 +1815,6 @@ async fn batch_permissions_answer_other_kinds_as_the_single_lookup_does() {
     assert_eq!(single.load(Ordering::SeqCst), 2);
 }
 
-#[tokio::test]
-async fn batch_view_receipts_match_the_single_receipt() {
-    let repo = MockRepo::new().with_document_access(AccessLevel::Comment);
-    let batch = repo.documents_access_calls.clone();
-    let service = EntityAccessServiceImpl::new(repo);
-    let user_id = test_user_id();
-    let document = entity(EntityType::Document, Uuid::new_v4());
-    let chat = entity(EntityType::Chat, Uuid::new_v4());
-
-    let receipts = service
-        .generate_view_access_receipts(&user_id, None, &[document.clone(), chat])
-        .await;
-
-    let [Ok(receipt), Err(AccessError::Unauthorized)] = receipts.as_slice() else {
-        panic!("a receipt for the document and a refusal for the chat: {receipts:?}");
-    };
-    let alone = service
-        .generate_entity_access_receipt::<ViewAccessLevel>(
-            &user_id,
-            None,
-            &document.entity_id,
-            EntityType::Document,
-        )
-        .await
-        .unwrap();
-    assert_eq!(receipt.entity(), alone.entity());
-    assert_eq!(receipt.entity_permission(), alone.entity_permission());
-    assert_eq!(batch.load(Ordering::SeqCst), 1);
-}
-
 // --- generate_entity_access_receipt tests ---
 
 #[tokio::test]

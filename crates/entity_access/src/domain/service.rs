@@ -1,6 +1,10 @@
 //! Entity access service implementation.
 
-use std::{collections::HashMap, marker::PhantomData, str::FromStr};
+use std::{
+    collections::{HashMap, HashSet},
+    marker::PhantomData,
+    str::FromStr,
+};
 
 use crate::domain::{
     models::{
@@ -109,90 +113,68 @@ where
         user_id: &MacroUserId<Lowercase<'_>>,
         entities: &[model_entity::Entity<'_>],
     ) -> Vec<Option<Result<EntityPermission, AccessError>>> {
-        let documents: Vec<(usize, String)> = entities
+        let document_ids = entities
             .iter()
-            .enumerate()
-            .filter(|(_, entity)| entity.entity_type == EntityType::Document)
-            .map(|(index, entity)| (index, entity.entity_id.to_string()))
-            .collect();
-        let threads: Vec<(usize, Uuid)> = entities
-            .iter()
-            .enumerate()
-            .filter(|(_, entity)| entity.entity_type == EntityType::EmailThread)
-            .filter_map(|(index, entity)| Some((index, Uuid::parse_str(&entity.entity_id).ok()?)))
-            .collect();
-
-        let document_ids = documents
-            .iter()
-            .map(|(_, id)| id.clone())
+            .filter(|entity| entity.entity_type == EntityType::Document)
+            .map(|entity| entity.entity_id.to_string())
             .collect::<Vec<_>>();
-        let thread_ids = threads.iter().map(|(_, id)| *id).collect::<Vec<_>>();
+        let thread_ids = entities
+            .iter()
+            .filter(|entity| entity.entity_type == EntityType::EmailThread)
+            .filter_map(|entity| Uuid::parse_str(&entity.entity_id).ok())
+            .collect::<Vec<_>>();
+
+        // A batch read that fails settles nothing: each of its entities takes
+        // its own lookup instead.
         let (document_levels, owned_threads) = futures::join!(
             async {
                 if document_ids.is_empty() {
-                    return Ok(HashMap::new());
+                    return None;
                 }
-                self.repo.get_documents_access(&document_ids, user_id).await
+                self.repo
+                    .get_documents_access(&document_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk document access check failed");
+                    })
+                    .ok()
             },
             async {
                 if thread_ids.is_empty() {
-                    return Ok(Vec::new());
+                    return None;
                 }
                 self.repo
                     .get_owned_email_thread_ids(&thread_ids, user_id)
                     .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk email thread ownership check failed");
+                    })
+                    .ok()
+                    .map(|owned| owned.into_iter().collect::<HashSet<_>>())
             },
         );
 
-        let mut settled: Vec<Option<Result<EntityPermission, AccessError>>> =
-            entities.iter().map(|_| None).collect();
-        let mut settle = |index: usize, permission: Result<EntityPermission, AccessError>| {
-            if let Some(slot) = settled.get_mut(index) {
-                *slot = Some(permission);
-            }
-        };
-
-        match document_levels {
-            Ok(levels) => {
-                for (index, id) in documents {
-                    settle(
-                        index,
-                        levels
-                            .get(&id)
-                            .map(|access_level| EntityPermission::AccessLevel {
-                                access_level: *access_level,
-                            })
-                            .ok_or(AccessError::Unauthorized),
-                    );
+        entities
+            .iter()
+            .map(|entity| match entity.entity_type {
+                EntityType::Document => document_levels.as_ref().map(|levels| {
+                    levels
+                        .get(entity.entity_id.as_ref())
+                        .map(|access_level| EntityPermission::AccessLevel {
+                            access_level: *access_level,
+                        })
+                        .ok_or(AccessError::Unauthorized)
+                }),
+                EntityType::EmailThread => {
+                    let owned = owned_threads.as_ref()?;
+                    let id = Uuid::parse_str(&entity.entity_id).ok()?;
+                    owned.contains(&id).then_some(Ok(EntityPermission::AccessLevel {
+                        access_level: AccessLevel::Owner,
+                    }))
                 }
-            }
-            // Each document takes its own lookup instead.
-            Err(error) => {
-                tracing::warn!(?error, "bulk document access check failed");
-            }
-        }
-
-        match owned_threads {
-            Ok(owned) => {
-                let owned = owned.into_iter().collect::<std::collections::HashSet<_>>();
-                for (index, id) in threads {
-                    if owned.contains(&id) {
-                        settle(
-                            index,
-                            Ok(EntityPermission::AccessLevel {
-                                access_level: AccessLevel::Owner,
-                            }),
-                        );
-                    }
-                }
-            }
-            // Each thread takes its own lookup instead.
-            Err(error) => {
-                tracing::warn!(?error, "bulk email thread ownership check failed");
-            }
-        }
-
-        settled
+                _ => None,
+            })
+            .collect()
     }
 
     /// Get access level for a channel.
@@ -883,33 +865,6 @@ where
             }
             _ => Err(AccessError::BadRequest("Unsupported entity type")),
         }
-    }
-
-    #[tracing::instrument(skip_all, fields(entity_count = entities.len()))]
-    async fn generate_view_access_receipts(
-        &self,
-        user_id: &MacroUserId<Lowercase<'_>>,
-        user_org_id: Option<i64>,
-        entities: &[model_entity::Entity<'_>],
-    ) -> Vec<Result<EntityAccessReceipt<ViewAccessLevel>, AccessError>> {
-        let permissions = self
-            .get_entity_permissions(user_id, user_org_id, entities)
-            .await;
-
-        entities
-            .iter()
-            .zip(permissions)
-            .map(|(entity, permission)| {
-                EntityAccessReceipt::try_new_authenticated_user(
-                    MacroUserIdStr(user_id.clone().into_owned()),
-                    Entity {
-                        entity_id: entity.entity_id.to_string(),
-                        entity_type: entity.entity_type,
-                    },
-                    permission?,
-                )
-            })
-            .collect()
     }
 
     #[tracing::instrument(skip_all, fields(entity_count = entities.len()))]
