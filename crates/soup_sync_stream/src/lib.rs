@@ -36,5 +36,5 @@ pub use request::{
     MAX_COVERAGE_SPANS, MAX_LANE_QUERIES, MAX_LANE_QUERY_BYTES, MAX_LANES, MAX_SAVED_LANES,
     PROTOCOL_VERSIONS, RequestError, SyncPlan,
 };
-pub use runner::{PageExecutor, frames, ndjson_stream};
+pub use runner::{PageCharge, PageExecutor, frames, ndjson_stream};
 pub use turns::{PageTurn, PageTurns, StreamTurns};

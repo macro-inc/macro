@@ -63,7 +63,10 @@ const INTERRUPTED: &str = "interrupted";
 pub trait PageExecutor: Send + Sync + 'static {
     /// Why a page produced no GraphQL response.
     type Error: std::error::Error + Send + Sync + 'static;
-    /// Holds the stream's turn while one page runs; dropped when the page ends.
+    /// Holds the stream's turn while one page runs, and owns the charge for
+    /// that page's time: the loop hands it to [`Self::charge`] once the page
+    /// ends, whatever its outcome. A turn dropped without being charged (the
+    /// stream was dropped mid-page) charges its page itself.
     type Turn: Send;
 
     /// Waits until the stream may run its next page. The loop drops a wait
@@ -79,14 +82,23 @@ pub trait PageExecutor: Send + Sync + 'static {
         budget: PageBudget,
     ) -> impl Future<Output = Result<Value, Self::Error>> + Send;
 
-    /// Charges `ran`, the time a page executed (its wait for a turn
-    /// excluded), to whatever budget the user has across streams. `false`
+    /// Gives back `turn` once its page ended and charges the page's time to
+    /// whatever budget the user has across streams. [`PageCharge::Spent`]
     /// ends the stream with `deadline` after that page: its lanes resume from
-    /// their last `resume` in a later stream. Nothing is charged by default.
-    fn charge(&self, ran: Duration) -> impl Future<Output = bool> + Send {
-        let _ = ran;
-        async { true }
-    }
+    /// their last `resume` in a later stream.
+    fn charge(&self, turn: Self::Turn) -> impl Future<Output = PageCharge> + Send;
+}
+
+/// What charging a page's time did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageCharge {
+    /// Charged; the stream goes on.
+    Charged,
+    /// The user's budget is spent: the stream starts no further page.
+    Spent,
+    /// The budget could not be read; the page ran uncharged and the stream
+    /// goes on.
+    Unavailable,
 }
 
 /// Why a lane failed, sent as the `laneError` message. Server-chosen text only.
@@ -165,9 +177,6 @@ struct Runner<E> {
     waiting_since: Option<Instant>,
     /// The user's budget across streams ran out: no further page starts.
     out_of_budget: bool,
-    /// How long the page just run executed, charged once its turn is given
-    /// back.
-    page_ran: Option<Duration>,
     finished: bool,
     telemetry: StreamTelemetry,
 }
@@ -185,7 +194,6 @@ impl<E: PageExecutor> Runner<E> {
             deadline: Instant::now() + STREAM_DEADLINE,
             waiting_since: None,
             out_of_budget: false,
-            page_ran: None,
             finished: false,
             telemetry,
         }
@@ -224,7 +232,9 @@ impl<E: PageExecutor> Runner<E> {
         }
 
         let waiting_since = *self.waiting_since.get_or_insert_with(Instant::now);
-        let Ok(turn) = tokio::time::timeout(WAITING_INTERVAL, self.executor.turn()).await else {
+        // In the stream's span, which a turn may keep for the charge it owns.
+        let turn = self.executor.turn().instrument(self.telemetry.span.clone());
+        let Ok(turn) = tokio::time::timeout(WAITING_INTERVAL, turn).await else {
             self.lane = Some(lane);
             self.pending.push_back(Frame::Waiting);
             return;
@@ -234,14 +244,20 @@ impl<E: PageExecutor> Runner<E> {
         self.telemetry.waited = self.telemetry.waited.saturating_add(waited);
 
         self.run_page(lane, waited).await;
-        drop(turn);
-        // Charged after the turn is given back, so a slow budget store holds
-        // no page slot.
-        if let Some(ran) = self.page_ran.take()
-            && !self.executor.charge(ran).await
-        {
-            self.out_of_budget = true;
-            self.telemetry.out_of_budget = true;
+        // Every page that got a turn is charged here once, whether it
+        // succeeded, failed or timed out.
+        let charge = self
+            .executor
+            .charge(turn)
+            .instrument(self.telemetry.span.clone())
+            .await;
+        match charge {
+            PageCharge::Charged => {}
+            PageCharge::Spent => {
+                self.out_of_budget = true;
+                self.telemetry.out_of_budget = true;
+            }
+            PageCharge::Unavailable => self.telemetry.budget_unavailable = true,
         }
     }
 
@@ -260,7 +276,6 @@ impl<E: PageExecutor> Runner<E> {
             otel.status_code = Empty,
             otel.status_description = Empty,
         );
-        let started = Instant::now();
         let executed = tokio::time::timeout(
             PAGE_TIMEOUT,
             self.executor
@@ -268,7 +283,6 @@ impl<E: PageExecutor> Runner<E> {
                 .instrument(span.clone()),
         )
         .await;
-        self.page_ran = Some(started.elapsed());
         let response = match executed {
             Ok(Ok(response)) => response,
             Ok(Err(error)) => {
@@ -520,6 +534,8 @@ struct StreamTelemetry {
     failed_lanes: u32,
     /// The stream ended because the user's budget ran out.
     out_of_budget: bool,
+    /// A page ran uncharged because the budget could not be read.
+    budget_unavailable: bool,
     end: Option<EndReason>,
 }
 
@@ -540,6 +556,7 @@ impl StreamTelemetry {
             "sync.failed_lanes" = Empty,
             "sync.last_failed_lane" = Empty,
             "sync.out_of_budget" = Empty,
+            "sync.budget_unavailable" = Empty,
             otel.status_code = Empty,
             otel.status_description = Empty,
         );
@@ -551,6 +568,7 @@ impl StreamTelemetry {
             waited: Duration::ZERO,
             failed_lanes: 0,
             out_of_budget: false,
+            budget_unavailable: false,
             end: None,
         }
     }
@@ -593,6 +611,8 @@ impl Drop for StreamTelemetry {
         self.span.record("sync.bytes", span_number(self.bytes));
         self.span.record("sync.wait_ms", millis(self.waited));
         self.span.record("sync.out_of_budget", self.out_of_budget);
+        self.span
+            .record("sync.budget_unavailable", self.budget_unavailable);
         self.span
             .record("sync.failed_lanes", i64::from(self.failed_lanes));
         let end_reason: &'static str = self.end.map_or(INTERRUPTED, <&'static str>::from);

@@ -6,10 +6,17 @@
 //!
 //! It guards cost, not access: when Redis cannot answer, the stream runs.
 
+use macro_user_id::user_id::MacroUserIdStr;
 use rate_limit::{RateBudgetPort, RateLimitConfig, RateLimitExceeded, RateLimitKey};
 use rootcause::Report;
+use soup_sync_stream::PageCharge;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
-use tracing::field::Empty;
+use tokio::time::Instant;
+use tracing::{Instrument as _, Span, field::Empty};
 
 /// Stream starts per user per minute. One client's second pass streams back
 /// to back, 15 to 30 s each with a 2 s pause, about 2 to 4 starts a minute;
@@ -62,6 +69,8 @@ pub(super) enum Charge {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Admission {
     Admitted,
+    /// The store did not answer: the stream runs, uncharged.
+    Unavailable,
     /// Over budget: ask again after this long.
     Refused {
         retry_after: Duration,
@@ -126,7 +135,7 @@ impl<B: RateBudgetPort> SyncStreamBudget<B> {
                 Err(error) => {
                     span.record("sync.budget_outcome", "unavailable");
                     tracing::warn!(error = ?error, sync.budget = budget, "soup sync stream budget unavailable");
-                    return Admission::Admitted;
+                    return Admission::Unavailable;
                 }
             }
         }
@@ -167,6 +176,109 @@ impl<B: RateBudgetPort> SyncStreamBudget<B> {
             },
         );
         charge
+    }
+}
+
+/// One stream's share of the user's budget: charges each page's time once,
+/// and stops asking the store for the rest of the stream once it failed to
+/// answer, so an outage costs a stream one [`STORE_TIMEOUT`], not one per
+/// page.
+#[derive(Clone)]
+pub(super) struct StreamBudget<B> {
+    budget: SyncStreamBudget<B>,
+    user: MacroUserIdStr<'static>,
+    unavailable: Arc<AtomicBool>,
+}
+
+impl<B: RateBudgetPort + Clone> StreamBudget<B> {
+    /// The stream's budget after its admission: uncharged from the start
+    /// when the store did not answer it.
+    pub(super) fn new(
+        budget: SyncStreamBudget<B>,
+        user: MacroUserIdStr<'static>,
+        admission: Admission,
+    ) -> Self {
+        Self {
+            budget,
+            user,
+            unavailable: Arc::new(AtomicBool::new(admission == Admission::Unavailable)),
+        }
+    }
+
+    /// `slot`, a page's turn, with its charge, which runs from now: the
+    /// page's time counts from when it got its turn. Keeps the current span
+    /// for a charge made on drop.
+    pub(super) fn turn<T>(&self, slot: T) -> ChargedTurn<B, T> {
+        ChargedTurn {
+            charge: Some(PendingCharge {
+                budget: self.clone(),
+                started: Instant::now(),
+                span: Span::current(),
+            }),
+            _slot: slot,
+        }
+    }
+
+    /// Gives back `turn`'s slot, then charges its page's time.
+    pub(super) async fn charge<T>(&self, mut turn: ChargedTurn<B, T>) -> PageCharge {
+        let Some(pending) = turn.charge.take() else {
+            return PageCharge::Charged;
+        };
+        let ran = pending.started.elapsed();
+        // The slot goes back before the store is asked, so a slow store holds
+        // no page slot.
+        drop(turn);
+        self.charge_time(ran).await
+    }
+
+    async fn charge_time(&self, ran: Duration) -> PageCharge {
+        if self.unavailable.load(Ordering::Relaxed) {
+            return PageCharge::Unavailable;
+        }
+        match self.budget.charge(self.user.as_ref(), ran).await {
+            Charge::Charged => PageCharge::Charged,
+            Charge::Spent => PageCharge::Spent,
+            Charge::Unavailable => {
+                if !self.unavailable.swap(true, Ordering::Relaxed) {
+                    tracing::warn!("soup sync stream budget unavailable; pages run uncharged");
+                }
+                PageCharge::Unavailable
+            }
+        }
+    }
+}
+
+/// A page's turn and the charge for its time. [`StreamBudget::charge`]
+/// takes the charge; a turn dropped before that (its stream was dropped
+/// mid-page, and the page still ran on the database) charges on drop.
+pub(super) struct ChargedTurn<B: RateBudgetPort + Clone, T> {
+    charge: Option<PendingCharge<B>>,
+    _slot: T,
+}
+
+struct PendingCharge<B> {
+    budget: StreamBudget<B>,
+    started: Instant,
+    /// The span the turn was given in, the charge's parent.
+    span: Span,
+}
+
+impl<B: RateBudgetPort + Clone, T> Drop for ChargedTurn<B, T> {
+    fn drop(&mut self) {
+        let Some(pending) = self.charge.take() else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let ran = pending.started.elapsed();
+        let budget = pending.budget;
+        runtime.spawn(
+            async move {
+                budget.charge_time(ran).await;
+            }
+            .instrument(pending.span),
+        );
     }
 }
 

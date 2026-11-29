@@ -57,6 +57,10 @@ impl PageExecutor for ScriptedExecutor {
             .pop_front()
             .unwrap_or(Err(FakeError))
     }
+
+    async fn charge(&self, _turn: ()) -> PageCharge {
+        PageCharge::Charged
+    }
 }
 
 const SOUP_QUERY: &str = "query SoupBackfillSyncTasks($input: SoupInput!, $withBody: Boolean) { user { id soup(input: $input) { items { __typename id } nextCursor } } }";
@@ -668,10 +672,11 @@ async fn an_execution_failure_sends_no_page() {
 }
 
 /// Answers every page with `page` after `delays` in turn (the last delay
-/// repeats), on tokio's clock.
+/// repeats), on tokio's clock, and counts the pages charged.
 struct DelayedExecutor {
     delays: Mutex<VecDeque<Duration>>,
     page: Value,
+    charges: Arc<Mutex<u32>>,
 }
 
 impl PageExecutor for DelayedExecutor {
@@ -692,13 +697,20 @@ impl PageExecutor for DelayedExecutor {
         tokio::time::sleep(delay).await;
         Ok(self.page.clone())
     }
+
+    async fn charge(&self, _turn: ()) -> PageCharge {
+        *self.charges.lock().unwrap() += 1;
+        PageCharge::Charged
+    }
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_page_past_its_timeout_fails_its_lane_and_the_next_lane_runs() {
+    let charges = Arc::new(Mutex::new(0));
     let executor = DelayedExecutor {
         delays: Mutex::new(vec![PAGE_TIMEOUT + Duration::from_secs(1), Duration::ZERO].into()),
         page: json!({ "data": { "user": { "soup": { "items": [{ "id": "1" }], "nextCursor": null } } } }),
+        charges: Arc::clone(&charges),
     };
     let plan = test_plan(json!({
         "lanes": [
@@ -724,6 +736,8 @@ async fn a_page_past_its_timeout_fails_its_lane_and_the_next_lane_runs() {
             reason: EndReason::Complete,
         }
     );
+    // The page that timed out is charged once, like the one that finished.
+    assert_eq!(*charges.lock().unwrap(), 2);
 }
 
 #[tokio::test(start_paused = true)]
@@ -733,6 +747,7 @@ async fn a_stream_past_its_deadline_ends_with_the_resume_point_saved() {
     let executor = DelayedExecutor {
         delays: Mutex::new(vec![Duration::from_secs(40)].into()),
         page: json!({ "data": { "user": { "soup": { "items": [{ "id": "1" }], "nextCursor": "next" } } } }),
+        charges: Arc::default(),
     };
     let plan = test_plan(json!({
         "lanes": [{ "id": "tasks", "query": SOUP_QUERY, "variables": { "input": { "initial": {} } }, "paging": "soup" }]
@@ -769,6 +784,11 @@ impl PageExecutor for QueuedExecutor {
 
     async fn execute(&self, _request: Request, _budget: PageBudget) -> Result<Value, FakeError> {
         Ok(json!({ "data": { "user": { "soup": { "items": [], "nextCursor": null } } } }))
+    }
+
+    async fn charge(&self, turn: Self::Turn) -> PageCharge {
+        drop(turn);
+        PageCharge::Charged
     }
 }
 
@@ -1055,7 +1075,7 @@ struct BudgetedExecutor {
     inner: ScriptedExecutor,
     /// Pages the budget allows; the charge for the last one fails.
     pages_allowed: Arc<Mutex<u32>>,
-    charged: Arc<Mutex<Vec<Duration>>>,
+    charged: Arc<Mutex<u32>>,
 }
 
 impl PageExecutor for BudgetedExecutor {
@@ -1068,11 +1088,15 @@ impl PageExecutor for BudgetedExecutor {
         self.inner.execute(request, budget).await
     }
 
-    async fn charge(&self, ran: Duration) -> bool {
-        self.charged.lock().unwrap().push(ran);
+    async fn charge(&self, _turn: ()) -> PageCharge {
+        *self.charged.lock().unwrap() += 1;
         let mut allowed = self.pages_allowed.lock().unwrap();
         *allowed = allowed.saturating_sub(1);
-        *allowed > 0
+        if *allowed > 0 {
+            PageCharge::Charged
+        } else {
+            PageCharge::Spent
+        }
     }
 }
 
@@ -1115,6 +1139,6 @@ async fn a_stream_ends_with_deadline_once_the_users_budget_runs_out() {
             reason: EndReason::Deadline
         })
     );
-    assert_eq!(executor.charged.lock().unwrap().len(), 2);
+    assert_eq!(*executor.charged.lock().unwrap(), 2);
     assert_eq!(executor.inner.calls().len(), 2);
 }
