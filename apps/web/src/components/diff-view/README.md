@@ -52,8 +52,9 @@ The host composes the rest:
 - Toolbar parts, `DiffView.CollapseAll` and `DiffView.StyleToggle`, anywhere
   inside `Root`.
 - Host-only stack layout through `contentClass`, `headerClass`, and per-card
-  `fileClass`, plus optional Pierre `hunkSeparators`. PR cards use a solid surface
-  and translucent edge; omitted props retain the shared agent-session defaults.
+  `fileClass`, plus optional Pierre `hunkSeparators`. PR cards and sticky headers
+  use a distinct solid renderer surface without structural borders; omitted props
+  retain the shared agent-session defaults.
 - File-level `footer` content when stored comments do not include a reliable diff
   side. Do not invent line anchors from incomplete comment metadata.
 - Optional `scrollElement` uses a host page as the vertical scroll owner. Viewport
