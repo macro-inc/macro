@@ -5,7 +5,11 @@ import type {
   CalendarFieldsFragment,
   CalendarRangeInput,
 } from '@service-storage/graphql/generated/graphql';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/solid-query';
 import { type Ok, ok } from 'neverthrow';
 import { type Accessor, batch, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -495,6 +499,79 @@ describe('a viewport waiting on a starting cache', () => {
         retired.finish();
         await vi.advanceTimersByTimeAsync(100);
         expect(query.data).toEqual(updatedData);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+});
+
+describe('a replaced cache host', () => {
+  it('reads on the replacement when the old read waits to retry offline', async () => {
+    vi.useFakeTimers();
+    client.setDefaultOptions({ queries: { retry: 1, retryDelay: 1 } });
+    const wasOnline = onlineManager.isOnline();
+    // A host still starting, whose first read never answers.
+    const starting = { ...makeHost().host };
+    const fresh = makeHost();
+    const [host, setHost] = createSignal<CacheHost | undefined>(starting);
+    cacheHost = host;
+    mocks.directPage.mockRejectedValue(new Error('offline'));
+    onlineManager.setOnline(false);
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      // The server read fails, the starting cache does not answer in time,
+      // and the retry waits for the network.
+      await vi.advanceTimersByTimeAsync(11_010);
+      expect(query.fetchStatus).toBe('paused');
+
+      setHost(fresh.host);
+      fresh.finish();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(fresh.calendarRange).toHaveBeenCalledOnce();
+      expect(query.data).toEqual(updatedData);
+    } finally {
+      onlineManager.setOnline(wasOnline);
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([false, true])(
+    'reads a new account once on a host replaced with it (batched: %s)',
+    async (batched) => {
+      vi.useFakeTimers();
+      const initial = makeHost();
+      const fresh = makeHost();
+      const [host, setHost] = createSignal<CacheHost | undefined>(initial.host);
+      const [account, setAccount] = createSignal('old-account');
+      cacheHost = host;
+      try {
+        const query = renderHook(() =>
+          useCalendarOccurrencesQuery(() => ({
+            userId: account(),
+            range: account() === 'old-account' ? range : nextRange,
+          }))
+        );
+        await vi.advanceTimersByTimeAsync(1);
+        expect(initial.calendarRange).toHaveBeenCalledOnce();
+
+        const change = () => {
+          setHost(fresh.host);
+          setAccount('new-account');
+        };
+        if (batched) batch(change);
+        else change();
+        fresh.finish();
+        await vi.advanceTimersByTimeAsync(50);
+        const previousKey = calendarKeys.occurrences('old-account', range)._ctx
+          .graphql.queryKey;
+        expect({
+          calls: fresh.calendarRange.mock.calls.length,
+          old: client.getQueryData(previousKey),
+          active: query.data,
+        }).toEqual({ calls: 1, old: undefined, active: updatedData });
       } finally {
         vi.useRealTimers();
       }

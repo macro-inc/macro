@@ -15,7 +15,7 @@ import {
 } from '@graphql-cache/telemetry';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
-import { type Result, ResultAsync } from 'neverthrow';
+import { okAsync, type Result, ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
 import {
   DIRECT_READ_DEADLINE_MS,
@@ -65,7 +65,7 @@ type CacheFailure = {
   /** What an older cache holds, for when the server cannot answer either. */
   older?: CalendarOccurrencesData;
   /** A starting host's read once it answers, for when the server cannot. */
-  later?: () => Promise<CalendarRangeRead>;
+  later?: (stop?: AbortSignal) => Promise<CalendarRangeRead>;
 };
 
 type CacheAnswer =
@@ -325,28 +325,40 @@ function serverRead(
   return startDirectRead(direct, range, signal);
 }
 
-/** A cache path past an expired startup, followed to the host's answer. */
+/**
+ * A cache path past an expired startup, followed to the host's answer; it
+ * reads nothing more once `stop` aborts.
+ */
 async function pastStartup(
-  cache: PromiseLike<CacheOutcome>
+  cache: PromiseLike<CacheOutcome>,
+  stop: AbortSignal
 ): Promise<CacheOutcome> {
   const outcome = await cache;
   if (outcome.isErr() || outcome.value.kind !== 'not-ready') return outcome;
-  return ResultAsync.fromPromise(outcome.value.later(), (error) => error);
+  return ResultAsync.fromPromise(outcome.value.later(stop), (error) => error);
 }
 
 /**
  * The cache path's answer after the server read failed (offline), when it
- * gives one within `CACHE_AFTER_DIRECT_FAILURE_MS` of visible time.
+ * gives one within `CACHE_AFTER_DIRECT_FAILURE_MS` of visible time. Once the
+ * wait ends, however it ends, a starting host's late answer brings nothing
+ * forward and fetches nothing.
  */
 async function lateCacheAnswer(
   read: ViewportRead,
   cache: PromiseLike<CacheOutcome>,
   signal?: AbortSignal
 ): Promise<CalendarViewportRead | undefined> {
-  const late = await withinReadDeadline(
-    cacheUntilAborted(pastStartup(cache), signal),
-    CACHE_AFTER_DIRECT_FAILURE_MS
-  );
+  const stop = new AbortController();
+  let late: CacheOutcome | 'deadline';
+  try {
+    late = await withinReadDeadline(
+      cacheUntilAborted(pastStartup(cache, stop.signal), signal),
+      CACHE_AFTER_DIRECT_FAILURE_MS
+    );
+  } finally {
+    stop.abort();
+  }
   if (late === 'deadline') return undefined;
   const answer = cacheAnswer(late);
   if (answer.answered) return read.fromCache(answer.data);
@@ -372,7 +384,7 @@ async function serverInstead(
     const { later } = failure;
     const answer = await lateCacheAnswer(
       read,
-      ResultAsync.fromPromise(later(), (error) => error),
+      okAsync<CalendarRangeRead, unknown>({ kind: 'not-ready', later }),
       signal
     );
     if (answer) return answer;
