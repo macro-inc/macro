@@ -16,8 +16,9 @@
 //!
 //! A page can be read on the server before an edit and applied after the
 //! edit's confirmation (the host reads ahead while the cache writes, and a
-//! replica can lag the edit), so runs leave alone the records a confirmed
-//! edit wrote until a run that began after the edit completes ([`SyncFence`]).
+//! replica can lag the edit), so the run in progress and a run begun within a
+//! minute of the edit leave alone the records a confirmed edit wrote, until a
+//! run that began after the edit completes ([`SyncFence`]).
 //!
 //! `page_write` writes hydrate and calendar pages, `membership` completes
 //! membership listings, `fence` keeps edited records.
