@@ -19,8 +19,8 @@ export const isServerBusy = (failure: SyncFailure): boolean =>
   failure.kind === 'http' && SYNC_BUSY_STATUSES.includes(failure.status);
 
 /**
- * Client errors this client may outlast: an expired session (401, refreshed
- * before the next attempt), a request the server or a proxy timed out (408),
+ * Client errors this client may outlast: an expired session (401: the cookie
+ * is refreshed before the next attempt, `run.ts`), a request the server or a proxy timed out (408),
  * and a busy server (`SYNC_BUSY_STATUSES`).
  */
 const SYNC_TRANSIENT_CLIENT_STATUSES: readonly number[] = [

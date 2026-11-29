@@ -12,6 +12,8 @@ const mailProfile = vi.hoisted(() => ({
 vi.mock('@service-storage/mail-cache-profile', () => ({
   mailCacheProfile: () => mailProfile.read(),
 }));
+const fetchToken = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock('@core/auth/session-refresh', () => ({ fetchToken }));
 
 const COMPLETE: SyncRunOutcome = {
   ok: true,
@@ -97,5 +99,25 @@ describe('runSyncPass', () => {
       failure: { kind: 'aborted' },
     });
     expect(cache.syncStart).not.toHaveBeenCalled();
+  });
+
+  // Without it every retry of the stream would send the expired cookie again.
+  it('refreshes the session after a 401 and before the caller retries', async () => {
+    const cache = host();
+    const expired: SyncRunOutcome = {
+      ok: false,
+      failure: { kind: 'http', status: 401 },
+    };
+    cache.syncStart.mockResolvedValueOnce(expired);
+    fetchToken.mockClear();
+    await expect(runSyncPass(cache, 'first')).resolves.toEqual(expired);
+    expect(fetchToken).toHaveBeenCalledOnce();
+
+    cache.syncStart.mockResolvedValueOnce({
+      ok: false,
+      failure: { kind: 'http', status: 503 },
+    });
+    await runSyncPass(cache, 'first');
+    expect(fetchToken).toHaveBeenCalledOnce();
   });
 });

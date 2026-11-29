@@ -5,6 +5,8 @@
  * host opens the stream and writes it. This module only names the pass and
  * reads the outcome.
  */
+
+import { fetchToken } from '@core/auth/session-refresh';
 import { ENABLE_BEARER_TOKEN_AUTH } from '@core/constant/featureFlags';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import type {
@@ -62,6 +64,11 @@ const ABORTED: SyncRunOutcome = { ok: false, failure: { kind: 'aborted' } };
  * context) with the request. A pass with nothing left to sync ends complete.
  * Once `signal` aborts it starts no run: the caller's `syncStop` has already
  * found none to stop, so a run started after it would have no owner.
+ *
+ * A 401 refreshes the session cookie before it is returned, as the GraphQL
+ * transport does, so the caller's retry carries the new one (the native host
+ * shares the webview's cookie jar). A bearer token is read again on every
+ * stream, and `getMacroApiToken` replaces an expired one.
  */
 export async function runSyncPass(
   host: SyncHost,
@@ -74,7 +81,7 @@ export async function runSyncPass(
   const requestHeaders = await syncRequestHeaders();
   if (signal?.aborted) return ABORTED;
 
-  return host.syncStart({
+  const outcome = await host.syncStart({
     url: syncStreamUrl(),
     headers: { ...requestHeaders, ...traceHeaders },
     pass,
@@ -88,4 +95,15 @@ export async function runSyncPass(
     ...(options.skipLanes?.size ? { skipLanes: [...options.skipLanes] } : {}),
     ...(options.maxPages === undefined ? {} : { maxPages: options.maxPages }),
   });
+  if (
+    !ENABLE_BEARER_TOKEN_AUTH &&
+    !outcome.ok &&
+    outcome.failure.kind === 'http' &&
+    outcome.failure.status === 401
+  ) {
+    // A refresh that fails leaves the retry to 401 again: the session is
+    // over, and the app signs out through its other requests.
+    await fetchToken(signal);
+  }
+  return outcome;
 }
