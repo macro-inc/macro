@@ -370,9 +370,10 @@ async function readAgain(
 }
 
 /**
- * Per occurrence query, when its last fetched answer landed, as a count over
- * every occurrence query's answers. A write that fetched nothing (a seed, an
- * optimistic patch, a rollback) leaves it as it was.
+ * Per occurrence query, when the answer it holds was fetched, as a count over
+ * every occurrence query's answers. An optimistic patch leaves it as it was, a
+ * seed takes the copied answer's, and a failed write's rollback puts back the
+ * one its snapshot had (`snapshotOccurrenceViewports`).
  */
 const fetchedAnswerOrder = new WeakMap<object, number>();
 const countingClients = new WeakSet<QueryClient>();
@@ -393,13 +394,61 @@ function countFetchedAnswers(client: QueryClient) {
 }
 
 /**
+ * What every cached occurrence viewport holds, and when that answer was
+ * fetched, for a failed write to put back. A viewport that fetched again
+ * while the write was out gets its older answer back with that answer's
+ * order: kept at the newer fetch, the older answer would count as newer than
+ * what the other transport fetched since, and be seeded over it.
+ */
+export function snapshotOccurrenceViewports(client: QueryClient) {
+  const cache = client.getQueryCache();
+  const saved = client
+    .getQueriesData<CalendarOccurrencesData>({
+      queryKey: calendarKeys.occurrences._def,
+    })
+    .map(([queryKey, data]) => {
+      const query = cache.find({ queryKey, exact: true });
+      return {
+        queryKey,
+        data,
+        order: query ? fetchedAnswerOrder.get(query) : undefined,
+      };
+    });
+  return () => {
+    for (const { queryKey, data, order } of saved) {
+      if (data === undefined) continue;
+      client.setQueryData(queryKey, data);
+      const query = cache.find({ queryKey, exact: true });
+      if (!query) continue;
+      if (order === undefined) fetchedAnswerOrder.delete(query);
+      else fetchedAnswerOrder.set(query, order);
+    }
+  };
+}
+
+/**
+ * Reads a seeded key a viewport already shows. Its options changed without
+ * changing its key, so TanStack starts no read for the copy; the read waits a
+ * microtask to start outside the options computation that seeded it, and
+ * joins one already out.
+ */
+async function readSeededViewport(client: QueryClient, queryKey: QueryKey) {
+  await Promise.resolve();
+  await client.refetchQueries(
+    { queryKey, exact: true, type: 'active' },
+    { cancelRefetch: false }
+  );
+}
+
+/**
  * Seeds a viewport's key with what its other transport's key holds when the
  * key holds nothing or an older answer: a host that returns after the
  * viewport read without one, or a viewport that opens again on another
  * transport, would otherwise show older events. Seeding the cache, rather
  * than an observer-only placeholder, lets optimistic edits and rollbacks
  * update the visible events too. The copy reads once and counts as the answer
- * it copies, so switching back copies nothing.
+ * it copies, so switching back copies nothing; a key a viewport already shows
+ * reads at once.
  */
 function seedFromNewerAnswer(
   client: QueryClient,
@@ -422,7 +471,13 @@ function seedFromNewerAnswer(
     return;
   client.setQueryData(queryKey, answer, { updatedAt: 0 });
   const seeded = cache.find({ queryKey, exact: true });
-  if (seeded) fetchedAnswerOrder.set(seeded, order);
+  if (!seeded) return;
+  fetchedAnswerOrder.set(seeded, order);
+  if (seeded.getObserversCount() > 0)
+    fireAndForget(
+      readSeededViewport(client, queryKey),
+      'calendar.occurrences.seeded_read'
+    );
 }
 
 /** Reuses only the current user's date range when the transport changes. */
