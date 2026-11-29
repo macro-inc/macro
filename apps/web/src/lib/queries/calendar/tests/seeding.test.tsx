@@ -316,6 +316,76 @@ describe('a failed write', () => {
     }
   });
 
+  it('reads the week again when its rollback lands while the read selects its events', async () => {
+    vi.useFakeTimers();
+    const visible = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('visible');
+    const kept = graphqlOccurrence({ id: 'event-1:kept' });
+    const restored = graphqlOccurrence({ id: 'event-2:restored' });
+    const recordKey = (record: typeof kept) =>
+      `GraphqlCalendarOccurrence:${record.id}`;
+    const answer = (records: (typeof kept)[]): CalendarRangeCacheResult => ({
+      kind: 'range',
+      revision: parseCacheRevision(String(records.length)),
+      occurrenceKeys: records.map(recordKey),
+      gaps: [],
+      freshness: 'fresh',
+      uncertainEventKeys: [],
+      optimistic: false,
+      watermark: null,
+    });
+    let rolledBack = false;
+    const selecting = deferred<void>();
+    let notify!: Parameters<CacheHost['onCacheChanged']>[0];
+    const calendarRange = vi.fn(async () =>
+      answer(rolledBack ? [kept, restored] : [kept])
+    );
+    const readRecordsByKeys = vi.fn(async ({ keys }: { keys: string[] }) => {
+      await selecting.promise;
+      return {
+        revision: parseCacheRevision('2'),
+        records: [kept, restored]
+          .filter((record) => keys.includes(recordKey(record)))
+          .map((record) => ({ recordKey: recordKey(record), record })),
+      };
+    });
+    const host = {
+      calendarRange,
+      readRecordsByKeys,
+      onCacheChanged: (listener: typeof notify) => {
+        notify = listener;
+        return () => {};
+      },
+    } as unknown as CacheHost;
+    markCalendarCacheAnswered(host);
+    cacheHost = () => host;
+    setActiveCalendarSyncController(caughtUpController(host));
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(readRecordsByKeys).toHaveBeenCalledOnce();
+
+      // The read has the week's keys and is selecting their events when a
+      // failed delete rolls back and puts its event in the cache again. The
+      // rollback's notice joins the read still out.
+      rolledBack = true;
+      notify(parseCacheRevision('2'));
+      selecting.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+      expect({
+        reads: calendarRange.mock.calls.length,
+        items: query.data?.items.length,
+      }).toEqual({ reads: 2, items: 2 });
+    } finally {
+      selecting.resolve();
+      visible.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['removed', 'created again'] as const)(
     'leaves a viewport %s while it was out as it is',
     async (change) => {
