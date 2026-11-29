@@ -1,3 +1,4 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -470,6 +471,30 @@ describe('insertIntoMissingSoupFeeds', () => {
     });
 
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('reads the row by id inside the insert span', async () => {
+    // The cache read awaited first, so the ambient trace context is gone by
+    // the time the by-id request leaves; the span is handed to it instead.
+    let insertSpan: unknown;
+    const span = vi.spyOn(Telemetry, 'span').mockImplementation(((
+      _name: string,
+      operation: (span: unknown) => Promise<unknown>
+    ) => {
+      insertSpan = { setAttr: () => undefined, error: () => undefined };
+      return operation(insertSpan);
+    }) as never);
+    onTestFinished(() => span.mockRestore());
+    deviceCache();
+    answerById();
+    mountFeed('notified_at', () => false);
+
+    await insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at');
+
+    expect(query).toHaveBeenCalledOnce();
+    expect(query.mock.calls[0][2]).toEqual(
+      expect.objectContaining({ [TRACE_PARENT_CONTEXT_KEY]: insertSpan })
+    );
   });
 
   it.each([

@@ -40,6 +40,7 @@
  * it leaves the rows the list's pages listed, until the list's next page.
  */
 
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import {
   type Span,
   Telemetry,
@@ -308,7 +309,11 @@ async function readIntoCache(
       .query<SoupQuery, SoupQueryVariables>(
         SoupDocument,
         { input },
-        { requestPolicy: 'network-only' }
+        {
+          requestPolicy: 'network-only',
+          // The await above dropped the ambient context; the read joins the insert.
+          [TRACE_PARENT_CONTEXT_KEY]: span,
+        }
       )
       .toPromise(),
     (error) => error
