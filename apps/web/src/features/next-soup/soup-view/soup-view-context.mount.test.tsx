@@ -28,11 +28,11 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (
-    args: () => unknown,
+  useSoupItemsQuery: (
+    input: () => unknown,
     options?: () => { meta?: unknown }
   ) => {
-    args();
+    input();
     mocks.itemsOptionsEvaluated(options?.());
     return {
       data: undefined,
@@ -63,8 +63,8 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
 
 vi.mock('@queries/soup/search', () => ({
   validateSearchServiceText: () => false,
-  useSearchSoupQuery: (args: () => unknown, options?: () => unknown) => {
-    args();
+  useSearchSoupQuery: (input: () => unknown, options?: () => unknown) => {
+    input();
     mocks.searchOptionsEvaluated(options?.());
     return {
       data: undefined,

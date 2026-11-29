@@ -9,7 +9,6 @@ import {
   type SearchOperatorLookup,
   searchOperatorFilters,
   searchOperatorQuery,
-  searchOperatorTagAst,
   searchTagOperator,
   withSearchOperatorQuery,
 } from '@app/features/next-soup/core/search-operator-filters';
@@ -29,8 +28,6 @@ import {
 } from '@app/features/next-soup/create-soup-state';
 import type { FilterContext } from '@app/features/next-soup/filters/configs/';
 import {
-  bothTargetAsts,
-  compileToAst,
   NIL_UUID,
   type QueryState,
 } from '@app/features/next-soup/filters/filter-store';
@@ -43,6 +40,7 @@ import {
 import { useFeaturedDocuments } from '@app/features/next-soup/queries/featured-documents';
 import {
   getViewPreset,
+  type SoupViewSortMethod,
   VIEW_TAB_PRESETS,
 } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { createSearchState } from '@app/features/next-soup/soup-view/create-search-state';
@@ -104,8 +102,7 @@ import type {
   GroupMeta as ApiGroupMeta,
   GroupByField,
 } from '@queries/soup/grouped/types';
-import type { SoupParams } from '@queries/soup/items';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupKeys } from '@queries/soup/keys';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { createLazyMemo } from '@solid-primitives/memo';
@@ -129,6 +126,7 @@ import { unwrap } from 'solid-js/store';
 import { applyDocumentTabScope } from './document-tab-scope';
 import { resolveInitialViewFilters } from './initial-view-filters';
 import { searchAwaitsInput } from './search-awaits-input';
+import { soupViewSoupInput } from './soup-view-input';
 
 type DataSource<T> = {
   data: Accessor<T[]>;
@@ -165,7 +163,7 @@ type SoupViewInitializeOptions = {
   /** Composed views can keep their own state without overwriting legacy tab preferences. */
   persistFilters?: boolean;
   /** A composed view may own its ordering independently of legacy tabs. */
-  sortMethod?: Accessor<NonNullable<SoupParams['sort_method']> | undefined>;
+  sortMethod?: Accessor<SoupViewSortMethod | undefined>;
   initialQuery?: Query;
   initialClientFilters?: SetPredicatesInput<string>;
   initialSearchText?: string;
@@ -339,11 +337,8 @@ const persistedPredicatesFor = (
 ): SetPredicatesInput<string> | undefined =>
   persistedPredicates()[view]?.[tabId];
 
-type ApiSortMethod = Exclude<
-  NonNullable<SoupParams['sort_method']>,
-  'frecency' | 'touched_by_me' | 'notified_at'
->;
-const VALID_API_SORT_METHODS: ApiSortMethod[] = [
+/** Sort state ids the server orders by; client-only sorts send created_at. */
+const VALID_API_SORT_METHODS: SoupViewSortMethod[] = [
   'viewed_at',
   'created_at',
   'updated_at',
@@ -731,13 +726,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       : method;
   };
 
-  const soupParams = createMemo(() => {
+  const soupSort = createMemo(() => {
     const sortId = soup.sort.active()[0]?.id ?? 'updated_at';
 
     // Client-only sorts (priority, status) fall back to created_at for the API
-    const sortMethod = VALID_API_SORT_METHODS.includes(sortId as ApiSortMethod)
-      ? (sortId as ApiSortMethod)
-      : 'created_at';
+    const sortMethod =
+      VALID_API_SORT_METHODS.find((method) => method === sortId) ??
+      'created_at';
 
     const view = activeListView();
     // The direction and any forced sort belong to what the tab means —
@@ -745,13 +740,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     // user's own touches — not to the sort method state, so the preset owns
     // them. Omitted when absent so the server default (desc) applies and
     // the query keys of every existing view stay byte-identical.
-    const sortDirection = activePreset()?.sortDirection;
-
     return {
       // Mail views use a smaller page size
       limit: view === 'mail' ? 30 : 100,
-      sort_method: presetSortMethod() ?? sortMethod,
-      ...(sortDirection ? { sort_direction: sortDirection } : {}),
+      sortMethod: presetSortMethod() ?? sortMethod,
+      sortDirection: activePreset()?.sortDirection,
     };
   });
 
@@ -912,7 +905,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     );
   });
 
-  const soupBody = createMemo(() => {
+  const soupFilters = createMemo(() => {
     const operators = listsOperators() ? operatorFilters() : undefined;
     const state = operators
       ? withSearchOperatorQuery(
@@ -920,14 +913,11 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           searchOperatorQuery(operators)
         )
       : queryFilters.state;
-    const body = compileToAst(applyViewFilters(state));
-    return operators
-      ? bothTargetAsts(body, searchOperatorTagAst(operators))
-      : body;
+    return { state: applyViewFilters(state), operators };
   });
   // Server-side filters change the result set without touching the client
   // predicates or sort, so they release held row positions too.
-  soup.positions.scopeTo(soupBody);
+  soup.positions.scopeTo(soupFilters);
 
   const search = createSearchState({
     surface: () => activeListView() ?? 'soup',
@@ -1080,12 +1070,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   // The Soup query facade owns GraphQL eligibility and its error state. Its
   // urql implementation keeps loaded pages subscribed to the normalized cache.
-  const itemsQuery = useSoupAstItemsQuery(
-    () => ({
-      params: soupParams(),
-      body: soupBody(),
-      groupBy: serverGroupByField(),
-    }),
+  const itemsQuery = useSoupItemsQuery(
+    () =>
+      soupViewSoupInput({
+        ...soupFilters(),
+        ...soupSort(),
+        groupBy: serverGroupByField(),
+      }),
     () => {
       const view = activeListView();
       // The clientFilters predicates can't separate signal from noise emails
