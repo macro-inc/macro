@@ -595,8 +595,12 @@ describe('Quick Access local projection', () => {
       exporter
         .getFinishedSpans()
         .filter((span) => span.name === 'quick_access.complete_rows')
-        .map((span) => span.attributes['search.result_count'])
-    ).toEqual([3]);
+        .map(({ attributes }) => [
+          attributes['search.completion_count'],
+          attributes['search.result_count'],
+          attributes['search.page_count'],
+        ])
+    ).toEqual([[1, 3, undefined]]);
   });
 
   it('keeps a shown row its pending late read may list again through a replay and a new query, until that read answers', async () => {

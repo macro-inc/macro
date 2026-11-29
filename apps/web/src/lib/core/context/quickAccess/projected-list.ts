@@ -386,7 +386,7 @@ export function createProjectedList<T extends { id: string }>(options: {
       const completed = await span.span(
         'quick_access.complete_rows',
         async (span) => {
-          span.setAttr('search.page_count', completions.length);
+          span.setAttr('search.completion_count', completions.length);
           span.setAttr('search.pending_count', pendingIds.size);
           const settled = await settleCompletions(completions);
           let failed = 0;
