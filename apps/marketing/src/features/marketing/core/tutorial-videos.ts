@@ -7,7 +7,7 @@ export const TUTORIAL_VIDEOS = {
   home: {
     feature: 'Home',
     title: 'Learn how to use Macro Home',
-    length: '1:04',
+    length: '1:06',
   },
   forms: {
     feature: 'Forms',
@@ -32,17 +32,17 @@ export const TUTORIAL_VIDEOS = {
   mail: {
     feature: 'Email',
     title: 'Learn how to use Macro Mail',
-    length: '1:56',
+    length: '1:53',
   },
   tasks: {
     feature: 'Tasks',
     title: 'Learn how to use Macro Tasks',
-    length: '1:20',
+    length: '1:25',
   },
   chat: {
     feature: 'Chat',
     title: 'Learn how to use Macro Chat',
-    length: '1:11',
+    length: '1:12',
   },
   docs: {
     feature: 'Docs',
@@ -73,7 +73,7 @@ export const TUTORIAL_VIDEOS = {
   agents: {
     feature: 'Agents',
     title: 'Learn how to use Macro Agents',
-    length: '0:56',
+    length: '1:18',
   },
   macrod: {
     feature: 'MacroD',
@@ -94,7 +94,7 @@ export const TUTORIAL_VIDEOS = {
   routines: {
     feature: 'Routines',
     title: 'Learn how to use Macro Routines',
-    length: '1:01',
+    length: '1:22',
   },
   skills: {
     feature: 'Skills',

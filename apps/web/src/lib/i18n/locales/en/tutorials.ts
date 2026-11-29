@@ -14,7 +14,7 @@ export default {
   mailBlock: 'Macro Mail',
   mailSnippet:
     'Every account in one inbox, plus channels, tasks, routines and agents',
-  mailLength: '1:56',
+  mailLength: '1:53',
   crmTitle: 'Learn how to use Macro CRM',
   crmBlock: 'Macro CRM',
   crmSnippet:
@@ -48,13 +48,13 @@ export default {
   tasksTitle: 'Learn how to use Macro Tasks',
   tasksBlock: 'Macro Tasks',
   tasksSnippet:
-    'List, board and timeline, projects and tags, and tasks made from chat',
-  tasksLength: '1:20',
+    'List, board and timeline, projects and tags, and everything on a task',
+  tasksLength: '1:25',
   chatTitle: 'Learn how to use Macro Chat',
   chatBlock: 'Macro Chat',
   chatSnippet:
-    'Mention anything, turn messages into tasks, inline replies and a real inbox',
-  chatLength: '1:11',
+    'Threads, tasks from messages, and mentions for teammates, agents and docs',
+  chatLength: '1:12',
   callsTitle: 'Learn how to use Macro Calls',
   callsBlock: 'Macro Calls',
   callsSnippet:
@@ -74,7 +74,7 @@ export default {
   homeBlock: 'Macro Home',
   homeSnippet:
     'One list for everything that needs you, with everything linked both ways',
-  homeLength: '1:04',
+  homeLength: '1:06',
   whatsappTitle: 'Learn how to use WhatsApp in Macro',
   whatsappBlock: 'WhatsApp in Macro',
   whatsappSnippet:
@@ -83,8 +83,8 @@ export default {
   agentsTitle: 'Learn how to use Macro Agents',
   agentsBlock: 'Macro Agents',
   agentsSnippet:
-    'Agents in your channels, tasks for agents, macroD, and every step they take',
-  agentsLength: '0:56',
+    'Mention an agent, assign it a task or ask it directly, then add your own',
+  agentsLength: '1:18',
   macrodTitle: 'Learn how to use MacroD',
   macrodBlock: 'MacroD',
   macrodSnippet:
