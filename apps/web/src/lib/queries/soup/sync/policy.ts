@@ -1,6 +1,7 @@
 /**
- * The parts of the sync runner the startup path needs. No runtime imports:
- * `backfill.ts` loads the pass runner only when it streams.
+ * How the streamed sync reads a host's answers and sizes its streams: which
+ * HTTP statuses mean wait, retry or page instead, and how many pages each
+ * second-pass stream asks for.
  */
 import type {
   SyncFailure,
@@ -20,7 +21,7 @@ export const isServerBusy = (failure: SyncFailure): boolean =>
 
 /**
  * Client errors this client may outlast: an expired session (401: the cookie
- * is refreshed before the next attempt, `run.ts`), a request the server or a proxy timed out (408),
+ * is refreshed before the next attempt, `start-stream.ts`), a request the server or a proxy timed out (408),
  * and a busy server (`SYNC_BUSY_STATUSES`).
  */
 const SYNC_TRANSIENT_CLIENT_STATUSES: readonly number[] = [
@@ -72,7 +73,7 @@ export const SECOND_PASS_STREAM = {
 } as const;
 
 /** Pages the first second-pass stream asks for (no rate known yet). */
-export const SECOND_PASS_MAX_PAGES = 20;
+const SECOND_PASS_MAX_PAGES = 20;
 
 /**
  * Pages the next second-pass stream asks for, from the previous stream's

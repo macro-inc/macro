@@ -18,8 +18,8 @@ export type SyncResume = {
 };
 
 /** Pause after the first stop; doubled per further stop, up to the cap. */
-export const SYNC_RESUME_PAUSE_MS = 60_000;
-export const SYNC_RESUME_PAUSE_MAX_MS = 5 * 60_000;
+const SYNC_RESUME_PAUSE_MS = 60_000;
+const SYNC_RESUME_PAUSE_MAX_MS = 5 * 60_000;
 
 /**
  * The pause after the sync's `stops`-th stop in a row, spread by a fifth

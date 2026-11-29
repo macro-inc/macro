@@ -61,7 +61,7 @@ import {
   soupBackfillLaneContract,
   soupBackfillLaneLocks,
 } from './backfill-contract';
-import { isSyncHost } from './sync/host';
+import { isSyncHost } from './sync/policy';
 import { runStreamedSyncUntilDone } from './sync/stream';
 
 const PAGE_LIMIT = 100;

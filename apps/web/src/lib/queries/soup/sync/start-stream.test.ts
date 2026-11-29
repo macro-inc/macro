@@ -4,7 +4,7 @@ import type {
   SyncStartArgs,
 } from '@graphql-cache/sync-protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runSyncPass } from './run';
+import { startSyncStream } from './start-stream';
 
 const mailProfile = vi.hoisted(() => ({
   read: async () => ({ profile: 'v5' }),
@@ -32,19 +32,21 @@ afterEach(() => {
   mailProfile.read = async () => ({ profile: 'v5' });
 });
 
-describe('runSyncPass', () => {
+describe('startSyncStream', () => {
   it('names the pass and leaves planning the lanes to the server', async () => {
     const cache = host();
     await expect(
-      runSyncPass(
+      startSyncStream(
         cache,
-        'second',
         {
+          pass: 'second',
+          calendar: { timeZone: 'Europe/Berlin' },
           completedSince: '2026-11-02T00:00:00.000Z',
-          skipLanes: new Set(['email-older']),
+          skipLanes: ['email-older'],
           maxPages: 20,
         },
-        { traceparent: '00-trace-span-01' }
+        { traceparent: '00-trace-span-01' },
+        new AbortController().signal
       )
     ).resolves.toEqual(COMPLETE);
     const [args] = cache.syncStart.mock.calls[0] ?? [];
@@ -54,9 +56,7 @@ describe('runSyncPass', () => {
         'x-macro-mail-cache-profile': 'v5',
         traceparent: '00-trace-span-01',
       },
-      calendar: {
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      },
+      calendar: { timeZone: 'Europe/Berlin' },
       completedSince: '2026-11-02T00:00:00.000Z',
       skipLanes: ['email-older'],
       maxPages: 20,
@@ -65,24 +65,12 @@ describe('runSyncPass', () => {
     expect(cache.syncState).not.toHaveBeenCalled();
   });
 
-  it('asks for no calendar windows while calendars read REST', async () => {
-    const cache = host();
-    await runSyncPass(cache, 'first', {
-      calendar: false,
-      skipLanes: new Set(),
-    });
-    const [args] = cache.syncStart.mock.calls[0] ?? [];
-    expect(args).not.toHaveProperty('calendar');
-    expect(args).not.toHaveProperty('skipLanes');
-    expect(args).not.toHaveProperty('maxPages');
-  });
-
   it('starts no run once aborted, even while it reads the request headers', async () => {
     const cache = host();
     const aborted = new AbortController();
     aborted.abort();
     await expect(
-      runSyncPass(cache, 'first', {}, {}, aborted.signal)
+      startSyncStream(cache, { pass: 'first' }, {}, aborted.signal)
     ).resolves.toEqual({ ok: false, failure: { kind: 'aborted' } });
 
     let answerProfile: (profile: { profile: string }) => void = () => {};
@@ -91,7 +79,12 @@ describe('runSyncPass', () => {
         answerProfile = resolve;
       });
     const abortedLater = new AbortController();
-    const outcome = runSyncPass(cache, 'first', {}, {}, abortedLater.signal);
+    const outcome = startSyncStream(
+      cache,
+      { pass: 'first' },
+      {},
+      abortedLater.signal
+    );
     abortedLater.abort();
     answerProfile({ profile: 'v5' });
     await expect(outcome).resolves.toEqual({
@@ -110,14 +103,26 @@ describe('runSyncPass', () => {
     };
     cache.syncStart.mockResolvedValueOnce(expired);
     fetchToken.mockClear();
-    await expect(runSyncPass(cache, 'first')).resolves.toEqual(expired);
+    await expect(
+      startSyncStream(
+        cache,
+        { pass: 'first' },
+        {},
+        new AbortController().signal
+      )
+    ).resolves.toEqual(expired);
     expect(fetchToken).toHaveBeenCalledOnce();
 
     cache.syncStart.mockResolvedValueOnce({
       ok: false,
       failure: { kind: 'http', status: 503 },
     });
-    await runSyncPass(cache, 'first');
+    await startSyncStream(
+      cache,
+      { pass: 'first' },
+      {},
+      new AbortController().signal
+    );
     expect(fetchToken).toHaveBeenCalledOnce();
   });
 });

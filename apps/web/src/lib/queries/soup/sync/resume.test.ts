@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  SYNC_RESUME_PAUSE_MAX_MS,
-  SYNC_RESUME_PAUSE_MS,
-  syncResumePauseMs,
-  waitToResumeSync,
-} from './resume';
+import { syncResumePauseMs, waitToResumeSync } from './resume';
+
+// One minute after the first stop, doubled per stop up to five minutes.
+const SYNC_RESUME_PAUSE_MS = 60_000;
+const SYNC_RESUME_PAUSE_MAX_MS = 5 * 60_000;
 
 describe('syncResumePauseMs', () => {
   it('doubles per stop up to the cap, spread by a fifth either way', () => {

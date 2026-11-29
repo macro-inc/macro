@@ -20,7 +20,7 @@ import type {
   SyncRunOutcome,
 } from '@graphql-cache/sync-protocol';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { isServerBusy } from './host';
+import { isServerBusy } from './policy';
 import type { SyncResume } from './resume';
 
 /**

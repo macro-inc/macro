@@ -72,7 +72,7 @@ import {
   readContactCacheScope,
 } from '../contacts/cache-scope';
 import { queryReadyGate } from '../gate';
-import { isSyncHost } from '../soup/sync/host';
+import { isSyncHost } from '../soup/sync/policy';
 import { subscribeToVisibleCacheChanges } from '../subscribe-to-visible-cache-changes';
 import {
   ACCOUNT_WIDE_REFRESH_INTERVAL_MS,

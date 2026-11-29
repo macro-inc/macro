@@ -113,12 +113,11 @@ vi.mock('@core/constant/featureFlags', () => ({
   ENABLE_GRAPHQL_BACKFILL: true,
   enableGraphqlCalendar: { key: 'enable-graphql-calendar' },
   enableStreamedCacheSync: { key: 'enable-streamed-cache-sync' },
-  isFeatureEnabled: () => false,
 }));
 
 // The streamed sync's plans and host calls are mocked here.
-const runSyncPass = vi.hoisted(() => vi.fn());
-vi.mock('./sync/run', () => ({ runSyncPass }));
+const startSyncStream = vi.hoisted(() => vi.fn());
+vi.mock('./sync/start-stream', () => ({ startSyncStream }));
 
 vi.mock('@core/cross-tab/tab-leader', () => ({
   createTabLeaderSignal: leaderMocks.createTabLeaderSignal,
@@ -248,7 +247,7 @@ describe('streamed cache sync', () => {
       setAttr: vi.fn(),
       end: vi.fn(),
     }));
-    runSyncPass.mockReset().mockReturnValue(new Promise(() => {}));
+    startSyncStream.mockReset().mockReturnValue(new Promise(() => {}));
   });
 
   afterEach(() => {
@@ -259,9 +258,11 @@ describe('streamed cache sync', () => {
     streamedSync(true);
     const rendered = render(() => <BackfillRunner userId="user-1" />);
 
-    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalled());
-    expect(runSyncPass.mock.calls[0]?.[0]).toBe(syncCacheHost);
-    expect(runSyncPass.mock.calls[0]?.[1]).toBe('first');
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalled());
+    expect(startSyncStream.mock.calls[0]?.[0]).toBe(syncCacheHost);
+    expect(startSyncStream.mock.calls[0]?.[1]).toMatchObject({
+      pass: 'first',
+    });
     expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
     rendered.unmount();
   });
@@ -273,7 +274,7 @@ describe('streamed cache sync', () => {
     await vi.waitFor(() =>
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    expect(runSyncPass).not.toHaveBeenCalled();
+    expect(startSyncStream).not.toHaveBeenCalled();
     rendered.unmount();
   });
 
@@ -294,10 +295,10 @@ describe('streamed cache sync', () => {
     const rendered = render(() => <BackfillRunner userId="user-1" />);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
-    expect(runSyncPass).not.toHaveBeenCalled();
+    expect(startSyncStream).not.toHaveBeenCalled();
 
     setFlag({ enabled: true, payload: undefined, loading: false });
-    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledOnce());
     expect(graphqlMocks.hydrateGraphqlSoup).not.toHaveBeenCalled();
     rendered.unmount();
   });
@@ -324,19 +325,19 @@ describe('streamed cache sync', () => {
           : () => ({ enabled: true, payload: undefined })
       );
     const rendered = render(() => <BackfillRunner userId="user-1" />);
-    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalledOnce());
-    expect(runSyncPass.mock.calls[0]?.[2]).toMatchObject({ calendar: false });
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledOnce());
+    expect(startSyncStream.mock.calls[0]?.[1]).not.toHaveProperty('calendar');
 
     setCalendar(true);
-    await vi.waitFor(() => expect(runSyncPass).toHaveBeenCalledTimes(2));
-    expect(runSyncPass.mock.calls[1]?.[2]).toMatchObject({ calendar: true });
+    await vi.waitFor(() => expect(startSyncStream).toHaveBeenCalledTimes(2));
+    expect(startSyncStream.mock.calls[1]?.[1]).toHaveProperty('calendar');
     rendered.unmount();
   });
 
   it('falls back to paging when the host cannot stream', async () => {
     streamedSync(true);
     // An older native build answers that it has no sync.
-    runSyncPass.mockResolvedValue({
+    startSyncStream.mockResolvedValue({
       ok: false,
       failure: { kind: 'unsupported' },
     });
@@ -345,7 +346,7 @@ describe('streamed cache sync', () => {
     await vi.waitFor(() =>
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
-    expect(runSyncPass).toHaveBeenCalledOnce();
+    expect(startSyncStream).toHaveBeenCalledOnce();
     rendered.unmount();
   });
 });
