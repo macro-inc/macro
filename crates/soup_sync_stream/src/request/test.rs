@@ -38,7 +38,7 @@ fn accepts_a_pass_with_saved_lanes_and_calendar_coverage() {
     assert_eq!(plan.pass, Pass::First);
     assert_eq!(plan.saved_lanes, 3);
     assert_eq!(plan.max_pages, Some(20));
-    assert!(plan.lane_count() > 0);
+    assert!(!plan.lanes.is_empty());
 }
 
 #[test]

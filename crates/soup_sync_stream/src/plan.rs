@@ -290,8 +290,8 @@ fn calendar_lane(
 }
 
 fn catalog_id(id: &str) -> Result<LaneId, RequestError> {
-    LaneId::try_from(id.to_owned()).map_err(|_| RequestError::Catalog {
+    LaneId::try_from(id.to_owned()).map_err(|error| RequestError::Catalog {
         lane: id.to_owned(),
-        source: LaneError::InvalidId,
+        source: error.into(),
     })
 }

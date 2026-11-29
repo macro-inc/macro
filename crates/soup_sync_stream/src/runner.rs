@@ -139,21 +139,9 @@ impl LaneFailure {
     }
 }
 
-/// The stream's frames, in order. The next page runs only when the stream is
-/// polled past the previous frames; dropping the stream stops the loop.
-/// Fused: polling after the end keeps returning `None`.
-pub fn frames<E: PageExecutor>(
-    plan: SyncPlan,
-    executor: E,
-) -> impl Stream<Item = Frame> + Send + 'static {
-    stream::unfold(Runner::new(plan, executor), |mut runner| async move {
-        let frame = runner.next_frame().await?;
-        Some((frame, runner))
-    })
-    .fuse()
-}
-
-/// [`frames`] encoded as NDJSON lines, traced as one `soup.sync_stream` span.
+/// The stream's frames encoded as NDJSON lines, in order, traced as one
+/// `soup.sync_stream` span. The next page runs only when the stream is polled
+/// past the previous lines; dropping the stream stops the loop.
 /// Fused, because HTTP bodies can be polled again after they end (the gzip
 /// response layer does): a bare `unfold` panics on that poll.
 pub fn ndjson_stream<E: PageExecutor>(

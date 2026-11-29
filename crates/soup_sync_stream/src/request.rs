@@ -302,10 +302,6 @@ impl SyncPlan {
         self
     }
 
-    /// How many lanes the stream runs.
-    pub fn lane_count(&self) -> usize {
-        self.lanes.len()
-    }
 }
 
 /// A requested protocol for [`RequestError::UnsupportedProtocol`]'s message.

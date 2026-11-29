@@ -24,7 +24,7 @@ membership and restart-on-run lanes start fresh, and calendar windows fill
 what the 32-lane cap leaves. A pass that starts in the stream is stamped no
 later than the replica's replay position the caller passes (`reads_as_of`),
 so a lagging replica cannot make the next catch-up skip rows.
-`frames` / `ndjson_stream` run lanes in order over a `PageExecutor`, one page
+`ndjson_stream` runs lanes in order over a `PageExecutor`, one page
 per poll, each lane's `lane` line first: the next page executes only when the
 reader asks for the next line, and dropping the stream stops the loop.
 Before each page the loop waits for the executor's `turn`; DSS backs it with
@@ -136,7 +136,7 @@ whose pages took the least time first.
   identifies its run in the body's optional `client` object (session, stream
   index, platform), read leniently and recorded only when valid; the caller
   adds the opaque viewer id (`SyncPlan::with_viewer_id`).
-- `frames` and `ndjson_stream` are fused: HTTP bodies can be polled again after
+- `ndjson_stream` (and the tests' `frames`) are fused: HTTP bodies can be polled again after
   they end (the gzip response layer's reader does), and a bare `unfold` panics
   on that poll, which truncates the compressed response.
 

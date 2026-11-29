@@ -145,6 +145,20 @@ fn resume(cursor: &str, items: u32) -> Option<Value> {
     Some(resume_checkpoint(cursor, items, PASS_STARTED_AT))
 }
 
+/// The stream's frames, in order. The next page runs only when the stream is
+/// polled past the previous frames; dropping the stream stops the loop.
+/// Fused: polling after the end keeps returning `None`.
+fn frames<E: PageExecutor>(
+    plan: SyncPlan,
+    executor: E,
+) -> impl Stream<Item = Frame> + Send + 'static {
+    stream::unfold(Runner::new(plan, executor), |mut runner| async move {
+        let frame = runner.next_frame().await?;
+        Some((frame, runner))
+    })
+    .fuse()
+}
+
 /// The stream's frames without its `lane` lines, which
 /// `declares_each_lane_once_before_anything_else_of_it` covers.
 async fn run(plan: SyncPlan, executor: impl PageExecutor) -> Vec<Frame> {

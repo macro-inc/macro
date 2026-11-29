@@ -134,8 +134,8 @@ impl LanePaging {
 #[derive(Debug, thiserror::Error)]
 pub enum LaneError {
     /// The id is not `[a-z0-9-]{1,64}`.
-    #[error("lane id must match [a-z0-9-]{{1,64}}")]
-    InvalidId,
+    #[error(transparent)]
+    InvalidId(#[from] InvalidLaneId),
     /// The query is not valid GraphQL.
     #[error("query does not parse: {0}")]
     QueryParse(#[source] parser::Error),
