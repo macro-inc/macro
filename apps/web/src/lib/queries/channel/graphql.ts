@@ -4,11 +4,11 @@ import {
   type SearchDocumentWire,
   selectRecords,
 } from '@graphql-cache/index';
+import { normalizeChannelType } from '@queries/soup/graphql/record-fields';
 import {
   type GraphqlChannelQuickAccessFieldsFragment,
   GraphqlChannelQuickAccessFieldsFragmentDoc,
 } from '@service-storage/graphql/generated/graphql';
-import { match } from 'ts-pattern';
 
 /** Minimal cached GraphQL channel fields used by Quick Access. */
 export type CachedGraphqlChannel = {
@@ -22,18 +22,6 @@ export type CachedGraphqlChannel = {
   viewedAt?: string;
   interactedAt?: string;
 };
-
-function normalizeChannelType(
-  channelType: string
-): CachedGraphqlChannel['channelType'] {
-  return match<string, CachedGraphqlChannel['channelType']>(
-    channelType.toLowerCase()
-  )
-    .with('direct_message', () => 'direct_message')
-    .with('private', () => 'private')
-    .with('team', () => 'team')
-    .otherwise(() => 'public');
-}
 
 /** Materializes supplied cached GraphQL channel search hits. */
 export async function materializeCachedGraphqlChannels(

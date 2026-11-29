@@ -116,8 +116,18 @@ export function mapDocumentSubType(subType: GraphqlSoupDocument['subType']) {
     .exhaustive(() => undefined);
 }
 
-export function normalizeChannelType(channelType: string) {
-  return channelType.toLowerCase();
+/**
+ * A channel's type as entities spell it. The server sends one of the four
+ * below; a type this client does not know reads as a public channel.
+ */
+export function normalizeChannelType(
+  channelType: string
+): 'direct_message' | 'private' | 'public' | 'team' {
+  return match(channelType.toLowerCase())
+    .with('direct_message', () => 'direct_message' as const)
+    .with('private', () => 'private' as const)
+    .with('team', () => 'team' as const)
+    .otherwise(() => 'public' as const);
 }
 
 /** An agent session's own row fields in the REST shape, without the
