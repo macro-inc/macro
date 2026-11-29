@@ -9,7 +9,7 @@ import type { PersistedQueryEntry } from '@queries/persistence/per-query-idb';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const { client, platform, spans, soupSession } = vi.hoisted(() => ({
+const { client, drafts, platform, spans, soupSession } = vi.hoisted(() => ({
   client: {
     current: undefined as
       | {
@@ -26,6 +26,7 @@ const { client, platform, spans, soupSession } = vi.hoisted(() => ({
     errors: unknown[];
   }[],
   soupSession: { fail: undefined as Error | undefined },
+  drafts: { cleared: undefined as Promise<void> | undefined },
 }));
 
 // Records spans in place of the exporter: names, attributes and errors.
@@ -76,7 +77,7 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
 }));
 vi.mock('@ui', () => ({ confirmDialog: vi.fn(async () => true) }));
 vi.mock('@queries/email/local-drafts', () => ({
-  clearLocalDrafts: vi.fn(async () => {}),
+  clearLocalDrafts: () => drafts.cleared ?? Promise.resolve(),
   flushLocalDrafts: vi.fn(async () => {}),
   listLocalDrafts: vi.fn(async () => []),
 }));
@@ -168,6 +169,7 @@ async function signIn(host: CacheHost = storageHost()) {
     createPerQueryIDBStore({ dbName: storeName(name, scope) });
   return {
     clearLocalAuthSession,
+    queryClient,
     // Read before logout: a rotation must not make the old stores look empty
     // by reading new ones.
     scope: queryPersistenceScope,
@@ -201,6 +203,7 @@ afterEach(() => {
   globalThis.indexedDB = new IDBFactory();
   platform.tauri = false;
   soupSession.fail = undefined;
+  drafts.cleared = undefined;
   spans.length = 0;
   client.current = undefined;
 });
@@ -313,6 +316,8 @@ it('records what logout cleared on its spans, and no account identifiers', async
     'auth.logout.retired_stores_failed': 0,
     'auth.logout.retired_stores_timed_out': false,
   });
+  // Emptying the recent background list creates no database for it.
+  expect(await databaseNames()).not.toContain('macro-recent-background-images');
   const recorded = JSON.stringify(
     spans.map((span) => [...span.attributes.values()])
   );
@@ -365,6 +370,36 @@ it('leaves no desktop store of the old scope when the cache host wipe fails', as
 
   await clearLocalAuthSession();
   // The signed-out marker logout sets must not recreate a retired store.
+  await new Promise((resolve) => setTimeout(resolve, PAST_WRITE_DEBOUNCE_MS));
+
+  expect(localStorage.getItem('graphql-cache:scope')).not.toBe(scope);
+  expect(await storesOf(scope)).toEqual([]);
+});
+
+it('leaves no store of the old scope when a query is written while logout waits on other wipes', async () => {
+  const { clearLocalAuthSession, queryClient, scope, storesOf } = await signIn({
+    ...storageHost(),
+    clear: async () => {
+      throw new Error('cache wipe failed');
+    },
+  });
+  let settleDrafts!: () => void;
+  drafts.cleared = new Promise<void>((resolve) => {
+    settleDrafts = resolve;
+  });
+
+  const logout = clearLocalAuthSession();
+  // After the in-place clear, a late response lands before drafts settle.
+  await vi.waitFor(() =>
+    expect(
+      span('auth.logout.clear_local').attributes.has(
+        'auth.logout.scopes_cleared'
+      )
+    ).toBe(true)
+  );
+  queryClient.setQueryData(['channel', 'directory', USER], [{ id: 'c-1' }]);
+  settleDrafts();
+  await logout;
   await new Promise((resolve) => setTimeout(resolve, PAST_WRITE_DEBOUNCE_MS));
 
   expect(localStorage.getItem('graphql-cache:scope')).not.toBe(scope);

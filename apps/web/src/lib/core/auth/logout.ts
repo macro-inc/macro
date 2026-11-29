@@ -63,6 +63,8 @@ const unauthenticatedUserInfo: UserInfoData = {
 
 /** Bounds the deletion of retired scopes' stores; the next session never reads them. */
 const RETIRED_STORE_DELETE_TIMEOUT_MS = 5000;
+/** Bounds emptying the recent background list behind its queued writes. */
+const RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS = 5000;
 
 export function clearLocalAuthSession(
   cause: 'logout' | 'session-expired' = 'logout'
@@ -93,7 +95,10 @@ function clearLocalSession(
     clearDocumentQueryCache(queryClient);
     clearTeamCalendarQueries();
     // Device-wide, not per account; settles whether or not storage took it.
-    const backgroundsCleared = clearRecentBackgrounds();
+    const backgroundsCleared = raceTimeout(
+      clearRecentBackgrounds(),
+      RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS
+    );
     // Start every wipe before waiting, including stores not hydrated this session.
     const results = await Promise.allSettled([
       diagnosticsCleared,
@@ -121,7 +126,7 @@ function clearLocalSession(
     span.setAttr('auth.logout.failed_steps', failedSteps);
     span.setAttr(
       'auth.logout.recent_backgrounds_cleared',
-      await backgroundsCleared
+      (await backgroundsCleared) === true
     );
     if (failedSteps > 0) await rotateCacheScope();
     const nextScope = getOrCreateCacheScope();
