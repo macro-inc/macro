@@ -1,7 +1,20 @@
-import { errAsync, okAsync } from 'neverthrow';
-import { describe, expect, it, vi } from 'vitest';
-import type { DatabaseApi } from '../core/api';
-import { readDatabasePages } from './api-source';
+import { QueryClient } from '@tanstack/solid-query';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { createRoot, createSignal } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  DatabaseApi,
+  DatabaseRowPage,
+  DatabaseRowRequest,
+} from '../core/api';
+import type { DatabaseViewState } from '../core/view-state';
+import type { DatabaseReadFailure } from '../core/write-failure';
+import {
+  createDatabaseApiSource,
+  readDatabasePages,
+  rowsScope,
+  tableRowsQueryOptions,
+} from './api-source';
 
 const request = { tableId: 'table', query: { filter: null } };
 function api(readRows: DatabaseApi['readRows']): DatabaseApi {
@@ -74,5 +87,213 @@ describe('API row pagination', () => {
       rowIds: ['held'],
       cursor: undefined,
     });
+  });
+});
+
+const ascending: DatabaseViewState['query'] = {
+  filter: null,
+  sort: [{ column: 'name', direction: 'ascending' }],
+};
+const descending: DatabaseViewState['query'] = {
+  filter: null,
+  sort: [{ column: 'name', direction: 'descending' }],
+};
+const filtered: DatabaseViewState['query'] = {
+  filter: {
+    conjunction: 'and',
+    conditions: [
+      {
+        kind: 'condition',
+        column: 'name',
+        test: { kind: 'presence', operator: 'isEmpty' },
+      },
+    ],
+  },
+};
+
+describe('rows scope', () => {
+  const key = (
+    host: string,
+    table: string,
+    query: DatabaseViewState['query']
+  ) =>
+    tableRowsQueryOptions(api(vi.fn()), [host, 'database-editor', table], {
+      tableId: table,
+      query,
+    }).queryKey;
+  it('ignores only the sort', () => {
+    const unsorted = rowsScope(key('crm', 'table', { filter: null }));
+    expect(rowsScope(key('crm', 'table', ascending))).toBe(unsorted);
+    expect(rowsScope(key('crm', 'table', descending))).toBe(unsorted);
+    expect(rowsScope(key('crm', 'table', filtered))).not.toBe(unsorted);
+    expect(rowsScope(key('crm', 'other', { filter: null }))).not.toBe(unsorted);
+    expect(rowsScope(key('team-b', 'table', { filter: null }))).not.toBe(
+      unsorted
+    );
+  });
+});
+
+/** A read the test answers by hand, in any order. */
+type Pending = {
+  query: DatabaseRowRequest['query'];
+  answer(result: DatabaseRowPage | DatabaseReadFailure): void;
+};
+
+describe('API rows across view changes', () => {
+  const clients: QueryClient[] = [];
+  const disposers: (() => void)[] = [];
+  afterEach(() => {
+    for (const dispose of disposers.splice(0)) dispose();
+    for (const client of clients.splice(0)) client.clear();
+  });
+
+  function mount(query: DatabaseViewState['query']) {
+    const pending: Pending[] = [];
+    const readRows = vi.fn<DatabaseApi['readRows']>(
+      (request) =>
+        new ResultAsync(
+          new Promise((resolve) =>
+            pending.push({
+              query: request.query,
+              answer: (result) =>
+                resolve(
+                  'rows' in result
+                    ? okAsync<DatabaseRowPage, DatabaseReadFailure>(result)
+                    : errAsync<DatabaseRowPage, DatabaseReadFailure>(result)
+                ),
+            })
+          )
+        )
+    );
+    const host: DatabaseApi = {
+      key: ['test'],
+      readRows,
+      readTable: () =>
+        okAsync({
+          id: 'table',
+          databaseId: 'database',
+          name: 'Table',
+          version: 1,
+          columns: [],
+        }),
+      applyOps: () => okAsync({ results: [] }),
+    };
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    clients.push(client);
+    const [view, setView] = createSignal<DatabaseViewState>({
+      query,
+      layout: { kind: 'table', columns: [] },
+    });
+    const source = createRoot((dispose) => {
+      disposers.push(dispose);
+      return createDatabaseApiSource({
+        api: host,
+        tableId: 'table',
+        view,
+        client,
+      }).rows;
+    });
+    const latest = async () => {
+      await vi.waitFor(() => expect(pending.length).toBeGreaterThan(0));
+      return pending.at(-1)!;
+    };
+    const ids = () => source.snapshot()?.rows.map((row) => row.rowId);
+    return {
+      source,
+      pending,
+      latest,
+      ids,
+      query: (query: DatabaseViewState['query']) =>
+        setView((current) => ({ ...current, query })),
+    };
+  }
+  const page = (...ids: string[]): DatabaseRowPage => ({
+    rows: ids.map((rowId) => ({ rowId, cells: {} })),
+    tableVersion: 1,
+  });
+
+  it('shows a skeleton on first load, with no rows to keep', async () => {
+    const table = mount({ filter: null });
+    await table.latest();
+    expect(table.source.loading()).toBe(true);
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+  });
+
+  it('keeps the current rows while a new sort loads, then shows its order', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    expect(table.source.loading()).toBe(false);
+    expect(table.source.settling?.()).toBe(true);
+    expect(table.ids()).toEqual(['b', 'a']);
+    table.pending[1]!.answer(page('a', 'b'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['a', 'b']));
+    expect(table.source.settling?.()).toBe(false);
+  });
+
+  it('never carries rows across a filter change', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(filtered);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    expect(table.source.loading()).toBe(true);
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+  });
+
+  it('drops the kept rows and reports the failure when the sorted read fails', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    table.pending[1]!.answer({ kind: 'fetch', message: 'Forbidden' });
+    await vi.waitFor(() => expect(table.source.error()).toBeDefined());
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+  });
+
+  it('shows only the latest sort when an earlier one answers last', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('c', 'a', 'b'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['c', 'a', 'b']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(3));
+    expect(table.pending[1]!.query).toEqual(ascending);
+    expect(table.pending[2]!.query).toEqual(descending);
+    table.pending[2]!.answer(page('c', 'b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['c', 'b', 'a']));
+    expect(table.source.settling?.()).toBe(false);
+    table.pending[1]!.answer(page('a', 'b', 'c'));
+    // Let the stale answer settle into its own cache entry.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(table.ids()).toEqual(['c', 'b', 'a']);
+    expect(table.source.settling?.()).toBe(false);
+  });
+
+  it('keeps settling until the latest sort answers, whatever answers first', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('c', 'a', 'b'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['c', 'a', 'b']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(3));
+    table.pending[1]!.answer(page('a', 'b', 'c'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The ascending answer is not the descending view's result.
+    expect(table.source.settling?.()).toBe(true);
+    expect(table.ids()).not.toEqual(['a', 'b', 'c']);
+    table.pending[2]!.answer(page('c', 'b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['c', 'b', 'a']));
+    expect(table.source.settling?.()).toBe(false);
   });
 });

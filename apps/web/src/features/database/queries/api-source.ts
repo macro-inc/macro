@@ -1,5 +1,6 @@
 import { queryReadyGate } from '@queries/gate';
 import {
+  hashKey,
   type QueryClient,
   type QueryKey,
   queryOptions,
@@ -74,13 +75,31 @@ function tableSchemaQueryOptions(
   });
 }
 
-function tableRowsQueryOptions(
+/**
+ * Everything but the sort: two reads in the same scope return the same rows,
+ * in a different order. Any other difference (table, host, filter) is
+ * another set of rows.
+ */
+export function rowsScope(queryKey: QueryKey) {
+  const query = queryKey.at(-1) as Partial<DatabaseRowRequest['query']>;
+  return hashKey([...queryKey.slice(0, -1), { ...query, sort: undefined }]);
+}
+
+export function tableRowsQueryOptions(
   api: DatabaseApi,
   key: QueryKey,
   request: DatabaseRowRequest
 ) {
+  const queryKey = [...key, 'rows', request.query];
+  const scope = rowsScope(queryKey);
   return queryOptions({
-    queryKey: [...key, 'rows', request.query],
+    queryKey,
+    // A new sort keeps the rows on screen until its own order arrives;
+    // nothing else may reuse them.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && rowsScope(previousQuery.queryKey) === scope
+        ? previous
+        : undefined,
     queryFn: async () => {
       const result = await readDatabasePages(api, request);
       if (result.isErr()) throw result.error;
@@ -164,6 +183,7 @@ export function createDatabaseApiSource(args: {
           : undefined,
       loading: () => table.isPending || rows.isPending,
       refreshing: () => table.isRefetching || rows.isRefetching,
+      settling: () => rows.isPlaceholderData,
       error: () =>
         table.isError ||
         rows.isError ||
