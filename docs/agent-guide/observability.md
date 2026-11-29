@@ -579,6 +579,11 @@ Phases you will see:
   `quick_access.materialize` and the `search.page_count`,
   `search.materialized_count` and `search.index.count` attributes;
   `search.index.last_build_ms` is the latest index rebuild, not another phase.
+  Rows a slower read decides (Mail threads shared with the viewer, or every
+  cached thread on a cold start until the viewer's inboxes are read, in
+  `quick_access.viewer_inboxes`) join later, in `quick_access.complete_rows`:
+  `search.completion_count` is how many pages waited on such a read and
+  `search.pending_count` how many rows it decides.
   `search.refresh` is false on the first answer for a query or category and
   true when a cache change replays a window already on screen, so filter on
   `search.refresh:false` with `search.query_length` above 0 for what a person
