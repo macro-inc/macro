@@ -186,8 +186,6 @@ struct Runner<E> {
     deadline: Instant,
     /// When the stream began waiting for the turn it has yet to get.
     waiting_since: Option<Instant>,
-    /// The user's budget across streams ran out: no further page starts.
-    out_of_budget: bool,
     finished: bool,
     telemetry: StreamTelemetry,
 }
@@ -204,7 +202,6 @@ impl<E: PageExecutor> Runner<E> {
             max_pages: plan.max_pages,
             deadline: Instant::now() + STREAM_DEADLINE,
             waiting_since: None,
-            out_of_budget: false,
             finished: false,
             telemetry,
         }
@@ -224,22 +221,15 @@ impl<E: PageExecutor> Runner<E> {
     }
 
     async fn step(&mut self) {
-        let Some(lane) = self
+        let Some(mut lane) = self
             .lane
             .take()
             .or_else(|| self.lanes.next().map(LaneRun::new))
         else {
             return self.finish(EndReason::Complete);
         };
-        if self.max_pages.is_some_and(|max| self.pages_run >= max) {
-            return self.finish(EndReason::MaxPages);
-        }
-        if Instant::now() >= self.deadline {
-            return self.finish(EndReason::Deadline);
-        }
-        if self.out_of_budget {
-            // Its lanes pick up from their last `resume` in a later stream.
-            return self.finish(EndReason::Deadline);
+        if let Some(reason) = self.stop_reason() {
+            return self.finish(reason);
         }
 
         let waiting_since = *self.waiting_since.get_or_insert_with(Instant::now);
@@ -254,7 +244,15 @@ impl<E: PageExecutor> Runner<E> {
         let waited = waiting_since.elapsed();
         self.telemetry.waited = self.telemetry.waited.saturating_add(waited);
 
-        self.run_page(lane, waited).await;
+        if !lane.declared {
+            lane.declared = true;
+            self.pending.push_back(lane.declaration());
+        }
+        let (span, outcome) = self.execute_page(&mut lane, waited).await;
+        match outcome {
+            Ok(page) => self.advance(lane, &span, page),
+            Err(failure) => self.fail(&span, lane.plan.id, failure),
+        }
         // Every page that got a turn is charged here once, whether it
         // succeeded, failed or timed out.
         let charge = self
@@ -264,19 +262,31 @@ impl<E: PageExecutor> Runner<E> {
             .await;
         match charge {
             PageCharge::Charged => {}
-            PageCharge::Spent => {
-                self.out_of_budget = true;
-                self.telemetry.out_of_budget = true;
-            }
+            PageCharge::Spent => self.telemetry.out_of_budget = true,
             PageCharge::Unavailable => self.telemetry.budget_unavailable = true,
         }
     }
 
-    async fn run_page(&mut self, mut lane: LaneRun, waited: Duration) {
-        if !lane.declared {
-            lane.declared = true;
-            self.pending.push_back(lane.declaration());
+    /// Why the stream starts no further page, if it does not.
+    fn stop_reason(&self) -> Option<EndReason> {
+        if self.max_pages.is_some_and(|max| self.pages_run >= max) {
+            return Some(EndReason::MaxPages);
         }
+        // Out of budget, as past the deadline, its lanes pick up from their
+        // last `resume` in a later stream.
+        if Instant::now() >= self.deadline || self.telemetry.out_of_budget {
+            return Some(EndReason::Deadline);
+        }
+        None
+    }
+
+    /// Runs `lane`'s next page within [`PAGE_TIMEOUT`] in its own span, and
+    /// reads its items and next cursor.
+    async fn execute_page(
+        &mut self,
+        lane: &mut LaneRun,
+        waited: Duration,
+    ) -> (Span, Result<ExecutedPage, LaneFailure>) {
         let span = tracing::info_span!(
             parent: &self.telemetry.span,
             "soup.sync_stream.page",
@@ -296,7 +306,7 @@ impl<E: PageExecutor> Runner<E> {
         let executed = tokio::time::timeout(
             PAGE_TIMEOUT,
             self.executor
-                .execute(lane.request(), lane.plan.budget, self.room(&lane))
+                .execute(lane.request(), lane.plan.budget, self.room(lane))
                 .instrument(span.clone()),
         )
         .await;
@@ -308,18 +318,31 @@ impl<E: PageExecutor> Runner<E> {
                     error = %error,
                     "soup sync stream page failed to execute"
                 );
-                return self.fail(&span, lane.plan.id, LaneFailure::Execution);
+                return (span, Err(LaneFailure::Execution));
             }
-            Err(_) => return self.fail(&span, lane.plan.id, LaneFailure::Timeout),
+            Err(_) => return (span, Err(LaneFailure::Timeout)),
         };
         self.pages_run = self.pages_run.saturating_add(1);
         // A page the lane cannot follow is not sent: the cache would refuse
         // it, and `laneError` says the lane stopped.
-        let (items, cursor) = match lane.read_page(&response) {
-            Ok(read) => read,
-            Err(failure) => return self.fail(&span, lane.plan.id, failure),
-        };
-        let page = lane.pages;
+        let page = lane
+            .read_page(&response)
+            .map(|(items, cursor)| ExecutedPage {
+                response,
+                items,
+                cursor,
+            });
+        (span, page)
+    }
+
+    /// Sends `page` and moves `lane` on to its next page, or ends it.
+    fn advance(&mut self, mut lane: LaneRun, span: &Span, page: ExecutedPage) {
+        let ExecutedPage {
+            response,
+            items,
+            cursor,
+        } = page;
+        let index = lane.pages;
         lane.pages = lane.pages.saturating_add(1);
         let variables = std::mem::take(&mut lane.variables);
         span.record("sync.items", i64::from(items));
@@ -341,7 +364,7 @@ impl<E: PageExecutor> Runner<E> {
         };
         self.pending.push_back(Frame::Page {
             lane: lane.plan.id.clone(),
-            page,
+            page: index,
             variables,
             response,
             items,
@@ -386,6 +409,13 @@ impl<E: PageExecutor> Runner<E> {
         self.pending.push_back(Frame::End { reason });
         self.finished = true;
     }
+}
+
+/// A page that ran and that its lane can follow.
+struct ExecutedPage {
+    response: Value,
+    items: u32,
+    cursor: Option<String>,
 }
 
 /// What follows a page in its lane.
