@@ -3437,6 +3437,39 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }
     });
 
+    it('keeps a shown inserted row when the first read of a new key set fails', async () => {
+      const cache = deviceCache();
+      cache.put(row('first'));
+      cache.put(row('second'));
+      const feed = mountFeed('notified_at');
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await insertIntoMissingSoupFeeds('document', 'first', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['first', 'listed']));
+        await settle();
+        const base = entityFilterMock.getMockImplementation();
+        let failNext = true;
+        entityFilterMock.mockImplementation(async (args: never) => {
+          if (failNext) {
+            failNext = false;
+            throw new Error('cache read failed');
+          }
+          return base?.(args);
+        });
+        const reads = entityFilterMock.mock.calls.length;
+
+        await insertIntoMissingSoupFeeds('document', 'second', 'notified_at');
+        await vi.waitFor(() =>
+          expect(entityFilterMock.mock.calls.length).toBeGreaterThan(reads)
+        );
+        await entityFilterMock.mock.results.at(-1)?.value.catch(() => {});
+        await settle();
+        expect(feed.ids()).toEqual(['first', 'listed']);
+      } finally {
+        feed.dispose();
+      }
+    });
+
     it('reads nothing for a repeat of a row the list shows only as an insert before its page', async () => {
       const cache = deviceCache();
       cache.put(row('inserted', { notifications: [{ id: 'n-1' }] } as never));

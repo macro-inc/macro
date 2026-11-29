@@ -149,15 +149,15 @@ function createKindRows(options: {
       const keys = options.keys();
       const status = live.status();
       const generation = live.generation();
-      // A new key set registers a new view: keep the rows already shown
-      // until it answers, instead of blinking them out, unless they were
-      // read under an earlier cache generation.
-      if (status === 'loading') {
+      // A new view (keys, filters or host) keeps the rows already shown until
+      // it answers, instead of blinking them out, and through a failed first
+      // read, unless they were read under an earlier cache generation.
+      const snapshot = live.data();
+      if (status === 'loading' || (status === 'error' && !snapshot)) {
         if (generation !== shownGeneration) return NO_ROWS;
         const wanted = new Set(keys);
         return previous.filter((record) => wanted.has(soupItemKey(record)));
       }
-      const snapshot = live.data();
       // A failed refresh keeps the last answer on screen.
       if ((status !== 'ready' && status !== 'error') || !snapshot)
         return NO_ROWS;
