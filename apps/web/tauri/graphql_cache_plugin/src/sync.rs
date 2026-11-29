@@ -215,7 +215,10 @@ impl SyncRuns {
             *slot = Some(active.clone());
         }
         let (outcome_tx, outcome_rx) = oneshot::channel();
-        let slot = Arc::clone(&self.active);
+        let slot = RunSlot {
+            slot: Arc::clone(&self.active),
+            outcome: Some(outcome_tx),
+        };
         let cancel = active.cancel.clone();
         let read_ahead_bytes = self.read_ahead_bytes;
         let publish_interval = self.publish_interval;
@@ -238,10 +241,7 @@ impl SyncRuns {
                 }
                 Err(failure) => SyncRunOutcome::failed(failure),
             };
-            // Free the slot before reporting, so whoever sees the outcome can start again.
-            *slot.lock().unwrap_or_else(PoisonError::into_inner) = None;
-            // The webview that started the run may be gone; nobody needs the outcome then.
-            let _ = outcome_tx.send(outcome);
+            slot.finish(outcome);
         }));
         active.tracker.close();
         outcome_rx
@@ -280,6 +280,44 @@ impl SyncRuns {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+}
+
+/// The run task's hold on the run slot. Ending the task frees the slot and
+/// reports the outcome; a task that never reports one (it panicked, or the
+/// runtime dropped it) still frees the slot when this drops, so later starts
+/// are not refused as `busy` until restart.
+struct RunSlot {
+    slot: Arc<Mutex<Option<ActiveRun>>>,
+    outcome: Option<oneshot::Sender<SyncRunOutcome>>,
+}
+
+impl RunSlot {
+    fn finish(mut self, outcome: SyncRunOutcome) {
+        self.report(outcome);
+    }
+
+    /// Frees the slot before reporting, so whoever sees the outcome can start
+    /// again.
+    fn report(&mut self, outcome: SyncRunOutcome) {
+        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        if let Some(sender) = self.outcome.take() {
+            // The webview that started the run may be gone; nobody needs the
+            // outcome then.
+            let _ = sender.send(outcome);
+        }
+    }
+}
+
+impl Drop for RunSlot {
+    /// Only a task that panicked, or one the runtime dropped at exit (when
+    /// nobody waits for it), drops its slot unreported.
+    fn drop(&mut self) {
+        if self.outcome.is_some() {
+            self.report(SyncRunOutcome::failed(SyncFailure::Write {
+                message: "the sync run ended without an outcome".to_owned(),
+            }));
+        }
     }
 }
 

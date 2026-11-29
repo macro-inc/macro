@@ -83,12 +83,17 @@ struct FakeOpener {
     encoding: Option<String>,
     /// The server never answers the request.
     silent: bool,
+    /// The first request panics, as a bug in a run would.
+    panics: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait]
 impl SyncStreamOpener for FakeOpener {
     async fn open(&self, request: SyncHttpRequest) -> Result<SyncHttpResponse, SyncHttpError> {
         self.requests.lock().unwrap().push(request);
+        if self.panics.swap(false, Ordering::SeqCst) {
+            panic!("a bug in the sync run");
+        }
         if self.silent {
             return std::future::pending().await;
         }
@@ -751,6 +756,34 @@ fn a_run_that_cannot_start_frees_the_slot() {
     );
 
     let handle = engine();
+    assert!(matches!(
+        block_on(runs.start(handle.downgrade(), args(), |_| {})),
+        SyncRunOutcome::Completed(_)
+    ));
+}
+
+#[test]
+fn a_run_that_panics_frees_the_slot_and_reports_a_failure() {
+    let opener = Arc::new(FakeOpener {
+        panics: true.into(),
+        ..FakeOpener::default()
+    });
+    opener
+        .responses
+        .lock()
+        .unwrap()
+        .push_back((200, vec![Chunk::Bytes(ndjson(&[end()]))]));
+    let runs = runs_with(&opener);
+    let handle = engine();
+
+    assert!(matches!(
+        block_on(runs.start(handle.downgrade(), args(), |_| {})),
+        SyncRunOutcome::Failed {
+            failure: SyncFailure::Write { .. },
+            partial: None
+        }
+    ));
+    // The next start is not refused as busy.
     assert!(matches!(
         block_on(runs.start(handle.downgrade(), args(), |_| {})),
         SyncRunOutcome::Completed(_)
