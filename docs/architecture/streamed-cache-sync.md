@@ -247,7 +247,9 @@ Pages run like this:
   either pass names in its `scopes`, `catalog::lane_has_members`), and a
   membership kind whether a listed record the cache never received warrants
   a refetch (`refetch`; false for listings whose scopes are fetched whole
-  every run).
+  every run). The engine reads either flag as `true` when a line leaves it
+  out (what every lane did before the flags), so a newer engine still
+  decodes an older server's lines.
 - `page.variables`: exactly what the server executed for the page.
 - `page.response`: the GraphQL response `POST /soup/graphql` would return.
 - `page.resume`: what the cache sends back as the lane's `resume` to continue
@@ -347,8 +349,9 @@ Lane kinds:
   lane's watermark, so a record newly shared with the viewer (unchanged
   itself) never arrives through it. When a `complete` membership listing names
   a key that is not a member of any lane in `scopes`, and every one of those
-  lanes has completed a pass, their `watermark` and `completedAt` are cleared
-  and the run result says `refetch`: the client runs the first pass once more
+  lanes has completed a pass, their `watermark` and `completedAt` are cleared,
+  with `resume` and `passStartedAt` so a lane in the middle of a catch-up
+  starts whole instead of resuming it, and the run result says `refetch`: the client runs the first pass once more
   at once, and the second pass that follows fetches the second-pass scopes
   whole. The scopes name every lane that hydrates the listed records, details
   included (`tasks-details`, `documents-details`), so each fetches the record.
@@ -385,12 +388,17 @@ Rules:
   without touching the cache. `sync_begin` also records the authority
   generation (a run begun before the cache had one adopts the first), so a
   permission transition supersedes the run the same way, on every host
-  (`RunBasis`). A new generation the run's own page makes without a reset
+  (`RunBasis`). A transition that retires records also renews the reset
+  epoch, so even a run that would adopt its generation stops: its pages were
+  read under the old access and it holds the lane state the retirement
+  forgot. A new generation the run's own page makes without a reset
   (binding the account of an authority that already holds a policy) is
   adopted.
 - A sync page never switches the cache's account. A page whose
   `data.user.id` differs from the account the cache is bound to ends the run
-  with `Superseded` before writing; a page on an unbound cache binds it. So
+  with `Superseded` before writing; a page on an unbound cache binds it. A
+  page without `data.user.id` refuses its lane, so every lane document
+  selects `user { id }`. So
   only a foreground write can reset the cache to another account, and that
   path also clears the previous account's queued mutations. Hosts report a
   superseded run as `aborted`. The browser worker also aborts the run on
@@ -407,10 +415,16 @@ Rules:
   (`invalidate_keys`, a push), and records the app fences around a REST edit
   (`fence_sync_records` through the host's `sync.fence`, sent before the
   request and again after it succeeds, from `queries/email/cache-cleanup.ts`).
-  Every run's pages leave a fenced record as it is (record and projections;
-  the page and its members still count), and a membership listing does not
-  delete it, until a run that began after the fence completes (applies its
-  `end`); the run after that reads after the edit and writes it. Edits are
+  The run in progress, and a run that begins within 60 s of the fence, leave
+  a fenced record as it is (record and projections; the page and its members
+  still count), and a membership listing does not delete it, until a run
+  that began after the fence completes (applies its `end`); the run after
+  that reads after the edit and writes it. A run that begins later is not
+  held: its pages may carry a newer change from another device, and the
+  fence only covers read-ahead and replica lag. The bound stays well under
+  the 10-minute `CATCH_UP_OVERLAP`, so the catch-up after a held run reaches
+  back past the edit and brings anything the held run skipped. Fences are
+  timed on the engine's wall clock. Edits are
   fenced from the first run of the session on, also between runs (the pauses
   between second-pass streams); with the streamed sync off nothing is kept.
   This mirrors the exchange, which drops a query response that predates a
@@ -431,8 +445,8 @@ Rules:
   kept; the next run resumes from `resume`.
 - A failed lane fails alone. The server sends `laneError` instead of a page
   it could not run or read. A page the cache cannot write (GraphQL errors, no
-  data or paging fields, an item without an id, a bad watermark, a normalize
-  error) writes nothing and refuses its lane, whose later frames are skipped.
+  data, `data.user.id` or paging fields, an item without an id, a bad
+  watermark, a normalize error) writes nothing and refuses its lane, whose later frames are skipped.
   Either way the lane keeps the saved state of its last written page while
   the other lanes carry on, and the run result reports it as the lane
   summary's `error`. A frame for a lane after its `laneError`, a second

@@ -113,27 +113,31 @@ eviction and reset make it miss. A miss requires full registration and never reu
   merge semantics in step with `write_network` / `persist_updates`
   (`soup_filter_cache_adapter`'s `a_synced_page_writes_what_hydrating_it_writes`
   compares them).
-- A page the cache cannot write (GraphQL errors, no paging fields, an item
-  without an id, a document or data that does not normalize) refuses its lane,
+- A page the cache cannot write (GraphQL errors, no `data.user.id` or paging
+  fields, an item without an id, a document or data that does not normalize)
+  refuses its lane,
   not the run; storage and projection failures still fail the run.
 - Sync pages leave alone the records a confirmed edit wrote (`SyncFence` in
   `src/engine/sync/fence.rs`): settled optimistic mutations, mutation
   responses, `invalidate_keys` and `fence_sync_records` (a REST edit), until a
-  run that began after the edit completes. A new write path for
-  server-confirmed edits fences its keys too, or a page read before the edit
-  writes the old state back. Nothing is fenced before the first run.
+  run that began after the edit completes. Only the run in progress and one
+  begun within `CARRY_MS` (60 s, well under the server's 10-minute catch-up
+  overlap) are held. A new write path for server-confirmed edits fences its
+  keys too, or a page read before the edit writes the old state back. Nothing
+  is fenced before the first run.
 - A sync run applies frames only under its `RunBasis` (reset epoch and
   authority generation); renew `Engine::reset_epoch` on every path that wipes
   or rebinds the cache (`clear`, `external_reset`, which the account-reset
-  branch of hydration calls). A sync page never switches the account: one for
+  branch of hydration calls) or retires records (a retiring authority
+  transition, which a run begun before any authority would otherwise adopt). A sync page never switches the account: one for
   another account than the bound one supersedes the run. A frame is a bounded
   amount of work, not one write.
 - A retiring authority transition forgets every lane's state with its marker
   (`SyncStorage::put_batch_forgetting_sync`), and deleting records drops their
   members, so retired or deleted records come back whole.
 - A complete membership listing declared with `refetch` that names a key no
-  scope lane holds clears the scope lanes' `watermark` and `completedAt` once
-  every scope lane has completed, so the next run fetches them whole
+  scope lane holds clears the scope lanes' `watermark`, `completedAt`,
+  `resume` and `passStartedAt` once every scope lane has completed, so the next run fetches them whole
   (catch-up passes never return unchanged records newly shared with the
   viewer). A key whose `metadata.createdAt` is at or after every scope lane's
   watermark (the latest) does not count: it was created after each of those
