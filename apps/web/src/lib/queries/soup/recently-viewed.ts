@@ -9,7 +9,9 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import { queryClient } from '../client';
+import { makeGraphqlSoupInput } from './graphql/ast';
 import { fetchGraphqlSoupPage } from './graphql/fetch-page';
+import { graphqlSoupEntity } from './graphql/soup-entity';
 import type { SoupAstItemsQueryArgs } from './items';
 import { soupKeys } from './keys';
 
@@ -39,46 +41,48 @@ export const RECENTLY_VIEWED_ARGS: SoupAstItemsQueryArgs = {
   ),
 };
 
+const RECENTLY_VIEWED_INPUT = makeGraphqlSoupInput(RECENTLY_VIEWED_ARGS);
+
 function recentlyViewedQueryKey() {
   return soupKeys.items(RECENTLY_VIEWED_ARGS).queryKey;
 }
 
-async function fetchRecentlyViewed(
-  args: SoupAstItemsQueryArgs
-): Promise<RecentlyViewedItem[]> {
-  const page = await fetchGraphqlSoupPage(args, {
+/** The viewed time of each recently viewed item, newest first. */
+export async function fetchRecentlyViewed(): Promise<RecentlyViewedItem[]> {
+  const page = await fetchGraphqlSoupPage(RECENTLY_VIEWED_INPUT, {
     requestPolicy: 'network-only',
   });
-  return page.items.flatMap((item): RecentlyViewedItem[] => {
-    // Reminders have no `viewedAt` — they are never "viewed", only fired.
+  return page.items.flatMap((record): RecentlyViewedItem[] => {
+    const entity = graphqlSoupEntity(record);
+    if (!entity) return [];
+    // Joined, fired or listed, but never opened as a viewed item.
     if (
-      item.tag === 'call' ||
-      item.tag === 'foreignEntity' ||
-      item.tag === 'channelThread' ||
-      item.tag === 'calendarEvent' ||
-      item.tag === 'databaseRow' ||
-      item.tag === 'harness' ||
-      item.tag === 'team'
-    ) {
+      entity.type === 'call' ||
+      entity.type === 'foreign' ||
+      entity.type === 'channel_thread' ||
+      entity.type === 'calendar_event' ||
+      entity.type === 'harness' ||
+      entity.type === 'team'
+    )
       return [];
-    }
-
+    const viewedAt = 'viewedAt' in entity ? entity.viewedAt : undefined;
     return [
       {
-        id: item.tag === 'channel' ? item.data.channel.id : item.data.id,
+        id: entity.id,
         viewedAt:
-          (item.tag === 'channel' ? item.data.viewed_at : item.data.viewedAt) ??
-          undefined,
+          viewedAt instanceof Date
+            ? viewedAt.toISOString()
+            : (viewedAt ?? undefined),
       },
     ];
   });
 }
 
 // Cached callbacks outlive the caller; only the plain request enters here.
-function recentlyViewedQueryOptions(args: SoupAstItemsQueryArgs) {
+function recentlyViewedQueryOptions() {
   return queryOptions({
-    queryKey: soupKeys.items(args).queryKey,
-    queryFn: () => fetchRecentlyViewed(args),
+    queryKey: recentlyViewedQueryKey(),
+    queryFn: () => fetchRecentlyViewed(),
     staleTime: RECENTLY_VIEWED_STALE_TIME,
     gcTime: RECENTLY_VIEWED_GC_TIME,
     placeholderData: keepPreviousData,
@@ -86,7 +90,7 @@ function recentlyViewedQueryOptions(args: SoupAstItemsQueryArgs) {
 }
 
 export function useRecentlyViewedSoupQuery() {
-  return useQuery(() => recentlyViewedQueryOptions(RECENTLY_VIEWED_ARGS));
+  return useQuery(() => recentlyViewedQueryOptions());
 }
 
 export function updateRecentlyViewedItem(itemId: string, viewedAt?: string) {

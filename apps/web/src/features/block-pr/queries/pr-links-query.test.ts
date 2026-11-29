@@ -15,21 +15,17 @@ vi.mock('@service-storage/graphql-soup', async (importOriginal) => {
     await importOriginal<typeof import('@service-storage/graphql-soup')>();
   return {
     ...real,
-    fetchGraphqlSoup: async (
+    fetchGraphqlSoupRecords: async (
       _document: unknown,
       variables: { input: unknown },
       options: unknown
     ) => {
       soup.requests.push({ variables, options });
       const named = JSON.stringify(variables.input);
-      return real.mapGraphqlSoupPage({
-        user: {
-          soup: {
-            items: soup.rows.filter((row) => named.includes(`"${row.id}"`)),
-            nextCursor: null,
-          },
-        },
-      } as Parameters<typeof real.mapGraphqlSoupPage>[0]);
+      return {
+        items: soup.rows.filter((row) => named.includes(`"${row.id}"`)),
+        nextCursor: null,
+      };
     },
   };
 });

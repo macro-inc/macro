@@ -16,6 +16,7 @@ vi.mock('../items', () => ({ useSoupAstItemsQuery: vi.fn() }));
 vi.mock('../bots/bots', () => ({ useBotsQuery: vi.fn() }));
 vi.mock('@queries/storage/binary-document', () => ({}));
 vi.mock('@service-storage/util/fetchBinary', () => ({}));
+vi.mock('./soup-entity', () => ({ graphqlSoupEntity: vi.fn() }));
 
 const FEEDS: [string, SoupAstItemsQueryArgs][] = [
   ['Quick Access agent sessions', QUICK_ACCESS_AGENT_SESSIONS_ARGS],

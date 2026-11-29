@@ -200,6 +200,8 @@ entire cache in browser memory. With 10s of thousands of cached objects
   solid-query infinite queries (`src/lib/queries/soup/items.ts`), then gated
   by a feature flag (since removed) with REST fallback. Soup lists now read
   GraphQL only, and the tanstack-level `@normy/query-core` layer is gone.
+  Imperative readers now call `fetchGraphqlSoupRecords()` and map each
+  record with `graphqlSoupEntity`, without a `SoupApiItem` in between.
 - WASM precedent: loro-crdt via `vite-plugin-wasm`; note the documented
   dual-instantiation pitfall in `vite.base.ts` — the cache wasm
   module must be instantiated exactly once per JS context.
@@ -926,7 +928,7 @@ apps/web/src/lib/graphql-cache/ # JS glue
   network. 8 vitest cases against a scripted fake host.
 - Wired into `graphql-soup.ts` (then behind a since-removed override)
   (browser: worker host; Tauri: native host): lazily builds the cached
-  client; `fetchGraphqlSoup` uses
+  client; `fetchGraphqlSoup` (now `fetchGraphqlSoupRecords`) uses
   `cache-and-network` (`.toPromise()` skips stale emissions → identical
   fresh semantics today) and falls back to a `cache-only` re-read on
   network errors → offline replay of previously-seen pages.

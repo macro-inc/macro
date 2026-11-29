@@ -12,10 +12,7 @@ import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { agentSessionPullRequestKeys } from '@queries/agent-session/keys';
 import type { SoupEntityRef } from '@queries/soup/graphql/entity-input';
 import { fetchGraphqlSoupEntities } from '@queries/soup/graphql/fetch-page';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
+import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import type { MessageParent } from '@service-agent-harness/generated/schemas';
 import { storageServiceClient } from '@service-storage/client';
@@ -94,7 +91,10 @@ async function fetchSoupEntitiesById(
     ids.map((entityId) => ({ entityType, entityId })),
     { requestPolicy: 'network-only' }
   );
-  return page.items.filter(isDisplayableSoupItem).map(mapApiSoupItemToEntity);
+  return page.items.flatMap((record) => {
+    const entity = graphqlSoupEntity(record);
+    return entity ? [entity] : [];
+  });
 }
 
 const toLinkTask = (entity: EntityData): PrLinkTask | undefined => {

@@ -10,13 +10,13 @@ const soup = vi.hoisted(() => ({
   requests: [] as { variables: unknown; options: unknown }[],
 }));
 
-// The transport answers each cursor with its page; mapping runs for real.
+// The transport answers each cursor with its records; mapping runs for real.
 vi.mock('@service-storage/graphql-soup', async (importOriginal) => {
   const real =
     await importOriginal<typeof import('@service-storage/graphql-soup')>();
   return {
     ...real,
-    fetchGraphqlSoup: async (
+    fetchGraphqlSoupRecords: async (
       _document: unknown,
       variables: { input: { initial?: unknown; continuation?: unknown } },
       options: unknown
@@ -30,9 +30,7 @@ vi.mock('@service-storage/graphql-soup', async (importOriginal) => {
           ?.cursor ?? null;
       const page = soup.pages.get(cursor);
       if (!page) throw new Error(`No page for cursor ${cursor}`);
-      return real.mapGraphqlSoupPage({
-        user: { soup: page },
-      } as Parameters<typeof real.mapGraphqlSoupPage>[0]);
+      return page;
     },
   };
 });

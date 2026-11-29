@@ -125,7 +125,6 @@ import { emailThreadSortTs } from './email-thread-sort';
 import type { SoupApiItem } from './generated/schemas/soupApiItem';
 import type { SoupCalendarEventSoupPropertiesField } from './generated/schemas/soupCalendarEventSoupPropertiesField';
 import type { SoupCalendarEventTime } from './generated/schemas/soupCalendarEventTime';
-import type { SoupPage } from './generated/schemas/soupPage';
 import type { SoupProperty } from './generated/schemas/soupProperty';
 import type {
   ChannelListItemFieldsFragment,
@@ -2837,19 +2836,18 @@ type GraphqlSoupPageData = {
   };
 };
 
-/**
- * Maps a GraphQL soup response to the REST `SoupPage` shape consumed by
- * the existing soup pipeline (both the imperative fetch below and the
- * reactive urql subscriptions).
- */
-export function mapGraphqlSoupPage(data: GraphqlSoupPageData): SoupPage {
-  return {
-    items: data.user.soup.items
-      .map((item) => mapGraphqlSoupItem(item))
-      .filter((item): item is SoupApiItem => item !== null),
-    next_cursor: data.user.soup.nextCursor ?? undefined,
-  };
-}
+/** One page of Soup records, as the query selected them. */
+export type GraphqlSoupRecordsPage<Item = GraphqlSoupItem> = {
+  items: Item[];
+  nextCursor: string | null;
+};
+
+const recordsPage = <Data extends GraphqlSoupPageData>(
+  data: Data
+): GraphqlSoupRecordsPage<Data['user']['soup']['items'][number]> => ({
+  items: data.user.soup.items,
+  nextCursor: data.user.soup.nextCursor,
+});
 
 export type GraphqlSoupHydrationPage = {
   nextCursor: string | null;
@@ -2910,15 +2908,18 @@ export async function hydrateGraphqlSoup<
   };
 }
 
-/** Executes any Soup-shaped query and maps its result to the shared page type. */
-export async function fetchGraphqlSoup<
+/**
+ * Executes any Soup-shaped query and returns its records, for imperative
+ * readers that map them with `graphqlSoupEntity`.
+ */
+export async function fetchGraphqlSoupRecords<
   Data extends GraphqlSoupPageData,
   Variables extends AnyVariables,
 >(
   document: DocumentInput<Data, Variables>,
   variables: Variables,
   options: FetchGraphqlSoupOptions = {}
-): Promise<SoupPage> {
+): Promise<GraphqlSoupRecordsPage<Data['user']['soup']['items'][number]>> {
   const client = getGraphqlSoupClient();
   const useCache = graphqlCacheEnabled();
   const requestPolicy =
@@ -2942,7 +2943,7 @@ export async function fetchGraphqlSoup<
           requestPolicy: 'cache-only',
         })
         .toPromise();
-      if (cached.data) return mapGraphqlSoupPage(cached.data);
+      if (cached.data) return recordsPage(cached.data);
     }
     throw result.error;
   }
@@ -2951,5 +2952,5 @@ export async function fetchGraphqlSoup<
     throw new Error('GraphQL Soup query returned no data');
   }
 
-  return mapGraphqlSoupPage(result.data);
+  return recordsPage(result.data);
 }

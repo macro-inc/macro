@@ -4,9 +4,10 @@ import {
   queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
 import { type CrmCompanyEntity, isCrmCompanyEntity } from '@entity';
+import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { fetchGraphqlSoupPage } from '@queries/soup/graphql/fetch-page';
+import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
-import { mapApiSoupItemToEntity } from '../../../lib/queries/soup/transform-utils';
 
 /** Every visible company, in pages of 500. */
 export const CRM_EXPORT_COMPANIES_ARGS: SoupAstItemsQueryArgs = {
@@ -21,6 +22,10 @@ export const CRM_EXPORT_COMPANIES_ARGS: SoupAstItemsQueryArgs = {
   ),
 };
 
+const CRM_EXPORT_COMPANIES_INPUT = makeGraphqlSoupInput(
+  CRM_EXPORT_COMPANIES_ARGS
+);
+
 /** Read every visible company, without changing the active CRM view. */
 export async function fetchCrmExportCompanies(
   signal: AbortSignal,
@@ -32,17 +37,20 @@ export async function fetchCrmExportCompanies(
   do {
     signal.throwIfAborted();
     const page = await fetchGraphqlSoupPage(
-      { ...CRM_EXPORT_COMPANIES_ARGS, cursor },
+      cursor
+        ? makeGraphqlSoupInput({ ...CRM_EXPORT_COMPANIES_ARGS, cursor })
+        : CRM_EXPORT_COMPANIES_INPUT,
       // An export reads the server's list, never a cached or offline copy.
       { signal, requestPolicy: 'network-only', allowOfflineFallback: false }
     );
     signal.throwIfAborted();
-    for (const item of page.items) {
-      const entity = mapApiSoupItemToEntity(item);
-      if (isCrmCompanyEntity(entity)) companies.set(entity.id, entity);
+    for (const record of page.items) {
+      const entity = graphqlSoupEntity(record);
+      if (entity && isCrmCompanyEntity(entity))
+        companies.set(entity.id, entity);
     }
     onProgress(companies.size);
-    cursor = page.next_cursor ?? null;
+    cursor = page.nextCursor;
     if (cursor && cursors.has(cursor))
       throw new Error('Export pagination did not advance. Please retry.');
     if (cursor) cursors.add(cursor);
