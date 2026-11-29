@@ -11,18 +11,12 @@ import {
 } from '@queries/soup/normalized-cache/own-touch';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import {
+  emailThreadSortTs,
   type GraphqlSoupItem,
-  mapGraphqlSoupItem,
 } from '@service-storage/graphql-soup';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { soupItemGroupProperties } from '../grouped/api';
 import { groupCachedMailByDate } from '../grouped/mail-date-groups';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-  mapSoupPageToEntityList,
-} from '../transform-utils';
 import { soupEntityKey } from './entity-input';
 import { goldenFileText, readGoldenGroups } from './golden-codec';
 import {
@@ -37,8 +31,8 @@ import {
   soupItemRecordArbitraries,
 } from './soup-record-arbitrary';
 
-// Both mappers call these; stand-ins keep the UI barrels out and still show
-// what each mapper passed.
+// The mapper calls these; stand-ins keep the UI barrels out and still show
+// what it passed.
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: (block: unknown) => `default ${String(block)}`,
   itemToSafeName: (item: unknown) => `safe ${JSON.stringify(item)}`,
@@ -79,26 +73,6 @@ const outcome = (run: () => unknown): Outcome => {
   }
 };
 
-/** What the REST-item composition this replaces produced. */
-function composed(
-  record: GraphqlSoupItem,
-  emailView: GraphqlEmailView | null | undefined,
-  stamps?: Stamps
-) {
-  const item = mapGraphqlSoupItem(record, { emailView });
-  if (!item || !isDisplayableSoupItem(item)) return undefined;
-  // As the attention feeds set them on the item before mapping it.
-  return mapApiSoupItemToEntity(
-    stamps
-      ? {
-          ...item,
-          notified_at: stamps.notifiedAt,
-          touched_at: stamps.touchedAt,
-        }
-      : item
-  );
-}
-
 /** The cached-Mail date group a thread lands in. */
 const mailBucket = (entity: EntityData) =>
   groupCachedMailByDate(
@@ -120,182 +94,11 @@ const stampDraws = fc.option(
   { nil: undefined }
 );
 
-const RUNS = Number(process.env.SOUP_ENTITY_RUNS ?? 300);
-const FETCHER_SEED = 20_261_129;
-
-// Every fragment a Soup row is selected with.
-describe.each([
-  'SoupItemFields',
-  'SoupItemPreviewFields',
-  'MailItemFields',
-  'ChannelListItemFields',
-])('graphqlSoupEntity over %s', (fragment) => {
-  const types = [...fragmentRecordArbitraries(fragment)];
-
-  it.each(types)(
-    'equals the REST-item composition for every %s record',
-    (_type, records) => {
-      fc.assert(
-        fc.property(
-          records,
-          fc.constantFrom(...emailViews),
-          fc.boolean(),
-          // A notified floor ahead of every server stamp, behind them, or none.
-          fc.constantFrom(
-            undefined,
-            '2031-01-01T00:00:00Z',
-            '2020-01-01T00:00:00Z'
-          ),
-          fc.boolean(),
-          stampDraws,
-          (raw, emailView, touched, notifiedFloor, showForeign, stamps) => {
-            const record = raw as GraphqlSoupItem;
-            // Resolving a floor can clear it, so each side starts from the
-            // same floors.
-            const run = (side: () => unknown) => {
-              clearNotifiedFloors();
-              clearOwnTouchFloors();
-              if (touched) ownTouchStamp(record.id);
-              if (notifiedFloor) raiseNotifiedFloor(record.id, notifiedFloor);
-              return outcome(side);
-            };
-            const before = run(() => composed(record, emailView));
-            expect(
-              run(() => graphqlSoupEntity(record, { emailView }))
-            ).toStrictEqual(before);
-            // The attention feeds' stamps, set on the item before.
-            if (stamps)
-              expect(
-                run(() => graphqlSoupEntity(record, { emailView, stamps }))
-              ).toStrictEqual(run(() => composed(record, emailView, stamps)));
-
-            if ('error' in before) return;
-            const item = mapGraphqlSoupItem(record, { emailView });
-            // Page coverage maps hidden rows too, without the displayable gate.
-            expect(
-              run(() =>
-                graphqlSoupEntity(record, { emailView, includeHidden: true })
-              )
-            ).toStrictEqual(
-              run(() => (item ? mapApiSoupItemToEntity(item) : undefined))
-            );
-            expect(graphqlSoupRecordHasRow(record)).toBe(item !== null);
-            expect(graphqlSoupRecordDisplayable(record)).toBe(
-              item !== null && isDisplayableSoupItem(item)
-            );
-            expect(graphqlSoupRecordProperties(record)).toStrictEqual(
-              soupItemGroupProperties(item ?? undefined)
-            );
-            const entity = ('value' in before ? before.value : undefined) as
-              | EntityData
-              | undefined;
-            if (item && entity) {
-              // Pending deletes key the row pool by entity type, not item tag.
-              expect(soupEntityKey({ type: entity.type, id: record.id })).toBe(
-                soupEntityKey({ type: item.tag, id: record.id })
-              );
-              // Cached Mail buckets by the entity's sort stamp, not the raw one.
-              if (item.tag === 'emailThread')
-                expect(mailBucket(entity)).toBe(
-                  mailBucket({ ...entity, sortTs: item.data.sortTs })
-                );
-            }
-            const listedBefore =
-              item !== null &&
-              mapSoupPageToEntityList(
-                { items: [item], next_cursor: undefined },
-                { showSupportedForeignEntities: showForeign }
-              ).length === 1;
-            expect(
-              graphqlSoupRecordListed(record, {
-                showSupportedForeignEntities: showForeign,
-              })
-            ).toBe(listedBefore);
-          }
-        ),
-        { numRuns: RUNS, seed: 12_406 }
-      );
-    }
-  );
-});
-
-// The documents imperative fetchers read: exports, previews and lookups by id
-// (`SoupPreviewPage`), and a channel opened by id (`ChannelDetailSoup`, which
-// adds the unread edges).
-describe.each(['SoupPreviewPage', 'ChannelDetailSoup'])(
-  'graphqlSoupEntity over %s items',
-  (operation) => {
-    const types = [...soupItemRecordArbitraries(operation)];
-
-    it.each(types)(
-      'equals the two-mapper composition for every %s record',
-      (_type, records) => {
-        fc.assert(
-          fc.property(
-            records,
-            fc.boolean(),
-            fc.constantFrom(
-              undefined,
-              '2031-01-01T00:00:00Z',
-              '2020-01-01T00:00:00Z'
-            ),
-            (raw, touched, notifiedFloor) => {
-              const record = raw as GraphqlSoupItem;
-              const run = (side: () => unknown) => {
-                clearNotifiedFloors();
-                clearOwnTouchFloors();
-                if (touched) ownTouchStamp(record.id);
-                if (notifiedFloor) raiseNotifiedFloor(record.id, notifiedFloor);
-                return outcome(side);
-              };
-              // The fetchers mapped every REST item, then dropped the ones no
-              // view may show; `graphqlSoupEntity` returns none for those.
-              expect(run(() => graphqlSoupEntity(record))).toStrictEqual(
-                run(() => composed(record, undefined))
-              );
-            }
-          ),
-          { numRuns: RUNS, seed: FETCHER_SEED }
-        );
-      }
-    );
-  }
-);
-
-// Spam and Trash pages (`MailFolderSoup`) add each thread's folder message
-// and date (`pagePreview`), which the row shows instead of the shared fields.
-describe('graphqlSoupEntity over MailFolderSoup items', () => {
-  const types = [...soupItemRecordArbitraries('MailFolderSoup')];
-
-  it.each(types)(
-    'equals the two-mapper composition for every %s record',
-    (_type, records) => {
-      fc.assert(
-        fc.property(
-          records,
-          fc.constantFrom<GraphqlEmailView>('SPAM', 'TRASH'),
-          (raw, emailView) => {
-            const record = raw as GraphqlSoupItem;
-            const run = (side: () => unknown) => {
-              clearNotifiedFloors();
-              clearOwnTouchFloors();
-              return outcome(side);
-            };
-            expect(
-              run(() => graphqlSoupEntity(record, { emailView }))
-            ).toStrictEqual(run(() => composed(record, emailView)));
-          }
-        ),
-        { numRuns: RUNS, seed: FETCHER_SEED }
-      );
-    }
-  );
-});
-
 // Goldens: fixed records per Soup document with what the REST-item
-// composition produced for them, recorded once from that composition. They
-// pin the mapping without it. Re-recording writes what `goldenOracle` returns
-// now, so review every changed case before committing one.
+// composition (`mapGraphqlSoupItem`, `isDisplayableSoupItem`,
+// `mapApiSoupItemToEntity`) produced for them, recorded from that composition
+// before it was deleted. Re-recording writes what `goldenOracle` returns now,
+// so review every changed case before committing one.
 const GOLDENS = 'src/lib/queries/soup/graphql/soup-entity.goldens.json';
 const GOLDEN_SEED = 12_406;
 const GOLDENS_PER_TYPE = 12;
@@ -331,7 +134,7 @@ type GoldenExpected = {
   displayable?: boolean;
   properties?: unknown;
   listed?: boolean;
-  /** The pending-delete key of the row, by its REST item tag. */
+  /** The pending-delete key of the row. */
   key?: string;
   /** The cached-Mail date group of the thread's raw sort stamp. */
   mailBucket?: string | undefined;
@@ -409,37 +212,41 @@ function replay(input: GoldenInput, side: () => unknown): Outcome {
 }
 
 /** What the goldens hold for an input. */
+/** What the goldens hold for an input. */
 function goldenOracle(input: GoldenInput): GoldenExpected {
   const { record, emailView, stamps } = input;
-  const entity = replay(input, () => composed(record, emailView));
+  const entity = replay(input, () => graphqlSoupEntity(record, { emailView }));
   const stamped = stamps
-    ? replay(input, () => composed(record, emailView, stamps))
+    ? replay(input, () => graphqlSoupEntity(record, { emailView, stamps }))
     : undefined;
   if ('error' in entity) return { entity, stamped };
-  const item = mapGraphqlSoupItem(record, { emailView });
-  const displayable = item !== null && isDisplayableSoupItem(item);
+  const hasRow = graphqlSoupRecordHasRow(record);
+  const displayable = graphqlSoupRecordDisplayable(record);
   const value = entity.value as EntityData | undefined;
   return {
     entity,
     stamped,
     hidden: displayable
       ? undefined
-      : replay(input, () => (item ? mapApiSoupItemToEntity(item) : undefined)),
-    hasRow: item !== null,
+      : replay(input, () =>
+          graphqlSoupEntity(record, { emailView, includeHidden: true })
+        ),
+    hasRow,
     displayable,
-    properties: soupItemGroupProperties(item ?? undefined),
+    properties: graphqlSoupRecordProperties(record),
     listed:
-      item !== null &&
-      mapSoupPageToEntityList(
-        { items: [item], next_cursor: undefined },
-        { showSupportedForeignEntities: input.showForeign }
-      ).length === 1,
-    key:
-      item && value
-        ? soupEntityKey({ type: item.tag, id: record.id })
-        : undefined,
-    ...(item?.tag === 'emailThread' && value
-      ? { mailBucket: mailBucket({ ...value, sortTs: item.data.sortTs }) }
+      hasRow &&
+      graphqlSoupRecordListed(record, {
+        showSupportedForeignEntities: input.showForeign,
+      }),
+    key: value ? soupEntityKey({ type: value.type, id: record.id }) : undefined,
+    ...(record.__typename === 'GraphqlSoupEmailThread' && value
+      ? {
+          mailBucket: mailBucket({
+            ...value,
+            sortTs: emailThreadSortTs(record, emailView),
+          }),
+        }
       : {}),
   };
 }
