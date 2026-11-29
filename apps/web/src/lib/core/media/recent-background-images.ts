@@ -58,3 +58,11 @@ export function removeRecentBackgroundImage(path: string) {
     }
   );
 }
+
+/** The list is device-wide, not per account: logout empties it. */
+export function clearRecentBackgroundImages(): Promise<void> {
+  return database.run<void>(STORE, 'readwrite', (tx, finish) => {
+    tx.objectStore(STORE).clear();
+    finish(undefined);
+  });
+}
