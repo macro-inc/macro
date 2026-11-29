@@ -1220,7 +1220,7 @@ async fn test_rollback_accept_team_invite(pool: Pool<Postgres>) -> anyhow::Resul
     assert!(invite.try_get::<bool, _>("is_agent")?);
     assert_eq!(invite.try_get::<String, _>("email")?, "user3@user.com");
     assert_eq!(
-        invite.try_get::<TeamRole, _>("team_role")?,
+        TeamRole::from(invite.try_get::<super::sql_types::TeamRole, _>("team_role")?),
         TeamRole::Member
     );
 

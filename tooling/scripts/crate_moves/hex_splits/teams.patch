@@ -5551,7 +5551,7 @@ index 00000000000..a1bc24c9829
 +    assert_decode::<LinkShare>();
 +}
 diff --git a/crates/accounts/teams/outbound/src/team_repo/test.rs b/crates/accounts/teams/outbound/src/team_repo/test.rs
-index e24f73a7c13..b7d72a46126 100644
+index e24f73a7c13..a2f8c46065a 100644
 --- a/crates/accounts/teams/outbound/src/team_repo/test.rs
 +++ b/crates/accounts/teams/outbound/src/team_repo/test.rs
 @@ -3,11 +3,17 @@ use macro_user_id::user_id::MacroUserIdStr;
@@ -5582,6 +5582,11 @@ index e24f73a7c13..b7d72a46126 100644
          .await?;
  
      let team = sqlx::query!(
+@@ -1216,3 +1222,3 @@ async fn test_rollback_accept_team_invite(pool: Pool<Postgres>) -> anyhow::Resul
+     assert_eq!(
+-        invite.try_get::<TeamRole, _>("team_role")?,
++        TeamRole::from(invite.try_get::<super::sql_types::TeamRole, _>("team_role")?),
+         TeamRole::Member
 diff --git a/crates/accounts/teams/outbound/src/team_repo/test/clear_fixture_team.rs b/crates/accounts/teams/outbound/src/team_repo/test/clear_fixture_team.rs
 new file mode 100644
 index 00000000000..dd13e560c0a
