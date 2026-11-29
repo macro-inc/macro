@@ -38,6 +38,7 @@ mod fireworks_gateway;
 mod harness_bindings;
 mod internal_mcp;
 mod model_providers;
+mod operational_telemetry;
 mod permission_policy;
 mod preview;
 mod public_mcp;
@@ -2354,6 +2355,14 @@ pub async fn run() -> anyhow::Result<()> {
             )),
         })
     });
+    let operational_telemetry = operational_telemetry::router(
+        config.macrod_telemetry_signing_key.value(),
+        config.macrod_telemetry_signing_key_id.as_deref(),
+        config.environment,
+        PgHarnessRepo::new(pool.clone()),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .context("invalid macrod telemetry assertion configuration")?;
     let http_shutdown = service_shutdown.clone();
     let http = tokio::spawn(async move {
         if let Err(error) = api::setup_and_serve(
@@ -2393,6 +2402,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
             .with_notifications(notification_ingress)
+            .with_operational_telemetry(operational_telemetry)
             .with_cognition(cognition_router)
             .with_universal_input(
                 universal_input::inbound::axum_router::axum_router(
