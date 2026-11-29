@@ -187,9 +187,11 @@ async function readCachedCalendarOccurrences(
         throw read.error;
       }
       if (read.value.source === 'direct') {
-        recordCalendarRestAnswer();
         if (read.value.fallback === 'unsupported')
           markCalendarCacheUnsupported(host);
+        // A cancelled read shows nothing the cache would have to catch up to.
+        signal.throwIfAborted();
+        recordCalendarRestAnswer();
       }
       return read.value.data;
     }

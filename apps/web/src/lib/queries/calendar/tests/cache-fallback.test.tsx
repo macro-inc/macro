@@ -15,7 +15,10 @@ import {
   DIRECT_READ_DEADLINE_MS,
 } from '../../cache-read';
 import { mapCalendarOccurrence } from '../graphql/map';
-import { markCalendarCacheAnswered } from '../graphql/readiness';
+import {
+  calendarRestAnswers,
+  markCalendarCacheAnswered,
+} from '../graphql/readiness';
 import {
   type CalendarChangesPage,
   CalendarSyncController,
@@ -129,6 +132,30 @@ afterEach(() => {
 });
 
 describe('calendar week when the local cache cannot answer', () => {
+  it('counts no REST answer for a week whose read was cancelled as REST answered', async () => {
+    cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
+    mocks.listOccurrences.mockResolvedValue(restPage());
+    const before = calendarRestAnswers();
+    let cancelling: Promise<void> | undefined;
+    // Cancels the query as the viewport read settles from REST, before the
+    // query hears its answer.
+    const record = vi
+      .spyOn(cacheReadSummary, 'record')
+      .mockImplementation((_surface, outcome) => {
+        if (outcome.kind === 'ready') cancelling = client.cancelQueries();
+      });
+    try {
+      const query = renderWeek();
+      await vi.waitFor(() => expect(cancelling).toBeDefined());
+      await cancelling;
+      expect(query.status).toBe('pending');
+      // No answer is on screen, so the cache has nothing to catch up to.
+      expect(calendarRestAnswers()).toBe(before);
+    } finally {
+      record.mockRestore();
+    }
+  });
+
   it('loads the week from REST once an answering cache stops answering', async () => {
     vi.useFakeTimers();
     cacheHost = answeredHost(() => new Promise(() => {}));
