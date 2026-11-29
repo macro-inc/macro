@@ -1,7 +1,10 @@
 import { mapCalendarOccurrence } from '@queries/calendar/graphql/map';
 import { describe, expect, it } from 'vitest';
 import { organizedEvent } from './calendar-routes';
-import { calendarOccurrencesAnswer } from './graphql-occurrences';
+import {
+  calendarOccurrencesAnswer,
+  isCalendarOccurrencesRead,
+} from './graphql-occurrences';
 
 const fixture = () =>
   organizedEvent({
@@ -33,5 +36,37 @@ describe('calendarOccurrencesAnswer', () => {
     const item = fixture();
     delete item.event.calendarId;
     expect(answered(item).calendarId).toBe('calendar-1');
+  });
+});
+
+const post = (body: object) => ({
+  method: () => 'POST',
+  postData: () => JSON.stringify(body),
+});
+
+describe('isCalendarOccurrencesRead', () => {
+  it('matches the operation by name, or a document of it sent without one', () => {
+    expect(
+      isCalendarOccurrencesRead(
+        post({ operationName: 'CalendarOccurrences', query: '' })
+      )
+    ).toBe(true);
+    expect(
+      isCalendarOccurrencesRead(
+        post({ query: 'query CalendarOccurrences { user { id } }' })
+      )
+    ).toBe(true);
+  });
+
+  it('leaves another operation a document holds beside it to other routes', () => {
+    expect(
+      isCalendarOccurrencesRead(
+        post({
+          operationName: 'Soup',
+          query:
+            'query CalendarOccurrences { user { id } } query Soup { user { id } }',
+        })
+      )
+    ).toBe(false);
   });
 });
