@@ -1097,7 +1097,11 @@ describe('a replaced cache host', () => {
       ],
     };
     const refused = deferred<unknown>();
-    mocks.deleteCalendarEvent.mockReturnValue(refused.promise);
+    const sent = deferred<void>();
+    mocks.deleteCalendarEvent.mockImplementation(() => {
+      sent.resolve();
+      return refused.promise;
+    });
     const write = renderHook(() => {
       // A mounted calendar counts fetched answers from here on.
       useCalendarOccurrencesQuery(
@@ -1114,9 +1118,7 @@ describe('a replaced cache host', () => {
         queryFn: async () => initialData,
       });
       const removal = write.mutateAsync({ eventId: 'another-event' });
-      await vi.waitFor(() =>
-        expect(mocks.deleteCalendarEvent).toHaveBeenCalled()
-      );
+      await sent.promise;
       // While the write is out, both transports fetch newer answers.
       await client.fetchQuery({
         queryKey: keys._ctx.graphql.queryKey,

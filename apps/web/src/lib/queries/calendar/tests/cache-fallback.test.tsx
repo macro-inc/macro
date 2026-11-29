@@ -4,6 +4,7 @@ import type {
   CalendarRangeCacheResult,
 } from '@graphql-cache/index';
 import { OWNER_HANDOFF_BLOCKED_ERROR_CODE } from '@graphql-cache/protocol';
+import { until } from '@solid-primitives/promise';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
@@ -136,18 +137,20 @@ describe('calendar week when the local cache cannot answer', () => {
     cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
     mocks.listOccurrences.mockResolvedValue(restPage());
     const before = calendarRestAnswers();
-    let cancelling: Promise<void> | undefined;
+    let cancel!: (cancelled: Promise<void>) => void;
+    const cancelled = new Promise<void>((resolve) => {
+      cancel = resolve;
+    });
     // Cancels the query as the viewport read settles from REST, before the
     // query hears its answer.
     const record = vi
       .spyOn(cacheReadSummary, 'record')
       .mockImplementation((_surface, outcome) => {
-        if (outcome.kind === 'ready') cancelling = client.cancelQueries();
+        if (outcome.kind === 'ready') cancel(client.cancelQueries());
       });
     try {
       const query = renderWeek();
-      await vi.waitFor(() => expect(cancelling).toBeDefined());
-      await cancelling;
+      await cancelled;
       expect(query.status).toBe('pending');
       // No answer is on screen, so the cache has nothing to catch up to.
       expect(calendarRestAnswers()).toBe(before);
@@ -323,7 +326,7 @@ describe('calendar week without a cache host', () => {
     expect(query.isPending).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
 
-    await vi.waitFor(() => expect(query.isError).toBe(true));
+    expect(query.isError).toBe(true);
     expect(mocks.listOccurrences).toHaveBeenCalledOnce();
     expect(serverSignal?.aborted).toBe(true);
     expect(record.mock.calls).toEqual([
@@ -337,7 +340,7 @@ describe('calendar week without a cache host', () => {
     mocks.listOccurrences.mockRejectedValue(new TypeError('Failed to fetch'));
 
     const query = renderWeek();
-    await vi.waitFor(() => expect(query.isError).toBe(true));
+    await until(() => query.isError);
     expect(record.mock.calls).toEqual([
       ['calendar', { kind: 'direct', event: 'failed' }],
     ]);
@@ -348,19 +351,22 @@ describe('calendar week without a cache host', () => {
     const record = vi.spyOn(cacheReadSummary, 'record');
     try {
       let respond!: (page: ReturnType<typeof restPage>) => void;
-      mocks.listOccurrences.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            respond = resolve;
-          })
-      );
+      const asked = new Promise<void>((askedServer) => {
+        mocks.listOccurrences.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve;
+              askedServer();
+            })
+        );
+      });
       renderWeek();
-      await vi.waitFor(() =>
-        expect(mocks.listOccurrences).toHaveBeenCalledOnce()
-      );
+      await asked;
 
       respond(restPage());
       await client.cancelQueries();
+      // Nothing announces an answer passed over, so the test lets the read
+      // finish what the answer started before it looks.
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(record).not.toHaveBeenCalled();
