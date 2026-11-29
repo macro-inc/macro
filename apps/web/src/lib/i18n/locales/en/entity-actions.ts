@@ -10,13 +10,13 @@ export default {
   taskBlockedCompletion: 'Task is blocked',
   taskBlockedBy: 'Blocked by',
   taskBlocking: 'Blocking',
-  taskDependencyEditDenied:
+  taskDependencyEditDeniedError:
     'You need edit access to “{{name}}” to change this dependency.',
-  taskDependencyAccessDenied:
+  taskDependencyAccessDeniedError:
     'You need edit access to every task added or removed from this dependency.',
-  taskDependencyCycle:
+  taskDependencyCycleError:
     'These tasks would block each other. Remove the opposite dependency first.',
-  taskDependencySelf: 'A task cannot block itself.',
+  taskDependencySelfError: 'A task cannot block itself.',
   taskDependenciesGallery: 'Task dependencies',
   taskBlockedByCount: {
     one: 'Blocked by {{count}} task',

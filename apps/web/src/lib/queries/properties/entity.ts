@@ -767,8 +767,8 @@ async function reportDependencyAccessFailure(
   if (!cacheSessionGeneration.isCurrent(access.generation)) return;
   toast.failure(
     name
-      ? t('entityActions.taskDependencyEditDenied', { name })
-      : t('entityActions.taskDependencyAccessDenied')
+      ? t('entityActions.taskDependencyEditDeniedError', { name })
+      : t('entityActions.taskDependencyAccessDeniedError')
   );
 }
 
@@ -792,11 +792,11 @@ async function reportBulkPropertySaveFailure(
     if (
       messages.some((message) => /A task cannot depend on itself/.test(message))
     ) {
-      toast.failure(t('entityActions.taskDependencySelf'));
+      toast.failure(t('entityActions.taskDependencySelfError'));
       return;
     }
     if (messages.some((message) => /Task dependency cycle/.test(message))) {
-      toast.failure(t('entityActions.taskDependencyCycle'));
+      toast.failure(t('entityActions.taskDependencyCycleError'));
       return;
     }
     if (
