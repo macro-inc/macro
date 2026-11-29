@@ -649,7 +649,7 @@ where
         let mut stored = self.stored_lane::<H::Error>(&lane).await?;
         let applied = match &lane.kind {
             SyncLaneKind::Hydrate => SyncApplied::Recorded,
-            SyncLaneKind::Membership { scopes } => {
+            SyncLaneKind::Membership { scopes, refetch } => {
                 // Membership lanes run whole every time and save no resume point.
                 let progress = lane_progress(run, lane_id);
                 stored.state.pages = progress.pages;
@@ -661,7 +661,7 @@ where
                         .load_sync_members(scopes)
                         .await
                         .map_err(storage_error)?;
-                    let unfetched = {
+                    let unfetched = *refetch && {
                         let members = members.iter().collect::<BTreeSet<_>>();
                         listed.iter().any(|key| !members.contains(key))
                     };

@@ -198,6 +198,7 @@ fn malformed_frames_and_unterminated_streams_are_stream_errors() {
 fn a_lane_line_that_breaks_the_contract_is_refused() {
     let membership = |scopes: &[&str]| SyncLaneKind::Membership {
         scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+        refetch: true,
     };
     let calendar = |start, end| SyncLaneKind::Calendar {
         coverage: vec![CalendarSpan {

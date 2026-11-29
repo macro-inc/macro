@@ -24,7 +24,7 @@ fn tasks_and_ids() -> Plan {
             "tasks-ids",
             TASK_IDS,
             "soup",
-            json!({"kind": "membership", "scopes": ["tasks"]}),
+            json!({"kind": "membership", "scopes": ["tasks"], "refetch": true}),
         ),
     ])
 }
@@ -140,6 +140,50 @@ fn a_listed_record_no_scope_lane_delivered_makes_the_scopes_run_whole_again() {
 }
 
 #[test]
+fn a_listing_of_scopes_listed_whole_every_run_never_sends_them_back() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let plan = || {
+            args(vec![
+                lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
+                lane(
+                    "tasks-ids",
+                    TASK_IDS,
+                    "soup",
+                    json!({"kind": "membership", "scopes": ["tasks"], "refetch": false}),
+                ),
+            ])
+        };
+        let mut run = start(&mut engine, &plan()).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1, 3], None),
+            lane_done("tasks", 1, 2),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+
+        // Task 2 is listed but no scope lane delivered it; task 3 is gone.
+        let mut run = start(&mut engine, &plan()).await;
+        let stream = ndjson(&[
+            ids_page("tasks-ids", &[1, 2]),
+            lane_done("tasks-ids", 1, 2),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert!(!run.finish(0.0).unwrap().refetch);
+        assert_eq!(
+            lane_state(&engine, "tasks").await.watermark.as_deref(),
+            Some(PASS)
+        );
+        // Unlisted members are still deleted.
+        assert_eq!(
+            present(&engine, &[task_key(1), task_key(3)]).await,
+            [true, false]
+        );
+    });
+}
+
+#[test]
 fn a_scope_lane_still_in_its_first_pass_keeps_the_others_catching_up() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
@@ -150,7 +194,7 @@ fn a_scope_lane_still_in_its_first_pass_keeps_the_others_catching_up() {
                 "ids",
                 TASK_IDS,
                 "soup",
-                json!({"kind": "membership", "scopes": ["recent", "rest"]}),
+                json!({"kind": "membership", "scopes": ["recent", "rest"], "refetch": true}),
             ),
         ]);
         let mut run = start(&mut engine, &plan).await;

@@ -362,7 +362,7 @@ fn a_complete_membership_listing_deletes_unlisted_members_only() {
                 "tasks-ids",
                 TASK_IDS,
                 "soup",
-                json!({"kind": "membership", "scopes": ["tasks"]}),
+                json!({"kind": "membership", "scopes": ["tasks"], "refetch": true}),
             ),
         ]);
         let mut run = start(&mut engine, &plan).await;
@@ -412,7 +412,7 @@ fn a_complete_membership_listing_deletes_unlisted_members_only() {
             "tasks-ids",
             TASK_IDS,
             "soup",
-            json!({"kind": "membership", "scopes": ["tasks"]}),
+            json!({"kind": "membership", "scopes": ["tasks"], "refetch": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         let mut ids_page = soup_page("tasks-ids", 0, &[1, 3], None);
@@ -440,7 +440,7 @@ fn an_unfinished_membership_listing_deletes_nothing() {
                 "tasks-ids",
                 TASK_IDS,
                 "soup",
-                json!({"kind": "membership", "scopes": ["tasks"]}),
+                json!({"kind": "membership", "scopes": ["tasks"], "refetch": true}),
             ),
         ]);
         let mut run = start(&mut engine, &plan).await;

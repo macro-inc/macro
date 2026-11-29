@@ -119,10 +119,12 @@ eviction and reset make it miss. A miss requires full registration and never reu
   account-reset branch of hydration calls). A reset its own page made ends
   the run too, without saving that lane's state. A frame is a bounded amount
   of work, not one write.
-- A complete membership listing that names a key no scope lane holds clears
-  the scope lanes' `watermark` and `completedAt` once every scope lane has
-  completed, so the next run fetches them whole (catch-up passes never return
-  unchanged records newly shared with the viewer).
+- A complete membership listing declared with `refetch` that names a key no
+  scope lane holds clears the scope lanes' `watermark` and `completedAt` once
+  every scope lane has completed, so the next run fetches them whole
+  (catch-up passes never return unchanged records newly shared with the
+  viewer). Without `refetch` (every scope is listed whole every run) it only
+  deletes unlisted members.
 - Opaque JSON scalars must preserve floating-point values on reparse — `serde_json`
   is pulled in with the `float_roundtrip` feature; don't drop it.
 - `StoredMutation.created_at_ms` is the first-enqueue time hosts report as

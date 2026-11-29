@@ -132,7 +132,7 @@ fn declaration(lane: &str) -> Json {
         "tasks-ids" => (
             TASK_IDS,
             "SyncTaskIds",
-            json!({"kind": "membership", "scopes": ["tasks"]}),
+            json!({"kind": "membership", "scopes": ["tasks"], "refetch": true}),
         ),
         _ => (TASKS, "SyncTasks", json!({"kind": "hydrate"})),
     };

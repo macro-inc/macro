@@ -313,7 +313,7 @@ fn a_listing_read_before_an_edit_keeps_the_record_the_edit_restored() {
             "tasks-ids",
             TASK_IDS,
             "soup",
-            json!({"kind": "membership", "scopes": ["tasks"]}),
+            json!({"kind": "membership", "scopes": ["tasks"], "refetch": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         // The server lists before the user restores task 2; the edit is

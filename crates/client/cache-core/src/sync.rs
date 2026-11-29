@@ -60,6 +60,11 @@ pub enum SyncLaneKind {
     Membership {
         /// Lanes whose members this listing is authoritative for.
         scopes: Vec<String>,
+        /// A listed record no scope lane delivered sends the scope lanes
+        /// back to fetch it whole ([`SyncRunResult::refetch`]). `false` when
+        /// every scope is listed whole every run, so the next run's listing
+        /// brings the record anyway.
+        refetch: bool,
     },
     /// Write every page; on completion commit `coverage` with the lowest watermark.
     Calendar {
@@ -514,7 +519,7 @@ impl SyncRun {
             return invalid(format!("a stream declares at most {MAX_SYNC_LANES} lanes"));
         }
         match &lane.kind {
-            SyncLaneKind::Membership { scopes } => {
+            SyncLaneKind::Membership { scopes, .. } => {
                 if scopes.is_empty() || scopes.iter().any(|scope| !is_lane_id(scope)) {
                     return invalid(format!(
                         "membership lane `{}` needs lane-id scopes",
