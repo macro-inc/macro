@@ -4,6 +4,17 @@ export {
   defineQueryFilters,
   queryStateFrom,
 } from './compile';
+export {
+  bothGraphqlFilterTrees,
+  compileGraphqlDocumentExpression,
+  compileGraphqlFilters,
+  compileGraphqlFilterTrees,
+  type GraphqlFilterTrees,
+  graphqlFiltersFromTrees,
+  type SoupInputOptions,
+  soupContinuationInput,
+  soupInputFromQuery,
+} from './compile-graphql';
 export type {
   DocumentFieldFilters,
   DocumentFilterClause,

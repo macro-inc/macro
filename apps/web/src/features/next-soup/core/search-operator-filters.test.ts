@@ -1,8 +1,12 @@
+import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { describe, expect, it } from 'vitest';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
+  bothGraphqlFilterTrees,
   bothTargetAsts,
+  compileGraphqlFilterTrees,
   compileToAst,
+  graphqlFiltersFromTrees,
   NIL_UUID,
   queryStateFrom,
 } from '../filters/filter-store';
@@ -13,6 +17,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchOperatorTagFilterTrees,
   withSearchOperatorQuery,
 } from './search-operator-filters';
 import {
@@ -373,5 +378,38 @@ describe('searchFiltersOperatorText', () => {
       NAMES
     );
     expect(channels.text).toBe('type:channel');
+  });
+});
+
+describe('searchOperatorTagFilterTrees', () => {
+  it.each([
+    'tag:finance OR tag:legal tag:q3',
+    'tag:finance tag:legal',
+    'tag:finance OR tag:legal tag:q3 OR tag:legal tag:finance',
+    'type:task tag:q3 OR tag:finance tag:legal',
+    'tag:travel tag:q3',
+  ])('joins the tag groups of %s as the REST translation does', (text) => {
+    const operators = compile(text);
+    const query = queryStateFrom(searchOperatorQuery(operators));
+    expect(
+      JSON.stringify(
+        graphqlFiltersFromTrees(
+          bothGraphqlFilterTrees(
+            compileGraphqlFilterTrees(query),
+            searchOperatorTagFilterTrees(operators)
+          )
+        )
+      )
+    ).toBe(
+      JSON.stringify(
+        makeGraphqlSoupInput({
+          params: {},
+          body: bothTargetAsts(
+            compileToAst(query),
+            searchOperatorTagAst(operators)
+          ),
+        }).initial?.filters
+      )
+    );
   });
 });

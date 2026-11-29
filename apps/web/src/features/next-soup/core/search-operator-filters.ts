@@ -2,9 +2,12 @@ import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
+  bothGraphqlFilterTrees,
   bothTargetAsts,
+  compileGraphqlFilterTrees,
   compileToAst,
   defineQueryFilters,
+  type GraphqlFilterTrees,
   type Query,
   type QueryState,
   queryStateFrom,
@@ -268,6 +271,25 @@ export function searchOperatorTagAst({
       queryStateFrom({ include: { tagFilters: tags } })
     );
     if (propf) joined = bothTargetAsts(joined, { propf });
+  }
+  return joined;
+}
+
+/**
+ * `searchOperatorTagAst` as GraphQL filter trees, to join the query it
+ * compiles with `bothGraphqlFilterTrees`.
+ */
+export function searchOperatorTagFilterTrees({
+  matchesNothing,
+  moreTagGroups,
+}: SearchOperatorFilters): GraphqlFilterTrees {
+  if (matchesNothing) return {};
+  let joined: GraphqlFilterTrees = {};
+  for (const tags of moreTagGroups) {
+    const { propf } = compileGraphqlFilterTrees(
+      queryStateFrom({ include: { tagFilters: tags } })
+    );
+    if (propf) joined = bothGraphqlFilterTrees(joined, { propf });
   }
   return joined;
 }

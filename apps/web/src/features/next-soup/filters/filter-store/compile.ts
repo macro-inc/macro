@@ -11,7 +11,7 @@ import type {
   QueryState,
 } from './types';
 
-const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 type BackendAst =
   | { '&': [BackendAst, BackendAst] }
@@ -19,7 +19,7 @@ type BackendAst =
   | { '!': BackendAst }
   | { l: unknown };
 
-type QueryTarget =
+export type QueryTarget =
   | 'df'
   | 'calf'
   | 'ef'
@@ -41,7 +41,7 @@ export type TargetAstMap = {
   emailView?: EmailView;
 };
 
-type DateRangeFieldName =
+export type DateRangeFieldName =
   | 'documentCreatedAt'
   | 'documentUpdatedAt'
   | 'chatCreatedAt'
@@ -50,7 +50,7 @@ type DateRangeFieldName =
   | 'folderUpdatedAt'
   | 'emailUpdatedAt';
 
-type CompiledFieldName = Exclude<
+export type CompiledFieldName = Exclude<
   FieldName,
   'properties' | 'tagFilters' | 'tagFilterMode' | DateRangeFieldName
 >;
@@ -211,7 +211,7 @@ const propertyToAst = (p: PropertyFilter): BackendAst =>
     ? { l: { pd: p.propertyId, v: { so: p.value } } }
     : { l: { pd: p.propertyId, v: { er: p.value } } };
 
-const propertyEquals = (a: PropertyFilter, b: PropertyFilter): boolean =>
+export const propertyEquals = (a: PropertyFilter, b: PropertyFilter): boolean =>
   a.propertyId === b.propertyId && a.type === b.type && a.value === b.value;
 
 export const normalizeDocumentWhere = (
