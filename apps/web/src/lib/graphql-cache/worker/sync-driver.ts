@@ -587,7 +587,7 @@ export class CacheSyncDriver {
         this.options.reportEngineError(error);
         return { kind: 'write', message };
       })
-      .exhaustive();
+      .exhaustive(() => ({ kind: 'stream', message }));
   }
 
   /** Drops the engine's run (keeping written pages) and reports `failure`. */
