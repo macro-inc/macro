@@ -127,7 +127,14 @@ whose pages took the least time first.
   this server does not know plans no calendar windows rather than failing the
   stream.
 - Telemetry records counts, bytes, lane ids and server-chosen error text only,
-  never query text, variables or response content.
+  never query text, variables or response content. `soup.sync_stream` and
+  `soup.sync_stream.page` are `_dd.measured` with a fixed resource; their
+  fields are the contract of `infra/stacks/monitoring/monitors/soup-sync-stream.ts`
+  (renaming one silences a monitor). Fields recorded at the end
+  (`sync.last_failed_lane`, totals) are recorded once, in `Drop`. The client
+  identifies its run in the body's optional `client` object (session, stream
+  index, platform), read leniently and recorded only when valid; the caller
+  adds the opaque viewer id (`SyncPlan::with_viewer_id`).
 - `frames` and `ndjson_stream` are fused: HTTP bodies can be polled again after
   they end (the gzip response layer's reader does), and a bare `unfold` panics
   on that poll, which truncates the compressed response.

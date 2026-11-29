@@ -57,6 +57,14 @@ const CALENDAR_AFTER: &str = "after";
 const END_ERROR_LINE: &[u8] = b"{\"type\":\"end\",\"reason\":\"error\"}\n";
 /// Recorded as the end reason when the body is dropped before `end`.
 const INTERRUPTED: &str = "interrupted";
+/// The Datadog Agent computes `trace.Internal.*` stats for an internal span
+/// only when this attribute is the OTLP integer 1.
+const DATADOG_MEASURED: i64 = 1;
+const STREAM_SPAN: &str = "soup.sync_stream";
+const PAGE_SPAN: &str = "soup.sync_stream.page";
+/// A page's `sync.page_outcome` when it was sent and its lane goes on or
+/// completes.
+const PAGE_OK: &str = "ok";
 
 /// Runs one page of a lane through the server's GraphQL schema with the
 /// caller's request context, as `POST /soup/graphql` would.
@@ -116,6 +124,19 @@ enum LaneFailure {
     MissingEndCursor,
     #[error("calendar page repeated a cursor")]
     RepeatedCursor,
+}
+
+impl LaneFailure {
+    /// The page's `sync.page_outcome`.
+    fn outcome(&self) -> &'static str {
+        match self {
+            Self::Execution => "execution",
+            Self::Timeout => "timeout",
+            Self::ResponseErrors => "response_errors",
+            Self::MissingField(_) => "missing_field",
+            Self::MissingEndCursor | Self::RepeatedCursor => "cursor",
+        }
+    }
 }
 
 /// The stream's frames, in order. The next page runs only when the stream is
@@ -269,10 +290,16 @@ impl<E: PageExecutor> Runner<E> {
         let span = tracing::info_span!(
             parent: &self.telemetry.span,
             "soup.sync_stream.page",
+            "_dd.measured" = DATADOG_MEASURED,
+            "resource.name" = PAGE_SPAN,
             "sync.lane" = lane.plan.id.as_str(),
             "sync.page" = i64::from(lane.pages),
             "sync.wait_ms" = millis(waited),
             "sync.items" = Empty,
+            // Recorded by the executor: whether the page was served from its
+            // lane's already-fetched list.
+            "sync.listed" = Empty,
+            "sync.page_outcome" = Empty,
             otel.status_code = Empty,
             otel.status_description = Empty,
         );
@@ -317,6 +344,7 @@ impl<E: PageExecutor> Runner<E> {
             }
         };
         span.record("sync.items", i64::from(items));
+        span.record("sync.page_outcome", PAGE_OK);
         lane.items = lane.items.saturating_add(items);
         let pass_items = lane.plan.items_before.saturating_add(lane.items);
         let (next, resume) = match cursor {
@@ -357,6 +385,7 @@ impl<E: PageExecutor> Runner<E> {
     /// Ends the lane with `laneError`, marking its page's span failed; the
     /// stream carries on with the next lane.
     fn fail(&mut self, page: &Span, lane: LaneId, failure: LaneFailure) {
+        page.record("sync.page_outcome", failure.outcome());
         page.record("otel.status_code", "ERROR");
         page.record("otel.status_description", failure.to_string());
         self.pending.push_back(Frame::LaneError {
@@ -532,6 +561,8 @@ struct StreamTelemetry {
     /// Time the stream's pages spent waiting for their turn.
     waited: Duration,
     failed_lanes: u32,
+    /// The last lane that failed, recorded once when the stream ends.
+    last_failed_lane: Option<LaneId>,
     /// The stream ended because the user's budget ran out.
     out_of_budget: bool,
     /// A page ran uncharged because the budget could not be read.
@@ -543,6 +574,8 @@ impl StreamTelemetry {
     fn start(plan: &SyncPlan) -> Self {
         let span = tracing::info_span!(
             "soup.sync_stream",
+            "_dd.measured" = DATADOG_MEASURED,
+            "resource.name" = STREAM_SPAN,
             "sync.protocol" = i64::from(plan.protocol),
             "sync.pass" = <&'static str>::from(plan.pass),
             "sync.saved_lanes" = span_number(plan.saved_lanes),
@@ -563,6 +596,10 @@ impl StreamTelemetry {
             "sync.last_failed_lane" = Empty,
             "sync.out_of_budget" = Empty,
             "sync.budget_unavailable" = Empty,
+            "sync.viewer_id" = plan.viewer_id.as_deref(),
+            "sync.session" = plan.client.session.as_deref(),
+            "sync.stream_index" = plan.client.stream.map(i64::from),
+            "sync.client" = plan.client.platform.map(<&'static str>::from),
             otel.status_code = Empty,
             otel.status_description = Empty,
         );
@@ -573,6 +610,7 @@ impl StreamTelemetry {
             bytes: 0,
             waited: Duration::ZERO,
             failed_lanes: 0,
+            last_failed_lane: None,
             out_of_budget: false,
             budget_unavailable: false,
             end: None,
@@ -588,10 +626,7 @@ impl StreamTelemetry {
             Frame::Lane { .. } | Frame::LaneDone { .. } | Frame::Waiting => {}
             Frame::LaneError { lane, message } => {
                 self.failed_lanes = self.failed_lanes.saturating_add(1);
-                self.span.record("sync.last_failed_lane", lane.as_str());
-                self.span.record("otel.status_code", "ERROR");
-                self.span
-                    .record("otel.status_description", message.as_str());
+                self.last_failed_lane = Some(lane.clone());
                 tracing::warn!(
                     parent: &self.span,
                     sync.lane = lane.as_str(),
@@ -621,6 +656,16 @@ impl Drop for StreamTelemetry {
             .record("sync.budget_unavailable", self.budget_unavailable);
         self.span
             .record("sync.failed_lanes", i64::from(self.failed_lanes));
+        // Recorded once: a field recorded again appends, and Datadog keeps
+        // the first value.
+        if let Some(lane) = &self.last_failed_lane {
+            self.span.record("sync.last_failed_lane", lane.as_str());
+            self.span.record("otel.status_code", "ERROR");
+            self.span.record(
+                "otel.status_description",
+                format!("{} lanes failed, the last {lane}", self.failed_lanes),
+            );
+        }
         let end_reason: &'static str = self.end.map_or(INTERRUPTED, <&'static str>::from);
         self.span.record("sync.end_reason", end_reason);
     }

@@ -1,4 +1,4 @@
-use super::{PageTurns, SERVED_MEMORY, StreamTurns};
+use super::{PageTurns, SERVED_MEMORY, StreamTurns, TurnUsage};
 use futures::poll;
 use std::{pin::pin, time::Duration};
 
@@ -19,8 +19,13 @@ async fn pages_run_at_once_up_to_the_slots() {
     let mut third = pin!(stream.next());
     assert!(poll!(&mut third).is_pending());
 
+    assert_eq!(turns.usage(), TurnUsage { busy: 2, waiting: 1 });
+
     drop(first);
-    assert!(poll!(&mut third).is_ready());
+    let std::task::Poll::Ready(_third) = poll!(&mut third) else {
+        panic!("the freed slot goes to the waiting page");
+    };
+    assert_eq!(turns.usage(), TurnUsage { busy: 2, waiting: 0 });
 }
 
 #[tokio::test(start_paused = true)]

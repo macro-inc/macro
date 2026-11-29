@@ -221,3 +221,44 @@ fn refuses_a_query_that_selects_another_list() {
         );
     }
 }
+
+#[test]
+fn reads_what_the_client_says_about_the_stream_and_ignores_the_invalid() {
+    let client = |client: Value| {
+        parse(json!({ "protocol": 1, "pass": "first", "client": client }))
+            .unwrap()
+            .client
+    };
+    assert_eq!(
+        client(json!({
+            "session": "0b9c6f1e-7d2a-4c1b-9d1e-2f3a4b5c6d7e",
+            "stream": 3,
+            "platform": "native"
+        })),
+        ClientInfo {
+            session: Some("0b9c6f1e-7d2a-4c1b-9d1e-2f3a4b5c6d7e".to_owned()),
+            stream: Some(3),
+            platform: Some(ClientPlatform::Native),
+        }
+    );
+    // Each invalid field is left out; the stream still runs.
+    assert_eq!(
+        client(json!({
+            "session": "user@example.com",
+            "stream": -1,
+            "platform": "tv"
+        })),
+        ClientInfo::default()
+    );
+    assert_eq!(
+        client(json!({ "session": "a".repeat(65), "stream": 4_294_967_296_u64 })),
+        ClientInfo::default()
+    );
+    assert_eq!(client(json!("browser")), ClientInfo::default());
+    assert_eq!(
+        parse(json!({ "protocol": 1, "pass": "first" }))
+            .unwrap()
+            .client,
+        ClientInfo::default()
+    );
+}

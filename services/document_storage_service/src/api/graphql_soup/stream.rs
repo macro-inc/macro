@@ -10,6 +10,7 @@
 //! request context as `POST /soup/graphql`.
 
 mod budget;
+mod metrics;
 mod open_streams;
 pub(crate) mod switch;
 
@@ -23,6 +24,7 @@ use axum::{
 };
 use axum_extra::extract::Cached;
 use budget::{Admission, ChargedTurn, StreamBudget, SyncStreamBudget};
+use metrics::{METRICS, RefusalReason};
 use open_streams::{OpenStream, OpenStreams, Refusal};
 use calendar_events::domain::models::OccurrenceRange;
 use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
@@ -84,6 +86,7 @@ pub(super) async fn sync_stream_handler(
     // 403, which clients read as "unsupported" and sync by paging: not a
     // status they retry or wait out.
     if state.sync_stream_switch.disabled().await {
+        METRICS.refused(RefusalReason::Disabled);
         return (
             StatusCode::FORBIDDEN,
             "the Soup sync stream is switched off; sync by paging",
@@ -114,6 +117,7 @@ pub(super) async fn sync_stream_handler(
         // The client's cache engine speaks another protocol: it cannot sync
         // through this server and pages instead.
         Err(error @ (RequestError::UnsupportedProtocol(_) | RequestError::NoLaneQueries)) => {
+            METRICS.refused(RefusalReason::Protocol);
             return (StatusCode::UPGRADE_REQUIRED, error.to_string()).into_response();
         }
         Err(error @ RequestError::Catalog { .. }) => {
@@ -124,11 +128,15 @@ pub(super) async fn sync_stream_handler(
             )
                 .into_response();
         }
-        Err(error) => return (StatusCode::BAD_REQUEST, error.to_string()).into_response(),
+        Err(error) => {
+            METRICS.refused(RefusalReason::BadRequest);
+            return (StatusCode::BAD_REQUEST, error.to_string()).into_response();
+        }
     };
     let open = match OPEN_STREAMS.try_open(acting_user.macro_user_id.clone()) {
         Ok(open) => open,
         Err(Refusal::AlreadyOpen) => {
+            METRICS.refused(RefusalReason::AlreadyOpen);
             return (
                 StatusCode::CONFLICT,
                 "a Soup sync stream is already open for this user",
@@ -136,6 +144,7 @@ pub(super) async fn sync_stream_handler(
                 .into_response();
         }
         Err(Refusal::Full) => {
+            METRICS.refused(RefusalReason::Full);
             tracing::warn!(
                 sync.max_streams = MAX_STREAMS_PER_TASK,
                 "soup sync stream refused: every stream slot is taken"
@@ -154,7 +163,11 @@ pub(super) async fn sync_stream_handler(
     // nothing.
     let budget = SyncStreamBudget::new(state.sync_stream_budget.clone());
     let admission = budget.admit(acting_user.macro_user_id.as_ref()).await;
+    if admission == Admission::Unavailable {
+        METRICS.budget_unavailable();
+    }
     if let Admission::Refused { retry_after } = admission {
+        METRICS.refused(RefusalReason::Budget);
         return (
             StatusCode::TOO_MANY_REQUESTS,
             [(
@@ -171,18 +184,21 @@ pub(super) async fn sync_stream_handler(
             .get(MAIL_CACHE_PROFILE_HEADER)
             .and_then(|value| value.to_str().ok()),
     );
+    let viewer_id = opaque_viewer_id(acting_user);
     let executor = SchemaPageExecutor {
         state,
         request_parts,
         mail_profile,
         macro_user_id: acting_user.macro_user_id.clone(),
         organization_id: acting_user.user_context.organization_id.map(i64::from),
-        viewer_id: opaque_viewer_id(acting_user),
+        viewer_id,
         lane_lists: graphql_soup::SoupLaneLists::default(),
         turns: PAGE_TURNS.stream(acting_user.macro_user_id.clone()),
         budget: StreamBudget::new(budget, acting_user.macro_user_id.clone(), admission),
         _open: open,
     };
+    // The opaque account id, never the email-bearing Macro user id.
+    let plan = plan.with_viewer_id(viewer_id.map(|id| id.to_string()));
     let lines = soup_sync_stream::ndjson_stream(plan, executor).map(Ok::<_, Infallible>);
     (
         [(
@@ -228,7 +244,7 @@ impl PageExecutor for SchemaPageExecutor {
         request: async_graphql::Request,
         budget: PageBudget,
     ) -> Result<serde_json::Value, Self::Error> {
-        let response = telemetry::observe(request, true, |request| {
+        let response = telemetry::observe_stream_page(request, |request| {
             let request = graphql_query_context_data(
                 request,
                 &self.state,
@@ -245,6 +261,10 @@ impl PageExecutor for SchemaPageExecutor {
             )
         })
         .await;
+        if let Some(listed) = self.lane_lists.take_listed() {
+            // The page's span: the runner runs this future inside it.
+            tracing::Span::current().record("sync.listed", listed);
+        }
         serde_json::to_value(&response)
     }
 

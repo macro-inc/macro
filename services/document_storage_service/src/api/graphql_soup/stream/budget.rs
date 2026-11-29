@@ -34,6 +34,9 @@ const PAGE_MS_TO_START: u64 = 1;
 /// The longest a budget read may take. Past it the budget counts as
 /// unavailable and the stream runs, so a slow store never holds a stream.
 const STORE_TIMEOUT: Duration = Duration::from_millis(250);
+/// The Datadog Agent computes `trace.Internal.*` stats for an internal span
+/// only when this attribute is the OTLP integer 1.
+const DATADOG_MEASURED: i64 = 1;
 
 fn starts() -> RateLimitConfig {
     RateLimitConfig::new(STARTS_PER_MINUTE, Duration::from_secs(60))
@@ -105,7 +108,11 @@ impl<B: RateBudgetPort> SyncStreamBudget<B> {
     #[tracing::instrument(
         name = "soup.sync_stream.budget_admit",
         skip_all,
-        fields(sync.budget_outcome = Empty)
+        fields(
+            _dd.measured = DATADOG_MEASURED,
+            resource.name = "soup.sync_stream.budget_admit",
+            sync.budget_outcome = Empty
+        )
     )]
     pub(super) async fn admit(&self, user: &str) -> Admission {
         let span = tracing::Span::current();
@@ -149,7 +156,12 @@ impl<B: RateBudgetPort> SyncStreamBudget<B> {
     #[tracing::instrument(
         name = "soup.sync_stream.budget_charge",
         skip_all,
-        fields(sync.charge_ms = Empty, sync.budget_outcome = Empty)
+        fields(
+            _dd.measured = DATADOG_MEASURED,
+            resource.name = "soup.sync_stream.budget_charge",
+            sync.charge_ms = Empty,
+            sync.budget_outcome = Empty
+        )
     )]
     pub(super) async fn charge(&self, user: &str, ran: Duration) -> Charge {
         let span = tracing::Span::current();
@@ -240,6 +252,7 @@ impl<B: RateBudgetPort + Clone> StreamBudget<B> {
             Charge::Spent => PageCharge::Spent,
             Charge::Unavailable => {
                 if !self.unavailable.swap(true, Ordering::Relaxed) {
+                    super::metrics::METRICS.budget_unavailable();
                     tracing::warn!("soup sync stream budget unavailable; pages run uncharged");
                 }
                 PageCharge::Unavailable

@@ -43,8 +43,19 @@ pub struct PageTurn<K: Hash + Eq> {
     started: Instant,
 }
 
+/// How a task's page slots are used at one moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TurnUsage {
+    /// Slots a page holds.
+    pub busy: usize,
+    /// Streams waiting for a slot.
+    pub waiting: usize,
+}
+
 #[derive(Debug)]
 struct Shared<K> {
+    /// Every slot, held or free.
+    slots: usize,
     /// Slots no page holds. Above zero only while no stream waits.
     free: usize,
     /// Streams waiting for a slot; the first entry goes next.
@@ -74,11 +85,21 @@ impl<K: Hash + Eq + Clone> PageTurns<K> {
     pub fn new(slots: usize) -> Self {
         Self {
             shared: Arc::new(Mutex::new(Shared {
+                slots,
                 free: slots,
                 waiting: BTreeMap::new(),
                 arrivals: 0,
                 served: HashMap::new(),
             })),
+        }
+    }
+
+    /// How the slots are used now.
+    pub fn usage(&self) -> TurnUsage {
+        let shared = lock(&self.shared);
+        TurnUsage {
+            busy: shared.slots.saturating_sub(shared.free),
+            waiting: shared.waiting.len(),
         }
     }
 

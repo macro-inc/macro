@@ -31,6 +31,7 @@ use soup::domain::{
 };
 
 use tokio::time::Instant;
+use tracing::{Instrument as _, field::Empty};
 
 use crate::inputs::{SimpleSortKey, decode_simple_cursor};
 
@@ -65,6 +66,13 @@ pub(crate) enum ListedFields {
 }
 
 impl ListedFields {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Ids => "ids",
+            Self::Items => "items",
+        }
+    }
+
     /// Items fetched per statement.
     fn chunk(self) -> u16 {
         match self {
@@ -78,7 +86,12 @@ impl ListedFields {
 /// another, so it holds the current lane's list only; a page that does not
 /// continue it starts a new one.
 #[derive(Clone, Default)]
-pub struct SoupLaneLists(Arc<Mutex<Option<LaneList>>>);
+pub struct SoupLaneLists {
+    list: Arc<Mutex<Option<LaneList>>>,
+    /// Whether the last page served came from what was already fetched,
+    /// without a statement; `None` once read, or before any page.
+    listed: Arc<Mutex<Option<bool>>>,
+}
 
 /// What is fetched and not yet served of one lane.
 struct LaneList {
@@ -94,6 +107,8 @@ struct LaneList {
     remaining: VecDeque<ListedItem>,
     /// When the oldest of `remaining` were fetched.
     fetched_at: Instant,
+    /// The list was read again because its items aged out.
+    reread: bool,
     /// Items the next statement asks for.
     chunk: u16,
     /// Where the next statement continues; `None` once the lane is fetched to
@@ -175,7 +190,7 @@ impl SoupLaneLists {
         } = request;
         // Taken out while the page is built: a list is left behind only by a
         // page that has a next one.
-        let continued = self.lock().take().filter(|list| {
+        let continued = self.lock_list().take().filter(|list| {
             continuation == Some(list.next_cursor.as_str())
                 && list.direction == sort_direction
                 && list.fields == fields
@@ -194,11 +209,13 @@ impl SoupLaneLists {
                 fields,
                 remaining: VecDeque::new(),
                 fetched_at: Instant::now(),
+                reread: false,
                 chunk: fields.chunk(),
                 rest: Some(cursor),
             },
         };
 
+        let mut statements = 0_u32;
         while list.remaining.len() < usize::from(limit)
             && let Some(cursor) = list.rest.take()
         {
@@ -215,14 +232,26 @@ impl SoupLaneLists {
                 email_preview_view: email_preview_view.clone(),
                 link_ids: link_ids.clone(),
             };
-            let Some(fetched) = soup_chunk(service, chunk, fields, team_receipt.clone())
-                .await?
-                .into_simple()
-            else {
+            statements = statements.saturating_add(1);
+            let span = tracing::info_span!(
+                "soup.lane_list.fetch",
+                "sync.fields" = fields.as_str(),
+                "sync.chunk" = i64::from(chunk.limit),
+                "sync.reread" = list.reread,
+                "sync.fetched" = Empty,
+            );
+            let output = soup_chunk(service, chunk, fields, team_receipt.clone())
+                .instrument(span.clone())
+                .await?;
+            let Some(fetched) = output.into_simple() else {
                 return Err(async_graphql::Error::new(
                     "a Soup lane list needs a timestamp sort",
                 ));
             };
+            span.record(
+                "sync.fetched",
+                i64::try_from(fetched.items.len()).unwrap_or(i64::MAX),
+            );
             list.remaining
                 .extend(fetched.items.into_iter().map(ListedItem));
             if let Some(next) = fetched.next_cursor {
@@ -234,15 +263,21 @@ impl SoupLaneLists {
 
         let page = list.take_page(limit);
         if page.next_cursor.is_some() {
-            *self.lock() = Some(list);
+            *self.lock_list() = Some(list);
         }
+        *lock(&self.listed) = Some(statements == 0);
         Ok(page)
     }
 
-    /// The list, also after a panic elsewhere left the lock poisoned: every
-    /// state of it is a valid list.
-    fn lock(&self) -> MutexGuard<'_, Option<LaneList>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Whether the page served since the last call came from what the list
+    /// had already fetched, without a statement; `None` when no page was
+    /// served from the list (a page of another kind).
+    pub fn take_listed(&self) -> Option<bool> {
+        lock(&self.listed).take()
+    }
+
+    fn lock_list(&self) -> MutexGuard<'_, Option<LaneList>> {
+        lock(&self.list)
     }
 }
 
@@ -258,6 +293,7 @@ impl LaneList {
     /// request's own. This stream's pages come slowly, so the next statements
     /// fetch half as many items, and never less than a page of `limit`.
     fn read_again_from(&mut self, cursor: SoupQuery<EntityFilterAst>, limit: u16) {
+        self.reread = true;
         self.remaining.clear();
         self.rest = Some(cursor);
         self.chunk = (self.chunk / 2).max(limit);
@@ -280,6 +316,12 @@ impl LaneList {
         }
         page
     }
+}
+
+/// The value, also after a panic elsewhere left the lock poisoned: every
+/// state of it is valid.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// One Soup service call for the next items of a lane, boxed so its future

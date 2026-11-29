@@ -129,6 +129,8 @@ fn test_plan(body: Value) -> SyncPlan {
         lanes,
         max_pages: number(&body, "maxPages"),
         replica_lag: None,
+        client: crate::request::ClientInfo::default(),
+        viewer_id: None,
     }
 }
 

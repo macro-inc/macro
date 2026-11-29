@@ -46,6 +46,11 @@ threads, pins, recents, notifications, folders, activity.
   Each stream start reads the replica's replay position once
   (`outbound/replica_position.rs`, 250 ms budget, the server clock when it
   fails) and plans no pass start later than it.
+  `stream/metrics.rs` records `soup_sync.streams.open`,
+  `soup_sync.page_slots.used`, `soup_sync.turns.waiting` (gauges),
+  `soup_sync.stream.refusals` by `reason` and `soup_sync.budget.unavailable`.
+  A stream page's `graphql.execute` resource is
+  `graphql.sync_stream.<operationName>`, apart from the app's operations.
   Open streams take turns on `PAGE_SLOTS` pages at once, so the number of
   streams does not change what they ask of the database. Lanes, planning,
   lane loop, turns and wire format: `crates/soup_sync_stream`.

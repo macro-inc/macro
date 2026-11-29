@@ -64,6 +64,68 @@ pub(crate) struct SyncRequest {
     /// whose operation is missing is left out.
     #[serde(default)]
     pub(crate) queries: HashMap<String, String>,
+    /// What the client says about itself, for telemetry only; read leniently
+    /// ([`ClientInfo::from_value`]).
+    #[serde(default)]
+    pub(crate) client: Option<Value>,
+}
+
+/// What the client says about the stream, recorded on its span so one sync
+/// can be found from the server side. Anything missing or invalid is left
+/// out, never refused.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct ClientInfo {
+    /// The client's sync run, `[A-Za-z0-9-]{1,64}`.
+    pub(crate) session: Option<String>,
+    /// The stream's index within the run.
+    pub(crate) stream: Option<u32>,
+    pub(crate) platform: Option<ClientPlatform>,
+}
+
+/// Where the client's cache runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "lowercase")]
+pub(crate) enum ClientPlatform {
+    Browser,
+    Native,
+}
+
+/// The longest session id recorded.
+const MAX_SESSION_LEN: usize = 64;
+
+impl ClientInfo {
+    /// `{"session": "<uuid>", "stream": <u32>, "platform": "browser" | "native"}`,
+    /// each field kept only when valid.
+    fn from_value(value: Option<&Value>) -> Self {
+        let Some(Value::Object(client)) = value else {
+            return Self::default();
+        };
+        let session = client
+            .get("session")
+            .and_then(Value::as_str)
+            .filter(|session| {
+                !session.is_empty()
+                    && session.len() <= MAX_SESSION_LEN
+                    && session
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            })
+            .map(str::to_owned);
+        let stream = client
+            .get("stream")
+            .and_then(Value::as_u64)
+            .and_then(|stream| u32::try_from(stream).ok());
+        let platform = match client.get("platform").and_then(Value::as_str) {
+            Some("browser") => Some(ClientPlatform::Browser),
+            Some("native") => Some(ClientPlatform::Native),
+            _ => None,
+        };
+        Self {
+            session,
+            stream,
+            platform,
+        }
+    }
 }
 
 /// One lane's saved state in the client's cache.
@@ -164,6 +226,9 @@ pub struct SyncPlan {
     pub(crate) max_pages: Option<u32>,
     /// How far behind `now` the reads were at the start, when known.
     pub(crate) replica_lag: Option<std::time::Duration>,
+    pub(crate) client: ClientInfo,
+    /// The viewer's opaque id, for telemetry.
+    pub(crate) viewer_id: Option<String>,
 }
 
 impl SyncPlan {
@@ -225,7 +290,16 @@ impl SyncPlan {
             lanes: plan_lanes(&request, now, pass_start, materialized)?,
             max_pages: request.max_pages,
             replica_lag: reads_as_of.map(|_| (now - pass_start).to_std().unwrap_or_default()),
+            client: ClientInfo::from_value(request.client.as_ref()),
+            viewer_id: None,
         })
+    }
+
+    /// Records `viewer_id`, an opaque account id (never an email), on the
+    /// stream's span.
+    pub fn with_viewer_id(mut self, viewer_id: Option<String>) -> Self {
+        self.viewer_id = viewer_id;
+        self
     }
 
     /// How many lanes the stream runs.

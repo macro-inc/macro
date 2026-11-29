@@ -34,4 +34,4 @@ pub use request::{
     PROTOCOL_VERSIONS, RequestError, SyncPlan,
 };
 pub use runner::{PageCharge, PageExecutor, frames, ndjson_stream};
-pub use turns::{PageTurn, PageTurns, StreamTurns};
+pub use turns::{PageTurn, PageTurns, StreamTurns, TurnUsage};
