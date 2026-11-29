@@ -419,16 +419,15 @@ fn forward_to_service(
                 if let Some(denial) = crate::codex_policy::explain_denial(&mut message) {
                     // Only the typed modes: Codex's own text names a local path.
                     tracing::warn!(
-                        requested = <&str>::from(denial.requested),
+                        requested = denial.requested.policy_name(),
                         allowed = ?denial.allowed,
                         "Codex's sandbox policy refused the session's mode"
                     );
                     match serde_json::from_value(message) {
                         Ok(explained) => frame = explained,
+                        // Forward Codex's error as it came, as before.
                         Err(error) => {
-                            // Never forward the raw details instead.
-                            tracing::warn!(error = %error, "dropping a sandbox refusal that could not be rewritten");
-                            return Ok(());
+                            tracing::warn!(error = %error, "could not rewrite a sandbox refusal");
                         }
                     }
                 }

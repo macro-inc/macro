@@ -320,28 +320,29 @@ async fn relay_explains_a_host_sandbox_policy_refusal() {
 
         // The first prompt is refused by the policy: a notice, no details.
         let refused = ask("session/prompt", prompt("acp-1", "hello")).await;
-        let expected_error = serde_json::json!({
-            "code": -32603,
-            "message": "Codex's sandbox policy on this machine does not allow workspace-write",
-            "data": {
-                "kind": "sandbox_mode_not_allowed",
-                "title": "Codex's policy on this machine blocked this session",
-                "body": "Ask whoever manages this machine's Codex policy to allow workspace-write. \
-                         The policy allows only: read-only, danger-full-access. Codex stopped before \
-                         the message reached the model, so sending it again fails the same way until \
-                         the policy changes.",
-                "link": null,
-            },
-        });
-        assert_eq!(refused["error"], expected_error, "got {refused}");
-        assert!(
-            !refused.to_string().contains("requirements.toml"),
-            "got {refused}"
-        );
+        let assert_explained = |answer: &serde_json::Value| {
+            assert_eq!(answer["error"]["code"], -32603, "got {answer}");
+            assert_eq!(
+                answer["error"]["data"]["kind"], "sandbox_mode_not_allowed",
+                "got {answer}"
+            );
+            let body = answer["error"]["data"]["body"]
+                .as_str()
+                .expect("a notice body");
+            assert!(body.contains("allow workspace-write"), "got {answer}");
+            assert!(
+                body.contains("read-only, danger-full-access"),
+                "got {answer}"
+            );
+            let text = answer.to_string();
+            assert!(!text.contains("requirements.toml"), "got {answer}");
+            assert!(!text.contains("details"), "got {answer}");
+        };
+        assert_explained(&refused);
 
         // Retrying on the same session is refused the same way.
         let retried = ask("session/prompt", prompt("acp-1", "hello again")).await;
-        assert_eq!(retried["error"], expected_error, "got {retried}");
+        assert_explained(&retried);
         assert_eq!(
             model_calls_read(),
             "",

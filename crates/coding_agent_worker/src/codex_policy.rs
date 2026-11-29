@@ -25,24 +25,38 @@ mod test;
 /// JSON-RPC's internal error, which codex-acp answers every Codex failure with.
 const INTERNAL_ERROR: i64 = -32603;
 
-/// A Codex sandbox mode, as Codex's constraint error spells it (its `Debug`
-/// form of `SandboxModeRequirement`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
+/// A Codex sandbox mode, as Codex's constraint errors spell it: the `Debug`
+/// form of `SandboxModeRequirement`, or (in the allowed set of the
+/// deny-read check) its policy spelling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString)]
 pub(crate) enum CodexSandboxMode {
+    #[strum(serialize = "ReadOnly", serialize = "read-only")]
     ReadOnly,
+    #[strum(serialize = "WorkspaceWrite", serialize = "workspace-write")]
     WorkspaceWrite,
+    #[strum(serialize = "DangerFullAccess", serialize = "danger-full-access")]
     DangerFullAccess,
+    #[strum(serialize = "ExternalSandbox", serialize = "external-sandbox")]
     ExternalSandbox,
 }
 
 impl CodexSandboxMode {
     /// The mode as an administrator writes it in `allowed_sandbox_modes`.
-    fn policy_name(self) -> &'static str {
+    pub(crate) fn policy_name(self) -> &'static str {
         match self {
             Self::ReadOnly => "read-only",
             Self::WorkspaceWrite => "workspace-write",
             Self::DangerFullAccess => "danger-full-access",
             Self::ExternalSandbox => "external-sandbox",
+        }
+    }
+
+    /// Whether the mode lifts the sandbox rather than confining the agent.
+    /// A policy that forbids one is never worth asking to loosen for it.
+    fn is_unconfined(self) -> bool {
+        match self {
+            Self::ReadOnly | Self::WorkspaceWrite => false,
+            Self::DangerFullAccess | Self::ExternalSandbox => true,
         }
     }
 }
@@ -59,11 +73,12 @@ pub(crate) struct SandboxModeDenial {
 impl SandboxModeDenial {
     /// Read Codex's constraint message, e.g. ``invalid value for
     /// `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [ReadOnly,
-    /// DangerFullAccess] (set by …)``, possibly behind a context prefix.
+    /// DangerFullAccess] (set by …)``, possibly behind a context prefix; the
+    /// deny-read check writes the allowed set as `[read-only, workspace-write]`.
     /// `None` for any other text, or a mode name this version does not know.
     pub(crate) fn parse(details: &str) -> Option<Self> {
         let (_, requested, allowed) = lazy_regex::regex_captures!(
-            r"(?:^|: )invalid value for `sandbox_mode`: `([A-Za-z]+)` is not in the allowed set \[((?:[A-Za-z]+, )*[A-Za-z]+)?\] \(set by .+\)$",
+            r"(?:^|: )invalid value for `sandbox_mode`: `([A-Za-z]+)` is not in the allowed set \[((?:[A-Za-z]+(?:-[a-z]+)*, )*[A-Za-z]+(?:-[a-z]+)*)?\] \(set by .+\)$",
             details
         )?;
         let allowed = if allowed.is_empty() {
@@ -98,15 +113,24 @@ impl SandboxModeDenial {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
+        let requested = self.requested.policy_name();
+        // Never ask for a policy to be loosened to an unconfined mode: the
+        // way out is a mode the policy already allows.
+        let action = if self.requested.is_unconfined() {
+            format!(
+                "The session's mode needs {requested}, which this machine's Codex policy \
+                 does not allow. Start the agent in a mode the policy allows."
+            )
+        } else {
+            format!("Ask whoever manages this machine's Codex policy to allow {requested}.")
+        };
         FailureNotice {
             kind: FailureNoticeKind::SandboxModeNotAllowed,
             title: "Codex's policy on this machine blocked this session".to_owned(),
             body: format!(
-                "Ask whoever manages this machine's Codex policy to allow {requested}. \
-                 The policy allows only: {allowed}. Codex stopped before the message \
-                 reached the model, so sending it again fails the same way until the \
-                 policy changes.",
-                requested = self.requested.policy_name(),
+                "{action} The policy allows only: {allowed}. Codex refused before any \
+                 model call, so trying again fails the same way until the mode or the \
+                 policy changes."
             ),
             link: None,
         }

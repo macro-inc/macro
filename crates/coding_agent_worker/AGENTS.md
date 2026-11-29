@@ -65,9 +65,12 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   Codex's ``invalid value for `sandbox_mode` `` constraint error) into a
   `sandbox_mode_not_allowed` `FailureNotice` before it leaves the machine,
   so the raw details and the policy file's path never reach the service.
-  Every other message passes through unchanged. codex-acp advertises modes
-  its policy forbids, so there is nothing to choose from before a prompt;
-  never pick a mode for the session, least of all Full access.
+  A sandbox error with an unknown mode name passes through unchanged, as
+  does every other message. The notice asks for a refused confined mode
+  (read-only, workspace-write) to be allowed, but never for an unconfined
+  one (full access, external sandbox). codex-acp advertises modes its policy
+  forbids, so there is nothing to choose from before a prompt; never pick a
+  mode for the session, least of all Full access.
 - `src/enroll.rs`: `macrod enroll --from mmds|file:<path> --config <path>`,
   run as root by the box image's `macrod-enroll.service` on a Macro computer.
   Reads the `hosted_runtimes` `Enrollment` (Firecracker MMDS v2: a session

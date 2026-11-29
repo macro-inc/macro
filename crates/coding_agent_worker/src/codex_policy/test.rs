@@ -54,6 +54,20 @@ fn parses_the_bare_constraint_and_other_sources() {
 }
 
 #[test]
+fn parses_the_deny_read_spelling_of_the_allowed_set() {
+    assert_eq!(
+        SandboxModeDenial::parse(
+            "invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set \
+             [read-only, workspace-write] (set by /etc/codex/requirements.toml)"
+        ),
+        Some(SandboxModeDenial {
+            requested: CodexSandboxMode::DangerFullAccess,
+            allowed: vec![CodexSandboxMode::ReadOnly, CodexSandboxMode::WorkspaceWrite],
+        })
+    );
+}
+
+#[test]
 fn rejects_anything_but_the_exact_shape() {
     for details in [
         // An unknown mode name, requested or allowed.
@@ -61,7 +75,9 @@ fn rejects_anything_but_the_exact_shape() {
         "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [ReadOnly, Future] (set by x)",
         // Another constrained field.
         "invalid value for `approval_policy`: `Never` is not in the allowed set [OnRequest] (set by x)",
-        // A malformed list.
+        // A malformed list, or a spelling Codex never writes.
+        "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [read-only-] (set by x)",
+        "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [read-Only] (set by x)",
         "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [ReadOnly,,DangerFullAccess] (set by x)",
         // No source, or trailing text.
         "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [ReadOnly]",
@@ -74,53 +90,84 @@ fn rejects_anything_but_the_exact_shape() {
     }
 }
 
-#[test]
-fn rewrites_the_denial_into_a_notice_without_the_details() {
-    let mut message = prompt_error(-32603, json!({"details": DENIAL}));
-
-    let denial = explain_denial(&mut message).expect("the denial is recognized");
-
-    assert_eq!(denial.requested, CodexSandboxMode::WorkspaceWrite);
-    assert_eq!(
-        message,
-        json!({
-            "jsonrpc": "2.0",
-            "id": 7,
-            "error": {
-                "code": -32603,
-                "message": "Codex's sandbox policy on this machine does not allow workspace-write",
-                "data": {
-                    "kind": "sandbox_mode_not_allowed",
-                    "title": "Codex's policy on this machine blocked this session",
-                    "body": "Ask whoever manages this machine's Codex policy to allow workspace-write. \
-                             The policy allows only: read-only, danger-full-access. Codex stopped before \
-                             the message reached the model, so sending it again fails the same way until \
-                             the policy changes.",
-                    "link": null,
-                },
-            },
-        })
-    );
+/// The rewritten error: its code and id kept, its notice read back as the
+/// fold reads it, and nothing of Codex's own text left in it.
+fn explained(details: &str) -> (Value, FailureNotice) {
+    let mut message = prompt_error(-32603, json!({"details": details}));
+    explain_denial(&mut message).expect("the denial is recognized");
+    assert_eq!(message["id"], 7);
+    assert_eq!(message["error"]["code"], -32603);
     let text = message.to_string();
-    assert!(!text.contains("/etc/codex"), "{text}");
+    assert!(!text.contains("set by"), "{text}");
     assert!(!text.contains("details"), "{text}");
+    let notice = FailureNotice::from_error_data(message["error"].get("data"))
+        .expect("the fold reads it back as a notice");
+    assert_eq!(notice.kind, FailureNoticeKind::SandboxModeNotAllowed);
+    (message, notice)
+}
+
+#[test]
+fn a_refused_confined_mode_asks_for_it_to_be_allowed() {
+    let (message, notice) = explained(DENIAL);
+
+    let error_message = message["error"]["message"].as_str().expect("a message");
+    assert!(error_message.contains("workspace-write"), "{error_message}");
     assert!(
-        FailureNotice::from_error_data(message["error"].get("data")).is_some(),
-        "the fold reads it back as a notice"
+        notice.body.starts_with(
+            "Ask whoever manages this machine's Codex policy to allow workspace-write."
+        ),
+        "{}",
+        notice.body
+    );
+    assert!(
+        notice
+            .body
+            .contains("The policy allows only: read-only, danger-full-access."),
+        "{}",
+        notice.body
     );
 }
 
 #[test]
+fn a_refused_unconfined_mode_never_asks_to_loosen_the_policy() {
+    for details in [
+        "invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set \
+         [ReadOnly, WorkspaceWrite] (set by /etc/codex/requirements.toml)",
+        // The deny-read check spells its allowed set as the policy does.
+        "invalid value for `sandbox_mode`: `ExternalSandbox` is not in the allowed set \
+         [read-only, workspace-write] (set by /etc/codex/requirements.toml)",
+    ] {
+        let (_, notice) = explained(details);
+
+        assert!(!notice.body.contains("Ask whoever"), "{}", notice.body);
+        assert!(
+            notice
+                .body
+                .contains("Start the agent in a mode the policy allows."),
+            "{}",
+            notice.body
+        );
+        assert!(
+            notice
+                .body
+                .contains("The policy allows only: read-only, workspace-write."),
+            "{}",
+            notice.body
+        );
+    }
+}
+
+#[test]
 fn an_empty_allowed_set_says_none() {
-    let mut message = prompt_error(
-        -32603,
-        json!({"details": "invalid value for `sandbox_mode`: `ReadOnly` is not in the allowed set [] (set by x)"}),
+    let (_, notice) = explained(
+        "invalid value for `sandbox_mode`: `ReadOnly` is not in the allowed set [] (set by x)",
     );
 
-    explain_denial(&mut message).expect("the denial is recognized");
-
-    let body = message["error"]["data"]["body"].as_str().expect("a body");
-    assert!(body.contains("The policy allows only: none."), "{body}");
+    assert!(
+        notice.body.contains("The policy allows only: none."),
+        "{}",
+        notice.body
+    );
 }
 
 #[test]
