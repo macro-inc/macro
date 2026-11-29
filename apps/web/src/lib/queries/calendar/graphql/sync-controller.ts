@@ -177,17 +177,16 @@ export class CalendarSyncController {
   }
 
   /**
-   * Whether a read now could answer from the cache: it is caught up, a delta
-   * is running, or one may start. False while a failed delta backs off or has
-   * used its retries, when the read would go to the server.
+   * Whether the cache is caught up, or will be once the running pass ends
+   * unless it fails: that pass reads the server after every direct answer and
+   * notice so far, or runs again to. A read now waits at most for that pass
+   * and starts no other.
    */
-  canCatchUp(): boolean {
-    return (
-      this.caughtUp() ||
-      this.running !== undefined ||
-      this.failures === 0 ||
-      this.retryDue()
-    );
+  willBeCaughtUp(): boolean {
+    if (this.caughtUp()) return true;
+    if (!this.running) return false;
+    const pass = this.passNotices;
+    return this.rerun || pass === undefined || pass >= this.notices();
   }
 
   /**
@@ -441,11 +440,13 @@ export function setActiveCalendarSyncController(
  */
 export function calendarSyncSource(
   host: object
-): Pick<CalendarSyncController, 'caughtUp' | 'catchUp'> {
+): Pick<CalendarSyncController, 'caughtUp' | 'willBeCaughtUp' | 'catchUp'> {
   const controller = () =>
     activeController?.syncs(host) ? activeController : undefined;
   return {
     caughtUp: () => controller()?.caughtUp() ?? calendarDirectAnswers() === 0,
+    willBeCaughtUp: () =>
+      controller()?.willBeCaughtUp() ?? calendarDirectAnswers() === 0,
     catchUp: async () => {
       const synced = controller();
       if (synced) return synced.catchUp();
