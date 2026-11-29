@@ -355,11 +355,12 @@ impl SearchText {
                 self.tags(tags);
             }
             // A chart shows its title, and a legend only for several series;
-            // a lone series names itself in the hover tip. Its axis is a
-            // picture.
+            // its axis and hover tips are a picture. Only the collapsed
+            // transcript reaches here: a reader gets the view's JSON, every
+            // label and value with it.
             Widget::Chart { title, series, .. } => {
                 self.push(title);
-                if series.len() > 1 || self.scope == TextScope::Readable {
+                if series.len() > 1 {
                     for series in series {
                         self.push(&series.name);
                     }

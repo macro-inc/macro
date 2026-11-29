@@ -276,7 +276,10 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
         "Search notes",
         "nested finding",
         "Draft body",
+        // A chart's points, which its hover tips show, come with its view.
         "error count",
+        "\"2026-11-20\"",
+        "12.5",
     ] {
         assert!(readable.contains(hidden), "{hidden} stays readable");
     }
