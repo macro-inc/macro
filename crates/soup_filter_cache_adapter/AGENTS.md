@@ -93,12 +93,15 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   default features; native-only test fixtures live under
   `[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]`.
 - `fixtures/web-shared-threads-email-filter.json` is what the web's
-  `sharedThreadsFilters` (Quick Access's share check) sends for one id, a few
-  and a full page of 499. Its web test and `src/mail/test/shared_threads.rs`
-  both read it, so a builder change on either side fails until the file and
-  the other side follow. The cases' ids are kept by hand; rewrite their
-  filters with `UPDATE_SHARED_THREADS_FIXTURE=1 bun run test --
-  shared-mail-backfill` from `apps/web`.
+  `sharedThreadsFilters` (Quick Access's share check) sends for 1, 7 and 37
+  ids, one case to a line, and the range of a full page of 499 ids. Its web
+  test and `src/mail/test/shared_threads.rs` both read it, so a builder change
+  on either side fails until the file and the other side follow. The full page
+  is too large to keep as data: both sides build it from the range and check
+  its shape (balanced, each id once, within `MAX_FILTER_DEPTH`), and the Rust
+  test also reads it through the engine. The cases' ids and the range are kept
+  by hand; rewrite the cases' filters with `UPDATE_SHARED_THREADS_FIXTURE=1 bun
+  run test -- shared-mail-backfill` from `apps/web`.
 - `fixtures/web-viewer-inboxes.json` holds the web's `MailAccounts` document
   and the `GraphqlUser` record selection Quick Access reads the viewer's
   inboxes with before the links read answers. `src/mail/test/viewer_inboxes.rs`

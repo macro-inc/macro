@@ -7,7 +7,8 @@ use super::*;
 
 /// Rows one page answers, which is the most ids Quick Access asks about.
 const MAX_IDS: u128 = 499;
-/// What the web's `sharedThreadsFilters` sends for some ids. Its test reads
+/// What the web's `sharedThreadsFilters` sends for some ids, and the range of
+/// a full page of ids that both sides build and check by shape. Its test reads
 /// the same file, so a change on either side that the other lacks fails one.
 const WEB_FILTERS: &str = include_str!("../../../fixtures/web-shared-threads-email-filter.json");
 /// [`QUERY`] with the fields the current Mail profile also reads.
@@ -45,11 +46,16 @@ fn shared_among(threads: &[u128]) -> Value {
     filters
 }
 
+fn web_fixture() -> Value {
+    serde_json::from_str(WEB_FILTERS).unwrap()
+}
+
 /// The fixture's cases: the ids asked about, and the filters sent for them.
 fn web_cases() -> Vec<(Vec<u128>, Value)> {
-    let cases: Vec<Value> = serde_json::from_str(WEB_FILTERS).unwrap();
-    cases
-        .into_iter()
+    web_fixture()["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
         .map(|case| {
             let threads = case["threadIds"]
                 .as_array()
@@ -64,6 +70,37 @@ fn web_cases() -> Vec<(Vec<u128>, Value)> {
             (threads, case["filters"].clone())
         })
         .collect()
+}
+
+/// The fixture's full page of ids, kept as a range.
+fn web_full_page() -> Vec<u128> {
+    let ids = &web_fixture()["fullPage"]["ids"];
+    let bound = |name: &str| u128::from(ids[name].as_u64().unwrap());
+    (bound("from")..=bound("to")).collect()
+}
+
+/// The thread ids an `or` tree of thread literals matches, in order; panics
+/// where the two sides of an `or` differ by more than one id.
+fn balanced_thread_ids(expr: &Value) -> Vec<String> {
+    if let Some(id) = expr.pointer("/literal/threadId") {
+        return vec![id.as_str().unwrap().to_owned()];
+    }
+    let or = expr.get("or").expect("an or of thread literals");
+    let left = balanced_thread_ids(&or["left"]);
+    let right = balanced_thread_ids(&or["right"]);
+    assert!(left.len().abs_diff(right.len()) <= 1, "unbalanced or");
+    [left, right].concat()
+}
+
+/// JSON levels as `graphql_soup_filter_input` bounds a filter: a value is one
+/// level, and an object or array one more than its deepest member.
+fn json_depth(value: &Value) -> usize {
+    let deepest = match value {
+        Value::Array(values) => values.iter().map(json_depth).max(),
+        Value::Object(values) => values.values().map(json_depth).max(),
+        _ => return 1,
+    };
+    1 + deepest.unwrap_or(0)
 }
 
 async fn read_shared<S: PredicateIndexStorage>(
@@ -145,7 +182,7 @@ async fn shared_threads<S: PredicateIndexStorage>(storage: S) {
     assert!(shared(&mut engine, &[75]).await.is_empty());
 
     // The filters the web sends, read from the file its own test checks: for
-    // one id, a few, and a full page of them, most not cached.
+    // one id, a few, and several levels of `or` with some not cached.
     let expected = [
         vec![key(71)],
         vec![key(60), key(71), key(72)],
@@ -158,10 +195,10 @@ async fn shared_threads<S: PredicateIndexStorage>(storage: S) {
         assert_eq!(keys_of(page), expected, "web filters for {threads:?}");
     }
 
-    // A full page of ids, most of them not cached, fits the filter bounds.
-    let many: Vec<u128> = (1..=MAX_IDS).collect();
+    // The fixture's full page of ids, most of them not cached, fits the
+    // filter bounds and one page.
     assert_eq!(
-        shared(&mut engine, &many).await,
+        shared(&mut engine, &web_full_page()).await,
         [key(60), key(71), key(72), key(73), key(74)]
     );
 
@@ -199,12 +236,28 @@ fn this_test_builds_the_filters_the_web_sends() {
         [
             vec![71],
             vec![1, 60, 61, 71, 72, 75, 999],
-            (1..=MAX_IDS).collect(),
+            (44..=80).collect(),
         ]
     );
     for (threads, filters) in cases {
         assert_eq!(shared_among(&threads), filters, "{threads:?}");
     }
+}
+
+/// The web's test checks its own builder for the same shape.
+#[test]
+fn a_full_page_of_ids_is_one_balanced_filter_inside_the_depth_bound() {
+    let threads = web_full_page();
+    assert_eq!(threads, (1..=MAX_IDS).collect::<Vec<_>>());
+    let filters = shared_among(&threads);
+    let tree = &filters["emailFilter"]["tree"]["and"];
+    assert_eq!(tree["left"], json!({"literal":{"shared":"ONLY"}}));
+    // Each id once, in order, and no `or` splits its ids unevenly.
+    assert_eq!(
+        balanced_thread_ids(&tree["right"]),
+        threads.iter().copied().map(id).collect::<Vec<_>>()
+    );
+    assert!(json_depth(&filters) <= graphql_soup_filter_input::MAX_FILTER_DEPTH);
 }
 
 #[test]
