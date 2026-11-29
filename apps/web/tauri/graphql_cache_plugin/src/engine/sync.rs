@@ -292,8 +292,11 @@ impl super::EngineHandle {
         }
     }
 
-    /// Keeps a sync run begun before now from writing these records back: the
-    /// app changed them outside the cache's writes. Nothing without a run.
+    /// Keeps sync runs from writing these records back: the app changed them
+    /// outside the cache's writes. Holds the run in progress and a run that
+    /// begins shortly after, until a run begun after the fence completes;
+    /// also between runs, and does nothing only before the first run
+    /// (`Engine::fence_sync_records`).
     pub async fn sync_fence(&self, keys: Vec<String>) {
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
