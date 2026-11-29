@@ -195,7 +195,7 @@ entire cache in browser memory. With 10s of thousands of cached objects
 ## 3. Current state (as of writing)
 
 - urql usage is imperative-only: `@urql/core` + `fetchExchange`, called via
-  `fetchGraphqlSoup()` (`src/lib/service-clients/service-storage/graphql-soup.ts`),
+  `fetchGraphqlSoupRecords()` (`src/lib/service-clients/service-storage/graphql-soup-fetch.ts`),
   results mapped to REST `SoupApiItem` shapes and fed into TanStack
   solid-query infinite queries (`src/lib/queries/soup/items.ts`), then gated
   by a feature flag (since removed) with REST fallback. Soup lists now read
