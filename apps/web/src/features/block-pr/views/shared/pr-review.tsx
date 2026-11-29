@@ -3,7 +3,7 @@ import { useFlow } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Chat from '@icon/system/regular/chat.svg';
 import * as Popover from '@kobalte/core/popover';
-import { Button, CountBadge } from '@ui';
+import { Button, CountBadge, Layer } from '@ui';
 import { For, onCleanup, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { usePrPage } from '../../context/pr-page-context';
@@ -100,10 +100,12 @@ export function PrReviewForm(props: { onSubmit?: () => void }) {
             </span>
             <For each={page()?.pendingComments}>
               {(comment) => (
-                <div class="flex min-w-0 flex-col gap-1 rounded-md bg-hover p-2">
-                  <span class="truncate font-mono">{comment.path}</span>
-                  <span class="truncate">{comment.body}</span>
-                </div>
+                <Layer offset={1}>
+                  <div class="flex min-w-0 flex-col gap-1 rounded-md bg-surface p-2">
+                    <span class="truncate font-mono">{comment.path}</span>
+                    <span class="truncate">{comment.body}</span>
+                  </div>
+                </Layer>
               )}
             </For>
           </div>

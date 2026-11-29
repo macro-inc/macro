@@ -7,7 +7,7 @@ import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
-import { cn, type TabOption, Tabs } from '@ui';
+import { cn, Layer, type TabOption, Tabs } from '@ui';
 import { createMemo, createUniqueId, For, Show } from 'solid-js';
 import type { CheckOutcome } from '../../data/checks';
 
@@ -192,76 +192,80 @@ export function PrChecksGroups(
           const id = createUniqueId();
           const open = () => props.groupOpen(outcome);
           return (
-            <section
-              data-check-group={outcome}
-              class={cn(
-                'min-w-0 shrink-0',
-                props.sheet && 'rounded-3xl bg-ink/4 p-1'
-              )}
-            >
-              <button
-                type="button"
-                aria-expanded={open()}
-                aria-controls={open() ? id : undefined}
-                onClick={() => props.toggleGroup(outcome)}
+            <Layer offset={props.sheet ? 1 : 0}>
+              <section
+                data-check-group={outcome}
                 class={cn(
-                  'flex w-full items-center rounded-md text-left not-touch:hover:overlay-hover not-touch:active:overlay-active focus-visible:outline-2 focus-visible:outline-edge-focus',
-                  props.sheet ? 'h-8 gap-3 px-3' : 'h-8 gap-2 px-2',
-                  props.sheet &&
-                    outcome === 'passed' &&
-                    'h-11 rounded-[1.25rem]'
+                  'min-w-0 shrink-0',
+                  props.sheet && 'rounded-3xl bg-surface p-1'
                 )}
               >
-                <Show when={!props.sheet}>
-                  <CaretDown
-                    class={cn(
-                      'size-3 shrink-0 text-ink-muted',
-                      !open() && '-rotate-90'
-                    )}
-                  />
-                </Show>
-                <Show when={props.sheet && outcome === 'passed'}>
-                  <CheckStateIcon state="success" circle size="lg" />
-                </Show>
-                <span
+                <button
+                  type="button"
+                  aria-expanded={open()}
+                  aria-controls={open() ? id : undefined}
+                  onClick={() => props.toggleGroup(outcome)}
                   class={cn(
-                    'text-sm font-medium',
-                    outcome === 'failed' ? 'text-failure-ink' : 'text-ink-muted'
+                    'flex w-full items-center rounded-md text-left not-touch:hover:overlay-hover not-touch:active:overlay-active focus-visible:outline-2 focus-visible:outline-edge-focus',
+                    props.sheet ? 'h-8 gap-3 px-3' : 'h-8 gap-2 px-2',
+                    props.sheet &&
+                      outcome === 'passed' &&
+                      'h-11 rounded-[1.25rem]'
                   )}
                 >
-                  {groupLabel(outcome)}
-                </span>
-                <span
-                  class={cn(
-                    'text-xs text-ink-extra-muted tabular-nums',
-                    props.sheet && 'flex-1 text-right'
-                  )}
-                >
-                  {props.groups[outcome].length}
-                </span>
-                <Show when={props.sheet && outcome === 'passed'}>
-                  <CaretRight
+                  <Show when={!props.sheet}>
+                    <CaretDown
+                      class={cn(
+                        'size-3 shrink-0 text-ink-muted',
+                        !open() && '-rotate-90'
+                      )}
+                    />
+                  </Show>
+                  <Show when={props.sheet && outcome === 'passed'}>
+                    <CheckStateIcon state="success" circle size="lg" />
+                  </Show>
+                  <span
                     class={cn(
-                      'size-3 shrink-0 text-ink-muted',
-                      open() && 'rotate-90'
+                      'text-sm font-medium',
+                      outcome === 'failed'
+                        ? 'text-failure-ink'
+                        : 'text-ink-muted'
                     )}
-                  />
+                  >
+                    {groupLabel(outcome)}
+                  </span>
+                  <span
+                    class={cn(
+                      'text-xs text-ink-extra-muted tabular-nums',
+                      props.sheet && 'flex-1 text-right'
+                    )}
+                  >
+                    {props.groups[outcome].length}
+                  </span>
+                  <Show when={props.sheet && outcome === 'passed'}>
+                    <CaretRight
+                      class={cn(
+                        'size-3 shrink-0 text-ink-muted',
+                        open() && 'rotate-90'
+                      )}
+                    />
+                  </Show>
+                </button>
+                <Show when={open()}>
+                  <div id={id} class="flex flex-col gap-0.5">
+                    <For each={props.groups[outcome]}>
+                      {(check) => (
+                        <PrCheckRow
+                          check={check}
+                          outcome={outcome}
+                          sheet={props.sheet}
+                        />
+                      )}
+                    </For>
+                  </div>
                 </Show>
-              </button>
-              <Show when={open()}>
-                <div id={id} class="flex flex-col gap-0.5">
-                  <For each={props.groups[outcome]}>
-                    {(check) => (
-                      <PrCheckRow
-                        check={check}
-                        outcome={outcome}
-                        sheet={props.sheet}
-                      />
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </section>
+              </section>
+            </Layer>
           );
         }}
       </For>

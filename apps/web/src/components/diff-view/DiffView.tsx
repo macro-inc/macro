@@ -145,6 +145,8 @@ type DiffListProps = {
   headerClass?: string;
   /** Optional file-card surface; the stack around cards remains host-owned. */
   fileClass?: string;
+  /** Raise file cards relative to the host; omitted inherits the current Layer. */
+  fileOffset?: number;
   /** Toggle a file from non-interactive header space; defaults keep disclosure-only behavior. */
   collapseOnHeaderClick?: boolean;
   class?: string;
@@ -357,6 +359,7 @@ function Stack(props: DiffListProps) {
             return (
               <FileContext.Provider value={entry}>
                 <Card
+                  offset={props.fileOffset}
                   ref={(element: HTMLDivElement) =>
                     diffReveal.register(path(), element)
                   }

@@ -106,7 +106,7 @@ export function PrChangesView(props: {
           by={(thread) => `${thread.comment.source}:${thread.comment.id}`}
         >
           {(thread) => (
-            <Card variant="raised">
+            <Card variant="filled" offset={1} class="border-0">
               <Card.Body class="px-3 py-0">
                 <PrTimelineComment
                   comment={thread().comment}
@@ -120,7 +120,7 @@ export function PrChangesView(props: {
         </Key>
         <Show when={spot.draft}>
           {(current) => (
-            <Card variant="raised">
+            <Card variant="filled" offset={1} class="border-0">
               <Card.Body class="p-0">
                 <form
                   class="flex flex-col gap-2 p-3 font-sans"
@@ -516,8 +516,9 @@ export function PrChangesView(props: {
                 scrollElement={props.scroller}
                 stickyOffset="calc(var(--pr-tabs-height, 0px) + 3rem)"
                 contentClass={cn('px-0', props.contentClass)}
-                headerClass="h-12 rounded-t-none border-0 bg-surface"
+                headerClass="h-12 border-0"
                 fileClass="border-0 bg-surface"
+                fileOffset={1}
                 collapseOnHeaderClick
                 hunkSeparators="metadata"
                 unsafeCSS="[data-separator] { background: rgb(from var(--color-accent) r g b / 0.1); color: var(--color-ink); }"
@@ -534,10 +535,7 @@ export function PrChangesView(props: {
                       by={(item) => `${item.item.source}:${item.item.id}`}
                     >
                       {(item) => (
-                        <Card
-                          variant="raised"
-                          class="not-touch:shadow-(--elevation-ambient-shadow)! after:hidden touch:border-0"
-                        >
+                        <Card variant="filled" offset={1} class="border-0">
                           <Card.Body class="px-3 py-0">
                             <PrTimelineComment
                               comment={item().item}

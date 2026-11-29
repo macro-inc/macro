@@ -12,7 +12,7 @@ import File from '@icon/system/regular/file.svg';
 import GitCommit from '@icon/system/regular/git-commit.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import { Key } from '@solid-primitives/keyed';
-import { Button, cn, ToggleSwitch } from '@ui';
+import { Button, cn, Layer, ToggleSwitch } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -57,25 +57,31 @@ export function PrCommentBody(props: {
                       target="internal"
                     />
                   </Show>
-                  <div class="flex flex-col gap-2 overflow-hidden rounded-lg bg-hover p-3">
-                    <span class="text-xs text-ink-muted">
-                      {t('prPage.suggestion')}
-                    </span>
-                    <pre class="overflow-x-auto whitespace-pre-wrap font-mono text-sm text-success">
-                      {value().suggestion}
-                    </pre>
-                    <Show
-                      when={
-                        !props.pending && actions.commitSuggestion.available()
-                      }
-                    >
-                      <div>
-                        <Button size="sm" variant="secondary" onClick={commit}>
-                          {t('prPage.commitSuggestion')}
-                        </Button>
-                      </div>
-                    </Show>
-                  </div>
+                  <Layer offset={1}>
+                    <div class="flex flex-col gap-2 overflow-hidden rounded-lg bg-surface p-3">
+                      <span class="text-xs text-ink-muted">
+                        {t('prPage.suggestion')}
+                      </span>
+                      <pre class="overflow-x-auto whitespace-pre-wrap font-mono text-sm text-success">
+                        {value().suggestion}
+                      </pre>
+                      <Show
+                        when={
+                          !props.pending && actions.commitSuggestion.available()
+                        }
+                      >
+                        <div>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={commit}
+                          >
+                            {t('prPage.commitSuggestion')}
+                          </Button>
+                        </div>
+                      </Show>
+                    </div>
+                  </Layer>
                   <Show when={value().after}>
                     <StaticMarkdown
                       markdown={normalizeGithubMarkdown(value().after)}

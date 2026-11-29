@@ -102,12 +102,13 @@ reference. Suggested-change fences render as display-only suggestion blocks.
 
 The M2 merge box uses the standard raised Card surface and slots without its
 outline or internal divider lines, retaining the canonical ambient shadow.
-Checks sit on the page background in an inset with 6px gutters and radius.
+Checks sit one Layer depth above the merge card, with 6px gutters and radius.
 It keeps one headline, available conflicting paths,
 up to four checks ordered failing/running/passed, and shared Badge requirements
-with Merge in its footer. When every check passed, one **All checks passed**
-summary row replaces the list and opens the full checks dialog. Running, failing,
-skipped, neutral or unknown checks retain the list; zero checks has no section.
+with Merge in its footer. When all checks finish without failures, one **All checks passed**
+summary row replaces the list and opens the full checks dialog, including when
+runs are skipped or neutral. Failed or unfinished checks retain the list;
+zero checks has no section. C1 still distinguishes Other runs from real passes.
 Headline priority is draft, conflicts, failed checks, requested changes, pending
 reviews, running checks, then ready. An unassociated viewer gets the author layout;
 identity-backed reviewer actions never guess who the viewer is. Unknown mergeability
@@ -140,9 +141,11 @@ reveals that file in the diff. Hiding the tree gives its width back to the diff.
 This PR-specific composition does not change the agent-session Changes pane.
 
 One bg-panel page scroller serves Overview and Changes. The content and complete
-diff region stay on the opaque page background below the band; borderless file
-cards and their sticky headers use their own solid surface, matching the diff
-renderer and remaining distinct from the page. The title band scrolls naturally;
+diff region stay on the opaque page background below the band, with page content
+marked as panel Layer depth 1. Each file has one rounded, borderless container
+one Layer depth above the page, with spacing between files; its header and diff
+share that depth's solid surface. The sticky header stays inside the file
+container. The title band scrolls naturally;
 the top bar stays visible and tabs pin.
 The diff toolbar, file headers, and docked tree stick to that same page
 scroller, not an inner diff scroller. The toolbar keeps Unified/Split visible,

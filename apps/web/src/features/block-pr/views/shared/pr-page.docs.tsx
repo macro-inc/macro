@@ -1,7 +1,7 @@
 import { createBrowserChangesActions } from '@app/features/changes/browser-host';
-import { ChangesProvider } from '@app/features/changes/changes';
+import { ChangesProvider, useChanges } from '@app/features/changes/changes';
 import { defineDoc } from '@app/features/ui-gallery/types';
-import { Button } from '@ui';
+import { Button, Layer } from '@ui';
 import { createMemo, createSignal, For, type JSX } from 'solid-js';
 import { PrPageProvider } from '../../context/pr-page-context';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
@@ -15,6 +15,7 @@ import { PrChecksDialog } from '../../pr-checks-dialog';
 import { prPageTimeline } from '../../primitives/pr-page-timeline';
 import { PrSlimBar } from '../pr-slim-bar';
 import { PrBranchPopover } from './pr-branch';
+import { PrChangesView } from './pr-changes';
 import { PrChecksList, PrDetailsColumn } from './pr-details';
 import { PrMetadataPills, PrStackPill, PrTitleRow } from './pr-header';
 import { PrMergeBox } from './pr-merge-box';
@@ -57,7 +58,7 @@ function SamplePreview(props: {
         }}
         storage={storage}
       >
-        {props.children(page)}
+        <Layer depth={1}>{props.children(page)}</Layer>
       </ChangesProvider>
     </PrPageProvider>
   );
@@ -250,7 +251,7 @@ const MERGE_CASES: {
   },
   { title: 'No checks', scenario: 'author-ready', change: withChecks([]) },
   {
-    title: 'Passed and skipped checks retain the list',
+    title: 'Passed, skipped and neutral checks use the summary',
     scenario: 'author-ready',
     change: withChecks([
       ...SAMPLE_CHECKS.slice(0, 2),
@@ -259,6 +260,12 @@ const MERGE_CASES: {
         name: 'Skipped job',
         status: 'completed',
         conclusion: 'skipped',
+      },
+      {
+        id: 261,
+        name: 'Neutral job',
+        status: 'completed',
+        conclusion: 'neutral',
       },
     ]),
   },
@@ -586,6 +593,27 @@ function NoLinesDemo() {
   );
 }
 // #endregion
+// #region demo:changes
+function ChangesDemo() {
+  return (
+    <SamplePreview>
+      {() => {
+        const { layout } = useChanges();
+        const [scroller, setScroller] = createSignal<HTMLDivElement>();
+        layout.open();
+        return (
+          <div
+            ref={setScroller}
+            class="h-[40rem] w-full overflow-y-auto [--pr-page-height:40rem] [--pr-tabs-height:0px]"
+          >
+            <PrChangesView scroller={scroller()} />
+          </div>
+        );
+      }}
+    </SamplePreview>
+  );
+}
+// #endregion
 
 export default defineDoc({
   name: 'PR component states',
@@ -601,6 +629,12 @@ export default defineDoc({
     dont: ['Connect gallery previews to stored GitHub data or live mutations.'],
   },
   demos: [
+    {
+      id: 'changes',
+      title: 'Layered borderless file containers and sticky headers',
+      render: ChangesDemo,
+      fill: true,
+    },
     {
       id: 'checks',
       title: 'Checks: empty, passing, pending, failing, and many',
