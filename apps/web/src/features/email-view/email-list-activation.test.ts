@@ -15,6 +15,12 @@ describe('emailListHandlesKeyEvent', () => {
     expect(emailListHandlesKeyEvent(undefined)).toBe(true);
   });
 
+  it('opens the focused thread from a row checkbox a click left focused', () => {
+    const checkbox = document.createElement('button');
+    checkbox.setAttribute('role', 'checkbox');
+    expect(emailListHandlesKeyEvent(enterOn(checkbox))).toBe(true);
+  });
+
   it.each([
     ['a header button', 'button', { 'aria-label': 'Filter email' }],
     ['a row action', 'button', { 'aria-label': 'Archive email' }],
