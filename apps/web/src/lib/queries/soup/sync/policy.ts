@@ -87,8 +87,9 @@ const SECOND_PASS_MAX_PAGES = 20;
 
 /**
  * Pages the next second-pass stream asks for, from the previous stream's
- * pages, duration and bytes; `undefined` (no stream yet) or a stream stopped
- * at `stopAfterMs` (`stopped`) halves the previous size.
+ * pages, duration and bytes. With no stream yet it asks for
+ * `SECOND_PASS_MAX_PAGES`; after a stream stopped at `stopAfterMs` (no
+ * `result`) it asks for half the previous size.
  */
 export function nextSecondPassPages(
   previous: { pages: number; result?: SyncRunResult } | undefined
