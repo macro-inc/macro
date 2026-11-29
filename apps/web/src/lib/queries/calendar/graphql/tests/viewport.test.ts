@@ -710,6 +710,34 @@ describe('readCalendarViewport', () => {
     expect(cancelled.direct).not.toHaveBeenCalled();
   });
 
+  it('reads no range for a read cancelled while it waited on another viewport’s startup read', async () => {
+    // Copying the fixture gives this cache a new, unanswered host identity.
+    const host = { ...answeredHost() };
+    const first = deferred<CalendarRangeCacheResult>();
+    host.calendarRange.mockReturnValueOnce(first.promise);
+    const peer = read(host);
+    const controller = new AbortController();
+    const cancelled = read(host, {
+      signal: controller.signal,
+      direct: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const watch = settlement(cancelled.result);
+
+    // Past the startup wait the peer answers from the server, while the
+    // offline read waits on the startup read for its own range.
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+    await expect(peer.result).resolves.toMatchObject({ source: 'direct' });
+    controller.abort(new Error('viewport closed'));
+    await watch.settled;
+    expect(watch.state.outcome).toMatchObject({ status: 'rejected' });
+
+    first.resolve(covered());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.calendarRange).toHaveBeenCalledOnce();
+  });
+
   it('answers nothing for a read cancelled while the cache selected its records', async () => {
     const host = answeredHost();
     const records =
