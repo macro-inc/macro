@@ -79,8 +79,6 @@ struct FakeOpener {
     responses: std::sync::Mutex<VecDeque<(u16, Vec<Chunk>)>>,
     requests: std::sync::Mutex<Vec<SyncHttpRequest>>,
     bodies: BodyLog,
-    /// `content-encoding` of every response.
-    encoding: Option<String>,
     /// The server never answers the request.
     silent: bool,
     /// The first request panics, as a bug in a run would.
@@ -105,7 +103,6 @@ impl SyncStreamOpener for FakeOpener {
             .ok_or_else(|| SyncHttpError("no response queued".to_owned()))?;
         Ok(SyncHttpResponse {
             status,
-            content_encoding: self.encoding.clone(),
             retry_after_seconds: None,
             body: Box::new(FakeBody {
                 chunks: chunks.into(),
@@ -314,7 +311,6 @@ fn a_run_writes_every_page_natively_and_publishes_it_like_hydration() {
             ("x-macro-mail-cache-profile".to_owned(), "v5".to_owned()),
             ("content-type".to_owned(), "application/json".to_owned()),
             ("accept".to_owned(), "application/x-ndjson".to_owned()),
-            ("accept-encoding".to_owned(), "gzip".to_owned()),
         ]
     );
     let body: Json = serde_json::from_slice(&requests[0].body).unwrap();
@@ -848,7 +844,6 @@ fn read_ahead_stops_at_the_byte_budget_until_a_chunk_is_applied() {
     let _entered = runtime.inner().enter();
     let mut reader = Box::pin(read_ahead(
         Box::new(body),
-        BodyDecoder::Identity,
         Arc::new(Semaphore::new(5)),
         5,
         STALL_TIMEOUT,
@@ -1102,125 +1097,4 @@ fn a_held_back_page_publishes_when_its_interval_ends_without_more_bytes() {
             ..
         }
     ));
-}
-
-fn gzip(bytes: &[u8]) -> Vec<u8> {
-    use std::io::Write as _;
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(bytes).unwrap();
-    encoder.finish().unwrap()
-}
-
-#[test]
-fn a_gzip_body_is_decoded_as_it_streams() {
-    let handle = engine();
-    let stream = ndjson(&[
-        soup_page("tasks", 0, &[1, 2], Some("c1")),
-        soup_page("tasks", 1, &[3], None),
-        lane_done("tasks", 2, 3),
-        end(),
-    ]);
-    let compressed = gzip(&stream);
-    // Chunks split anywhere in the compressed bytes.
-    let chunks = compressed
-        .chunks(7)
-        .map(|chunk| Chunk::Bytes(chunk.to_vec()))
-        .collect::<Vec<_>>();
-    let opener = Arc::new(FakeOpener {
-        encoding: Some("gzip".to_owned()),
-        ..FakeOpener::default()
-    });
-    opener.responses.lock().unwrap().push_back((200, chunks));
-    let runs = runs_with(&opener);
-    let plan = args();
-
-    let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}));
-
-    let SyncRunOutcome::Completed(result) = &outcome else {
-        panic!("expected a completed run, got {outcome:?}");
-    };
-    // The run counts decoded bytes (what the read-ahead budget holds).
-    assert_eq!(result.bytes, stream.len() as u64);
-    let state = block_on(handle.sync_lane_states());
-    assert_eq!((state[0].pages, state[0].items), (2, 3));
-    assert!(state[0].completed_at.is_some());
-}
-
-#[test]
-fn a_truncated_gzip_body_fails_the_run_and_keeps_written_pages() {
-    let handle = engine();
-    let compressed = gzip(&ndjson(&[
-        soup_page("tasks", 0, &[1, 2], Some("c1")),
-        soup_page("tasks", 1, &[3], None),
-        lane_done("tasks", 2, 3),
-        end(),
-    ]));
-    let opener = Arc::new(FakeOpener {
-        encoding: Some("gzip".to_owned()),
-        ..FakeOpener::default()
-    });
-    // The connection closes before the gzip trailer.
-    opener.responses.lock().unwrap().push_back((
-        200,
-        vec![Chunk::Bytes(compressed[..compressed.len() - 6].to_vec())],
-    ));
-    let runs = runs_with(&opener);
-    let plan = args();
-
-    let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}));
-
-    assert!(
-        matches!(
-            &outcome,
-            SyncRunOutcome::Failed {
-                failure: SyncFailure::Stream { .. },
-                ..
-            }
-        ),
-        "{outcome:?}"
-    );
-    assert_eq!(opener.bodies.dropped(), 1);
-}
-
-#[test]
-fn a_gzip_frame_is_decoded_before_the_next_chunk_arrives() {
-    use std::io::Write as _;
-    let frame = ndjson(&[soup_page("tasks", 0, &[1, 2], Some("c1"))]);
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(&frame).unwrap();
-    // A sync flush, as the server's encoder does while it waits for the next
-    // page: everything sent so far decodes.
-    encoder.flush().unwrap();
-    let sent = std::mem::take(encoder.get_mut());
-    let mut decoder = BodyDecoder::new(Some("gzip")).unwrap();
-
-    // The whole frame comes out now, not when the next chunk arrives.
-    assert_eq!(decoder.decode(sent).unwrap(), frame);
-}
-
-#[test]
-fn an_unknown_content_encoding_fails_before_writing() {
-    let handle = engine();
-    let opener = Arc::new(FakeOpener {
-        encoding: Some("br".to_owned()),
-        ..FakeOpener::default()
-    });
-    opener.responses.lock().unwrap().push_back((
-        200,
-        vec![Chunk::Bytes(ndjson(&[soup_page("tasks", 0, &[1], None)]))],
-    ));
-    let runs = runs_with(&opener);
-    let plan = args();
-
-    let outcome = block_on(runs.start(handle.downgrade(), plan, |_| {}));
-
-    let SyncRunOutcome::Failed {
-        failure: SyncFailure::Stream { message, .. },
-        ..
-    } = outcome
-    else {
-        panic!("expected a stream failure, got {outcome:?}");
-    };
-    assert_eq!(message, "unsupported content-encoding `br`");
-    assert!(block_on(handle.sync_lane_states()).is_empty());
 }

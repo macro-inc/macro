@@ -28,13 +28,12 @@ use tokio_util::task::TaskTracker;
 #[cfg(test)]
 mod test;
 
-/// Headers the run sets itself, overriding the app's.
+/// Headers the run sets itself, overriding the app's, and the content
+/// encoding, which the opener negotiates.
 const CONTENT_TYPE: &str = "content-type";
 const ACCEPT: &str = "accept";
 const ACCEPT_ENCODING: &str = "accept-encoding";
 const NDJSON: &str = "application/x-ndjson";
-/// The stream is NDJSON that gzips about 8×; the run decodes it itself.
-const GZIP: &str = "gzip";
 
 /// Response bytes read ahead of the cache: received from the network but not
 /// yet applied. 16 MiB holds about 15 first-pass pages (≈1 MB each at most),
@@ -79,18 +78,16 @@ pub struct SyncHttpError(
 pub struct SyncHttpResponse {
     /// HTTP status code.
     pub status: u16,
-    /// The `content-encoding` response header, if any. The body is passed on
-    /// as received; the run decodes `gzip` itself.
-    pub content_encoding: Option<String>,
     /// The `retry-after` response header, when it gives seconds.
     pub retry_after_seconds: Option<u64>,
     /// The body; dropping it closes the connection, which stops the server.
     pub body: Box<dyn SyncResponseBody>,
 }
 
-/// Opens the stream with the app's session (cookies). `#[async_trait]`
-/// because it must be object-safe: the app installs it as
-/// `Arc<dyn SyncStreamOpener>` at setup.
+/// Opens the stream with the app's session (cookies), negotiating and
+/// decoding the body's content encoding itself. `#[async_trait]` because it
+/// must be object-safe: the app installs it as `Arc<dyn SyncStreamOpener>` at
+/// setup.
 #[async_trait]
 pub trait SyncStreamOpener: Send + Sync {
     /// Sends `request`; resolves once the response status arrives.
@@ -101,8 +98,8 @@ pub trait SyncStreamOpener: Send + Sync {
 /// [`SyncStreamOpener`].
 #[async_trait]
 pub trait SyncResponseBody: Send {
-    /// The next chunk of body bytes as received (still content-encoded), or
-    /// `None` at the end of the body.
+    /// The next chunk of body bytes, decoded from any content encoding the
+    /// opener negotiated, or `None` at the end of the body.
     async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, SyncHttpError>;
 }
 
@@ -477,7 +474,6 @@ async fn read_stream(
         .collect::<Vec<_>>();
     headers.push((CONTENT_TYPE.to_owned(), "application/json".to_owned()));
     headers.push((ACCEPT.to_owned(), NDJSON.to_owned()));
-    headers.push((ACCEPT_ENCODING.to_owned(), GZIP.to_owned()));
     // A stop that came while the run started never opens the stream.
     if cancel.is_cancelled() {
         return Err(SyncFailure::Aborted);
@@ -501,12 +497,10 @@ async fn read_stream(
                 .map(|seconds| seconds.saturating_mul(1_000)),
         });
     }
-    let decoder = BodyDecoder::new(response.content_encoding.as_deref())?;
     let reader_cancel = cancel.child_token();
     let (chunks_tx, mut chunks) = mpsc::unbounded_channel();
     let reader = tauri::async_runtime::spawn(read_ahead(
         response.body,
-        decoder,
         Arc::new(Semaphore::new(read_ahead_bytes.max(1))),
         read_ahead_bytes.max(1),
         stall_timeout,
@@ -582,70 +576,13 @@ async fn read_stream(
     applied
 }
 
-/// Decodes the body's content encoding as it streams.
-enum BodyDecoder {
-    Identity,
-    Gzip(Box<flate2::write::GzDecoder<Vec<u8>>>),
-}
-
-impl BodyDecoder {
-    fn new(content_encoding: Option<&str>) -> Result<Self, SyncFailure> {
-        match content_encoding.map(str::trim) {
-            None | Some("") => Ok(Self::Identity),
-            Some(encoding) if encoding.eq_ignore_ascii_case("identity") => Ok(Self::Identity),
-            Some(encoding) if encoding.eq_ignore_ascii_case(GZIP) => Ok(Self::Gzip(Box::new(
-                flate2::write::GzDecoder::new(Vec::new()),
-            ))),
-            Some(encoding) => Err(SyncFailure::Stream {
-                message: format!("unsupported content-encoding `{encoding}`"),
-                class: Some(SyncStreamFailureClass::Decode),
-            }),
-        }
-    }
-
-    /// Decoded bytes for one received chunk (possibly none yet).
-    fn decode(&mut self, bytes: Vec<u8>) -> Result<Vec<u8>, SyncFailure> {
-        match self {
-            Self::Identity => Ok(bytes),
-            Self::Gzip(decoder) => {
-                use std::io::Write as _;
-                decoder.write_all(&bytes).map_err(invalid_gzip)?;
-                // flate2 keeps the last write's output (up to 32 KiB) in its
-                // own buffer until the next write; flush hands it over now, so
-                // a frame is not held back until the server sends more.
-                decoder.flush().map_err(invalid_gzip)?;
-                Ok(std::mem::take(decoder.get_mut()))
-            }
-        }
-    }
-
-    /// What remains once the body ended; fails on a truncated gzip body.
-    fn finish(&mut self) -> Result<Vec<u8>, SyncFailure> {
-        match self {
-            Self::Identity => Ok(Vec::new()),
-            Self::Gzip(decoder) => {
-                decoder.try_finish().map_err(invalid_gzip)?;
-                Ok(std::mem::take(decoder.get_mut()))
-            }
-        }
-    }
-}
-
-fn invalid_gzip(error: std::io::Error) -> SyncFailure {
-    SyncFailure::Stream {
-        message: format!("invalid gzip body: {error}"),
-        class: Some(SyncStreamFailureClass::Decode),
-    }
-}
-
-/// Reads and decodes the body until it ends, fails, sends nothing for
-/// `stall_timeout` while it is being read, or the run stops, acquiring each
-/// decoded chunk's size from `budget` (at most the whole budget, so one chunk
-/// larger than the cap still passes). The budget therefore bounds unapplied
-/// decoded bytes to the cap plus the one chunk read while waiting for room.
+/// Reads the body until it ends, fails, sends nothing for `stall_timeout`
+/// while it is being read, or the run stops, acquiring each chunk's size from
+/// `budget` (at most the whole budget, so one chunk larger than the cap still
+/// passes). The budget therefore bounds unapplied chunks to the cap plus the
+/// one chunk read while waiting for room.
 async fn read_ahead(
     mut body: Box<dyn SyncResponseBody>,
-    mut decoder: BodyDecoder,
     budget: Arc<Semaphore>,
     capacity: usize,
     stall_timeout: Duration,
@@ -664,28 +601,14 @@ async fn read_ahead(
             }
             Some(Ok(received)) => received,
         };
-        let received = match received {
-            Ok(None) => match decoder.finish() {
-                Ok(rest) if rest.is_empty() => return,
-                Ok(rest) => (rest, true),
-                Err(failure) => {
-                    let _ = chunks.send(Err(failure));
-                    return;
-                }
-            },
+        let bytes = match received {
+            Ok(None) => return,
             Err(error) => {
                 let _ = chunks.send(Err(stream_failure(error)));
                 return;
             }
-            Ok(Some(bytes)) => match decoder.decode(bytes) {
-                Ok(decoded) => (decoded, false),
-                Err(failure) => {
-                    let _ = chunks.send(Err(failure));
-                    return;
-                }
-            },
+            Ok(Some(bytes)) => bytes,
         };
-        let (bytes, last) = received;
         if bytes.is_empty() {
             continue;
         }
@@ -702,7 +625,6 @@ async fn read_ahead(
                 _budget: permit,
             }))
             .is_err()
-            || last
         {
             return;
         }
