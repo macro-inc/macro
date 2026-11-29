@@ -333,19 +333,24 @@ fails (`cache_read.direct.timed-out`), and so does one while calendars do not re
 the cache (flag off, no host). If REST fails, the viewport waits up to
 ten more seconds of visible time for the cache path (the host bounds each cache
 request at ten seconds, but not a coverage commit or a write acknowledgement)
-and then errors. A viewport whose query is cancelled (it closed, or the account
-changed) stops waiting at once, even on the shared startup read, and records no
-outcome; once either wait ends, the cache path, whether the host was ready
-or still starting, starts no delta, no fetch of an uncovered week, no refetch
-of unreadable occurrences and no further read of the week from the cache,
-whichever step it has reached (a page already answered still commits its
-coverage). When another cache host replaces the one a viewport reads, a read
+and then errors. A query cancelled before its read starts reads nothing. A
+viewport whose query is cancelled (it closed, or the account changed) stops
+waiting at once, even on the shared startup read, and records no outcome; the
+cache path follows that cancellation until the viewport read returns, also
+through a starting host's late answer, and the read leaves no listener on the
+query after it returns; once either wait ends, the cache path, whether the
+host was ready or still starting, starts no delta, no fetch of an uncovered
+week, no refetch of unreadable occurrences and no further read of the week
+from the cache, whichever step it has reached (a page already answered still
+commits its coverage). When another cache host replaces the one a viewport reads, a read
 still out on the old host, or a retry waiting for the network, reads again on
 the replacement. The viewport's own read already running there stays, such as
 one a refresh started while the old read was cancelled; another query client
-reading the same week there does not count. A host that arrives after the
-viewport read without one shows that newer read rather than the older events
-it held, and reads once. Retry takes the same path. Span `calendar.occurrences.read` records which
+reading the same week there does not count. A viewport that switches transport
+(a host arrives, returns or leaves) shows what the other transport showed,
+rather than older events its new key held, and reads once; options that
+recompute without a switch leave its key as it is. Retry takes the same path.
+Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
 `cache_read.*` attributes and `cache_read.direct.*` events; every outcome counts
@@ -366,10 +371,15 @@ waits for the next poke; one can fail while another tab hands over the
 database. A cache that cannot be brought forward (`behind`) reads REST
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
 from its older copy of a covered week only if REST fails too
-(`calendar.read.older_cache`). While a failed delta backs off or has used its
-retries, a change in the cache does not refetch the viewports, since they
-would only read REST again. A cache that neither a REST read nor a notice has
-overtaken reads no REST and runs no extra delta, even after a failed one.
+(`calendar.read.older_cache`). A read asks the sync controller mounted for the
+host it reads, when it needs one: a returning host's first read can start
+before that controller is installed, or while the retiring host's still is,
+and still waits for its own host's delta. With no controller for its host, a
+cache counts as `behind` once REST has answered a viewport on this page.
+While a failed delta backs off or has used its retries, a change in the cache
+does not refetch the viewports, since they would only read REST again. A cache
+that neither a REST read nor a notice has overtaken reads no REST and runs no
+extra delta, even after a failed one.
 Without this, an event REST had shown, such as one just created, would drop
 off the grid until a later delta. A notice refetches the viewports once its
 delta finishes, or after one second of visible time while it is still running
