@@ -127,6 +127,8 @@ vi.mock('@macro-inc/observability', () => ({
   Telemetry: {
     anonymousSpan: telemetryMocks.anonymousSpan,
     span: telemetryMocks.span,
+    warn: () => {},
+    error: () => {},
   },
 }));
 
@@ -221,6 +223,16 @@ const syncCacheHost = {
   },
 };
 
+/** The attributes of each `name` span recorded so far. */
+function anonymousSpans(name: string) {
+  return telemetryMocks.anonymousSpan.mock.results
+    .filter(
+      (_result, index) =>
+        telemetryMocks.anonymousSpan.mock.calls[index]?.[0] === name
+    )
+    .map((result) => new Map(result.value.setAttr.mock.calls));
+}
+
 describe('streamed cache sync', () => {
   /** Turns the streamed sync flag on or off; every other flag stays on. */
   function streamedSync(enabled: boolean) {
@@ -277,7 +289,24 @@ describe('streamed cache sync', () => {
       expect(graphqlMocks.hydrateGraphqlSoup).toHaveBeenCalled()
     );
     expect(startSyncStream).not.toHaveBeenCalled();
+    // Each lane, and the run as a whole once it ends, says why it pages.
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill').length).toBeGreaterThan(0)
+    );
     rendered.unmount();
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill.run')).toHaveLength(1)
+    );
+    for (const span of [
+      ...anonymousSpans('graphql_cache.backfill'),
+      ...anonymousSpans('graphql_cache.backfill.run'),
+    ]) {
+      expect(span.get('cache.sync_mode')).toBe('paged');
+      expect(span.get('cache.sync_fallback_reason')).toBe('flag_off');
+    }
+    expect(
+      anonymousSpans('graphql_cache.backfill.run')[0]?.get('cache.sync_outcome')
+    ).toBe('interrupted');
   });
 
   it('starts nothing until the flag has loaded, then only what it picked', async () => {
@@ -350,6 +379,12 @@ describe('streamed cache sync', () => {
     );
     expect(startSyncStream).toHaveBeenCalledOnce();
     rendered.unmount();
+    await vi.waitFor(() =>
+      expect(anonymousSpans('graphql_cache.backfill.run')).toHaveLength(1)
+    );
+    const run = anonymousSpans('graphql_cache.backfill.run')[0];
+    expect(run?.get('cache.sync_mode')).toBe('paged_fallback');
+    expect(run?.get('cache.sync_fallback_reason')).toBe('host_unsupported');
   });
 });
 
@@ -1743,10 +1778,14 @@ describe('soup backfill checkpoint locks', () => {
     expect(secondTab.mock.calls.map(([input]) => input)).toEqual([
       { continuation: { cursor: 'page-2', expand: true } },
     ]);
-    const spans = telemetryMocks.anonymousSpan.mock.results.map(
-      (result) => new Map(result.value.setAttr.mock.calls)
-    );
-    // Only the revisit that ran records spans; the skip records none.
+    const spans = telemetryMocks.anonymousSpan.mock.results
+      .filter(
+        (_result, index) =>
+          telemetryMocks.anonymousSpan.mock.calls[index]?.[0] ===
+          'graphql_cache.backfill'
+      )
+      .map((result) => new Map(result.value.setAttr.mock.calls));
+    // Only the revisit that ran records lane spans; the skip records none.
     expect(spans.map((span) => span.get('cache.backfill_state'))).toEqual([
       'started',
       'completed',

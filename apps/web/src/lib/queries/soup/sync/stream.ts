@@ -23,6 +23,8 @@
  * plans it again, so a stream that follows a stop resumes rather than
  * restarts.
  */
+
+import { fireAndForget } from '@core/util/fireAndForget';
 import type {
   SyncFailure,
   SyncHost,
@@ -30,6 +32,7 @@ import type {
   SyncRunOutcome,
   SyncRunResult,
 } from '@graphql-cache/sync-protocol';
+import { Telemetry } from '@macro-inc/observability';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
@@ -47,11 +50,7 @@ import {
 } from './policy';
 import { type SyncResume, syncResumePauseMs, waitToResumeSync } from './resume';
 import { type SyncStreamStart, startSyncStream } from './start-stream';
-import {
-  type SyncPassOutcome,
-  type SyncPassTrace,
-  traceSyncPass,
-} from './telemetry';
+import { type SyncPassTrace, type SyncStop, traceSyncPass } from './telemetry';
 
 /** Retries of a failing stream before the sync stops (`resume.ts`). */
 const SYNC_RETRY_COUNT = 5;
@@ -108,9 +107,9 @@ function recordFailedLanes(
     if (count < SYNC_LANE_FAILURES) {
       retry = Math.max(retry ?? 0, SYNC_LANE_RETRY_PAUSE_MS * 2 ** (count - 1));
     } else {
-      console.warn('[graphql-soup-sync] lane failed; it resumes next pass', {
-        lane: lane.id,
-        failures: count,
+      Telemetry.warn('graphql_cache.sync lane failed; it resumes next pass', {
+        'cache.sync_lane': lane.id,
+        'cache.sync_lane_failures': count,
       });
     }
   }
@@ -130,42 +129,76 @@ function appTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
+/** What an exception in the app's own code makes of a stream. */
+function appFailure(error: unknown): SyncRunOutcome {
+  return {
+    ok: false,
+    failure: {
+      kind: 'stream',
+      message: error instanceof Error ? error.message : String(error),
+    },
+  };
+}
+
 /**
- * One attempt at a stream, as one span of `trace`. Interrupting it stops the
- * host's run. With `stopAfterMs`, an attempt still running then is stopped
- * (pages written so far are kept) and resolves to `undefined`. An exception
- * in the app's own code counts as a failed stream.
+ * One attempt at a stream, as one span of `trace`, named for the server by
+ * `session`'s id and its next stream index. Interrupting it stops the host's
+ * run. With `stopAfterMs`, an attempt still running then is stopped (pages
+ * written so far are kept) and resolves to `undefined`. An exception in the
+ * app's own code counts as a failed stream.
  */
 function attemptStream(
   host: SyncHost,
+  session: SyncSession,
   start: SyncStreamStart,
   trace: SyncPassTrace,
   stopAfterMs: number | undefined
 ): Effect.Effect<SyncRunOutcome | undefined> {
-  const attempt = Effect.promise(
-    // `signal` aborts on interrupt: `stop` then finds no run if the
-    // stream has not started one yet, so `startSyncStream` must not start it.
-    (signal): Promise<SyncRunOutcome> =>
-      trace
-        .stream((traceHeaders) =>
-          startSyncStream(host, start, traceHeaders, signal)
+  const index = session.streams;
+  session.streams += 1;
+  const args: SyncStreamStart = {
+    ...start,
+    client: { session: session.id, stream: index, platform: host.platform },
+  };
+  return Effect.promise(async (signal): Promise<SyncRunOutcome | undefined> => {
+    // Who stopped the stream, if anyone did: this sync's own time box, or the
+    // app interrupting the sync. Either aborts `stopped`, so a stream whose
+    // run has not started yet never starts one (the stop found none).
+    let stop: SyncStop | undefined;
+    const stopped = new AbortController();
+    const interrupted = () => {
+      stop ??= 'interrupt';
+      stopped.abort();
+    };
+    signal.addEventListener('abort', interrupted, { once: true });
+    const timer =
+      stopAfterMs === undefined
+        ? undefined
+        : setTimeout(() => {
+            stop ??= 'timebox';
+            stopped.abort();
+            fireAndForget(host.stop(), 'graphql-soup-sync-stop');
+          }, stopAfterMs);
+    try {
+      const outcome = await trace
+        .stream(
+          index,
+          (traceHeaders) =>
+            startSyncStream(host, args, traceHeaders, stopped.signal),
+          () => stop
         )
-        .catch((error: unknown) => ({
-          ok: false,
-          failure: {
-            kind: 'stream',
-            message: error instanceof Error ? error.message : String(error),
-          },
-        }))
-  ).pipe(
+        .catch(appFailure);
+      const boxed =
+        stop === 'timebox' && !outcome.ok && outcome.failure.kind === 'aborted';
+      return boxed ? undefined : outcome;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', interrupted);
+    }
+  }).pipe(
     Effect.onInterrupt(() =>
       Effect.tryPromise(() => host.stop()).pipe(Effect.ignore)
     )
-  );
-  if (stopAfterMs === undefined) return attempt;
-  return attempt.pipe(
-    Effect.timeoutOption(stopAfterMs),
-    Effect.map(Option.getOrUndefined)
   );
 }
 
@@ -188,6 +221,8 @@ type SyncSession = {
   calendar: boolean;
   /** Each pass once it began, completed or not. */
   passes: Partial<Record<SyncPass, PassProgress & { complete: boolean }>>;
+  /** Streams started so far, across passes and stops. */
+  streams: number;
   /** Stops in a row with no stream completing between them. */
   stops: number;
   /** A stream completed since the last stop. */
@@ -254,7 +289,7 @@ const runStream = Effect.fn('runSyncStream')(function* (
   // When the server's busy answers began, while they last.
   let busySince: number | undefined;
   while (true) {
-    const attempt = attemptStream(host, start, trace, stopAfterMs);
+    const attempt = attemptStream(host, session, start, trace, stopAfterMs);
     const channels = session.channels;
     const outcome =
       channels && !channels.settled && start.pass === 'first'
@@ -359,13 +394,16 @@ const runPass = Effect.fn('runPass')(function* (
   }
 });
 
-function syncPassOutcome(
+/** Ends `trace` with how its pass ended. */
+function endPassTrace(
+  trace: SyncPassTrace,
   exit: Exit.Exit<unknown, SyncFailure | SyncFallback>
-): SyncPassOutcome {
-  if (Exit.isSuccess(exit)) return 'complete';
-  const failure = Exit.findErrorOption(exit);
-  if (Option.isNone(failure)) return 'interrupted';
-  return 'fallback' in failure.value ? 'unsupported' : failure.value.kind;
+): void {
+  const failure = Exit.isSuccess(exit) ? undefined : Exit.findErrorOption(exit);
+  if (failure === undefined) trace.end('complete');
+  else if (Option.isNone(failure)) trace.end('interrupted');
+  else if ('fallback' in failure.value) trace.end('fallback', failure.value);
+  else trace.end(failure.value.kind);
 }
 
 /**
@@ -388,9 +426,7 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
     if (progress.complete) continue;
     const trace = traceSyncPass(session.id, pass, session.resumed);
     yield* runPass(host, session, progress, trace).pipe(
-      Effect.onExit((exit) =>
-        Effect.sync(() => trace.end(syncPassOutcome(exit)))
-      )
+      Effect.onExit((exit) => Effect.sync(() => endPassTrace(trace, exit)))
     );
     progress.complete = true;
   }
@@ -419,6 +455,7 @@ export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
       id: crypto.randomUUID(),
       calendar,
       passes: {},
+      streams: 0,
       stops: 0,
       progressed: false,
       ...(channels
@@ -439,9 +476,10 @@ export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
         const repeatedStops: SyncFallback = { fallback: 'repeated_stops' };
         return yield* Effect.fail(repeatedStops);
       }
-      console.warn('[graphql-soup-sync] stopped after retries; waiting', {
-        failure: failure.value.kind,
-        stops: session.stops,
+      Telemetry.warn('graphql_cache.sync stopped after retries; waiting', {
+        'cache.sync_session': session.id,
+        'cache.sync_outcome': failure.value.kind,
+        'cache.sync_stops': session.stops,
       });
       const by = yield* Effect.promise((signal) =>
         waitToResumeSync(syncResumePauseMs(session.stops), signal)

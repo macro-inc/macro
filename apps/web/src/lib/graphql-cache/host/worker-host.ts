@@ -2190,6 +2190,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     },
 
     sync: {
+      platform: 'browser',
       async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
         // An invalid request would be a coordinator protocol violation.
         if (!isValidSyncStartArgs(args)) {

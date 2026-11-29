@@ -72,6 +72,7 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
   // `unsupported` and a stop or fence has no run to reach.
   const sync: SyncHost | undefined = inner.sync
     ? {
+        platform: inner.sync.platform,
         start(args) {
           if (!current.sync)
             return Promise.resolve({

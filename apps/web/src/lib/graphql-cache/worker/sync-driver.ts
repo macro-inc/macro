@@ -30,9 +30,24 @@ export type SyncAppliedWire =
     }
   | { kind: 'calendar'; lane: string; write: WriteResult };
 
+type StreamFailureClass = NonNullable<
+  Extract<SyncFailure, { kind: 'stream' }>['class']
+>;
+
+const STREAM_FAILURE_CLASSES: Record<StreamFailureClass, true> = {
+  network: true,
+  decode: true,
+  truncated: true,
+  server_end: true,
+};
+
+const isStreamFailureClass = (value: unknown): value is StreamFailureClass =>
+  typeof value === 'string' && Object.hasOwn(STREAM_FAILURE_CLASSES, value);
+
+/** `class`: what kind of stream failure ended the run, when the engine knows. */
 type SyncFinishWire =
   | { ok: true; result: SyncRunResult }
-  | { ok: false; message: string; partial: SyncRunResult };
+  | { ok: false; message: string; class?: string; partial: SyncRunResult };
 
 /** The WASM engine's sync surface. */
 export interface SyncEngine {
@@ -226,15 +241,30 @@ async function cancelQuietly(
   }
 }
 
-/** Marks a failed request or body read as a stream failure. */
+/** Marks a failed request or body read as a network stream failure. */
 async function network<T>(request: Promise<T>): Promise<T> {
   try {
     return await request;
   } catch (error) {
     throw Object.assign(new Error(messageOf(error)), {
       cacheSyncFailure: 'stream',
+      cacheSyncFailureClass: 'network',
     });
   }
+}
+
+/**
+ * The class a stream failure was marked with: by this driver for its own
+ * fetch and body reads, by the engine (`cacheSyncFailureClass`) for what it
+ * decoded.
+ */
+function streamFailureClassOf(error: unknown): {
+  class?: StreamFailureClass;
+} {
+  if (typeof error !== 'object' || error === null) return {};
+  if (!('cacheSyncFailureClass' in error)) return {};
+  const marked = error.cacheSyncFailureClass;
+  return isStreamFailureClass(marked) ? { class: marked } : {};
 }
 
 /** A `Retry-After` header in seconds, as milliseconds. */
@@ -322,10 +352,15 @@ class ReadAhead {
         this.wake('consumer');
       }
     } catch (error) {
-      this.failure = Object.assign(new Error(messageOf(error)), {
-        cacheSyncFailure:
-          markedFailureKind(error) === 'stalled' ? 'stalled' : 'stream',
-      });
+      this.failure =
+        markedFailureKind(error) === 'stalled'
+          ? Object.assign(new Error(messageOf(error)), {
+              cacheSyncFailure: 'stalled',
+            })
+          : Object.assign(new Error(messageOf(error)), {
+              cacheSyncFailure: 'stream',
+              cacheSyncFailureClass: 'network',
+            });
     } finally {
       this.ended = true;
       this.wake('consumer');
@@ -437,6 +472,7 @@ export class CacheSyncDriver {
         return await this.stopped(began, {
           kind: 'stream',
           message: 'response has no body',
+          class: 'network',
         });
       }
       readAhead = new ReadAhead(
@@ -469,7 +505,13 @@ export class CacheSyncDriver {
         ? { ok: true, result: finished.result }
         : {
             ok: false,
-            failure: { kind: 'stream', message: finished.message },
+            failure: {
+              kind: 'stream',
+              message: finished.message,
+              ...(isStreamFailureClass(finished.class)
+                ? { class: finished.class }
+                : {}),
+            },
             partial: finished.partial,
           };
     } catch (error) {
@@ -482,7 +524,11 @@ export class CacheSyncDriver {
         .returnType<SyncFailure>()
         .with('busy', () => ({ kind: 'busy' }))
         .with('aborted', () => ({ kind: 'aborted' }))
-        .with('stream', () => ({ kind: 'stream', message: messageOf(error) }))
+        .with('stream', () => ({
+          kind: 'stream',
+          message: messageOf(error),
+          ...streamFailureClassOf(error),
+        }))
         .with('stalled', () => ({ kind: 'stalled' }))
         .with(undefined, () => {
           this.options.reportEngineError(error);

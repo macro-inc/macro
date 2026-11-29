@@ -561,6 +561,14 @@ const isValidSyncLaneQueries = (value: unknown): boolean =>
   Object.keys(value).length <= MAX_SYNC_LANE_QUERIES &&
   Object.values(value).every((query) => typeof query === 'string');
 
+const isValidSyncClient = (value: unknown): boolean =>
+  value === undefined ||
+  (isRecord(value) &&
+    hasOnlyCalendarKeys(value, ['session', 'stream', 'platform']) &&
+    typeof value.session === 'string' &&
+    Number.isSafeInteger(value.stream) &&
+    (value.platform === 'browser' || value.platform === 'native'));
+
 const isValidSkipLanes = (value: unknown): boolean =>
   value === undefined ||
   (Array.isArray(value) &&
@@ -580,6 +588,7 @@ export function isValidSyncStartArgs(value: unknown): value is SyncStartArgs {
       'completedSince',
       'skipLanes',
       'queries',
+      'client',
     ]) &&
     typeof value.url === 'string' &&
     /^https?:\/\//.test(value.url) &&
@@ -595,7 +604,8 @@ export function isValidSyncStartArgs(value: unknown): value is SyncStartArgs {
     (value.completedSince === undefined ||
       typeof value.completedSince === 'string') &&
     isValidSkipLanes(value.skipLanes) &&
-    isValidSyncLaneQueries(value.queries)
+    isValidSyncLaneQueries(value.queries) &&
+    isValidSyncClient(value.client)
   );
 }
 

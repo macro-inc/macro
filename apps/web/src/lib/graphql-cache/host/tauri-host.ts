@@ -301,9 +301,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         generation: args.generation ?? UNKNOWN_CACHE_GENERATION,
       };
     if (command !== 'graphql_cache_read') pendingReads.clear();
-    const span = Telemetry.span('graphql_cache.ipc.request', {
-      sampling: 'perf',
-    });
+    // A sync run lasts as long as its stream (minutes): its own stream span
+    // times it, so its call stays out of the perf class's latency numbers.
+    const span = Telemetry.span(
+      'graphql_cache.ipc.request',
+      command === SYNC_START_COMMAND ? {} : { sampling: 'perf' }
+    );
     span.setAttr('graphql_cache.ipc.command', command);
     const traceparent = span.traceparent();
     const wireArgs = traceparent ? { ...args, traceparent } : args;
@@ -1255,6 +1258,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     // webview only starts the run and reads its outcome. Pages arrive as
     // ordinary cache-change and hydration events.
     sync: {
+      platform: 'native',
       async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
         if (!isValidSyncStartArgs(args)) {
           return {

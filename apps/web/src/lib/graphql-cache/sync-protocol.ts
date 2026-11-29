@@ -8,6 +8,21 @@
 /** The sync pass a run streams; the server plans each pass's lanes. */
 export type SyncPass = 'first' | 'second';
 
+/** Which host opens the stream: the browser's engine worker or the native
+ * app. */
+export type SyncPlatform = 'browser' | 'native';
+
+/**
+ * Names a stream for the server's traces and logs: the sync it belongs to
+ * (a UUID, the same across the sync's stops and passes), its index within
+ * that sync, and the host that opened it.
+ */
+export type SyncClient = {
+  session: string;
+  stream: number;
+  platform: SyncPlatform;
+};
+
 export type SyncStartArgs = {
   /** Absolute stream URL. */
   url: string;
@@ -27,6 +42,8 @@ export type SyncStartArgs = {
   completedSince?: string;
   /** Lanes the server leaves out of this stream. */
   skipLanes?: readonly string[];
+  /** Sent in the request body as is. */
+  client?: SyncClient;
 };
 
 export type SyncLaneRunSummary = {
@@ -46,8 +63,13 @@ export type SyncLaneRunSummary = {
 };
 
 export type SyncRunResult = {
-  /** `complete`: every lane finished or failed (see `SyncLaneRunSummary.error`). */
-  reason: 'complete' | 'maxPages';
+  /**
+   * `complete`: every lane finished or failed (see
+   * `SyncLaneRunSummary.error`). `maxPages`: the stream reached the pages it
+   * asked for. `deadline`: the server ended it at its time limit. Either way
+   * the next stream resumes.
+   */
+  reason: 'complete' | 'maxPages' | 'deadline';
   durationMs: number;
   /** Response bytes read. */
   bytes: number;
@@ -66,7 +88,16 @@ export type SyncFailure =
   | { kind: 'aborted' }
   /** `retryAfterMs`: the response's `Retry-After`, when it gave seconds. */
   | { kind: 'http'; status: number; retryAfterMs?: number }
-  | { kind: 'stream'; message: string }
+  /**
+   * `class`, when the host knows it: the connection failed (`network`), the
+   * body did not decode (`decode`), it ended without the server's end
+   * (`truncated`), or the server ended it with an error (`server_end`).
+   */
+  | {
+      kind: 'stream';
+      message: string;
+      class?: 'network' | 'decode' | 'truncated' | 'server_end';
+    }
   /**
    * The host gave the connection up: no response, or no response bytes, for
    * its stall limit (90 s). A healthy stream is never silent that long.
@@ -83,6 +114,7 @@ export type SyncRunOutcome =
  * hosts that cannot stream. The cache opens the stream and writes it itself.
  */
 export interface SyncHost {
+  readonly platform: SyncPlatform;
   /** Runs one stream; resolves when it ends, with how. */
   start(args: SyncStartArgs): Promise<SyncRunOutcome>;
   /** Stops the run in progress, if any, and resolves once it has stopped;

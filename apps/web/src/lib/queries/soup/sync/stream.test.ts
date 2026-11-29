@@ -3,15 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type MockInstance,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextSecondPassPages, SECOND_PASS_STREAM } from './policy';
 import type { SyncStreamStart } from './start-stream';
 import { runStreamedSyncUntilDone } from './stream';
@@ -26,9 +18,11 @@ type RecordedSpan = {
   ended: boolean;
 };
 const spans = vi.hoisted((): RecordedSpan[] => []);
-const telemetry = vi.hoisted(() => ({ broken: false }));
+const telemetry = vi.hoisted(() => ({ broken: false, warn: vi.fn() }));
 vi.mock('@macro-inc/observability', () => ({
   Telemetry: {
+    warn: telemetry.warn,
+    error: () => {},
     span: (name: string) => {
       if (telemetry.broken) throw new Error('telemetry is down');
       const span: RecordedSpan = {
@@ -51,6 +45,7 @@ vi.mock('@macro-inc/observability', () => ({
         end: () => {
           span.ended = true;
         },
+        run: <T>(operation: () => T) => operation(),
       };
     },
   },
@@ -73,11 +68,25 @@ const PAST_RETRIES_MS = 63_000;
 
 function fakeHost() {
   return {
+    platform: 'browser' as const,
     start: vi.fn(),
     stop: vi.fn(async () => {}),
     fence: vi.fn(async () => {}),
   };
 }
+
+/** A stream that runs until the host's run is stopped (its signal aborts). */
+const stoppable = (
+  _host: unknown,
+  _start: unknown,
+  _headers: unknown,
+  signal: AbortSignal
+) =>
+  new Promise<SyncRunOutcome>((resolve) =>
+    signal.addEventListener('abort', () =>
+      resolve({ ok: false, failure: { kind: 'aborted' } })
+    )
+  );
 
 /** What each stream asked for. */
 const starts = (): SyncStreamStart[] =>
@@ -119,8 +128,6 @@ async function start(effect: Effect.Effect<void, unknown>) {
   return fiber;
 }
 
-let consoleWarn: MockInstance;
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime('2026-11-02T12:00:00.000Z');
@@ -129,7 +136,7 @@ beforeEach(() => {
   startSyncStream.mockReset();
   spans.length = 0;
   telemetry.broken = false;
-  consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  telemetry.warn.mockReset();
 });
 
 afterEach(() => {
@@ -146,25 +153,37 @@ describe('runStreamedSyncUntilDone', () => {
     const host = fakeHost();
     await settle(Effect.runPromise(sync(host)));
     const calendar = { timeZone: expect.any(String) };
+    // Every stream names its sync and its place in it for the server.
+    const client = (stream: number) => ({
+      session: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      stream,
+      platform: 'browser',
+    });
     expect(starts()).toEqual([
       {
         pass: 'first',
         calendar,
         completedSince: '2026-11-02T12:00:00.000Z',
+        client: client(0),
       },
       {
         pass: 'second',
         calendar,
         completedSince: '2026-11-02T12:00:00.000Z',
         maxPages: 20,
+        client: client(1),
       },
       {
         pass: 'second',
         calendar,
         completedSince: '2026-11-02T12:00:00.000Z',
         maxPages: 20,
+        client: client(2),
       },
     ]);
+    expect(new Set(starts().map((start) => start.client?.session)).size).toBe(
+      1
+    );
     expect(host.stop).not.toHaveBeenCalled();
   });
 
@@ -235,7 +254,7 @@ describe('runStreamedSyncUntilDone', () => {
       .mockResolvedValueOnce(complete)
       .mockResolvedValueOnce(paced)
       // Runs past `stopAfterMs`: stopped, and the next stream asks for half.
-      .mockReturnValueOnce(new Promise(() => {}))
+      .mockImplementationOnce(stoppable)
       .mockResolvedValueOnce(complete);
     const host = fakeHost();
     await settle(Effect.runPromise(sync(host)));
@@ -410,9 +429,9 @@ describe('runStreamedSyncUntilDone', () => {
     // out); the third failure ends the first pass and the second pass runs.
     expect(passes()).toEqual(['first', 'first', 'first', 'second']);
     expect(starts().some((start) => 'skipLanes' in start)).toBe(false);
-    expect(consoleWarn).toHaveBeenCalledWith(
-      '[graphql-soup-sync] lane failed; it resumes next pass',
-      { lane: 'tasks', failures: 3 }
+    expect(telemetry.warn).toHaveBeenCalledWith(
+      'graphql_cache.sync lane failed; it resumes next pass',
+      { 'cache.sync_lane': 'tasks', 'cache.sync_lane_failures': 3 }
     );
   });
 
@@ -658,9 +677,9 @@ describe('runStreamedSyncUntilDone', () => {
     // Its third failure came after the stop, so it ends the pass rather than
     // counting as a first failure again.
     expect(startSyncStream).toHaveBeenCalledTimes(10);
-    expect(consoleWarn).toHaveBeenCalledWith(
-      '[graphql-soup-sync] lane failed; it resumes next pass',
-      { lane: 'core-rest', failures: 3 }
+    expect(telemetry.warn).toHaveBeenCalledWith(
+      'graphql_cache.sync lane failed; it resumes next pass',
+      { 'cache.sync_lane': 'core-rest', 'cache.sync_lane_failures': 3 }
     );
   });
 
@@ -699,6 +718,129 @@ describe('runStreamedSyncUntilDone', () => {
     await Effect.runPromise(Fiber.interrupt(fiber));
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(startSyncStream).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe('sync traces', () => {
+  const streamAttributes = () => streamSpans().map((span) => span.attributes);
+
+  it('opens the pass span as the pass starts', async () => {
+    startSyncStream.mockReturnValue(new Promise(() => {}));
+    const fiber = await start(sync());
+    expect(passSpans()).toEqual([
+      expect.objectContaining({
+        ended: false,
+        attributes: expect.objectContaining({
+          'cache.sync_pass': 'first',
+          'cache.sync_mode': 'streamed',
+        }),
+      }),
+    ]);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+  });
+
+  it('says who stopped a stream, and counts no stop as a failure', async () => {
+    startSyncStream
+      .mockResolvedValueOnce(complete)
+      .mockImplementationOnce(stoppable)
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'aborted' } })
+      .mockImplementationOnce(stoppable);
+    const fiber = await start(sync());
+    // The second pass's time box stops its first stream.
+    await vi.advanceTimersByTimeAsync(30_000);
+    // The host stops the next one on its own; the app interrupts the third.
+    await vi.advanceTimersByTimeAsync(10_000);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(
+      streamSpans().map((span) => [
+        span.attributes['cache.sync_stop'],
+        span.failed,
+      ])
+    ).toEqual([
+      [undefined, false],
+      ['timebox', false],
+      ['host', false],
+      ['interrupt', false],
+    ]);
+    expect(passSpans().at(-1)?.attributes).toMatchObject({
+      'cache.sync_outcome': 'interrupted',
+      'cache.sync_stop': 'interrupt',
+      'cache.sync_stopped_streams': 3,
+      'cache.sync_failed_streams': 0,
+    });
+  });
+
+  it('records failure classes, busy engines and failed lanes on stream spans', async () => {
+    startSyncStream
+      .mockRejectedValueOnce(new Error('a bug in the app'))
+      .mockResolvedValueOnce({
+        ok: false,
+        failure: { kind: 'stream', message: 'reset', class: 'network' },
+      })
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'busy' } })
+      .mockResolvedValueOnce({
+        ok: true,
+        result: {
+          ...complete.result,
+          refetch: true,
+          lanes: [
+            {
+              id: 'tasks',
+              pages: 0,
+              items: 0,
+              writeMs: 0,
+              done: false,
+              error: 'boom',
+            },
+          ],
+        },
+      })
+      .mockResolvedValue(complete);
+    await settle(Effect.runPromise(sync()));
+    const [app, network, busy, lanes] = streamSpans();
+    expect(app).toMatchObject({
+      failed: true,
+      attributes: { 'cache.sync_failure_class': 'app' },
+    });
+    expect(network).toMatchObject({
+      failed: true,
+      attributes: { 'cache.sync_failure_class': 'network' },
+    });
+    expect(busy).toMatchObject({
+      failed: false,
+      attributes: { 'cache.sync_outcome': 'busy' },
+    });
+    expect(lanes?.attributes).toMatchObject({
+      'cache.sync_failed_lane_ids': ['tasks'],
+      'cache.sync_refetch': true,
+    });
+    expect(passSpans()[0]?.attributes).toMatchObject({
+      'cache.sync_busy_streams': 1,
+      'cache.sync_failed_streams': 2,
+    });
+    // Indexed across the sync: four first-pass streams, the rerun, and one
+    // second-pass stream.
+    expect(streamAttributes().map((span) => span['cache.sync_stream'])).toEqual(
+      [0, 1, 2, 3, 4, 5]
+    );
+  });
+
+  it('records why a pass handed over to the paged backfill', async () => {
+    startSyncStream.mockResolvedValue({
+      ok: false,
+      failure: { kind: 'http', status: 403 },
+    });
+    await Effect.runPromiseExit(sync());
+    expect(passSpans()).toEqual([
+      expect.objectContaining({
+        failed: false,
+        attributes: expect.objectContaining({
+          'cache.sync_outcome': 'fallback',
+          'cache.sync_fallback_reason': 'server_refused',
+          'cache.sync_refused_status': 403,
+        }),
+      }),
+    ]);
   });
 });
 
