@@ -484,6 +484,11 @@ export async function readCalendarViewport(
     fetchPage?: FetchCalendarOccurrencePage;
     /** Brings the cache forward after a server answer or a change notice. */
     sync?: CatchUpSource;
+    /**
+     * A reread a change in the cache started, of a week on screen: it waits
+     * for the cache instead of racing the server (`waitForCache`).
+     */
+    waitForCache?: boolean;
   }
 ): Promise<CalendarViewportRead> {
   const { span, signal } = options;
@@ -535,6 +540,14 @@ async function readThroughCache(
   }
 }
 
+/** Why a cache path still running at a deadline gave no answer. */
+function startupFallback(
+  host: Pick<CacheHost, 'calendarRange'>
+): 'deadline' | 'not-ready' {
+  // A host that has never answered a calendar read is still starting.
+  return calendarCacheAnswered(host) ? 'deadline' : 'not-ready';
+}
+
 /** The viewport read along the cache path that `stop` ends. */
 async function readFollowingCache(
   host: Pick<
@@ -556,6 +569,9 @@ async function readFollowingCache(
     }),
     (error) => error
   );
+  if (options.waitForCache) {
+    return waitForCache(host, read, cache, range, options, stop);
+  }
   // A cancelled query stops waiting, also on a startup read other viewports
   // share, which its signal does not reach.
   const first = await withinReadDeadline(cacheUntilAborted(cache, signal));
@@ -563,14 +579,62 @@ async function readFollowingCache(
   if (first === 'deadline') {
     return raceCacheWithServer(read, cache, range, {
       direct: options.direct,
-      // A host that has never answered a calendar read is still starting.
-      fallback: calendarCacheAnswered(host) ? 'deadline' : 'not-ready',
+      fallback: startupFallback(host),
       stop,
       ...(signal ? { signal } : {}),
     });
   }
   const answer = cacheAnswer(first);
   if (answer.answered) return read.fromCache(answer.data);
+  return serverAlone(read, answer, range, options, stop);
+}
+
+/**
+ * A reread a change in the cache started, of a week on screen. The change is
+ * in the cache, so the read waits for the cache path, a starting host's late
+ * answer too, for up to `CACHE_AFTER_DIRECT_FAILURE_MS` of visible time,
+ * rather than racing the server: a server answer would leave the cache behind
+ * the week it shows, and the cache path's catch-up would commit the next
+ * change. A cache that fails, or gives no answer in that time, reads the
+ * server alone, with the cache path ended so it commits nothing more.
+ */
+async function waitForCache(
+  host: Pick<CacheHost, 'calendarRange'>,
+  read: ViewportRead,
+  cache: PromiseLike<CacheOutcome>,
+  range: CalendarOccurrenceQueryRange,
+  options: Parameters<typeof readCalendarViewport>[2],
+  stop: AbortController
+): Promise<CalendarViewportRead> {
+  const { span, signal } = options;
+  span.setAttr('calendar.read.waits_for_cache', true);
+  const outcome = await withinReadDeadline(
+    cacheUntilAborted(pastStartup(cache, stop.signal), signal),
+    CACHE_AFTER_DIRECT_FAILURE_MS
+  );
+  span.setAttr('calendar.read.deadline_exceeded', outcome === 'deadline');
+  if (outcome === 'deadline') {
+    stop.abort();
+    const failure: CacheFailure = {
+      answered: false,
+      fallback: startupFallback(host),
+    };
+    return serverAlone(read, failure, range, options, stop);
+  }
+  const answer = cacheAnswer(outcome);
+  if (answer.answered) return read.fromCache(answer.data);
+  return serverAlone(read, answer, range, options, stop);
+}
+
+/** The server's answer for a week the cache did not answer. */
+async function serverAlone(
+  read: ViewportRead,
+  answer: CacheFailure,
+  range: CalendarOccurrenceQueryRange,
+  options: Parameters<typeof readCalendarViewport>[2],
+  stop: AbortController
+): Promise<CalendarViewportRead> {
+  const { signal } = options;
   if (signal?.aborted) throw answer.error ?? signal.reason;
   read.fellBack(answer.fallback, answer.error);
   const direct = serverRead(read, options.direct, range, signal);

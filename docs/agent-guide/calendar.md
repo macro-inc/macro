@@ -397,10 +397,18 @@ cache counts as `behind` once the server has answered a viewport directly on
 this page. A change in the cache rereads a week the server answered directly
 only once the cache holds what that answer showed: the last complete delta, or
 the one running, read the server after it. Until then a reread would run a
-delta and, were that slow, answer directly again, and that delta's commit
-would be the next change; such a week therefore misses another tab's pending
-write to it until a delta that read the server since commits. A week the cache
-answered rereads on every change, and when it cannot catch up reads the server.
+delta first, and that delta's commit would be the next change; such a week
+therefore misses another tab's pending write to it until a delta that read the
+server since commits. A week the cache answered rereads on every change, and
+when it cannot catch up reads the server. A failed write's rollback puts back
+which path answered each viewport with its answer. A reread a change in the
+cache starts waits for the cache, for up to ten seconds of visible time,
+instead of racing the server after one second
+(`calendar.read.waits_for_cache`): the change is in the cache, and a direct
+answer would leave the cache behind the week again, so a cache range slower
+than the deadline would otherwise read the server, catch up and commit on every
+change it was told of. One the cache gives no answer in that time, or fails,
+reads the server alone and ends the cache read.
 A cache that neither a direct read nor a notice has overtaken reads nothing
 directly and runs no extra delta, even after a failed one.
 Without this, an event a direct read had shown, such as one just created, would drop
@@ -415,7 +423,10 @@ occurrence viewports, until a reload whenever the poke's delta failed or was
 held behind another tab's database handoff. A notice that arrives while a
 viewport's read is out joins that read, which may predate the change, so the
 viewport refreshes once more after it settles, as refreshes are spaced: once
-for every change during that read, and only once the tab is visible. While the
+for every change during that read, and only once the tab is visible. A
+viewport nothing shows (its query disabled) has no read to join, so the
+refresh waits for that read to end instead; its next refresh finds it idle and
+marks it stale, and it reads again when shown. While the
 cache is behind,
 a week a pending write shaped (an edit, RSVP or create still in flight or
 queued) answers from the cache without catching up

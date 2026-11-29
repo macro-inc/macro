@@ -196,7 +196,8 @@ async function fetchDirectViewport(
 async function readCachedCalendarOccurrences(
   host: CacheHost,
   range: CalendarOccurrenceQueryRange,
-  signal: AbortSignal
+  signal: AbortSignal,
+  waitForCache: boolean
 ): Promise<CalendarViewportRead> {
   return Telemetry.span(
     'calendar.occurrences.read',
@@ -208,6 +209,7 @@ async function readCachedCalendarOccurrences(
           span,
           signal,
           sync: calendarSyncSource(host),
+          waitForCache,
         }),
         (error) => error
       );
@@ -247,6 +249,12 @@ const latestReads = new WeakMap<QueryClient, Map<string, HostRead>>();
 /** Per occurrence query, which path answered the week it holds. */
 const answerSources = new WeakMap<object, CalendarViewportRead['source']>();
 
+/**
+ * Occurrence queries a change in the cache is reading again, until the read
+ * it starts takes the mark (`rereadFromCache`).
+ */
+const cacheRereads = new WeakSet<object>();
+
 /** Whether `client`'s read of `queryKey` is running on `host`. */
 function readingOn(client: QueryClient, host: CacheHost, queryKey: QueryKey) {
   const read = latestReads.get(client)?.get(hashKey(queryKey));
@@ -269,8 +277,15 @@ async function readOnHost(
   }
   const read = { host, signal };
   reads.set(hash, read);
+  const started = client.getQueryCache().find({ queryKey, exact: true });
+  const waitForCache = started ? cacheRereads.delete(started) : false;
   try {
-    const answer = await readCachedCalendarOccurrences(host, range, signal);
+    const answer = await readCachedCalendarOccurrences(
+      host,
+      range,
+      signal,
+      waitForCache
+    );
     const query = client.getQueryCache().find({ queryKey, exact: true });
     if (query && reads.get(hash) === read && !signal.aborted) {
       answerSources.set(query, answer.source);
@@ -284,8 +299,8 @@ async function readOnHost(
 /**
  * Whether a change in `host`'s cache can change the week `queryKey` shows.
  * One the server answered shows the server as it was then, which a cache
- * still behind it does not hold: a read now would run a delta and, were that
- * slow, answer from the server again, and its commit would be the next change.
+ * still behind it does not hold: a read now would run a delta first, and its
+ * commit would be the next change.
  */
 function cacheChangeCanShow(
   client: QueryClient,
@@ -395,11 +410,30 @@ async function readAgain(
 }
 
 /**
- * Refreshes a viewport the cache told of a change. A read already out is
- * joined, but it may have read the week before the change, so the viewport
- * refreshes once more after it settles (`refreshAgain`), on the same terms
- * as any refresh: once for every change that landed during that read, and
- * only while the tab is visible.
+ * Reads a week again for a change in the cache, from the cache: the read the
+ * invalidation starts waits for the cache rather than racing the server
+ * (`readCalendarViewport`'s `waitForCache`). Only a read that starts now
+ * takes the mark, which is gone once the invalidation settles.
+ */
+async function rereadFromCache(client: QueryClient, queryKey: QueryKey) {
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  const marked = query?.state.fetchStatus === 'idle';
+  if (marked) cacheRereads.add(query);
+  try {
+    await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  } finally {
+    if (marked) cacheRereads.delete(query);
+  }
+}
+
+/**
+ * Refreshes a viewport the cache told of a change. A read already out may
+ * have read the week before the change, so the viewport refreshes once more
+ * after it settles (`refreshAgain`), on the same terms as any refresh: once
+ * for every change that landed during that read, and only while the tab is
+ * visible. A week on screen joins that read; one nothing shows (its viewport
+ * disabled) is not read by an invalidation, so the refresh waits for the read
+ * to end instead.
  */
 async function refreshViewport(
   client: QueryClient,
@@ -407,13 +441,16 @@ async function refreshViewport(
   queryKey: QueryKey,
   refreshAgain: () => void
 ) {
-  if (client.getQueryState(queryKey)?.fetchStatus === 'fetching') {
-    await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (query?.state.fetchStatus === 'fetching') {
+    await (query.isActive()
+      ? client.invalidateQueries({ queryKey }, { cancelRefetch: false })
+      : Promise.allSettled([query.promise]));
     refreshAgain();
     return;
   }
   if (!cacheChangeCanShow(client, host, queryKey)) return;
-  await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  await rereadFromCache(client, queryKey);
 }
 
 /**
@@ -441,13 +478,14 @@ function countFetchedAnswers(client: QueryClient) {
 }
 
 /**
- * What every cached occurrence viewport holds, and when that answer was
- * fetched, for a failed write to put back. A viewport that fetched again
- * while the write was out gets its older answer back with that answer's
- * order: kept at the newer fetch, the older answer would count as newer than
- * what the other transport fetched since, and be seeded over it. A viewport
- * removed while the write was out stays removed, and one created again under
- * its key keeps what it fetched: neither held the write.
+ * What every cached occurrence viewport holds, when that answer was fetched
+ * and which path answered it, for a failed write to put back. A viewport that
+ * fetched again while the write was out gets its older answer back with that
+ * answer's order and path: kept at the newer fetch, the older answer would
+ * count as newer than what the other transport fetched since, and be seeded
+ * over it; kept as the server's, a cache answer would stop rereading on
+ * changes. A viewport removed while the write was out stays removed, and one
+ * created again under its key keeps what it fetched: neither held the write.
  */
 export function snapshotOccurrenceViewports(client: QueryClient) {
   const cache = client.getQueryCache();
@@ -457,9 +495,10 @@ export function snapshotOccurrenceViewports(client: QueryClient) {
       query,
       data: client.getQueryData<CalendarOccurrencesData>(query.queryKey),
       order: fetchedAnswerOrder.get(query),
+      source: answerSources.get(query),
     }));
   return () => {
-    for (const { query, data, order } of saved) {
+    for (const { query, data, order, source } of saved) {
       if (data === undefined) continue;
       if (cache.find({ queryKey: query.queryKey, exact: true }) !== query) {
         continue;
@@ -467,6 +506,8 @@ export function snapshotOccurrenceViewports(client: QueryClient) {
       client.setQueryData(query.queryKey, data);
       if (order === undefined) fetchedAnswerOrder.delete(query);
       else fetchedAnswerOrder.set(query, order);
+      if (source === undefined) answerSources.delete(query);
+      else answerSources.set(query, source);
     }
   };
 }
