@@ -54,8 +54,11 @@ type FakeExecution = {
   context: Partial<OperationContext>;
   next(data: Page): void;
   fail(error: CombinedError): void;
-  /** A reply with no data and no error, or one part of a streamed reply. */
-  reply(data: Page | null, part?: { hasNext: boolean }): void;
+  /**
+   * A reply with no data and no error, one part of a streamed reply, or a
+   * reply marked stale.
+   */
+  reply(data: Page | null, part?: { hasNext?: boolean; stale?: boolean }): void;
   /** Ends the request with no result. */
   complete(): void;
   readonly unsubscribed: boolean;
@@ -88,6 +91,7 @@ function makeFakeClient(): {
           operation,
           data,
           hasNext: part?.hasNext ?? false,
+          stale: part?.stale ?? false,
         } as OperationResult<Page, Variables>),
       complete: () => subject.complete(),
       get unsubscribed() {
@@ -199,6 +203,7 @@ describe('createUrqlInfiniteQuery', () => {
   it.each([
     ['no data', 'null'],
     ['part of a stream that ends', 'partial'],
+    ['rows marked stale and no fresh reply after them', 'stale'],
   ] as const)(
     'counts a reply with %s as no read of its send',
     async (_reply, shape) => {
@@ -221,7 +226,10 @@ describe('createUrqlInfiniteQuery', () => {
       const reply = fake.executions[1];
       if (shape === 'null') reply?.reply(null);
       else {
-        reply?.reply({ values: ['part'], nextCursor: null }, { hasNext: true });
+        reply?.reply(
+          { values: ['part'], nextCursor: null },
+          shape === 'partial' ? { hasNext: true } : { stale: true }
+        );
         reply?.complete();
       }
       await read;
