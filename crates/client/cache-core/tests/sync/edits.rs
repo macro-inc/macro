@@ -182,18 +182,29 @@ fn a_page_applied_while_an_edit_is_pending_does_not_undo_an_earlier_confirmed_on
 }
 
 #[test]
-fn a_run_begun_after_a_confirmed_edit_writes_what_the_server_read() {
+fn an_edit_between_two_runs_is_held_by_the_next_and_written_after_it_completes() {
     block_on(async {
         let mut engine = seeded().await;
+        // Between two streams, the user marks thread 1 done.
         let done = mark_done(&mut engine, 1, "11111111-1111-4111-8111-111111111111").await;
         confirm(&mut engine, done, 1).await;
-        // The thread came back to the inbox afterwards (new mail, or done on
-        // another device), and this run read it so.
+
+        // The next stream can read a replica that has not seen the edit yet.
+        let mut run = start(&mut engine, &mail_plan()).await;
+        let stream = ndjson(&[
+            mail_page(0, &[1]),
+            lane_done("email-older", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(in_inbox(&engine, 1).await, Some(false));
+
+        // That run completed after the edit, so the one after it writes what
+        // the server read: the thread came back (new mail, or another device).
         let mut run = start(&mut engine, &mail_plan()).await;
         run_stream(&mut engine, &mut run, &ndjson(&[mail_page(0, &[1])]))
             .await
             .unwrap();
-
         assert_eq!(in_inbox(&engine, 1).await, Some(true));
     });
 }
@@ -227,17 +238,23 @@ fn records_the_host_invalidates_keep_their_state_against_the_run_begun_before() 
         run_stream(
             &mut engine,
             &mut run,
-            &ndjson(&[mail_page(0, &[1, 2]), lane_done("email-older", 1, 2)]),
+            &ndjson(&[
+                mail_page(0, &[1, 2]),
+                lane_done("email-older", 1, 2),
+                end("complete"),
+            ]),
         )
         .await
         .unwrap();
         assert_eq!(in_inbox(&engine, 1).await, Some(false));
 
-        // The next run reads after the edit.
+        // A run begun after the edit holds it too, until it completes.
+        let complete = ndjson(&[mail_page(0, &[1]), end("complete")]);
         let mut next = start(&mut engine, &mail_plan()).await;
-        run_stream(&mut engine, &mut next, &ndjson(&[mail_page(0, &[1])]))
-            .await
-            .unwrap();
+        run_stream(&mut engine, &mut next, &complete).await.unwrap();
+        assert_eq!(in_inbox(&engine, 1).await, Some(false));
+        let mut after = start(&mut engine, &mail_plan()).await;
+        run_stream(&mut engine, &mut after, &complete).await.unwrap();
         assert_eq!(in_inbox(&engine, 1).await, Some(true));
     });
 }
@@ -274,10 +291,10 @@ fn records_a_rest_edit_fences_keep_their_state_against_the_run_begun_before() {
 }
 
 #[test]
-fn an_edit_with_no_run_in_progress_fences_nothing() {
+fn an_edit_before_the_first_run_fences_nothing() {
     block_on(async {
-        let mut engine = seeded().await;
-        // No run exists: the fence keeps nothing for a later run to skip.
+        let mut engine = Engine::new(InMemoryStorage::new());
+        // No run has begun: with the streamed sync off the fence keeps nothing.
         engine.fence_sync_records([&thread_key(1)]);
         let mut run = start(&mut engine, &mail_plan()).await;
         run_stream(&mut engine, &mut run, &ndjson(&[mail_page(0, &[1])]))

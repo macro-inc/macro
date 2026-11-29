@@ -238,7 +238,7 @@ impl WeakEngineHandle {
         started_at_ms: f64,
     ) -> Result<SyncRun, SyncFailure> {
         let inner = self.inner.upgrade().ok_or(SyncFailure::Aborted)?;
-        let state = inner.lock().await;
+        let mut state = inner.lock().await;
         state
             .engine
             .sync_begin(args, started_at_ms)

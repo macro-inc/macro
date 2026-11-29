@@ -532,11 +532,6 @@ pub struct SyncRun {
     /// Whether a membership listing cleared its scope lanes' watermark
     /// ([`SyncRunResult::refetch`]).
     pub(crate) refetch: bool,
-    /// The engine's sync fence when the run began: records a server-confirmed
-    /// edit wrote under a later fence keep their cached state.
-    pub(crate) fence: u64,
-    /// Keeps the engine's fence recording edits while this run lives.
-    pub(crate) fence_token: Option<std::sync::Arc<()>>,
     /// Every lane's saved state, read once when the run began; the run keeps
     /// it current as it saves lanes (it is their only writer meanwhile).
     pub(crate) saved: BTreeMap<String, StoredSyncLane>,
@@ -581,8 +576,6 @@ impl SyncRun {
             reset_epoch: uuid::Uuid::nil(),
             authority: None,
             refetch: false,
-            fence: 0,
-            fence_token: None,
             saved,
         })
     }

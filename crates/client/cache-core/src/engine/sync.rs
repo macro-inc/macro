@@ -15,9 +15,9 @@
 //! cache, and hosts need no step before an account switch on this path.
 //!
 //! A page can be read on the server before an edit and applied after the
-//! edit's confirmation (the host reads ahead while the cache writes), so a
-//! run leaves alone the records a confirmed edit wrote after it began
-//! ([`SyncFence`]).
+//! edit's confirmation (the host reads ahead while the cache writes, and a
+//! replica can lag the edit), so runs leave alone the records a confirmed
+//! edit wrote until a run that began after the edit completes ([`SyncFence`]).
 
 use super::{
     Engine, EngineError, HydrationWriteResult, NetworkWrite, WriteResult, live_query,
@@ -40,75 +40,14 @@ use maybe_send::MaybeSend;
 use serde_json::{Map, Value as Json};
 use std::collections::{BTreeSet, HashMap};
 use std::convert::Infallible;
-use std::sync::Arc;
 
-#[cfg(test)]
-mod test;
+mod fence;
+
+pub(super) use fence::SyncFence;
 use thiserror::Error;
 
 /// Stale members deleted per storage transaction, bounding each write.
 const DELETE_CHUNK: usize = 1_000;
-
-/// Records server-confirmed edits wrote: a settled mutation's records, a
-/// mutation response, records a host invalidated because they changed outside
-/// the cache's writes ([`Engine::invalidate_keys`], a push), and records the
-/// app fences after an edit made through REST
-/// ([`Engine::fence_sync_records`]). Each is kept with the
-/// fence it was written under; a run begun under an earlier fence may hold
-/// pages the server read before the edit, so its pages leave the record as
-/// it is. The next run reads after the edit and writes it again.
-///
-/// Records are kept only while a run exists: with no run (the streamed sync
-/// off, or between runs) an edit fences nothing, and the map stays empty.
-#[derive(Debug, Default)]
-pub(super) struct SyncFence {
-    current: u64,
-    records: HashMap<EntityKey<'static>, u64>,
-    /// Held by every live [`SyncRun`] (its `fence_token`): more than one
-    /// owner means a run exists.
-    runs: Arc<()>,
-}
-
-impl SyncFence {
-    /// Fences `keys` against every run begun before now; nothing while no
-    /// run exists.
-    pub(super) fn fence(&mut self, keys: impl IntoIterator<Item = EntityKey<'static>>) {
-        if Arc::strong_count(&self.runs) == 1 {
-            self.records.clear();
-            return;
-        }
-        let mut keys = keys.into_iter().peekable();
-        if keys.peek().is_none() {
-            return;
-        }
-        self.current += 1;
-        for key in keys {
-            self.records.insert(key, self.current);
-        }
-    }
-
-    /// Whether a run begun under `run` must leave `key` as it is.
-    fn holds(&self, run: u64, key: &EntityKey<'static>) -> bool {
-        self.records.get(key).is_some_and(|fence| *fence > run)
-    }
-
-    /// Forgets the records fenced before a run begun under `run`: runs are
-    /// one at a time, so no later run began before them.
-    fn forget_before(&mut self, run: u64) {
-        self.records.retain(|_, fence| *fence > run);
-    }
-
-    /// Forgets every record: the cache they were written to is gone.
-    pub(super) fn forget_all(&mut self) {
-        self.records.clear();
-    }
-
-    /// A run's fence and the token that keeps the fence recording while the
-    /// run lives.
-    fn begin(&self) -> (u64, Arc<()>) {
-        (self.current, Arc::clone(&self.runs))
-    }
-}
 
 /// Inputs of one page write, for host projection composition.
 #[derive(Clone, Copy, Debug)]
@@ -239,7 +178,7 @@ impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
     /// calendars, the cache's calendar coverage, from which the server plans
     /// the stream.
     pub async fn sync_begin(
-        &self,
+        &mut self,
         args: &SyncStartArgs,
         started_at_ms: f64,
     ) -> Result<SyncRun, SyncWriteError<S::Error, Infallible>> {
@@ -265,9 +204,7 @@ impl<S: SyncStorage + CalendarRangeStorage> Engine<S> {
         let mut run = SyncRun::new(args, saved, &coverage, started_at_ms)?;
         run.reset_epoch = reset_epoch;
         run.authority = authority;
-        let (fence, token) = self.sync_fence.begin();
-        run.fence = fence;
-        run.fence_token = Some(token);
+        self.sync_fence.begin();
         Ok(run)
     }
 }
@@ -284,8 +221,8 @@ impl<S: SyncStorage> Engine<S> {
 
     /// Keeps a sync run begun before now from writing these records back: the
     /// host changed them outside the cache's writes (an edit made through
-    /// REST). Unlike [`Engine::invalidate_keys`] it touches nothing else, and
-    /// with no run in progress it does nothing at all.
+    /// REST). Unlike [`Engine::invalidate_keys`] it touches nothing else;
+    /// before the first run it does nothing at all.
     pub fn fence_sync_records<'k>(
         &mut self,
         keys: impl IntoIterator<Item = &'k EntityKey<'static>>,
@@ -346,7 +283,6 @@ where
             }
             Some(_) => {}
         }
-        self.sync_fence.forget_before(run.fence);
         let Some(frame) = run.pending.pop_front() else {
             return Ok(None);
         };
@@ -398,6 +334,9 @@ where
                 if reason == SyncEndReason::Error {
                     return Err(SyncWriteError::Stream(SyncStreamError::ServerEnd));
                 }
+                // Every page of the run is written: it read after every
+                // record fenced before it began.
+                self.sync_fence.complete();
                 SyncApplied::Recorded
             }
         };
@@ -523,7 +462,7 @@ where
         // Records an edit confirmed after the run began keep what it wrote.
         let fenced = updates
             .keys()
-            .filter(|key| self.sync_fence.holds(run.fence, key))
+            .filter(|key| self.sync_fence.holds(key))
             .cloned()
             .collect::<BTreeSet<_>>();
         updates.retain(|key, _| !fenced.contains(key));
@@ -671,7 +610,7 @@ where
                         listed.iter().any(|key| !members.contains(key))
                     };
                     let applied = self
-                        .delete_unlisted(hooks, run.fence, &lane.id, members, &listed)
+                        .delete_unlisted(hooks, &lane.id, members, &listed)
                         .await?;
                     if unfetched && self.refetch_scopes::<H::Error>(run, scopes).await? {
                         run.refetch = true;
@@ -728,7 +667,6 @@ where
     async fn delete_unlisted<H: SyncHooks<S>>(
         &mut self,
         hooks: &H,
-        fence: u64,
         lane_id: &str,
         members: Vec<EntityKey<'static>>,
         listed: &BTreeSet<EntityKey<'static>>,
@@ -737,7 +675,7 @@ where
         // stays: the listing was read before the edit.
         let stale = members
             .into_iter()
-            .filter(|key| !listed.contains(key) && !self.sync_fence.holds(fence, key))
+            .filter(|key| !listed.contains(key) && !self.sync_fence.holds(key))
             .collect::<Vec<_>>();
         if stale.is_empty() {
             return Ok(SyncApplied::Recorded);
