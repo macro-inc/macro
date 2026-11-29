@@ -8,7 +8,7 @@ use super::{AffectedOperationsResultWire, EngineState, WriteResultWire, wire_wri
 use cache_core::engine::Engine;
 use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
-    SyncApplied, SyncHooks, SyncLaneState, SyncPageWrite, SyncRun, SyncStartArgs, SyncStreamError,
+    SyncApplied, SyncHooks, SyncPageWrite, SyncRun, SyncStartArgs, SyncStreamError,
     SyncStreamFailureClass, SyncWriteError,
 };
 use cache_core::value::EntityKey;
@@ -308,17 +308,6 @@ impl super::EngineHandle {
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
         self.inner.lock().await.engine.fence_sync_records(&keys);
-    }
-
-    /// Saved state of every lane that has run against this database.
-    pub async fn sync_lane_states(&self) -> Result<Vec<SyncLaneState>, String> {
-        self.inner
-            .lock()
-            .await
-            .engine
-            .sync_lane_states()
-            .await
-            .map_err(|error| error.to_string())
     }
 
     /// Holds the engine as a long command does: `held` fires once it has

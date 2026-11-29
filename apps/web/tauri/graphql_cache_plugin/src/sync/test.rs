@@ -10,6 +10,9 @@ use std::time::Duration;
 const URL: &str = "https://example.test/items/soup/graphql/stream";
 const TASKS: &str = "query SyncTasks($input: SoupInput!) { user { id soup(input: $input) { items { __typename id ... on GraphqlSoupDocument { name } } nextCursor } } }";
 const TASK_IDS: &str = "query SyncTaskIds($input: SoupInput!) { user { id soup(input: $input) { items { __typename id } nextCursor } } }";
+/// A lane whose pages must carry complete projections: the Soup projections
+/// refuse a page with a row they cannot project.
+const BACKFILL: &str = "query SoupBackfillTasks($input: SoupInput!) { user { id soup(input: $input) { items { __typename id ... on GraphqlSoupDocument { name ownerId } } nextCursor } } }";
 const PASS: &str = "2026-11-01T00:00:00.000Z";
 
 /// One body read: bytes, a read that never finishes (after reporting that
@@ -126,9 +129,11 @@ fn task_key(n: u128) -> String {
 }
 
 /// The `lane` line the server sends before a test lane's first page:
-/// `tasks-ids` lists `tasks`; every other lane hydrates.
+/// `tasks-ids` lists `tasks`; every other lane hydrates, `backfill` with
+/// [`BACKFILL`].
 fn declaration(lane: &str) -> Json {
     let (query, operation, kind) = match lane {
+        "backfill" => (BACKFILL, "SoupBackfillTasks", json!({"kind": "hydrate"})),
         "tasks-ids" => (
             TASK_IDS,
             "SyncTaskIds",
@@ -153,7 +158,7 @@ fn args() -> SyncStartArgs {
         // The run's own content negotiation replaces the app's.
         "headers": {"x-macro-mail-cache-profile": "v5", "Accept": "text/plain"},
         "pass": "first",
-        "queries": {"SyncTasks": TASKS, "SyncTaskIds": TASK_IDS},
+        "queries": {"SyncTasks": TASKS, "SyncTaskIds": TASK_IDS, "SoupBackfillTasks": BACKFILL},
     }))
     .unwrap()
 }
@@ -314,7 +319,7 @@ fn a_run_writes_every_page_natively_and_publishes_it_like_hydration() {
             "protocol": cache_core::sync::SYNC_PROTOCOL,
             "pass": "first",
             "lanes": [],
-            "queries": {"SyncTasks": TASKS, "SyncTaskIds": TASK_IDS},
+            "queries": {"SyncTasks": TASKS, "SyncTaskIds": TASK_IDS, "SoupBackfillTasks": BACKFILL},
         })
     );
 
@@ -337,7 +342,7 @@ fn a_run_writes_every_page_natively_and_publishes_it_like_hydration() {
         ]
     );
 
-    let state = block_on(handle.sync_lane_states()).unwrap();
+    let state = block_on(handle.sync_lane_states());
     assert_eq!(state.len(), 1);
     assert_eq!((state[0].pages, state[0].items), (2, 3));
     assert_eq!(state[0].watermark.as_deref(), Some(PASS));
@@ -494,7 +499,7 @@ fn failures_keep_written_pages_and_report_progress() {
     assert_eq!(message, "stream closed without an end frame");
     assert_eq!(class, Some(SyncStreamFailureClass::Truncated));
     assert_eq!(partial.lanes[0].pages, 1);
-    let state = block_on(handle.sync_lane_states()).unwrap();
+    let state = block_on(handle.sync_lane_states());
     assert_eq!(state[0].resume, Some(json!({"cursor": "c1"})));
     assert_eq!(state[0].completed_at, None);
 }
@@ -502,15 +507,15 @@ fn failures_keep_written_pages_and_report_progress() {
 #[test]
 fn a_failed_page_write_refreshes_every_view_before_the_run_fails() {
     let handle = engine();
-    let mut unwritable = soup_page("tasks", 1, &[3], None);
-    // The query's `$input` is missing, so the page cannot be normalized.
-    unwritable["variables"] = json!({});
+    // A row the projections cannot read, on a lane that needs them complete.
+    let mut unprojectable = soup_page("backfill", 0, &[3], None);
+    unprojectable["response"]["data"]["user"]["soup"]["items"][0]["ownerId"] = json!(7);
     let opener = Arc::new(FakeOpener::default());
     opener.responses.lock().unwrap().push_back((
         200,
         vec![Chunk::Bytes(ndjson(&[
             soup_page("tasks", 0, &[1, 2], Some("c1")),
-            unwritable,
+            unprojectable,
         ]))],
     ));
     let runs = SyncRuns {
@@ -537,6 +542,7 @@ fn a_failed_page_write_refreshes_every_view_before_the_run_fails() {
         [
             "recorded",
             "hydrated advanced=true reset=false",
+            "recorded",
             "write failed"
         ]
     );
@@ -574,7 +580,7 @@ fn a_body_that_goes_silent_is_given_up_as_stalled_keeping_written_pages() {
     assert_eq!(partial.lanes[0].pages, 1);
     // The connection is closed and the written page is the resume point.
     assert_eq!(opener.bodies.dropped(), 1);
-    let state = block_on(handle.sync_lane_states()).unwrap();
+    let state = block_on(handle.sync_lane_states());
     assert_eq!(state[0].resume, Some(json!({"cursor": "c1"})));
 }
 
@@ -646,7 +652,7 @@ fn stop_ends_a_waiting_run_while_reads_proceed_between_pages() {
     written_rx.recv_timeout(WAIT).unwrap();
 
     // The run waits for bytes without holding the engine.
-    let state = block_on(handle.sync_lane_states()).unwrap();
+    let state = block_on(handle.sync_lane_states());
     assert_eq!(state[0].pages, 1);
     assert_eq!(
         block_on(runs.start(handle.downgrade(), plan.clone(), |_| {})),
@@ -788,7 +794,7 @@ fn the_body_is_read_ahead_while_pages_are_written() {
     );
     assert_eq!(published.lock().unwrap().len(), 6);
     assert_eq!(opener.bodies.dropped(), 1);
-    let state = block_on(handle.sync_lane_states()).unwrap();
+    let state = block_on(handle.sync_lane_states());
     assert_eq!((state[0].pages, state[0].items), (3, 5));
 }
 
@@ -867,7 +873,7 @@ fn a_broken_frame_closes_the_connection_and_keeps_the_resume_point() {
     assert_eq!(partial.lanes[0].pages, 1);
     // The reader was waiting on the server; failing closed the connection.
     assert_eq!(opener.bodies.dropped(), 1);
-    let state = block_on(handle.sync_lane_states()).unwrap();
+    let state = block_on(handle.sync_lane_states());
     assert_eq!(state[0].resume, Some(json!({"cursor": "c1"})));
 }
 
@@ -901,7 +907,7 @@ fn a_failed_lane_is_reported_and_the_other_lanes_finish() {
     assert_eq!(wire["result"]["lanes"][1]["done"], true);
     assert!(wire["result"]["lanes"][1].get("error").is_none());
     // The failed lane resumes from its last written page; the other completed.
-    let states = block_on(handle.sync_lane_states()).unwrap();
+    let states = block_on(handle.sync_lane_states());
     let state = |id: &str| states.iter().find(|state| state.id == id).unwrap();
     assert_eq!(state("tasks").resume, Some(json!({"cursor": "c1"})));
     assert_eq!(state("tasks").completed_at, None);
@@ -1102,7 +1108,7 @@ fn a_gzip_body_is_decoded_as_it_streams() {
     };
     // The run counts decoded bytes (what the read-ahead budget holds).
     assert_eq!(result.bytes, stream.len() as u64);
-    let state = block_on(handle.sync_lane_states()).unwrap();
+    let state = block_on(handle.sync_lane_states());
     assert_eq!((state[0].pages, state[0].items), (2, 3));
     assert!(state[0].completed_at.is_some());
 }
@@ -1183,5 +1189,5 @@ fn an_unknown_content_encoding_fails_before_writing() {
         panic!("expected a stream failure, got {outcome:?}");
     };
     assert_eq!(message, "unsupported content-encoding `br`");
-    assert!(block_on(handle.sync_lane_states()).unwrap().is_empty());
+    assert!(block_on(handle.sync_lane_states()).is_empty());
 }

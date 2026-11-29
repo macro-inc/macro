@@ -3,7 +3,7 @@
 //! the worker can schedule foreground reads between frames.
 
 use super::{
-    BrowserEngine, BrowserStorage, CacheEngine, JsWriteResult, err_js, js_write_result, to_js,
+    BrowserEngine, BrowserStorage, CacheEngine, JsWriteResult, js_write_result, to_js,
 };
 use cache_core::predicate::ProjectionMutation;
 use cache_core::sync::{
@@ -296,23 +296,6 @@ impl CacheEngine {
             match state.sync_run.take() {
                 Some(run) => to_js(&run.partial(js_sys::Date::now())),
                 None => Ok(JsValue::NULL),
-            }
-        })
-    }
-
-    /// Saved state of every lane that has run against this database.
-    #[wasm_bindgen(js_name = syncState)]
-    pub fn sync_state(&self) -> js_sys::Promise {
-        let state = self.state.clone();
-        future_to_promise(async move {
-            let mut state = state.lock().await;
-            state.ensure_callable()?;
-            let result = state.engine_mut()?.sync_lane_states().await;
-            match result {
-                Ok(lanes) => to_js(&lanes),
-                Err(SyncWriteError::Engine(error)) => Err(state.engine_error(error)),
-                Err(SyncWriteError::Stream(error)) => Err(err_js(error)),
-                Err(SyncWriteError::Hooks(never)) => match never {},
             }
         })
     }
