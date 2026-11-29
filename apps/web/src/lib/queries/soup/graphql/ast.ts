@@ -1089,6 +1089,24 @@ export function makeGraphqlGroupedSoupInput(args: {
   };
 }
 
+/**
+ * Whether grouped GraphQL Soup can read this request: the check
+ * {@link makeGraphqlGroupedSoupInput} applies. A list that can show its rows
+ * ungrouped drops the grouping when it cannot.
+ */
+export function translatesAsGroupedSoup(args: {
+  params: SoupParams;
+  body: SoupAstBody;
+  groupBy: GroupByField;
+}): boolean {
+  try {
+    makeGraphqlGroupedSoupInput(args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Builds the GraphQL input for continuing one grouped Soup bin. */
 export function makeGraphqlGroupedSoupContinuationInput(args: {
   groupBy: GroupByField;

@@ -26,6 +26,7 @@ import { ListEntity, ListLayoutProvider } from '@entity/composed/ListEntity';
 import { Entity } from '@entity/entity';
 import { type EntityData, isTaskEntity } from '@entity/types/entity';
 import type { WithNotification } from '@entity/types/notification';
+import { translatesAsGroupedSoup } from '@queries/soup/graphql/ast';
 import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
 import {
   type SoupApiItemFilter,
@@ -324,11 +325,16 @@ function Rows(props: ListProps) {
   // select flattens groups into `data.entities` in group order).
   const notificationSource = useGlobalNotificationSource();
   const itemsQuery = useSoupAstItemsQuery(
-    () => ({
-      params: { limit: 200 },
-      body: compileQuery(query()),
-      groupBy: props.groupBy ? GROUP_BY_BY_NAME[props.groupBy] : undefined,
-    }),
+    () => {
+      const params = { limit: 200 };
+      const body = compileQuery(query());
+      const groupBy = props.groupBy && GROUP_BY_BY_NAME[props.groupBy];
+      // Grouped GraphQL Soup cannot read some queries (a mailbox view); their
+      // rows show ungrouped instead of failing the list.
+      return groupBy && translatesAsGroupedSoup({ params, body, groupBy })
+        ? { params, body, groupBy }
+        : { params, body };
+    },
     () => {
       // Unlike the soup view, this query has no client `itemFilter`, so the
       // normalized cache would prepend ANY optimistically/WS-inserted entity

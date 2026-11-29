@@ -1,3 +1,4 @@
+import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,19 +41,32 @@ vi.mock('@components/app/GlobalAppState', () => ({
   }),
 }));
 
-vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => ({
-    get data() {
-      const entities = soupRows();
-      return entities ? { entities } : undefined;
-    },
-  }),
-}));
+// The list reads GraphQL Soup only: a request the GraphQL translator rejects
+// is the query's error and returns no rows, as `useSoupAstItemsQuery` does.
+vi.mock('@queries/soup/items', async () => {
+  const { untranslatableSoupList } = await vi.importActual<
+    typeof import('@queries/soup/graphql/untranslatable')
+  >('@queries/soup/graphql/untranslatable');
+  return {
+    useSoupAstItemsQuery: (args: () => SoupAstItemsQueryArgs) => ({
+      get error() {
+        return untranslatableSoupList(args()) ?? null;
+      },
+      get data() {
+        if (untranslatableSoupList(args())) return undefined;
+        const entities = soupRows();
+        return entities ? { entities } : undefined;
+      },
+    }),
+  };
+});
 
 vi.mock('@app/features/next-soup/filters/filter-store', () => ({
   NIL_UUID: '00000000-0000-0000-0000-000000000000',
   bothTargetAsts: () => ({}),
-  compileToAst: () => ({}),
+  // The query passes through unchanged, so its mailbox view reaches the body.
+  compileToAst: (query: { emailView?: string }) =>
+    query.emailView ? { emailView: query.emailView } : {},
   defineQueryFilters: (query: unknown) => query,
   queryStateFrom: (query: unknown) => query,
 }));
@@ -235,5 +249,25 @@ describe('an items list', () => {
   it('draws nothing for an items list with no refs', () => {
     render(() => <List source={{ kind: 'items', entities: [] }} />);
     expect(screen.queryByTestId('collection')).toBeNull();
+  });
+});
+
+describe('a grouped query list', () => {
+  it('shows a mailbox view’s rows ungrouped, since grouped GraphQL Soup cannot read one', () => {
+    render(() => (
+      <List
+        source={{ kind: 'query', query: { emailView: 'inbox' } }}
+        groupBy="project"
+      />
+    ));
+    expect(screen.getAllByTestId('list-row')).toHaveLength(1);
+    expect(shownCount()).toBe('1');
+  });
+
+  it('keeps the grouping for a query grouped GraphQL Soup can read', () => {
+    render(() => (
+      <List source={{ kind: 'query', query: {} }} groupBy="project" />
+    ));
+    expect(screen.getAllByTestId('list-row')).toHaveLength(1);
   });
 });
