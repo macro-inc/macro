@@ -54,6 +54,8 @@ type FakeExecution = {
   context: Partial<OperationContext>;
   next(data: Page): void;
   fail(error: CombinedError): void;
+  /** A reply with no data and no error, or one part of a streamed reply. */
+  reply(data: Page | null, part?: { hasNext: boolean }): void;
   /** Ends the request with no result. */
   complete(): void;
   readonly unsubscribed: boolean;
@@ -81,6 +83,12 @@ function makeFakeClient(): {
         subject.next({ operation, data } as OperationResult<Page, Variables>),
       fail: (error) =>
         subject.next({ operation, error } as OperationResult<Page, Variables>),
+      reply: (data, part) =>
+        subject.next({
+          operation,
+          data,
+          hasNext: part?.hasNext ?? false,
+        } as OperationResult<Page, Variables>),
       complete: () => subject.complete(),
       get unsubscribed() {
         return unsubscribed;
@@ -187,6 +195,41 @@ describe('createUrqlInfiniteQuery', () => {
 
     observer.destroy();
   });
+
+  it.each([
+    ['no data', 'null'],
+    ['part of a stream that ends', 'partial'],
+  ] as const)(
+    'counts a reply with %s as no read of its send',
+    async (_reply, shape) => {
+      const fake = makeFakeClient();
+      const observer = new InfiniteQueryObserver<
+        Page,
+        Variables,
+        string | null
+      >(fake.client, {
+        query: DOCUMENT,
+        initialPageParam: null,
+        variables: (cursor) => ({ cursor }),
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      });
+      disposals.push(() => observer.destroy());
+      fake.executions[0]?.next({ values: ['before'], nextCursor: null });
+      const cutoff = lastSendOrder();
+
+      const read = observer.refetch();
+      const reply = fake.executions[1];
+      if (shape === 'null') reply?.reply(null);
+      else {
+        reply?.reply({ values: ['part'], nextCursor: null }, { hasNext: true });
+        reply?.complete();
+      }
+      await read;
+
+      // The page shows no whole answer to the send after the cutoff.
+      await expect(observer.readSince(cutoff)).resolves.toBe('unread');
+    }
+  );
 
   it('reselects unchanged pages when the selector changes', () => {
     const fake = makeFakeClient();

@@ -157,8 +157,10 @@ export class QueryObserver<
   /**
    * The send whose network answer the observer shows, and the error it showed
    * with it: its latest reply, unless that reply kept the live view it failed
-   * over, which leaves the answer that view shows. A cache answer (a hit, a
-   * patch, a reread of the cache) leaves none: its rows can predate any send.
+   * over or carried neither data nor an error, which leaves the answer the
+   * view shows. A cache answer (a hit, a patch, a reread of the cache) or one
+   * part of a streamed reply leaves none: its rows can predate any send, or
+   * are not the whole answer.
    */
   shownAnswer(): ShownAnswer | undefined {
     return this.shown;
@@ -493,7 +495,13 @@ export class QueryObserver<
     result: OperationResult<QueryData, Variables>,
     error: CombinedError | null
   ): ShownAnswer | undefined {
-    if (keepsLiveQueryView(result)) return this.shown;
+    // A reply with neither data nor an error leaves the rows the observer
+    // showed, and so the answer they came from.
+    if (keepsLiveQueryView(result) || (result.data == null && !error))
+      return this.shown;
+    // One part of a streamed reply is no whole answer, even once the stream
+    // ends without the rest.
+    if (result.hasNext) return undefined;
     const source = normalizedCacheResultMetadata(result)?.source;
     if (source !== undefined && source !== 'live-network') return undefined;
     const order = sendOrderOf(result.operation);
