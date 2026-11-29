@@ -66,6 +66,8 @@ export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
   /**
    * Never join a refetch that started earlier: wait for it, then read again.
    * A read that must see a write committed after that refetch began sets it.
+   * A stop or a pagination reset while it waits cancels it, as it cancels
+   * the refetch it waits for: it then reads nothing.
    */
   fresh?: boolean;
 };

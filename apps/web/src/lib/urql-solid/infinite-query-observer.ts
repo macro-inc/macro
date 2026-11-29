@@ -453,13 +453,20 @@ export class InfiniteQueryObserver<
     );
   }
 
-  /** A refetch that starts after `pending`, which may have read too early. */
+  /**
+   * A refetch that starts after `pending`, which may have read too early.
+   * Whatever cancels `pending` while it waits (a stop, a pagination reset)
+   * cancels it too: it then sends nothing, leaving the floor to the read a
+   * reader that resumes at once sends.
+   */
   private async refetchAfter(
     pending: Promise<unknown>,
     refetchOptions: UrqlQueryRefetchOptions
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> {
+    const signal = this.actionController.signal;
     // Its outcome belongs to whoever started it.
     await settled(pending);
+    if (signal.aborted) return this.actionResult();
     // One started after `pending` settled is late enough to join.
     return this.refetch(refetchOptions);
   }

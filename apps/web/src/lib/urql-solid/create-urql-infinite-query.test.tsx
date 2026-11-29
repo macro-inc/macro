@@ -641,6 +641,54 @@ describe('createUrqlInfiniteQuery', () => {
     }).toEqual({ sends: 1, subscribed: false });
   });
 
+  it('sends nothing for a fresh refetch queued behind one a stop cancelled', async () => {
+    const fake = makeFakeClient();
+    const [enabled, setEnabled] = createSignal(true);
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          enabled: enabled(),
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+    fake.executions[0]?.next({ values: ['first'], nextCursor: null });
+
+    const earlier = query.refetch();
+    const queued = query.refetch({
+      fresh: true,
+      requestPolicy: 'network-only',
+    });
+    expect(fake.executions).toHaveLength(2);
+    // A stop cancels both; the reader that resumes at once reads again.
+    setEnabled(false);
+    setEnabled(true);
+    expect(fake.executions).toHaveLength(3);
+    await Promise.resolve();
+    fake.executions[2]?.next({ values: ['first'], nextCursor: null });
+    await earlier;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const seen = {
+      sends: fake.executions.length,
+      resumedSubscribed: fake.executions[2]?.unsubscribed === false,
+    };
+    // Answers a read the queued refetch sent anyway, so it ends.
+    fake.executions[3]?.next({ values: ['first'], nextCursor: null });
+    await queued;
+
+    expect(seen).toEqual({ sends: 3, resumedSubscribed: true });
+  });
+
   it('numbers each send, and says the latest', async () => {
     const fake = makeFakeClient();
     let query!: ReturnType<
