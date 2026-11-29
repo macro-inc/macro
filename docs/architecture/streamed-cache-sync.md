@@ -23,8 +23,9 @@ lanes change with a server deploy, without an app release.
 
 Request headers: `content-type: application/json`,
 `accept: application/x-ndjson`, `x-macro-mail-cache-profile: <profile>`, the
-caller's auth (cookies or `authorization: Bearer`). Native hosts also send
-`accept-encoding: gzip`.
+caller's auth (cookies or `authorization: Bearer`), and the trace context.
+Native hosts open each stream on a fresh HTTP client (a pooled connection
+can be dead after sleep or resume), which also asks for gzip and decodes it.
 
 Request body:
 
@@ -305,7 +306,10 @@ which decodes lines and applies frames in order; a `lane` line adds its lane
 to the run (a frame of a lane the stream has not declared breaks it). While the cache writes, the host keeps reading the
 body into a bounded read-ahead buffer (16 MiB of received but unapplied bytes,
 plus one chunk), so the server computes later pages during writes; when the
-buffer is full the host stops reading and the server waits. Every exit (end,
+buffer is full the host stops reading and the server waits. The decoder also
+holds the bytes of a line not yet complete (at most `MAX_SYNC_LINE_BYTES`,
+64 MiB) and its parsed frame, so the bound is the read-ahead plus one line,
+its copy and its frame. Every exit (end,
 error, stall, stop, park, suspend) closes the connection; saved state only
 reflects applied pages.
 
@@ -322,9 +326,9 @@ Lane kinds:
   records merged with what is cached, the hosts' Soup projections, and the lane
   state in one storage transaction. It skips what only foreground writes need
   (response projection, field changes, dependency fan-out, new hot-tier
-  entries); an identity change or pending optimistic layers fall back to the
-  general hydration write. Every item's record key is recorded as a member of
-  the lane. Lane state saves `resume`, page and item counts and
+  entries); pending optimistic layers make it fall back to the general
+  hydration write. When the lane is declared with `members`, every item's
+  record key is recorded as a member of the lane. Lane state saves `resume`, page and item counts and
   `passStartedAt` with each page; a lane declared with another
   `passStartedAt` starts counting a new pass. On `laneDone` the lane is marked
   complete: `completedAt = now`, `watermark = passStartedAt`,
@@ -372,47 +376,69 @@ Rules:
   changes the run's next frame fails with `SyncStreamError::Superseded`
   without touching the cache. `sync_begin` also records the authority
   generation (a run begun before the cache had one adopts the first), so a
-  permission transition supersedes the run the same way, on every host. A
-  new generation the run's own page makes without a reset (binding the
-  account of an authority that already holds a policy) is adopted. It also
-  records the account the cache is bound to: a run begun on an unbound
-  cache that another write then bound is superseded by a page naming a
-  different account, which would otherwise reset the cache to it. A reset
-  made by the run's own page (a cache bound to an older account before the
-  run began) keeps the page but saves no lane state, and the run ends at its
-  next frame: its request was planned from the lane state the reset
-  wiped, and the next run plans from the empty cache. Hosts report the
-  failure as `aborted`. The browser worker also aborts the run on `clear`,
-  and the browser engine drops its run on `clear`, `physicalReset` and
-  `close`.
-- A run does not write back over an edit confirmed after it began. A page can
-  be read on the server before the user's edit and applied after it (the host
-  reads ahead while the cache writes, and the second pass lists a year of mail
-  again), and it would put the old state back: a thread marked done back in
-  the inbox. The engine keeps the records each confirmed edit wrote with an
-  in-memory fence counter: a settled optimistic mutation's records, any
+  permission transition supersedes the run the same way, on every host
+  (`RunBasis`). A new generation the run's own page makes without a reset
+  (binding the account of an authority that already holds a policy) is
+  adopted.
+- A sync page never switches the cache's account. A page whose
+  `data.user.id` differs from the account the cache is bound to ends the run
+  with `Superseded` before writing; a page on an unbound cache binds it. So
+  only a foreground write can reset the cache to another account, and that
+  path also clears the previous account's queued mutations. Hosts report a
+  superseded run as `aborted`. The browser worker also aborts the run on
+  `clear`, and the browser engine drops its run on `clear`, `physicalReset`
+  and `close`.
+- A sync does not write back over a confirmed edit. A page can be read on
+  the server before the user's edit and applied after it (the host reads
+  ahead while the cache writes, the second pass lists a year of mail again,
+  and a stream begun just after the edit can read a replica that lags it),
+  and it would put the old state back: a thread marked done back in the
+  inbox. The engine fences the records each confirmed edit wrote
+  (`engine/sync/fence.rs`): a settled optimistic mutation's records, any
   mutation response, records invalidated from outside the cache's writes
-  (`invalidate_keys`, a push), and records the app fences after a REST edit
-  (`fence_sync_records` through the host's `syncFence`, sent without waiting
-  from `queries/email/cache-cleanup.ts`). `sync_begin` records the counter,
-  and a page of the run leaves a record fenced after it as it is (record and
-  projections; the page and its members still count), and a membership
-  listing does not delete it. The next run reads after the edit and writes
-  it. Records are kept only while a run exists, so with no run an edit
-  fences nothing and costs nothing. This mirrors the exchange, which drops a
-  query response that predates a settled mutation (`predatesMutation`).
+  (`invalidate_keys`, a push), and records the app fences around a REST edit
+  (`fence_sync_records` through the host's `sync.fence`, sent before the
+  request and again after it succeeds, from `queries/email/cache-cleanup.ts`).
+  Every run's pages leave a fenced record as it is (record and projections;
+  the page and its members still count), and a membership listing does not
+  delete it, until a run that began after the fence completes (applies its
+  `end`); the run after that reads after the edit and writes it. Edits are
+  fenced from the first run of the session on, also between runs (the pauses
+  between second-pass streams); with the streamed sync off nothing is kept.
+  This mirrors the exchange, which drops a query response that predates a
+  settled mutation (`predatesMutation`).
 - Lane state and members live in the cache database (`sync_lanes`,
   `sync_members`, storage schema 14) and are wiped with it, also when a
-  schema change drops any type's records.
-- One run at a time per database; a second start returns `busy`.
+  schema change drops any type's records. Records deleted from the cache
+  (`delete_batch*`) leave the members tables in the same transaction, and a
+  permission transition that retires records forgets every lane's state and
+  members with it, so records that come back when access returns are fetched
+  whole. A lane row the engine cannot decode is treated as absent (logged),
+  so it costs that lane a fresh pass instead of failing every run.
+- One run at a time per database: the native host and the browser driver
+  answer a second start with `busy`; the browser engine replaces a run left
+  over from a driver that went away.
 - A run stops on `syncStop`, when the browser engine parks or is disposed, or
   when the native app is suspended. Progress up to the last written page is
   kept; the next run resumes from `resume`.
-- A failed lane fails alone: a page the cache cannot write writes nothing and
-  fails its lane, which keeps the saved state of its last written page while
-  the other lanes carry on. The run result reports it as the lane summary's
-  `error`. A frame for the lane after that, a second `laneError`, or
-  `end: error` breaks the stream and fails the run.
+- A failed lane fails alone. The server sends `laneError` instead of a page
+  it could not run or read. A page the cache cannot write (GraphQL errors, no
+  data or paging fields, an item without an id, a bad watermark, a normalize
+  error) writes nothing and refuses its lane, whose later frames are skipped.
+  Either way the lane keeps the saved state of its last written page while
+  the other lanes carry on, and the run result reports it as the lane
+  summary's `error`. A frame for a lane after its `laneError`, a second
+  `laneError`, or `end: error` breaks the stream and fails the run.
+- A failed run says why: `SyncStreamError` is `Decode`, `Truncated` (the body
+  ended without `end`), `ServerEnd` (`end: error`), `Plan`, `State` or
+  `Superseded`, and the hosts pass the first three as the stream failure's
+  `class` (`decode`, `truncated`, `server_end`; a transport failure is
+  `network`). A run the server ended at its deadline reports `deadline`.
+- The native run is traced as `graphql_cache.sync_run` (local logs only; the
+  native app exports no spans), parented by the start command's
+  `traceparent`, with its outcome (`complete`, `maxPages`, `deadline`,
+  `stopped`, `failed`), failure kind and class, HTTP status and counts. A
+  panic in the run frees its slot and reports `write`.
 
 ## Minimal fields
 

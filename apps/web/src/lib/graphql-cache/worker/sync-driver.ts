@@ -164,9 +164,10 @@ class CoalescedPublisher {
 /**
  * Response bytes read ahead of the cache: received but not yet applied.
  * 16 MiB holds about 15 first-pass pages (≈1 MB each at most), enough for the
- * server to keep computing pages while one is written, with memory bounded at
- * this cap plus one body chunk. Same value as the native plugin's
- * `READ_AHEAD_BYTES`.
+ * server to keep computing pages while one is written. Memory is bounded at
+ * this cap plus one body chunk, plus the engine decoder's unfinished line (at
+ * most `MAX_SYNC_LINE_BYTES`, 64 MiB), its copy and its parsed frame. Same
+ * value as the native plugin's `READ_AHEAD_BYTES`.
  */
 export const SYNC_READ_AHEAD_BYTES = 16 * 1024 * 1024;
 
