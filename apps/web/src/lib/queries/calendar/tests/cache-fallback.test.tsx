@@ -245,7 +245,7 @@ describe('calendar week when the local cache cannot answer', () => {
     }) as never);
     try {
       const query = renderWeek();
-      await vi.waitFor(() => expect(query.isError).toBe(true));
+      await until(() => query.isError);
 
       expect(span.setAttr).toHaveBeenCalledWith('error.type', 'graphql');
       expect(span.error).toHaveBeenCalledOnce();
@@ -507,8 +507,15 @@ describe('calendar week after the server showed what the cache missed', () => {
       event: graphqlEvent({ id: 'event-3', title: 'Made in another tab' }),
     });
     let onServer = [existing, created];
-    mocks.directPage.mockImplementation(async () =>
-      graphqlOccurrencePage(onServer)
+    let pagedForward!: () => void;
+    const pagedNextWeek = new Promise<void>((resolve) => {
+      pagedForward = resolve;
+    });
+    mocks.directPage.mockImplementation(
+      async ({ start }: { start: string }) => {
+        if (start === nextWeek.start) pagedForward();
+        return graphqlOccurrencePage(onServer);
+      }
     );
     const [range, setRange] = createSignal(week);
     let query!: ReturnType<typeof useCalendarOccurrencesQuery>;
@@ -559,7 +566,8 @@ describe('calendar week after the server showed what the cache missed', () => {
 
     // Paging reads the new week from the server once; cache changes add nothing.
     setRange(nextWeek);
-    await vi.waitFor(() => expect(mocks.directPage).toHaveBeenCalledTimes(3));
+    await pagedNextWeek;
+    expect(mocks.directPage).toHaveBeenCalledTimes(3);
     expect(mocks.directPage.mock.lastCall?.[0]).toMatchObject({
       start: nextWeek.start,
       end: nextWeek.end,
