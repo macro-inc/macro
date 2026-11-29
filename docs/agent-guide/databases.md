@@ -770,7 +770,8 @@ rows without a date are left off that axis with a note saying how many. When
 column or line-category labels would print over each other, the axis labels every
 nth one, and the tip still names each point. Columns too crowded for each bar to
 keep a pixel draw bars at least a pixel wide, stacked as wider columns are, and
-the tip lists every value of the column under the pointer. A chart whose values
+the tip lists the values of the column under the pointer, eight at most and then
+how many more. A chart whose values
 are all zero keeps a 0 to 1 scale. A line over a few days ticks each day once,
 labelling the first day at its first point when that falls after midnight and
 leaves its label room.

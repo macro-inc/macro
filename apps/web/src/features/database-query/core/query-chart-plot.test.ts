@@ -666,6 +666,38 @@ describe('chart spec to Plot options', () => {
     ]);
   });
 
+  it('lists eight values in a crowded column’s tip, then how many more', () => {
+    // 120 days, the first repeated across 181 rows of a 300-row result.
+    const dates = [
+      ...Array.from({ length: 181 }, () => 0),
+      ...Array.from({ length: 119 }, (_, day) => day + 1),
+    ];
+    const repeated: QueryAnswer = {
+      ...daily,
+      columns: daily.columns.slice(0, 2),
+      rows: dates.map((day, row) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+        },
+        { type: 'number', value: row + 1 },
+      ]),
+    };
+    const data = chartData(repeated, 'bar', { x: 'Day', y: ['Signups'] });
+    const chart = plotChart(data, { width: 320, palette });
+    const tips = chart.marks[1];
+    if (tips.mark !== 'tip') throw new Error('Expected tips');
+    expect(tips.data[0].tip.split('\n')).toEqual([
+      data.categories[0],
+      ...Array.from({ length: 8 }, (_, row) => `Signups: ${row + 1}`),
+      '+173',
+    ]);
+    expect(tips.data[1].tip.split('\n')).toEqual([
+      data.categories[1],
+      'Signups: 182',
+    ]);
+  });
+
   it('keeps a scale where every value is zero', () => {
     const zero = (rows: number): QueryAnswer => ({
       ...status,

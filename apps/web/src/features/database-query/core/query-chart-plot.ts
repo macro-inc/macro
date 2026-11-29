@@ -80,6 +80,11 @@ const LABEL_GAP = 12;
 const POINT_PADDING = 0.4;
 /** Narrower than this, a column's bar would round away; its band stays exact. */
 const MIN_BAR_STEP = 3;
+/**
+ * A crowded column's tip lists this many values, then how many more: a saved
+ * query can repeat one label across most of its rows.
+ */
+const MAX_TIP_VALUES = 8;
 /** Beyond this many points per series, line markers become noise. */
 const MAX_MARKED_POINTS = 40;
 const COMPACT_FROM = 10_000;
@@ -184,11 +189,14 @@ function columnTips(data: QueryChartData, grouped: boolean): QueryChartPoint[] {
     else columns.set(point.label, [point]);
   }
   return Array.from(columns.values()).flatMap((column) => {
+    const values = column.map(
+      (point) => `${point.series}: ${formatQueryValue(point.value)}`
+    );
+    const more = values.length - MAX_TIP_VALUES;
     const tip = [
       column[0].label,
-      ...column.map(
-        (point) => `${point.series}: ${formatQueryValue(point.value)}`
-      ),
+      ...values.slice(0, MAX_TIP_VALUES),
+      ...(more > 0 ? [`+${more}`] : []),
     ].join('\n');
     return (grouped ? column : column.slice(0, 1)).map((point) => ({
       ...point,
