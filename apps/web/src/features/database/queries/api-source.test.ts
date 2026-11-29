@@ -315,6 +315,35 @@ describe('API rows across view changes', () => {
     expect(table.source.snapshot()).toBeUndefined();
   });
 
+  it('keeps no rows after a failure, even when an older sort answers late', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(3));
+    table.pending[2]!.answer({ kind: 'fetch', message: 'Forbidden' });
+    await vi.waitFor(() => expect(table.source.error()).toBeDefined());
+    // The ascending read, sent before the refusal, succeeds afterwards.
+    table.pending[1]!.answer(page('a', 'b'));
+    await vi.waitFor(() =>
+      expect(
+        table.client
+          .getQueryCache()
+          .findAll()
+          .filter((query) => query.state.status === 'success')
+      ).toHaveLength(3)
+    );
+    table.query({
+      filter: null,
+      sort: [{ column: 'region', direction: 'ascending' }],
+    });
+    await vi.waitFor(() => expect(table.pending).toHaveLength(4));
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+  });
+
   it('is settling, not refreshing, while a new sort loads', async () => {
     const table = mount({ filter: null });
     (await table.latest()).answer(page('b', 'a'));

@@ -153,6 +153,7 @@ export function createDatabaseApiSource(args: {
   // screen may be ones the reader was just refused. The cache tells listeners
   // synchronously, before the query's own state reaches this view.
   let lastReadFailed = false;
+  let shownRowsHash: string | undefined;
   const rowsKey = hashKey([...key, 'rows']);
   onCleanup(
     client.getQueryCache().subscribe((event) => {
@@ -162,17 +163,25 @@ export function createDatabaseApiSource(args: {
       )
         return;
       if (event.action.type === 'error') lastReadFailed = true;
-      else if (event.action.type === 'success') lastReadFailed = false;
+      // An older sort's late answer says nothing about the read on screen.
+      else if (
+        event.action.type === 'success' &&
+        event.query.queryHash === shownRowsHash
+      )
+        lastReadFailed = false;
     })
   );
   const rows = useQuery(
-    () =>
-      tableRowsQueryOptions(
+    () => {
+      const options = tableRowsQueryOptions(
         api,
         key,
         { tableId, query: args.view().query },
         () => !lastReadFailed
-      ),
+      );
+      shownRowsHash = hashKey(options.queryKey);
+      return options;
+    },
     () => client
   );
   const held = useQuery(
