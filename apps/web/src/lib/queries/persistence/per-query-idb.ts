@@ -201,8 +201,11 @@ export function createPerQueryIDBStore(
     },
 
     prune: (keep) => {
+      if (disposed) return Promise.resolve();
       const currentGeneration = generation;
       return enqueueWrite(async () => {
+        // Disposed while queued: the store is closed, so there is nothing to do.
+        if (generation !== currentGeneration) return;
         const tx = await idb().transaction(STORE_NAME, 'readwrite');
         if (generation !== currentGeneration) return;
         const cursorRequest = tx.objectStore(STORE_NAME).openCursor();
@@ -222,8 +225,11 @@ export function createPerQueryIDBStore(
     },
 
     removeKeyPrefixes: (prefixes) => {
+      if (disposed) return Promise.resolve();
       const currentGeneration = generation;
       return enqueueWrite(async () => {
+        // Disposed while queued: the store is closed, so there is nothing to do.
+        if (generation !== currentGeneration) return;
         const tx = await idb().transaction(STORE_NAME, 'readwrite');
         if (generation !== currentGeneration) return;
         const store = tx.objectStore(STORE_NAME);
