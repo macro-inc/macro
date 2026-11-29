@@ -7,7 +7,7 @@ mod test;
 
 use crate::calendar::{CalendarWindow, MaterializedRange, calendar_windows, iso_instant};
 use crate::catalog::{
-    CALENDAR_PAGE, CALENDAR_QUERY, LaneInput, LaneSpec, SoupLaneKind, SoupLaneSpec, lane_specs,
+    CALENDAR_PAGE, CALENDAR_QUERY, LaneSpec, SoupLaneKind, SoupLaneSpec, lane_specs,
     listing_refetches, with_updated_since,
 };
 use crate::lane::{
@@ -47,16 +47,6 @@ pub(crate) fn resume_checkpoint(cursor: &str, items: u32, pass_started_at: &str)
     json!({ "cursor": cursor, "items": items, "passStartedAt": pass_started_at })
 }
 
-/// A lane's place in the stream before calendar windows are counted.
-enum Slot {
-    Lane(Box<LaneDraft>),
-    Calendar {
-        id_prefix: &'static str,
-        months: u32,
-        query: Arc<str>,
-    },
-}
-
 /// The stream's lanes, in load order. Calendar windows take what the lane
 /// cap leaves; the farthest are dropped first and come back next run. A pass
 /// that starts in this stream is stamped `pass_start`, at or before `now`.
@@ -83,54 +73,33 @@ pub(crate) fn plan_lanes(
         .iter()
         .map(|(operation, query)| (operation.as_str(), Arc::<str>::from(query.as_str())))
         .collect::<HashMap<_, _>>();
-    let mut slots = Vec::new();
-    for spec in lane_specs(request.pass) {
+    let runs = |spec: &SoupLaneSpec| {
+        queries.contains_key(spec.query.operation)
+            && !skipped.contains(spec.id)
+            && !completed_during_run(saved.get(spec.id).copied(), request.completed_since)
+    };
+    let specs = lane_specs(request.pass);
+
+    // Calendar windows take the lanes the Soup lanes that run leave.
+    let soup_lanes = specs
+        .iter()
+        .filter(|spec| matches!(spec, LaneSpec::Soup(spec) if runs(spec)))
+        .count();
+    let mut budget = MAX_LANES.saturating_sub(soup_lanes);
+    let mut drafts = Vec::new();
+    for spec in specs {
         match spec {
-            LaneSpec::Calendar { id_prefix, months } => {
-                if let (Some(_), Some(query)) =
-                    (&request.calendar, queries.get(CALENDAR_QUERY.operation))
-                {
-                    slots.push(Slot::Calendar {
-                        id_prefix,
-                        months,
-                        query: query.clone(),
-                    });
-                }
-            }
             LaneSpec::Soup(spec) => {
-                let Some(query) = queries.get(spec.query.operation) else {
+                let Some(query) = queries.get(spec.query.operation).filter(|_| runs(&spec)) else {
                     continue;
                 };
                 let state = saved.get(spec.id).copied();
-                if completed_during_run(state, request.completed_since) || skipped.contains(spec.id)
-                {
-                    continue;
-                }
-                slots.push(Slot::Lane(Box::new(soup_lane(
-                    &spec,
-                    query.clone(),
-                    state,
-                    now,
-                    pass_start,
-                )?)));
+                drafts.push(soup_lane(&spec, query.clone(), state, now, pass_start)?);
             }
-        }
-    }
-    let lanes = slots
-        .iter()
-        .filter(|slot| matches!(slot, Slot::Lane(_)))
-        .count();
-    let mut budget = MAX_LANES.saturating_sub(lanes);
-    let mut drafts = Vec::new();
-    for slot in slots {
-        match slot {
-            Slot::Lane(draft) => drafts.push(*draft),
-            Slot::Calendar {
-                id_prefix,
-                months,
-                query,
-            } => {
-                let Some(calendar) = &request.calendar else {
+            LaneSpec::Calendar { id_prefix, months } => {
+                let (Some(calendar), Some(query)) =
+                    (&request.calendar, queries.get(CALENDAR_QUERY.operation))
+                else {
                     continue;
                 };
                 let Ok(zone) = calendar.time_zone.parse::<Tz>() else {
@@ -188,76 +157,72 @@ fn soup_lane(
     now: DateTime<Utc>,
     pass_start: DateTime<Utc>,
 ) -> Result<LaneDraft, RequestError> {
+    let invalid_input = || RequestError::Catalog {
+        lane: spec.id.to_owned(),
+        source: LaneError::InvalidInput,
+    };
     let resumable = spec.kind.resumes();
     let input = (spec.input)(now);
-    let draft = |variables: Value, items_before: u32, pass_started_at: String| {
-        Ok(LaneDraft {
-            id: catalog_id(spec.id)?,
-            query: query.clone(),
-            operation_name: spec.query.operation,
-            variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), variables)]),
-            paging: Paging::Soup,
-            kind: match spec.kind {
-                SoupLaneKind::Hydrate | SoupLaneKind::HydrateWhole => LaneKind::Hydrate,
-                SoupLaneKind::Membership(scopes) => LaneKind::Membership {
-                    scopes: scopes
-                        .iter()
-                        .copied()
-                        .map(catalog_id)
-                        .collect::<Result<_, _>>()?,
-                    refetch: listing_refetches(scopes),
-                },
-            },
-            max_items: spec.max_items,
-            items_before,
-            resumable,
-            pass_started_at,
-            budget: spec.budget,
-        })
-    };
-    let json = |input: &LaneInput| {
-        input.to_json().map_err(|_| RequestError::Catalog {
-            lane: spec.id.to_owned(),
-            source: LaneError::InvalidInput,
-        })
-    };
-    let fresh = |input: LaneInput| {
-        draft(
-            json!({ "initial": json(&input)? }),
-            0,
-            iso_instant(pass_start),
-        )
-    };
-    let Some(state) = state.filter(|_| resumable) else {
-        return fresh(input);
-    };
-    if let Some(resume) = state
-        .resume
-        .clone()
-        .and_then(|resume| serde_json::from_value::<Resume>(resume).ok())
-    {
-        let first = json(&input)?;
-        let mut continuation = SOUP_CARRIED_FIELDS
-            .iter()
-            .filter_map(|field| {
-                first
-                    .get(*field)
-                    .map(|value| ((*field).to_owned(), value.clone()))
-            })
-            .collect::<Map<_, _>>();
-        continuation.insert("cursor".to_owned(), Value::String(resume.cursor));
-        return draft(
-            json!({ "continuation": continuation }),
-            resume.items,
-            iso_instant(resume.pass_started_at),
-        );
-    }
-    match (state.completed_at, state.watermark) {
-        (Some(_), Some(watermark)) => {
-            fresh(with_updated_since(input, watermark - CATCH_UP_OVERLAP))
+    let state = state.filter(|_| resumable);
+    let resume = state
+        .and_then(|state| state.resume.clone())
+        .and_then(|resume| serde_json::from_value::<Resume>(resume).ok());
+
+    // An unfinished pass continues at its checkpoint; a completed one catches
+    // up on changes since its watermark; anything else starts fresh.
+    let (input, items_before, pass_started_at) = match resume {
+        Some(resume) => {
+            let first = input.to_json().map_err(|_| invalid_input())?;
+            let mut continuation = SOUP_CARRIED_FIELDS
+                .iter()
+                .filter_map(|field| {
+                    first
+                        .get(*field)
+                        .map(|value| ((*field).to_owned(), value.clone()))
+                })
+                .collect::<Map<_, _>>();
+            continuation.insert("cursor".to_owned(), Value::String(resume.cursor));
+            (
+                json!({ "continuation": continuation }),
+                resume.items,
+                resume.pass_started_at,
+            )
         }
-        _ => fresh(input),
-    }
+        None => {
+            let input = match state.map(|state| (state.completed_at, state.watermark)) {
+                Some((Some(_), Some(watermark))) => {
+                    with_updated_since(input, watermark - CATCH_UP_OVERLAP)
+                }
+                _ => input,
+            };
+            let initial = input.to_json().map_err(|_| invalid_input())?;
+            (json!({ "initial": initial }), 0, pass_start)
+        }
+    };
+
+    Ok(LaneDraft {
+        id: catalog_id(spec.id)?,
+        query,
+        operation_name: spec.query.operation,
+        variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), input)]),
+        paging: Paging::Soup,
+        kind: match spec.kind {
+            SoupLaneKind::Hydrate | SoupLaneKind::HydrateWhole => LaneKind::Hydrate,
+            SoupLaneKind::Membership(scopes) => LaneKind::Membership {
+                scopes: scopes
+                    .iter()
+                    .copied()
+                    .map(catalog_id)
+                    .collect::<Result<_, _>>()?,
+                refetch: listing_refetches(scopes),
+            },
+        },
+        max_items: spec.max_items,
+        items_before,
+        resumable,
+        pass_started_at: iso_instant(pass_started_at),
+        budget: spec.budget,
+    })
 }
 
 /// One calendar window. Coverage is its checkpoint: an unfinished window is
