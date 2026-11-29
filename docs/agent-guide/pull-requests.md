@@ -97,8 +97,9 @@ clicking again collapses it, without extra nesting lines. Submitted reviews show
 body-free events. Stored review comments retain their thread grouping and file
 reference. Suggested-change fences render as display-only suggestion blocks.
 
-The M2 merge box keeps one headline, the available conflicting paths, up to four
-checks ordered failing/running/passed, and a footer of requirement chips and Merge.
+The M2 merge box uses the standard raised Card surface and slots, keeping one
+headline, available conflicting paths, up to four checks ordered failing/running/passed,
+and a footer of shared Badge requirements and Merge.
 Headline priority is draft, conflicts, failed checks, requested changes, pending
 reviews, running checks, then ready. An unassociated viewer gets the author layout;
 identity-backed reviewer actions never guess who the viewer is. Unknown mergeability
@@ -109,8 +110,8 @@ remain hidden when absent, rather than inferred from other data.
 Header actions navigate to Changes, follow available GitHub run/review/conflict
 links, or use the existing Ready for review action. View all checks opens C1.
 The lead icon/avatar aligns to the heading's first line while action pills center
-against the text. Footer chips wrap at narrow widths. Only active Merge uses the
-filled success treatment; disabled Merge keeps secondary material and disabled ink.
+against the text. Footer badges wrap at narrow widths. Merge uses the existing
+success Button when eligible, or secondary with the app's normal disabled treatment.
 The page's menu and Merge buttons share readiness. Confirmation rechecks requirements,
 PR identity, and account before allowing the existing merge operation. Existing
 merge, draft, close, and reopen actions keep GitHub's permission and branch-protection

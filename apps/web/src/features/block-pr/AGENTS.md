@@ -49,7 +49,7 @@ for reference; the routed page uses the redesigned composition.
 - Use one page scroller and background for Overview and Changes; keep toolbars, file headers, and the tree sticky against it.
 - Size title/actions with real DOM flex wrappers; desktop HeaderIsland returns a fragment and drops layout classes.
 - Keep C1 check rows 36px on desktop and 44px in the sheet; fold Passed in All while checks fail or run, open the selected state group immediately, and keep skipped/neutral checks under Other without counting them as passes.
-- Use M2's muted depth-2 frame, first-line lead slot, four failing/running/passed check rows, and requirement-chip footer; hide unavailable approval counts and conflict paths outside samples.
+- Compose M2 from the standard raised Card slots, Badge statuses, CheckStateIcon, and existing Button variants/sizes; preserve its first-line lead, four ordered checks, and footer while hiding unavailable approval counts and conflict paths.
 - Prioritize draft, conflicts, failed checks, requested changes, pending reviews, then running checks; let unknown mergeability and zero checks pass when no known requirement blocks.
 - Apply the page readiness guard to the header menu and Merge buttons, and recheck requirements, target, and account after confirmation; retain the legacy checks-only policy for other hosts.
 - Use Trial D's 30px/44px rows, 20px avatars, adjacent fixed icon slot, translated accessible state labels, and right-side tooltip; sort by state then name and show observed approved/total progress.

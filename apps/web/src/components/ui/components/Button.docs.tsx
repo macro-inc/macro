@@ -21,7 +21,6 @@ const VARIANTS: ButtonVariant[] = [
   'danger',
   'danger-ghost',
   'success',
-  'success-solid',
   'link',
 ];
 
@@ -60,7 +59,6 @@ function SizesDemo() {
             [
               'xs',
               'sm',
-              'pill-sm',
               'md',
               'lg',
               'xl',
@@ -115,12 +113,6 @@ function StatesDemo() {
       </Button>
       <Button variant="secondary" disabled>
         Disabled
-      </Button>
-      <Button variant="success-solid" size="pill-sm">
-        Positive commit
-      </Button>
-      <Button variant="success-solid" size="pill-sm" disabled>
-        Unavailable commit
       </Button>
       <Button
         variant="primary"

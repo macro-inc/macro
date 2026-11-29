@@ -9,7 +9,7 @@ import {
 import WarningCircle from '@icon/system/fill/warning-circle-fill.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
-import { Button, Card, cn } from '@ui';
+import { Badge, Button, Card, Item } from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
@@ -164,7 +164,6 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
     actions.changeState.availableFor('ready-for-review');
   const reviewAction = () =>
     state().blocker === 'review-requested' && state().viewerRequested;
-  const hasAction = () => externalAction() || readyAction() || reviewAction();
   const checksState = () => {
     if (state().checks.failed.length) return 'failure';
     if (state().checks.pending.length) return 'running';
@@ -179,17 +178,8 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
 
   return (
     <Show when={props.page.pullRequest.status === 'open'}>
-      <Card
-        variant="filled"
-        depth={2}
-        class="overflow-hidden rounded-lg border-edge-muted"
-      >
-        <Card.Header
-          class={cn(
-            'flex-row items-center gap-3 py-3 pl-3.5 text-sm leading-normal',
-            hasAction() ? 'pr-2' : 'pr-3.5'
-          )}
-        >
+      <Card variant="raised" class="overflow-hidden">
+        <Card.Header class="flex-row items-center gap-3 text-sm leading-5">
           <span
             class="flex h-lh w-6 shrink-0 self-start items-center justify-center"
             aria-hidden="true"
@@ -216,9 +206,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                     <CheckStateIcon state="running" circle />
                   </Match>
                   <Match when={state().blocker === 'review-requested'}>
-                    <span class="flex size-5 items-center justify-center rounded-full bg-warning">
-                      <span class="size-1 rounded-full bg-panel" />
-                    </span>
+                    <CheckStateIcon state="pending" />
                   </Match>
                 </Switch>
               }
@@ -226,24 +214,20 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
               {(login) => <PrGithubAvatar login={login()} size="md" />}
             </Show>
           </span>
-          <div class="flex min-w-0 flex-1 self-start flex-col gap-0.5">
-            <div class="font-medium text-ink wrap-break-word">{heading()}</div>
+          <Item.Content class="self-start">
+            <Card.Title>{heading()}</Card.Title>
             <Show when={subline()}>
-              {(text) => (
-                <div class="text-xs leading-normal text-ink-extra-muted wrap-break-word">
-                  {text()}
-                </div>
-              )}
+              {(text) => <Card.Description>{text()}</Card.Description>}
             </Show>
-          </div>
+          </Item.Content>
           <Show when={reviewAction()}>
-            <Button size="pill-sm" variant="secondary" onClick={layout.open}>
+            <Button size="sm" variant="secondary" onClick={layout.open}>
               {t('prPage.reviewChanges')}
             </Button>
           </Show>
           <Show when={readyAction()}>
             <Button
-              size="pill-sm"
+              size="sm"
               variant="secondary"
               disabled={actions.pending()}
               onClick={() =>
@@ -265,7 +249,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                 href={action().url}
                 target="_blank"
                 rel="noreferrer"
-                size="pill-sm"
+                size="sm"
                 variant="secondary"
               >
                 {action().label}
@@ -280,11 +264,11 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
             props.page.conflictingFiles?.length
           }
         >
-          <Card.Body class="border-t border-edge-muted px-3.5 py-1.5">
+          <Card.Body class="border-t border-edge-divider">
             <For each={props.page.conflictingFiles}>
               {(path) => (
-                <div class="flex min-h-7 items-center gap-2.5">
-                  <WarningCircle class="size-3.5 shrink-0 text-failure-ink" />
+                <div class="flex min-h-7 items-center gap-2">
+                  <WarningCircle class="size-4 shrink-0 text-failure-ink" />
                   <span
                     class="min-w-0 truncate font-mono text-xs text-ink-muted"
                     title={path}
@@ -297,7 +281,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
           </Card.Body>
         </Show>
         <Show when={checks().length}>
-          <Card.Body class="border-t border-edge-muted px-3.5 py-1.5">
+          <Card.Body class="border-t border-edge-divider">
             <For each={visibleChecks()}>
               {(check) => {
                 const outcome = () => checkOutcome(check);
@@ -312,8 +296,8 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                   )[outcome()];
                 const duration = () => checkDurationText(check, Date.now());
                 return (
-                  <div class="flex h-8 min-w-0 items-center gap-2.5 touch:h-11">
-                    <CheckStateIcon state={icon()} circle size="sm" />
+                  <div class="flex h-8 min-w-0 items-center gap-2 touch:h-11">
+                    <CheckStateIcon state={icon()} circle size="md" />
                     <span
                       class="min-w-0 flex-1 truncate text-sm text-ink-muted"
                       title={check.name}
@@ -329,45 +313,46 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                     </Show>
                     <Show when={check.url}>
                       {(url) => (
-                        <a
+                        <Button
+                          as="a"
                           href={url()}
                           target="_blank"
                           rel="noreferrer"
+                          size="icon-xs"
+                          variant="ghost"
                           aria-label={t('prPage.openCheckRun', {
                             name: check.name,
                           })}
-                          class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-ink-extra-muted not-touch:hover:overlay-hover focus-visible:outline-2 focus-visible:outline-edge-focus"
                         >
                           <ArrowSquareOut class="size-3" />
-                        </a>
+                        </Button>
                       )}
                     </Show>
                   </div>
                 );
               }}
             </For>
-            <div class="flex items-center gap-2.5">
-              <span class="size-3.5 shrink-0" />
-              <button
-                type="button"
-                class="flex h-8 items-center rounded-md text-sm font-medium text-ink-muted not-touch:hover:overlay-hover focus-visible:outline-2 focus-visible:outline-edge-focus"
-                onClick={(event) =>
-                  setDialog({ open: true, trigger: event.currentTarget })
-                }
-              >
-                {t('prPage.viewAllChecks')}
-              </button>
-            </div>
+            {/* Align Button's padded label with the check names, excluding its border. */}
+            <Button
+              size="sm"
+              variant="ghost"
+              class="ml-4 -translate-x-px"
+              onClick={(event) =>
+                setDialog({ open: true, trigger: event.currentTarget })
+              }
+            >
+              {t('prPage.viewAllChecks')}
+            </Button>
           </Card.Body>
         </Show>
-        <Card.Footer class="min-h-13 gap-1.5 py-2 pl-3.5 pr-2">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <Card.Footer>
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <Show
               when={
                 state().requester || props.page.requiredApprovals !== undefined
               }
             >
-              <span class="inline-flex h-6 items-center gap-1.5 rounded-full bg-button-secondary-bg px-2 text-xs font-medium text-ink-muted">
+              <Badge variant="secondary" size="sm">
                 <Show
                   when={state().requester}
                   fallback={
@@ -377,9 +362,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                         <CheckStateIcon state="success" circle size="xs" />
                       }
                     >
-                      <span class="flex size-3 items-center justify-center rounded-full bg-warning">
-                        <span class="size-0.5 rounded-full bg-panel" />
-                      </span>
+                      <CheckStateIcon state="pending" size="xs" />
                     </Show>
                   }
                 >
@@ -391,16 +374,16 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                       count: state().approved,
                       total: props.page.requiredApprovals ?? 0,
                     })}
-              </span>
+              </Badge>
             </Show>
             <Show when={checks().length}>
-              <span class="inline-flex h-6 items-center gap-1.5 rounded-full bg-button-secondary-bg px-2 text-xs font-medium text-ink-muted">
+              <Badge variant="secondary" size="sm">
                 <CheckStateIcon state={checksState()} circle size="xs" />
                 {t('prPage.checkProgress', {
                   count: state().checks.passed.length,
                   total: checks().length,
                 })}
-              </span>
+              </Badge>
             </Show>
             <Show
               when={
@@ -408,7 +391,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                 props.page.mergeState === 'conflicting'
               }
             >
-              <span class="inline-flex h-6 items-center gap-1.5 rounded-full bg-button-secondary-bg px-2 text-xs font-medium text-ink-muted">
+              <Badge variant="secondary" size="sm">
                 <Show
                   when={props.page.mergeState === 'conflicting'}
                   fallback={<CheckStateIcon state="success" circle size="xs" />}
@@ -418,7 +401,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
                 {props.page.mergeState === 'conflicting'
                   ? t('prPage.conflictsShort')
                   : t('prPage.noConflictsShort')}
-              </span>
+              </Badge>
             </Show>
           </div>
           <PrMergeButton page={props.page} />
@@ -448,8 +431,8 @@ export function PrMergeButton(props: { page: PrPageReadModel }) {
     !actions.pending();
   return (
     <Button
-      size="pill-sm"
-      variant="success-solid"
+      size="sm"
+      variant={enabled() ? 'success' : 'secondary'}
       disabled={!enabled()}
       aria-label={t('prPage.merge')}
       onClick={() =>

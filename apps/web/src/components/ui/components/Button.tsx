@@ -39,8 +39,6 @@ const buttonFrames = {
   'danger-ghost':
     'bg-button-tertiary-bg text-failure border-transparent bg-none shadow-none',
   success: 'bg-button-success-bg text-success border-transparent shadow-button',
-  'success-solid':
-    'bg-success text-accent-contrast border-transparent shadow-button disabled:bg-button-secondary-bg disabled:text-ink-disabled disabled:opacity-100 data-disabled:bg-button-secondary-bg data-disabled:text-ink-disabled data-disabled:opacity-100',
   link: 'border-transparent bg-transparent text-link shadow-none',
 };
 
@@ -107,11 +105,6 @@ const buttonStyles = createVariants(
         'not-data-disabled:hover:bg-button-success-hover not-data-disabled:active:bg-button-success-pressed aria-pressed:bg-button-success-pressed aria-pressed:not-data-disabled:hover:bg-button-success-pressed popup-open:bg-button-success-pressed popup-open:not-data-disabled:hover:bg-button-success-pressed',
         buttonPressedStyles
       ),
-      'success-solid': cn(
-        buttonFrames['success-solid'],
-        'not-data-disabled:hover:bg-success/90 not-data-disabled:active:bg-success/80',
-        buttonPressedStyles
-      ),
       link: cn(
         buttonFrames.link,
         'underline-offset-4 not-data-disabled:hover:text-link-hover not-data-disabled:hover:underline'
@@ -119,7 +112,6 @@ const buttonStyles = createVariants(
     },
     size: {
       ...labeledControlSizes,
-      'pill-sm': 'min-h-7 gap-1.5 px-3 py-0 text-sm',
       'icon-xs': iconControlSizes.xs,
       'icon-sm': iconControlSizes.sm,
       'icon-md': iconControlSizes.md,
