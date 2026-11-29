@@ -91,6 +91,10 @@ pub enum LaneKind {
     Membership {
         /// Lanes whose members this listing is authoritative for.
         scopes: Vec<LaneId>,
+        /// A listed record none of `scopes` delivered sends those lanes back
+        /// to fetch it in this run. `false` when every scope is listed whole
+        /// every run, so the next run's listing brings the record anyway.
+        refetch: bool,
     },
     /// Write every page; once the lane completes, record `coverage` as
     /// fetched.

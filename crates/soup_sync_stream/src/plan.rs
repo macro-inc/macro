@@ -8,7 +8,7 @@ mod test;
 use crate::calendar::{CalendarWindow, MaterializedRange, calendar_windows, iso_instant};
 use crate::catalog::{
     CALENDAR_PAGE, CALENDAR_QUERY, LaneInput, LaneSpec, SoupLaneKind, SoupLaneSpec, lane_specs,
-    with_updated_since,
+    listing_refetches, with_updated_since,
 };
 use crate::lane::{
     INPUT_VARIABLE, LaneDraft, LaneError, LaneId, LaneKind, LanePlan, PageBudget, Paging,
@@ -169,15 +169,15 @@ fn completed_during_run(state: Option<&SavedLane>, since: Option<DateTime<Utc>>)
     state.resume.is_none() && state.completed_at.is_some_and(|at| at >= since)
 }
 
-/// One Soup lane from its saved state. Membership and restart-on-run lanes
-/// always start fresh.
+/// One Soup lane from its saved state. Only [`SoupLaneKind::Hydrate`] lanes
+/// resume or catch up; the others start fresh every run.
 fn soup_lane(
     spec: &SoupLaneSpec,
     query: Arc<str>,
     state: Option<&SavedLane>,
     now: DateTime<Utc>,
 ) -> Result<LaneDraft, RequestError> {
-    let resumable = matches!(spec.kind, SoupLaneKind::Hydrate) && !spec.restart_on_run;
+    let resumable = spec.kind.resumes();
     let input = (spec.input)(now);
     let draft = |variables: Value, items_before: u32, pass_started_at: String| {
         Ok(LaneDraft {
@@ -187,13 +187,14 @@ fn soup_lane(
             variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), variables)]),
             paging: Paging::Soup,
             kind: match spec.kind {
-                SoupLaneKind::Hydrate => LaneKind::Hydrate,
+                SoupLaneKind::Hydrate | SoupLaneKind::HydrateWhole => LaneKind::Hydrate,
                 SoupLaneKind::Membership(scopes) => LaneKind::Membership {
                     scopes: scopes
                         .iter()
                         .copied()
                         .map(catalog_id)
                         .collect::<Result<_, _>>()?,
+                    refetch: listing_refetches(scopes),
                 },
             },
             max_items: spec.max_items,

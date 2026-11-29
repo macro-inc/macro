@@ -311,9 +311,10 @@ impl<E: PageExecutor> Runner<E> {
                 (PageNext::Done(LaneDoneReason::MaxItems), None)
             }
             Some(cursor) => {
-                let resume = (lane.plan.resumable
-                    && matches!(lane.plan.paging, LanePaging::Soup { .. }))
-                .then(|| resume_checkpoint(&cursor, pass_items, &lane.plan.pass_started_at));
+                let resume = lane
+                    .plan
+                    .resumable
+                    .then(|| resume_checkpoint(&cursor, pass_items, &lane.plan.pass_started_at));
                 (PageNext::Continue(lane.next_variables(cursor)), resume)
             }
         };

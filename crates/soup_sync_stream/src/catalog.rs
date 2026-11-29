@@ -84,18 +84,47 @@ pub(crate) struct SoupLaneSpec {
     /// The first page's `initial` input of a pass started at the given time.
     pub(crate) input: fn(DateTime<Utc>) -> LaneInput,
     pub(crate) kind: SoupLaneKind,
-    /// A full pass every run: never resumed, never narrowed to changes.
-    pub(crate) restart_on_run: bool,
     pub(crate) max_items: Option<u32>,
     /// What each page may load.
     pub(crate) budget: PageBudget,
 }
 
-/// What the cache does with a Soup lane's pages.
+/// What the cache does with a Soup lane's pages, and how the lane starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SoupLaneKind {
+    /// Writes its pages; resumes an unfinished pass and, once a pass
+    /// completed, catches up on changes since its watermark.
     Hydrate,
-    /// An ID listing authoritative for these lanes' members.
+    /// Writes its pages, listed in full every run: never resumed, never
+    /// narrowed to changes.
+    HydrateWhole,
+    /// An ID listing authoritative for these lanes' members. Always listed
+    /// in full.
     Membership(&'static [&'static str]),
+}
+
+impl SoupLaneKind {
+    /// The lane resumes an unfinished pass and catches up from its
+    /// watermark; the others start fresh every run.
+    pub(crate) fn resumes(self) -> bool {
+        matches!(self, Self::Hydrate)
+    }
+}
+
+/// Whether a membership listing of `scopes` that finds a record none of them
+/// delivered should have the client fetch those lanes again in this run.
+/// Not when every scope is listed whole every run: the record arrives with
+/// the next run's listing anyway, and fetching again would rerun the pass.
+pub(crate) fn listing_refetches(scopes: &[&str]) -> bool {
+    let whole = [first_pass(), second_pass()]
+        .into_iter()
+        .flatten()
+        .filter_map(|spec| match spec {
+            LaneSpec::Soup(spec) if spec.kind == SoupLaneKind::HydrateWhole => Some(spec.id),
+            LaneSpec::Soup(_) | LaneSpec::Calendar { .. } => None,
+        })
+        .collect::<Vec<_>>();
+    !scopes.iter().all(|scope| whole.contains(scope))
 }
 
 /// Email threads updated within `days`, of one importance or any.
@@ -201,6 +230,41 @@ pub(crate) fn lane_specs(pass: Pass) -> Vec<LaneSpec> {
     }
 }
 
+fn soup_hydrate(
+    id: &'static str,
+    query: &'static LaneQuery,
+    input: fn(DateTime<Utc>) -> LaneInput,
+) -> SoupLaneSpec {
+    SoupLaneSpec {
+        id,
+        query,
+        input,
+        kind: SoupLaneKind::Hydrate,
+        max_items: None,
+        budget: PageBudget::Operation,
+    }
+}
+
+fn hydrate_lane(
+    id: &'static str,
+    query: &'static LaneQuery,
+    input: fn(DateTime<Utc>) -> LaneInput,
+) -> LaneSpec {
+    LaneSpec::Soup(soup_hydrate(id, query, input))
+}
+
+fn ids_lane(
+    id: &'static str,
+    query: &'static LaneQuery,
+    input: fn(DateTime<Utc>) -> LaneInput,
+    scopes: &'static [&'static str],
+) -> LaneSpec {
+    LaneSpec::Soup(SoupLaneSpec {
+        kind: SoupLaneKind::Membership(scopes),
+        ..soup_hydrate(id, query, input)
+    })
+}
+
 fn first_pass() -> Vec<LaneSpec> {
     vec![
         // The small, app-wide channel list (mentions, sharing, names) comes
@@ -208,67 +272,36 @@ fn first_pass() -> Vec<LaneSpec> {
         // not change a timestamp, so it is listed in full every run. Contacts
         // are not a lane: the app's contact directory backfill keeps them.
         LaneSpec::Soup(SoupLaneSpec {
-            id: CHANNELS,
-            query: &CHANNELS_QUERY,
-            input: |_| channels_input(),
-            kind: SoupLaneKind::Hydrate,
-            restart_on_run: true,
-            max_items: None,
-            budget: PageBudget::Operation,
+            kind: SoupLaneKind::HydrateWhole,
+            ..soup_hydrate(CHANNELS, &CHANNELS_QUERY, |_| channels_input())
         }),
-        LaneSpec::Soup(SoupLaneSpec {
-            id: TASKS,
-            query: &MINIMAL_TASKS_QUERY,
-            input: |_| rows(task_filters(), "UPDATED_AT", HYDRATE_PAGE),
-            kind: SoupLaneKind::Hydrate,
-            restart_on_run: false,
-            max_items: None,
-            budget: PageBudget::Operation,
+        hydrate_lane(TASKS, &MINIMAL_TASKS_QUERY, |_| {
+            rows(task_filters(), "UPDATED_AT", HYDRATE_PAGE)
         }),
         // Project chips answer from these records once the lane completed.
-        LaneSpec::Soup(SoupLaneSpec {
-            id: TASK_PROJECTS,
-            query: &SOUP_BACKFILL_QUERY,
-            input: |_| rows(task_project_filters(), "VIEWED_UPDATED", HYDRATE_PAGE),
-            kind: SoupLaneKind::Hydrate,
-            restart_on_run: false,
-            max_items: None,
-            budget: PageBudget::Operation,
+        hydrate_lane(TASK_PROJECTS, &SOUP_BACKFILL_QUERY, |_| {
+            rows(task_project_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
         }),
-        LaneSpec::Soup(SoupLaneSpec {
-            id: "email-recent",
-            query: &SOUP_MAIL_BACKFILL_QUERY,
-            input: |now| mail_rows(EMAIL_RECENT_DAYS, HYDRATE_PAGE, now),
-            kind: SoupLaneKind::Hydrate,
-            restart_on_run: false,
-            max_items: None,
-            budget: PageBudget::Operation,
+        hydrate_lane("email-recent", &SOUP_MAIL_BACKFILL_QUERY, |now| {
+            mail_rows(EMAIL_RECENT_DAYS, HYDRATE_PAGE, now)
         }),
         // Shared threads, both windows, refreshed in full every run;
         // `email-shared-ids` reconciles the scope.
         LaneSpec::Soup(SoupLaneSpec {
-            id: EMAIL_SHARED,
-            query: &SOUP_MAIL_BACKFILL_QUERY,
-            input: |now| {
+            kind: SoupLaneKind::HydrateWhole,
+            ..soup_hydrate(EMAIL_SHARED, &SOUP_MAIL_BACKFILL_QUERY, |now| {
                 with_email_recency(
                     email_rows(shared_email_filters(), HYDRATE_PAGE),
                     &SHARED_EMAIL_WINDOWS,
                     now,
                 )
-            },
-            kind: SoupLaneKind::Hydrate,
-            restart_on_run: true,
-            max_items: None,
-            budget: PageBudget::Operation,
+            })
         }),
         LaneSpec::Soup(SoupLaneSpec {
-            id: DOCUMENTS_RECENT,
-            query: &MINIMAL_DOCUMENTS_QUERY,
-            input: |_| rows(document_filters(), "VIEWED_UPDATED", HYDRATE_PAGE),
-            kind: SoupLaneKind::Hydrate,
-            restart_on_run: false,
             max_items: Some(DOCUMENTS_RECENT_MAX_ITEMS),
-            budget: PageBudget::Operation,
+            ..soup_hydrate(DOCUMENTS_RECENT, &MINIMAL_DOCUMENTS_QUERY, |_| {
+                rows(document_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
+            })
         }),
         LaneSpec::Calendar {
             id_prefix: "calendar-near",
@@ -360,42 +393,6 @@ fn second_pass() -> Vec<LaneSpec> {
             })
         }),
     ]
-}
-
-fn soup_hydrate(
-    id: &'static str,
-    query: &'static LaneQuery,
-    input: fn(DateTime<Utc>) -> LaneInput,
-) -> SoupLaneSpec {
-    SoupLaneSpec {
-        id,
-        query,
-        input,
-        kind: SoupLaneKind::Hydrate,
-        restart_on_run: false,
-        max_items: None,
-        budget: PageBudget::Operation,
-    }
-}
-
-fn hydrate_lane(
-    id: &'static str,
-    query: &'static LaneQuery,
-    input: fn(DateTime<Utc>) -> LaneInput,
-) -> LaneSpec {
-    LaneSpec::Soup(soup_hydrate(id, query, input))
-}
-
-fn ids_lane(
-    id: &'static str,
-    query: &'static LaneQuery,
-    input: fn(DateTime<Utc>) -> LaneInput,
-    scopes: &'static [&'static str],
-) -> LaneSpec {
-    LaneSpec::Soup(SoupLaneSpec {
-        kind: SoupLaneKind::Membership(scopes),
-        ..soup_hydrate(id, query, input)
-    })
 }
 
 /// A Soup lane's first input (GraphQL `SoupInput`). Its filters are the

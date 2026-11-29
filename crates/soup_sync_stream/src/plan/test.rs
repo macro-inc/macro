@@ -100,9 +100,29 @@ fn starts_membership_and_restart_on_run_lanes_fresh_whatever_they_saved() {
             scopes: vec![
                 "tasks".to_owned().try_into().unwrap(),
                 "tasks-details".to_owned().try_into().unwrap(),
-            ]
+            ],
+            refetch: true,
         }
     );
+}
+
+#[test]
+fn a_listing_refetches_unless_its_scopes_are_listed_whole_every_run() {
+    let lanes = first_pass(json!([]));
+    let refetch = |id: &str| match &lane(&lanes, id).kind {
+        LaneKind::Membership { refetch, .. } => *refetch,
+        other => panic!("{id} is {other:?}"),
+    };
+    // `email-shared` and `channels` are listed whole every run: a record the
+    // listing finds missing arrives with the next run anyway, and fetching
+    // again would rerun the whole first pass on every sync.
+    assert!(!refetch("email-shared-ids"));
+    assert!(!refetch("channels-ids"));
+    // These scopes catch up from a watermark, so a newly shared old record
+    // reaches them only if they fetch again.
+    assert!(refetch("tasks-ids"));
+    assert!(refetch("task-projects-ids"));
+    assert!(refetch("documents-ids"));
 }
 
 #[test]

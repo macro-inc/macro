@@ -1377,7 +1377,8 @@
     "scopes": [
      "tasks",
      "tasks-details"
-    ]
+    ],
+    "refetch": true
    },
    "maxItems": null,
    "restartOnRun": false
@@ -1574,7 +1575,8 @@
     "kind": "membership",
     "scopes": [
      "task-projects"
-    ]
+    ],
+    "refetch": true
    },
    "maxItems": null,
    "restartOnRun": false
@@ -1751,7 +1753,8 @@
     "kind": "membership",
     "scopes": [
      "channels"
-    ]
+    ],
+    "refetch": false
    },
    "maxItems": null,
    "restartOnRun": false
@@ -1944,7 +1947,8 @@
      "documents-recent",
      "documents-rest",
      "documents-details"
-    ]
+    ],
+    "refetch": true
    },
    "maxItems": null,
    "restartOnRun": false
@@ -2131,7 +2135,8 @@
     "kind": "membership",
     "scopes": [
      "email-shared"
-    ]
+    ],
+    "refetch": false
    },
    "maxItems": null,
    "restartOnRun": false

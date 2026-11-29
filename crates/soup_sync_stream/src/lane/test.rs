@@ -75,8 +75,12 @@ fn kinds_serialize_as_the_cache_reads_them() {
         json!({ "kind": "hydrate" })
     );
     assert_eq!(
-        serde_json::to_value(LaneKind::Membership { scopes }).unwrap(),
-        json!({ "kind": "membership", "scopes": ["tasks"] })
+        serde_json::to_value(LaneKind::Membership {
+            scopes,
+            refetch: true
+        })
+        .unwrap(),
+        json!({ "kind": "membership", "scopes": ["tasks"], "refetch": true })
     );
     assert_eq!(
         serde_json::to_value(LaneKind::Calendar {
