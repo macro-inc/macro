@@ -706,6 +706,97 @@ describe('runStreamedSyncUntilDone', () => {
   });
 });
 
+describe('the channel lane checkpoint', () => {
+  function channels() {
+    return {
+      touch: vi.fn(async () => 'g1'),
+      complete: vi.fn(async () => {}),
+      failed: vi.fn(async () => {}),
+    };
+  }
+  const channelsDone: SyncRunOutcome = {
+    ok: true,
+    result: {
+      ...complete.result,
+      lanes: [{ id: 'channels', pages: 3, items: 250, writeMs: 9, done: true }],
+    },
+  };
+
+  it('is touched while the first pass runs and completed with its start', async () => {
+    const checkpoint = channels();
+    const stream = Promise.withResolvers<SyncRunOutcome>();
+    startSyncStream
+      .mockReturnValueOnce(stream.promise)
+      .mockResolvedValue(complete);
+    const fiber = await start(
+      runStreamedSyncUntilDone(asHost(fakeHost()), true, checkpoint)
+    );
+    // At the start and every 10 s while the stream runs.
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(checkpoint.touch).toHaveBeenCalledTimes(4);
+    stream.resolve(channelsDone);
+    await Effect.runPromise(Fiber.join(fiber));
+    expect(checkpoint.complete).toHaveBeenCalledWith(
+      'g1',
+      '2026-11-02T12:00:00.000Z'
+    );
+    // Neither the second pass nor anything after touches it.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(checkpoint.touch).toHaveBeenCalledTimes(4);
+  });
+
+  it('completes from what a stream that then failed wrote', async () => {
+    const checkpoint = channels();
+    startSyncStream
+      .mockResolvedValueOnce({
+        ok: false,
+        failure: { kind: 'stalled' },
+        partial: channelsDone.ok ? channelsDone.result : complete.result,
+      })
+      .mockResolvedValue(complete);
+    await settle(
+      Effect.runPromise(
+        runStreamedSyncUntilDone(asHost(fakeHost()), true, checkpoint)
+      )
+    );
+    expect(checkpoint.complete).toHaveBeenCalledOnce();
+    // The retry no longer runs the lane, so it touches nothing.
+    expect(checkpoint.touch).toHaveBeenCalledOnce();
+  });
+
+  it('marks the lane failed once the first pass gives up on it', async () => {
+    const checkpoint = channels();
+    const failed: SyncRunOutcome = {
+      ok: true,
+      result: {
+        ...complete.result,
+        lanes: [
+          {
+            id: 'channels',
+            pages: 0,
+            items: 0,
+            writeMs: 0,
+            done: false,
+            error: 'boom',
+          },
+        ],
+      },
+    };
+    startSyncStream
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValue(complete);
+    await settle(
+      Effect.runPromise(
+        runStreamedSyncUntilDone(asHost(fakeHost()), true, checkpoint)
+      )
+    );
+    expect(checkpoint.failed).toHaveBeenCalledWith('g1');
+    expect(checkpoint.complete).not.toHaveBeenCalled();
+  });
+});
+
 describe('nextSecondPassPages', () => {
   const result = (pages: number, durationMs: number, bytes: number) => ({
     pages: 20,

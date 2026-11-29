@@ -1,6 +1,7 @@
 /**
  * The streamed cache sync's run loop. `backfill.ts` chooses between it and
- * the paged backfill (`runCacheSync`).
+ * the paged backfill (`runCacheSync`). The first pass also keeps the channel
+ * lane's checkpoint the channel directory reads (`channel-checkpoint.ts`).
  *
  * A sync runs the first pass, then the second; each pass is streams until
  * one completes. Each layer below stops one kind of trouble and hands the
@@ -33,6 +34,11 @@ import type {
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
+import {
+  CHANNEL_TOUCH_MS,
+  type ChannelLaneCheckpoint,
+  STREAMED_CHANNEL_LANE,
+} from './channel-checkpoint';
 import {
   fallbackFor,
   isServerBusy,
@@ -192,7 +198,47 @@ type SyncSession = {
   progressed: boolean;
   /** Set once the sync follows a stop. */
   resumed?: SyncResume;
+  /** The channel lane's checkpoint, kept until the first pass is done with
+   * the lane (`channel-checkpoint.ts`). */
+  channels?: {
+    checkpoint: ChannelLaneCheckpoint;
+    /** The storage generation the last touch found. */
+    generation?: string;
+    settled: boolean;
+  };
 };
+
+/**
+ * Runs a first-pass `attempt` while keeping the channel lane's checkpoint:
+ * touched as it starts and every `CHANNEL_TOUCH_MS` while it runs, completed
+ * once the stream (or what a failed one wrote) reports the lane done.
+ */
+const keepChannelCheckpoint = Effect.fn('keepChannelCheckpoint')(function* (
+  channels: NonNullable<SyncSession['channels']>,
+  start: SyncStreamStart,
+  attempt: Effect.Effect<SyncRunOutcome | undefined>
+) {
+  const { checkpoint } = channels;
+  const touch = Effect.promise(() => checkpoint.touch());
+  const generation = yield* touch;
+  channels.generation = generation;
+  const outcome = yield* Effect.scoped(
+    Effect.gen(function* () {
+      yield* Effect.forkScoped(
+        Effect.forever(touch.pipe(Effect.delay(CHANNEL_TOUCH_MS)))
+      );
+      return yield* attempt;
+    })
+  );
+  const written = outcome?.ok ? outcome.result : outcome?.partial;
+  const lane = written?.lanes.find(({ id }) => id === STREAMED_CHANNEL_LANE);
+  const startedAt = start.completedSince;
+  if (lane?.done && generation !== undefined && startedAt !== undefined) {
+    yield* Effect.promise(() => checkpoint.complete(generation, startedAt));
+    channels.settled = true;
+  }
+  return outcome;
+});
 
 /**
  * One stream: waits out a busy server for up to `SYNC_BUSY_MAX_MS`, retries
@@ -212,7 +258,12 @@ const runStream = Effect.fn('runSyncStream')(function* (
   // When the server's busy answers began, while they last.
   let busySince: number | undefined;
   while (true) {
-    const outcome = yield* attemptStream(host, start, trace, stopAfterMs);
+    const attempt = attemptStream(host, start, trace, stopAfterMs);
+    const channels = session.channels;
+    const outcome =
+      channels && !channels.settled && start.pass === 'first'
+        ? yield* keepChannelCheckpoint(channels, start, attempt)
+        : yield* attempt;
     if (outcome === undefined) return undefined;
     if (outcome.ok) {
       session.progressed = true;
@@ -243,6 +294,25 @@ const runStream = Effect.fn('runSyncStream')(function* (
     retries += 1;
   }
 });
+
+/** Marks the channel lane failed once the first pass gave up on it, so the
+ * directory pages the network itself instead of waiting for it. */
+const markChannelLaneFailed = (session: SyncSession, progress: PassProgress) =>
+  Effect.suspend(() => {
+    const channels = session.channels;
+    const failures = progress.failures.get(STREAMED_CHANNEL_LANE) ?? 0;
+    if (
+      !channels ||
+      channels.settled ||
+      progress.pass !== 'first' ||
+      failures < SYNC_LANE_FAILURES
+    )
+      return Effect.void;
+    channels.settled = true;
+    const generation = channels.generation;
+    if (generation === undefined) return Effect.void;
+    return Effect.promise(() => channels.checkpoint.failed(generation));
+  });
 
 /**
  * One pass: streams until one completes with no lane left to retry. A failed
@@ -281,6 +351,7 @@ const runPass = Effect.fn('runPass')(function* (
     const retry = result
       ? recordFailedLanes(progress.failures, result)
       : undefined;
+    yield* markChannelLaneFailed(session, progress);
     const refetch: boolean = !second && !refetched && result?.refetch === true;
     refetched ||= refetch;
     if (result?.reason === 'complete' && retry === undefined && !refetch)
@@ -311,12 +382,13 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
   session: SyncSession
 ) {
   for (const pass of ['first', 'second'] as const) {
-    const progress = (session.passes[pass] ??= {
+    const progress = session.passes[pass] ?? {
       pass,
       startedAt: new Date().toISOString(),
       failures: new Map(),
       complete: false,
-    });
+    };
+    session.passes[pass] = progress;
     if (progress.complete) continue;
     const trace = traceSyncPass(session.id, pass, session.resumed);
     yield* runPass(host, session, progress, trace).pipe(
@@ -342,13 +414,20 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
  * row, or a server busy for over `SYNC_BUSY_MAX_MS`.
  */
 export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
-  function* (host: StreamedSyncHost, calendar: boolean) {
+  function* (
+    host: StreamedSyncHost,
+    calendar: boolean,
+    channels?: ChannelLaneCheckpoint
+  ) {
     const session: SyncSession = {
       id: crypto.randomUUID(),
       calendar,
       passes: {},
       stops: 0,
       progressed: false,
+      ...(channels
+        ? { channels: { checkpoint: channels, settled: false } }
+        : {}),
     };
     while (true) {
       const exit = yield* Effect.exit(runRemainingPasses(host, session));

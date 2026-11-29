@@ -61,6 +61,7 @@ import {
   soupBackfillLaneContract,
   soupBackfillLaneLocks,
 } from './backfill-contract';
+import { channelLaneCheckpoint } from './sync/channel-checkpoint';
 import { isSyncHost } from './sync/policy';
 import { runStreamedSyncUntilDone } from './sync/stream';
 
@@ -1090,9 +1091,11 @@ export function runCacheSync(
         fireAndForget(host.syncStop(), 'graphql-soup-sync-stop');
     }).pipe(Effect.andThen(paged));
   }
-  return runStreamedSyncUntilDone(host, streamed.calendar).pipe(
-    Effect.catch(() => paged)
-  );
+  return runStreamedSyncUntilDone(
+    host,
+    streamed.calendar,
+    channelLaneCheckpoint(userId, host)
+  ).pipe(Effect.catch(() => paged));
 }
 
 const waitForGraphqlSoupCacheHost = Effect.suspend(() => {

@@ -109,7 +109,9 @@ test('a reply goes out in the thread', async ({ page, mailbox }) => {
   (`POST /dss/items/soup/graphql/stream`, from the cache worker; on in this
   development build) or, when that is off or refused, the paged backfill's
   `…Backfill` GraphQL requests. A test that waits for, holds or fails that
-  fill covers both: `catchUpFinished` and `cacheFilled` accept either, the
+  fill covers both: `catchUpFinished`, `cacheFilled` and
+  `full-stack-notifications.spec.ts`'s `backfilled` accept either (a stream
+  counts for a page only if it ended after the page last navigated), the
   front records each sync stream (`front.syncStreams`, `streamedSyncListed`),
   and `front.hold` and `front.stub` hold or fail the stream, which
   `page.route` may not see.
