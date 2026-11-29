@@ -5,7 +5,7 @@ import {
   literalTree,
   notTree,
 } from '@queries/soup/graphql/filter-ast';
-import type { SoupAstItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import type {
   GraphqlDocumentLiteral,
   GraphqlEntityFilterAst,
@@ -36,7 +36,7 @@ export function crmAssociation(scope: CrmRecordScope) {
  * current: the list shows the failure and retries the query.
  */
 export function recordListFailure(
-  source: Pick<SoupAstItemsQuery, 'error' | 'isFetchNextPageError'>
+  source: Pick<SoupItemsQuery, 'error' | 'isFetchNextPageError'>
 ) {
   const failed = source.error != null;
   return {

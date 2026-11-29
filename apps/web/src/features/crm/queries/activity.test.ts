@@ -3,7 +3,7 @@ import {
   firstPageRecord,
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
-import type { SoupAstItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,7 @@ describe('CRM activity queries', () => {
     createRoot((dispose) => {
       const [userId, setUserId] = createSignal<string>();
       const [tab, setTab] = createSignal<CrmActivityTab>('tasks');
-      const query: SoupAstItemsQuery = {
+      const query: SoupItemsQuery = {
         data: undefined,
         error: new Error('Request failed'),
         isPending: false,

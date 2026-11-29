@@ -2,7 +2,7 @@ import type { EmailEntity, EntityData } from '@entity/types/entity';
 import { createRoot } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SoupAstItemsData } from '../items';
+import type { SoupItemsData } from '../items';
 import { createGraphqlSoupDoneProjection } from './done-projection';
 import {
   type PendingGraphqlSoupDone,
@@ -26,7 +26,7 @@ const createProjection = () =>
   });
 const email = (id: string, done = false): EmailEntity =>
   ({ id, type: 'email', name: id, done }) as EmailEntity;
-const page = (entities: EntityData[]): SoupAstItemsData => ({
+const page = (entities: EntityData[]): SoupItemsData => ({
   entities,
   groups: undefined,
 });
@@ -154,7 +154,7 @@ it('restores grouped membership, count and row pool without mutating server data
   const project = createProjection();
   const done = intent();
   const row = email('a');
-  const original: SoupAstItemsData = {
+  const original: SoupItemsData = {
     entities: [email('a')],
     groups: [
       {
@@ -169,7 +169,7 @@ it('restores grouped membership, count and row pool without mutating server data
     entitiesById: { a: row },
   };
   project('grouped', original, [done], true, deleted);
-  const committed: SoupAstItemsData = {
+  const committed: SoupItemsData = {
     entities: [],
     groups: [],
     entitiesById: {},

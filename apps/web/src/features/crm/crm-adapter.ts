@@ -26,7 +26,7 @@ import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import { type SoupAstItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
+import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import {
   invalidateUserTeams,
   useCurrentTeamQuery,
@@ -143,7 +143,7 @@ const CrmMemberAccess = lazy(async () => ({
  * an accessor bound to the app's notification source, as other lists do.
  */
 function withRowNotifications(
-  source: SoupAstItemsQuery,
+  source: SoupItemsQuery,
   matches?: (entity: EntityData) => boolean
 ): ItemListSource {
   const notificationSource = useGlobalNotificationSource();

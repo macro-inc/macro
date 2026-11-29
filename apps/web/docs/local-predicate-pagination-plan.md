@@ -204,7 +204,7 @@ Replace the single `LocalProjection` in `apps/web/src/lib/queries/soup/graphql/i
 ```ts
 type LocalPredicatePage = {
   keys: string[];
-  data: SoupAstItemsData;
+  data: SoupItemsData;
   nextCursor: EntityFilterCursor | null;
 };
 

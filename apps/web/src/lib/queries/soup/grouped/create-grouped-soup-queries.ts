@@ -1,5 +1,5 @@
 import type { GroupMeta } from '@queries/soup/grouped/types';
-import type { SoupAstItemsData, SoupEntityFilter } from '@queries/soup/items';
+import type { SoupItemsData, SoupEntityFilter } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
 import type { GroupedSoupPaging } from '../graphql/create-grouped-soup-live-query';
 import { createGraphqlGroupedSoupQueries } from './graphql/create-graphql-grouped-soup-queries';
@@ -9,7 +9,7 @@ export type { GroupQueryData } from './graphql/create-graphql-grouped-soup-queri
 type InitialGroupPage = {
   cachedMail?: boolean;
   /** GraphQL rows, already mapped by the parent projection. */
-  entitiesById?: SoupAstItemsData['entitiesById'];
+  entitiesById?: SoupItemsData['entitiesById'];
   groups: GroupMeta[];
 };
 

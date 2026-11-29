@@ -1,6 +1,6 @@
 import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
 import type { EmailEntity } from '@entity/types/entity';
-import { type SoupAstItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
+import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import type { useSearchSoupQuery } from '@queries/soup/search';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { batch, createEffect, createRoot, createSignal } from 'solid-js';
@@ -244,7 +244,7 @@ function mount(search = '', keepRowsWhileSearching = false) {
         };
       }
     );
-    const query: SoupAstItemsQuery = {
+    const query: SoupItemsQuery = {
       get data() {
         if (loading() || paused()) throw new Error('Read pending query data');
         if (state.tab === 'scheduled' || state.tab === 'reminders')
@@ -279,7 +279,7 @@ function mount(search = '', keepRowsWhileSearching = false) {
       resetToInitialPage: vi.fn(),
     };
     const extraLists: {
-      query: SoupAstItemsQuery;
+      query: SoupItemsQuery;
       setError: (error?: Error) => void;
       setMissing: (missing: boolean) => void;
     }[] = [];
@@ -288,7 +288,7 @@ function mount(search = '', keepRowsWhileSearching = false) {
       if (listCount++ === 0) return query;
       const [lookupError, setError] = createSignal<Error>();
       const [missing, setMissing] = createSignal(false);
-      const lookup: SoupAstItemsQuery = {
+      const lookup: SoupItemsQuery = {
         isFetching: false,
         get hasPageData() {
           return !retentionLoading() && !missing();

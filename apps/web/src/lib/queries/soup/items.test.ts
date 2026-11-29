@@ -45,12 +45,12 @@ import {
 import { UnsupportedGraphqlSoupError } from './graphql/filter-ast';
 import { createGraphqlSoupItemsQuery } from './graphql/items';
 import { UntranslatableSoupListError } from './graphql/untranslatable';
-import { type SoupAstItemsQuery, useSoupItemsQuery } from './items';
+import { type SoupItemsQuery, useSoupItemsQuery } from './items';
 
 let disposeRoot: (() => void) | undefined;
 
-function mountGroupedQuery(networkPaused = false): SoupAstItemsQuery {
-  let query: SoupAstItemsQuery | undefined;
+function mountGroupedQuery(networkPaused = false): SoupItemsQuery {
+  let query: SoupItemsQuery | undefined;
   createRoot((dispose) => {
     disposeRoot = dispose;
     query = useSoupItemsQuery(

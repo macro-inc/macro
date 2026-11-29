@@ -12,7 +12,7 @@ import type {
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { createKeyedProjection } from '../create-keyed-projection';
 import { soupQueryExcludesDone } from '../excludes-done';
-import type { SoupAstItemsData, SoupEntityFilter } from '../items';
+import type { SoupItemsData, SoupEntityFilter } from '../items';
 import { soupEntityTimestamp } from '../page-timestamp';
 import type { GraphqlSoupInsertAnswer } from './active-queries';
 import { finishChannelListRow, isChannelListRow } from './channel-list-row';
@@ -60,7 +60,7 @@ export type GraphqlSoupItemsQuery = {
   localRevision?: Accessor<CacheRevision | undefined>;
   localOptimistic?: Accessor<boolean>;
   revalidationQueries?: Accessor<readonly QueryRevalidation[]>;
-  data: Accessor<SoupAstItemsData | undefined>;
+  data: Accessor<SoupItemsData | undefined>;
   /** Latest GraphQL transport or application error. */
   error: Accessor<CombinedError | undefined>;
   /** Includes background failures hidden by the cached-data display policy. */
@@ -318,7 +318,7 @@ export function createGraphqlSoupItemsQuery(
     return Number.isFinite(oldest) ? oldest : undefined;
   });
   const hasData = createMemo(() => source.data() !== undefined);
-  const data = createMemo((): SoupAstItemsData | undefined =>
+  const data = createMemo((): SoupItemsData | undefined =>
     hasData()
       ? {
           entities: entities(),

@@ -21,7 +21,7 @@ import {
 } from 'solid-js';
 import { useQueryAccount } from '../auth/use-query-account';
 import { queryReadyGate } from '../gate';
-import { type SoupAstItemsQuery, useSoupItemsQuery } from '../soup/items';
+import { type SoupItemsQuery, useSoupItemsQuery } from '../soup/items';
 import { registerChannelNotificationRefresh } from './register-notification-refresh';
 
 const BATCH_SIZE = 500;
@@ -49,7 +49,7 @@ export function channelsByIdsSoupInput(
  * channel of those types to reach its first page.
  */
 export function registerChannelListNotificationRefresh(
-  query: SoupAstItemsQuery,
+  query: SoupItemsQuery,
   channelTypes?: readonly string[],
   channelIds?: Accessor<ReadonlySet<string>>
 ) {
@@ -129,7 +129,7 @@ type ChannelBatch = {
   setIds: (next: readonly string[]) => void;
   absorb: (rows: readonly ChannelEntity[]) => void;
   snapshotRows: () => ChannelEntity[];
-  query: SoupAstItemsQuery;
+  query: SoupItemsQuery;
   channels: Accessor<ChannelEntity[]>;
   unresolved: Accessor<string[]>;
   error: Accessor<Error | null | undefined>;

@@ -81,7 +81,7 @@ export const QUICK_ACCESS_FEED_OPTIONS: SoupItemsQueryOptions = {
   ignoresNotifications: true,
 };
 
-export type SoupAstItemsData = {
+export type SoupItemsData = {
   /** Local Mail results cover synchronized metadata, not the entire mailbox. */
   cachedMail?: boolean;
   entities: EntityData[];
@@ -107,9 +107,9 @@ function feedInsertFilter(
 }
 
 /** Stable query surface over the flat and grouped urql-solid Soup lists. */
-export type SoupAstItemsQuery = {
+export type SoupItemsQuery = {
   readonly groupedPaging?: import('./graphql/create-grouped-soup-live-query').GroupedSoupPaging;
-  readonly data: SoupAstItemsData | undefined;
+  readonly data: SoupItemsData | undefined;
   readonly error: Error | null;
   readonly fetchError?: Error | null;
   /** Includes paused initial requests, whose data resource is not readable yet. */
@@ -194,7 +194,7 @@ function buildSoupInput(
 export function useSoupItemsQuery(
   input: Accessor<SoupItemsInput | undefined>,
   options?: Accessor<SoupItemsQueryOptions>
-): SoupAstItemsQuery {
+): SoupItemsQuery {
   const built = createMemo(() => buildSoupInput(input));
   const flatInput = createMemo(() => {
     const current = built().input;
@@ -353,7 +353,7 @@ export function useSoupItemsQuery(
 export function useSoupAstItemsQuery(
   args: Accessor<SoupAstItemsQueryArgs>,
   options?: Accessor<SoupItemsQueryOptions>
-): SoupAstItemsQuery {
+): SoupItemsQuery {
   return useSoupItemsQuery(() => {
     const { params, body, groupBy } = args();
     return groupBy

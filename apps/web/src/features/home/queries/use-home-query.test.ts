@@ -1,5 +1,5 @@
 import type { EmailEntity, EntityData } from '@entity/types/entity';
-import type { SoupAstItemsQuery } from '@queries/soup/items';
+import type { SoupItemsQuery } from '@queries/soup/items';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { soupPageTimestamp } from '@queries/soup/page-timestamp';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
@@ -123,7 +123,7 @@ function makeQuery(initial: EntityData[], hasMore = true) {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<Error | null>(null);
   const fetchNextPage = vi.fn(async () => {});
-  const query: SoupAstItemsQuery = {
+  const query: SoupItemsQuery = {
     get data() {
       if (loading()) throw new Error('Read pending query data');
       return {

@@ -2,7 +2,7 @@ import type { ChannelEntity } from '@entity/types/entity';
 import { QueryClient } from '@tanstack/solid-query';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SoupAstItemsData } from '../items';
+import type { SoupItemsData } from '../items';
 
 const refresh = vi.hoisted(() => vi.fn<() => Promise<void>>());
 vi.mock('./active-queries', () => ({
@@ -37,10 +37,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function data(): SoupAstItemsData {
+function data(): SoupItemsData {
   return {
     entities: ['a', 'b', 'c'].map(
-      (id) => ({ id, type: 'document' }) as SoupAstItemsData['entities'][number]
+      (id) => ({ id, type: 'document' }) as SoupItemsData['entities'][number]
     ),
     groups: [
       {
@@ -62,7 +62,7 @@ function data(): SoupAstItemsData {
     ],
     entitiesById: Object.fromEntries(
       ['a', 'b', 'c'].map((id) => [id, { type: 'document', id }])
-    ) as SoupAstItemsData['entitiesById'],
+    ) as SoupItemsData['entitiesById'],
     oldestFetchedTimestamp: 123,
   };
 }
