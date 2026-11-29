@@ -278,6 +278,44 @@ describe('readCalendarViewport after the server showed newer data', () => {
     }
   );
 
+  it.each([
+    ['reads the server', 'behind', { source: 'direct', reads: 2, direct: 1 }],
+    [
+      'answers from the cache',
+      'current',
+      { source: 'cache', reads: 3, direct: 0 },
+    ],
+  ] as const)(
+    '%s for a week its pending write stopped shaping between its reads once a delta answers %s',
+    async (_, outcome, expected) => {
+      const host = answeredHost();
+      // The first read shows a pending delete; it fails before the second, so
+      // the week holds the event again, which the server no longer has.
+      host.calendarRange
+        .mockResolvedValueOnce(
+          covered({ occurrenceKeys: [], optimistic: true })
+        )
+        .mockResolvedValueOnce(covered());
+      const catchUp = vi.fn(async (): Promise<CalendarCatchUp> => outcome);
+      const { result, span, direct } = read(host, {
+        sync: { caughtUp: () => false, catchUp },
+      });
+
+      const settled = await result;
+      expect({
+        source: settled.source,
+        deltas: catchUp.mock.calls.length,
+        reads: host.calendarRange.mock.calls.length,
+        direct: vi.mocked(direct).mock.calls.length,
+      }).toEqual({ ...expected, deltas: 1 });
+      expect(span.attributes).toMatchObject({
+        'calendar.read.pending_write': true,
+        'calendar.read.pending_write_reread': 'settled',
+        'calendar.read.catch_up': outcome,
+      });
+    }
+  );
+
   it.each(['cancelled', 'past its wait'] as const)(
     'brings nothing forward for a late cache answer to a read %s',
     async (end) => {

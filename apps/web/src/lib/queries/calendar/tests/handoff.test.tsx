@@ -207,6 +207,9 @@ describe('calendar query transport handoff', () => {
         from === 'cache' ? cached.host : undefined
       );
       cacheHost = host;
+      // Without a controller, a direct answer an earlier test counted would
+      // leave this cache behind.
+      setActiveCalendarSyncController(caughtUpController(cached.host));
       const keys = calendarKeys.occurrences('user-1', range);
       client.setQueryData(
         from === 'cache' ? keys._ctx.graphql.queryKey : keys.queryKey,

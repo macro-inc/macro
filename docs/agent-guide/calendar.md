@@ -359,9 +359,11 @@ if it holds nothing or an answer fetched before the other key's, at once when
 a viewport already shows that key; a key holding the newer answer keeps it and
 reads nothing. Only a fetch counts as an answer: a copy counts as the answer it
 copied, an optimistic patch changes nothing, and a failed write's rollback puts
-each viewport's answer back with when that answer was fetched. A viewport
-closed while the write was out stays closed, and one opened again under the
-same key keeps what it fetched, since neither held the write. Two failed
+each viewport's answer back with when that answer was fetched. It restores
+only a query still in the cache as it was when the write went out: one removed
+while the write was out (its viewport closed and the query was collected)
+stays removed, and one created again under the same key keeps what it
+fetched, since neither held the write. Two failed
 writes whose times overlap restore in the order they fail, so the second can
 put back the first one's patch until the settle refresh reads again (a known
 limit). Retry takes the same path. Span `calendar.occurrences.read` records which
@@ -407,15 +409,18 @@ reads wait for it or read the server; viewports not on screen refetch when they
 mount. Without this, an event deleted elsewhere (a booking its guest
 cancelled) stayed in the grid and in Upcoming events, which reads the same
 occurrence viewports, until a reload whenever the poke's delta failed or was
-held behind another tab's database handoff. A week a pending write shaped
-(an edit, RSVP or create still in flight or queued) answers from the cache
-without catching up (`calendar.read.pending_write`), since the server cannot
-show
-the write; the write's settle refreshes it. It still reads the week a second
-time, because the cache can move on while the first read is out (a failed
-write rolls back, another viewport fetches more of the week), and a rollback's
-change notice joins the read already out. A second read that fails answers
-with the first (`calendar.read.pending_write_reread` `failed`). Span `calendar.occurrences_refresh`
+held behind another tab's database handoff. A notice that arrives while a
+viewport's read is out joins that read, which may predate the change, so the
+viewport reads the week once more when it settles. While the cache is behind,
+a week a pending write shaped (an edit, RSVP or create still in flight or
+queued) answers from the cache without catching up
+(`calendar.read.pending_write`), since the server cannot show the write; the
+write's settle refreshes it. It first reads the week a second time, because
+the cache can move on while the first read is out (a failed write rolls back,
+another viewport fetches more of the week). A second read that fails answers
+with the first (`calendar.read.pending_write_reread` `failed`); one the write
+no longer shapes, because it settled or rolled back, catches up as any other
+read does (`settled`). Span `calendar.occurrences_refresh`
 records how the refresh's delta went (`calendar.delta.outcome`: `synced`,
 `failed`, `deadline`, `cache_starting`).
 
