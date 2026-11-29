@@ -12,7 +12,7 @@ use crate::catalog::{
 };
 use crate::lane::{
     INPUT_VARIABLE, LaneDraft, LaneError, LaneId, LaneKind, LanePlan, PageBudget, Paging,
-    SOUP_CARRIED_FIELDS,
+    carried_fields, soup_continuation,
 };
 use crate::request::{MAX_LANES, RequestError, SavedLane, SyncRequest};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -173,17 +173,8 @@ fn soup_lane(
     let (input, items_before, pass_started_at) = match resume {
         Some(resume) => {
             let first = input.to_json().map_err(|_| invalid_input())?;
-            let mut continuation = SOUP_CARRIED_FIELDS
-                .iter()
-                .filter_map(|field| {
-                    first
-                        .get(*field)
-                        .map(|value| ((*field).to_owned(), value.clone()))
-                })
-                .collect::<Map<_, _>>();
-            continuation.insert("cursor".to_owned(), Value::String(resume.cursor));
             (
-                json!({ "continuation": continuation }),
+                soup_continuation(&carried_fields(&first), resume.cursor),
                 resume.items,
                 resume.pass_started_at,
             )

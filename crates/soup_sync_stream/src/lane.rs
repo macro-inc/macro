@@ -21,8 +21,9 @@ const MAX_LANE_ID_LEN: usize = 64;
 pub(crate) const INPUT_VARIABLE: &str = "input";
 const SOUP_INITIAL: &str = "initial";
 const SOUP_CONTINUATION: &str = "continuation";
+const SOUP_CURSOR: &str = "cursor";
 /// Fields a Soup continuation copies from the lane's first input.
-pub(crate) const SOUP_CARRIED_FIELDS: [&str; 3] = ["expand", "emailView", "sortDirection"];
+const SOUP_CARRIED_FIELDS: [&str; 3] = ["expand", "emailView", "sortDirection"];
 
 /// A lane's identifier: `[a-z0-9-]{1,64}`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -391,15 +392,28 @@ fn soup_carried_fields(input: &Map<String, Value>) -> Option<Map<String, Value>>
     if key != SOUP_INITIAL && key != SOUP_CONTINUATION {
         return None;
     }
-    let first = first.as_object()?;
-    Some(
-        SOUP_CARRIED_FIELDS
-            .iter()
-            .filter_map(|field| {
-                first
-                    .get(*field)
-                    .map(|value| ((*field).to_owned(), value.clone()))
-            })
-            .collect(),
-    )
+    Some(carried_fields(first.as_object()?))
+}
+
+/// The fields of a Soup `initial` or `continuation` object that a
+/// continuation copies.
+pub(crate) fn carried_fields(first: &Map<String, Value>) -> Map<String, Value> {
+    SOUP_CARRIED_FIELDS
+        .iter()
+        .filter_map(|field| {
+            first
+                .get(*field)
+                .map(|value| ((*field).to_owned(), value.clone()))
+        })
+        .collect()
+}
+
+/// The Soup input that continues at `cursor` with the `carried` fields.
+pub(crate) fn soup_continuation(carried: &Map<String, Value>, cursor: String) -> Value {
+    let mut continuation = carried.clone();
+    continuation.insert(SOUP_CURSOR.to_owned(), Value::String(cursor));
+    Value::Object(Map::from_iter([(
+        SOUP_CONTINUATION.to_owned(),
+        Value::Object(continuation),
+    )]))
 }

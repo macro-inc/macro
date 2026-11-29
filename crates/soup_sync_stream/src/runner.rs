@@ -4,7 +4,9 @@
 mod test;
 
 use crate::frame::{EndReason, Frame, LaneDoneReason};
-use crate::lane::{INPUT_VARIABLE, LaneId, LanePaging, LanePlan, LaneRoom, PageBudget};
+use crate::lane::{
+    INPUT_VARIABLE, LaneId, LanePaging, LanePlan, LaneRoom, PageBudget, soup_continuation,
+};
 use crate::plan::resume_checkpoint;
 use crate::request::SyncPlan;
 use async_graphql::{Request, Variables};
@@ -50,8 +52,6 @@ const CALENDAR_HAS_NEXT_PAGE: ResponseField = ResponseField {
 };
 const CALENDAR_END_CURSOR: &str = "/data/user/calendarOccurrences/endCursor";
 const RESPONSE_ERRORS: &str = "errors";
-const SOUP_CONTINUATION: &str = "continuation";
-const SOUP_CURSOR: &str = "cursor";
 const CALENDAR_AFTER: &str = "after";
 /// Sent in place of a frame that cannot be encoded; matches `Frame::End { reason: Error }`.
 const END_ERROR_LINE: &[u8] = b"{\"type\":\"end\",\"reason\":\"error\"}\n";
@@ -518,22 +518,15 @@ impl LaneRun {
     /// The lane's first variables with the input moved to `cursor`.
     fn next_variables(&self, cursor: String) -> Map<String, Value> {
         let input = match &self.plan.paging {
-            LanePaging::Soup { carried } => {
-                let mut continuation = Map::new();
-                continuation.insert(SOUP_CURSOR.to_owned(), Value::String(cursor));
-                continuation.extend(carried.clone());
-                let mut input = Map::new();
-                input.insert(SOUP_CONTINUATION.to_owned(), Value::Object(continuation));
-                input
-            }
+            LanePaging::Soup { carried } => soup_continuation(carried, cursor),
             LanePaging::Calendar { input } => {
                 let mut input = input.clone();
                 input.insert(CALENDAR_AFTER.to_owned(), Value::String(cursor));
-                input
+                Value::Object(input)
             }
         };
         let mut variables = self.plan.variables.clone();
-        variables.insert(INPUT_VARIABLE.to_owned(), Value::Object(input));
+        variables.insert(INPUT_VARIABLE.to_owned(), input);
         variables
     }
 }
