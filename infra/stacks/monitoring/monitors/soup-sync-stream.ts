@@ -22,6 +22,7 @@ const STREAM_ROUTE = `${DSS},env:prod,resource_name:post_/dss/items/soup/graphql
 const STREAM = `${DSS} operation_name:soup.sync_stream`;
 const PAGE = `${DSS} operation_name:soup.sync_stream.page`;
 const PASS = 'service:web-app operation_name:graphql_cache.sync.pass';
+const PAGED_RUN = 'service:web-app operation_name:graphql_cache.backfill.run';
 const LOGS = `${DSS} env:prod`;
 
 const byEnv = { path: 'env', tagName: 'env' };
@@ -120,6 +121,11 @@ new datadog.SpansMetric('soup-sync-stream-pages', {
   ],
 });
 
+// Client spans (apps/web/src/lib/queries/soup/sync/telemetry.ts). A pass
+// ends `complete`, `interrupted`, `fallback` (handed to the paged backfill;
+// `cache.sync_fallback_reason` says why), or the failure kind it gave up on.
+// `app.platform` is the web app's resource attribute (`web`, `desktop`,
+// `ios`, `android`).
 new datadog.SpansMetric('soup-sync-stream-passes', {
   name: 'macro.soup_sync.client.passes',
   compute: { aggregationType: 'count' },
@@ -127,6 +133,24 @@ new datadog.SpansMetric('soup-sync-stream-passes', {
   groupBies: [
     byEnv,
     spanTag('cache.sync_pass', 'pass'),
+    spanTag('cache.sync_outcome', 'outcome'),
+    spanTag('cache.sync_fallback_reason', 'fallback_reason'),
+    spanTag('app.platform', 'platform'),
+  ],
+});
+
+// Paged backfill runs (apps/web/src/lib/queries/soup/backfill.ts):
+// `cache.sync_mode` is `paged` with the streamed sync flag off
+// (`fallback_reason:flag_off`) and `paged_fallback` after a pass handed
+// over, with the pass's reason.
+new datadog.SpansMetric('soup-sync-stream-paged-runs', {
+  name: 'macro.soup_sync.client.paged_runs',
+  compute: { aggregationType: 'count' },
+  filter: { query: PAGED_RUN },
+  groupBies: [
+    byEnv,
+    spanTag('cache.sync_mode', 'mode'),
+    spanTag('cache.sync_fallback_reason', 'fallback_reason'),
     spanTag('cache.sync_outcome', 'outcome'),
     spanTag('app.platform', 'platform'),
   ],
@@ -237,25 +261,28 @@ syncMonitor('soup-sync-stream-end-error', {
   warning: '1',
 });
 
-// M8: client passes failing or falling back to paging.
+// M8: client passes failing or falling back to paging. A pass's failure
+// outcomes are `http`, `stream`, `stalled` and `write` (its span is an
+// error); `interrupted` (the app stopped it), `aborted` (the cache host
+// stopped it), `busy` and `fallback` are not failures.
 syncMonitor('soup-sync-stream-client-failures', {
   name: '[PROD] Streamed cache sync: client passes failing',
   type: 'query alert',
   query:
-    'sum(last_30m):sum:macro.soup_sync.client.passes{env:prod,!outcome:complete,!outcome:unsupported}.as_count() / (sum:macro.soup_sync.client.passes{env:prod}.as_count() + 50) > 0.1',
+    'sum(last_30m):sum:macro.soup_sync.client.passes{env:prod,!outcome:complete,!outcome:interrupted,!outcome:aborted,!outcome:busy,!outcome:fallback,!outcome:unsupported}.as_count() / (sum:macro.soup_sync.client.passes{env:prod}.as_count() + 50) > 0.1',
   description:
-    'More than 10% of client sync passes did not complete in 30 minutes (beyond a floor of 50). Group by `platform` and `outcome`. Only clients in the `enable-browser-otel` cohort report.',
+    'More than 10% of client sync passes failed in 30 minutes (beyond a floor of 50). Group by `platform` and `outcome`. Only clients in the `enable-browser-otel` cohort report.',
   critical: '0.1',
   warning: '0.05',
 });
 
 syncMonitor('soup-sync-stream-client-fallback', {
-  name: '[PROD] Streamed cache sync: clients falling back to paging',
+  name: '[PROD] Streamed cache sync: clients falling back to paging ({{fallback_reason.name}})',
   type: 'query alert',
   query:
-    'sum(last_30m):sum:macro.soup_sync.client.passes{env:prod,outcome:unsupported}.as_count() > 20',
+    'sum(last_30m):sum:macro.soup_sync.client.passes{env:prod,outcome:fallback} by {fallback_reason}.as_count() > 20',
   description:
-    '{{value}} client sync passes fell back to paging in 30 minutes. Expected while `disable-soup-sync-stream` is on; otherwise the server refused with a 4xx (protocol, bad request).',
+    '{{value}} client sync passes handed over to the paged backfill in 30 minutes because of `{{fallback_reason.name}}`. `server_refused` is expected while `disable-soup-sync-stream` is on (403); otherwise the server refused with a 4xx (`@cache.sync_refused_status`: 426 protocol, 400 bad request). `host_unsupported` is a native build without the stream, `repeated_stops` a sync stopped after its retries again and again, `busy_too_long` a server that stayed busy past the wait. `macro.soup_sync.client.paged_runs` by `mode` and `fallback_reason` shows the paged runs that follow.',
   critical: '20',
   warning: '10',
 });
