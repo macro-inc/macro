@@ -341,7 +341,11 @@ waits up to ten more seconds of visible time for the cache path (the host bounds
 each cache request at ten seconds, but not a coverage commit or a write
 acknowledgement) and then errors. A viewport whose query is cancelled (it
 closed, or the account changed) stops waiting at once, even on the shared
-startup read, and records no outcome. Retry takes the same path. Span `calendar.occurrences.read` records which
+startup read, and records no outcome; a cache path that answers after either
+wait ends starts no delta and fetches nothing. When another cache host replaces
+the one a viewport reads, a read still out on the old host, or a retry waiting
+for the network, reads again on the replacement; a read already running there
+stays. Retry takes the same path. Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
 `cache_read.*` attributes and `cache_read.direct.*` events; a failed read sets

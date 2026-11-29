@@ -91,8 +91,9 @@ function refusalStatus(error: Error): 401 | 403 | undefined {
   if (!(error instanceof CombinedError)) return undefined;
   const status = error.response?.status;
   if (status === 401 || status === 403) return status;
-  const codes = error.graphQLErrors.map(({ extensions }) =>
-    String(extensions.code)
+  // Only a string code names a refusal; anything else is an uncoded failure.
+  const codes = error.graphQLErrors.flatMap(({ extensions }) =>
+    typeof extensions.code === 'string' ? [extensions.code] : []
   );
   if (codes.includes('UNAUTHORIZED')) return 401;
   if (codes.includes('FORBIDDEN')) return 403;

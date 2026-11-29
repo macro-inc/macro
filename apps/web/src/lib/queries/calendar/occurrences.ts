@@ -9,7 +9,9 @@ import type { CalendarOccurrenceResponse } from '@service-storage/generated/sche
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import {
+  hashKey,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useQuery,
   useQueryClient,
@@ -228,6 +230,37 @@ async function readCachedCalendarOccurrences(
   );
 }
 
+/** Per host, how many reads of each query (by its hash) are running on it. */
+const readsOnHost = new WeakMap<CacheHost, Map<string, number>>();
+
+/** Whether a read of `queryKey` is running on `host`. */
+function readingOn(host: CacheHost, queryKey: QueryKey) {
+  return (readsOnHost.get(host)?.get(hashKey(queryKey)) ?? 0) > 0;
+}
+
+/** Reads a viewport on `host`, counted as running there until it settles. */
+async function readOnHost(
+  host: CacheHost,
+  queryKey: QueryKey,
+  range: CalendarOccurrenceQueryRange,
+  signal: AbortSignal
+): Promise<CalendarOccurrencesData> {
+  const hash = hashKey(queryKey);
+  let reads = readsOnHost.get(host);
+  if (!reads) {
+    reads = new Map();
+    readsOnHost.set(host, reads);
+  }
+  reads.set(hash, (reads.get(hash) ?? 0) + 1);
+  try {
+    return await readCachedCalendarOccurrences(host, range, signal);
+  } finally {
+    const left = (reads.get(hash) ?? 1) - 1;
+    if (left > 0) reads.set(hash, left);
+    else reads.delete(hash);
+  }
+}
+
 // Cached callbacks close over the resolved host, range and flags only.
 function calendarOccurrencesQueryOptions(
   host: CacheHost | undefined,
@@ -251,11 +284,17 @@ function calendarOccurrencesQueryOptions(
       CalendarOccurrencesQueryKey
     >({
       queryKey: keys._ctx.graphql.queryKey,
-      queryFn: ({ signal }: { signal: AbortSignal }) => {
+      queryFn: ({
+        signal,
+        queryKey,
+      }: {
+        signal: AbortSignal;
+        queryKey: QueryKey;
+      }) => {
         if (!range) {
           throw new Error('Calendar occurrence range is unavailable');
         }
-        return readCachedCalendarOccurrences(host, range, signal);
+        return readOnHost(host, queryKey, range, signal);
       },
       enabled,
       staleTime,
@@ -322,15 +361,20 @@ export function useCalendarOccurrencesQuery(
 
   // Both hosts read the viewport under one key, so a read still out on a
   // host another replaced would answer from the retired one, and the
-  // replacement would never read: cancel it and read on the replacement.
+  // replacement would never read: cancel it and read on the replacement. A
+  // retry waiting for the network (offline) waits even though the
+  // replacement may answer from what it holds: read there now too. A read
+  // already running on the replacement (the input changed with the host)
+  // stays.
   createEffect(
     on(cacheHost, (host, previous) => {
       if (!host || !previous || host === previous) return;
       const { userId, range } = untrack(input);
       const queryKey = calendarKeys.occurrences(userId ?? '', range)._ctx
         .graphql.queryKey;
-      if (activeQueryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching')
-        return;
+      const status = activeQueryClient.getQueryState(queryKey)?.fetchStatus;
+      if (status !== 'paused' && status !== 'fetching') return;
+      if (status === 'fetching' && readingOn(host, queryKey)) return;
       fireAndForget(
         readAgain(activeQueryClient, queryKey),
         'calendar.occurrences.host_replaced'

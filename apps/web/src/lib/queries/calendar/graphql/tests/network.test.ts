@@ -168,6 +168,22 @@ describe('fetchUncached', () => {
     await expect(reading).rejects.toBe(failed);
   });
 
+  it.each([
+    { name: 'a list holding a refusal code', code: ['FORBIDDEN'] },
+    { name: 'an object with no text', code: { toString: null } },
+  ])(
+    'rejects a GraphQL error whose code is $name as it came',
+    async ({ code }) => {
+      const failed = new CombinedError({
+        response: new Response(null, { status: 200 }),
+        graphQLErrors: [{ message: 'Access denied', extensions: { code } }],
+      });
+      const reading = fetchUncached({} as never, {});
+      answer({ error: failed });
+      await expect(reading).rejects.toBe(failed);
+    }
+  );
+
   it('rejects with the reason when cancelled after the answer, before it is read', async () => {
     const controller = new AbortController();
     const reading = fetchUncached({} as never, {}, controller.signal);

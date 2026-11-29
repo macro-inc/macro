@@ -992,6 +992,42 @@ describe('readCalendarViewport after the server showed newer data', () => {
     });
   });
 
+  it.each(['cancelled', 'past its wait'] as const)(
+    'brings nothing forward for a late cache answer to a read %s',
+    async (end) => {
+      // Copying the fixture gives this cache a new, unanswered host identity.
+      const host = { ...answeredHost() };
+      const first = deferred<CalendarRangeCacheResult>();
+      host.calendarRange.mockReturnValueOnce(first.promise);
+      let caughtUp = true;
+      const catchUp = vi.fn(async (): Promise<CalendarCatchUp> => 'current');
+      const stop = new AbortController();
+      const { result } = read(host, {
+        signal: stop.signal,
+        direct: async () => {
+          throw new TypeError('Failed to fetch');
+        },
+        sync: { caughtUp: () => caughtUp, catchUp },
+      });
+      const watched = settlement(result);
+
+      // The server read fails and the viewport waits for the starting cache,
+      // until it is cancelled or its wait runs out.
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      if (end === 'cancelled') stop.abort();
+      else await vi.advanceTimersByTimeAsync(10_000);
+      await watched.settled;
+      expect(watched.state.outcome?.status).toBe('rejected');
+
+      // Another viewport shows the server, then the cache answers.
+      caughtUp = false;
+      first.resolve(covered());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(catchUp).not.toHaveBeenCalled();
+      expect(host.calendarRange).toHaveBeenCalledOnce();
+    }
+  );
+
   it('asks nothing of a cache that is current', async () => {
     const host = answeredHost();
     const current = sync('current');
