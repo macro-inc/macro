@@ -1,6 +1,5 @@
 import type { EntityData } from '@entity';
 import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
 import type { ApiEntityFilterAst } from '@service-storage/generated/schemas/apiEntityFilterAst';
 import type { EntityFilters } from '@service-storage/generated/schemas/entityFilters';
 import type { Params } from '@service-storage/generated/schemas/params';
@@ -35,9 +34,7 @@ export type SoupAstItemsQueryArgs = {
   groupBy?: GroupByField;
 };
 
-export type SoupApiItemFilter = (item: SoupApiItem) => boolean;
-
-/** A Soup view's membership test for a mapped row, on GraphQL views. */
+/** A Soup view's membership test for a mapped row. */
 export type SoupEntityFilter = (entity: EntityData) => boolean;
 
 export interface SoupItemsQueryOptions {
@@ -54,9 +51,10 @@ export interface SoupItemsQueryOptions {
   meta?: {
     groupBy?: GroupByField;
     groupKey?: string;
-    itemFilter?: (item: SoupApiItem) => boolean;
+    /** The list's own membership, applied to rows inserted into its feed. */
+    itemFilter?: SoupEntityFilter;
     /** Gates optimistic cache inserts only — fetched rows never run through it. */
-    insertFilter?: (item: SoupApiItem) => boolean;
+    insertFilter?: SoupEntityFilter;
   };
   showSupportedForeignEntities?: boolean;
   /** Resets view-owned GraphQL state before a mutation-driven network refresh. */
@@ -73,28 +71,6 @@ export const QUICK_ACCESS_FEED_OPTIONS: SoupItemsQueryOptions = {
   ignoresNotifications: true,
 };
 
-/**
- * Cached page for `useSoupAstItemsQuery`. Discriminated by `kind`:
- * - `grouped`: items pool keyed by id, `groups[].itemIds` describes order.
- *   Parent never paginates when grouped — per-group queries handle load-more.
- * - `flat`: items array; standard infinite-query pagination.
- */
-export type SoupAstItemsPage = SoupAstItemsGroupedPage | SoupAstItemsFlatPage;
-
-export type SoupAstItemsGroupedPage = {
-  kind: 'grouped';
-  items: Record<string, SoupApiItem>;
-  groups: GroupMeta[];
-  nextCursor: null;
-};
-
-export type SoupAstItemsFlatPage = {
-  kind: 'flat';
-  items: SoupApiItem[];
-  nextCursor: string | null;
-  oldestFetchedTimestamp?: number;
-};
-
 export type SoupAstItemsData = {
   /** Local Mail results cover synchronized metadata, not the entire mailbox. */
   cachedMail?: boolean;
@@ -102,23 +78,22 @@ export type SoupAstItemsData = {
   /** Descending page coverage, independent of optimistic/local row membership. */
   oldestFetchedTimestamp?: number;
   groups: GroupMeta[] | undefined;
-  /** Raw REST item pool. Only present when a REST query is grouped. */
-  itemsById?: SoupAstItemsGroupedPage['items'];
   /**
    * Every displayable GraphQL row's entity by row id (listed or not), for
-   * grouped views and cached Mail: the GraphQL counterpart of `itemsById`.
+   * grouped views and cached Mail.
    */
   entitiesById?: Record<string, EntityData>;
 };
 
 /** The list's own predicates, applied to rows inserted into GraphQL feeds. */
 function feedInsertFilter(
-  itemFilter: SoupApiItemFilter | undefined,
-  insertFilter: SoupApiItemFilter | undefined
-): SoupApiItemFilter | undefined {
+  itemFilter: SoupEntityFilter | undefined,
+  insertFilter: SoupEntityFilter | undefined
+): SoupEntityFilter | undefined {
   if (!itemFilter && !insertFilter) return undefined;
-  return (item) =>
-    (!itemFilter || itemFilter(item)) && (!insertFilter || insertFilter(item));
+  return (entity) =>
+    (!itemFilter || itemFilter(entity)) &&
+    (!insertFilter || insertFilter(entity));
 }
 
 /** Stable query surface over the flat and grouped urql-solid Soup lists. */

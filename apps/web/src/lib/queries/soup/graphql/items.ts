@@ -5,15 +5,16 @@ import { type Accessor, createMemo, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
 import type { CacheRevision } from '../../../graphql-cache/protocol';
-import type { SoupApiItem } from '../../../service-clients/service-storage/generated/schemas';
 import type { SoupItemStampFieldsFragment } from '../../../service-clients/service-storage/graphql/generated/graphql';
-import {
-  type GraphqlSoupItem,
-  mapGraphqlSoupItem,
-} from '../../../service-clients/service-storage/graphql-soup';
+import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { createKeyedProjection } from '../create-keyed-projection';
 import { soupQueryExcludesDone } from '../excludes-done';
-import type { SoupAstBody, SoupAstItemsData, SoupAstParams } from '../items';
+import type {
+  SoupAstBody,
+  SoupAstItemsData,
+  SoupAstParams,
+  SoupEntityFilter,
+} from '../items';
 import { soupEntityTimestamp } from '../page-timestamp';
 import type { GraphqlSoupInsertAnswer } from './active-queries';
 import { makeGraphqlSoupInput } from './ast';
@@ -53,9 +54,9 @@ export type GraphqlSoupAstItemsQueryArgs = {
 export type GraphqlSoupAstItemsQueryOptions = SoupLiveQueryOptions & {
   enabled: boolean;
   showSupportedForeignEntities?: boolean;
-  /** Which rows inserted into a notified or touched feed this list takes, as
-   * REST's insert predicates decide; every row when absent. */
-  insertFilter?: (item: SoupApiItem) => boolean;
+  /** Which rows inserted into a notified or touched feed this list takes,
+   * tested on the entity the row maps to; every row when absent. */
+  insertFilter?: SoupEntityFilter;
 };
 
 export type GraphqlSoupAstItemsQuery = {
@@ -176,9 +177,8 @@ export function createGraphqlSoupAstItemsQuery(
         const raw = plainSoupRecord(record);
         if (listed.has(soupItemKey(raw))) return false;
         if (!accepts) return true;
-        // Insert filters are still REST item predicates.
-        const item = mapGraphqlSoupItem(raw, view);
-        return item ? accepts(item) : false;
+        const entity = graphqlSoupEntity(raw, view);
+        return entity ? accepts(entity) : false;
       });
     },
     [],

@@ -1,5 +1,5 @@
 import { buildEmailQuery } from '@app/features/email-view/queries/email-query';
-import { soupItemMatchesHomeTab } from '@app/features/home/queries/home-item-filter';
+import { entityMatchesHomeTab } from '@app/features/home/queries/home-item-filter';
 import { useHomeUnreadQuery } from '@app/features/home/queries/use-home-unread-query';
 import {
   compileToAst,
@@ -14,14 +14,14 @@ import { queryReadyGate } from '@queries/gate';
 import { useNotificationTypePreferencesQuery } from '@queries/notification/type-preferences';
 import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import {
-  type SoupApiItemFilter,
+  type SoupEntityFilter,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
 import { createMemo } from 'solid-js';
 
 // Module scope: cached query meta outlives the hook that registered it.
-const signalInsertFilter: SoupApiItemFilter = (item) =>
-  soupItemMatchesHomeTab(item, 'signal');
+const signalInsertFilter: SoupEntityFilter = (entity) =>
+  entityMatchesHomeTab(entity, 'signal');
 
 /**
  * Which sections hold something unread, for viewers without the unified

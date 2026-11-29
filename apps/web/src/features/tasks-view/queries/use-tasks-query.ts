@@ -26,10 +26,9 @@ import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
 import {
-  type SoupApiItemFilter,
+  type SoupEntityFilter,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
-import { mapApiSoupItemToEntity } from '@queries/soup/transform-utils';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo } from 'solid-js';
 import { sortTasks } from '../constants';
@@ -155,16 +154,12 @@ function taskInsertFilter(
   context: TaskViewContext,
   reference: TaskReferenceScope | undefined,
   crm: TaskCrmScope | undefined
-): SoupApiItemFilter {
-  return (item) => {
-    const entity = mapApiSoupItemToEntity(item);
-    return (
-      isTaskEntity(entity) &&
-      taskMatchesView(entity, context) &&
-      (!reference || referencesEntity(entity, reference)) &&
-      (!crm || namesCrmRecord(entity, crm))
-    );
-  };
+): SoupEntityFilter {
+  return (entity) =>
+    isTaskEntity(entity) &&
+    taskMatchesView(entity, context) &&
+    (!reference || referencesEntity(entity, reference)) &&
+    (!crm || namesCrmRecord(entity, crm));
 }
 
 function dateGroupLabel(
@@ -343,10 +338,9 @@ export function useTasksDataSource(
       }
 
       const groups = query.data?.groups;
-      const items = query.data?.itemsById;
       const entitiesById = query.data?.entitiesById;
-      if (!groups || !(items || entitiesById)) return;
-      return { groups, items, entitiesById };
+      if (!groups || !entitiesById) return;
+      return { groups, entitiesById };
     }),
     queryOptions: () => ({
       enabled: !search.isSearching() && facetOptionsReady(),

@@ -7,10 +7,7 @@ import {
   type SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { defineQueryFilters } from '@app/features/next-soup/filters/filter-store';
-import {
-  entityMatchesProjectMembership,
-  soupItemMatchesProjectMembership,
-} from '@app/features/next-soup/filters/query-filters';
+import { entityMatchesProjectMembership } from '@app/features/next-soup/filters/query-filters';
 import { SoupContextProvider } from '@app/features/next-soup/soup-context';
 import { SoupViewList } from '@app/features/next-soup/soup-view/soup-view';
 import { SoupViewContextProvider } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -148,10 +145,7 @@ const Block: Component = () => {
 // Lands in cached soup query `meta`, so it is built over the plain id rather
 // than the component's props (see "Query callback lifetimes" in AGENTS.md).
 function projectMembership(projectId: string): SoupViewMembership {
-  return {
-    item: (item) => soupItemMatchesProjectMembership(item, projectId),
-    entity: (entity) => entityMatchesProjectMembership(entity, projectId),
-  };
+  return (entity) => entityMatchesProjectMembership(entity, projectId);
 }
 
 type ProjectEntityListProps = {

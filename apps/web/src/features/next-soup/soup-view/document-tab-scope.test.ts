@@ -1,8 +1,8 @@
+import type { EntityData } from '@entity';
 import {
   makeGraphqlGroupedSoupInput,
   makeGraphqlSoupInput,
 } from '@queries/soup/graphql/ast';
-import type { SoupApiItem } from '@service-storage/generated/schemas/soupApiItem';
 import { describe, expect, it, vi } from 'vitest';
 import {
   compileToAst,
@@ -12,7 +12,7 @@ import {
 import { createQueryStore } from '../filters/filter-store/query-store';
 import {
   applyDocumentTabScope,
-  withDocumentTabItemScope,
+  withDocumentTabEntityScope,
 } from './document-tab-scope';
 
 const ME = 'macro|me@example.com';
@@ -32,40 +32,45 @@ function sharedBody(store: ReturnType<typeof sharedStore>) {
 
 describe('Shared Files cache admission scope', () => {
   const document = (ownerId: string) =>
-    ({ tag: 'document', data: { ownerId } }) as SoupApiItem;
+    ({ type: 'document', id: 'doc', name: 'Doc', ownerId }) as EntityData;
 
   it('keeps cached query scope fixed after tab or viewer changes', () => {
     let tab = 'shared';
     let viewer = ME;
-    const shared = withDocumentTabItemScope(tab, viewer, () => true);
+    const shared = withDocumentTabEntityScope(tab, viewer, () => true);
     tab = 'owned';
     viewer = OTHER;
     expect(shared(document(ME))).toBe(false);
     expect(shared(document(OTHER))).toBe(true);
     expect(
-      withDocumentTabItemScope(tab, viewer, () => true)(document(ME))
+      withDocumentTabEntityScope(tab, viewer, () => true)(document(ME))
     ).toBe(true);
   });
 
   it('does not replace the downstream membership filter or filter non-document ownership', () => {
     const downstream = vi.fn(() => false);
-    const filter = withDocumentTabItemScope('shared', ME, downstream);
+    const filter = withDocumentTabEntityScope('shared', ME, downstream);
     const otherDocument = document(OTHER);
     expect(filter(otherDocument)).toBe(false);
     expect(downstream).toHaveBeenCalledWith(otherDocument);
     downstream.mockReturnValue(true);
-    const project = { tag: 'project', data: { ownerId: ME } } as SoupApiItem;
+    const project = {
+      type: 'project',
+      id: 'folder',
+      name: 'Folder',
+      ownerId: ME,
+    } as EntityData;
     expect(filter(project)).toBe(true);
     expect(downstream).toHaveBeenCalledWith(project);
     expect(
-      withDocumentTabItemScope('shared', undefined, downstream)(project)
+      withDocumentTabEntityScope('shared', undefined, downstream)(project)
     ).toBe(true);
   });
 
   it('leaves admission for other tabs and non-Files queries unchanged', () => {
     const downstream = vi.fn(() => true);
     for (const tab of ['owned', 'attachments', 'folders', 'all', undefined]) {
-      expect(withDocumentTabItemScope(tab, undefined, downstream)).toBe(
+      expect(withDocumentTabEntityScope(tab, undefined, downstream)).toBe(
         downstream
       );
     }

@@ -24,7 +24,7 @@ import type { EntityData, WithNotification } from '@entity';
 import { unreadFilterFn } from '@entity/utils/filter';
 import type { UnifiedNotification } from '@notifications/types';
 import {
-  type SoupApiItemFilter,
+  type SoupEntityFilter,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
 import { startOfDay, subWeeks } from 'date-fns';
@@ -49,7 +49,7 @@ import {
   type HomeAdmission,
 } from './home-admission';
 import { homeClock, homeTimestamp } from './home-date-buckets';
-import { soupItemMatchesHomeTab } from './home-item-filter';
+import { entityMatchesHomeTab } from './home-item-filter';
 import { searchListedHomeEntities } from './home-listed-search';
 import { getHomePagination } from './home-pagination';
 import {
@@ -120,9 +120,9 @@ function matchesTab(
 // the plain tab value so they cannot retain this hook's scope. One per tab:
 // the query's options rerun on every change, and a new gate each time makes
 // the list check its inserted rows again.
-const HOME_TAB_INSERT_FILTERS: Record<HomeTab, SoupApiItemFilter> = {
-  signal: (item) => soupItemMatchesHomeTab(item, 'signal'),
-  noise: (item) => soupItemMatchesHomeTab(item, 'noise'),
+const HOME_TAB_INSERT_FILTERS: Record<HomeTab, SoupEntityFilter> = {
+  signal: (entity) => entityMatchesHomeTab(entity, 'signal'),
+  noise: (entity) => entityMatchesHomeTab(entity, 'noise'),
 };
 
 /** Shared feed membership for the Home list and its sidebar unread indicator. */

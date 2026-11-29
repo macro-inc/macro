@@ -72,7 +72,7 @@ vi.mock('@app/features/next-soup/filters/filter-store', () => ({
 }));
 
 vi.mock('@app/features/next-soup/filters/query-filters', () => ({
-  soupItemMatchesQuery: () => true,
+  entityMatchesQuery: () => true,
 }));
 
 vi.mock('@app/features/next-soup/utils', () => ({

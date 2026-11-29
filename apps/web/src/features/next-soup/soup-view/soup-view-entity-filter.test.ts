@@ -1,9 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { LIST_VIEWS } from '@app/constants/list-views';
-import {
-  entityMatchesProjectMembership,
-  soupItemMatchesProjectMembership,
-} from '@app/features/next-soup/filters/query-filters';
+import { entityMatchesProjectMembership } from '@app/features/next-soup/filters/query-filters';
 import {
   goldenFileText,
   readGoldenGroups,
@@ -14,18 +11,13 @@ import {
   clearOwnTouchFloors,
   ownTouchStamp,
 } from '@queries/soup/normalized-cache/own-touch';
-import { isDisplayableSoupItem } from '@queries/soup/transform-utils';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
-import {
-  type GraphqlSoupItem,
-  mapGraphqlSoupItem,
-} from '@service-storage/graphql-soup';
+import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createSoupViewEntityFilter,
-  createSoupViewItemFilter,
-  type SoupViewItemFilterSnapshot,
+  type SoupViewFilterSnapshot,
 } from './soup-view-item-filter';
 
 // The mappers' name and channel helpers pull in the app shell; the filters
@@ -46,22 +38,8 @@ afterEach(() => {
   clearOwnTouchFloors();
 });
 
-const RUNS = Number(process.env.SOUP_ENTITY_RUNS ?? 300);
-
 // Option and project ids from the generator's id and string pools.
 const ids = fc.constantFrom<string>('a', 'b', 'viewer', '', 'Untitled');
-
-const emailViews = fc.constantFrom<GraphqlEmailView | null | undefined>(
-  undefined,
-  null,
-  'ALL',
-  'DRAFTS',
-  'IMPORTANT',
-  'INBOX',
-  'OTHER',
-  'SENT',
-  'STARRED'
-);
 
 const snapshots = fc.record({
   view: fc.constantFrom(...LIST_VIEWS, undefined),
@@ -80,7 +58,7 @@ const snapshots = fc.record({
 
 type SnapshotInput = typeof snapshots extends fc.Arbitrary<infer T> ? T : never;
 
-function snapshotOf(input: SnapshotInput): SoupViewItemFilterSnapshot {
+function snapshotOf(input: SnapshotInput): SoupViewFilterSnapshot {
   const project = input.membershipProject;
   return {
     view: input.view,
@@ -92,10 +70,7 @@ function snapshotOf(input: SnapshotInput): SoupViewItemFilterSnapshot {
     membership:
       project === undefined
         ? undefined
-        : {
-            item: (item) => soupItemMatchesProjectMembership(item, project),
-            entity: (entity) => entityMatchesProjectMembership(entity, project),
-          },
+        : (entity) => entityMatchesProjectMembership(entity, project),
     testPredicates: (entity) =>
       !input.predicateIds || input.predicateIds.includes(entity.id),
     filterContext: {},
@@ -104,71 +79,8 @@ function snapshotOf(input: SnapshotInput): SoupViewItemFilterSnapshot {
   };
 }
 
-describe.each(['SoupItemFields', 'MailItemFields'])(
-  'createSoupViewEntityFilter over %s',
-  (fragment) => {
-    it.each([...fragmentRecordArbitraries(fragment)])(
-      'admits a %s entity exactly when the item filter admits its item',
-      (_type, records) => {
-        fc.assert(
-          fc.property(
-            records,
-            snapshots,
-            fc.boolean(),
-            emailViews,
-            (raw, input, touched, emailView) => {
-              const record = raw as GraphqlSoupItem;
-              // The recent view reads own-touch floors at filter time.
-              const seed = () => {
-                clearOwnTouchFloors();
-                if (touched) ownTouchStamp(record.id);
-              };
-              // A group reader holds an entity only for a record the parent
-              // projection mapped; `soup-entity.test.ts` checks the item path
-              // rejects the others alike.
-              seed();
-              let entity: ReturnType<typeof graphqlSoupEntity>;
-              try {
-                entity = graphqlSoupEntity(record, { emailView });
-              } catch {
-                return;
-              }
-              const item = mapGraphqlSoupItem(record, { emailView });
-              if (!item || !isDisplayableSoupItem(item)) {
-                expect(entity).toBeUndefined();
-                return;
-              }
-              if (!entity) throw new Error('a displayable row has an entity');
-              const snapshot = snapshotOf(input);
-              seed();
-              // The one intended difference: the REST row for a calendar event
-              // keeps its properties under `extra`, where the item tag filter
-              // never looked, so a tag filter dropped every event. The entity
-              // filter reads the event's properties, as the rendered-row
-              // backstop (`entityMatchesTagFilter`) already did.
-              const before = createSoupViewItemFilter(snapshot)(
-                item.tag === 'calendarEvent'
-                  ? ({
-                      ...item,
-                      data: {
-                        ...item.data,
-                        properties: item.data.extra?.properties,
-                      },
-                    } as typeof item)
-                  : item
-              );
-              expect(createSoupViewEntityFilter(snapshot)(entity)).toBe(before);
-            }
-          ),
-          { numRuns: RUNS, seed: 12_406 }
-        );
-      }
-    );
-  }
-);
-
 describe('the calendar event tag filter', () => {
-  it('admits a tagged event the REST item filter dropped', () => {
+  it('admits a tagged event', () => {
     const records = fragmentRecordArbitraries('SoupItemFields').get(
       'GraphqlSoupCalendarEvent'
     );
@@ -206,7 +118,7 @@ describe('the calendar event tag filter', () => {
       });
     if (!tagged) throw new Error('a generated event maps');
     const record = tagged as GraphqlSoupItem;
-    const snapshot: SoupViewItemFilterSnapshot = {
+    const snapshot: SoupViewFilterSnapshot = {
       view: undefined,
       tab: undefined,
       userId: 'viewer',
@@ -218,18 +130,27 @@ describe('the calendar event tag filter', () => {
       readFilter: 'all',
       admittedIds: { current: new Set() },
     };
+    // The REST row for an event kept its properties under `extra`, where the
+    // item tag filter never looked, so a tag filter dropped every event. The
+    // entity filter reads the event's properties, as the rendered-row backstop
+    // (`entityMatchesTagFilter`) does.
     const entity = graphqlSoupEntity(record);
-    const item = mapGraphqlSoupItem(record);
-    if (!entity || !item) throw new Error('the event maps');
+    if (!entity) throw new Error('the event maps');
     expect(createSoupViewEntityFilter(snapshot)(entity)).toBe(true);
-    expect(createSoupViewItemFilter(snapshot)(item)).toBe(false);
+    expect(
+      createSoupViewEntityFilter({ ...snapshot, tagOptionIds: ['other'] })(
+        entity
+      )
+    ).toBe(false);
   });
 });
 
 // Goldens: the records of `soup-entity.goldens.json`, each under two
-// generated filter states, with what the REST item filter answered, recorded
-// once from that filter. Re-recording writes what `filterGoldenOracle`
-// answers now, so review every changed case before committing one.
+// generated filter states, with what the REST item filter answered (reading
+// a calendar event's properties from where the entity keeps them). They were
+// recorded from that filter before it was deleted. Re-recording writes what
+// `filterGoldenOracle` answers now, so review every changed case before
+// committing one.
 const FILTER_GOLDENS =
   'src/features/next-soup/soup-view/soup-view-entity-filter.goldens.json';
 const ENTITY_GOLDENS = 'src/lib/queries/soup/graphql/soup-entity.goldens.json';
@@ -259,8 +180,6 @@ type FilterGolden = {
   record: number;
   snapshot: SnapshotInput;
   admitted: boolean;
-  /** What the REST item filter answered, where the entity filter differs. */
-  restItemFilter?: boolean;
 };
 
 const seedTouch = (golden: EntityGolden) => {
@@ -281,26 +200,11 @@ const filterEntity = (golden: EntityGolden) => {
 function filterGoldenOracle(
   golden: EntityGolden,
   input: SnapshotInput
-): Pick<FilterGolden, 'admitted' | 'restItemFilter'> | undefined {
-  const item = mapGraphqlSoupItem(golden.record, {
-    emailView: golden.emailView,
-  });
-  if (!item || !isDisplayableSoupItem(item) || !filterEntity(golden)) return;
-  const snapshot = snapshotOf(input);
+): Pick<FilterGolden, 'admitted'> | undefined {
+  const entity = filterEntity(golden);
+  if (!entity) return;
   seedTouch(golden);
-  const rest = createSoupViewItemFilter(snapshot)(item);
-  seedTouch(golden);
-  // The REST row for a calendar event keeps its properties under `extra`,
-  // where the item tag filter never looked; the entity filter reads them.
-  const admitted = createSoupViewItemFilter(snapshot)(
-    item.tag === 'calendarEvent'
-      ? ({
-          ...item,
-          data: { ...item.data, properties: item.data.extra?.properties },
-        } as typeof item)
-      : item
-  );
-  return admitted === rest ? { admitted } : { admitted, restItemFilter: rest };
+  return { admitted: createSoupViewEntityFilter(snapshotOf(input))(entity) };
 }
 
 describe('the recorded soup view entity filter goldens', () => {

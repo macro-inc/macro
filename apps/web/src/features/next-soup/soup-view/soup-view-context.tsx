@@ -61,11 +61,10 @@ import { INBOX_FILTER_ENTRY_KEY } from '@app/features/next-soup/soup-view/inbox-
 import { SORT_CONFIGS } from '@app/features/next-soup/soup-view/sort-options';
 import {
   createSoupViewEntityFilter,
-  createSoupViewItemFilter,
   emailImportanceInsertFilter,
   entityMatchesReadFilter,
   type ReadFilter,
-  type SoupViewItemFilterSnapshot,
+  type SoupViewFilterSnapshot,
   type SoupViewMembership,
 } from '@app/features/next-soup/soup-view/soup-view-item-filter';
 import { useSoupFilterPersistence } from '@app/features/next-soup/use-soup-filter-persistence';
@@ -1064,9 +1063,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Everything else the cache membership filter needs, read at options time so
   // the options accessor tracks it. The filter itself is built at module scope
   // so the cached query never retains this provider's scope.
-  const itemFilterSnapshot = (
+  const filterSnapshot = (
     view: ListView | undefined
-  ): SoupViewItemFilterSnapshot => ({
+  ): SoupViewFilterSnapshot => ({
     view,
     tab: view === 'documents' ? activeTab() : undefined,
     userId: userId(),
@@ -1091,7 +1090,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       const view = activeListView();
       // The clientFilters predicates can't separate signal from noise emails
       // (the email branch defers to the server), so importance tabs gate
-      // websocket inserts item-side or the insert lands in both tabs. The
+      // websocket inserts row-side or the insert lands in both tabs. The
       // importance is captured from the same filter state the query key
       // compiles from, so a cached tab keeps gating by its own membership
       // after a tab switch.
@@ -1101,7 +1100,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         showSupportedForeignEntities: showSupportedForeignEntitiesFF().enabled,
         onBeforeGraphqlRefresh: () => groupQueries.resetToInitialPage(),
         meta: {
-          itemFilter: createSoupViewItemFilter(itemFilterSnapshot(view)),
+          itemFilter: createSoupViewEntityFilter(filterSnapshot(view)),
           insertFilter: emailImportanceInsertFilter(emailImportance),
         },
       };
@@ -1372,7 +1371,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Group readers test every row against this filter: rebuild it only when
   // the view's filter state changes, not on every query option read.
   const groupEntityFilter = createMemo(() =>
-    createSoupViewEntityFilter(itemFilterSnapshot(activeListView()))
+    createSoupViewEntityFilter(filterSnapshot(activeListView()))
   );
 
   const groupQueries = createGroupedSoupQueries({
@@ -1382,23 +1381,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
       const data = itemsSource().data();
       const groups = data?.groups;
-      const items = data?.itemsById;
       const entitiesById = data?.entitiesById;
-      if (!groups || !(items || entitiesById)) return;
-      return { groups, items, entitiesById, cachedMail: data?.cachedMail };
+      if (!groups || !entitiesById) return;
+      return { groups, entitiesById, cachedMail: data?.cachedMail };
     }),
-    queryOptions: () => {
-      const view = activeListView();
-      const emailImportance = queryFilters.state.include.emailImportance;
-      return {
-        enabled: enabled() && !search.isSearching() && !searchAwaitingInput(),
-        meta: {
-          itemFilter: createSoupViewItemFilter(itemFilterSnapshot(view)),
-          insertFilter: emailImportanceInsertFilter(emailImportance),
-        },
-        entityFilter: groupEntityFilter(),
-      };
-    },
+    queryOptions: () => ({
+      enabled: enabled() && !search.isSearching() && !searchAwaitingInput(),
+      entityFilter: groupEntityFilter(),
+    }),
   });
 
   const groupQueryFor = (groupKey: string) => groupQueries.map().get(groupKey);

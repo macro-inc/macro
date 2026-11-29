@@ -1,3 +1,5 @@
+import type { EntityData } from '@entity';
+import type { SoupEntityFilter } from '@queries/soup/items';
 import type { ListedDatabase } from '@service-storage/generated/schemas/listedDatabase';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +27,7 @@ const mocks = vi.hoisted(() => ({
     refresh: vi.fn(async () => {}),
     fetchNextPage: vi.fn(async () => {}),
   },
+  soupOptions: undefined as (() => unknown) | undefined,
 }));
 vi.mock('@queries/storage/databases', () => ({
   useDatabasesQuery: () => mocks.database,
@@ -40,11 +43,10 @@ vi.mock('@queries/storage/forms', () => ({
   }),
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => mocks.soup,
-}));
-vi.mock('@queries/soup/transform-utils', () => ({
-  isDisplayableSoupItem: () => true,
-  mapApiSoupItemToEntity: vi.fn(),
+  useSoupAstItemsQuery: (_args: unknown, options?: () => unknown) => {
+    mocks.soupOptions = options;
+    return mocks.soup;
+  },
 }));
 vi.mock('@app/features/soup/entity-notifications', () => ({
   withEntityNotifications: (entity: unknown) => entity,
@@ -162,5 +164,35 @@ describe('Drive database source integration', () => {
     mocks.soup.isSuccess = false;
     expect(source.hasData()).toBe(true);
     expect(source.error()).toBe(mocks.soup.error);
+  });
+});
+
+describe('Drive cache membership', () => {
+  it('admits mapped rows in the open location and leaves scoped documents to the server', () => {
+    setup();
+    const options = mocks.soupOptions;
+    if (!options) throw new Error('the Drive source queries Soup');
+    const { meta } = options() as {
+      meta: { insertFilter: SoupEntityFilter; itemFilter: SoupEntityFilter };
+    };
+    const mine = {
+      type: 'document',
+      id: 'mine',
+      name: 'Mine',
+      ownerId: 'me',
+      fileType: 'md',
+    } as EntityData;
+    const theirs = { ...mine, id: 'theirs', ownerId: 'other' } as EntityData;
+    const chat = {
+      type: 'chat',
+      id: 'chat',
+      name: 'Chat',
+      ownerId: 'me',
+    } as EntityData;
+    expect(meta.itemFilter(mine)).toBe(true);
+    expect(meta.itemFilter(theirs)).toBe(false);
+    // Inserts carry no attachment status, so a scoped list waits for its page.
+    expect(meta.insertFilter(mine)).toBe(false);
+    expect(meta.insertFilter(chat)).toBe(true);
   });
 });

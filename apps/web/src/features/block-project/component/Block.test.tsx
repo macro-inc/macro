@@ -24,7 +24,7 @@ vi.mock('@app/features/next-soup/filters/filter-store', () => ({
   defineQueryFilters: () => ({}),
 }));
 vi.mock('@app/features/next-soup/filters/query-filters', () => ({
-  soupItemMatchesProjectMembership: () => true,
+  entityMatchesProjectMembership: () => true,
 }));
 vi.mock('@app/features/next-soup/soup-context', () => ({
   SoupContextProvider: (props: ParentProps) => props.children,

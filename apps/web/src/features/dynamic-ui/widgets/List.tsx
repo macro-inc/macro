@@ -13,7 +13,7 @@ import {
   queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
 import type { FieldFilters } from '@app/features/next-soup/filters/filter-store/types';
-import { soupItemMatchesQuery } from '@app/features/next-soup/filters/query-filters';
+import { entityMatchesQuery } from '@app/features/next-soup/filters/query-filters';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -29,8 +29,8 @@ import type { WithNotification } from '@entity/types/notification';
 import { translatesAsGroupedSoup } from '@queries/soup/graphql/ast';
 import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
 import {
-  type SoupApiItemFilter,
   type SoupAstItemsQueryArgs,
+  type SoupEntityFilter,
   useSoupAstItemsQuery,
 } from '@queries/soup/items';
 import { formatDocumentName } from '@service-storage/util/filename';
@@ -142,8 +142,8 @@ const GROUP_BY_BY_NAME: Record<
 
 // Cached query meta outlives the widget; the gate closes over the plain query
 // snapshot only, never the component scope.
-function queryItemFilter(source: Query): SoupApiItemFilter {
-  return (item) => soupItemMatchesQuery(item, source);
+function queryItemFilter(source: Query): SoupEntityFilter {
+  return (entity) => entityMatchesQuery(entity, source);
 }
 
 /** Keep task titles readable while retaining live properties and split navigation. */
@@ -339,7 +339,7 @@ function Rows(props: ListProps) {
       // Unlike the soup view, this query has no client `itemFilter`, so the
       // normalized cache would prepend ANY optimistically/WS-inserted entity
       // into it (a new task landing in an email-scoped list, etc.). Gate inserts
-      // on the same `Query` that produced the AST so only matching items appear.
+      // on the same `Query` that produced the AST so only matching rows appear.
       return { meta: { itemFilter: queryItemFilter(query()) } };
     }
   );
