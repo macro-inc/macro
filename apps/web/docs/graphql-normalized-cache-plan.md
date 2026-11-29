@@ -1507,9 +1507,13 @@ tracked send of the same query: a write made while its pages show appears once
 the cache's answer replaces them. Only the tracked send the write waits for
 settles it, also when it answers after such a send took its key, and when the
 cache came back while it waited: an older answer of the key is no answer to
-it. A cache host that is present but
-disabled never answers, so there the list's revalidation owner, registered with
-the cached client, still reads its pages again after a write. Each tab counts
+it. A later tracked send of the key takes the wait over, and the cache can
+answer that send: once the cache is back, a cache-first read of an unpaged
+query settles the write on the cache's rows while its network reread is still
+out. The base does the same; tightening it is a follow-up. A cache host that
+is present but disabled never answers, so there the list's revalidation owner,
+registered with the cached client, still reads its pages again after a write.
+Each tab counts
 these outcomes unsampled and sends them as `graphql_cache.read.summary` (reads
 by surface, source, skip reason and wait bucket) on the first outcome five
 minutes after the last summary and whenever the page is hidden. The routed
