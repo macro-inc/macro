@@ -398,28 +398,26 @@ function countFetchedAnswers(client: QueryClient) {
  * fetched, for a failed write to put back. A viewport that fetched again
  * while the write was out gets its older answer back with that answer's
  * order: kept at the newer fetch, the older answer would count as newer than
- * what the other transport fetched since, and be seeded over it.
+ * what the other transport fetched since, and be seeded over it. A viewport
+ * removed while the write was out stays removed, and one created again under
+ * its key keeps what it fetched: neither held the write.
  */
 export function snapshotOccurrenceViewports(client: QueryClient) {
   const cache = client.getQueryCache();
-  const saved = client
-    .getQueriesData<CalendarOccurrencesData>({
-      queryKey: calendarKeys.occurrences._def,
-    })
-    .map(([queryKey, data]) => {
-      const query = cache.find({ queryKey, exact: true });
-      return {
-        queryKey,
-        data,
-        order: query ? fetchedAnswerOrder.get(query) : undefined,
-      };
-    });
+  const saved = cache
+    .findAll({ queryKey: calendarKeys.occurrences._def })
+    .map((query) => ({
+      query,
+      data: client.getQueryData<CalendarOccurrencesData>(query.queryKey),
+      order: fetchedAnswerOrder.get(query),
+    }));
   return () => {
-    for (const { queryKey, data, order } of saved) {
+    for (const { query, data, order } of saved) {
       if (data === undefined) continue;
-      client.setQueryData(queryKey, data);
-      const query = cache.find({ queryKey, exact: true });
-      if (!query) continue;
+      if (cache.find({ queryKey: query.queryKey, exact: true }) !== query) {
+        continue;
+      }
+      client.setQueryData(query.queryKey, data);
       if (order === undefined) fetchedAnswerOrder.delete(query);
       else fetchedAnswerOrder.set(query, order);
     }
