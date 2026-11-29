@@ -346,10 +346,12 @@ commits its coverage). When another cache host replaces the one a viewport reads
 still out on the old host, or a retry waiting for the network, reads again on
 the replacement. The viewport's own read already running there stays, such as
 one a refresh started while the old read was cancelled; another query client
-reading the same week there does not count. A viewport that switches transport
-(a host arrives, returns or leaves) shows what the other transport showed,
-rather than older events its new key held, and reads once; options that
-recompute without a switch leave its key as it is. Retry takes the same path.
+reading the same week there does not count. When a viewport's transport changes
+(a host arrives, returns or leaves, also while the viewport is closed), its
+key takes the other transport's events and reads once if it holds nothing or
+an answer fetched before the other key's; a key holding the newer answer keeps
+it and reads nothing. Only a fetch counts as an answer: a copy, an optimistic
+patch or a rollback does not. Retry takes the same path.
 Span `calendar.occurrences.read` records which
 path answered (`calendar.read.source`) and why it fell back
 (`calendar.read.fallback_reason`, `calendar.read.cache_error`), with the shared
