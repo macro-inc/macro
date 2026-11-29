@@ -8,6 +8,7 @@ function SizesDemo() {
       <Spinner size="sm" />
       <Spinner size="md" />
       <Spinner size="lg" />
+      <Spinner track="border" class="text-warning" />
     </div>
   );
 }
@@ -39,6 +40,7 @@ export default defineDoc({
       'Give standalone spinners a label that describes the pending operation.',
       'Use decorative beside loading text or inside an already-labelled control.',
       'Use a progress bar when the amount of work is known.',
+      'Use the border track for running checks with a warning-colored arc.',
     ],
     dont: [
       'Announce the same loading message from both a spinner and its parent.',

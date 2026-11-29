@@ -160,14 +160,17 @@ describe('on touch', () => {
     return {
       value,
       slidingPill: () => document.querySelector('[role=presentation]'),
+      groupedFrame: () =>
+        document.querySelector('.overflow-hidden.border-edge-button'),
     };
   };
 
   it.each([
     { touch: undefined, slides: true },
     { touch: 'pills' as const, slides: false },
+    { touch: 'grouped' as const, slides: false },
   ])('selects with touch=$touch, sliding pill: $slides', (row) => {
-    const { value, slidingPill } = renderTouch(row.touch);
+    const { value, slidingPill, groupedFrame } = renderTouch(row.touch);
     expect(value()).toBe('unavailable');
     expect(
       screen
@@ -178,6 +181,10 @@ describe('on touch', () => {
       screen.getByRole('radio', { name: 'Unavailable', checked: true })
     ).toBeTruthy();
     expect(slidingPill() !== null).toBe(row.slides);
+    if (row.touch === 'grouped') {
+      expect(groupedFrame()?.classList.contains('p-0')).toBe(true);
+      expect(groupedFrame()?.classList.contains('p-0.5')).toBe(false);
+    }
   });
 });
 

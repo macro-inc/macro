@@ -210,6 +210,23 @@ function FilledChoicesDemo() {
   );
 }
 // #endregion
+// #region demo:touch-grouped
+function TouchGroupedDemo() {
+  const [value, setValue] = createSignal<'overview' | 'changes'>('overview');
+  return (
+    <Tabs
+      aria-label="Pull request sections"
+      touch="grouped"
+      options={[
+        { value: 'overview', label: 'Overview' },
+        { value: 'changes', label: 'Changes' },
+      ]}
+      value={value()}
+      onChange={setValue}
+    />
+  );
+}
+// #endregion
 export default defineDoc({
   name: 'Tabs',
   category: 'Navigation',
@@ -240,6 +257,13 @@ export default defineDoc({
       description:
         'Separate 28px choices pair solid accent selection with its foreground token. Radio and keyboard behavior stays shared.',
       render: FilledChoicesDemo,
+    },
+    {
+      id: 'touch-grouped',
+      title: 'Grouped on touch',
+      description:
+        '`touch="grouped"` keeps the desktop grouped frame on touch. The frame omits its inset padding so 32px items form a 34px bordered track; the default touch sliding pill stays unchanged.',
+      render: TouchGroupedDemo,
     },
     {
       id: 'counts',

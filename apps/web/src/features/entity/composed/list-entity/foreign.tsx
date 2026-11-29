@@ -7,7 +7,7 @@ import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import CheckCircle from '@phosphor-icons/core/assets/fill/check-circle-fill.svg?component-solid';
 import XCircle from '@phosphor-icons/core/assets/fill/x-circle-fill.svg?component-solid';
-import { Button, cn, Layer, Surface } from '@ui';
+import { Button, cn, Layer, Spinner, Surface } from '@ui';
 import {
   createSignal,
   For,
@@ -136,7 +136,13 @@ const CHECK_RUN_STATE_LABELS: Record<string, string> = {
   waiting: 'Waiting',
 };
 
-type CheckVisualState = 'success' | 'failure' | 'pending' | 'skipped' | 'none';
+type CheckVisualState =
+  | 'success'
+  | 'failure'
+  | 'pending'
+  | 'running'
+  | 'skipped'
+  | 'none';
 
 function checkState(entity: GithubPullRequestEntity): CheckVisualState {
   const counts = checkCounts(entity);
@@ -209,11 +215,16 @@ export function checkDurationText(
 export function CheckStateIcon(props: {
   state: CheckVisualState;
   circle?: boolean;
-  size?: 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   class?: string;
 }) {
-  const iconSize = (normal: string) =>
-    props.size === 'lg' ? 'size-4.5' : normal;
+  const iconSize = (normal: string) => {
+    if (props.size === 'lg') return 'size-4.5';
+    if (props.size === 'md') return 'size-4';
+    if (props.size === 'sm') return 'size-3.5';
+    if (props.size === 'xs') return 'size-3';
+    return normal;
+  };
   return (
     <span
       class={cn(
@@ -224,50 +235,33 @@ export function CheckStateIcon(props: {
       <Show when={props.state === 'success'}>
         <Show
           when={props.circle}
-          fallback={
-            <Check
-              class={cn(
-                iconSize(props.size === 'md' ? 'size-4' : 'size-3'),
-                'text-success'
-              )}
-            />
-          }
+          fallback={<Check class={cn(iconSize('size-3'), 'text-success')} />}
         >
-          <CheckCircle
-            class={cn(
-              iconSize(props.size === 'md' ? 'size-4' : 'size-5'),
-              'text-success'
-            )}
-          />
+          <CheckCircle class={cn(iconSize('size-5'), 'text-success')} />
         </Show>
       </Show>
       <Show when={props.state === 'failure'}>
         <Show
           when={props.circle}
-          fallback={
-            <X
-              class={cn(
-                iconSize(props.size === 'md' ? 'size-4' : 'size-3'),
-                'text-failure'
-              )}
-            />
-          }
+          fallback={<X class={cn(iconSize('size-3'), 'text-failure')} />}
         >
-          <XCircle
-            class={cn(
-              iconSize(props.size === 'md' ? 'size-4' : 'size-5'),
-              'text-failure'
-            )}
-          />
+          <XCircle class={cn(iconSize('size-5'), 'text-failure')} />
         </Show>
+      </Show>
+      <Show when={props.state === 'running'}>
+        <Spinner
+          decorative
+          track="border"
+          class={cn(iconSize('size-5'), 'text-alert-ink')}
+        />
       </Show>
       <Show when={props.state === 'pending'}>
         <div class="relative size-full inline-flex items-center justify-center">
           <span
             class={cn(
-              'size-4 rounded-full',
+              iconSize(props.circle ? 'size-5' : 'size-4'),
+              'rounded-full',
               props.circle && [
-                iconSize('size-5'),
                 'animate-spin',
                 'bg-[conic-gradient(from_0deg,var(--color-alert-ink)_0deg,var(--color-alert-ink)_60deg,rgb(from_var(--color-alert-ink)_r_g_b/0.2)_120deg,transparent_260deg,transparent_360deg)]',
                 '[mask:radial-gradient(farthest-side,transparent_calc(100%-1.5px),#000_calc(100%-1.5px))]',
@@ -278,17 +272,15 @@ export function CheckStateIcon(props: {
           <span
             class={cn(
               'absolute rounded-full bg-alert-ink',
-              props.circle ? 'size-2' : 'size-1.5'
+              props.circle ? 'size-2' : 'size-1.5',
+              props.size === 'xs' && (props.circle ? 'size-1.5' : 'size-1')
             )}
           />
         </div>
       </Show>
       <Show when={props.state === 'skipped'}>
         <MinusCircle
-          class={cn(
-            iconSize(props.size === 'md' ? 'size-4' : 'size-5'),
-            'text-ink-extra-muted/50'
-          )}
+          class={cn(iconSize('size-5'), 'text-ink-extra-muted/50')}
         />
       </Show>
       <Show when={props.state === 'none'}>

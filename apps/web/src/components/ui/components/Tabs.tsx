@@ -82,9 +82,14 @@ function tabContentClasses(size: TabsSize) {
 /**
  * Desktop joins options inside one segmented frame. Touch keeps the treatment each
  * surface already had: a sliding pill, a bordered inset track, divided
- * segments, or separate pills.
+ * segments, separate pills, or an explicitly grouped frame.
  */
-export type TabsTouchStyle = 'pill' | 'inset' | 'segmented' | 'pills';
+export type TabsTouchStyle =
+  | 'pill'
+  | 'inset'
+  | 'segmented'
+  | 'pills'
+  | 'grouped';
 
 export type TabsProps<T extends string> = {
   'aria-label': string;
@@ -128,7 +133,7 @@ export type TabsProps<T extends string> = {
  * @do Use `iconOnly` to collapse a narrow header; keep `label` as the name.
  * @do Use `size` to match neighbouring controls: `md` beside 32px buttons.
  * @do Set `touch` to the look the surface had on touch: `pill` (sliding),
- *   `inset`, `segmented`, or `pills` for separate pills.
+ *   `inset`, `segmented`, `pills` for separate pills, or `grouped` for a shared frame.
  * @dont Do not build tabs from Buttons, a ButtonGroup, or HeaderActionGroup.
  * @dont Do not put Tabs inside a HeaderActionGroup or ButtonGroup.
  * @dont Do not use Tabs for tabs that own panels or a dynamic collection; use TabSelector.
@@ -196,7 +201,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
         </Match>
         <Match
           when={
-            !isTouchDevice() &&
+            (!isTouchDevice() || touchStyle() === 'grouped') &&
             !props.wrap &&
             (props.variant === undefined || props.variant === 'grouped')
           }
@@ -204,9 +209,11 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
           <div
             class={cn(
               'inline-flex min-w-0 items-stretch overflow-hidden rounded-full border border-edge-button bg-control gap-0.5',
-              props.size === 'composer'
-                ? 'px-1 py-0 text-sm leading-[inherit]'
-                : 'p-0.5',
+              touchStyle() === 'grouped'
+                ? 'p-0'
+                : props.size === 'composer'
+                  ? 'px-1 py-0 text-sm leading-[inherit]'
+                  : 'p-0.5',
               labeledControlFrames[props.size ?? 'md'],
               props.fullWidth && 'w-full'
             )}

@@ -6,6 +6,8 @@ export type SpinnerSize = 'sm' | 'md' | 'lg';
 
 export type SpinnerProps = {
   size?: SpinnerSize;
+  /** Use the semantic border track for check status, rather than a quiet current-color track. */
+  track?: 'current' | 'border';
   label?: string;
   /** Use when nearby content already describes the loading state. */
   decorative?: boolean;
@@ -43,7 +45,13 @@ export function Spinner(props: SpinnerProps) {
         aria-hidden="true"
         class="size-full motion-safe:animate-spin"
       >
-        <circle cx="12" cy="12" r="9" opacity="0.2" />
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          class={props.track === 'border' ? 'stroke-edge-muted' : undefined}
+          opacity={props.track === 'border' ? undefined : '0.2'}
+        />
         <circle
           cx="12"
           cy="12"
