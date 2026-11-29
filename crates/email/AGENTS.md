@@ -405,8 +405,10 @@ tools — hexagonal, heavily feature-gated.
   included, who is a contact of a sync-off company, or a hidden contact or
   one of a hidden company for a plain member, leaves the thread out; change
   it with `crm_fut` (`test/crm_team_read/hidden.rs`). It resolves the vetoed
-  contacts once per page and tests each thread against them; per-thread CRM
-  lookups cost several times the page. Selected mode also resolves the
+  addresses once per page and tests each thread's participants against them by
+  hashed membership; per-thread CRM lookups cost several times the page, and
+  joining the addresses to every read inbox's contacts grows with hidden
+  contacts times inboxes. Selected mode also resolves the
   active policy's live targets once per page, retaining bounded IDs for
   per-thread indexed probes. Its positive-target probe runs before the
   record probe and
