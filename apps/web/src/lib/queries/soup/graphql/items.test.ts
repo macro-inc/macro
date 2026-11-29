@@ -3980,9 +3980,10 @@ describe('createGraphqlSoupItemsQuery', () => {
         authenticated: true,
       });
       const cache = deviceCache();
-      cache.put(row('inserted'));
+      // A list of active items: Done drops a row from it.
+      cache.put(row('inserted', { notificationState: 'UNSEEN' }));
       const feed = mountFeed('notified_at', {
-        filters: NOT_DONE,
+        filters: { documentFilter: ACTIVE },
       });
       try {
         feed.firstPage([{ id: 'listed' }]);
@@ -3996,7 +3997,7 @@ describe('createGraphqlSoupItemsQuery', () => {
           notificationIds: [],
         });
         await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
-        cache.put(row('inserted', { done: true }));
+        cache.put(row('inserted', { notificationState: 'DONE' }));
         await settle();
         overlay.release();
         await settle();
