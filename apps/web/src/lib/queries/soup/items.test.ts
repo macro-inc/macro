@@ -32,21 +32,20 @@ function makeGraphqlQuery(enabled: boolean) {
 }
 
 vi.mock('./graphql/items', () => ({
-  createGraphqlSoupAstItemsQuery: vi.fn(() => flatQuery),
+  createGraphqlSoupItemsQuery: vi.fn(() => flatQuery),
 }));
 vi.mock('./graphql/grouped-items', () => ({
-  createGraphqlGroupedSoupAstItemsQuery: vi.fn(() => groupedQuery),
+  createGraphqlGroupedSoupItemsQuery: vi.fn(() => groupedQuery),
 }));
 
 import {
   graphqlSoupFeedLists,
   refreshActiveGraphqlSoupQueries,
 } from './graphql/active-queries';
-import { makeGraphqlGroupedSoupInput } from './graphql/ast';
-import { createGraphqlGroupedSoupAstItemsQuery } from './graphql/grouped-items';
-import { createGraphqlSoupAstItemsQuery } from './graphql/items';
+import { UnsupportedGraphqlSoupError } from './graphql/filter-ast';
+import { createGraphqlSoupItemsQuery } from './graphql/items';
 import { UntranslatableSoupListError } from './graphql/untranslatable';
-import { type SoupAstItemsQuery, useSoupAstItemsQuery } from './items';
+import { type SoupAstItemsQuery, useSoupItemsQuery } from './items';
 
 let disposeRoot: (() => void) | undefined;
 
@@ -54,15 +53,14 @@ function mountGroupedQuery(networkPaused = false): SoupAstItemsQuery {
   let query: SoupAstItemsQuery | undefined;
   createRoot((dispose) => {
     disposeRoot = dispose;
-    query = useSoupAstItemsQuery(
+    query = useSoupItemsQuery(
       () => ({
-        params: {},
-        body: {},
         groupBy: {
-          type: 'property',
+          field: 'PROPERTY',
           propertyDefinitionId: 'priority',
           entityType: 'TASK',
         },
+        filters: {},
       }),
       () => ({ networkPaused })
     );
@@ -105,14 +103,12 @@ describe('Soup list facade', () => {
   it('forwards the channel list projection only to the flat GraphQL query', () => {
     createRoot((dispose) => {
       disposeRoot = dispose;
-      useSoupAstItemsQuery(
-        () => ({ params: {}, body: {} }),
+      useSoupItemsQuery(
+        () => ({ filters: {} }),
         () => ({ enabled: true, graphqlProjection: 'channel-list' })
       );
     });
-    const options = vi
-      .mocked(createGraphqlSoupAstItemsQuery)
-      .mock.calls[0][1]();
+    const options = vi.mocked(createGraphqlSoupItemsQuery).mock.calls[0][1]();
     expect(options.projection).toBe('channel-list');
   });
 
@@ -125,60 +121,42 @@ describe('Soup list facade', () => {
     (staleTime, expected) => {
       createRoot((dispose) => {
         disposeRoot = dispose;
-        useSoupAstItemsQuery(
-          () => ({ params: {}, body: {} }),
+        useSoupItemsQuery(
+          () => ({ filters: {} }),
           () => ({ enabled: true, staleTime })
         );
       });
       const options = vi
-        .mocked(createGraphqlSoupAstItemsQuery)
+        .mocked(createGraphqlSoupItemsQuery)
         .mock.calls.at(-1)?.[1]();
       expect(options?.staleTime).toBe(expected);
     }
   );
 
-  it.each(['inbox', 'drafts', 'sent', 'all'] as const)(
-    'shows the error state for grouped %s mail, which GraphQL cannot translate, and reads nothing',
-    async (emailView) => {
-      vi.mocked(createGraphqlGroupedSoupAstItemsQuery).mockImplementationOnce(
-        (args) => ({
-          ...groupedQuery,
-          // Use the real AST eligibility boundary, not the default supported mock.
-          isSupported: () => {
-            const request = args();
-            if (!request.groupBy) return false;
-            try {
-              makeGraphqlGroupedSoupInput({
-                ...request,
-                groupBy: request.groupBy,
-              });
-              return true;
-            } catch {
-              return false;
-            }
-          },
-          isEnabled: () => false,
-          data: () => ({ cachedMail: true, entities: [], groups: [] }),
-        })
-      );
+  it.each([false, true])(
+    'shows the error state for a list whose input GraphQL cannot read, and reads nothing (grouped: %s)',
+    async (grouped) => {
       const query = createRoot((dispose) => {
         disposeRoot = dispose;
-        return useSoupAstItemsQuery(() => ({
-          params: { sort_method: 'updated_at' },
-          body: { emailView },
-          groupBy: { type: 'date' },
-        }));
+        return useSoupItemsQuery(() => {
+          throw new UnsupportedGraphqlSoupError(
+            grouped ? 'grouped emailView inbox' : 'sort_method frecency'
+          );
+        });
       });
 
       expect(query.error).toBeInstanceOf(UntranslatableSoupListError);
       expect(query.fetchError).toBe(query.error);
       expect(query.isPending).toBe(false);
+      expect(query.isEnabled).toBe(false);
       await query.refetch();
       await query.fetchNextPage();
       await expect(query.refresh()).rejects.toBe(query.error);
       await refreshActiveGraphqlSoupQueries();
-      expect(groupedQuery.refresh).not.toHaveBeenCalled();
-      expect(groupedQuery.fetchNextPage).not.toHaveBeenCalled();
+      for (const list of [flatQuery, groupedQuery]) {
+        expect(list.refresh).not.toHaveBeenCalled();
+        expect(list.fetchNextPage).not.toHaveBeenCalled();
+      }
     }
   );
 
@@ -209,10 +187,10 @@ describe('Soup feed inserts', () => {
     vi.clearAllMocks();
     createRoot((dispose) => {
       disposeRoot = dispose;
-      useSoupAstItemsQuery(() => ({
-        params: { sort_method: 'touched_by_me' },
-        body: {},
-        groupBy: { type: 'date' },
+      useSoupItemsQuery(() => ({
+        groupBy: { field: 'DATE' },
+        sortMethod: 'TOUCHED_BY_ME',
+        filters: {},
       }));
     });
 
@@ -245,10 +223,7 @@ describe('Soup feed inserts', () => {
     });
     createRoot((dispose) => {
       disposeRoot = dispose;
-      useSoupAstItemsQuery(() => ({
-        params: { sort_method: 'notified_at' },
-        body: {},
-      }));
+      useSoupItemsQuery(() => ({ sortMethod: 'NOTIFIED_AT', filters: {} }));
     });
 
     const lists = await graphqlSoupFeedLists(

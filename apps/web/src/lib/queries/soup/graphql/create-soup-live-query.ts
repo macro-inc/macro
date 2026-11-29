@@ -105,6 +105,27 @@ export type SoupLiveRecord = GraphqlSoupItem | ChannelListRow;
 
 export type SoupProjection = 'channel-list' | 'preview' | 'mail-folder';
 
+/**
+ * The first page a list reads for its input: always expanded rows. A key the
+ * input already holds keeps its place, so the JSON matches the input's own.
+ */
+export function soupFirstPageInput(input: SoupLiveQueryInput): {
+  initial: SoupInitialInput;
+} {
+  return { initial: { ...input, expand: true } };
+}
+
+/**
+ * The key a list keys its freshness and persisted pages on. A change to it
+ * reads the list again.
+ */
+export function soupListInputKey(
+  projection: SoupProjection | undefined,
+  firstPage: { initial: SoupInitialInput } | undefined
+): string {
+  return JSON.stringify([projection, firstPage]);
+}
+
 export type SoupLiveQueryOptions = {
   enabled?: boolean;
   networkPaused?: boolean;
@@ -180,7 +201,8 @@ const hashListKey = (key: string): string => {
 // its list: the view and filters pick each thread's folder message, so an
 // alias-filtered Trash and the whole Trash keep their own rows. Continuation
 // pages share their first page's key.
-const soupVariables = (
+/** A list page's request variables. */
+export const soupVariables = (
   projection: SoupProjection | undefined,
   input: GraphqlSoupInput,
   listKey: string
@@ -269,7 +291,7 @@ export function createSoupLiveQuery(
 
   const firstPageInput = createMemo(() => {
     const input = request();
-    return input ? { initial: { ...input, expand: true } } : undefined;
+    return input ? soupFirstPageInput(input) : undefined;
   });
   type EntityHydration = {
     scope: GraphqlSoupInput;
@@ -324,7 +346,7 @@ export function createSoupLiveQuery(
     });
   const isSupported = () => firstPageInput() !== undefined;
   const inputKey = createMemo(() =>
-    JSON.stringify([options().projection, firstPageInput()])
+    soupListInputKey(options().projection, firstPageInput())
   );
   const staleTime = createMemo(() => options().staleTime);
   const fetches = createMemo(() => {

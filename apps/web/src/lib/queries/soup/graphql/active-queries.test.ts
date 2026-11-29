@@ -12,6 +12,7 @@ import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
 } from './active-queries';
+import { soupInputFilters } from './input-readers';
 
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
@@ -259,21 +260,26 @@ describe('active GraphQL Soup queries', () => {
     unregisterSuccess();
     consoleError.mockRestore();
   });
-  it('limits a scoped refresh to readers whose filter body matches', async () => {
+  it('limits a scoped refresh to readers whose input matches', async () => {
     const scoped = vi.fn(async () => {});
     const other = vi.fn(async () => {});
     const unbodied = vi.fn(async () => {});
     register({
       isEnabled: () => true,
       refresh: scoped,
-      body: () => ({ crma: { company: 'c' } }),
+      input: () => ({
+        initial: { filters: { crmAssociation: { companyId: 'c' } } },
+      }),
     });
-    register({ isEnabled: () => true, refresh: other, body: () => ({}) });
+    register({
+      isEnabled: () => true,
+      refresh: other,
+      input: () => ({ initial: { filters: {} } }),
+    });
     register({ isEnabled: () => true, refresh: unbodied });
 
     await refreshActiveGraphqlSoupQueries({
-      where: (body) =>
-        typeof body === 'object' && body !== null && 'crma' in body,
+      where: (input) => soupInputFilters(input)?.crmAssociation != null,
     });
     expect(scoped).toHaveBeenCalledOnce();
     expect(other).not.toHaveBeenCalled();
@@ -348,17 +354,17 @@ it.each([undefined, SYSTEM_PROPERTY_IDS.DUE_DATE])(
     register({
       isEnabled: () => true,
       refresh: dueRefresh,
-      body: () => ({
-        params: {
-          sort_method: 'property',
-          sort_property_definition_id: SYSTEM_PROPERTY_IDS.DUE_DATE,
+      input: () => ({
+        initial: {
+          sortMethod: 'PROPERTY',
+          sortPropertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
         },
       }),
     });
     register({
       isEnabled: () => true,
       refresh: ordinaryRefresh,
-      body: () => ({ params: { sort_method: 'updated_at' } }),
+      input: () => ({ initial: { sortMethod: 'UPDATED_AT' } }),
     });
 
     await refreshPropertyQueries(definitionId);
@@ -373,41 +379,47 @@ it.each([undefined, SYSTEM_PROPERTY_IDS.DUE_DATE])(
 it('matches selected sort/group definitions and date predicates, not ordinary option filters', async () => {
   onTestFinished(() => queryClient.clear());
   const id = SYSTEM_PROPERTY_IDS.STATUS;
+  const property = (literal: object) => ({
+    initial: { filters: { propertiesFilter: literal } },
+  });
   const matching = [
-    { params: { sort_method: 'property', sort_property_definition_id: id } },
     { initial: { sortMethod: 'PROPERTY', sortPropertyDefinitionId: id } },
-    { groupBy: { type: 'property', propertyDefinitionId: id } },
     { initial: { groupBy: { field: 'PROPERTY', propertyDefinitionId: id } } },
-    { params: { group_by: { property: { property_definition_id: id } } } },
-    { propf: { '!': { l: { pd: id, v: { dr: {} } } } } },
-    { propf: { l: { pd: id, v: { dr: { start: '2026-01-01T00:00:00Z' } } } } },
-    {
-      filters: {
-        propertiesFilter: {
-          not: {
-            literal: { propertyDefinitionId: id, value: { dateRange: {} } },
-          },
-        },
+    property({
+      not: { literal: { propertyDefinitionId: id, value: { dateRange: {} } } },
+    }),
+    property({
+      literal: {
+        propertyDefinitionId: id,
+        value: { dateRange: { start: '2026-01-01T00:00:00Z' } },
       },
-    },
-  ].map((body) => {
+    }),
+  ].map((input) => {
     const refresh = vi.fn(async () => {});
-    register({ isEnabled: () => true, refresh, body: () => body });
+    register({ isEnabled: () => true, refresh, input: () => input });
     return refresh;
   });
   const unrelated = [
-    { propf: { l: { pd: id, v: { so: 'option' } } } },
-    { propf: { l: { pd: id, v: { er: 'user' } } } },
+    property({
+      literal: { propertyDefinitionId: id, value: { selectOption: 'option' } },
+    }),
+    property({
+      literal: { propertyDefinitionId: id, value: { entityRef: 'user' } },
+    }),
     {
-      params: {
-        sort_method: 'property',
-        sort_property_definition_id: `${id}-other`,
+      initial: {
+        sortMethod: 'PROPERTY',
+        sortPropertyDefinitionId: `${id}-other`,
       },
     },
-    { groupBy: { type: 'property', propertyDefinitionId: `${id}-other` } },
-  ].map((body) => {
+    {
+      initial: {
+        groupBy: { field: 'PROPERTY', propertyDefinitionId: `${id}-other` },
+      },
+    },
+  ].map((input) => {
     const refresh = vi.fn(async () => {});
-    register({ isEnabled: () => true, refresh, body: () => body });
+    register({ isEnabled: () => true, refresh, input: () => input });
     return refresh;
   });
   await refreshPropertyQueries(id);

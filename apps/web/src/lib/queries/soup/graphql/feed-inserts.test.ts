@@ -90,9 +90,16 @@ function recordSpans(): RecordedSpan[] {
   return spans;
 }
 
-/** A mounted flat list, registered as `useSoupAstItemsQuery` registers one. */
+/** The GraphQL sort of a list in each feed, or of a list in none. */
+const FEED_SORT = {
+  notified_at: 'NOTIFIED_AT',
+  touched_by_me: 'TOUCHED_BY_ME',
+  updated_at: 'UPDATED_AT',
+} as const;
+
+/** A mounted flat list, registered as `useSoupItemsQuery` registers one. */
 function mountFeed(
-  sortMethod: string,
+  sortMethod: keyof typeof FEED_SORT,
   holds: (key: string) => boolean,
   takesInserts: (key: string) => Promise<boolean | 'unanswered'> = async () =>
     true
@@ -103,7 +110,7 @@ function mountFeed(
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       refresh,
-      body: () => ({ params: { sort_method: sortMethod } }),
+      input: () => ({ initial: { sortMethod: FEED_SORT[sortMethod] } }),
       holds,
       insertTarget: () => target,
       takesInserts,

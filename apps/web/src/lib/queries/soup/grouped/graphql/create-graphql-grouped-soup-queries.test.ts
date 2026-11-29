@@ -41,7 +41,7 @@ vi.mock('@queries/client', async () => {
 
 import { queryClient } from '@queries/client';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
-import { createGraphqlGroupedSoupAstItemsQuery } from '@queries/soup/graphql/grouped-items';
+import { createGraphqlGroupedSoupItemsQuery } from '@queries/soup/graphql/grouped-items';
 import {
   createGraphqlSoupDeletion,
   GRAPHQL_SOUP_DELETE_MUTATION_KEY,
@@ -50,6 +50,7 @@ import {
   groupedSoupInputKey,
   groupedSoupLogicalViewKey,
 } from '@queries/soup/grouped/graphql-operation-registry';
+import { graphqlGroupByInput } from '@queries/soup/grouped/group-by-input';
 import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
 import type { GroupSoupQueryVariables } from '@service-storage/graphql/generated/graphql';
 import { createGraphqlGroupedSoupQueries } from './create-graphql-grouped-soup-queries';
@@ -164,14 +165,17 @@ function setup(options: { groupByField?: Accessor<GroupByField> } = {}) {
 
   let grouped!: ReturnType<typeof createGraphqlGroupedSoupQueries>;
   const dispose = createRoot((rootDispose) => {
-    const parent = createGraphqlGroupedSoupAstItemsQuery(
+    const parent = createGraphqlGroupedSoupItemsQuery(
       () => ({
-        params: { limit: 2, sort_method: 'updated_at' },
-        body: {},
-        groupBy: options.groupByField?.() ?? {
-          type: 'property',
-          propertyDefinitionId: 'status-definition',
-        },
+        groupBy: graphqlGroupByInput(
+          options.groupByField?.() ?? {
+            type: 'property',
+            propertyDefinitionId: 'status-definition',
+          }
+        ),
+        limit: 2,
+        sortMethod: 'UPDATED_AT',
+        filters: {},
       }),
       () => ({ enabled: true })
     );

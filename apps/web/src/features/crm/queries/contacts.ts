@@ -13,7 +13,7 @@ import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrmContacts } from './list-refresh';
+import { inputCanIncludeCrmContacts } from './list-refresh';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -233,7 +233,7 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                   if (!cacheWrite.isCurrent()) return;
                   await Promise.all([
                     refreshActiveGraphqlSoupQueries({
-                      where: listCanIncludeCrmContacts,
+                      where: inputCanIncludeCrmContacts,
                       unmaintainedOnly: true,
                     }),
                     deps.client.invalidateQueries({

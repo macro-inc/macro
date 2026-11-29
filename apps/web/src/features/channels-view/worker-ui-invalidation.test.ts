@@ -108,7 +108,7 @@ import {
   disposeChannelNotificationRefresh,
 } from '../../lib/queries/channel/notification-refresh';
 import { channelListRow } from '../../lib/queries/soup/graphql/channel-list-row';
-import { createGraphqlSoupAstItemsQuery } from '../../lib/queries/soup/graphql/items';
+import { createGraphqlSoupItemsQuery } from '../../lib/queries/soup/graphql/items';
 
 type WireNotification = {
   id: string;
@@ -540,17 +540,22 @@ describe('worker-to-UI invalidation through CacheWorkerCore and CoordinatorCore'
     });
     runtimeState.host = host;
 
-    const joinedArgs = () => ({
-      params: { limit: 50, sort_method: 'created_at' as const },
-      body: { chanf: { l: { IsParticipant: true } } } as never,
+    const joinedInput = () => ({
+      limit: 50,
+      sortMethod: 'CREATED_AT' as const,
+      filters: { channelFilter: { literal: { isParticipant: true } } },
     });
-    const byIdArgs = () => ({
-      params: { limit: 50, sort_method: 'created_at' as const },
-      body: {
-        chanf: {
-          '|': [{ l: { ChannelId: 'ch-3' } }, { l: { ChannelId: 'ch-4' } }],
+    const byIdInput = () => ({
+      limit: 50,
+      sortMethod: 'CREATED_AT' as const,
+      filters: {
+        channelFilter: {
+          or: {
+            left: { literal: { channelId: 'ch-3' } },
+            right: { literal: { channelId: 'ch-4' } },
+          },
         },
-      } as never,
+      },
     });
 
     const {
@@ -561,7 +566,7 @@ describe('worker-to-UI invalidation through CacheWorkerCore and CoordinatorCore'
       byIdUnread,
       dispose,
     } = createRoot((dispose) => {
-      const joinedQuery = createGraphqlSoupAstItemsQuery(joinedArgs, () => ({
+      const joinedQuery = createGraphqlSoupItemsQuery(joinedInput, () => ({
         enabled: true,
         projection: 'channel-list',
         cacheFirstEntities: [
@@ -569,7 +574,7 @@ describe('worker-to-UI invalidation through CacheWorkerCore and CoordinatorCore'
           { entityType: 'CHANNEL', entityId: 'ch-2' },
         ],
       }));
-      const byIdQuery = createGraphqlSoupAstItemsQuery(byIdArgs, () => ({
+      const byIdQuery = createGraphqlSoupItemsQuery(byIdInput, () => ({
         enabled: true,
         projection: 'channel-list',
         cacheFirstEntities: [

@@ -15,7 +15,7 @@ import { runConcurrently } from '../core/run-concurrently';
 import type { CrmRecordDependencies } from './dependencies';
 import { fetchCrmExportCompanies } from './export';
 import { crmKeys } from './keys';
-import { listCanIncludeCrm } from './list-refresh';
+import { inputCanIncludeCrm } from './list-refresh';
 import { pipelineCell, pipelineViewColumn } from './pipeline-data';
 
 const CONCURRENCY = 4;
@@ -224,7 +224,7 @@ export function createPipelineTransfer(
       await Promise.all([
         deps.client.invalidateQueries({ queryKey: soupKeys._def }),
         // Imported records come back as no Soup rows for the GraphQL cache.
-        refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrm }),
+        refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrm }),
         deps.client.invalidateQueries({
           queryKey: crmKeys.pipelineTable(pipeline.id).queryKey,
         }),

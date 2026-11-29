@@ -17,8 +17,7 @@ let testQueryClient: QueryClient;
 
 const refreshActiveGraphqlSoupQueriesMock = vi.hoisted(() => vi.fn());
 vi.mock('../graphql/active-queries', async (importOriginal) => ({
-  soupBodySortsBy: (await importOriginal<typeof ActiveQueries>())
-    .soupBodySortsBy,
+  ...(await importOriginal<typeof ActiveQueries>()),
   refreshActiveGraphqlSoupQueries: refreshActiveGraphqlSoupQueriesMock,
 }));
 
@@ -134,9 +133,9 @@ describe('refetchSoupEntity', () => {
     // A created document joins no provider folder, so Spam and Trash stay put;
     // without an insert, touched feeds are read again too.
     const where = refreshWhere();
-    expect(where({ emailView: 'trash' })).toBe(false);
-    expect(where({ emailView: 'inbox' })).toBe(true);
-    expect(where({ params: { sort_method: 'touched_by_me' } })).toBe(true);
+    expect(where({ initial: { emailView: 'TRASH' } })).toBe(false);
+    expect(where({ initial: { emailView: 'INBOX' } })).toBe(true);
+    expect(where({ initial: { sortMethod: 'TOUCHED_BY_ME' } })).toBe(true);
   });
 
   it.each(['channelThread', 'agentSession', 'foreignEntity'] as const)(
@@ -155,8 +154,8 @@ describe('refetchSoupEntity', () => {
       // Every list the write can reach, touched feeds included; Spam and Trash
       // admit no created entity.
       const where = refreshWhere();
-      expect(where({ params: { sort_method: 'touched_by_me' } })).toBe(true);
-      expect(where({ emailView: 'spam' })).toBe(false);
+      expect(where({ initial: { sortMethod: 'TOUCHED_BY_ME' } })).toBe(true);
+      expect(where({ initial: { emailView: 'SPAM' } })).toBe(false);
     }
   );
 
@@ -178,8 +177,8 @@ describe('refetchSoupEntity', () => {
     );
     expect(hasOwnTouchFloor('doc-new')).toBe(true);
     const where = refreshWhere();
-    expect(where({ params: { sort_method: 'touched_by_me' } })).toBe(false);
-    expect(where({ params: { sort_method: 'updated_at' } })).toBe(true);
+    expect(where({ initial: { sortMethod: 'TOUCHED_BY_ME' } })).toBe(false);
+    expect(where({ initial: { sortMethod: 'UPDATED_AT' } })).toBe(true);
   });
 
   it('stamps and inserts an own touch without refreshing other lists', () => {

@@ -24,6 +24,36 @@ describe('soupQueryExcludesDone', () => {
     for (const key of cases) expect(soupQueryExcludesDone(key)).toBe(true);
   });
 
+  it('reads a GraphQL input as its REST body', () => {
+    expect(soupQueryExcludesDone([{ emailView: 'INBOX' }])).toBe(true);
+    expect(
+      soupQueryExcludesDone([
+        {
+          filters: {
+            emailFilter: {
+              or: {
+                left: { literal: { notificationState: 'UNSEEN' } },
+                right: { literal: { notificationState: 'SEEN' } },
+              },
+            },
+          },
+        },
+      ])
+    ).toBe(true);
+    expect(soupQueryExcludesDone([{ emailView: 'ALL' }])).toBe(false);
+    expect(
+      soupQueryExcludesDone([
+        {
+          filters: {
+            documentFilter: {
+              not: { literal: { notificationState: 'UNSEEN' } },
+            },
+          },
+        },
+      ])
+    ).toBe(false);
+  });
+
   it('keeps done-inclusive views', () => {
     expect(soupQueryExcludesDone([{ emailView: 'all' }])).toBe(false);
   });

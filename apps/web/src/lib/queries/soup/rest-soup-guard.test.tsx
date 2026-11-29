@@ -17,9 +17,8 @@ vi.mock('@core/util/fetchWithToken', async () => {
 });
 
 // The GraphQL list bindings need a live urql client; these stand-ins answer
-// as the real ones do for the one thing under test: whether the request has a
-// GraphQL translation. A list without one has no input and never fetches.
-type ListArgs = Accessor<{ params: object; body: object; groupBy?: object }>;
+// as the real ones do for the one thing under test: whether the list has an
+// input. A list without one never fetches.
 function graphqlList(translates: () => boolean) {
   return {
     data: () => undefined,
@@ -39,37 +38,14 @@ function graphqlList(translates: () => boolean) {
     refresh: async () => undefined,
   };
 }
-vi.mock('./graphql/items', async () => {
-  const { makeGraphqlSoupInput } =
-    await vi.importActual<typeof import('./graphql/ast')>('./graphql/ast');
-  return {
-    createGraphqlSoupAstItemsQuery: (args: ListArgs) =>
-      graphqlList(() => {
-        try {
-          makeGraphqlSoupInput(args() as never);
-          return true;
-        } catch {
-          return false;
-        }
-      }),
-  };
-});
-vi.mock('./graphql/grouped-items', async () => {
-  const { makeGraphqlGroupedSoupInput } =
-    await vi.importActual<typeof import('./graphql/ast')>('./graphql/ast');
-  return {
-    createGraphqlGroupedSoupAstItemsQuery: (args: ListArgs) =>
-      graphqlList(() => {
-        if (!args().groupBy) return false;
-        try {
-          makeGraphqlGroupedSoupInput(args() as never);
-          return true;
-        } catch {
-          return false;
-        }
-      }),
-  };
-});
+vi.mock('./graphql/items', () => ({
+  createGraphqlSoupItemsQuery: (input: Accessor<unknown>) =>
+    graphqlList(() => input() !== undefined),
+}));
+vi.mock('./graphql/grouped-items', () => ({
+  createGraphqlGroupedSoupItemsQuery: (input: Accessor<unknown>) =>
+    graphqlList(() => input() !== undefined),
+}));
 // The app client also sets up persistence and devtools, which these lists do
 // not use.
 const client = vi.hoisted(() => ({ current: undefined as unknown }));
@@ -83,44 +59,44 @@ vi.mock('./graphql/feed-inserts', () => ({
   insertIntoMissingSoupFeeds: async () => undefined,
 }));
 
+import { soupInputFromQuery } from '@app/features/next-soup/filters/filter-store/compile-graphql';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { updateSoupForNotification } from '../notification/notification-soup';
 import { refetchSoupEntity } from './cache';
-import { type SoupAstItemsQueryArgs, useSoupAstItemsQuery } from './items';
+import { type SoupItemsInput, useSoupItemsQuery } from './items';
 
 const restSoupRequests = () =>
   requests.urls.filter(
     (url) => /\/items\/soup(\/|\?|$)/.test(url) && !url.includes('/graphql')
   );
 
-/** Lists a session mounts: the usual shapes and the shapes GraphQL Soup
- * cannot translate, which used to read REST instead. */
-const LISTS: [string, SoupAstItemsQueryArgs][] = [
-  ['a flat list', { params: { sort_method: 'updated_at' }, body: {} }],
+/** Lists a session mounts: the usual shapes, and inputs GraphQL Soup cannot
+ * read, which once read REST instead. */
+const LISTS: [string, () => SoupItemsInput][] = [
+  ['a flat list', () => ({ sortMethod: 'UPDATED_AT', filters: {} })],
   [
     'a grouped list',
-    {
-      params: { sort_method: 'updated_at' },
-      body: {},
-      groupBy: { type: 'entity_type' },
-    },
-  ],
-  ['a frecency-sorted list', { params: { sort_method: 'frecency' }, body: {} }],
-  [
-    'a grouped notified list',
-    {
-      params: { sort_method: 'notified_at' },
-      body: {},
-      groupBy: { type: 'entity_type' },
-    },
+    () => ({
+      groupBy: { field: 'ENTITY_TYPE' },
+      sortMethod: 'UPDATED_AT',
+      filters: {},
+    }),
   ],
   [
-    'a grouped mail list',
-    {
-      params: { sort_method: 'viewed_updated' },
-      body: { emailView: 'inbox' },
-      groupBy: { type: 'project' },
-    },
+    'an oldest-first touched list',
+    () =>
+      soupInputFromQuery(
+        {},
+        { limit: 20, sort: { method: 'TOUCHED_BY_ME', direction: 'ASC' } }
+      ).initial,
+  ],
+  [
+    'an oldest-first notified list',
+    () =>
+      soupInputFromQuery(
+        {},
+        { limit: 20, sort: { method: 'NOTIFIED_AT', direction: 'ASC' } }
+      ).initial,
   ],
 ];
 
@@ -145,12 +121,11 @@ afterEach(() => {
 
 describe('Soup lists never read the REST Soup routes', () => {
   it('in a session that mounts every list shape and writes entities', async () => {
-    const queries: ReturnType<typeof useSoupAstItemsQuery>[] = [];
+    const queries: ReturnType<typeof useSoupItemsQuery>[] = [];
     const view = render(() => (
       <QueryClientProvider client={queryClient}>
         {(() => {
-          for (const [, args] of LISTS)
-            queries.push(useSoupAstItemsQuery(() => args));
+          for (const [, input] of LISTS) queries.push(useSoupItemsQuery(input));
           return null;
         })()}
       </QueryClientProvider>
@@ -160,16 +135,10 @@ describe('Soup lists never read the REST Soup routes', () => {
       refetchSoupEntity('doc-2', 'document', { ownTouch: true });
       updateSoupForNotification(NOTIFICATION);
 
-      // A list that GraphQL cannot translate shows its error state.
+      // A list whose input GraphQL cannot read shows its error state.
       await waitFor(() => {
-        for (const [index, [name, args]] of LISTS.entries()) {
-          const translates = index < 2;
-          expect(queries[index].error === null, name).toBe(translates);
-          if (!translates)
-            expect(queries[index].error?.message, name).not.toContain(
-              JSON.stringify(args.body)
-            );
-        }
+        for (const [index, [name]] of LISTS.entries())
+          expect(queries[index].error === null, name).toBe(index < 2);
       });
       expect(restSoupRequests()).toEqual([]);
     } finally {

@@ -49,7 +49,7 @@ export function soupQueryExcludesDone(
         : unknown;
     }
     const matches: Match[] = [];
-    if (node.emailView === 'inbox') {
+    if (node.emailView === 'inbox' || node.emailView === 'INBOX') {
       matches.push({ excludesDone: true, acceptsIncoming: true });
     }
     const filter = node.notification_filters as

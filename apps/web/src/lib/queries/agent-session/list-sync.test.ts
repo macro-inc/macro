@@ -118,12 +118,18 @@ it('refetches the GraphQL soup lists when the normalized cache is disabled', asy
   ]);
   // Lists whose session filter compiles to the nil id hold no sessions.
   const where = mocks.graphql.mock.calls[0][0]?.where;
-  const nil = { l: { id: '00000000-0000-0000-0000-000000000000' } };
-  expect(where?.({ asf: { '&': [{ l: { owner: 'me' } }, nil] } })).toBe(false);
-  expect(where?.({ asf: { l: { owner: 'me' } } })).toBe(true);
+  const list = (filters: object) => ({ initial: { filters } });
+  const nil = { literal: { id: '00000000-0000-0000-0000-000000000000' } };
+  const mine = { literal: { owner: 'me' } };
+  expect(
+    where?.(list({ agentSessionFilter: { and: { left: mine, right: nil } } }))
+  ).toBe(false);
+  expect(where?.(list({ agentSessionFilter: mine }))).toBe(true);
   // Sessions are opt-in: only a session filter or a favorites list holds them.
-  expect(where?.({ df: nil })).toBe(false);
-  expect(where?.({ df: nil, favorites_only: true })).toBe(true);
+  expect(where?.(list({ documentFilter: nil }))).toBe(false);
+  expect(where?.(list({ favoritesOnly: true, documentFilter: nil }))).toBe(
+    true
+  );
   expect(
     mocks.spans.find(({ name }) => name === 'agent_session.lists_refetch')
       ?.attrs

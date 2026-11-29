@@ -18,7 +18,9 @@ function isPropertyValueFilter(
       value.dateRange !== undefined ||
       value.date_range !== undefined ||
       typeof value.has_date === 'boolean' ||
-      (includeOptionFilters && typeof value.so === 'string'))
+      (includeOptionFilters &&
+        (typeof value.so === 'string' ||
+          typeof value.selectOption === 'string')))
   );
 }
 /** Match request fields, not unrelated identifiers occurring in filter values. */

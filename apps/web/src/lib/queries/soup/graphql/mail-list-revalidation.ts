@@ -1,5 +1,10 @@
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import { refreshActiveGraphqlSoupQueries } from './active-queries';
+import {
+  someGraphqlLiteral,
+  soupInitialOf,
+  soupInputFilters,
+} from './input-readers';
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
 
@@ -26,22 +31,39 @@ function someEmailLiteral(
 
 const emailFilter = (body: unknown) => (isRecord(body) ? body.ef : undefined);
 
-const filtersByImportance = (body: unknown) =>
+export const filtersByImportance = (body: unknown) =>
   someEmailLiteral(
     emailFilter(body),
     (literal) => typeof literal.Importance === 'boolean'
   );
 
-const filtersByAttachment = (body: unknown) =>
+export const filtersByAttachment = (body: unknown) =>
   someEmailLiteral(
     emailFilter(body),
     (literal) => literal.Attachment !== undefined
   );
 
+const emailTree = (input: unknown) =>
+  soupInputFilters(input)?.emailFilter?.tree;
+
+/** `filtersByImportance` over a registered list's GraphQL input. */
+export const inputFiltersByImportance = (input: unknown) =>
+  someGraphqlLiteral(
+    emailTree(input),
+    (literal) => typeof literal.importance === 'boolean'
+  );
+
+/** `filtersByAttachment` over a registered list's GraphQL input. */
+export const inputFiltersByAttachment = (input: unknown) =>
+  someGraphqlLiteral(
+    emailTree(input),
+    (literal) => literal.attachment !== undefined
+  );
+
 /** Sender filter writes return the rule, so the cache needs fresh server
  * membership for lists that use the recomputed thread classification. */
 export function revalidateMailImportanceLists(): Promise<void> {
-  return refreshActiveGraphqlSoupQueries({ where: filtersByImportance });
+  return refreshActiveGraphqlSoupQueries({ where: inputFiltersByImportance });
 }
 
 function carriesAttachment(patch: SoupPatch): boolean {
@@ -60,7 +82,7 @@ function carriesAttachment(patch: SoupPatch): boolean {
  */
 export function revalidateMailAttachmentLists(): Promise<void> {
   return refreshActiveGraphqlSoupQueries({
-    where: filtersByAttachment,
+    where: inputFiltersByAttachment,
     unmaintainedOnly: true,
   });
 }
@@ -72,12 +94,19 @@ export async function revalidateMailAttachmentListsForSoupUpdates(
   await revalidateMailAttachmentLists();
 }
 
-const listsMailFolder = (body: unknown) =>
+export const listsMailFolder = (body: unknown) =>
   isRecord(body) && (body.emailView === 'spam' || body.emailView === 'trash');
+
+/** `listsMailFolder` over a registered list's GraphQL input. */
+export const inputListsMailFolder = (input: unknown) => {
+  const emailView = soupInitialOf(input)?.emailView;
+  return emailView === 'SPAM' || emailView === 'TRASH';
+};
 
 /** Lists a newly created entity can join: every list but Spam and Trash, which
  * only provider changes fill (see `revalidateMailFolderLists`). */
-export const admitsCreatedEntity = (body: unknown) => !listsMailFolder(body);
+export const admitsCreatedEntity = (input: unknown) =>
+  !inputListsMailFolder(input);
 
 /**
  * Spam and Trash are server pages: the cache has no folder membership, so a
@@ -86,7 +115,7 @@ export const admitsCreatedEntity = (body: unknown) => !listsMailFolder(body);
  */
 export function revalidateMailFolderLists(): Promise<void> {
   return refreshActiveGraphqlSoupQueries({
-    where: listsMailFolder,
+    where: inputListsMailFolder,
     unmaintainedOnly: true,
   });
 }

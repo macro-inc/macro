@@ -180,23 +180,37 @@ it('awaits GraphQL People membership refresh for hide and restore, excluding unr
   const unregister = [
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
-      body: () => ({ crmf: { l: { hidden: false } } }),
+      input: () => ({
+        initial: {
+          filters: { crmContactFilter: { literal: { hidden: false } } },
+        },
+      }),
       refresh: visibleReader,
     }),
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
-      body: () => ({ crmf: { l: { hidden: true } } }),
+      input: () => ({
+        initial: {
+          filters: { crmContactFilter: { literal: { hidden: true } } },
+        },
+      }),
       refresh: removedReader,
     }),
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
-      body: () => ({ df: {} }),
+      input: () => ({ initial: { filters: { documentFilter: {} } } }),
       refresh: unrelated,
     }),
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
-      body: () => ({
-        crmf: { l: { id: '00000000-0000-0000-0000-000000000000' } },
+      input: () => ({
+        initial: {
+          filters: {
+            crmContactFilter: {
+              literal: { id: '00000000-0000-0000-0000-000000000000' },
+            },
+          },
+        },
       }),
       refresh: unrelated,
     }),
@@ -223,7 +237,9 @@ it('preserves confirmed state after an active GraphQL refresh failure and skips 
   });
   const unregister = registerActiveGraphqlSoupQuery({
     isEnabled: () => true,
-    body: () => ({ crmf: { l: { hidden: true } } }),
+    input: () => ({
+      initial: { filters: { crmContactFilter: { literal: { hidden: true } } } },
+    }),
     refresh,
   });
   try {

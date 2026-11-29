@@ -9,12 +9,10 @@ import {
   clearOwnTouchFloors,
   ownTouchStamp,
 } from '@queries/soup/normalized-cache/own-touch';
-import { emailThreadSortTs } from '@service-storage/email-thread-sort';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { groupCachedMailByDate } from '../grouped/mail-date-groups';
 import { soupEntityKey } from './entity-input';
 import { goldenFileText, readGoldenGroups } from './golden-codec';
 import {
@@ -70,13 +68,6 @@ const outcome = (run: () => unknown): Outcome => {
     return { error: String(error) };
   }
 };
-
-/** The cached-Mail date group a thread lands in. */
-const mailBucket = (entity: EntityData) =>
-  groupCachedMailByDate(
-    { entities: [], groups: undefined, entitiesById: { [entity.id]: entity } },
-    new Date('2026-11-28T12:00:00Z')
-  ).groups?.[0]?.key;
 
 type Stamps = { touchedAt: string | null; notifiedAt: string | null };
 
@@ -134,8 +125,6 @@ type GoldenExpected = {
   listed?: boolean;
   /** The pending-delete key of the row. */
   key?: string;
-  /** The cached-Mail date group of the thread's raw sort stamp. */
-  mailBucket?: string | undefined;
 };
 
 /**
@@ -238,14 +227,6 @@ function goldenOracle(input: GoldenInput): GoldenExpected {
         showSupportedForeignEntities: input.showForeign,
       }),
     key: value ? soupEntityKey({ type: value.type, id: record.id }) : undefined,
-    ...(record.__typename === 'GraphqlSoupEmailThread' && value
-      ? {
-          mailBucket: mailBucket({
-            ...value,
-            sortTs: emailThreadSortTs(record, emailView),
-          }),
-        }
-      : {}),
   };
 }
 
@@ -377,9 +358,6 @@ describe('the recorded Soup entity goldens', () => {
           expect(soupEntityKey({ type: entity.type, id: record.id }), at).toBe(
             expected.key
           );
-          // Cached Mail buckets by the entity's sort stamp.
-          if ('mailBucket' in expected)
-            expect(mailBucket(entity), at).toBe(expected.mailBucket);
         }
       });
     }

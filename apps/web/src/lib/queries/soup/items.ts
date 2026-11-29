@@ -5,18 +5,28 @@ import type { EntityFilters } from '@service-storage/generated/schemas/entityFil
 import type { Params } from '@service-storage/generated/schemas/params';
 import type { PostSoupAstRequestAllOf } from '@service-storage/generated/schemas/postSoupAstRequestAllOf';
 import type { PostSoupRequest } from '@service-storage/generated/schemas/postSoupRequest';
+import type {
+  GroupedSoupInitialInput,
+  SoupInitialInput,
+} from '@service-storage/graphql/generated/graphql';
 import type { StaleTime } from '@tanstack/solid-query';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { QueryRevalidation } from '../../graphql-cache/exchange/optimistic';
 import { registerActiveGraphqlSoupQuery } from './graphql/active-queries';
+import {
+  makeGraphqlGroupedSoupInput,
+  makeGraphqlSoupInput,
+} from './graphql/ast';
 import type { PredicateQueryStatus } from './graphql/create-predicate-query';
 import type { SoupProjection } from './graphql/create-soup-live-query';
 import type { SoupEntityRef } from './graphql/entity-input';
-import { createGraphqlGroupedSoupAstItemsQuery } from './graphql/grouped-items';
-import { createGraphqlSoupAstItemsQuery } from './graphql/items';
+import { UnsupportedGraphqlSoupError } from './graphql/filter-ast';
+import { createGraphqlGroupedSoupItemsQuery } from './graphql/grouped-items';
+import { createGraphqlSoupItemsQuery } from './graphql/items';
 import {
   reportUntranslatableSoupList,
-  untranslatableSoupList,
+  type UntranslatableSoupListError,
+  untranslatableSoupInput,
 } from './graphql/untranslatable';
 export type SoupParams = Params;
 
@@ -144,13 +154,57 @@ function graphqlStaleTime(staleTime: StaleTime | undefined) {
 }
 
 /**
- * Queries Soup through urql-solid. A request with no GraphQL translation
- * reads nothing and shows its error state.
+ * A Soup list's first-page input: flat, or grouped when it names a grouping.
+ * The list adds `expand` where the input leaves it out, and keys its
+ * freshness and persisted pages on the input's JSON.
  */
-export function useSoupAstItemsQuery(
-  args: Accessor<SoupAstItemsQueryArgs>,
+export type SoupItemsInput = SoupInitialInput | GroupedSoupInitialInput;
+
+export function isGroupedSoupItemsInput(
+  input: SoupItemsInput | undefined
+): input is GroupedSoupInitialInput {
+  return input !== undefined && 'groupBy' in input;
+}
+
+/** The input a list reads, or the error it shows when the input cannot be
+ * built. */
+type BuiltSoupInput = {
+  input?: SoupItemsInput;
+  error?: UntranslatableSoupListError;
+};
+
+function buildSoupInput(
+  input: Accessor<SoupItemsInput | undefined>
+): BuiltSoupInput {
+  try {
+    return { input: input() };
+  } catch (error) {
+    if (!(error instanceof UnsupportedGraphqlSoupError)) throw error;
+    const listError = untranslatableSoupInput(error);
+    reportUntranslatableSoupList(listError);
+    return { error: listError };
+  }
+}
+
+/**
+ * Queries Soup through urql-solid. An undefined input means the list is
+ * disabled. An input whose filters GraphQL Soup cannot read reads nothing and
+ * shows its error state.
+ */
+export function useSoupItemsQuery(
+  input: Accessor<SoupItemsInput | undefined>,
   options?: Accessor<SoupItemsQueryOptions>
 ): SoupAstItemsQuery {
+  const built = createMemo(() => buildSoupInput(input));
+  const flatInput = createMemo(() => {
+    const current = built().input;
+    return isGroupedSoupItemsInput(current) ? undefined : current;
+  });
+  const groupedInput = createMemo(() => {
+    const current = built().input;
+    return isGroupedSoupItemsInput(current) ? current : undefined;
+  });
+  const isGrouped = () => groupedInput() !== undefined;
   const queryEnabled = () => options?.().enabled !== false;
   // One combined predicate while the list's own predicates stay the same, so
   // reading its options again does not filter its inserted rows again.
@@ -160,47 +214,32 @@ export function useSoupAstItemsQuery(
     feedInsertFilter(itemFilter(), metaInsertFilter())
   );
 
-  const graphqlFlatQuery = createGraphqlSoupAstItemsQuery(
-    () => ({ params: args().params, body: args().body }),
+  const graphqlFlatQuery = createGraphqlSoupItemsQuery(flatInput, () => ({
+    enabled: queryEnabled() && flatInput() !== undefined,
+    networkPaused: options?.().networkPaused,
+    keepPreviousData: options?.().keepPreviousData,
+    projection: graphqlProjection(options?.()),
+    cacheFirstEntities: options?.().graphqlCacheFirstEntities,
+    localReconciliation: options?.().graphqlLocalReconciliation,
+    showSupportedForeignEntities: options?.().showSupportedForeignEntities,
+    staleTime: graphqlStaleTime(options?.().staleTime),
+    insertFilter: insertFilter(),
+    // As the registry refresh below does: a read of the flat list replaces
+    // pages the caller loaded beside it.
+    beforeNetworkRevalidation: options?.().onBeforeGraphqlRefresh,
+  }));
+  const graphqlGroupedQuery = createGraphqlGroupedSoupItemsQuery(
+    groupedInput,
     () => ({
-      enabled: queryEnabled() && args().groupBy === undefined,
-      networkPaused: options?.().networkPaused,
-      keepPreviousData: options?.().keepPreviousData,
-      projection: graphqlProjection(options?.()),
-      cacheFirstEntities: options?.().graphqlCacheFirstEntities,
-      localReconciliation: options?.().graphqlLocalReconciliation,
-      showSupportedForeignEntities: options?.().showSupportedForeignEntities,
-      staleTime: graphqlStaleTime(options?.().staleTime),
-      insertFilter: insertFilter(),
-      // As the registry refresh below does: a read of the flat list replaces
-      // pages the caller loaded beside it.
-      beforeNetworkRevalidation: options?.().onBeforeGraphqlRefresh,
-    })
-  );
-  const graphqlGroupedQuery = createGraphqlGroupedSoupAstItemsQuery(
-    () => ({
-      params: args().params,
-      body: args().body,
-      groupBy: args().groupBy,
-    }),
-    () => ({
-      enabled: queryEnabled() && args().groupBy !== undefined,
+      enabled: queryEnabled() && groupedInput() !== undefined,
       networkPaused: options?.().networkPaused,
       keepPreviousData: options?.().keepPreviousData,
       showSupportedForeignEntities: options?.().showSupportedForeignEntities,
     })
   );
 
-  const query = () =>
-    args().groupBy === undefined ? graphqlFlatQuery : graphqlGroupedQuery;
-  // Translated again only for a request the list could not translate, to name
-  // why in its error state; no other transport reads it.
-  const untranslatable = createMemo(() => {
-    if (query().isSupported()) return undefined;
-    const error = untranslatableSoupList(args());
-    if (error) reportUntranslatableSoupList(error);
-    return error;
-  });
+  const query = () => (isGrouped() ? graphqlGroupedQuery : graphqlFlatQuery);
+  const inputError = () => built().error;
 
   onCleanup(
     registerActiveGraphqlSoupQuery({
@@ -212,28 +251,22 @@ export function useSoupAstItemsQuery(
       // old pages on screen until their replacements arrive, so a mutation
       // never collapses a scrolled list to its first page.
       refresh: async (trace) => {
-        if (args().groupBy === undefined)
-          options?.().onBeforeGraphqlRefresh?.();
+        if (!isGrouped()) options?.().onBeforeGraphqlRefresh?.();
         await query().refresh(trace);
       },
-      body: () => ({
-        ...args().body,
-        params: args().params,
-        groupBy: args().groupBy,
-      }),
+      input: () => {
+        const current = built().input;
+        return current ? { initial: current } : undefined;
+      },
       // Grouped lists don't report it yet, so writes still read them again.
       cacheMaintained: () => query().cacheMaintained?.() ?? false,
       // Feed inserts go to flat lists only: a grouped list never takes one
       // (`feed-inserts.ts`), so an own-touch write reads it again.
-      holds: (key) =>
-        args().groupBy === undefined && graphqlFlatQuery.holds?.(key) === true,
+      holds: (key) => !isGrouped() && graphqlFlatQuery.holds?.(key) === true,
       insertTarget: () =>
-        args().groupBy === undefined
-          ? graphqlFlatQuery.insertTarget?.()
-          : undefined,
+        isGrouped() ? undefined : graphqlFlatQuery.insertTarget?.(),
       takesInserts: async (key) =>
-        args().groupBy === undefined &&
-        ((await graphqlFlatQuery.takesInserts?.(key)) ?? false),
+        !isGrouped() && ((await graphqlFlatQuery.takesInserts?.(key)) ?? false),
     })
   );
 
@@ -245,19 +278,17 @@ export function useSoupAstItemsQuery(
       return query().data();
     },
     get error() {
-      return untranslatable() ?? query().error() ?? null;
+      return inputError() ?? query().error() ?? null;
     },
     get fetchError() {
       const current = query();
-      return (
-        untranslatable() ?? current.fetchError?.() ?? current.error() ?? null
-      );
+      return inputError() ?? current.fetchError?.() ?? current.error() ?? null;
     },
     get hasPageData() {
       return query().hasPageData();
     },
     get isPending() {
-      if (untranslatable()) return false;
+      if (inputError()) return false;
       const current = query();
       return (
         current.isLoading() ||
@@ -294,11 +325,11 @@ export function useSoupAstItemsQuery(
       return query().revalidationQueries?.() ?? [];
     },
     async fetchNextPage() {
-      if (untranslatable()) return;
+      if (inputError()) return;
       await query().fetchNextPage();
     },
     async refetch() {
-      if (untranslatable()) return;
+      if (inputError()) return;
       await query().refresh();
     },
     resetToInitialPage() {
@@ -308,9 +339,25 @@ export function useSoupAstItemsQuery(
       graphqlGroupedQuery.resetToInitialPage();
     },
     async refresh() {
-      const error = untranslatable();
+      const error = inputError();
       if (error) throw error;
       await query().refresh();
     },
   };
+}
+
+/**
+ * The REST-shaped facade, while its callers move to {@link useSoupItemsQuery}:
+ * the same list, over the translation of its arguments.
+ */
+export function useSoupAstItemsQuery(
+  args: Accessor<SoupAstItemsQueryArgs>,
+  options?: Accessor<SoupItemsQueryOptions>
+): SoupAstItemsQuery {
+  return useSoupItemsQuery(() => {
+    const { params, body, groupBy } = args();
+    return groupBy
+      ? makeGraphqlGroupedSoupInput({ params, body, groupBy }).initial
+      : makeGraphqlSoupInput({ params, body }).initial;
+  }, options);
 }

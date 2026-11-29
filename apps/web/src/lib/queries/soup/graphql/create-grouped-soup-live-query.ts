@@ -54,7 +54,7 @@ type Options = {
   enabled: boolean;
   networkPaused?: boolean;
   keepPreviousData?: boolean;
-  onInitialResult(
+  onInitialResult?(
     result: OperationResult<GroupSoupQuery, GroupSoupQueryVariables>
   ): void;
 };
@@ -128,7 +128,7 @@ export function createGroupedSoupLiveQuery(
           initialResultScope = resultScope;
         }
         initialEvidence.accept(result, 0, requestScope);
-        queryOptions.onInitialResult(result);
+        queryOptions.onInitialResult?.(result);
       },
       select: (data: GroupSoupQuery) => ({
         inputKey: JSON.stringify(queryInput),

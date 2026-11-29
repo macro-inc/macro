@@ -46,6 +46,11 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
+/** A mounted list's registered input. */
+function listInput(filters: object) {
+  return { initial: { filters } };
+}
+
 function mount(initial: Partial<CrmEmailPrivacyResponse> = {}) {
   return createRoot((dispose) => {
     const client = new QueryClient({
@@ -184,17 +189,33 @@ describe('CRM email privacy query adapter', () => {
     const h = mount();
     await signIn(h);
     const readers = [
-      { body: { ecd: ['example.com'] }, refresh: vi.fn(async () => {}) },
-      { body: { eca: ['person@example.com'] }, refresh: vi.fn(async () => {}) },
-      { body: { crma: 'activity' }, refresh: vi.fn(async () => {}) },
-      { body: { emailView: 'inbox' }, refresh: vi.fn(async () => {}) },
+      {
+        input: listInput({
+          emailFilter: { crmScope: { domains: ['example.com'] } },
+        }),
+        refresh: vi.fn(async () => {}),
+      },
+      {
+        input: listInput({
+          emailFilter: { crmScope: { addresses: ['person@example.com'] } },
+        }),
+        refresh: vi.fn(async () => {}),
+      },
+      {
+        input: listInput({ crmAssociation: { activity: true } }),
+        refresh: vi.fn(async () => {}),
+      },
+      {
+        input: { initial: { emailView: 'INBOX', filters: {} } },
+        refresh: vi.fn(async () => {}),
+      },
     ];
     for (const reader of readers) {
       cleanups.push(
         registerActiveGraphqlSoupQuery({
           isEnabled: () => true,
           cacheMaintained: () => true,
-          body: () => reader.body,
+          input: () => reader.input,
           refresh: reader.refresh,
         })
       );
@@ -439,16 +460,42 @@ it('commits a thread exception through the shared privacy refresh and paginated 
   );
   expect(nextPage.data?.threads[0].threadId).toBe('thread');
   const readers = [
-    { body: { eca: ['person@example.com'] }, refresh: vi.fn(async () => {}) },
-    { body: { ecd: ['example.com'] }, refresh: vi.fn(async () => {}) },
     {
-      body: { crma: 'activity', emailView: 'all' },
+      input: listInput({
+        emailFilter: { crmScope: { addresses: ['person@example.com'] } },
+      }),
       refresh: vi.fn(async () => {}),
     },
-    { body: { emailView: 'inbox' }, refresh: vi.fn(async () => {}) },
-    { body: { crma: 'activity' }, refresh: vi.fn(async () => {}) },
     {
-      body: { crma: { company: 'company' }, emailView: 'all' },
+      input: listInput({
+        emailFilter: { crmScope: { domains: ['example.com'] } },
+      }),
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: {
+        initial: {
+          emailView: 'ALL',
+          filters: { crmAssociation: { activity: true } },
+        },
+      },
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: { initial: { emailView: 'INBOX', filters: {} } },
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: listInput({ crmAssociation: { activity: true } }),
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: {
+        initial: {
+          emailView: 'ALL',
+          filters: { crmAssociation: { company: 'company' } },
+        },
+      },
       refresh: vi.fn(async () => {}),
     },
   ];
@@ -457,7 +504,7 @@ it('commits a thread exception through the shared privacy refresh and paginated 
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
         cacheMaintained: () => true,
-        body: () => reader.body,
+        input: () => reader.input,
         refresh: reader.refresh,
       })
     );
@@ -520,7 +567,8 @@ it('keeps a restoration saved and refreshes exception pages when a contribution 
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       cacheMaintained: () => true,
-      body: () => ({ ecd: ['example.com'] }),
+      input: () =>
+        listInput({ emailFilter: { crmScope: { domains: ['example.com'] } } }),
       refresh: async () => {
         throw new Error('Contribution refresh failed');
       },

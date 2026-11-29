@@ -24,7 +24,11 @@ import type {
 } from '../core/email-privacy';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { isContributionEmailRead, listReadsCrmEmail } from './list-refresh';
+import {
+  inputReadsContributionEmail,
+  inputReadsCrmEmail,
+  isContributionEmailRead,
+} from './list-refresh';
 
 function consentFromResponse(data: CrmEmailConsentResponse): EmailConsent {
   return {
@@ -200,8 +204,8 @@ export function createEmailPrivacyMutation(
               // server read after this mutation changes their eligibility.
               await refreshActiveGraphqlSoupQueries({
                 where: threadChange
-                  ? isContributionEmailRead
-                  : listReadsCrmEmail,
+                  ? inputReadsContributionEmail
+                  : inputReadsCrmEmail,
                 throwOnError: true,
               });
             } catch {

@@ -457,7 +457,7 @@ describe('Home pagination', () => {
     hasMore,
     isLoading,
     get oldestFetchedTimestamp() {
-      return soupPageTimestamp(this.entities, 'touched_by_me');
+      return soupPageTimestamp(this.entities, 'TOUCHED_BY_ME');
     },
   });
   const visible = (
@@ -557,7 +557,7 @@ describe('Home pagination', () => {
           ...notifications,
           oldestFetchedTimestamp: soupPageTimestamp(
             notifications.entities,
-            'updated_at'
+            'UPDATED_AT'
           ),
         },
         activity

@@ -1,5 +1,10 @@
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import { refreshActiveGraphqlSoupQueries } from './active-queries';
+import {
+  graphqlExprExcludes,
+  soupInitialOf,
+  soupInputFilters,
+} from './input-readers';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
@@ -24,6 +29,17 @@ export function listCanIncludeCalls(body: unknown): boolean {
   return isRecord(body) && !excludesCalls(body.callf);
 }
 
+/** `listCanIncludeCalls` over a registered list's GraphQL input. */
+export function inputCanIncludeCalls(input: unknown): boolean {
+  return (
+    soupInitialOf(input) !== undefined &&
+    !graphqlExprExcludes(
+      soupInputFilters(input)?.callFilter,
+      (literal) => literal.callId === NIL_UUID
+    )
+  );
+}
+
 function updatesCall(patch: SoupPatch): boolean {
   return (
     patch.__typename === 'SoupUpdated' &&
@@ -41,5 +57,5 @@ export async function revalidateCallListsForSoupUpdates(
   patches: readonly SoupPatch[]
 ): Promise<void> {
   if (!patches.some(updatesCall)) return;
-  await refreshActiveGraphqlSoupQueries({ where: listCanIncludeCalls });
+  await refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCalls });
 }

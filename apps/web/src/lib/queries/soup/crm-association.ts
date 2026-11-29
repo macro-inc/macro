@@ -1,4 +1,5 @@
 import { refreshActiveGraphqlSoupQueries } from './graphql/active-queries';
+import { someGraphqlLiteral, soupInputFilters } from './graphql/input-readers';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -21,6 +22,19 @@ function treeNamesCrmAssociation(ast: unknown): boolean {
 export function hasCrmAssociation(body: unknown): boolean {
   if (!isRecord(body)) return false;
   return body.crma !== undefined || treeNamesCrmAssociation(body.df);
+}
+
+/** `hasCrmAssociation` over a registered list's GraphQL input. */
+export function inputHasCrmAssociation(input: unknown): boolean {
+  const filters = soupInputFilters(input);
+  if (!filters) return false;
+  return (
+    filters.crmAssociation != null ||
+    someGraphqlLiteral(
+      filters.documentFilter,
+      (literal) => literal.crmAssociated !== undefined
+    )
+  );
 }
 
 type EntityRef = { entity_type: string };
@@ -48,5 +62,5 @@ export function messageReferencesCrmRecord(message: {
  * changes; lists without an association are left alone.
  */
 export async function refreshCrmAssociatedSoupQueries(): Promise<void> {
-  await refreshActiveGraphqlSoupQueries({ where: hasCrmAssociation });
+  await refreshActiveGraphqlSoupQueries({ where: inputHasCrmAssociation });
 }

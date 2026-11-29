@@ -26,10 +26,10 @@ import { contactCompanySummary } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import {
-  isCompanyEmailBody,
-  listCanIncludeCrm,
-  listCanIncludeCrmContacts,
-  listReadsCrmEmail,
+  inputCanIncludeCrm,
+  inputCanIncludeCrmContacts,
+  inputReadsCompanyEmail,
+  inputReadsCrmEmail,
 } from './list-refresh';
 import {
   updateVisibilityDetails,
@@ -146,7 +146,7 @@ function companyDomains(
 async function refreshCompanyListings(deps: CrmRecordDependencies) {
   await Promise.all([
     deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-    refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrm }),
+    refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrm }),
   ]);
 }
 
@@ -254,7 +254,9 @@ export function useCreateContactMutation(deps: CrmRecordDependencies) {
             }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
           // No Soup row comes back for the GraphQL cache to add.
-          refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrmContacts }),
+          refreshActiveGraphqlSoupQueries({
+            where: inputCanIncludeCrmContacts,
+          }),
         ]);
       },
     }),
@@ -336,7 +338,7 @@ export function useSetCompanyNameMutation(deps: CrmRecordDependencies) {
           }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
           // The rename writes no Soup row, so the cache keeps the old name.
-          refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrm }),
+          refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrm }),
         ]);
       },
     }),
@@ -411,7 +413,7 @@ async function editCompanyDomain(
           queryKey: crmKeys.companyContacts(companyId).queryKey,
         }),
         deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-        refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrm }),
+        refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrm }),
       ])
     );
     return company;
@@ -531,7 +533,7 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                   if (!cacheWrite.isCurrent()) return;
                   await Promise.all([
                     refreshActiveGraphqlSoupQueries({
-                      where: listCanIncludeCrm,
+                      where: inputCanIncludeCrm,
                       unmaintainedOnly: true,
                     }),
                     deps.client.invalidateQueries({
@@ -596,10 +598,10 @@ export function useSetEmailSyncMutation(deps: CrmRecordDependencies) {
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
           // The server changes which email the company's lists may show.
           refreshActiveGraphqlSoupQueries({
-            where: (body) =>
-              listCanIncludeCrm(body) ||
-              listReadsCrmEmail(body) ||
-              isCompanyEmailBody(body, domains),
+            where: (input) =>
+              inputCanIncludeCrm(input) ||
+              inputReadsCrmEmail(input) ||
+              inputReadsCompanyEmail(input, domains),
           }),
           deps.client.invalidateQueries({
             queryKey: crmKeys.company(companyId).queryKey,

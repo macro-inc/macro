@@ -29,9 +29,11 @@ describe('refreshPropertyQueries', () => {
         isEnabled: () => true,
         refresh: maintained,
         cacheMaintained: () => true,
-        body: () => ({
-          sortMethod: 'PROPERTY',
-          sortPropertyDefinitionId: 'tag-definition',
+        input: () => ({
+          initial: {
+            sortMethod: 'PROPERTY',
+            sortPropertyDefinitionId: 'tag-definition',
+          },
         }),
       })
     );
@@ -40,9 +42,11 @@ describe('refreshPropertyQueries', () => {
         isEnabled: () => true,
         refresh: unmaintained,
         cacheMaintained: () => false,
-        body: () => ({
-          sortMethod: 'PROPERTY',
-          sortPropertyDefinitionId: 'tag-definition',
+        input: () => ({
+          initial: {
+            sortMethod: 'PROPERTY',
+            sortPropertyDefinitionId: 'tag-definition',
+          },
         }),
       })
     );
@@ -50,9 +54,11 @@ describe('refreshPropertyQueries', () => {
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
         refresh: unrelated,
-        body: () => ({
-          sortMethod: 'PROPERTY',
-          sortPropertyDefinitionId: 'other-definition',
+        input: () => ({
+          initial: {
+            sortMethod: 'PROPERTY',
+            sortPropertyDefinitionId: 'other-definition',
+          },
         }),
       })
     );
@@ -83,19 +89,40 @@ describe('refreshPropertyQueries', () => {
       };
       const ordinary = { df: { l: { dst: 'task' } } };
       const bodies = [filtered, unrelated, ordinary];
+      const property = (definition: string, option: string) => ({
+        initial: {
+          filters: {
+            propertiesFilter: {
+              literal: {
+                propertyDefinitionId: definition,
+                value: { selectOption: option },
+              },
+            },
+          },
+        },
+      });
+      const inputs = [
+        property('tag-definition', 'tag-option'),
+        property('other-definition', 'tag-definition'),
+        {
+          initial: {
+            filters: { documentFilter: { literal: { subType: 'TASK' } } },
+          },
+        },
+      ];
       const keys = bodies.map(
         (body) =>
           soupKeys.items({ params: { sort_method: 'updated_at' }, body })
             .queryKey
       );
-      const readers = bodies.map((body) => {
+      const readers = inputs.map((input) => {
         const refresh = vi.fn(async () => {});
         onTestFinished(
           registerActiveGraphqlSoupQuery({
             isEnabled: () => true,
             refresh,
             cacheMaintained: () => false,
-            body: () => body,
+            input: () => input,
           })
         );
         return refresh;
@@ -106,7 +133,7 @@ describe('refreshPropertyQueries', () => {
           isEnabled: () => true,
           refresh: maintained,
           cacheMaintained: () => true,
-          body: () => filtered,
+          input: () => inputs[0],
         })
       );
       for (const key of keys) queryClient.setQueryData(key, []);

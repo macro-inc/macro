@@ -4,14 +4,12 @@ import type { UnifiedSearchResponseItem } from '@service-search/generated/models
 import type { InfiniteData } from '@tanstack/solid-query';
 import { match } from 'ts-pattern';
 import { queryClient } from '../../client';
-import {
-  refreshActiveGraphqlSoupQueries,
-  soupBodySortsBy,
-} from '../graphql/active-queries';
+import { refreshActiveGraphqlSoupQueries } from '../graphql/active-queries';
 import {
   canInsertIntoSoupFeeds,
   insertIntoMissingSoupFeeds,
 } from '../graphql/feed-inserts';
+import { soupInputSortsBy } from '../graphql/input-readers';
 import { admitsCreatedEntity } from '../graphql/mail-list-revalidation';
 import { soupKeys } from '../keys';
 import { raiseNotifiedFloor } from './notified-floor';
@@ -152,9 +150,9 @@ export function refetchSoupEntity(
     // reached needs no read either.
     fireAndForget(
       refreshActiveGraphqlSoupQueries({
-        where: (body) =>
-          admitsCreatedEntity(body) &&
-          !(inserts && soupBodySortsBy(body, 'touched_by_me')),
+        where: (input) =>
+          admitsCreatedEntity(input) &&
+          !(inserts && soupInputSortsBy(input, 'touched_by_me')),
       }),
       'soup-normalized-cache'
     );

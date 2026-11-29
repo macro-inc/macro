@@ -17,7 +17,7 @@ import {
 } from './contact-edit-refresh';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrmContacts } from './list-refresh';
+import { inputCanIncludeCrmContacts } from './list-refresh';
 import { visibilityQueryFilter } from './visibility-refresh';
 
 export async function editContact(
@@ -74,7 +74,7 @@ export async function editContact(
         await span.span('crm.contact_edit.refresh', () =>
           Promise.all([
             refreshActiveGraphqlSoupQueries({
-              where: listCanIncludeCrmContacts,
+              where: inputCanIncludeCrmContacts,
               unmaintainedOnly: !authoritative,
             }),
             deps.client.invalidateQueries({ predicate: lists }),

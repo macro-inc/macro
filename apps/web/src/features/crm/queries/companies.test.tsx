@@ -100,6 +100,19 @@ it('reports a created company and contact with their ids', async () => {
   ]);
 });
 
+/** A registered list's input. */
+const list = (filters: object) => ({ initial: { filters } });
+const EXCLUDED = { literal: { id: '00000000-0000-0000-0000-000000000000' } };
+const OTHER = { literal: { id: 'other' } };
+const NO_CRM_FILTERS = { crmCompanyFilter: EXCLUDED };
+const NO_CRM = list(NO_CRM_FILTERS);
+const COMPANIES = list({ crmCompanyFilter: OTHER });
+const CONTACTS = list({ crmCompanyFilter: EXCLUDED, crmContactFilter: OTHER });
+const mail = (emailFilter: object) => list({ ...NO_CRM_FILTERS, emailFilter });
+const sentFrom = (domain: string) => ({
+  tree: { literal: { sender: { domain } } },
+});
+
 it('reads GraphQL lists that can show companies again after a create', async () => {
   storage.createCompany.mockResolvedValue(ok({ id: 'company-1' }));
   const mutations = mount();
@@ -110,24 +123,17 @@ it('reads GraphQL lists that can show companies again after a create', async () 
   // learn of the company only by reading again.
   expect(refreshGraphqlLists).toHaveBeenCalledOnce();
   const [{ where }] = refreshGraphqlLists.mock.calls[0] as unknown as [
-    { where: (body: unknown) => boolean },
+    { where: (input: unknown) => boolean },
   ];
-  expect(where({ ccf: { l: { id: 'other' } } })).toBe(true);
-  expect(
-    where({ ccf: { l: { id: '00000000-0000-0000-0000-000000000000' } } })
-  ).toBe(false);
+  expect(where(COMPANIES)).toBe(true);
+  expect(where(NO_CRM)).toBe(false);
 });
-
-const EXCLUDED = { l: { id: '00000000-0000-0000-0000-000000000000' } };
-const NO_CRM = { ccf: EXCLUDED };
-const COMPANIES = { ccf: { l: { id: 'other' } } };
-const CONTACTS = { ccf: EXCLUDED, crmf: { l: { id: 'other' } } };
 
 /** The predicate of the one GraphQL list refresh the write started. */
 function refreshedLists() {
   expect(refreshGraphqlLists).toHaveBeenCalledOnce();
   const [options] = refreshGraphqlLists.mock.calls[0] as unknown as [
-    { where: (body: unknown) => boolean; unmaintainedOnly?: boolean },
+    { where: (input: unknown) => boolean; unmaintainedOnly?: boolean },
   ];
   // These writes return no Soup row, so even cache-maintained lists read again.
   expect(options.unmaintainedOnly).toBeUndefined();
@@ -195,12 +201,16 @@ it('reads the company and CRM email lists again after an email sync change', asy
 
   const where = refreshedLists();
   expect(where(COMPANIES)).toBe(true);
-  expect(where({ ...NO_CRM, ecd: ['acme.com'] })).toBe(true);
-  expect(where({ ...NO_CRM, ef: { ed: ['acme.com'] } })).toBe(true);
+  expect(where(mail({ crmScope: { domains: ['acme.com'] } }))).toBe(true);
+  expect(where(mail(sentFrom('acme.com')))).toBe(true);
   // A contact's email list and CRM activity show the company's mail too.
-  expect(where({ ...NO_CRM, eca: ['person@example.com'] })).toBe(true);
-  expect(where({ ...NO_CRM, crma: 'activity' })).toBe(true);
-  expect(where({ ...NO_CRM, ef: { ed: ['other.com'] } })).toBe(false);
+  expect(where(mail({ crmScope: { addresses: ['person@example.com'] } }))).toBe(
+    true
+  );
+  expect(
+    where(list({ ...NO_CRM_FILTERS, crmAssociation: { activity: true } }))
+  ).toBe(true);
+  expect(where(mail(sentFrom('other.com')))).toBe(false);
   expect(where(NO_CRM)).toBe(false);
 });
 

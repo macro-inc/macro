@@ -5,19 +5,16 @@ import { type Accessor, createMemo, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
 import type { CacheRevision } from '../../../graphql-cache/protocol';
-import type { SoupItemStampFieldsFragment } from '../../../service-clients/service-storage/graphql/generated/graphql';
+import type {
+  SoupInitialInput,
+  SoupItemStampFieldsFragment,
+} from '../../../service-clients/service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { createKeyedProjection } from '../create-keyed-projection';
 import { soupQueryExcludesDone } from '../excludes-done';
-import type {
-  SoupAstBody,
-  SoupAstItemsData,
-  SoupAstParams,
-  SoupEntityFilter,
-} from '../items';
+import type { SoupAstItemsData, SoupEntityFilter } from '../items';
 import { soupEntityTimestamp } from '../page-timestamp';
 import type { GraphqlSoupInsertAnswer } from './active-queries';
-import { makeGraphqlSoupInput } from './ast';
 import { finishChannelListRow, isChannelListRow } from './channel-list-row';
 import type { GroupedSoupPaging } from './create-grouped-soup-live-query';
 import type { PredicateQueryStatus } from './create-predicate-query';
@@ -46,12 +43,7 @@ import {
   graphqlSoupRecordListed,
 } from './soup-entity';
 
-export type GraphqlSoupAstItemsQueryArgs = {
-  params: SoupAstParams;
-  body: SoupAstBody;
-};
-
-export type GraphqlSoupAstItemsQueryOptions = SoupLiveQueryOptions & {
+export type GraphqlSoupItemsQueryOptions = SoupLiveQueryOptions & {
   enabled: boolean;
   showSupportedForeignEntities?: boolean;
   /** Which rows inserted into a notified or touched feed this list takes,
@@ -59,7 +51,7 @@ export type GraphqlSoupAstItemsQueryOptions = SoupLiveQueryOptions & {
   insertFilter?: SoupEntityFilter;
 };
 
-export type GraphqlSoupAstItemsQuery = {
+export type GraphqlSoupItemsQuery = {
   groupedPaging?: GroupedSoupPaging;
   /** Cache writes keep this list current. Grouped lists leave it out. */
   cacheMaintained?: Accessor<boolean>;
@@ -73,7 +65,7 @@ export type GraphqlSoupAstItemsQuery = {
   error: Accessor<CombinedError | undefined>;
   /** Includes background failures hidden by the cached-data display policy. */
   fetchError?: Accessor<CombinedError | undefined>;
-  /** False when the filter AST has no GraphQL translation. */
+  /** False while the list has no input. */
   isSupported: Accessor<boolean>;
   isEnabled: Accessor<boolean>;
   isLoading: Accessor<boolean>;
@@ -107,19 +99,11 @@ type ChannelItem = {
   timestamp: number | undefined;
 };
 
-/** Translate the legacy REST-shaped request and project reactive Soup records. */
-export function createGraphqlSoupAstItemsQuery(
-  args: Accessor<GraphqlSoupAstItemsQueryArgs>,
-  options: Accessor<GraphqlSoupAstItemsQueryOptions>
-): GraphqlSoupAstItemsQuery {
-  const input = createMemo(() => {
-    try {
-      return makeGraphqlSoupInput({ ...args(), cursor: null }).initial;
-    } catch {
-      // No translation: the facade shows the list's error state.
-      return undefined;
-    }
-  });
+/** Reads a flat Soup list for `input` and projects its reactive records. */
+export function createGraphqlSoupItemsQuery(
+  input: Accessor<SoupInitialInput | undefined>,
+  options: Accessor<GraphqlSoupItemsQueryOptions>
+): GraphqlSoupItemsQuery {
   // Rows a new notification or the viewer's own create put at the top of a
   // server-sorted feed before its pages list them (`feed-inserts.ts`), read
   // live from the cache and only while they match this list's filters. A
@@ -129,16 +113,16 @@ export function createGraphqlSoupAstItemsQuery(
   const insertList = createFeedInsertList();
   const source = createSoupLiveQuery(input, options, {
     onFirstPageFetched: (page) => {
-      const sort = soupFeedSort(untrack(args).params.sort_method);
+      const sort = soupFeedSort(untrack(input)?.sortMethod);
       if (sort) settleSoupFeedInserts(sort, insertList(page.inputKey), page);
     },
   });
-  const sortMethod = createMemo(() => args().params.sort_method);
+  const sortMethod = createMemo(() => input()?.sortMethod);
   const showForeign = createMemo(() => options().showSupportedForeignEntities);
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
   const pendingDone = usePendingGraphqlSoupDone();
   const projectDone = createGraphqlSoupDoneProjection();
-  const excludesDone = createMemo(() => soupQueryExcludesDone([args().body]));
+  const excludesDone = createMemo(() => soupQueryExcludesDone([input()]));
 
   // One keyed UI projection for network, live, and Mail rows. Retain the
   // fetched version separately: a local edit must not change page coverage.
@@ -263,7 +247,7 @@ export function createGraphqlSoupAstItemsQuery(
   const channelItems = new WeakMap<
     ProjectionRow,
     {
-      sort: SoupAstParams['sort_method'];
+      sort: SoupInitialInput['sortMethod'];
       fetched: SoupLiveRecord | undefined;
       item: ChannelItem;
     }

@@ -2,6 +2,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
+import {
+  graphqlExprExcludes,
+  soupInputFilters,
+} from '@queries/soup/graphql/input-readers';
 import { AgentSessionRowDocument } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlCacheHost,
@@ -77,10 +81,24 @@ function excludesAgentSessions(ast: unknown): boolean {
  * (`opted_in` in `pg_soup_repo/agent_session.rs`), or for a favorites list,
  * whose favorite session ids it adds itself (`soup` `favorites.rs`).
  */
-function listCanIncludeAgentSessions(body: unknown): boolean {
+export function listCanIncludeAgentSessions(body: unknown): boolean {
   if (!isRecord(body)) return false;
   if (body.favorites_only === true) return true;
   return body.asf != null && !excludesAgentSessions(body.asf);
+}
+
+/** `listCanIncludeAgentSessions` over a registered list's GraphQL input. */
+export function inputCanIncludeAgentSessions(input: unknown): boolean {
+  const filters = soupInputFilters(input);
+  if (!filters) return false;
+  if (filters.favoritesOnly === true) return true;
+  return (
+    filters.agentSessionFilter != null &&
+    !graphqlExprExcludes(
+      filters.agentSessionFilter,
+      (literal) => literal.id === NIL_UUID
+    )
+  );
 }
 
 /**
@@ -96,7 +114,7 @@ async function refetchLists(span: Span): Promise<void> {
   if (cached) return;
   await refreshActiveGraphqlSoupQueries({
     throwOnError: true,
-    where: listCanIncludeAgentSessions,
+    where: inputCanIncludeAgentSessions,
   });
 }
 

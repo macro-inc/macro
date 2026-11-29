@@ -130,7 +130,7 @@ function makeQuery(initial: EntityData[], hasMore = true) {
         groups: undefined,
         oldestFetchedTimestamp:
           oldestFetchedTimestamp() ??
-          soupPageTimestamp(entities(), 'touched_by_me'),
+          soupPageTimestamp(entities(), 'TOUCHED_BY_ME'),
       };
     },
     get isPending() {
