@@ -29,11 +29,21 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
   const floors = new ReactiveMap<string, Floor>();
   const { retainForMs } = options;
 
+  // A read must not write the map, or the computation reading it would run
+  // again at once. Clear the floor after the read, unless a raise has
+  // replaced it since.
+  function clearAfterRead(entityId: string, floor: Floor): void {
+    queueMicrotask(() => {
+      if (untrack(() => floors.get(entityId)) === floor)
+        floors.delete(entityId);
+    });
+  }
+
   // Tracks only `entityId` when read in a computation.
   function readFloor(entityId: string) {
     const floor = floors.get(entityId);
     if (floor?.expiresAt !== undefined && floor.expiresAt <= Date.now()) {
-      floors.delete(entityId);
+      clearAfterRead(entityId, floor);
       return undefined;
     }
     return floor;
@@ -82,7 +92,7 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
         serverValue &&
         new Date(serverValue).getTime() >= new Date(floor.stamp).getTime()
       ) {
-        if (retainForMs === undefined) floors.delete(entityId);
+        if (retainForMs === undefined) clearAfterRead(entityId, floor);
         return serverValue;
       }
       return floor.stamp;

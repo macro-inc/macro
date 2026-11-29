@@ -62,4 +62,30 @@ describe('stamp floors', () => {
       dispose();
     });
   });
+
+  it.each([
+    ['the server caught up with', {}, '2026-09-03T00:00:00Z'],
+    ['expired', { retainForMs: 1 }, '2026-09-01T00:00:00Z'],
+  ])(
+    'clears a floor %s after the read that found it, not inside it',
+    async (_label, options, serverValue) => {
+      const floors = createStampFloors(options);
+      floors.raise('e-1', '2026-09-02T00:00:00Z');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await createRoot(async (dispose) => {
+        let runs = 0;
+        const resolved = createMemo(() => {
+          runs += 1;
+          return floors.resolve('e-1', serverValue);
+        });
+        expect(resolved()).toBe(serverValue);
+        expect(runs).toBe(1);
+
+        await Promise.resolve();
+        expect(floors.has('e-1')).toBe(false);
+        expect(resolved()).toBe(serverValue);
+        dispose();
+      });
+    }
+  );
 });
