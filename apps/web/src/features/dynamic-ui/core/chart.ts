@@ -20,7 +20,7 @@ const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
 function calendarDay(label: string): Date | undefined {
   if (!CALENDAR_DAY.test(label)) return undefined;
   const day = parseISO(label);
-  return isValid(day) && format(day, 'yyyy-MM-dd') === label ? day : undefined;
+  return isValid(day) && format(day, 'uuuu-MM-dd') === label ? day : undefined;
 }
 
 function allDays(days: (Date | undefined)[]): days is Date[] {

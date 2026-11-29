@@ -85,6 +85,11 @@ function truncate(label: string, limit: number): string {
   return label.length > limit ? `${label.slice(0, limit).trimEnd()}…` : label;
 }
 
+/** Room an unturned label takes along its axis, with space to its neighbour. */
+function labelRoom(label: string): number {
+  return label.length * CHARACTER_WIDTH + LABEL_GAP;
+}
+
 function longest(labels: readonly string[]): number {
   return Math.max(0, ...labels.map((label) => label.length));
 }
@@ -114,14 +119,16 @@ function spacedTicks(
 }
 
 /**
- * Ticks for a date axis, whose labels name days: one on each day when the
- * points span fewer days than `count`, since finer ticks would repeat a day.
- * The first day may start before its midnight; it is labelled at its first
- * point when that leaves a tick's room before the next midnight.
+ * Ticks for a date axis, whose labels name days: one on each midnight when
+ * there are no more than `count`, since finer ticks would repeat a day.
+ * Points that start after a midnight label their first day at the first
+ * point, when its label has room before the next one across `width` pixels.
  */
 function dayTicks(
   points: readonly QueryChartPoint[],
-  count: number
+  count: number,
+  width: number,
+  format: (date: Date) => string
 ): number | Date[] {
   const times = points.flatMap((point) =>
     point.x instanceof Date ? [point.x.getTime()] : []
@@ -129,14 +136,19 @@ function dayTicks(
   if (times.length === 0) return count;
   const start = Math.min(...times);
   const end = Math.max(...times);
-  if (differenceInCalendarDays(end, start) + 1 > count) return count;
+  // Counted first, so a range of centuries never lists its days.
+  if (differenceInCalendarDays(end, start) > count) return count;
   const midnights = eachDayOfInterval({ start, end }).filter(
     (day) => day.getTime() >= start
   );
+  if (midnights.length > count) return count;
+  const first = new Date(start);
   const next = midnights.at(0);
-  return next === undefined || next.getTime() - start > (end - start) / count
-    ? [new Date(start), ...midnights]
-    : midnights;
+  if (next === undefined) return [first];
+  if (next.getTime() === start) return midnights;
+  const gap = ((next.getTime() - start) / (end - start)) * width;
+  const room = (labelRoom(format(first)) + labelRoom(format(next))) / 2;
+  return gap >= room ? [first, ...midnights] : midnights;
 }
 
 /**
@@ -344,10 +356,14 @@ export function plotChart(
             stroke: 'series',
             title: 'tip',
             // Rules sit a pixel apart, so the tip follows the pointer across
-            // them. Across facets Plot measures to each rule's middle, which
-            // low on a tall rule finds a short neighbour's: grouped rules all
-            // answer at zero instead.
-            tip: { ...CHART_TIP, pointer: 'x', ...(grouped ? { py: 0 } : {}) },
+            // them. Plot measures to each rule's middle, which low on a tall
+            // rule finds a short neighbour's, so rules answer at zero; a
+            // stack's segments keep their middles to tell them apart.
+            tip: {
+              ...CHART_TIP,
+              pointer: 'x',
+              ...(data.stack ? {} : { py: 0 }),
+            },
           },
         }
       : {
@@ -391,10 +407,8 @@ export function plotChart(
         label: null,
         domain: data.categories,
         padding: POINT_PADDING,
-        ticks: spacedTicks(
-          data.categories,
-          spacing,
-          (label) => truncate(label, limit).length * CHARACTER_WIDTH + LABEL_GAP
+        ticks: spacedTicks(data.categories, spacing, (label) =>
+          labelRoom(truncate(label, limit))
         ),
         tickFormat: (label: string) => truncate(label, limit),
       };
@@ -410,14 +424,17 @@ export function plotChart(
         }))
       ),
     }))
-    .with('date', () => ({
-      type: 'time' as const,
-      label: null,
-      // Round to whole intervals so a few ticks still land inside the range.
-      nice: true,
-      ticks: dayTicks(data.points, ticks),
-      tickFormat: dateFormat(data.points),
-    }))
+    .with('date', () => {
+      const format = dateFormat(data.points);
+      return {
+        type: 'time' as const,
+        label: null,
+        // Round to whole intervals so a few ticks still land inside the range.
+        nice: true,
+        ticks: dayTicks(data.points, ticks, plotWidth, format),
+        tickFormat: format,
+      };
+    })
     .exhaustive();
   const line = {
     mark: 'lineY' as const,

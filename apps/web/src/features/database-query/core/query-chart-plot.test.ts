@@ -694,29 +694,34 @@ describe('chart spec to Plot options', () => {
     expect(counted.x).not.toHaveProperty('domain');
   });
 
-  it('labels the first day of a time axis that starts after midnight', () => {
-    const evening: QueryAnswer = {
-      ...daily,
-      rows: [
-        [
-          { type: 'date', value: new Date(2026, 10, 20, 18).toISOString() },
+  it('labels each day of a short time axis once, the first where it has room', () => {
+    const ticks = (from: Date, to: Date, width: number) => {
+      const answer: QueryAnswer = {
+        ...daily,
+        rows: [from, to].map((moment) => [
+          { type: 'date', value: moment.toISOString() },
           { type: 'number', value: 2 },
           { type: 'number', value: 1 },
-        ],
-        [
-          { type: 'date', value: new Date(2026, 10, 21, 6).toISOString() },
-          { type: 'number', value: 4 },
-          { type: 'number', value: 1 },
-        ],
-      ],
+        ]),
+      };
+      return plotChart(
+        chartData(answer, 'line', { x: 'Day', y: ['Signups'] }),
+        { width, palette }
+      ).x?.ticks;
     };
-    const chart = plotChart(
-      chartData(evening, 'line', { x: 'Day', y: ['Signups'] }),
-      { width: 400, palette }
-    );
-    expect(chart.x?.ticks).toEqual([
-      new Date(2026, 10, 20, 18),
-      new Date(2026, 10, 21),
-    ]);
+    // An evening to a morning: Nov 20 at the first point, Nov 21 at midnight.
+    for (const width of [220, 400]) {
+      expect(
+        ticks(new Date(2026, 10, 20, 18), new Date(2026, 10, 21, 6), width)
+      ).toEqual([new Date(2026, 10, 20, 18), new Date(2026, 10, 21)]);
+    }
+    // An hour before midnight leaves Nov 20's label no room before Nov 21's.
+    expect(
+      ticks(new Date(2026, 10, 20, 23), new Date(2026, 10, 22, 2), 220)
+    ).toEqual([new Date(2026, 10, 21), new Date(2026, 10, 22)]);
+    // More midnights than ticks fit: Plot picks the ticks.
+    expect(
+      typeof ticks(new Date(2026, 10, 1), new Date(2026, 10, 20), 220)
+    ).toBe('number');
   });
 });

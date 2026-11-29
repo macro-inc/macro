@@ -772,7 +772,8 @@ nth one, and the tip still names each point. Columns too crowded for each bar to
 keep a pixel draw as hairlines from zero, stacked end to end when the chart
 stacks, and the tip names the hairline under the pointer. A chart whose values
 are all zero keeps a 0 to 1 scale. A line over a few days ticks each day once,
-labelling the first day at its first point when that falls after midnight.
+labelling the first day at its first point when that falls after midnight and
+leaves its label room.
 Missing values remain empty, and an unavailable chart falls back to the table with an
 explanation. Charts copied
 into documents stay live: only their query and chart settings are saved, never a

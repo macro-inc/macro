@@ -97,6 +97,14 @@ describe('a chart widget', () => {
     // Too many days to tick each one, counted without listing them.
     const plot = plotChart(data, { width: 400, palette: ['one'] });
     expect(typeof plot.x?.ticks).toBe('number');
+    const zero = chartData(
+      chart(
+        'line',
+        ['0000-01-01', '0000-01-02'],
+        [{ name: 'Trials', values: [1, 2] }]
+      )
+    );
+    expect(zero.scale).toBe('date');
   });
 
   it('keeps labels as text when a day was skipped in this time zone', () => {
