@@ -77,10 +77,12 @@ type FeedInsert = {
 
 type ReadSource = 'cache' | 'network' | 'cache_error' | 'network_error';
 
-// A feed lists an inserted row once its next page does; the insert is only
-// a bridge until then. Bound what a long session keeps.
+// An insert is a bridge until each list it reached fetches a first page
+// requested after it (`settleSoupFeedInserts`); that page then decides
+// whether the list shows the row. Bound what a long session keeps, for
+// a list that never fetches again.
 const MAX_INSERTS = 50;
-export const FEED_INSERT_RETAIN_MS = 5 * 60 * 1000;
+export const FEED_INSERT_RETAIN_MS = 60 * 60 * 1000;
 
 const [inserts, setInserts] = createSignal<readonly FeedInsert[]>([]);
 const inFlight = new Map<string, Promise<void>>();
@@ -189,6 +191,34 @@ function addInsert(
     ];
   });
   schedulePrune();
+}
+
+/**
+ * `target`'s list fetched its first page of `feed` with a request that left
+ * at `requestedAt`: the rows inserted into it before then leave it, so the
+ * page alone decides whether it shows them. A page requested before an
+ * insert may predate the row, and keeps it.
+ */
+export function settleSoupFeedInserts(
+  feed: SoupFeedSort,
+  target: FeedInsertTarget,
+  requestedAt: number
+): void {
+  setInserts((current) => {
+    let settled = false;
+    const kept = current.flatMap((insert) => {
+      if (
+        insert.feed !== feed ||
+        insert.insertedAt >= requestedAt ||
+        !insert.targets.includes(target)
+      )
+        return [insert];
+      settled = true;
+      const targets = insert.targets.filter((other) => other !== target);
+      return targets.length > 0 ? [{ ...insert, targets }] : [];
+    });
+    return settled ? kept : current;
+  });
 }
 
 function holdsInsert(feed: SoupFeedSort, key: string): boolean {

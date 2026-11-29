@@ -1,5 +1,5 @@
 import type { CombinedError } from '@urql/core';
-import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { type Accessor, createMemo, createSignal, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
 import { readRowSnapshot } from '../../../graphql-cache/exchange/live-query';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
@@ -30,6 +30,7 @@ import { createFeedInsertRows } from './feed-insert-rows';
 import {
   createFeedInsertTarget,
   feedInsertKeys,
+  settleSoupFeedInserts,
   soupFeedSort,
 } from './feed-inserts';
 import { usePendingGraphqlSoupDeleteKeys } from './optimistic-deletions';
@@ -119,7 +120,17 @@ export function createGraphqlSoupAstItemsQuery(
       return undefined;
     }
   });
-  const source = createSoupLiveQuery(input, options);
+  // Rows a new notification or the viewer's own create put at the top of a
+  // server-sorted feed before its pages list them (`feed-inserts.ts`), read
+  // live from the cache and only while they match this list's filters. A
+  // first page requested after an insert settles it for this list.
+  const insertTarget = createFeedInsertTarget();
+  const source = createSoupLiveQuery(input, options, {
+    onFirstPageFetched: (requestedAt) => {
+      const sort = soupFeedSort(untrack(args).params.sort_method);
+      if (sort) settleSoupFeedInserts(sort, insertTarget, requestedAt);
+    },
+  });
   const sortMethod = createMemo(() => args().params.sort_method);
   const showForeign = createMemo(() => options().showSupportedForeignEntities);
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
@@ -135,10 +146,6 @@ export function createGraphqlSoupAstItemsQuery(
     fetched?: GraphqlSoupItem;
     stamp?: SoupItemStampFieldsFragment;
   };
-  // Rows a new notification or the viewer's own create put at the top of a
-  // server-sorted feed before its pages list them (`feed-inserts.ts`), read
-  // live from the cache and only while they match this list's filters.
-  const insertTarget = createFeedInsertTarget();
   const feed = createMemo(() => soupFeedSort(sortMethod()));
   const insertKeys = createMemo(
     (): readonly string[] => {

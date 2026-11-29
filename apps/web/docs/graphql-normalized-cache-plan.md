@@ -1057,17 +1057,28 @@ goes to the network.
 The `notified_at` and `touched_by_me` feeds are sorted by the server, so the
 cache cannot add a row to them. A new-notification push, and the viewer's own
 create (`refetchSoupEntity` with `ownTouch`), instead insert the entity at the
-top of each mounted flat feed of that sort that does not hold it
-(`soup/graphql/feed-inserts.ts`): the entity is read once by id into the cache,
-or found there, and never by reading a feed again. An insert keeps only the
-row's key and the lists that lacked it; each list reads the row live through
-the cache against its own filters (`feed-insert-rows.ts`), so a rename shows
-and a row that is deleted, marked done or outside the list's facets goes. A
-list that mounts after the insert, a grouped list, and a list whose filters
-the cache cannot evaluate show the row only from their next page. Inserts
-expire after five minutes and are dropped at sign-in and sign-out. An own
-create that inserts does not read `touched_by_me` feeds again; one that
-cannot (an entity kind with no by-id read, no cache host, or a server that
+top of each mounted flat feed of that sort that does not hold it and can show
+it (`soup/graphql/feed-inserts.ts`): the entity is read once by id into the
+cache, or found there, and never by reading a feed again. An insert keeps only
+the row's key and the lists that lacked it; each list reads the row live
+through the cache against its own filters for the row's kind alone
+(`feed-insert-rows.ts`, `soupFiltersForKind`), so a rename shows, a row that is
+deleted, marked done or outside the list's facets goes, and a list that mixes
+kinds (Home's Signal and Noise) shows a new document or channel even though
+the cache cannot evaluate its calendar events. A list that cannot show the
+row's kind, or whose filters for it the cache cannot evaluate, takes no insert,
+and a row no list can take is not read. A list that mounts after the insert
+misses only that insert; a grouped list shows the row from its next page.
+An insert ends for a list once that list fetches a first page whose request
+left after the insert (`requestedAt` in the exchange's result metadata): that
+page alone then decides whether the list shows the row, so a page read from a
+replica that lags the insert drops it until the next page. A page requested
+before the insert keeps it. An insert no page ends expires after an hour, at
+most 50 are kept, and all are dropped at sign-in and sign-out. An own create
+that inserts reads again only the `touched_by_me` lists it cannot reach, and
+also the lists it would reach when the by-id read fails or finds nothing; a
+notified feed is never read again for an insert. An own create that cannot
+insert (an entity kind with no by-id read, no cache host, or a server that
 cannot answer the cache's projection) reads every mounted list again as before.
 
 A write whose answer carries no Soup row (CRM contact creates, company renames,

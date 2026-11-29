@@ -112,6 +112,7 @@ type FakeExecution = {
       source: 'live-network' | 'normalized-cache-hit' | 'affected-cache-reread';
       revision?: string;
       persistence?: Promise<string | undefined>;
+      requestedAt?: number;
     },
     error?: CombinedError
   ): void;
@@ -3378,32 +3379,63 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }
     });
 
-    it('drops an insert when it expires, keeping its first time on a repeat', async () => {
+    it('keeps an inserted row until its list fetches a page after it, then follows that page', async () => {
       vi.useFakeTimers({
         shouldAdvanceTime: true,
         toFake: ['setTimeout', 'clearTimeout', 'Date'],
       });
       const cache = deviceCache();
       cache.put(row('inserted'));
+      // Longer than a list waits for its next page.
+      const pageWaitMs = 10 * 60 * 1000;
       const early = mountFeed('notified_at');
       let late: ReturnType<typeof mountFeed> | undefined;
+      // The list's next first page from the server, requested at `requestedAt`.
+      const nextPage = async (
+        feed: ReturnType<typeof mountFeed>,
+        requestedAt: number
+      ) => {
+        const index = feed.fake.executions.length;
+        const refresh = feed.query.refresh();
+        await vi.waitFor(() =>
+          expect(feed.fake.executions).toHaveLength(index + 1)
+        );
+        feed.fake.executions[index].next(
+          graphqlSoupPage({ items: [], next_cursor: null }),
+          { source: 'live-network', revision: REVISION_1, requestedAt }
+        );
+        await refresh;
+      };
       try {
         early.firstPage([]);
+        const beforeInsert = Date.now();
+        vi.advanceTimersByTime(1);
         await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
         await vi.waitFor(() => expect(early.ids()).toEqual(['inserted']));
 
-        // A repeat notification reaches a list that lacks the row by then.
-        vi.advanceTimersByTime(FEED_INSERT_RETAIN_MS - 60_000);
+        // A page requested before the insert says nothing of the row, and
+        // neither does time alone.
+        await nextPage(early, beforeInsert);
+        vi.advanceTimersByTime(pageWaitMs);
+        await Promise.resolve();
+        expect(early.ids()).toEqual(['inserted']);
+
+        // A repeat notification reaches a list mounted since.
         late = mountFeed('notified_at');
         late.firstPage([]);
         await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
         await vi.waitFor(() => expect(late?.ids()).toEqual(['inserted']));
 
-        vi.advanceTimersByTime(60_000);
-        await vi.waitFor(() => {
-          expect(early.ids()).toEqual([]);
-          expect(late?.ids()).toEqual([]);
-        });
+        // A page fetched after the insert that lacks the row takes it out of
+        // that list alone.
+        vi.advanceTimersByTime(1);
+        await nextPage(early, Date.now());
+        await vi.waitFor(() => expect(early.ids()).toEqual([]));
+        expect(late.ids()).toEqual(['inserted']);
+
+        // The repeat kept the first time, so the safety bound still ends it.
+        vi.advanceTimersByTime(FEED_INSERT_RETAIN_MS - pageWaitMs);
+        await vi.waitFor(() => expect(late?.ids()).toEqual([]));
       } finally {
         early.dispose();
         late?.dispose();
