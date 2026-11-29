@@ -8,7 +8,7 @@ use uuid::Uuid;
 use system_properties_core::model::SystemPropertyKey;
 
 const UP: &str = include_str!(
-    "../../../../../macro_db_client/migrations/20261120200342_task_start_date_property.up.sql"
+    "../../../../../../macro_db_client/migrations/20261120200342_task_start_date_property.up.sql"
 );
 
 const TEAM_START: Uuid = Uuid::from_u128(0x5d01);
