@@ -18,7 +18,6 @@ use std::{
 
 use async_graphql::Context;
 use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
-use futures::future::BoxFuture;
 use item_filters::ast::EntityFilterAst;
 use models_pagination::{
     CursorVal, Identify, PaginateOn as _, PaginatedOpaqueCursor, SimpleSortMethod, SortOn,
@@ -207,24 +206,7 @@ impl SoupLaneLists {
     /// list (from where `request` starts) unless `continuation` is the cursor
     /// the previous page of the list returned, and fetches more of the lane
     /// when the list holds less than the page.
-    ///
-    /// Boxed here, not in the caller: unoptimized builds give every future a
-    /// caller builds its own slot in the caller's poll frame, and this one
-    /// holds a whole Soup service call, which overflows a worker's stack
-    /// when it sits next to the resolver's other Soup calls.
-    pub(crate) fn page<'a, S: SoupService>(
-        &'a self,
-        service: &'a S,
-        request: SoupRequest<EntityFilterAst>,
-        fields: ListedFields,
-        continuation: Option<&'a str>,
-        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
-    ) -> BoxFuture<'a, async_graphql::Result<PaginatedOpaqueCursor<SoupProjectionHydration>>> {
-        Box::pin(self.page_inner(service, request, fields, continuation, team_receipt))
-    }
-
-    /// [`Self::page`], before it is boxed.
-    async fn page_inner<S: SoupService>(
+    pub(crate) async fn page<S: SoupService>(
         &self,
         service: &S,
         request: SoupRequest<EntityFilterAst>,
@@ -405,31 +387,26 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// One Soup service call for the next items of a lane, boxed so its future
-/// gets no slot in the caller's poll frame (see [`SoupLaneLists::page`]).
-fn soup_chunk<'a, S: SoupService>(
-    service: &'a S,
+/// One Soup service call for the next items of a lane.
+async fn soup_chunk<S: SoupService>(
+    service: &S,
     request: SoupRequest<EntityFilterAst>,
     fields: ListedFields,
     team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
-) -> BoxFuture<'a, Result<SoupOutput<EntityFilterAst, SoupProjectionHydration>, SoupErr>> {
-    Box::pin(async move {
-        match fields {
-            ListedFields::Ids => {
-                Ok(service
-                    .get_user_soup(request, team_receipt)
-                    .await?
-                    .map(|item| SoupProjectionHydration {
-                        item,
-                        document_server_facts: None,
-                        sort_key: None,
-                    }))
-            }
-            ListedFields::Items => {
-                service
-                    .get_user_soup_with_projection(request, team_receipt)
-                    .await
-            }
+) -> Result<SoupOutput<EntityFilterAst, SoupProjectionHydration>, SoupErr> {
+    match fields {
+        ListedFields::Ids => Ok(service
+            .get_user_soup(request, team_receipt)
+            .await?
+            .map(|item| SoupProjectionHydration {
+                item,
+                document_server_facts: None,
+                sort_key: None,
+            })),
+        ListedFields::Items => {
+            service
+                .get_user_soup_with_projection(request, team_receipt)
+                .await
         }
-    })
+    }
 }

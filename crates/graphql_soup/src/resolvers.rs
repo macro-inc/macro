@@ -440,20 +440,9 @@ where
         SoupPage::new_with_projection(page.type_erase())
     };
     if ctx.data_opt::<SoupPagePrefetch>().is_some() {
-        prefetch_page::<Edges>(ctx, page.edges(), page.email_thread_ids()).await;
+        Edges::prefetch_page(ctx, page.edges(), page.email_thread_ids()).await;
     }
     Ok(page)
-}
-
-/// Loads the page's items' per-item data in one batch per loader. Boxed so
-/// its loaders' futures get no slot in the resolver's poll frame (see
-/// `SoupLaneLists::page`).
-fn prefetch_page<'a, Edges: SoupEntityEdges>(
-    ctx: &'a Context<'_>,
-    edges: Vec<Edges>,
-    email_thread_ids: Vec<uuid::Uuid>,
-) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
-    Box::pin(Edges::prefetch_page(ctx, edges, email_thread_ids))
 }
 
 #[cfg(test)]
