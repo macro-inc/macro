@@ -15,8 +15,8 @@
  *
  * What a span says of its stream or pass:
  * - `cache.sync_outcome`: `complete`, `maxPages`, `deadline` (the server ended
- *   the stream early), a failure kind, or for a pass `interrupted` or
- *   `fallback`.
+ *   the stream early), a failure kind, or for a pass `interrupted`,
+ *   `fallback` or `no_pages` (its streams kept ending without a page).
  * - `cache.sync_stop`: who stopped it, when it was stopped rather than failed:
  *   `timebox` (the second pass's own 30 s limit), `interrupt` (the app: a
  *   user, leadership, flag or cache change), `host` (the cache host: an
@@ -47,12 +47,14 @@ export type SyncStop = 'timebox' | 'interrupt' | 'host';
 
 /**
  * How a pass ended: `complete`, stopped by the app (`interrupted`), handed to
- * the paged backfill (`fallback`), or the failure it gave up on.
+ * the paged backfill (`fallback`), stopped because its streams kept ending
+ * without writing a page (`no_pages`), or the failure it gave up on.
  */
 export type SyncPassOutcome =
   | 'complete'
   | 'interrupted'
   | 'fallback'
+  | 'no_pages'
   | SyncFailure['kind'];
 
 export type SyncPassTrace = {

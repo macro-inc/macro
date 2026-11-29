@@ -1,10 +1,13 @@
-import type { SyncRunOutcome } from '@graphql-cache/sync-protocol';
+import type {
+  SyncRunOutcome,
+  SyncRunResult,
+} from '@graphql-cache/sync-protocol';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextSecondPassPages, SECOND_PASS_STREAM } from './policy';
+import { nextSecondPassStream, SECOND_PASS_STREAM } from './policy';
 import type { SyncStreamStart } from './start-stream';
 import { runStreamedSyncUntilDone } from './stream';
 
@@ -87,6 +90,17 @@ const stoppable = (
       resolve({ ok: false, failure: { kind: 'aborted' } })
     )
   );
+
+/** A stream that runs until the host's run is stopped, having written
+ * `partial`. */
+const stoppableAfter =
+  (partial: SyncRunResult) =>
+  (_host: unknown, _start: unknown, _headers: unknown, signal: AbortSignal) =>
+    new Promise<SyncRunOutcome>((resolve) =>
+      signal.addEventListener('abort', () =>
+        resolve({ ok: false, failure: { kind: 'aborted' }, partial })
+      )
+    );
 
 /** What each stream asked for. */
 const starts = (): SyncStreamStart[] =>
@@ -232,7 +246,7 @@ describe('runStreamedSyncUntilDone', () => {
     expect(host.stop).not.toHaveBeenCalled();
   });
 
-  it('sizes each second-pass stream from the previous one and stops overruns', async () => {
+  it('sizes each second-pass stream from what the previous one wrote, a stopped one included', async () => {
     const paced: SyncRunOutcome = {
       ok: true,
       result: {
@@ -253,8 +267,23 @@ describe('runStreamedSyncUntilDone', () => {
     startSyncStream
       .mockResolvedValueOnce(complete)
       .mockResolvedValueOnce(paced)
-      // Runs past `stopAfterMs`: stopped, and the next stream asks for half.
-      .mockImplementationOnce(stoppable)
+      // Runs past `stopAfterMs` having written 30 pages in 30 s.
+      .mockImplementationOnce(
+        stoppableAfter({
+          reason: 'maxPages',
+          durationMs: 30_000,
+          bytes: 1024 * 1024,
+          lanes: [
+            {
+              id: 'email-content',
+              pages: 30,
+              items: 150,
+              writeMs: 20_000,
+              done: false,
+            },
+          ],
+        })
+      )
       .mockResolvedValueOnce(complete);
     const host = fakeHost();
     await settle(Effect.runPromise(sync(host)));
@@ -263,9 +292,87 @@ describe('runStreamedSyncUntilDone', () => {
       20,
       // 20 pages in 1 s fit 300 pages in 15 s (bytes allow 640).
       300,
-      150,
+      // 30 pages in 30 s fit 15 in 15 s.
+      15,
     ]);
     expect(host.stop).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the next stream unboxed after one stopped before its first page', async () => {
+    const slow = Promise.withResolvers<SyncRunOutcome>();
+    startSyncStream
+      .mockResolvedValueOnce(complete)
+      // Waits on the server past `stopAfterMs`: stopped with nothing written.
+      .mockImplementationOnce(stoppable)
+      .mockReturnValueOnce(slow.promise);
+    const host = fakeHost();
+    const fiber = await start(sync(host));
+    await vi.advanceTimersByTimeAsync(30_000 + SECOND_PASS_STREAM.pauseMs);
+    expect(starts().map((start) => start.maxPages)).toEqual([
+      undefined,
+      20,
+      20,
+    ]);
+    // The next stream waits as long as the server takes, then completes.
+    await vi.advanceTimersByTimeAsync(60_000);
+    const signal: AbortSignal = startSyncStream.mock.calls[2]?.[3];
+    expect(signal.aborted).toBe(false);
+    slow.resolve(complete);
+    await Effect.runPromise(Fiber.join(fiber));
+    expect(host.stop).toHaveBeenCalledOnce();
+  });
+
+  it('grows an unboxed stream for a calendar window it cannot resume', async () => {
+    const window = Promise.withResolvers<SyncRunOutcome>();
+    startSyncStream
+      .mockResolvedValueOnce(complete)
+      // Cut inside a far calendar window, which the next stream starts over.
+      .mockResolvedValueOnce({
+        ok: true,
+        result: {
+          reason: 'maxPages',
+          durationMs: 10_000,
+          bytes: 1024,
+          lanes: [
+            { id: 'core-rest', pages: 0, items: 0, writeMs: 0, done: false },
+            {
+              id: 'calendar-far-3',
+              pages: 20,
+              items: 2_000,
+              writeMs: 9_000,
+              done: false,
+            },
+          ],
+        },
+      })
+      .mockReturnValueOnce(window.promise);
+    const host = fakeHost();
+    const fiber = await start(sync(host));
+    await vi.advanceTimersByTimeAsync(SECOND_PASS_STREAM.pauseMs + 60_000);
+    window.resolve(complete);
+    await Effect.runPromise(Fiber.join(fiber));
+    // Its rate fits 30 pages in 15 s; twice what it asked for is more.
+    expect(starts().map((start) => start.maxPages)).toEqual([
+      undefined,
+      20,
+      40,
+    ]);
+    expect(host.stop).not.toHaveBeenCalled();
+  });
+
+  it('stops a pass whose streams keep ending without a page, and pages after three such stops', async () => {
+    const empty: SyncRunOutcome = {
+      ok: true,
+      result: { reason: 'deadline', durationMs: 300_000, bytes: 0, lanes: [] },
+    };
+    startSyncStream.mockResolvedValueOnce(complete).mockResolvedValue(empty);
+    const exit = await settle(Effect.runPromiseExit(sync()), 600);
+    expect(errorOf(exit)).toEqual({ fallback: 'repeated_stops' });
+    // The first pass, then three times three empty second-pass streams.
+    expect(passes()).toEqual(['first', ...Array(9).fill('second')]);
+    expect(
+      passSpans().map((span) => span.attributes['cache.sync_outcome'])
+    ).toEqual(['complete', 'no_pages', 'no_pages', 'no_pages']);
   });
 
   it('resumes a first pass the server ended early before the second pass', async () => {
@@ -931,10 +1038,17 @@ describe('the channel lane checkpoint', () => {
   });
 });
 
-describe('nextSecondPassPages', () => {
-  const result = (pages: number, durationMs: number, bytes: number) => ({
+describe('nextSecondPassStream', () => {
+  const { minPages, maxPages, stopAfterMs } = SECOND_PASS_STREAM;
+  const stream = (
+    pages: number,
+    durationMs: number,
+    bytes: number,
+    boxed = false
+  ) => ({
     pages: 20,
-    result: {
+    boxed,
+    written: {
       reason: 'maxPages' as const,
       durationMs,
       bytes,
@@ -945,18 +1059,40 @@ describe('nextSecondPassPages', () => {
   });
 
   it('starts at 20 pages and sizes later streams by time or bytes, whichever is smaller', () => {
-    expect(nextSecondPassPages(undefined)).toBe(20);
+    expect(nextSecondPassStream(undefined)).toEqual({
+      maxPages: 20,
+      stopAfterMs,
+    });
     // Slow pages (documents): 20 pages in 6 s → 50 in 15 s.
-    expect(nextSecondPassPages(result(20, 6_000, 10 * 1024 * 1024))).toBe(50);
+    expect(
+      nextSecondPassStream(stream(20, 6_000, 10 * 1024 * 1024)).maxPages
+    ).toBe(50);
     // Fast, large pages: the byte budget binds (32 MiB at 2 MiB per page).
-    expect(nextSecondPassPages(result(20, 400, 40 * 1024 * 1024))).toBe(16);
+    expect(
+      nextSecondPassStream(stream(20, 400, 40 * 1024 * 1024)).maxPages
+    ).toBe(16);
+    // A stopped stream is sized from what it wrote: 10 pages in 30 s.
+    expect(nextSecondPassStream(stream(10, 30_000, 1_000, true))).toEqual({
+      maxPages: minPages,
+      stopAfterMs,
+    });
   });
 
-  it('stays within the page bounds and halves after a stop', () => {
-    const { minPages, maxPages } = SECOND_PASS_STREAM;
-    expect(nextSecondPassPages(result(20, 10, 1_000))).toBe(maxPages);
-    expect(nextSecondPassPages(result(1, 60_000, 1_000))).toBe(minPages);
-    expect(nextSecondPassPages({ pages: 300 })).toBe(150);
-    expect(nextSecondPassPages({ pages: 12 })).toBe(minPages);
+  it('stays within the page bounds', () => {
+    expect(nextSecondPassStream(stream(20, 10, 1_000)).maxPages).toBe(maxPages);
+    expect(nextSecondPassStream(stream(1, 60_000, 1_000)).maxPages).toBe(
+      minPages
+    );
+  });
+
+  it('asks for as many pages again after a stream that wrote none, unboxed when the box stopped it', () => {
+    expect(nextSecondPassStream({ pages: 300, boxed: true })).toEqual({
+      maxPages: 300,
+      stopAfterMs: undefined,
+    });
+    expect(nextSecondPassStream(stream(0, 300_000, 0))).toEqual({
+      maxPages: 20,
+      stopAfterMs,
+    });
   });
 });

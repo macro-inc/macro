@@ -13,9 +13,9 @@
  * | busy | `runStream` | wait the server's `Retry-After` (else 30 s), spending no retry; page instead once busy for over 5 minutes | 409, 429, 503 |
  * | host busy | `runStream` | stop the run that holds the engine and ask again, up to 3 times, spending no retry | a run whose owner went away |
  * | retry | `runStream` | 5 retries, 2 s doubled | any other failure but `unsupported` |
- * | time box | `attemptStream` | second pass: stop a stream at 30 s | a slow stream; the next asks for fewer pages |
- * | pass | `runPass` | a lane retried until 3 failures, then skipped; resume on an early end; one `refetch` rerun | `laneError`, early end |
- * | resume | `runStreamedSyncUntilDone` | after a stream used up its retries, wait for online, foreground or a pause (`resume.ts`), then go on with the pass that stopped; page instead after 3 stops in a row | whatever used up the retries |
+ * | time box | `attemptStream`, `nextSecondPassStream` | second pass: stop a stream at 30 s, keeping what it wrote, and size the next from its rate; a stream stopped before its first page, or cut inside a calendar window it cannot resume, leaves the next one unboxed (with twice the pages for the window) | a slow stream's writes |
+ * | pass | `runPass` | a lane retried until 3 failures, then skipped; resume on an early end; one `refetch` rerun; stop with `no_pages` after 3 streams in a row ended early without a page | `laneError`, early end, a pass that makes no progress |
+ * | resume | `runStreamedSyncUntilDone` | after a stream used up its retries or a pass stopped with `no_pages`, wait for online, foreground or a pause (`resume.ts`), then go on with the pass that stopped; page instead after 3 stops in a row with no stream completing or writing a page between them | whatever stopped the pass |
  * | fallback | `runCacheSync` | page for this sync, and stream again when the next starts | `SyncFallback`: a host or server that cannot stream, repeated stops, a long busy wait |
  * | restart | `useSoupBackfills` | a new run | user, leadership, flag or cache generation change |
  *
@@ -45,8 +45,10 @@ import {
 import {
   fallbackFor,
   isServerBusy,
-  nextSecondPassPages,
+  nextSecondPassStream,
+  pagesWritten,
   SECOND_PASS_STREAM,
+  type SecondPassStream,
   type SyncFallback,
 } from './policy';
 import { type SyncResume, syncResumePauseMs, waitToResumeSync } from './resume';
@@ -81,6 +83,18 @@ const SYNC_STOPS_BEFORE_PAGING = 3;
 const SYNC_LANE_FAILURES = 3;
 /** Pause before re-running a failed lane, doubled per failure. */
 const SYNC_LANE_RETRY_PAUSE_MS = 2_000;
+/**
+ * Streams in a row that ended early (not `complete`) without writing a page,
+ * after which the pass stops as a stream out of retries does (`NO_PAGES`).
+ */
+const SYNC_EMPTY_STREAMS = 3;
+
+/** Why a pass stopped when its streams kept writing nothing. */
+type SyncNoPages = { kind: 'no_pages' };
+const NO_PAGES: SyncNoPages = { kind: 'no_pages' };
+
+/** What a pass stops with, for the sync to wait and resume. */
+type SyncStopCause = SyncFailure | SyncNoPages;
 
 /** How long to wait before asking a busy server again. */
 function busyPauseMs(failure: SyncFailure): number {
@@ -141,12 +155,16 @@ function appFailure(error: unknown): SyncRunOutcome {
   };
 }
 
+/** How one attempt at a stream ended: `boxed` when the time box stopped it,
+ * its outcome then holding what it wrote (`partial`). */
+type StreamAttempt = { outcome: SyncRunOutcome; boxed: boolean };
+
 /**
  * One attempt at a stream, as one span of `trace`, named for the server by
  * `session`'s id and its next stream index. Interrupting it stops the host's
  * run. With `stopAfterMs`, an attempt still running then is stopped (pages
- * written so far are kept) and resolves to `undefined`. An exception in the
- * app's own code counts as a failed stream.
+ * written so far are kept) and resolves `boxed`. An exception in the app's
+ * own code counts as a failed stream.
  */
 function attemptStream(
   host: SyncHost,
@@ -154,14 +172,14 @@ function attemptStream(
   start: SyncStreamStart,
   trace: SyncPassTrace,
   stopAfterMs: number | undefined
-): Effect.Effect<SyncRunOutcome | undefined> {
+): Effect.Effect<StreamAttempt> {
   const index = session.streams;
   session.streams += 1;
   const args: SyncStreamStart = {
     ...start,
     client: { session: session.id, stream: index, platform: host.platform },
   };
-  return Effect.promise(async (signal): Promise<SyncRunOutcome | undefined> => {
+  return Effect.promise(async (signal): Promise<StreamAttempt> => {
     // Who stopped the stream, if anyone did: this sync's own time box, or the
     // app interrupting the sync. Either aborts `stopped`, so a stream whose
     // run has not started yet never starts one (the stop found none).
@@ -191,7 +209,7 @@ function attemptStream(
         .catch(appFailure);
       const boxed =
         stop === 'timebox' && !outcome.ok && outcome.failure.kind === 'aborted';
-      return boxed ? undefined : outcome;
+      return { outcome, boxed };
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', interrupted);
@@ -224,9 +242,10 @@ type SyncSession = {
   passes: Partial<Record<SyncPass, PassProgress & { complete: boolean }>>;
   /** Streams started so far, across passes and stops. */
   streams: number;
-  /** Stops in a row with no stream completing between them. */
+  /** Stops in a row with no stream completing or writing a page between
+   * them. */
   stops: number;
-  /** A stream completed since the last stop. */
+  /** A stream completed or wrote a page since the last stop. */
   progressed: boolean;
   /** Set once the sync follows a stop. */
   resumed?: SyncResume;
@@ -248,13 +267,13 @@ type SyncSession = {
 const keepChannelCheckpoint = Effect.fn('keepChannelCheckpoint')(function* (
   channels: NonNullable<SyncSession['channels']>,
   start: SyncStreamStart,
-  attempt: Effect.Effect<SyncRunOutcome | undefined>
+  attempt: Effect.Effect<StreamAttempt>
 ) {
   const { checkpoint } = channels;
   const touch = Effect.promise(() => checkpoint.touch());
   const generation = yield* touch;
   channels.generation = generation;
-  const outcome = yield* Effect.scoped(
+  const ended = yield* Effect.scoped(
     Effect.gen(function* () {
       yield* Effect.forkScoped(
         Effect.forever(touch.pipe(Effect.delay(CHANNEL_TOUCH_MS)))
@@ -262,21 +281,29 @@ const keepChannelCheckpoint = Effect.fn('keepChannelCheckpoint')(function* (
       return yield* attempt;
     })
   );
-  const written = outcome?.ok ? outcome.result : outcome?.partial;
+  const { outcome } = ended;
+  const written = outcome.ok ? outcome.result : outcome.partial;
   const lane = written?.lanes.find(({ id }) => id === STREAMED_CHANNEL_LANE);
   const startedAt = start.completedSince;
   if (lane?.done && generation !== undefined && startedAt !== undefined) {
     yield* Effect.promise(() => checkpoint.complete(generation, startedAt));
     channels.settled = true;
   }
-  return outcome;
+  return ended;
 });
+
+/** How a stream ended for its pass: its result, or, when the time box
+ * stopped it, what it wrote first (`partial`, when the host reported it). */
+type StreamEnd =
+  | { boxed: false; result: SyncRunResult }
+  | { boxed: true; partial: SyncRunResult | undefined };
 
 /**
  * One stream: waits out a busy server for up to `SYNC_BUSY_MAX_MS`, retries
  * any other failure with backoff, and fails with a `SyncFallback` at once
- * when the host cannot stream or the server refuses it. Resolves to
- * `undefined` when the time box stopped it.
+ * when the host cannot stream or the server refuses it. A stream that
+ * completed or wrote a page (a failed or stopped one's partial result
+ * included) is progress for `SyncSession.stops`.
  */
 const runStream = Effect.fn('runSyncStream')(function* (
   host: SyncHost,
@@ -292,14 +319,20 @@ const runStream = Effect.fn('runSyncStream')(function* (
   while (true) {
     const attempt = attemptStream(host, session, start, trace, stopAfterMs);
     const channels = session.channels;
-    const outcome =
+    const { outcome, boxed } =
       channels && !channels.settled && start.pass === 'first'
         ? yield* keepChannelCheckpoint(channels, start, attempt)
         : yield* attempt;
-    if (outcome === undefined) return undefined;
+    const written = outcome.ok ? outcome.result : outcome.partial;
+    const completed = outcome.ok && outcome.result.reason === 'complete';
+    if (completed || pagesWritten(written) > 0) session.progressed = true;
     if (outcome.ok) {
-      session.progressed = true;
-      return outcome.result;
+      const end: StreamEnd = { boxed: false, result: outcome.result };
+      return end;
+    }
+    if (boxed) {
+      const end: StreamEnd = { boxed: true, partial: outcome.partial };
+      return end;
     }
 
     const fallback = fallbackFor(outcome.failure);
@@ -353,8 +386,10 @@ const markChannelLaneFailed = (session: SyncSession, progress: PassProgress) =>
  * The first pass runs once more when a membership listing found records its
  * lanes never delivered (`refetch`): the run cleared those lanes' watermark,
  * so the next stream fetches them whole. Only once, so a listing the lanes
- * can never satisfy does not loop. Second-pass streams are sized by time and
- * bytes (`SECOND_PASS_STREAM`), with a short pause between them.
+ * can never satisfy does not loop. Second-pass streams are sized and
+ * time-boxed by `nextSecondPassStream`, with a short pause between them. A
+ * pass whose streams end early without writing a page `SYNC_EMPTY_STREAMS`
+ * times in a row stops with `NO_PAGES`, which the sync counts as a stop.
  */
 const runPass = Effect.fn('runPass')(function* (
   host: SyncHost,
@@ -363,11 +398,12 @@ const runPass = Effect.fn('runPass')(function* (
   trace: SyncPassTrace
 ) {
   const second = progress.pass === 'second';
-  let previous: { pages: number; result?: SyncRunResult } | undefined;
+  let previous: SecondPassStream | undefined;
   let refetched = false;
+  let emptyStreams = 0;
   while (true) {
-    const maxPages = second ? nextSecondPassPages(previous) : undefined;
-    const result = yield* runStream(
+    const plan = second ? nextSecondPassStream(previous) : undefined;
+    const end = yield* runStream(
       host,
       session,
       {
@@ -375,11 +411,13 @@ const runPass = Effect.fn('runPass')(function* (
         ...(session.calendar ? { calendar: { timeZone: appTimeZone() } } : {}),
         completedSince: progress.startedAt,
         ...skippedLanes(progress.failures),
-        ...(maxPages === undefined ? {} : { maxPages }),
+        ...(plan ? { maxPages: plan.maxPages } : {}),
       },
       trace,
-      second ? SECOND_PASS_STREAM.stopAfterMs : undefined
+      plan?.stopAfterMs
     );
+    const result = end.boxed ? undefined : end.result;
+    const written = end.boxed ? end.partial : end.result;
     const retry = result
       ? recordFailedLanes(progress.failures, result)
       : undefined;
@@ -389,7 +427,18 @@ const runPass = Effect.fn('runPass')(function* (
     if (result?.reason === 'complete' && retry === undefined && !refetch)
       return;
 
-    if (maxPages !== undefined) previous = { pages: maxPages, result };
+    const wroteNothing =
+      result?.reason !== 'complete' && pagesWritten(written) === 0;
+    emptyStreams = wroteNothing ? emptyStreams + 1 : 0;
+    if (emptyStreams === SYNC_EMPTY_STREAMS)
+      return yield* Effect.fail(NO_PAGES);
+    if (plan) {
+      previous = {
+        pages: plan.maxPages,
+        boxed: end.boxed,
+        ...(written ? { written } : {}),
+      };
+    }
     const pause = second ? SECOND_PASS_STREAM.pauseMs : 0;
     yield* Effect.sleep(Math.max(pause, retry ?? 0));
   }
@@ -398,7 +447,7 @@ const runPass = Effect.fn('runPass')(function* (
 /** Ends `trace` with how its pass ended. */
 function endPassTrace(
   trace: SyncPassTrace,
-  exit: Exit.Exit<unknown, SyncFailure | SyncFallback>
+  exit: Exit.Exit<unknown, SyncStopCause | SyncFallback>
 ): void {
   const failure = Exit.isSuccess(exit) ? undefined : Exit.findErrorOption(exit);
   if (failure === undefined) trace.end('complete');
@@ -409,8 +458,8 @@ function endPassTrace(
 
 /**
  * The passes `session` has not completed, each traced (`sync/telemetry.ts`).
- * It fails with the failure a stream gave up on, or the `SyncFallback` that
- * ends streaming.
+ * It fails with the failure a stream gave up on, `NO_PAGES`, or the
+ * `SyncFallback` that ends streaming.
  */
 const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
   host: SyncHost,
@@ -437,8 +486,9 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
  * The streamed sync, run again each time it stops: after a stream used up its
  * retries it waits for the device to come back online, the app to return to
  * the foreground, or a pause (`sync/resume.ts`), then resumes where it
- * stopped. A pass that completed before the stop does not run again (a
- * second-pass stop does not rerun the first pass's listings), and the pass
+ * stopped; a pass that kept writing nothing (`NO_PAGES`) stops the same way.
+ * A pass that completed before the stop does not run again (a second-pass
+ * stop does not rerun the first pass's listings), and the pass
  * that stopped keeps its start time and its lanes' failure counts, so lanes
  * it completed stay out and a lane that keeps failing stays skipped. Each
  * stream also resumes from the lane state saved in the cache. Fails, for

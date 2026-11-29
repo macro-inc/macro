@@ -490,7 +490,16 @@ details for tasks and documents and email message pages
 (`email-content`). The first stream asks for 20 pages; each later one for as
 many as the previous stream's rate says fit 15 s and 32 MiB (10 to 2,000
 pages), and a stream still running after 30 s is stopped, keeping its written
-pages (`SECOND_PASS_STREAM` in `apps/web/src/lib/queries/soup/sync/policy.ts`).
+pages, from which the next is sized (`SECOND_PASS_STREAM` and
+`nextSecondPassStream` in `apps/web/src/lib/queries/soup/sync/policy.ts`).
+The 30 s box bounds how long a stream's writes compete with the app, not
+server waits: after a stream it stopped before its first page (a wait for a
+turn, a slow statement), the next asks for as many pages and is not stopped.
+A calendar window is fetched whole each stream, so after a stream that ended
+inside one having completed no lane, the next asks for at least twice the
+pages and is not stopped. Three streams in a row that end early without
+writing a page stop the pass (`no_pages`), which waits and resumes like a
+stream out of retries (see [App](#app)).
 
 A completed lane runs again on later passes with "changed since its
 watermark", less a 10-minute overlap; membership lanes, channels and shared email run in full every
@@ -557,10 +566,12 @@ waits for the foreground or the network. The pause covers a server that was
 unreachable while the device stayed online, which raises no event. A resumed
 sync skips a pass it already completed, so a stop in the second pass resumes
 the second pass, and it keeps the stopped pass's start and its lanes' failure
-counts. The stop count resets once a stream succeeds. This holds for every
-failure, a run its host stopped included (`aborted`: a parked browser engine,
-a suspended native app), until the fallback rules above send the sync to
-paging.
+counts. A pass whose streams end early without writing a page three times in
+a row stops the same way (`no_pages`). The stop count resets once a stream
+completes or writes a page (a failed or stopped stream's partial result
+included). This holds for every failure, a run its host stopped included
+(`aborted`: a parked browser engine, a suspended native app), until the
+fallback rules above send the sync to paging.
 
 A run is never left without an owner: a tab that leaves with a `sync-start`
 in flight has the coordinator send its `sync-stop`, a start that a stop
@@ -574,9 +585,10 @@ stops its run when the start call itself fails.
 - Each pass is a `graphql_cache.sync.pass` span opened when the pass starts,
   with its streams as children: `cache.sync_mode=streamed`, outcome
   (`complete`, `interrupted` when the app stopped it, `aborted` when the host
-  did, `fallback` with `cache.sync_fallback_reason` and, for
-  `server_refused`, `cache.sync_refused_status`, or the failure it gave up on:
-  `stalled` for a connection that went silent). Only `http`, `stream`,
+  did, `no_pages` when its streams kept ending without a page, `fallback`
+  with `cache.sync_fallback_reason` and, for `server_refused`,
+  `cache.sync_refused_status`, or the failure it gave up on: `stalled` for a
+  connection that went silent). Only `http`, `stream`,
   `stalled` and `write` are errors. A run that follows a stop carries
   `cache.sync_resumes` and `cache.sync_resumed_by` (`online`, `foreground` or
   `timer`). It carries the pass's streams, busy answers (409, 429, 503, and
