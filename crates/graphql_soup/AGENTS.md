@@ -64,13 +64,17 @@ viewer pattern), which apply to every type defined here.
 - `SoupPatch::hydrate_updated` omits kinds without a `GraphqlSoupEntityType` (databases, forms, external chats), so a committed mutation on them returns empty effects, not a GraphQL error.
 - `SoupLaneLists` (request data, one per sync stream) makes timestamp-sorted
   `soup` pages slices of the lane's ordered list, fetched many pages per
-  statement (`lane_list.rs`): 65,535 items for pages that select only
-  `__typename id`, 5,000 with projection facts for any other, which are
-  served for at most 30 seconds (`ITEM_LIST_MAX_AGE`) and then read again. A
-  page that selects `frecencyScore`, and any page of a request without the
-  lists, runs like any other.
+  statement (`lane_list.rs`). A list's first statement fetches one page; each
+  statement under 2 s lets the next fetch 4 times as many, up to 65,535 items
+  for pages that select only `__typename id` and 5,000 with projection facts
+  for any other, and never more than the stream will still send of the lane
+  (`limit_next_page`, from the lane's `maxItems` and the stream's `maxPages`).
+  Each statement stamps its rows; rows with fields are served for at most 30
+  seconds (`ITEM_LIST_MAX_AGE`), and the list is read again once its oldest
+  row is older. `take_listed` says whether the last page needed no
+  statement. A page that selects `frecencyScore`, and any page of a request
+  without the lists, runs like any other.
 - `SoupPagePrefetch` (request data) lets `resolve_soup` load a page's
-  per-entity data in one batch per loader: viewer permissions and properties
-  (`SoupEntityEdges::prefetch_entities`) and email thread projections and
-  metadata (`prefetch_email_threads`). Insert it only when the request's
-  loaders cache (stream pages), or the entities load twice.
+  per-item data in one batch per loader (`SoupEntityEdges::prefetch_page`;
+  `complete_graph` reads the selection and picks the loaders). Insert it only
+  when the request's loaders cache (stream pages), or the entities load twice.
