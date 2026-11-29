@@ -13,8 +13,9 @@ use graphql_soup_filter_input::{
     GraphqlChannelThreadLiteral, GraphqlChatExpr, GraphqlChatLiteral, GraphqlCrmCompanyLiteral,
     GraphqlCrmContactExpr, GraphqlCrmContactLiteral, GraphqlDateLiteral, GraphqlDocumentExpr,
     GraphqlDocumentLiteral, GraphqlDocumentSubType, GraphqlEmailExpr, GraphqlEmailFilterAst,
-    GraphqlEmailLiteral, GraphqlEntityFilterAst as Filters, GraphqlForeignEntityLiteral,
-    GraphqlInitiativeLiteral, GraphqlProjectExpr, GraphqlProjectLiteral, GraphqlSharedEmailFilter,
+    GraphqlEmailLiteral, GraphqlEmailView, GraphqlEntityFilterAst as Filters,
+    GraphqlForeignEntityLiteral, GraphqlInitiativeLiteral, GraphqlProjectExpr,
+    GraphqlProjectLiteral, GraphqlSharedEmailFilter, GraphqlSimpleSortMethod as Sort,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -276,11 +277,11 @@ fn first_pass() -> Vec<LaneSpec> {
             ..soup_hydrate(CHANNELS, &CHANNELS_QUERY, |_| channels_input())
         }),
         hydrate_lane(TASKS, &MINIMAL_TASKS_QUERY, |_| {
-            rows(task_filters(), "UPDATED_AT", HYDRATE_PAGE)
+            rows(task_filters(), Sort::UpdatedAt, HYDRATE_PAGE)
         }),
         // Project chips answer from these records once the lane completed.
         hydrate_lane(TASK_PROJECTS, &SOUP_BACKFILL_QUERY, |_| {
-            rows(task_project_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
+            rows(task_project_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
         }),
         hydrate_lane("email-recent", &SOUP_MAIL_BACKFILL_QUERY, |now| {
             mail_rows(EMAIL_RECENT_DAYS, HYDRATE_PAGE, now)
@@ -300,7 +301,7 @@ fn first_pass() -> Vec<LaneSpec> {
         LaneSpec::Soup(SoupLaneSpec {
             max_items: Some(DOCUMENTS_RECENT_MAX_ITEMS),
             ..soup_hydrate(DOCUMENTS_RECENT, &MINIMAL_DOCUMENTS_QUERY, |_| {
-                rows(document_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
+                rows(document_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
             })
         }),
         LaneSpec::Calendar {
@@ -315,7 +316,7 @@ fn first_pass() -> Vec<LaneSpec> {
         ids_lane(
             "tasks-ids",
             &TASK_IDS_QUERY,
-            |_| rows(task_filters(), "CREATED_AT", MEMBERSHIP_PAGE),
+            |_| rows(task_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[TASKS, TASKS_DETAILS],
         ),
         // A project deleted or no longer shared leaves the cache, so a chip
@@ -323,19 +324,19 @@ fn first_pass() -> Vec<LaneSpec> {
         ids_lane(
             "task-projects-ids",
             &TASK_PROJECT_IDS_QUERY,
-            |_| rows(task_project_filters(), "CREATED_AT", MEMBERSHIP_PAGE),
+            |_| rows(task_project_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[TASK_PROJECTS],
         ),
         ids_lane(
             "channels-ids",
             &CHANNEL_IDS_QUERY,
-            |_| rows(channel_filters(), "CREATED_AT", MEMBERSHIP_PAGE),
+            |_| rows(channel_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[CHANNELS],
         ),
         ids_lane(
             "documents-ids",
             &DOCUMENT_IDS_QUERY,
-            |_| rows(document_filters(), "CREATED_AT", MEMBERSHIP_PAGE),
+            |_| rows(document_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[DOCUMENTS_RECENT, DOCUMENTS_REST, DOCUMENTS_DETAILS],
         ),
         // Every shared thread, not only the windows: a delivered thread is
@@ -343,7 +344,7 @@ fn first_pass() -> Vec<LaneSpec> {
         ids_lane(
             "email-shared-ids",
             &SHARED_EMAIL_IDS_QUERY,
-            |_| rows(shared_email_filters(), "CREATED_AT", MEMBERSHIP_PAGE),
+            |_| rows(shared_email_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[EMAIL_SHARED],
         ),
     ]
@@ -357,10 +358,10 @@ fn second_pass() -> Vec<LaneSpec> {
         // Core entities except documents and tasks (their own lanes), plus
         // CRM companies and foreign entities.
         hydrate_lane("core-rest", &SOUP_BACKFILL_QUERY, |_| {
-            rows(core_rest_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
+            rows(core_rest_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
         }),
         hydrate_lane(DOCUMENTS_REST, &MINIMAL_DOCUMENTS_QUERY, |_| {
-            rows(document_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
+            rows(document_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
         }),
         LaneSpec::Calendar {
             id_prefix: "calendar-far",
@@ -373,12 +374,12 @@ fn second_pass() -> Vec<LaneSpec> {
             })
         }),
         hydrate_lane(TASKS_DETAILS, &SOUP_BACKFILL_QUERY, |_| {
-            rows(task_filters(), "UPDATED_AT", HYDRATE_PAGE)
+            rows(task_filters(), Sort::UpdatedAt, HYDRATE_PAGE)
         }),
         LaneSpec::Soup(SoupLaneSpec {
             max_items: Some(DOCUMENTS_RECENT_MAX_ITEMS),
             ..soup_hydrate(DOCUMENTS_DETAILS, &SOUP_BACKFILL_QUERY, |_| {
-                rows(document_filters(), "VIEWED_UPDATED", HYDRATE_PAGE)
+                rows(document_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
             })
         }),
         // Threads with their first message page, the one lane whose pages
@@ -402,8 +403,8 @@ fn second_pass() -> Vec<LaneSpec> {
 pub(crate) struct LaneInput {
     limit: u32,
     expand: Option<bool>,
-    sort_method: &'static str,
-    email_view: Option<&'static str>,
+    sort_method: Sort,
+    email_view: Option<GraphqlEmailView>,
     filters: Filters,
 }
 
@@ -418,10 +419,10 @@ impl LaneInput {
         }
         input.insert(
             "sortMethod".to_owned(),
-            Value::String(self.sort_method.to_owned()),
+            serde_json::to_value(self.sort_method)?,
         );
         if let Some(view) = self.email_view {
-            input.insert("emailView".to_owned(), Value::String(view.to_owned()));
+            input.insert("emailView".to_owned(), serde_json::to_value(view)?);
         }
         input.insert(
             "filters".to_owned(),
@@ -584,12 +585,12 @@ fn core_rest_filters() -> Filters {
     }
 }
 
-fn rows(filters: Filters, sort_method: &'static str, limit: u32) -> LaneInput {
+fn rows(filters: Filters, sort_method: Sort, limit: u32) -> LaneInput {
     LaneInput {
         limit,
         expand: Some(true),
         sort_method,
-        email_view: Some("ALL"),
+        email_view: Some(GraphqlEmailView::All),
         filters,
     }
 }
@@ -599,7 +600,7 @@ fn channels_input() -> LaneInput {
     LaneInput {
         limit: HYDRATE_PAGE,
         expand: Some(true),
-        sort_method: "CREATED_AT",
+        sort_method: Sort::CreatedAt,
         email_view: None,
         filters: channel_filters(),
     }
@@ -609,7 +610,7 @@ fn crm_contacts_input() -> LaneInput {
     LaneInput {
         limit: HYDRATE_PAGE,
         expand: None,
-        sort_method: "UPDATED_AT",
+        sort_method: Sort::UpdatedAt,
         email_view: None,
         filters: crm_contact_filters(),
     }
@@ -618,7 +619,7 @@ fn crm_contacts_input() -> LaneInput {
 /// Email threads, newest message first, so each page is an ordered index
 /// range ending at the recency cutoff.
 fn email_rows(filters: Filters, limit: u32) -> LaneInput {
-    rows(filters, "UPDATED_AT", limit)
+    rows(filters, Sort::UpdatedAt, limit)
 }
 
 /// Threads of every owned and delegated inbox updated within `days`.

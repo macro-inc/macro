@@ -428,6 +428,53 @@ impl TryFrom<GraphqlPropertyEntityType> for PropertyEntityType {
     }
 }
 
+/// GraphQL input representing the email view.
+#[cfg_attr(feature = "server", derive(async_graphql::Enum))]
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GraphqlEmailView {
+    /// The inbox option.
+    Inbox,
+    /// The drafts option.
+    Drafts,
+    /// The sent option.
+    Sent,
+    /// The all option.
+    All,
+    /// The starred option.
+    Starred,
+    /// The important option.
+    Important,
+    /// The other option.
+    Other,
+}
+
+/// GraphQL representation of Soup timestamp, notification, and selected-property sorts.
+#[cfg_attr(feature = "server", derive(async_graphql::Enum))]
+#[derive(Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GraphqlSimpleSortMethod {
+    /// Sort by most recently viewed.
+    ViewedAt,
+    /// Sort by creation timestamp.
+    CreatedAt,
+    /// Sort by update timestamp.
+    UpdatedAt,
+    /// Sort by viewed timestamp, falling back to updated timestamp.
+    ViewedUpdated,
+    /// Only entities the caller holds a live notification for, most recently
+    /// notified first. Descending `soup` only; not supported by `groupSoup`.
+    NotifiedAt,
+    /// Sort by the selected property key, missing last, then newest update and ID.
+    /// Missing definitions and unsupported types use update-time ordering.
+    /// Email, channels, calls, companies, and agent sessions never appear.
+    Property,
+    /// Sort by the item's own name, case-insensitively in ICU root collation
+    /// order, unnamed last, then newest update and ID. Database rows have no
+    /// name here and sort last. Omits the same sources `PROPERTY` does.
+    Name,
+}
+
 /// GraphQL input mirroring `item_filters::ast::EntityFilterAst`.
 #[cfg_attr(feature = "server", derive(async_graphql::InputObject))]
 #[derive(Default, Serialize, Deserialize)]
