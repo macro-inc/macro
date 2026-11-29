@@ -965,6 +965,33 @@ describe('readCalendarViewport after the server showed newer data', () => {
     expect(direct).not.toHaveBeenCalled();
   });
 
+  it('brings the cache forward when another viewport showed the server during the startup wait', async () => {
+    // Copying the fixture gives this cache a new, unanswered host identity.
+    const host = { ...answeredHost() };
+    const first = deferred<CalendarRangeCacheResult>();
+    host.calendarRange.mockReturnValueOnce(first.promise);
+    let caughtUp = true;
+    const catchUp = vi.fn(async (): Promise<CalendarCatchUp> => 'behind');
+    const { result, span } = read(host, {
+      direct: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      sync: { caughtUp: () => caughtUp, catchUp },
+    });
+
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+    // An overlapping viewport has since shown the server's answer.
+    caughtUp = false;
+    first.resolve(covered());
+
+    await expect(result).resolves.toMatchObject({ source: 'cache' });
+    expect(catchUp).toHaveBeenCalledOnce();
+    expect(span.attributes).toMatchObject({
+      'calendar.read.catch_up': 'behind',
+      'calendar.read.older_cache': true,
+    });
+  });
+
   it('asks nothing of a cache that is current', async () => {
     const host = answeredHost();
     const current = sync('current');

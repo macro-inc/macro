@@ -538,8 +538,14 @@ export async function readCalendarRange(
     const { later } = first;
     return {
       kind: 'not-ready',
-      later: async () =>
-        answerRange(host, args, await later(), behind, options),
+      later: async () => {
+        const late = await later();
+        // Another viewport can show the server while this one waits for a
+        // starting cache, which the cache may not hold yet.
+        const behindNow =
+          behind || (options.sync ? !options.sync.caughtUp() : false);
+        return answerRange(host, args, late, behindNow, options);
+      },
     };
   }
   return answerRange(host, args, first, behind, options);
