@@ -584,20 +584,19 @@ async function answerRange(
   behindBefore: boolean,
   options: RangeReadOptions
 ): Promise<CalendarRangeRead> {
-  let result = first;
-  if (result.kind === 'unsupported') return { kind: 'unsupported' };
+  if (first.kind === 'unsupported') return { kind: 'unsupported' };
   // A first answer that comes once nothing waits for it starts no delta.
   options.signal?.throwIfAborted();
   // Another viewport can show the server while this read waits for its first
   // answer, ready host or starting, which the cache may not hold yet.
   const behind =
     behindBefore || (options.sync ? !options.sync.caughtUp() : false);
-  const catchUp = await catchUpBeforeAnswering(result, behind, options);
+  const catchUp = await catchUpBeforeAnswering(first, behind, options);
   if (options.signal?.aborted) throw options.signal.reason;
   const current = await match(catchUp)
-    .with('as-read', () => result)
+    .with('as-read', () => first)
     .with('pending-write', () =>
-      readPendingWriteAgain(host, args, result, options.span)
+      readPendingWriteAgain(host, args, first, options.span)
     )
     // The cache moved on since the first read whenever it was behind then.
     .with('current', 'held', 'retried', () => host.calendarRange(args))
@@ -605,8 +604,8 @@ async function answerRange(
     .exhaustive(() => undefined);
   // A read nothing waits for any more fetches none of the gaps that shows.
   options.signal?.throwIfAborted();
-  if (!current) return olderRange(host, result, options.signal);
-  result = current;
+  if (!current) return olderRange(host, first, options.signal);
+  let result = current;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
   const fetchPage = options.fetchPage ?? fetchCalendarOccurrencePage;
   if (result.gaps.length > 0) {
