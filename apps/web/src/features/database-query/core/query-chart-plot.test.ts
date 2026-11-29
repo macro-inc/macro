@@ -600,9 +600,26 @@ describe('chart spec to Plot options', () => {
         y1: 0,
         y2: 'value',
         stroke: 'series',
-        title: 'tip',
-        tip: { ...CHART_TIP, pointer: 'x', py: 0 },
       },
+    });
+    // Rules this close are not pointed at one by one: the pointer picks a
+    // day, at its middle series, and the tip lists the day's values.
+    const tips = chart.marks[1];
+    if (tips.mark !== 'tip') throw new Error('Expected tips');
+    expect(tips.options).toEqual({
+      x: 'series',
+      fx: 'label',
+      y: 0,
+      title: 'tip',
+      ...CHART_TIP,
+    });
+    expect(tips.data).toHaveLength(data.categories.length);
+    expect(tips.data[1]).toMatchObject({
+      label: data.categories[1],
+      series: 'C',
+      tip: [data.categories[1], 'A: 1', 'B: 2', 'C: 3', 'D: 4', 'E: 5'].join(
+        '\n'
+      ),
     });
     const roomy = plotChart(
       chartData(daily, 'bar', { x: 'Day', y: ['Signups', 'Churn'] }),
@@ -650,6 +667,13 @@ describe('chart spec to Plot options', () => {
     expect(ends.filter((end) => end.day === day(2))).toEqual([
       { day: day(2), series: 'Signups', from: 0, to: 1 },
       { day: day(2), series: 'Churn', from: 0, to: -2 },
+    ]);
+    // Hovering anywhere on a stack names all of it, a missing value left out.
+    const tips = chart.marks[1];
+    if (tips.mark !== 'tip') throw new Error('Expected tips');
+    expect(tips.data.slice(0, 2).map((tip) => tip.tip)).toEqual([
+      `${day(0)}\nSignups: 1\nChurn: 2`,
+      `${day(1)}\nChurn: 2`,
     ]);
   });
 

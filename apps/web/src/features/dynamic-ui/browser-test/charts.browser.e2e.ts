@@ -70,9 +70,9 @@ for (const theme of ['light', 'dark'] as const) {
     }
     if (isMobile) {
       expect(drawn.rules).toBe(150);
-      // The tip names the rule under the pointer, even low on a tall rule
-      // beside a short one: Oct 31's Email (7), then Direct (1). Rules come
-      // day by day, each day's in series order.
+      // The tip lists the day under the pointer, with every series' value,
+      // low on a tall rule (Oct 31's Email, 7) or a short one (Direct, 1).
+      // Rules come day by day, each day's in series order.
       await crowded.scrollIntoViewIfNeeded();
       const tip = crowded.locator('g[aria-label="tip"]');
       for (const [index, value] of [

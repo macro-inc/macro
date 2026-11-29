@@ -8,6 +8,7 @@ import type {
   RuleXOptions,
   RuleYOptions,
   ScaleOptions,
+  TipOptions,
 } from '@observablehq/plot';
 import { differenceInCalendarDays, eachDayOfInterval } from 'date-fns';
 import { match } from 'ts-pattern';
@@ -31,7 +32,9 @@ export type PlotMark =
   | { mark: 'areaY'; data: Points; options: AreaYOptions }
   | { mark: 'dot'; data: Points; options: DotOptions }
   | { mark: 'ruleX'; data: Points | readonly number[]; options: RuleXOptions }
-  | { mark: 'ruleY'; data: readonly number[]; options: RuleYOptions };
+  | { mark: 'ruleY'; data: readonly number[]; options: RuleYOptions }
+  /** A tip for the point nearest the pointer along x (`Plot.pointerX`). */
+  | { mark: 'tip'; data: Points; options: TipOptions };
 export type PlotChart = Omit<PlotOptions, 'marks'> & { marks: PlotMark[] };
 export type PlotChartLayout = {
   width: number;
@@ -187,6 +190,33 @@ function stackedEnds(points: readonly QueryChartPoint[]) {
     }
   }
   return { y1: starts, y2: ends };
+}
+
+/**
+ * One point per column, at its middle series, whose tip lists every value in
+ * the column. Hairlines are too close to point at one by one, so the pointer
+ * picks a column, and the tip answers for its whole stack or group.
+ */
+function columnTips(data: QueryChartData): QueryChartPoint[] {
+  const columns = new Map<string, QueryChartPoint[]>();
+  for (const point of data.points) {
+    if (point.value === null) continue;
+    const column = columns.get(point.label);
+    if (column) column.push(point);
+    else columns.set(point.label, [point]);
+  }
+  const middle = data.series[Math.floor((data.series.length - 1) / 2)];
+  return Array.from(columns.values(), ([first, ...rest]) => ({
+    ...first,
+    series: middle,
+    value: 0,
+    tip: [
+      first.label,
+      ...[first, ...rest].map(
+        (point) => `${point.series}: ${formatQueryValue(point.value)}`
+      ),
+    ].join('\n'),
+  }));
 }
 
 /** Axis numbers read as the grid prints them; large ones shorten to 25K. */
@@ -346,38 +376,39 @@ export function plotChart(
         : {}),
     };
     const position = grouped ? { x: 'series', fx: 'label' } : { x: 'label' };
-    const columns: PlotMark = thin
-      ? {
-          mark: 'ruleX',
-          data: data.points,
-          options: {
-            ...position,
-            ...(data.stack ? stackedEnds(data.points) : { y1: 0, y2: 'value' }),
-            stroke: 'series',
-            title: 'tip',
-            // Rules sit a pixel apart, so the tip follows the pointer across
-            // them. Plot measures to each rule's middle, which low on a tall
-            // rule finds a short neighbour's, so rules answer at zero; a
-            // stack's segments keep their middles to tell them apart.
-            tip: {
-              ...CHART_TIP,
-              pointer: 'x',
-              ...(data.stack ? {} : { py: 0 }),
+    const columns: PlotMark[] = thin
+      ? [
+          {
+            mark: 'ruleX',
+            data: data.points,
+            options: {
+              ...position,
+              ...(data.stack
+                ? stackedEnds(data.points)
+                : { y1: 0, y2: 'value' }),
+              stroke: 'series',
             },
           },
-        }
-      : {
-          mark: 'barY',
-          data: data.points,
-          options: {
-            ...position,
-            y: 'value',
-            fill: 'series',
-            ...barEdges(data),
-            title: 'tip',
-            tip: CHART_TIP,
+          {
+            mark: 'tip',
+            data: columnTips(data),
+            options: { ...position, y: 0, title: 'tip', ...CHART_TIP },
           },
-        };
+        ]
+      : [
+          {
+            mark: 'barY',
+            data: data.points,
+            options: {
+              ...position,
+              y: 'value',
+              fill: 'series',
+              ...barEdges(data),
+              title: 'tip',
+              tip: CHART_TIP,
+            },
+          },
+        ];
     return {
       ...vertical,
       marginBottom: rotate
@@ -389,7 +420,7 @@ export function plotChart(
             x: { axis: null, domain: data.series, padding: 0.1, ...exact },
           }
         : { x: { ...columnAxis, padding: 0.2, ...exact } }),
-      marks: [columns, { mark: 'ruleY', data: [0], options: BASELINE }],
+      marks: [...columns, { mark: 'ruleY', data: [0], options: BASELINE }],
     };
   }
 
