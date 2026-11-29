@@ -78,7 +78,7 @@ fn every_lane_runs_its_expected_query_and_first_input() {
             let restart = expected["restartOnRun"].as_bool().unwrap();
             assert_eq!(
                 lane.draft.resumable,
-                !restart && lane.draft.kind == LaneKind::Hydrate,
+                !restart && matches!(lane.draft.kind, LaneKind::Hydrate { .. }),
                 "{id}"
             );
             assert_eq!(

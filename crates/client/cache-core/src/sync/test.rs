@@ -108,7 +108,7 @@ fn decoder_accepts_a_line_exactly_at_the_limit() {
 fn run_decodes_every_frame_type_and_counts_bytes() {
     let mut run = run();
     let stream = concat!(
-        r#"{"type":"lane","lane":"tasks","operationName":"Q","paging":"soup","kind":{"kind":"hydrate"},"passStartedAt":"2026-11-01T00:00:00.000Z"}"#,
+        r#"{"type":"lane","lane":"tasks","operationName":"Q","paging":"soup","kind":{"kind":"hydrate","members":true},"passStartedAt":"2026-11-01T00:00:00.000Z"}"#,
         "\n",
         r#"{"type":"page","lane":"tasks","page":0,"variables":{"input":{}},"response":{"data":{"user":{"id":"u"}}},"items":0,"resume":{"cursor":"c1"}}"#,
         "\n",
@@ -179,8 +179,9 @@ fn malformed_frames_and_unterminated_streams_are_stream_errors() {
         &b"{\"type\":\"laneDone\",\"lane\":\"tasks\"}\n"[..],
         b"{\"type\":\"end\",\"reason\":\"later\"}\n",
         b"{\"lane\":\"tasks\"}\n",
-        b"{\"type\":\"lane\",\"lane\":\"tasks\",\"query\":\"query Q { user { id } }\",\"paging\":\"grouped\",\"kind\":{\"kind\":\"hydrate\"},\"passStartedAt\":\"x\"}\n",
-        b"{\"type\":\"lane\",\"lane\":\"tasks\",\"query\":\"query Q { user { id } }\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\"}}\n",
+        b"{\"type\":\"lane\",\"lane\":\"tasks\",\"query\":\"query Q { user { id } }\",\"paging\":\"grouped\",\"kind\":{\"kind\":\"hydrate\",\"members\":true},\"passStartedAt\":\"x\"}\n",
+        b"{\"type\":\"lane\",\"lane\":\"tasks\",\"query\":\"query Q { user { id } }\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\",\"members\":true}}\n",
+        b"{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"Q\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\"},\"passStartedAt\":\"x\"}\n",
     ] {
         let mut run = run();
         assert!(matches!(
@@ -218,8 +219,16 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
         }],
     };
     for lane in [
-        declare("Tasks", SyncPaging::Soup, SyncLaneKind::Hydrate),
-        declare(&"a".repeat(65), SyncPaging::Soup, SyncLaneKind::Hydrate),
+        declare(
+            "Tasks",
+            SyncPaging::Soup,
+            SyncLaneKind::Hydrate { members: true },
+        ),
+        declare(
+            &"a".repeat(65),
+            SyncPaging::Soup,
+            SyncLaneKind::Hydrate { members: true },
+        ),
         declare("ids", SyncPaging::Soup, membership(&[])),
         declare("ids", SyncPaging::Soup, membership(&["Tasks"])),
         declare("calendar-1", SyncPaging::Soup, calendar(0, 1)),
@@ -234,8 +243,12 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
     }
 
     let mut run = run();
-    run.declare(declare("tasks", SyncPaging::Soup, SyncLaneKind::Hydrate))
-        .unwrap();
+    run.declare(declare(
+        "tasks",
+        SyncPaging::Soup,
+        SyncLaneKind::Hydrate { members: true },
+    ))
+    .unwrap();
     run.declare(declare(
         "tasks-ids",
         SyncPaging::Soup,
@@ -245,7 +258,7 @@ fn a_lane_line_that_breaks_the_contract_is_refused() {
     run.declare(declare("calendar-1", SyncPaging::Calendar, calendar(0, 1)))
         .unwrap();
     assert!(matches!(
-        run.declare(declare("tasks", SyncPaging::Soup, SyncLaneKind::Hydrate)),
+        run.declare(declare("tasks", SyncPaging::Soup, SyncLaneKind::Hydrate { members: true })),
         Err(SyncStreamError::Decode(message)) if message.contains("twice")
     ));
     let ids = run

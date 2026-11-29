@@ -135,13 +135,13 @@ fn task_key(n: u128) -> String {
 /// [`BACKFILL`].
 fn declaration(lane: &str) -> Json {
     let (query, operation, kind) = match lane {
-        "backfill" => (BACKFILL, "SoupBackfillTasks", json!({"kind": "hydrate"})),
+        "backfill" => (BACKFILL, "SoupBackfillTasks", json!({"kind": "hydrate", "members": true})),
         "tasks-ids" => (
             TASK_IDS,
             "SyncTaskIds",
             json!({"kind": "membership", "scopes": ["tasks"], "refetch": true}),
         ),
-        _ => (TASKS, "SyncTasks", json!({"kind": "hydrate"})),
+        _ => (TASKS, "SyncTasks", json!({"kind": "hydrate", "members": true})),
     };
     json!({
         "type": "lane",

@@ -117,15 +117,31 @@ impl SoupLaneKind {
 /// Not when every scope is listed whole every run: the record arrives with
 /// the next run's listing anyway, and fetching again would rerun the pass.
 pub(crate) fn listing_refetches(scopes: &[&str]) -> bool {
-    let whole = [first_pass(), second_pass()]
-        .into_iter()
-        .flatten()
+    let whole = every_lane()
         .filter_map(|spec| match spec {
             LaneSpec::Soup(spec) if spec.kind == SoupLaneKind::HydrateWhole => Some(spec.id),
             LaneSpec::Soup(_) | LaneSpec::Calendar { .. } => None,
         })
         .collect::<Vec<_>>();
     !scopes.iter().all(|scope| whole.contains(scope))
+}
+
+/// Whether a membership listing reads lane `id`'s members, so its pages
+/// record them. Listings of either pass count: a first-pass listing scopes
+/// second-pass lanes.
+pub(crate) fn lane_has_members(id: &str) -> bool {
+    every_lane().any(|spec| match spec {
+        LaneSpec::Soup(SoupLaneSpec {
+            kind: SoupLaneKind::Membership(scopes),
+            ..
+        }) => scopes.contains(&id),
+        LaneSpec::Soup(_) | LaneSpec::Calendar { .. } => false,
+    })
+}
+
+/// The lanes of both passes.
+fn every_lane() -> impl Iterator<Item = LaneSpec> {
+    [first_pass(), second_pass()].into_iter().flatten()
 }
 
 /// Email threads updated within `days`, of one importance or any.

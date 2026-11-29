@@ -7,7 +7,7 @@ fn tasks_plan() -> Plan {
         "tasks",
         TASKS,
         "soup",
-        json!({"kind": "hydrate"}),
+        json!({"kind": "hydrate", "members": true}),
     )])
 }
 

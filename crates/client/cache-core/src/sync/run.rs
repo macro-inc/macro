@@ -314,7 +314,7 @@ impl SyncRun {
                     return invalid(format!("calendar lane `{id}` has an invalid span"));
                 }
             }
-            SyncLaneKind::Hydrate => {}
+            SyncLaneKind::Hydrate { .. } => {}
         }
         let Some(query) = self.queries.get(&declaration.operation_name) else {
             return invalid(format!(

@@ -94,7 +94,7 @@ fn soup_lane(id: &str) -> LaneDraft {
         paging: LanePaging::Soup {
             carried: Map::new(),
         },
-        kind: LaneKind::Hydrate,
+        kind: LaneKind::Hydrate { members: true },
         max_items: None,
         items_before: 0,
         resumable: true,
@@ -697,7 +697,7 @@ async fn ndjson_stream_writes_one_line_per_frame() {
     assert_eq!(
         text[0],
         format!(
-            "{{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"SoupBackfillSyncTasks\",\"paging\":\"soup\",\"kind\":{{\"kind\":\"hydrate\"}},\"passStartedAt\":\"{PASS_STARTED_AT}\"}}\n",
+            "{{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"SoupBackfillSyncTasks\",\"paging\":\"soup\",\"kind\":{{\"kind\":\"hydrate\",\"members\":true}},\"passStartedAt\":\"{PASS_STARTED_AT}\"}}\n",
         )
     );
     assert_eq!(
@@ -776,7 +776,7 @@ async fn declares_each_lane_once_before_anything_else_of_it() {
             lane: LaneId::try_from("tasks".to_owned()).unwrap(),
             operation_name: "SoupBackfillSyncTasks".to_owned(),
             paging: Paging::Soup,
-            kind: LaneKind::Hydrate,
+            kind: LaneKind::Hydrate { members: true },
             pass_started_at: PASS_STARTED_AT.to_owned(),
         }
     );

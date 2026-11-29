@@ -12,7 +12,7 @@ fn draft(query: &'static str, operation_name: &'static str) -> LaneDraft {
         paging: LanePaging::Soup {
             carried: Map::new(),
         },
-        kind: LaneKind::Hydrate,
+        kind: LaneKind::Hydrate { members: true },
         max_items: None,
         items_before: 0,
         resumable: true,
@@ -51,8 +51,8 @@ fn a_lane_that_cannot_run_is_refused() {
 fn kinds_serialize_as_the_cache_reads_them() {
     let scopes = vec![LaneId::try_from("tasks".to_owned()).unwrap()];
     assert_eq!(
-        serde_json::to_value(LaneKind::Hydrate).unwrap(),
-        json!({ "kind": "hydrate" })
+        serde_json::to_value(LaneKind::Hydrate { members: true }).unwrap(),
+        json!({ "kind": "hydrate", "members": true })
     );
     assert_eq!(
         serde_json::to_value(LaneKind::Membership {

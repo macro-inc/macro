@@ -25,7 +25,8 @@ struct PageWrite {
     members: Vec<EntityKey<'static>>,
 }
 
-/// Advances `stored` past one written page and returns the members it adds.
+/// Advances `stored` past one written page and returns the members it adds:
+/// its keys, on a lane a membership listing reads.
 ///
 /// The server sends `resume: null` whenever no further page of the lane
 /// follows in this stream (done, capped, or failed), and on lanes that never
@@ -49,7 +50,10 @@ fn advance_lane(
             ]);
             Vec::new()
         }
-        SyncLaneKind::Hydrate | SyncLaneKind::Membership { .. } => std::mem::take(&mut page.keys),
+        SyncLaneKind::Hydrate { members: true } | SyncLaneKind::Membership { .. } => {
+            std::mem::take(&mut page.keys)
+        }
+        SyncLaneKind::Hydrate { members: false } => Vec::new(),
     }
 }
 

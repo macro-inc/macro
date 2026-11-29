@@ -36,7 +36,9 @@ whose pages took the least time first.
 - `src/catalog.rs`: each pass's lanes in load order, the operation each runs
   (`LANE_QUERIES`) and their first inputs. The documents are the client's,
   sent with each request (`queries`).
-- `src/plan.rs`: a stream's lanes from the saved lane state; `src/calendar.rs`
+- `src/plan.rs`: a stream's lanes from the saved lane state, a hydrate
+  lane declaring `members` when a membership listing of either pass names
+  it in its scopes (`lane_has_members`, never set by hand); `src/calendar.rs`
   the calendar windows, in the client's time zone, around its coverage.
 - `src/runner.rs`: the lane loop, paging rules, `maxItems` / `maxPages`, errors,
   and the `soup.sync_stream` span.

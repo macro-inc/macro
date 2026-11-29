@@ -19,7 +19,12 @@ fn ids_page(lane: &str, ids: &[u128]) -> Json {
 
 fn tasks_and_ids() -> Plan {
     args(vec![
-        lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
+        lane(
+            "tasks",
+            TASKS,
+            "soup",
+            json!({"kind": "hydrate", "members": true}),
+        ),
         lane(
             "tasks-ids",
             TASK_IDS,
@@ -145,7 +150,12 @@ fn a_listing_of_scopes_listed_whole_every_run_never_sends_them_back() {
         let mut engine = Engine::new(InMemoryStorage::new());
         let plan = || {
             args(vec![
-                lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
+                lane(
+                    "tasks",
+                    TASKS,
+                    "soup",
+                    json!({"kind": "hydrate", "members": true}),
+                ),
                 lane(
                     "tasks-ids",
                     TASK_IDS,
@@ -188,8 +198,18 @@ fn a_scope_lane_still_in_its_first_pass_keeps_the_others_catching_up() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
         let plan = args(vec![
-            lane("recent", TASKS, "soup", json!({"kind": "hydrate"})),
-            lane("rest", TASKS, "soup", json!({"kind": "hydrate"})),
+            lane(
+                "recent",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
+            lane(
+                "rest",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
             lane(
                 "ids",
                 TASK_IDS,

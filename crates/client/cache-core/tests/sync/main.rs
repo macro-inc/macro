@@ -222,7 +222,7 @@ fn hydrate_lane_writes_pages_saves_resume_state_and_completes() {
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         let declared = run.partial(0.0).bytes;
@@ -277,7 +277,7 @@ fn a_line_type_the_engine_does_not_know_is_skipped() {
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         let stream = ndjson(&[
@@ -307,7 +307,7 @@ fn a_resumed_pass_keeps_counting_and_a_new_pass_restarts_counts() {
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         let stream = ndjson(&[soup_page("tasks", 0, &[1, 2], Some("c1")), end("maxPages")]);
@@ -339,7 +339,12 @@ fn a_resumed_pass_keeps_counting_and_a_new_pass_restarts_counts() {
         assert_eq!((state.pages, state.items), (3, 4));
         assert_eq!(state.resume, None);
 
-        let mut next = lane("tasks", TASKS, "soup", json!({"kind": "hydrate"}));
+        let mut next = lane(
+            "tasks",
+            TASKS,
+            "soup",
+            json!({"kind": "hydrate", "members": true}),
+        );
         next["passStartedAt"] = json!("2026-11-02T00:00:00.000Z");
         let mut run = start(&mut engine, &args(vec![next])).await;
         let stream = ndjson(&[soup_page("tasks", 0, &[1], Some("c2")), end("maxPages")]);
@@ -360,7 +365,12 @@ fn a_complete_membership_listing_deletes_unlisted_members_only() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
         let plan = args(vec![
-            lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
+            lane(
+                "tasks",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
             lane(
                 "tasks-ids",
                 TASK_IDS,
@@ -438,7 +448,12 @@ fn an_unfinished_membership_listing_deletes_nothing() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
         let plan = args(vec![
-            lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
+            lane(
+                "tasks",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
             lane(
                 "tasks-ids",
                 TASK_IDS,
@@ -563,7 +578,7 @@ fn clearing_the_cache_wipes_sync_state_and_members() {
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         let stream = ndjson(&[
@@ -588,13 +603,53 @@ fn clearing_the_cache_wipes_sync_state_and_members() {
 }
 
 #[test]
+fn only_a_lane_declared_with_members_records_them() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let plan = args(vec![
+            lane(
+                "tasks",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
+            lane(
+                "docs",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": false}),
+            ),
+        ]);
+        let mut run = start(&mut engine, &plan).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1], None),
+            lane_done("tasks", 1, 1),
+            soup_page("docs", 0, &[2], None),
+            lane_done("docs", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(
+            present(&engine, &[task_key(1), task_key(2)]).await,
+            [true, true]
+        );
+        use cache_core::store::SyncStorage;
+        let storage = engine.storage();
+        let tasks = storage.load_sync_members(&["tasks".to_owned()]).await;
+        let docs = storage.load_sync_members(&["docs".to_owned()]).await;
+        assert_eq!(tasks.unwrap(), [task_key(1)]);
+        assert!(docs.unwrap().is_empty());
+    });
+}
+
+#[test]
 fn broken_streams_fail_the_run() {
     block_on(async {
         let plan = args(vec![lane(
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         let lane_error = json!({"type": "laneError", "lane": "tasks", "message": "boom"});
         for frames in [
@@ -632,8 +687,18 @@ fn broken_streams_fail_the_run() {
 fn a_failed_lane_keeps_its_resume_point_and_the_other_lanes_finish() {
     block_on(async {
         let plan = args(vec![
-            lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
-            lane("docs", TASKS, "soup", json!({"kind": "hydrate"})),
+            lane(
+                "tasks",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
+            lane(
+                "docs",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
         ]);
         let mut engine = Engine::new(InMemoryStorage::new());
         let mut run = start(&mut engine, &plan).await;
@@ -673,8 +738,18 @@ fn a_failed_lane_keeps_its_resume_point_and_the_other_lanes_finish() {
 fn a_page_the_cache_cannot_write_fails_its_lane_only() {
     block_on(async {
         let plan = args(vec![
-            lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
-            lane("docs", TASKS, "soup", json!({"kind": "hydrate"})),
+            lane(
+                "tasks",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
+            lane(
+                "docs",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
         ]);
         let mut unpaged = soup_page("tasks", 1, &[2], None);
         unpaged["response"]["data"]["user"]
@@ -780,7 +855,7 @@ fn sync_pages_merge_into_records_screens_loaded() {
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         let applied = run_stream(
@@ -836,7 +911,7 @@ fn a_sync_page_for_another_account_than_the_cache_s_ends_the_run() {
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         let mut run = start(&mut engine, &plan).await;
         let hooks = Hooks::default();
@@ -872,8 +947,18 @@ fn a_run_s_request_carries_every_lane_s_saved_state() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
         let plan = args(vec![
-            lane("tasks", TASKS, "soup", json!({"kind": "hydrate"})),
-            lane("docs", TASKS, "soup", json!({"kind": "hydrate"})),
+            lane(
+                "tasks",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
+            lane(
+                "docs",
+                TASKS,
+                "soup",
+                json!({"kind": "hydrate", "members": true}),
+            ),
         ]);
         let mut run = start(&mut engine, &plan).await;
         let stream = ndjson(&[
@@ -984,7 +1069,7 @@ fn an_undecodable_lane_row_is_treated_as_absent() {
             "tasks",
             TASKS,
             "soup",
-            json!({"kind": "hydrate"}),
+            json!({"kind": "hydrate", "members": true}),
         )]);
         // The run starts and asks for the lane from scratch.
         let mut run = start(&mut engine, &plan).await;

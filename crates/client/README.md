@@ -281,8 +281,9 @@ old state back.
 The engine stays I/O-free: both hosts use
 `soup_filter_cache_adapter::host_projections::SoupSyncHooks`, which composes
 a page's projections like ordinary hydration and a membership deletion's like
-a server deletion, with the host's clocks. Hydrate lanes record delivered
-keys as lane members; a completed membership listing deletes unlisted
+a server deletion, with the host's clocks. Hydrate lanes declared with
+`members` (the server sets it on lanes a membership listing reads) record
+delivered keys as lane members; a completed membership listing deletes unlisted
 members like a server deletion, and when the lane declares `refetch` and it
 lists a record no scope lane delivered, clears those lanes' watermarks (once
 all of them completed a pass) and reports `refetch` on the run result, so the

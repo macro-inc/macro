@@ -16,7 +16,7 @@ fn mail_plan() -> Plan {
         "email-older",
         MAIL,
         "soup",
-        json!({"kind": "hydrate"}),
+        json!({"kind": "hydrate", "members": true}),
     )])
 }
 
@@ -317,7 +317,7 @@ fn a_listing_read_before_an_edit_keeps_the_record_the_edit_restored() {
                 "tasks",
                 TASKS,
                 "soup",
-                json!({"kind": "hydrate"}),
+                json!({"kind": "hydrate", "members": true}),
             )]),
         )
         .await;

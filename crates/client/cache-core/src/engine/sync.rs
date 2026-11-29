@@ -196,7 +196,7 @@ struct PageContent {
     /// `data.user.id`.
     identity: Option<String>,
     item_count: u64,
-    /// Item keys; none for calendar lanes, which record no members.
+    /// Item keys; none for calendar lanes, which list no records.
     keys: Vec<EntityKey<'static>>,
     /// Calendar lanes: the page's watermark.
     watermark: Vec<CalendarLinkWatermark>,
@@ -232,7 +232,9 @@ fn read_page(
     let item_count = items.len() as u64;
     let (keys, watermark) = match declaration.kind {
         SyncLaneKind::Calendar { .. } => (Vec::new(), page_watermark(&data)?),
-        SyncLaneKind::Hydrate | SyncLaneKind::Membership { .. } => (item_keys(items)?, Vec::new()),
+        SyncLaneKind::Hydrate { .. } | SyncLaneKind::Membership { .. } => {
+            (item_keys(items)?, Vec::new())
+        }
     };
     Ok(PageContent {
         variables,
@@ -454,7 +456,7 @@ where
         let started = hooks.monotonic_ms();
         let mut stored = run.stored_lane(&declaration);
         let applied = match &declaration.kind {
-            SyncLaneKind::Hydrate => SyncApplied::Recorded,
+            SyncLaneKind::Hydrate { .. } => SyncApplied::Recorded,
             SyncLaneKind::Membership { .. } => {
                 self.finish_membership(run, hooks, &declaration, reason, &mut stored)
                     .await?

@@ -82,8 +82,12 @@ pub enum Paging {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LaneKind {
-    /// Write every page and record its items as members of the lane.
-    Hydrate,
+    /// Write every page.
+    Hydrate {
+        /// Record each page's items as members of the lane: a membership
+        /// listing names the lane in its `scopes`.
+        members: bool,
+    },
     /// Write nothing; once the lane completes, delete the members of `scopes`
     /// it did not list.
     Membership {

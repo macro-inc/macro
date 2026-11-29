@@ -13,7 +13,7 @@ fn encodes_each_frame_as_one_ndjson_line() {
             lane: lane.clone(),
             operation_name: "Tasks".to_owned(),
             paging: Paging::Soup,
-            kind: LaneKind::Hydrate,
+            kind: LaneKind::Hydrate { members: true },
             pass_started_at: "2026-11-02T12:00:00.000Z".to_owned(),
         },
         Frame::Page {
@@ -45,7 +45,7 @@ fn encodes_each_frame_as_one_ndjson_line() {
     assert_eq!(
         lines,
         [
-            "{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"Tasks\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\"},\"passStartedAt\":\"2026-11-02T12:00:00.000Z\"}\n",
+            "{\"type\":\"lane\",\"lane\":\"tasks\",\"operationName\":\"Tasks\",\"paging\":\"soup\",\"kind\":{\"kind\":\"hydrate\",\"members\":true},\"passStartedAt\":\"2026-11-02T12:00:00.000Z\"}\n",
             "{\"type\":\"page\",\"lane\":\"tasks\",\"page\":0,\"variables\":{\"input\":{\"initial\":{\"limit\":2}}},\"response\":{\"data\":{\"user\":{\"soup\":{\"nextCursor\":\"c1\\nc2\"}}}},\"items\":2,\"resume\":{\"cursor\":\"c1\\nc2\",\"items\":2}}\n",
             "{\"type\":\"laneDone\",\"lane\":\"tasks\",\"pages\":12,\"items\":5800,\"reason\":\"maxItems\"}\n",
             "{\"type\":\"laneError\",\"lane\":\"tasks\",\"message\":\"page response has GraphQL errors\"}\n",

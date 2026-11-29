@@ -186,7 +186,7 @@ fn lane(fields: &[(&str, &str)]) -> Value {
         "query": query(fields),
         "operationName": "SoupBackfillSyncTasks",
         "paging": "soup",
-        "kind": {"kind": "hydrate"},
+        "kind": {"kind": "hydrate", "members": true},
         "passStartedAt": "2026-11-01T00:00:00.000Z",
     })
 }

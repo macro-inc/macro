@@ -7,8 +7,8 @@ mod test;
 
 use crate::calendar::{CalendarWindow, MaterializedRange, calendar_windows, iso_instant};
 use crate::catalog::{
-    CALENDAR_PAGE, CALENDAR_QUERY, LaneSpec, SoupLaneKind, SoupLaneSpec, lane_specs,
-    listing_refetches, with_updated_since,
+    CALENDAR_PAGE, CALENDAR_QUERY, LaneSpec, SoupLaneKind, SoupLaneSpec, lane_has_members,
+    lane_specs, listing_refetches, with_updated_since,
 };
 use crate::lane::{
     INPUT_VARIABLE, LaneDraft, LaneError, LaneId, LaneKind, LanePaging, LanePlan, PageBudget,
@@ -196,7 +196,9 @@ fn soup_lane(
         variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), input)]),
         paging: LanePaging::Soup { carried },
         kind: match spec.kind {
-            SoupLaneKind::Hydrate | SoupLaneKind::HydrateWhole => LaneKind::Hydrate,
+            SoupLaneKind::Hydrate | SoupLaneKind::HydrateWhole => LaneKind::Hydrate {
+                members: lane_has_members(spec.id),
+            },
             SoupLaneKind::Membership(scopes) => LaneKind::Membership {
                 scopes: scopes
                     .iter()

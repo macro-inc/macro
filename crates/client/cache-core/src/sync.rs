@@ -59,8 +59,13 @@ pub enum SyncPaging {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SyncLaneKind {
-    /// Write every page; record delivered keys as members of this lane.
-    Hydrate,
+    /// Write every page.
+    Hydrate {
+        /// Record each page's keys as members of this lane: a membership
+        /// listing names it in its `scopes`. The server decides, from every
+        /// listing of either pass; one run's declarations cannot tell.
+        members: bool,
+    },
     /// Collect IDs only; on completion delete members of `scopes` not listed.
     Membership {
         /// Lanes whose members this listing is authoritative for.

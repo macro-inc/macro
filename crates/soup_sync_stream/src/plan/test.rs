@@ -130,6 +130,33 @@ fn a_listing_refetches_unless_its_scopes_are_listed_whole_every_run() {
 }
 
 #[test]
+fn a_lane_records_members_exactly_when_a_listing_of_either_pass_reads_them() {
+    let lanes = [
+        first_pass(json!([])),
+        plan(json!({ "protocol": 1, "pass": "second" })),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
+    let scoped = lanes
+        .iter()
+        .filter_map(|lane| match &lane.draft.kind {
+            LaneKind::Membership { scopes, .. } => Some(scopes.iter().map(|scope| scope.as_str())),
+            LaneKind::Hydrate { .. } | LaneKind::Calendar { .. } => None,
+        })
+        .flatten()
+        .collect::<Vec<_>>();
+    // First-pass listings scope second-pass lanes.
+    assert!(scoped.contains(&"documents-rest"));
+    for lane in &lanes {
+        if let LaneKind::Hydrate { members } = lane.draft.kind {
+            let id = lane.draft.id.as_str();
+            assert_eq!(members, scoped.contains(&id), "{id}");
+        }
+    }
+}
+
+#[test]
 fn leaves_out_lanes_completed_since_the_run_started() {
     let lanes = plan(json!({
         "protocol": 1,
