@@ -13,7 +13,7 @@
  * | retry | `runStream` | 5 retries, 2 s doubled | any other failure but `unsupported` |
  * | time box | `attemptStream` | second pass: stop a stream at 30 s | a slow stream; the next asks for fewer pages |
  * | pass | `runPass` | a lane retried until 3 failures, then skipped; resume on an early end; one `refetch` rerun | `laneError`, early end |
- * | resume | `runStreamedSyncUntilDone` | after a stream used up its retries, wait for online, foreground or a pause (`resume.ts`), then run again | whatever used up the retries |
+ * | resume | `runStreamedSyncUntilDone` | after a stream used up its retries, wait for online, foreground or a pause (`resume.ts`), then go on with the pass that stopped | whatever used up the retries |
  * | fallback | `runCacheSync` | page instead | `unsupported` (the host, or a server that refuses the stream) |
  * | restart | `useSoupBackfills` | a new run | user, leadership, flag or cache generation change |
  *
@@ -154,6 +154,33 @@ function attemptStream(
   );
 }
 
+/** Where one pass stands: when it started, and its lanes' failures, kept
+ * across the sync's stops. */
+type PassProgress = {
+  pass: SyncPass;
+  /** ISO time: lanes that completed since are current for this pass. */
+  startedAt: string;
+  failures: LaneFailures;
+};
+
+/**
+ * One streamed sync, from its first stream until it is done: where its passes
+ * stand survives the sync's stops, so a resumed sync goes on where it
+ * stopped.
+ */
+type SyncSession = {
+  id: string;
+  calendar: boolean;
+  /** Each pass once it began, completed or not. */
+  passes: Partial<Record<SyncPass, PassProgress & { complete: boolean }>>;
+  /** Stops in a row with no stream completing between them. */
+  stops: number;
+  /** A stream completed since the last stop. */
+  progressed: boolean;
+  /** Set once the sync follows a stop. */
+  resumed?: SyncResume;
+};
+
 /**
  * One stream: waits out a busy server for as long as it stays busy, retries
  * any other failure with backoff, and fails with `unsupported` at once when
@@ -162,6 +189,7 @@ function attemptStream(
  */
 const runStream = Effect.fn('runSyncStream')(function* (
   host: StreamedSyncHost,
+  session: SyncSession,
   start: SyncStreamStart,
   trace: SyncPassTrace,
   stopAfterMs: number | undefined
@@ -170,7 +198,10 @@ const runStream = Effect.fn('runSyncStream')(function* (
   while (true) {
     const outcome = yield* attemptStream(host, start, trace, stopAfterMs);
     if (outcome === undefined) return undefined;
-    if (outcome.ok) return outcome.result;
+    if (outcome.ok) {
+      session.progressed = true;
+      return outcome.result;
+    }
 
     const failure = unsupportedWhenRefused(outcome.failure);
     if (failure.kind === 'unsupported') return yield* Effect.fail(failure);
@@ -184,14 +215,6 @@ const runStream = Effect.fn('runSyncStream')(function* (
   }
 });
 
-/** Where one pass stands: when it started, and its lanes' failures. */
-type PassProgress = {
-  pass: SyncPass;
-  /** ISO time: lanes that completed since are current for this pass. */
-  startedAt: string;
-  failures: LaneFailures;
-};
-
 /**
  * One pass: streams until one completes with no lane left to retry. A failed
  * lane (the server's `laneError`) does not stop the others; the pass re-runs
@@ -204,7 +227,7 @@ type PassProgress = {
  */
 const runPass = Effect.fn('runPass')(function* (
   host: StreamedSyncHost,
-  calendar: boolean,
+  session: SyncSession,
   progress: PassProgress,
   trace: SyncPassTrace
 ) {
@@ -215,9 +238,10 @@ const runPass = Effect.fn('runPass')(function* (
     const maxPages = second ? nextSecondPassPages(previous) : undefined;
     const result = yield* runStream(
       host,
+      session,
       {
         pass: progress.pass,
-        ...(calendar ? { calendar: { timeZone: appTimeZone() } } : {}),
+        ...(session.calendar ? { calendar: { timeZone: appTimeZone() } } : {}),
         completedSince: progress.startedAt,
         ...skippedLanes(progress.failures),
         ...(maxPages === undefined ? {} : { maxPages }),
@@ -248,42 +272,53 @@ function syncPassOutcome(
 }
 
 /**
- * The streamed cache sync: the first pass, then the second, each traced
- * (`sync/telemetry.ts`). It fails with the failure a stream gave up on;
- * `resumed` says this run follows such a stop.
+ * The passes `session` has not completed, each traced (`sync/telemetry.ts`).
+ * It fails with the failure a stream gave up on.
  */
-export const runStreamedSync = Effect.fn('runStreamedSync')(function* (
+const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
   host: StreamedSyncHost,
-  calendar: boolean,
-  resumed?: SyncResume
+  session: SyncSession
 ) {
-  const session = crypto.randomUUID();
   for (const pass of ['first', 'second'] as const) {
-    const trace = traceSyncPass(session, pass, resumed);
-    const progress: PassProgress = {
+    const progress = (session.passes[pass] ??= {
       pass,
       startedAt: new Date().toISOString(),
       failures: new Map(),
-    };
-    yield* runPass(host, calendar, progress, trace).pipe(
+      complete: false,
+    });
+    if (progress.complete) continue;
+    const trace = traceSyncPass(session.id, pass, session.resumed);
+    yield* runPass(host, session, progress, trace).pipe(
       Effect.onExit((exit) =>
         Effect.sync(() => trace.end(syncPassOutcome(exit)))
       )
     );
+    progress.complete = true;
   }
 });
 
 /**
  * The streamed sync, run again each time it stops: after a stream used up its
  * retries it waits for the device to come back online, the app to return to
- * the foreground, or a pause (`sync/resume.ts`), then resumes from the state
- * saved in the cache. Fails only with `unsupported`.
+ * the foreground, or a pause (`sync/resume.ts`), then resumes where it
+ * stopped. A pass that completed before the stop does not run again (a
+ * second-pass stop does not rerun the first pass's listings), and the pass
+ * that stopped keeps its start time and its lanes' failure counts, so lanes
+ * it completed stay out and a lane that keeps failing stays skipped. Each
+ * stream also resumes from the lane state saved in the cache. Fails only
+ * with `unsupported`.
  */
 export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
   function* (host: StreamedSyncHost, calendar: boolean) {
-    let resumed: SyncResume | undefined;
+    const session: SyncSession = {
+      id: crypto.randomUUID(),
+      calendar,
+      passes: {},
+      stops: 0,
+      progressed: false,
+    };
     while (true) {
-      const exit = yield* Effect.exit(runStreamedSync(host, calendar, resumed));
+      const exit = yield* Effect.exit(runRemainingPasses(host, session));
       if (Exit.isSuccess(exit)) return;
       const failure = Exit.findErrorOption(exit);
       // A defect or an interruption ends the sync as it is.
@@ -291,15 +326,16 @@ export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
       if (failure.value.kind === 'unsupported')
         return yield* Effect.fail(failure.value);
 
-      const stops = (resumed?.count ?? 0) + 1;
+      session.stops = session.progressed ? 1 : session.stops + 1;
+      session.progressed = false;
       console.warn('[graphql-soup-sync] stopped after retries; waiting', {
         failure: failure.value.kind,
-        stops,
+        stops: session.stops,
       });
       const by = yield* Effect.promise((signal) =>
-        waitToResumeSync(syncResumePauseMs(stops), signal)
+        waitToResumeSync(syncResumePauseMs(session.stops), signal)
       );
-      resumed = { count: stops, by };
+      session.resumed = { count: session.stops, by };
     }
   }
 );

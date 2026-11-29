@@ -543,6 +543,74 @@ describe('runStreamedSyncUntilDone', () => {
     ]);
   });
 
+  it('resumes a stopped second pass where it stopped, without rerunning the first', async () => {
+    startSyncStream.mockResolvedValueOnce(complete).mockResolvedValue(failing);
+    const fiber = await start(sync());
+    await vi.advanceTimersByTimeAsync(PAST_RETRIES_MS);
+    expect(passes()).toEqual(['first', ...Array(6).fill('second')]);
+    vi.setSystemTime('2026-11-02T12:10:00.000Z');
+    startSyncStream.mockResolvedValue(complete);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await Effect.runPromise(Fiber.join(fiber));
+    expect(passes()).toEqual(['first', ...Array(7).fill('second')]);
+    // The pass keeps its start: lanes it completed before the stop stay out.
+    expect(starts().at(-1)?.completedSince).toBe('2026-11-02T12:00:00.000Z');
+  });
+
+  it("keeps counting a lane's failures across a stop", async () => {
+    const laneFailed: SyncRunOutcome = {
+      ok: true,
+      result: {
+        reason: 'complete',
+        durationMs: 5,
+        bytes: 10,
+        lanes: [
+          {
+            id: 'core-rest',
+            pages: 0,
+            items: 0,
+            writeMs: 0,
+            done: false,
+            error: 'boom',
+          },
+        ],
+      },
+    };
+    startSyncStream
+      .mockResolvedValueOnce(complete)
+      .mockResolvedValueOnce(laneFailed)
+      .mockResolvedValueOnce(laneFailed);
+    for (let attempt = 0; attempt < 6; attempt += 1)
+      startSyncStream.mockResolvedValueOnce(failing);
+    startSyncStream.mockResolvedValueOnce(laneFailed);
+    startSyncStream.mockResolvedValue(complete);
+    const fiber = await start(sync());
+    await vi.advanceTimersByTimeAsync(10_000 + PAST_RETRIES_MS + 60_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await Effect.runPromise(Fiber.join(fiber));
+    // Its third failure came after the stop, so it ends the pass rather than
+    // counting as a first failure again.
+    expect(startSyncStream).toHaveBeenCalledTimes(10);
+    expect(consoleWarn).toHaveBeenCalledWith(
+      '[graphql-soup-sync] lane failed; it resumes next pass',
+      { lane: 'core-rest', failures: 3 }
+    );
+  });
+
+  it('counts stops in a row only while no stream completes between them', async () => {
+    startSyncStream.mockResolvedValue(failing);
+    const fiber = await start(sync());
+    await vi.advanceTimersByTimeAsync(PAST_RETRIES_MS + 60_000);
+    // The resumed first pass completes, then the second pass stops: one stop
+    // in a row again, so the pause is the first one's, not twice it.
+    startSyncStream.mockResolvedValueOnce(complete).mockResolvedValue(failing);
+    await vi.advanceTimersByTimeAsync(PAST_RETRIES_MS);
+    const before = startSyncStream.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(startSyncStream.mock.calls.length).toBe(before + 1);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+  });
+
   it('runs again at once when the device comes back online', async () => {
     startSyncStream.mockResolvedValue(failing);
     const fiber = await start(sync());
