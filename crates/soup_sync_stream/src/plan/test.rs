@@ -25,13 +25,13 @@ fn plan(body: Value) -> Vec<LanePlan> {
 }
 
 fn ids(lanes: &[LanePlan]) -> Vec<&str> {
-    lanes.iter().map(|lane| lane.id.as_str()).collect()
+    lanes.iter().map(|lane| lane.draft.id.as_str()).collect()
 }
 
 fn lane<'a>(lanes: &'a [LanePlan], id: &str) -> &'a LanePlan {
     lanes
         .iter()
-        .find(|lane| lane.id.as_str() == id)
+        .find(|lane| lane.draft.id.as_str() == id)
         .unwrap_or_else(|| panic!("no lane {id}"))
 }
 
@@ -49,13 +49,13 @@ fn resumes_an_unfinished_pass_from_its_checkpoint() {
     }]));
     let documents = lane(&lanes, "documents-recent");
     assert_eq!(
-        documents.variables["input"],
+        documents.draft.variables["input"],
         json!({ "continuation": { "cursor": "c9", "expand": true, "emailView": "ALL" } })
     );
     // The cap counts the whole pass: 400 more items in this stream.
-    assert_eq!(documents.max_items, Some(1_000));
-    assert_eq!(documents.items_before, 600);
-    assert_eq!(documents.pass_started_at, "2026-11-01T08:00:00.000Z");
+    assert_eq!(documents.draft.max_items, Some(1_000));
+    assert_eq!(documents.draft.items_before, 600);
+    assert_eq!(documents.draft.pass_started_at, "2026-11-01T08:00:00.000Z");
 }
 
 #[test]
@@ -68,9 +68,12 @@ fn starts_a_lane_fresh_without_a_usable_checkpoint_or_watermark() {
     ] {
         let lanes = first_pass(json!([saved]));
         let tasks = lane(&lanes, "tasks");
-        assert!(tasks.variables["input"]["initial"].is_object(), "{saved}");
-        assert_eq!(tasks.items_before, 0);
-        assert_eq!(tasks.pass_started_at, NOW);
+        assert!(
+            tasks.draft.variables["input"]["initial"].is_object(),
+            "{saved}"
+        );
+        assert_eq!(tasks.draft.items_before, 0);
+        assert_eq!(tasks.draft.pass_started_at, NOW);
     }
 }
 
@@ -87,16 +90,16 @@ fn starts_membership_and_restart_on_run_lanes_fresh_whatever_they_saved() {
     let lanes = first_pass(json!(saved));
     for id in ["tasks-ids", "channels", "email-shared"] {
         let planned = lane(&lanes, id);
-        let input = &planned.variables["input"]["initial"];
+        let input = &planned.draft.variables["input"]["initial"];
         assert!(input.is_object(), "{id}");
         assert!(
             !input.to_string().contains("2026-10-01"),
             "{id} is not narrowed"
         );
-        assert!(!planned.resumable, "{id}");
+        assert!(!planned.draft.resumable, "{id}");
     }
     assert_eq!(
-        lane(&lanes, "tasks-ids").kind,
+        lane(&lanes, "tasks-ids").draft.kind,
         LaneKind::Membership {
             scopes: vec![
                 "tasks".to_owned().try_into().unwrap(),
@@ -110,7 +113,7 @@ fn starts_membership_and_restart_on_run_lanes_fresh_whatever_they_saved() {
 #[test]
 fn a_listing_refetches_unless_its_scopes_are_listed_whole_every_run() {
     let lanes = first_pass(json!([]));
-    let refetch = |id: &str| match &lane(&lanes, id).kind {
+    let refetch = |id: &str| match &lane(&lanes, id).draft.kind {
         LaneKind::Membership { refetch, .. } => *refetch,
         other => panic!("{id} is {other:?}"),
     };
@@ -202,7 +205,7 @@ fn plans_calendar_windows_only_when_asked() {
     assert!(position("calendar-near-4") < position("tasks-ids"));
     let november = lane(&with, "calendar-near-0");
     assert_eq!(
-        november.variables["input"],
+        november.draft.variables["input"],
         json!({
             "start": "2026-11-01T00:00:00.000Z",
             "end": "2026-12-01T00:00:00.000Z",
@@ -211,8 +214,8 @@ fn plans_calendar_windows_only_when_asked() {
             "first": 2000,
         })
     );
-    assert!(!november.resumable);
-    assert_eq!(november.pass_started_at, NOW);
+    assert!(!november.draft.resumable);
+    assert_eq!(november.draft.pass_started_at, NOW);
 }
 
 #[test]
@@ -225,7 +228,7 @@ fn caps_a_stream_at_the_lane_limit_by_dropping_the_farthest_windows() {
     assert_eq!(lanes.len(), MAX_LANES);
     let soup = lanes
         .iter()
-        .filter(|lane| !lane.id.as_str().starts_with("calendar"))
+        .filter(|lane| !lane.draft.id.as_str().starts_with("calendar"))
         .count();
     let windows = ids(&lanes)
         .into_iter()
@@ -234,11 +237,11 @@ fn caps_a_stream_at_the_lane_limit_by_dropping_the_farthest_windows() {
     assert_eq!(windows.len(), MAX_LANES - soup);
     // Nearest first: this month, next month, last month.
     assert_eq!(
-        lane(&lanes, "calendar-far-1").variables["input"]["startDate"],
+        lane(&lanes, "calendar-far-1").draft.variables["input"]["startDate"],
         "2026-12-01"
     );
     assert_eq!(
-        lane(&lanes, "calendar-far-2").variables["input"]["startDate"],
+        lane(&lanes, "calendar-far-2").draft.variables["input"]["startDate"],
         "2026-10-01"
     );
 }
@@ -257,8 +260,8 @@ fn leaves_out_calendar_months_the_cache_already_holds() {
     }));
     let starts = lanes
         .iter()
-        .filter(|lane| lane.id.as_str().starts_with("calendar-near-"))
-        .map(|lane| lane.variables["input"]["startDate"].as_str().unwrap())
+        .filter(|lane| lane.draft.id.as_str().starts_with("calendar-near-"))
+        .map(|lane| lane.draft.variables["input"]["startDate"].as_str().unwrap())
         .collect::<Vec<_>>();
     assert_eq!(
         starts,
@@ -270,7 +273,7 @@ fn leaves_out_calendar_months_the_cache_already_holds() {
 fn only_the_email_content_lane_loads_more_than_one_operation_may() {
     let lanes = plan(json!({ "protocol": 1, "pass": "second", "lanes": [] }));
     assert_eq!(
-        lane(&lanes, "email-content").budget,
+        lane(&lanes, "email-content").draft.budget,
         PageBudget::EmailContent {
             threads: 200,
             messages: 4_000,
@@ -278,21 +281,21 @@ fn only_the_email_content_lane_loads_more_than_one_operation_may() {
     );
     for planned in lanes
         .iter()
-        .filter(|lane| lane.id.as_str() != "email-content")
+        .filter(|lane| lane.draft.id.as_str() != "email-content")
     {
         assert_eq!(
-            planned.budget,
+            planned.draft.budget,
             PageBudget::Operation,
             "{}",
-            planned.id.as_str()
+            planned.draft.id.as_str()
         );
     }
     for planned in first_pass(json!([])) {
         assert_eq!(
-            planned.budget,
+            planned.draft.budget,
             PageBudget::Operation,
             "{}",
-            planned.id.as_str()
+            planned.draft.id.as_str()
         );
     }
 }
@@ -316,7 +319,7 @@ fn a_pass_starts_no_later_than_the_replica_has_replayed() {
     // replayed.
     let lagging = first_pass_reading_as_of("2026-11-02T11:40:00.000Z");
     let tasks = lane(&lagging.lanes, "tasks");
-    assert_eq!(tasks.pass_started_at, "2026-11-02T11:40:00.000Z");
+    assert_eq!(tasks.draft.pass_started_at, "2026-11-02T11:40:00.000Z");
     assert_eq!(
         lagging.replica_lag,
         Some(std::time::Duration::from_secs(20 * 60))
@@ -324,12 +327,12 @@ fn a_pass_starts_no_later_than_the_replica_has_replayed() {
 
     // A replica (or primary) whose clock reads past ours stamps `now`.
     let current = first_pass_reading_as_of("2026-11-02T12:00:01.000Z");
-    assert_eq!(lane(&current.lanes, "tasks").pass_started_at, NOW);
+    assert_eq!(lane(&current.lanes, "tasks").draft.pass_started_at, NOW);
     assert_eq!(current.replica_lag, Some(std::time::Duration::ZERO));
 }
 
 #[test]
 fn an_unknown_replay_position_stamps_the_servers_clock() {
     let lanes = first_pass(json!([]));
-    assert_eq!(lane(&lanes, "tasks").pass_started_at, NOW);
+    assert_eq!(lane(&lanes, "tasks").draft.pass_started_at, NOW);
 }

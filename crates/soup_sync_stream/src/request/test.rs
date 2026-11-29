@@ -69,12 +69,16 @@ fn an_unknown_time_zone_plans_no_calendar_windows_and_the_rest_runs() {
         "protocol": 1, "pass": "first", "calendar": { "timeZone": "Mars/Olympus_Mons", "coverage": [] },
     }))
     .unwrap();
-    assert!(plan.lanes.iter().any(|lane| lane.id.as_str() == "tasks"));
+    assert!(
+        plan.lanes
+            .iter()
+            .any(|lane| lane.draft.id.as_str() == "tasks")
+    );
     assert!(
         !plan
             .lanes
             .iter()
-            .any(|lane| lane.id.as_str().starts_with("calendar"))
+            .any(|lane| lane.draft.id.as_str().starts_with("calendar"))
     );
 }
 
@@ -160,8 +164,16 @@ fn leaves_out_a_lane_whose_query_was_not_sent() {
         .unwrap()
         .remove("SoupBackfillSyncTasks");
     let plan = parse(json!({ "protocol": 1, "pass": "first", "queries": queries })).unwrap();
-    assert!(plan.lanes.iter().all(|lane| lane.id.as_str() != "tasks"));
-    assert!(plan.lanes.iter().any(|lane| lane.id.as_str() == "channels"));
+    assert!(
+        plan.lanes
+            .iter()
+            .all(|lane| lane.draft.id.as_str() != "tasks")
+    );
+    assert!(
+        plan.lanes
+            .iter()
+            .any(|lane| lane.draft.id.as_str() == "channels")
+    );
 }
 
 #[test]

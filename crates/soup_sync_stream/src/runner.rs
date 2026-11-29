@@ -251,7 +251,7 @@ impl<E: PageExecutor> Runner<E> {
         let (span, outcome) = self.execute_page(&mut lane, waited).await;
         match outcome {
             Ok(page) => self.advance(lane, &span, page),
-            Err(failure) => self.fail(&span, lane.plan.id, failure),
+            Err(failure) => self.fail(&span, lane.plan.draft.id, failure),
         }
         // Every page that got a turn is charged here once, whether it
         // succeeded, failed or timed out.
@@ -292,7 +292,7 @@ impl<E: PageExecutor> Runner<E> {
             "soup.sync_stream.page",
             "_dd.measured" = DATADOG_MEASURED,
             "resource.name" = PAGE_SPAN,
-            "sync.lane" = lane.plan.id.as_str(),
+            "sync.lane" = lane.plan.draft.id.as_str(),
             "sync.page" = i64::from(lane.pages),
             "sync.wait_ms" = millis(waited),
             "sync.items" = Empty,
@@ -306,7 +306,7 @@ impl<E: PageExecutor> Runner<E> {
         let executed = tokio::time::timeout(
             PAGE_TIMEOUT,
             self.executor
-                .execute(lane.request(), lane.plan.budget, self.room(lane))
+                .execute(lane.request(), lane.plan.draft.budget, self.room(lane))
                 .instrument(span.clone()),
         )
         .await;
@@ -348,22 +348,27 @@ impl<E: PageExecutor> Runner<E> {
         span.record("sync.items", i64::from(items));
         span.record("sync.page_outcome", PAGE_OK);
         lane.items = lane.items.saturating_add(items);
-        let pass_items = lane.plan.items_before.saturating_add(lane.items);
+        let pass_items = lane.plan.draft.items_before.saturating_add(lane.items);
         let (next, resume) = match cursor {
             None => (PageNext::Done(LaneDoneReason::Complete), None),
-            Some(_) if lane.plan.max_items.is_some_and(|max| pass_items >= max) => {
+            Some(_)
+                if lane
+                    .plan
+                    .draft
+                    .max_items
+                    .is_some_and(|max| pass_items >= max) =>
+            {
                 (PageNext::Done(LaneDoneReason::MaxItems), None)
             }
             Some(cursor) => {
-                let resume = lane
-                    .plan
-                    .resumable
-                    .then(|| resume_checkpoint(&cursor, pass_items, &lane.plan.pass_started_at));
+                let resume = lane.plan.draft.resumable.then(|| {
+                    resume_checkpoint(&cursor, pass_items, &lane.plan.draft.pass_started_at)
+                });
                 (PageNext::Continue(lane.next_variables(cursor)), resume)
             }
         };
         self.pending.push_back(Frame::Page {
-            lane: lane.plan.id.clone(),
+            lane: lane.plan.draft.id.clone(),
             page: index,
             variables,
             response,
@@ -376,7 +381,7 @@ impl<E: PageExecutor> Runner<E> {
                 self.lane = Some(lane);
             }
             PageNext::Done(reason) => self.pending.push_back(Frame::LaneDone {
-                lane: lane.plan.id,
+                lane: lane.plan.draft.id,
                 pages: lane.pages,
                 items: lane.items,
                 reason,
@@ -386,9 +391,13 @@ impl<E: PageExecutor> Runner<E> {
 
     /// What the stream will still send of `lane`, its next page included.
     fn room(&self, lane: &LaneRun) -> LaneRoom {
-        let sent = lane.plan.items_before.saturating_add(lane.items);
+        let sent = lane.plan.draft.items_before.saturating_add(lane.items);
         LaneRoom {
-            items: lane.plan.max_items.map(|max| max.saturating_sub(sent)),
+            items: lane
+                .plan
+                .draft
+                .max_items
+                .map(|max| max.saturating_sub(sent)),
             pages: self.max_pages.map(|max| max.saturating_sub(self.pages_run)),
         }
     }
@@ -440,13 +449,13 @@ struct LaneRun {
 impl LaneRun {
     fn new(plan: LanePlan) -> Self {
         let mut seen_cursors = HashSet::new();
-        if let LanePaging::Calendar { input } = &plan.paging
+        if let LanePaging::Calendar { input } = &plan.draft.paging
             && let Some(Value::String(after)) = input.get(CALENDAR_AFTER)
         {
             seen_cursors.insert(after.clone());
         }
         Self {
-            variables: plan.variables.clone(),
+            variables: plan.draft.variables.clone(),
             plan,
             declared: false,
             pages: 0,
@@ -458,18 +467,18 @@ impl LaneRun {
     /// The lane's `lane` line.
     fn declaration(&self) -> Frame {
         Frame::Lane {
-            lane: self.plan.id.clone(),
-            operation_name: self.plan.operation_name.to_owned(),
-            paging: self.plan.paging.wire(),
-            kind: self.plan.kind.clone(),
-            pass_started_at: self.plan.pass_started_at.clone(),
+            lane: self.plan.draft.id.clone(),
+            operation_name: self.plan.draft.operation_name.to_owned(),
+            paging: self.plan.draft.paging.wire(),
+            kind: self.plan.draft.kind.clone(),
+            pass_started_at: self.plan.draft.pass_started_at.clone(),
         }
     }
 
     fn request(&self) -> Request {
-        let mut request = Request::new(&*self.plan.query)
+        let mut request = Request::new(&*self.plan.draft.query)
             .variables(Variables::from_json(Value::Object(self.variables.clone())))
-            .operation_name(self.plan.operation_name);
+            .operation_name(self.plan.draft.operation_name);
         request.set_parsed_query(self.plan.document.clone());
         request
     }
@@ -484,7 +493,7 @@ impl LaneRun {
         if !errors_free {
             return Err(LaneFailure::ResponseErrors);
         }
-        match &self.plan.paging {
+        match &self.plan.draft.paging {
             LanePaging::Soup { .. } => {
                 let items = array_len(response, &SOUP_ITEMS)?;
                 let cursor = match response.pointer(SOUP_NEXT_CURSOR.pointer) {
@@ -517,7 +526,7 @@ impl LaneRun {
 
     /// The lane's first variables with the input moved to `cursor`.
     fn next_variables(&self, cursor: String) -> Map<String, Value> {
-        let input = match &self.plan.paging {
+        let input = match &self.plan.draft.paging {
             LanePaging::Soup { carried } => soup_continuation(carried, cursor),
             LanePaging::Calendar { input } => {
                 let mut input = input.clone();
@@ -525,7 +534,7 @@ impl LaneRun {
                 Value::Object(input)
             }
         };
-        let mut variables = self.plan.variables.clone();
+        let mut variables = self.plan.draft.variables.clone();
         variables.insert(INPUT_VARIABLE.to_owned(), input);
         variables
     }

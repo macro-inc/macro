@@ -412,23 +412,31 @@ impl LaneInput {
     /// The input as the lane's `initial` variable: absent fields left out,
     /// as GraphQL clients send them.
     pub(crate) fn to_json(&self) -> Result<Map<String, Value>, serde_json::Error> {
-        let mut input = Map::new();
+        let mut input = self.carried()?;
         input.insert("limit".to_owned(), Value::from(self.limit));
-        if let Some(expand) = self.expand {
-            input.insert("expand".to_owned(), Value::Bool(expand));
-        }
         input.insert(
             "sortMethod".to_owned(),
             serde_json::to_value(self.sort_method)?,
         );
-        if let Some(view) = self.email_view {
-            input.insert("emailView".to_owned(), serde_json::to_value(view)?);
-        }
         input.insert(
             "filters".to_owned(),
             without_nulls(serde_json::to_value(&self.filters)?),
         );
         Ok(input)
+    }
+
+    /// The fields every continuation of the lane carries, as a Soup
+    /// `continuation` names them: `expand` and `emailView`, when set. The
+    /// cursor holds the rest.
+    pub(crate) fn carried(&self) -> Result<Map<String, Value>, serde_json::Error> {
+        let mut carried = Map::new();
+        if let Some(expand) = self.expand {
+            carried.insert("expand".to_owned(), Value::Bool(expand));
+        }
+        if let Some(view) = self.email_view {
+            carried.insert("emailView".to_owned(), serde_json::to_value(view)?);
+        }
+        Ok(carried)
     }
 }
 

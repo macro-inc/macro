@@ -19,11 +19,8 @@ use std::{collections::HashSet, sync::Arc};
 const MAX_LANE_ID_LEN: usize = 64;
 /// The variable every lane pages through.
 pub(crate) const INPUT_VARIABLE: &str = "input";
-const SOUP_INITIAL: &str = "initial";
 const SOUP_CONTINUATION: &str = "continuation";
 const SOUP_CURSOR: &str = "cursor";
-/// Fields a Soup continuation copies from the lane's first input.
-const SOUP_CARRIED_FIELDS: [&str; 3] = ["expand", "emailView", "sortDirection"];
 
 /// A lane's identifier: `[a-z0-9-]{1,64}`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -110,7 +107,8 @@ pub enum LaneKind {
 pub(crate) enum LanePaging {
     /// Next input is `{continuation: {cursor, ...carried}}`.
     Soup {
-        /// `expand`, `emailView` and `sortDirection` from the first input, when present.
+        /// The fields of the lane's input a continuation keeps
+        /// (`LaneInput::carried`).
         carried: Map<String, Value>,
     },
     /// Next input is the first input with `after` set.
@@ -149,8 +147,8 @@ pub enum LaneError {
         "query must select one unaliased `user {{ {0}(input: $input) }}` and no other Soup or calendar list"
     )]
     PagedField(&'static str),
-    /// The variables have no pageable `input` object.
-    #[error("variables need an `input` object of the paging's shape")]
+    /// The catalog's input for the lane does not serialize.
+    #[error("the lane's input does not serialize")]
     InvalidInput,
 }
 
@@ -191,7 +189,8 @@ pub(crate) struct LaneDraft {
     pub(crate) operation_name: &'static str,
     /// What the lane's first page runs.
     pub(crate) variables: Map<String, Value>,
-    pub(crate) paging: Paging,
+    /// How its pages continue.
+    pub(crate) paging: LanePaging,
     pub(crate) kind: LaneKind,
     /// Stop once the pass has sent at least this many items.
     pub(crate) max_items: Option<u32>,
@@ -205,27 +204,17 @@ pub(crate) struct LaneDraft {
     pub(crate) budget: PageBudget,
 }
 
-/// One planned lane.
+/// One planned lane: its draft, with the client's document parsed.
 #[derive(Debug)]
 pub(crate) struct LanePlan {
-    pub(crate) id: LaneId,
-    pub(crate) query: Arc<str>,
-    pub(crate) operation_name: &'static str,
+    pub(crate) draft: LaneDraft,
     /// Parsed once and reused for every page.
     pub(crate) document: ExecutableDocument,
-    /// What the lane's first page runs.
-    pub(crate) variables: Map<String, Value>,
-    pub(crate) paging: LanePaging,
-    pub(crate) kind: LaneKind,
-    pub(crate) max_items: Option<u32>,
-    pub(crate) items_before: u32,
-    pub(crate) resumable: bool,
-    pub(crate) pass_started_at: String,
-    pub(crate) budget: PageBudget,
 }
 
 impl LanePlan {
-    /// Parses the draft's query and derives how its pages continue.
+    /// Parses the draft's query and checks that it pages through the lane's
+    /// list.
     pub(crate) fn new(draft: LaneDraft) -> Result<Self, LaneError> {
         let document = parse_query(&*draft.query).map_err(LaneError::QueryParse)?;
         let Some(operation) = selected_operation(&document.operations, draft.operation_name)
@@ -235,34 +224,8 @@ impl LanePlan {
                 draft.operation_name.to_owned(),
             ));
         };
-        check_paged_field(&document, operation, draft.paging)?;
-        let input = draft
-            .variables
-            .get(INPUT_VARIABLE)
-            .and_then(Value::as_object)
-            .ok_or(LaneError::InvalidInput)?;
-        let paging = match draft.paging {
-            Paging::Soup => LanePaging::Soup {
-                carried: soup_carried_fields(input).ok_or(LaneError::InvalidInput)?,
-            },
-            Paging::Calendar => LanePaging::Calendar {
-                input: input.clone(),
-            },
-        };
-        Ok(Self {
-            id: draft.id,
-            query: draft.query,
-            operation_name: draft.operation_name,
-            document,
-            variables: draft.variables,
-            paging,
-            kind: draft.kind,
-            max_items: draft.max_items,
-            items_before: draft.items_before,
-            resumable: draft.resumable,
-            pass_started_at: draft.pass_started_at,
-            budget: draft.budget,
-        })
+        check_paged_field(&document, operation, draft.paging.wire())?;
+        Ok(Self { draft, document })
     }
 }
 
@@ -380,32 +343,6 @@ fn count_lists<'a>(
             }
         }
     }
-}
-
-/// `expand`, `emailView` and `sortDirection` from a Soup input's single `initial` or
-/// `continuation` object; `None` when the input has another shape.
-fn soup_carried_fields(input: &Map<String, Value>) -> Option<Map<String, Value>> {
-    if input.len() != 1 {
-        return None;
-    }
-    let (key, first) = input.iter().next()?;
-    if key != SOUP_INITIAL && key != SOUP_CONTINUATION {
-        return None;
-    }
-    Some(carried_fields(first.as_object()?))
-}
-
-/// The fields of a Soup `initial` or `continuation` object that a
-/// continuation copies.
-pub(crate) fn carried_fields(first: &Map<String, Value>) -> Map<String, Value> {
-    SOUP_CARRIED_FIELDS
-        .iter()
-        .filter_map(|field| {
-            first
-                .get(*field)
-                .map(|value| ((*field).to_owned(), value.clone()))
-        })
-        .collect()
 }
 
 /// The Soup input that continues at `cursor` with the `carried` fields.

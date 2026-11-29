@@ -1,6 +1,6 @@
 use crate::calendar::MaterializedRange;
 use crate::catalog::{LANE_QUERIES, LaneQuery};
-use crate::lane::{LaneKind, LanePlan};
+use crate::lane::{LaneKind, LanePaging, LanePlan, soup_continuation};
 use crate::request::SyncPlan;
 use apollo_compiler::{
     ExecutableDocument, Schema, request::coerce_variable_values, response::JsonMap,
@@ -32,7 +32,7 @@ fn plan(body: Value) -> SyncPlan {
 }
 
 fn initial(lane: &LanePlan) -> &Value {
-    &lane.variables["input"]["initial"]
+    &lane.draft.variables["input"]["initial"]
 }
 
 fn expected(pass: &str) -> Vec<Value> {
@@ -54,7 +54,7 @@ fn every_lane_runs_its_expected_query_and_first_input() {
         let ids = plan
             .lanes
             .iter()
-            .map(|lane| lane.id.as_str())
+            .map(|lane| lane.draft.id.as_str())
             .collect::<Vec<_>>();
         let expected_ids = expected
             .iter()
@@ -62,26 +62,29 @@ fn every_lane_runs_its_expected_query_and_first_input() {
             .collect::<Vec<_>>();
         assert_eq!(ids, expected_ids, "{pass} pass order");
         for (lane, expected) in plan.lanes.iter().zip(&expected) {
-            let id = lane.id.as_str();
-            assert_eq!(lane.operation_name, expected["operationName"], "{id}");
+            let id = lane.draft.id.as_str();
+            assert_eq!(lane.draft.operation_name, expected["operationName"], "{id}");
             assert_eq!(initial(lane), &expected["input"], "{id}");
             assert_eq!(
-                serde_json::to_value(&lane.kind).unwrap(),
+                serde_json::to_value(&lane.draft.kind).unwrap(),
                 expected["kind"],
                 "{id}"
             );
             assert_eq!(
-                lane.max_items.map(u64::from),
+                lane.draft.max_items.map(u64::from),
                 expected["maxItems"].as_u64(),
                 "{id}"
             );
             let restart = expected["restartOnRun"].as_bool().unwrap();
             assert_eq!(
-                lane.resumable,
-                !restart && lane.kind == LaneKind::Hydrate,
+                lane.draft.resumable,
+                !restart && lane.draft.kind == LaneKind::Hydrate,
                 "{id}"
             );
-            assert_eq!(lane.pass_started_at, "2026-11-02T12:00:00.000Z", "{id}");
+            assert_eq!(
+                lane.draft.pass_started_at, "2026-11-02T12:00:00.000Z",
+                "{id}"
+            );
         }
     }
 }
@@ -96,13 +99,13 @@ fn a_completed_lane_catches_up_from_its_watermark() {
             .collect::<Vec<_>>();
         let plan = plan(json!({ "protocol": 1, "pass": pass, "lanes": saved }));
         for (lane, expected) in plan.lanes.iter().zip(&expected) {
-            let caught_up = lane.resumable;
+            let caught_up = lane.draft.resumable;
             let want = if caught_up {
                 &expected["updatedSince"]
             } else {
                 &expected["input"]
             };
-            assert_eq!(initial(lane), want, "{}", lane.id);
+            assert_eq!(initial(lane), want, "{}", lane.draft.id);
         }
     }
 }
@@ -114,11 +117,11 @@ fn minimal_lanes_select_the_fields_local_filtering_needs() {
         let lane = plan
             .lanes
             .iter()
-            .find(|lane| lane.id.as_str() == id)
+            .find(|lane| lane.draft.id.as_str() == id)
             .unwrap();
         // The client sends its documents without whitespace; compare without.
         let unspaced = |text: &str| text.split_whitespace().collect::<String>();
-        let query = unspaced(&lane.query);
+        let query = unspaced(&lane.draft.query);
         for field in [
             "cacheProjection",
             "name",
@@ -175,32 +178,29 @@ fn queries_and_variables_are_valid_against_the_server_schema() {
     assert!(
         lanes
             .iter()
-            .any(|lane| lane.id.as_str().starts_with("calendar-far-"))
+            .any(|lane| lane.draft.id.as_str().starts_with("calendar-far-"))
     );
     for lane in &lanes {
-        let id = lane.id.as_str();
+        let id = lane.draft.id.as_str();
         let document =
-            ExecutableDocument::parse_and_validate(&schema, &*lane.query, "lane.graphql")
+            ExecutableDocument::parse_and_validate(&schema, &*lane.draft.query, "lane.graphql")
                 .unwrap_or_else(|errors| panic!("{id}: {errors}"));
         let operation = document
             .operations
-            .get(Some(lane.operation_name))
+            .get(Some(lane.draft.operation_name))
             .unwrap_or_else(|_| panic!("{id} has its operation"));
-        let mut pages = vec![lane.variables.clone()];
+        let mut pages = vec![lane.draft.variables.clone()];
         // The page after the first, as the lane loop continues it.
-        let mut next = lane.variables.clone();
-        match &lane.kind {
-            LaneKind::Calendar { .. } => {
+        let mut next = lane.draft.variables.clone();
+        match &lane.draft.paging {
+            LanePaging::Calendar { .. } => {
                 next["input"]["after"] = json!("cursor");
             }
-            LaneKind::Hydrate | LaneKind::Membership { .. } => {
-                let mut continuation = json!({ "cursor": "cursor" });
-                for field in ["expand", "emailView", "sortDirection"] {
-                    if let Some(value) = initial(lane).get(field) {
-                        continuation[field] = value.clone();
-                    }
-                }
-                next.insert("input".to_owned(), json!({ "continuation": continuation }));
+            LanePaging::Soup { carried } => {
+                next.insert(
+                    "input".to_owned(),
+                    soup_continuation(carried, "cursor".to_owned()),
+                );
             }
         }
         pages.push(next);
@@ -215,15 +215,15 @@ fn queries_and_variables_are_valid_against_the_server_schema() {
 #[test]
 fn queries_carry_no_client_only_directives() {
     for lane in every_planned_lane() {
-        assert!(!lane.query.contains('@'), "{}", lane.id);
+        assert!(!lane.draft.query.contains('@'), "{}", lane.draft.id);
     }
 }
 
 fn lane_query(lane: &LanePlan) -> &'static LaneQuery {
     LANE_QUERIES
         .iter()
-        .find(|query| query.operation == lane.operation_name)
-        .unwrap_or_else(|| panic!("{} runs a query missing from LANE_QUERIES", lane.id))
+        .find(|query| query.operation == lane.draft.operation_name)
+        .unwrap_or_else(|| panic!("{} runs a query missing from LANE_QUERIES", lane.draft.id))
 }
 
 #[test]

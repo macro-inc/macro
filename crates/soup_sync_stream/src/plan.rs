@@ -11,8 +11,8 @@ use crate::catalog::{
     listing_refetches, with_updated_since,
 };
 use crate::lane::{
-    INPUT_VARIABLE, LaneDraft, LaneError, LaneId, LaneKind, LanePlan, PageBudget, Paging,
-    carried_fields, soup_continuation,
+    INPUT_VARIABLE, LaneDraft, LaneError, LaneId, LaneKind, LanePaging, LanePlan, PageBudget,
+    soup_continuation,
 };
 use crate::request::{MAX_LANES, RequestError, SavedLane, SyncRequest};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -163,6 +163,7 @@ fn soup_lane(
     };
     let resumable = spec.kind.resumes();
     let input = (spec.input)(now);
+    let carried = input.carried().map_err(|_| invalid_input())?;
     let state = state.filter(|_| resumable);
     let resume = state
         .and_then(|state| state.resume.clone())
@@ -171,14 +172,11 @@ fn soup_lane(
     // An unfinished pass continues at its checkpoint; a completed one catches
     // up on changes since its watermark; anything else starts fresh.
     let (input, items_before, pass_started_at) = match resume {
-        Some(resume) => {
-            let first = input.to_json().map_err(|_| invalid_input())?;
-            (
-                soup_continuation(&carried_fields(&first), resume.cursor),
-                resume.items,
-                resume.pass_started_at,
-            )
-        }
+        Some(resume) => (
+            soup_continuation(&carried, resume.cursor),
+            resume.items,
+            resume.pass_started_at,
+        ),
         None => {
             let input = match state.map(|state| (state.completed_at, state.watermark)) {
                 Some((Some(_), Some(watermark))) => {
@@ -196,7 +194,7 @@ fn soup_lane(
         query,
         operation_name: spec.query.operation,
         variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), input)]),
-        paging: Paging::Soup,
+        paging: LanePaging::Soup { carried },
         kind: match spec.kind {
             SoupLaneKind::Hydrate | SoupLaneKind::HydrateWhole => LaneKind::Hydrate,
             SoupLaneKind::Membership(scopes) => LaneKind::Membership {
@@ -232,8 +230,8 @@ fn calendar_lane(
         id: catalog_id(&format!("{id_prefix}-{index}"))?,
         query,
         operation_name: CALENDAR_QUERY.operation,
-        variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), Value::Object(input))]),
-        paging: Paging::Calendar,
+        variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), Value::Object(input.clone()))]),
+        paging: LanePaging::Calendar { input },
         kind: LaneKind::Calendar {
             coverage: window.coverage.to_vec(),
         },
