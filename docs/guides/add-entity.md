@@ -238,11 +238,10 @@ Required for anything people act on; Recent is built from activity.
 
 Choose one shape.
 
-**Soup kind** (initiatives, agent sessions, database rows). GraphQL Soup is the
-target, but REST Soup still serves queries GraphQL cannot translate (ascending
-or grouped `notified_at` and `touched_by_me` sorts, and filter ASTs with no
-GraphQL form), so the kind must work on both; a kind that only worked on one
-path showed empty lists on the other. For the GraphQL notified and touched
+**Soup kind** (initiatives, agent sessions, database rows). The web reads Soup
+lists only through GraphQL Soup: a list GraphQL cannot translate shows its
+error state, never a REST read, so the kind needs a GraphQL Soup type and
+filter before any list can show it. For the GraphQL notified and touched
 feeds to show a new row before their next page, give the kind's tag an arm in
 `soupTagEntityType` (`apps/web/src/lib/queries/soup/graphql/entity-input.ts`);
 without one, those feeds show the kind's rows only from their next page, and

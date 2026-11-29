@@ -223,8 +223,8 @@ on the client. The company read itself passes `includeContacts=false`. Confirmed
 pages in place and refresh the lists a contact can move between.
 
 Successful REST mutations write confirmed flags through the normalized Soup update
-path and patch paginated suggestions, company search pages, REST Soup and embedded
-detail snapshots. Confirmed detail snapshots become stale without an immediate
+path and patch paginated suggestions, company search pages and embedded detail
+snapshots. Confirmed detail snapshots become stale without an immediate
 refetch; active initial reads that were cancelled are restarted.
 Pre-write REST reads are cancelled; the normalized exchange fences older responses
 containing or declaring the affected CRM types before publication, hydration or

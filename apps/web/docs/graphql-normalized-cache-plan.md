@@ -198,9 +198,8 @@ entire cache in browser memory. With 10s of thousands of cached objects
   `fetchGraphqlSoup()` (`src/lib/service-clients/service-storage/graphql-soup.ts`),
   results mapped to REST `SoupApiItem` shapes and fed into TanStack
   solid-query infinite queries (`src/lib/queries/soup/items.ts`), then gated
-  by a feature flag (since removed) with REST fallback.
-- A separate normalization layer exists at the tanstack level:
-  `@normy/query-core` (`src/lib/queries/soup/normalized-cache/`).
+  by a feature flag (since removed) with REST fallback. Soup lists now read
+  GraphQL only, and the tanstack-level `@normy/query-core` layer is gone.
 - WASM precedent: loro-crdt via `vite-plugin-wasm`; note the documented
   dual-instantiation pitfall in `vite.base.ts` — the cache wasm
   module must be instantiated exactly once per JS context.
@@ -823,14 +822,10 @@ the engine directly from its multi-threaded runtime, and unbounded on wasm.
 - Cross-context: engine broadcasts changed-keys; every context's exchange
   rereads its own affected active operations, preserving mounted live queries.
 
-### 4.6 Coexistence with normy / tanstack
+### 4.6 Coexistence with tanstack
 
-Near term the exchange sits under `fetchGraphqlSoup` unchanged (tanstack stays
-the component-facing layer; it benefits from offline + dedup immediately). As
-components move to reactive urql queries, the corresponding soup queries drop
-out of the normy layer. The wasm cache is the source of truth for
-GraphQL-fetched data; do not double-normalize the same data in normy — remove
-soup entities from the normy config as they migrate.
+The wasm cache is the source of truth for GraphQL-fetched data. Soup lists read
+it through `createSoupLiveQuery`; no TanStack-level normalizer mirrors it.
 
 ## 5. Repo layout
 
@@ -954,8 +949,6 @@ apps/web/src/lib/graphql-cache/ # JS glue
 
 **Phase 5 — write path & coexistence**
 - `writeFragment`/`invalidate` from websocket handlers.
-- Define normy retirement path per entity type as components move to
-  reactive urql queries.
 
 **Phase 6 — hardening**
 - Eviction budgets, disk GC, telemetry (hit rate, tier sizes, read latency,
@@ -1034,16 +1027,16 @@ Use one default per data shape:
 | Data shape | Default | Notes |
 | --- | --- | --- |
 | GraphQL document | `createLiveQuery` from `@graphql-cache/solid/create-live-query` | Cursor-paginated documents use `createUrqlInfiniteQuery` from `@app/lib/urql-solid`. |
-| Soup list | `createSoupLiveQuery` | Feature code reads it through `useSoupAstItemsQuery`, which adds the REST fallback for unsupported queries, grouping, and entity mapping. One-shot reads (exports, previews) use `fetchGraphqlSoupPage` or `fetchGraphqlSoupEntities` from `lib/queries/soup/graphql/fetch-page.ts`, not the REST soup endpoints. |
+| Soup list | `createSoupLiveQuery` | Feature code reads it through `useSoupAstItemsQuery`, which adds grouping and entity mapping. A request GraphQL cannot translate has no other transport: the list shows its error state. One-shot reads (exports, previews) use `fetchGraphqlSoupPage` or `fetchGraphqlSoupEntities` from `lib/queries/soup/graphql/fetch-page.ts`, not the REST soup endpoints. |
 
-Every read that falls back to REST because the translator has no GraphQL
-form for it records a `soup.rest_fallback` span (attributes
-`soup.fallback.reason`, `.shape` and `.kind`) and logs one
-`soup.rest_fallback` warning per reason and shape
-(`lib/queries/soup/graphql/rest-fallback.ts`). The shape names only the sort,
-grouping, email view and targets, never ids or values (an unknown email view
-shows as `other`); the reason holds fixed text only: no filter value and no unrecognized literal key. A request made with
-`transport: 'rest'` is a choice, not a fallback, and is not recorded.
+A list the translator has no GraphQL form for shows an
+`UntranslatableSoupListError` as its error state, and one error per reason and
+shape is reported with `surface: 'soup-list'`
+(`lib/queries/soup/graphql/untranslatable.ts`; attributes
+`soup.untranslatable.reason`, `.shape` and `.kind`). The shape names only the
+sort, grouping, email view and targets, never ids or values (an unknown email
+view shows as `other`); the reason holds fixed text only: no filter value and
+no unrecognized literal key.
 
 Without the cache, a committed GraphQL mutation reads every mounted query
 again before it settles (`networkRevalidationExchange`), including one whose
@@ -1482,8 +1475,8 @@ there is no separate recovery authority.
 Deletion markers use the same `typename:id` identity through pending mutations,
 retention, display filtering, and restore confirmation. Deleting or restoring a
 document must not hide or restore an unrelated channel with the same ID. The
-GraphQL-enabled deletion flow also scopes REST Soup and search side-cache
-removals to the entity type, including grouped caches and partial-failure rollback.
+deletion flow also scopes search side-cache removals to the entity type,
+including partial-failure rollback.
 
 Mail list pages carry same-query server membership in the existing `baseline`
 field. The Mail adapter reconciles only baseline rows outside the indexed window,

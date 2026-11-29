@@ -1078,8 +1078,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     admittedIds,
   });
 
-  // The Soup query facade owns GraphQL eligibility and REST fallback. Its urql
-  // implementation keeps loaded pages subscribed to the normalized cache.
+  // The Soup query facade owns GraphQL eligibility and its error state. Its
+  // urql implementation keeps loaded pages subscribed to the normalized cache.
   const itemsQuery = useSoupAstItemsQuery(
     () => ({
       params: soupParams(),
@@ -1108,7 +1108,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   );
 
   // Reading `.data` on a cold TanStack query suspends the nearest <Suspense>.
-  // Read loading first so REST fallback leaves the view shell rendered.
+  // Read loading first so a cold list leaves the view shell rendered.
   // A disabled query's data read suspends too, so Search skips it while it
   // waits for input.
   const itemsQueryData = () =>

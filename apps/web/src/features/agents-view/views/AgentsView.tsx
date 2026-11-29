@@ -233,7 +233,7 @@ function AgentsWorkspace(props: { route?: AgentsRoute }) {
   usePending('agents.conversations', () => query.isPending);
   const allConversations = createMemo(() =>
     selectRecentAgentConversations(
-      // A pending REST fallback's data read would suspend the sidebar.
+      // A pending query's data read would suspend the sidebar.
       (query.isPending ? [] : (query.data?.entities ?? [])).map((entity) =>
         withEntityNotifications(entity, notifications)
       ),
