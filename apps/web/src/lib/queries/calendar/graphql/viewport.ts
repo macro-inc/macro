@@ -596,7 +596,8 @@ async function readFollowingCache(
  * rather than racing the server: a server answer would leave the cache behind
  * the week it shows, and the cache path's catch-up would commit the next
  * change. A cache that fails, or gives no answer in that time, reads the
- * server alone, with the cache path ended so it commits nothing more.
+ * server alone, with the cache path ended: it starts no further delta, fetch
+ * or read of the week (a delta another read already runs can still commit).
  */
 async function waitForCache(
   host: Pick<CacheHost, 'calendarRange'>,
