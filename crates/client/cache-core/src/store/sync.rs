@@ -56,16 +56,13 @@ impl SyncStorage for InMemoryStorage {
         Ok(keys)
     }
 
-    async fn remove_sync_members(
+    async fn put_batch_forgetting_sync(
         &mut self,
-        lanes: &[String],
-        keys: &[EntityKey<'static>],
+        records: Vec<(EntityKey<'static>, Record)>,
     ) -> Result<(), Self::Error> {
-        for lane in lanes {
-            for key in keys {
-                self.sync_members.remove(&(lane.clone(), key.clone()));
-            }
-        }
+        self.put_batch(records).await?;
+        self.sync_lanes.clear();
+        self.sync_members.clear();
         Ok(())
     }
 }

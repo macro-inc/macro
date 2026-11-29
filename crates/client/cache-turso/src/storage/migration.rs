@@ -189,9 +189,10 @@ fn upgrade_12_to_13(connection: &Db) -> Result<(), TursoStorageError> {
 
 /// Storage 14 adds the streamed sync's lane state and lane membership, empty:
 /// a file's records stay, and the sync's first run fills both.
-pub(super) const UPGRADE_13_TO_14: [&str; 2] = [
+pub(super) const UPGRADE_13_TO_14: [&str; 3] = [
     "CREATE TABLE sync_lanes (id TEXT PRIMARY KEY, state TEXT NOT NULL)",
     "CREATE TABLE sync_members (lane TEXT NOT NULL, record_key TEXT NOT NULL, PRIMARY KEY (lane, record_key))",
+    "CREATE INDEX sync_members_record_key_idx ON sync_members(record_key)",
 ];
 
 fn upgrade_13_to_14(connection: &Db) -> Result<(), TursoStorageError> {

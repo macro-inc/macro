@@ -1343,6 +1343,7 @@ impl Storage for TursoStorage {
                     self.fault_after(TestFaultSite::Delete, index)?;
                 }
                 calendar::delete_ranges(&connection, &keys)?;
+                sync::delete_members(&connection, &keys)?;
                 people_sql::delete(&connection, &keys)
             })
         })();
@@ -2101,6 +2102,7 @@ impl PredicateIndexStorage for TursoStorage {
                     )?;
                 }
                 calendar::delete_ranges(&connection, &keys)?;
+                sync::delete_members(&connection, &keys)?;
                 people_sql::delete(&connection, &keys)?;
                 write_projection_mutations(&connection, projections)
             })
@@ -3927,7 +3929,7 @@ fn initialize(
 /// The digest of `sqlite_schema` in a database this build creates; see
 /// [`schema_digest`]. `fresh_database_has_the_pinned_schema_digest` fails with
 /// the new value whenever the schema or how turso records it changes.
-const FRESH_SCHEMA_DIGEST: u128 = 0xd81bd1df3a31b0d638aafd178d43b62b;
+const FRESH_SCHEMA_DIGEST: u128 = 0x885b20420be20565ddd572d8899b5946;
 
 /// Whether the database holds exactly the schema this build creates.
 /// Every statement that creates a fresh file's schema, in order.
@@ -4662,6 +4664,7 @@ fn validate_allowed_schema_objects(connection: &Db) -> Result<(), TursoStorageEr
     let named_indexes = named_indexes
         .into_iter()
         .chain(calendar::NAMED_INDEXES)
+        .chain(sync::NAMED_INDEXES)
         .collect::<Vec<_>>();
     let support = [SQLITE_SEQUENCE_TABLE, TURSO_AUTOINCREMENT_TABLE];
     let mut seen = vec![false; expected.len()];

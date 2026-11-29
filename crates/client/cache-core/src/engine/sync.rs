@@ -663,7 +663,7 @@ where
                         listed.iter().any(|key| !members.contains(key))
                     };
                     let applied = self
-                        .delete_unlisted(hooks, run.fence, &lane.id, scopes, members, &listed)
+                        .delete_unlisted(hooks, run.fence, &lane.id, members, &listed)
                         .await?;
                     if unfetched && self.refetch_scopes::<H::Error>(scopes).await? {
                         run.refetch = true;
@@ -714,14 +714,13 @@ where
         Ok(applied)
     }
 
-    /// Deletes the `members` of `scopes` the listing did not include, as
-    /// server cache deletions, then drops them from those lanes' members.
+    /// Deletes the `members` the listing did not include, as server cache
+    /// deletions, which drop their member rows with them.
     async fn delete_unlisted<H: SyncHooks<S>>(
         &mut self,
         hooks: &H,
         fence: u64,
         lane_id: &str,
-        scopes: &[String],
         members: Vec<EntityKey<'static>>,
         listed: &BTreeSet<EntityKey<'static>>,
     ) -> Result<SyncApplied, SyncWriteError<S::Error, H::Error>> {
@@ -747,14 +746,9 @@ where
                 .delete_keys_with_projection_changes(chunk, projections)
                 .await
                 .map_err(SyncWriteError::Engine)?;
+            // The deletion dropped the records' member rows with them.
             affected.revision = deleted.revision;
             affected.value.extend(deleted.value);
-            // Records go first: a failure here leaves members that the next
-            // listing deletes again, which is a no-op for absent records.
-            self.storage
-                .remove_sync_members(scopes, chunk)
-                .await
-                .map_err(storage_error)?;
         }
         Ok(SyncApplied::Deleted {
             lane: lane_id.to_owned(),

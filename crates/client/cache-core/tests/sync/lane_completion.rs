@@ -213,3 +213,63 @@ fn a_scope_lane_still_in_its_first_pass_keeps_the_others_catching_up() {
         );
     });
 }
+
+#[test]
+fn records_a_permission_change_retires_come_back_whole_on_the_next_run() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let granted = engine.current_authority("session").await.unwrap();
+        let mut run = start(&mut engine, &tasks_and_ids()).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1], None),
+            lane_done("tasks", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+
+        // A denial retires the records the lane fetched, then access returns.
+        let retiring = engine
+            .begin_authority_transition("session", granted.generation, "team:denied".into(), true)
+            .await
+            .unwrap();
+        engine
+            .delete_keys(&[task_key(1)])
+            .await
+            .unwrap();
+        engine.complete_authority_transition(retiring).await.unwrap();
+
+        // The next run asks for the lane whole, not for changes since it
+        // completed, so the unchanged record comes back.
+        let mut run = start(&mut engine, &tasks_and_ids()).await;
+        assert_eq!(run.request_body()["lanes"], json!([]));
+        let stream = ndjson(&[soup_page("tasks", 0, &[1], None), lane_done("tasks", 1, 1)]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(present(&engine, &[task_key(1)]).await, [true]);
+    });
+}
+
+#[test]
+fn a_deleted_record_listed_again_sends_its_scope_lanes_back() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut run = start(&mut engine, &tasks_and_ids()).await;
+        let stream = ndjson(&[
+            soup_page("tasks", 0, &[1, 2], None),
+            lane_done("tasks", 1, 2),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+
+        // The server deleted task 2 from the cache; it was restored since.
+        engine.delete_keys(&[task_key(2)]).await.unwrap();
+        let mut run = start(&mut engine, &tasks_and_ids()).await;
+        let stream = ndjson(&[
+            ids_page("tasks-ids", &[1, 2]),
+            lane_done("tasks-ids", 1, 2),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert!(run.finish(0.0).unwrap().refetch);
+        assert_eq!(lane_state(&engine, "tasks").await.watermark, None);
+    });
+}

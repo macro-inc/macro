@@ -411,11 +411,10 @@ impl SyncStorage for BrowserStorage {
         self.inner.load_sync_members(lanes).await
     }
 
-    async fn remove_sync_members(
+    async fn put_batch_forgetting_sync(
         &mut self,
-        lanes: &[String],
-        keys: &[EntityKey<'static>],
+        records: Vec<(EntityKey<'static>, Record)>,
     ) -> Result<(), Self::Error> {
-        self.inner.remove_sync_members(lanes, keys).await
+        self.inner.put_batch_forgetting_sync(records).await
     }
 }
