@@ -1,3 +1,15 @@
+vi.mock('../../views/task-dependency-hover-card', () => ({
+  TaskDependencyHoverCard: (props: {
+    children: import('solid-js').JSX.Element;
+  }) => props.children,
+}));
+vi.mock('../../views/task-dependency-pills', () => ({
+  TaskDependencyPills: () => null,
+}));
+vi.mock('@queries/properties/graphql/task-dependency-source', () => ({
+  createTaskDependencyQuery: () => ({ data: undefined }),
+}));
+
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -85,7 +97,11 @@ vi.mock('@property/tags', () => ({
 }));
 vi.mock('@property/utils', async () => {
   const guards = await import('../../utils/typeGuards');
-  return { hasValue: guards.hasValue, getEntityValues: guards.getEntityValues };
+  return {
+    hasValue: guards.hasValue,
+    getEntityValues: guards.getEntityValues,
+    getSelectValues: guards.getSelectValues,
+  };
 });
 vi.mock('@queries/preview', () => ({
   isAccessiblePreviewItem: vi.fn(),

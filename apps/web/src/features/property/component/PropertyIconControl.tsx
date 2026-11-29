@@ -7,6 +7,7 @@ import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
 import type { Property as PropertyValue } from '../types';
 import { hasValue } from '../utils/typeGuards';
+import { TaskDependencyHoverCard } from '../views/task-dependency-hover-card';
 
 /** Shared leading Status/Priority editor for task and project rows. */
 export function PropertyIconControl(props: {
@@ -14,6 +15,9 @@ export function PropertyIconControl(props: {
   canEdit: boolean;
   onSave: PropertySaveFn;
   completed?: boolean;
+  blocked?: boolean;
+  taskId?: string;
+  ownerId?: string;
 }) {
   const isStatus = () =>
     props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
@@ -49,9 +53,16 @@ export function PropertyIconControl(props: {
                     <TaskStatusIcon
                       statusId={statusId()}
                       completed={props.completed ?? false}
+                      blocked={props.blocked}
+                      badgeHover={(hover) => (
+                        <TaskDependencyHoverCard taskId={props.taskId ?? ''}>
+                          {hover.children}
+                        </TaskDependencyHoverCard>
+                      )}
                       size="xs"
+                      badgeSize={16}
                       decorative
-                      class="size-4.5"
+                      class="size-4"
                     />
                   </Match>
                   <Match when={hasValue(shown())}>
@@ -69,7 +80,10 @@ export function PropertyIconControl(props: {
                 </Switch>
               </Property.Pill>
             </Property.Tooltip>
-            <Property.PopoverEditor />
+            <Property.PopoverEditor
+              taskId={isStatus() ? props.taskId : undefined}
+              ownerId={props.ownerId}
+            />
           </>
         );
       }}

@@ -121,6 +121,7 @@ export function MentionsMenuItem(props: {
             <TaskStatusIcon
               statusId={getTaskStatusOptionId(props.item.data)}
               completed={props.item.data.subType.is_completed}
+              blocked={props.item.data.isBlocked}
               size="xs"
             />
           );

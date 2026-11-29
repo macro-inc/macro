@@ -15,6 +15,8 @@ type PopoverEditorProps = {
   entitySelfFilter?: { entityType: EntityType; blockId?: string };
   /** Forwarded to EntityEditor; has no effect for non-entity properties. */
   entityPicker?: EntityPickerOptions;
+  taskId?: string;
+  ownerId?: string;
 };
 
 /**
@@ -35,7 +37,7 @@ export function PopoverEditor(props: PopoverEditorProps) {
         <DateRangeEditor />
       </Match>
       <Match when={type() === 'SELECT_STRING' || type() === 'SELECT_NUMBER'}>
-        <SelectEditor />
+        <SelectEditor taskId={props.taskId} ownerId={props.ownerId} />
       </Match>
       <Match when={type() === 'ENTITY'}>
         <EntityEditor
@@ -61,6 +63,8 @@ export function SheetEditor(props: PopoverEditorProps) {
         <PopoverEditor
           entitySelfFilter={props.entitySelfFilter}
           entityPicker={props.entityPicker}
+          taskId={props.taskId}
+          ownerId={props.ownerId}
         />
       }
     >

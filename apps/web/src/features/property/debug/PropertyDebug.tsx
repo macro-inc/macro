@@ -1,7 +1,11 @@
+import { t } from '@app/lib/i18n';
 import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
 import { StaticSplitLabel } from '@components/app/split-layout/components/SplitLabel';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { seedMockDisplayNames } from '@core/user';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
+import { TaskDependencyCounts } from '../component/TaskDependencyCounts';
+import { PROPERTY_OPTION_IDS } from '../identifiers';
 import {
   PROPERTIES_EMPTY,
   PROPERTIES_FILLED,
@@ -99,6 +103,32 @@ const PropertyDebug: Component = () => {
         <StaticSplitLabel label="Property Component Demo" />
       </SplitHeaderLeft>
       <div class="size-full overflow-auto p-4 flex flex-col gap-4">
+        <Section title={t('entityActions.taskDependenciesGallery')}>
+          <div class="flex flex-col gap-3">
+            <For each={[16, 12, 10] as const}>
+              {(size) => (
+                <div class="flex items-center gap-4">
+                  <span
+                    class="inline-flex shrink-0"
+                    style={{ width: `${size}px`, height: `${size}px` }}
+                  >
+                    <TaskStatusIcon
+                      size="fill"
+                      statusId={PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS}
+                      blocked
+                      badgeSize={size}
+                    />
+                  </span>
+                  <TaskDependencyCounts
+                    properties={['blockedBy', 'blocking']}
+                    blockedBy={1}
+                    blocking={3}
+                  />
+                </div>
+              )}
+            </For>
+          </div>
+        </Section>
         <Section title="Primitives — filled (canEdit=true)">
           <Grid title="Property.Text + fallback" properties={PROPERTIES_FILLED}>
             {(p) => (

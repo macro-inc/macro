@@ -1,0 +1,69 @@
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { Property } from '@property';
+import { createTaskDependencyQuery } from '@queries/properties/graphql/task-dependency-source';
+import { SYSTEM_PROPERTY_IDS } from '../../identifiers';
+import type { PropertyApiValues, Property as PropertyValue } from '../../types';
+import { getSelectValues } from '../../utils';
+import { TaskDependencyHoverCard } from '../../views/task-dependency-hover-card';
+import { TaskDependencyPills } from '../../views/task-dependency-pills';
+
+export function TaskSidePanelStatusIcon(props: {
+  property: PropertyValue;
+  taskId: string;
+}) {
+  const query = createTaskDependencyQuery(() => props.taskId);
+  return (
+    <TaskStatusIcon
+      statusId={getSelectValues(props.property)[0]}
+      blocked={query.data?.taskDependencies?.isBlocked}
+      badgeHover={(hover) => (
+        <TaskDependencyHoverCard taskId={props.taskId}>
+          {hover.children}
+        </TaskDependencyHoverCard>
+      )}
+      size="xs"
+      badgeSize={isTouchDevice() ? 16 : 12}
+      decorative
+      class="size-3 shrink-0 touch:size-4"
+    />
+  );
+}
+
+export function TaskSidePanelDependencyRow(props: {
+  property: PropertyValue;
+  taskId: string;
+  canEdit: boolean;
+  onSave: (
+    property: PropertyValue,
+    value: PropertyApiValues
+  ) => Promise<unknown>;
+}) {
+  return (
+    <div class="contents group/property-row">
+      <span class="min-w-0 self-center truncate text-ink-muted">
+        {props.property.displayName}
+      </span>
+      <div class="min-w-0 self-center">
+        <TaskDependencyPills
+          taskId={props.taskId}
+          properties={() => [props.property]}
+          direction={
+            props.property.propertyDefinitionId ===
+            SYSTEM_PROPERTY_IDS.DEPENDS_ON
+              ? 'blockers'
+              : 'dependents'
+          }
+          showEmpty
+          showDoneBlockers
+          canEdit={props.canEdit}
+          onSave={props.onSave}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function TaskSidePanelStatusEditor(props: { taskId: string }) {
+  return <Property.PopoverEditor taskId={props.taskId} />;
+}

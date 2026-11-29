@@ -9,7 +9,7 @@ import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { useSearchInputFocus } from '@property/utils';
 import { ERROR_MESSAGES } from '@property/utils/errorHandling';
-import { Hotkey } from '@ui';
+import { Hotkey, Tooltip } from '@ui';
 import { cn } from '@ui/utils/classname';
 import type { JSX, ParentComponent } from 'solid-js';
 import {
@@ -23,6 +23,7 @@ import {
   onMount,
   Show,
   Switch,
+  splitProps,
 } from 'solid-js';
 import { OptionCheckBox } from './OptionCheckBox';
 import type { OptionSelectorConfig, SelectableOption } from './types';
@@ -122,7 +123,7 @@ export const DropdownSearchInput = (props: DropdownSearchInputProps) => {
   );
 };
 
-export type DropdownSelectableRowProps = {
+export type DropdownSelectableRowProps = JSX.HTMLAttributes<HTMLDivElement> & {
   isSelected: boolean;
   showHotkey?: boolean;
   hotkeyShortcut?: string;
@@ -134,21 +135,29 @@ export type DropdownSelectableRowProps = {
 export const DropdownSelectableRow: ParentComponent<
   DropdownSelectableRowProps
 > = (props) => {
+  const [local, rest] = splitProps(props, [
+    'isSelected',
+    'showHotkey',
+    'hotkeyShortcut',
+    'rightContent',
+    'children',
+    'class',
+  ]);
   return (
     <div
-      class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default"
-      classList={{
-        'bg-hover': props.isSelected,
-      }}
-      onClick={props.onClick}
-      onMouseEnter={props.onMouseEnter}
+      {...rest}
+      class={cn(
+        'group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default',
+        local.class
+      )}
+      classList={{ 'bg-hover': local.isSelected }}
     >
-      <div class="flex items-center gap-2 flex-1 min-w-0">{props.children}</div>
+      <div class="flex items-center gap-2 flex-1 min-w-0">{local.children}</div>
       <div class="flex items-center gap-2 shrink-0">
-        <Show when={props.showHotkey && props.hotkeyShortcut}>
-          <Hotkey shortcut={props.hotkeyShortcut!} theme="subtle" />
+        <Show when={local.showHotkey && local.hotkeyShortcut}>
+          <Hotkey shortcut={local.hotkeyShortcut!} theme="subtle" />
         </Show>
-        {props.rightContent}
+        {local.rightContent}
       </div>
     </div>
   );
@@ -158,6 +167,7 @@ type SelectOptionsProps = {
   config: OptionSelectorConfig;
   options: SelectableOption[];
   optionIconClass?: string;
+  header?: JSX.Element;
   isLoading: boolean;
   error: string | null;
   selectedOptions: () => Set<string>;
@@ -215,7 +225,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
       if (shouldCloseAfterSelect(event) && props.onClose) {
         props.onClose();
       }
-    } else if (item?.type === 'option') {
+    } else if (item?.type === 'option' && !item.option.disabled) {
       props.onToggleOption(item.option.id);
       if (shouldCloseAfterSelect(event) && props.onClose) {
         props.onClose();
@@ -387,6 +397,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
             </div>
           </Show>
 
+          {props.header}
           <Show
             when={props.options.length > 0}
             fallback={
@@ -433,43 +444,65 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
                         <Switch>
                           <Match when={item.type === 'option' ? item : false}>
                             {(optionItem) => (
-                              <DropdownSelectableRow
-                                isSelected={isSelected()}
-                                onClick={(event) => {
-                                  props.onToggleOption(optionItem().option.id);
-                                  if (
-                                    shouldCloseAfterSelect(event) &&
-                                    props.onClose
-                                  ) {
-                                    props.onClose();
-                                  }
-                                }}
-                                onMouseEnter={onMouseEnter}
-                                showHotkey={
-                                  dropdown.shouldShowHotkeys() && index() <= 9
-                                }
-                                hotkeyShortcut={`${index()}`}
-                                rightContent={
-                                  <Show when={props.config.isMultiSelect}>
-                                    <OptionCheckBox
-                                      checked={isOptionSelected(
-                                        optionItem().option.id
-                                      )}
-                                      multiselect={props.config.isMultiSelect}
-                                    />
-                                  </Show>
-                                }
+                              <Tooltip.Root
+                                disabled={!optionItem().option.disabledReason}
                               >
-                                <PropertyValueIcon
-                                  optionId={optionItem().option.id}
-                                  class={props.optionIconClass}
-                                />
-                                <div class="flex-1 min-w-0 text-left">
-                                  <p class="truncate">
-                                    {optionItem().option.label}
-                                  </p>
-                                </div>
-                              </DropdownSelectableRow>
+                                <Tooltip.Trigger
+                                  as={DropdownSelectableRow}
+                                  tabIndex={-1}
+                                  aria-disabled={
+                                    optionItem().option.disabled || undefined
+                                  }
+                                  class={
+                                    optionItem().option.disabled
+                                      ? 'text-ink-disabled [&_svg]:text-ink-disabled'
+                                      : undefined
+                                  }
+                                  isSelected={isSelected()}
+                                  onClick={(event) => {
+                                    if (optionItem().option.disabled) return;
+                                    props.onToggleOption(
+                                      optionItem().option.id
+                                    );
+                                    if (
+                                      shouldCloseAfterSelect(event) &&
+                                      props.onClose
+                                    ) {
+                                      props.onClose();
+                                    }
+                                  }}
+                                  onMouseEnter={onMouseEnter}
+                                  showHotkey={
+                                    dropdown.shouldShowHotkeys() && index() <= 9
+                                  }
+                                  hotkeyShortcut={`${index()}`}
+                                  rightContent={
+                                    <Show when={props.config.isMultiSelect}>
+                                      <OptionCheckBox
+                                        checked={isOptionSelected(
+                                          optionItem().option.id
+                                        )}
+                                        multiselect={props.config.isMultiSelect}
+                                      />
+                                    </Show>
+                                  }
+                                >
+                                  <PropertyValueIcon
+                                    optionId={optionItem().option.id}
+                                    class={props.optionIconClass}
+                                  />
+                                  <div class="flex-1 min-w-0 text-left">
+                                    <p class="truncate">
+                                      {optionItem().option.label}
+                                    </p>
+                                  </div>
+                                </Tooltip.Trigger>
+                                <Tooltip.Portal>
+                                  <Tooltip.Content>
+                                    {optionItem().option.disabledReason}
+                                  </Tooltip.Content>
+                                </Tooltip.Portal>
+                              </Tooltip.Root>
                             )}
                           </Match>
                           <Match

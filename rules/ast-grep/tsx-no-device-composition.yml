@@ -63,6 +63,7 @@ ignores:
   - apps/web/src/features/block-md/component/DocumentDiscussion.tsx
   - apps/web/src/features/tasks-view/components/TasksDetailView.tsx
   - apps/web/src/features/settings/TeamMembers.tsx
+  - apps/web/src/features/property/views/task-property-editor-view.tsx
   - apps/web/src/features/time-tracking/task-time-pill.tsx
   - apps/web/src/features/time-tracking/tasks-time.tsx
   # Not yet split.

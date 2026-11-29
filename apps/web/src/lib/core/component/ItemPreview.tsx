@@ -12,6 +12,7 @@ import EyeSlash from '@icon/system/regular/eye-slash.svg';
 import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import {
   enqueuePreviewWakeup,
   type ItemEntity,
@@ -128,6 +129,12 @@ export function useItemPreviewData(
         ? preview.subType.is_completed
         : undefined;
     };
+    const blocked = () => {
+      const preview = item();
+      return isAccessiblePreviewItem(preview) && preview.type === 'document'
+        ? preview.documentMetadata?.isBlocked
+        : undefined;
+    };
     return (
       <Show
         when={targetType() === 'task'}
@@ -148,6 +155,12 @@ export function useItemPreviewData(
           {...localProps}
           statusId={statusId()}
           completed={completed()}
+          blocked={blocked()}
+          badgeHover={(hover) => (
+            <TaskDependencyHoverCard taskId={entity().id}>
+              {hover.children}
+            </TaskDependencyHoverCard>
+          )}
         />
       </Show>
     );

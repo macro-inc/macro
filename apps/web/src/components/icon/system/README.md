@@ -101,9 +101,17 @@ unchanged.
 Status and Priority option glyphs share a 12 px default, including title property
 pills. Status and Priority selector dropdowns use 16 px icons on desktop and touch,
 including empty-value options. Explicit caller sizing takes precedence: leading task
-status controls use 18 px, leading priority controls use 16 px on desktop and
-20 px on phones, and side-panel values use 16 px. Leading priority glyphs never
+status controls use 16 px, leading priority controls use 16 px on desktop and
+20 px on phones, and task side-panel statuses use 12 px desktop/16 px touch. Leading priority glyphs never
 flex-shrink. Group-header carets use 16 px; hit targets stay unchanged.
+
+Dependency glyphs are `regular/task-blocked-by.svg` and `regular/task-blocking.svg`;
+`fill/task-blocked-badge-fill.svg` supplies the filled mark with a stroke-free path.
+Blocked by uses red only while the authoritative aggregate is blocked; Blocking
+always uses muted ink. `TaskStatusIcon` keeps the real status and knocks out a
+surface-independent ring beneath the mark. Preserve its 16/12/10 px slots,
+8/7/6 px marks, 11/9/8 px badge boxes, and 2 px right/bottom overhang. Fix clipping
+ancestors instead of scaling glyphs or deriving layout dimensions from badge size.
 
 Prefer one recognizable silhouette and only the detail needed to identify its
 action. Chat variants share one bubble, task variants one checked square,

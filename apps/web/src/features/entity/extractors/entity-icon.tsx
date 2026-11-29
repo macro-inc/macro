@@ -6,6 +6,7 @@ import {
   getEntityIconType,
 } from '@core/component/EntityIcon';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import type { StreamEvent } from '@service-connection/generated/schemas';
 import { Match, Switch } from 'solid-js';
 import { ChatProviderIcon } from '../components/ChatProviderIcon';
@@ -70,6 +71,12 @@ export function EntityIcon(props: EntityIconProps) {
           <TaskStatusIcon
             statusId={getTaskStatusOptionId(entity())}
             completed={entity().subType.is_completed}
+            blocked={entity().isBlocked}
+            badgeHover={(hover) => (
+              <TaskDependencyHoverCard taskId={entity().id}>
+                {hover.children}
+              </TaskDependencyHoverCard>
+            )}
             size="fill"
             class={props.class}
             weight={props.weight}

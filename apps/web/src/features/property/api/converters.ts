@@ -13,6 +13,7 @@ import type {
   SetPropertyValue,
   ValueType,
 } from '../types';
+import { propertyDisplayName } from '../utils/transforms';
 import { isEntityReferenceArray, isStringArray } from '../utils/typeGuards';
 
 /**
@@ -58,7 +59,10 @@ export function entityPropertyFromApi(
   const baseProperty = {
     propertyId: apiProperty.property.id,
     propertyDefinitionId: apiProperty.definition.id,
-    displayName: apiProperty.definition.display_name,
+    displayName: propertyDisplayName(
+      apiProperty.definition.id,
+      apiProperty.definition.display_name
+    ),
     isMultiSelect: apiProperty.definition.is_multi_select,
     isMetadata: apiProperty.definition.is_metadata,
     isSystemProperty: apiProperty.definition.is_system,

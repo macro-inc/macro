@@ -17,6 +17,8 @@ type PropertyValuePillProps = Pick<
   showLabel?: boolean;
   class?: string;
   iconClass?: string;
+  valueIcon?: JSX.Element;
+  taskId?: string;
   variant?: ComponentProps<typeof Property.Pill>['variant'];
   size?: ComponentProps<typeof Property.Pill>['size'];
   hoverActions?: JSX.Element;
@@ -78,10 +80,17 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                   <Show when={hasValue(property())}>
                     <Switch
                       fallback={
-                        <Property.Icon
-                          property={property()}
-                          class={cn('shrink-0', props.iconClass)}
-                        />
+                        <Show
+                          when={props.valueIcon}
+                          fallback={
+                            <Property.Icon
+                              property={property()}
+                              class={cn('shrink-0', props.iconClass)}
+                            />
+                          }
+                        >
+                          {(icon) => icon()}
+                        </Show>
                       }
                     >
                       <Match when={isMultiUserEntity()}>
@@ -178,6 +187,7 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
             <Dynamic
               component={props.editor ?? Property.PopoverEditor}
               entitySelfFilter={props.entitySelfFilter}
+              taskId={props.taskId}
             />
           </>
         );

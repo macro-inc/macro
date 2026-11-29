@@ -1,16 +1,24 @@
+import { t } from '@app/lib/i18n';
+import { useFlow } from '@app/observability/flow';
 import { usePropertyEditor } from '@property/hooks/usePropertyEditor';
 import { selectablePropertyOptions } from '@property/utils/select-options';
+import { createTaskDependencyQuery } from '@queries/properties/graphql/task-dependency-source';
 import {
   useAddPropertyOptionMutation,
   usePropertyOptionsQuery,
 } from '@queries/properties/options';
 import { usablePropertyOptions } from '@queries/properties/options-data';
+import { useDocumentMetadataQuery } from '@queries/storage/document-metadata';
+import { useCurrentTeamQuery } from '@queries/team/teams';
 import { onMount, Show } from 'solid-js';
+import { validate as validateUuid } from 'uuid';
 import { SYSTEM_PROPERTY_IDS } from '../../constants';
 import { useProperty } from '../../core/context';
 import { PropertyEmptyIcon } from '../../extractors/PropertyEmpty';
+import { PROPERTY_OPTION_IDS } from '../../identifiers';
 import type { PropertyApiValues, SelectProperty } from '../../types';
 import { formatOptionValue, isSelectProperty } from '../../utils';
+import { TaskStatusBlockers } from '../../views/task-status-blockers';
 import { PropertyOptionSelector } from '../selectors/PropertyOptionSelector';
 import { EditorPopover } from './EditorPopover';
 
@@ -20,18 +28,26 @@ import { EditorPopover } from './EditorPopover';
  * on close (matches existing modal UX — single-select closes-on-pick,
  * multi-select stays open until Done/click-out/ESC).
  */
-export function SelectEditor() {
+export function SelectEditor(props: { taskId?: string; ownerId?: string }) {
   const ctx = useProperty();
   return (
     <Show when={ctx.editorOpen() && isSelectProperty(ctx.property())}>
-      <SelectEditorBody />
+      <SelectEditorBody taskId={props.taskId} ownerId={props.ownerId} />
     </Show>
   );
 }
 
-function SelectEditorBody() {
+function SelectEditorBody(props: { taskId?: string; ownerId?: string }) {
   const ctx = useProperty();
   const property = ctx.property() as SelectProperty;
+  const flow = useFlow();
+  const isTaskStatus = () =>
+    !!props.taskId &&
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
+  const facts = isTaskStatus()
+    ? useTaskStatusFacts(props.taskId!, props.ownerId)
+    : undefined;
+  const completionDisabled = () => facts?.preventCompletion() ?? false;
 
   const optionsQuery = usePropertyOptionsQuery(
     () => property.propertyDefinitionId
@@ -69,7 +85,14 @@ function SelectEditorBody() {
       values: arr.length > 0 ? arr : null,
     };
     try {
-      await ctx.onSave?.(property, apiValues);
+      if (isTaskStatus()) {
+        await flow.task('tasks.status.pick', async (span) => {
+          span.setAttr('task.id', props.taskId!);
+          await ctx.onSave?.(property, apiValues);
+        });
+      } else {
+        await ctx.onSave?.(property, apiValues);
+      }
     } catch {
       // mutation onError owns toast
     }
@@ -96,9 +119,25 @@ function SelectEditorBody() {
               property.valueType === 'SELECT_NUMBER' ? 'number' : 'text',
             canAddOption: property.isSystemProperty ? undefined : canAddOption,
           }}
+          header={
+            isTaskStatus() && props.taskId ? (
+              <TaskStatusBlockers
+                taskId={props.taskId}
+                canEdit={ctx.canEdit()}
+              />
+            ) : undefined
+          }
           options={options().map((opt) => ({
             id: opt.id,
             label: formatOptionValue(opt),
+            disabled:
+              opt.id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+              completionDisabled(),
+            disabledReason:
+              opt.id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+              completionDisabled()
+                ? t('entityActions.taskBlockedCompletion')
+                : undefined,
           }))}
           optionIconClass={
             property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS ||
@@ -109,7 +148,14 @@ function SelectEditorBody() {
           isLoading={false}
           error={null}
           selectedOptions={editor.selectedOptions}
-          onToggleOption={editor.toggleOption}
+          onToggleOption={(id) => {
+            if (
+              id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+              completionDisabled()
+            )
+              return;
+            editor.toggleOption(id);
+          }}
           onAddOption={property.isSystemProperty ? undefined : editor.addOption}
           clearOption={
             !property.isMultiSelect && !property.isRequired
@@ -130,4 +176,25 @@ function SelectEditorBody() {
       </Show>
     </EditorPopover>
   );
+}
+
+function useTaskStatusFacts(taskId: string, ownerId?: string) {
+  const dependency = createTaskDependencyQuery(() => taskId);
+  const metadata = useDocumentMetadataQuery(() => taskId);
+  const team = useCurrentTeamQuery();
+  const policyTeamId = () => {
+    const document = metadata.isSuccess ? metadata.data : undefined;
+    const owner = ownerId ?? document?.owner;
+    // Only an explicit team owner proves which readable team's policy applies.
+    return owner && validateUuid(owner) ? owner : undefined;
+  };
+  return {
+    blocked: () => dependency.data?.taskDependencies?.isBlocked,
+    // Unknown owner or unreadable policy remains subject to server admission.
+    preventCompletion: () =>
+      dependency.data?.taskDependencies?.isBlocked === true &&
+      team.isSuccess &&
+      policyTeamId() === team.data?.team.id &&
+      team.data?.team.prevent_completing_blocked_tasks === true,
+  };
 }

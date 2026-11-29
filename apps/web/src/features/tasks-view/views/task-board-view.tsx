@@ -2,17 +2,18 @@ import { TaskTimerCount } from '@app/features/time-tracking/task-timer-count';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { TaskBlockedBadge } from '@entity/components/TaskBlockedBadge';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import type {
+  TaskDependencyCountValues,
+  TaskDependencyDisplayProperty,
+} from '@property/core/task-dependencies';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
-import {
-  PROPERTY_OPTION_IDS,
-  SYSTEM_PROPERTY_IDS,
-} from '@property/identifiers';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { hasValue, isDateProperty } from '@property/utils/typeGuards';
+import { TaskDependencyCountsView } from '@property/views/task-dependency-counts-view';
 import { Button } from '@ui/components/Button';
 import {
   type Accessor,
@@ -54,6 +55,8 @@ export function TaskBoardView(props: {
   data: TaskBoardData;
   onOpen(task: TaskBoardTask, event: MouseEvent): void;
   onCreate?: (columnId: string) => void;
+  dependencyProperties?: readonly TaskDependencyDisplayProperty[];
+  dependencyCounts?: ReadonlyMap<string, TaskDependencyCountValues>;
   /** Wraps a card's content, such as in the host's context menu. */
   renderCard: (
     task: Accessor<TaskBoardTask>,
@@ -180,6 +183,7 @@ export function TaskBoardView(props: {
               <TaskBoardProperty
                 property={property()}
                 taskId={task().id}
+                blocked={id === SYSTEM_PROPERTY_IDS.STATUS && task().isBlocked}
                 canEdit={
                   !readOnly() && props.data.canEditProperty(task().id, id)
                 }
@@ -229,9 +233,6 @@ export function TaskBoardView(props: {
   ) => (
     <>
       <TaskBoard.CardHeader>
-        <div data-kanban-no-drag class="flex shrink-0 items-center">
-          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.STATUS, true)}
-        </div>
         <button
           type="button"
           class="min-w-0 break-words text-left text-sm font-medium leading-6 text-ink hover:underline"
@@ -246,20 +247,15 @@ export function TaskBoardView(props: {
           {task().name || 'Untitled task'}
         </button>
         <TaskTimerCount taskId={task().id} />
-        <div data-kanban-no-drag class="flex shrink-0 items-center">
-          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
-        </div>
       </TaskBoard.CardHeader>
-      <TaskBlockedBadge
-        blocked={task().isBlocked}
-        completed={
-          task().completed ??
-          (task().statusId
-            ? task().statusId === PROPERTY_OPTION_IDS.STATUS.COMPLETED
-            : task().subtypeCompleted === true)
-        }
-      />
       <TaskBoard.CardFields>
+        <div data-kanban-no-drag class="flex shrink-0 items-center">
+          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.STATUS, true)}
+        </div>
+        <TaskDependencyCountsView
+          counts={props.dependencyCounts?.get(task().id)}
+          properties={props.dependencyProperties}
+        />
         <div data-kanban-no-drag class="contents">
           <For each={cardPropertyIds()}>
             {(id) => {
@@ -269,6 +265,9 @@ export function TaskBoardView(props: {
               return renderProperty(task, readOnly, id, iconOnly, includeEmpty);
             }}
           </For>
+        </div>
+        <div data-kanban-no-drag class="ms-auto flex shrink-0 items-center">
+          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
         </div>
       </TaskBoard.CardFields>
     </>

@@ -1,3 +1,4 @@
+import { openDependentMembers } from '@property/core/task-dependencies';
 import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
@@ -63,3 +64,41 @@ it.each([
     expect(isTaskCompleted(task)).toBe(expected);
   }
 );
+
+it('counts only proven open dependents and suppresses terminal-task Blocking', () => {
+  const members = [
+    {
+      id: 'open',
+      visible: true,
+      factsKnown: true,
+      statusId: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+    },
+    {
+      id: 'complete',
+      visible: true,
+      factsKnown: true,
+      statusId: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+    },
+    {
+      id: 'canceled',
+      visible: true,
+      factsKnown: true,
+      statusId: PROPERTY_OPTION_IDS.STATUS.CANCELED,
+    },
+    { id: 'loading', visible: true, factsKnown: false },
+    { id: 'default-open', visible: true, factsKnown: true },
+    { id: 'unknown', visible: true },
+    { id: 'hidden', visible: false },
+  ];
+  expect(
+    openDependentMembers(members, PROPERTY_OPTION_IDS.STATUS.NOT_STARTED).map(
+      (member) => member.id
+    )
+  ).toEqual(['open', 'default-open']);
+  expect(
+    openDependentMembers(members, PROPERTY_OPTION_IDS.STATUS.COMPLETED)
+  ).toEqual([]);
+  expect(
+    openDependentMembers(members, PROPERTY_OPTION_IDS.STATUS.CANCELED)
+  ).toEqual([]);
+});

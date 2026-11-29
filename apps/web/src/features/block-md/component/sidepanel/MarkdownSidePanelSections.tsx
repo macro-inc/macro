@@ -230,21 +230,26 @@ function PropertiesSectionContent(props: {
   );
 }
 
-// Side-panel ordering: Status, Priority, Assignees pinned to the top so the
-// most-frequently scanned task properties always sit in the same place; the
-// remaining properties keep their incoming order below.
+// Put task dependencies immediately after Status, ahead of Due.
 const PINNED_ORDER: readonly string[] = [
   SYSTEM_PROPERTY_IDS.STATUS,
+  SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+  SYSTEM_PROPERTY_IDS.BLOCKING,
+  SYSTEM_PROPERTY_IDS.DUE_DATE,
   SYSTEM_PROPERTY_IDS.PRIORITY,
   SYSTEM_PROPERTY_IDS.ASSIGNEES,
   SYSTEM_PROPERTY_IDS.PROJECT,
 ];
 
-// With start dates, Start Date sits right above the Due Date it begins.
 const PINNED_ORDER_WITH_DATES: readonly string[] = [
-  ...PINNED_ORDER,
+  SYSTEM_PROPERTY_IDS.STATUS,
+  SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+  SYSTEM_PROPERTY_IDS.BLOCKING,
   SYSTEM_PROPERTY_IDS.START_DATE,
   SYSTEM_PROPERTY_IDS.DUE_DATE,
+  SYSTEM_PROPERTY_IDS.PRIORITY,
+  SYSTEM_PROPERTY_IDS.ASSIGNEES,
+  SYSTEM_PROPERTY_IDS.PROJECT,
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

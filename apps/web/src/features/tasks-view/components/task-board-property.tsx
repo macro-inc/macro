@@ -1,3 +1,4 @@
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
@@ -13,6 +14,7 @@ import {
   getSelectValues,
   hasValue,
 } from '@property/utils/typeGuards';
+import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import { Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 
@@ -82,6 +84,7 @@ export function TaskBoardProperty(props: {
   property: PropertyValue;
   taskId: string;
   canEdit: boolean;
+  blocked?: boolean;
   iconOnly?: boolean;
   onSave: PropertySaveFn;
   dueDateUrgency?: 'danger' | 'warning';
@@ -163,6 +166,25 @@ export function TaskBoardProperty(props: {
                       }}
                     />
                   </Match>
+                  <Match
+                    when={
+                      shown().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.STATUS && hasSelectIcon()
+                    }
+                  >
+                    <TaskStatusIcon
+                      statusId={getSelectValues(shown())[0]}
+                      blocked={props.blocked}
+                      badgeHover={(hover) => (
+                        <TaskDependencyHoverCard taskId={props.taskId}>
+                          {hover.children}
+                        </TaskDependencyHoverCard>
+                      )}
+                      badgeSize={12}
+                      decorative
+                      class="size-3 shrink-0"
+                    />
+                  </Match>
                   <Match when={hasSelectIcon()}>
                     <Property.Icon
                       property={shown()}
@@ -196,6 +218,7 @@ export function TaskBoardProperty(props: {
             <Dynamic
               component={props.editor ?? Property.PopoverEditor}
               entitySelfFilter={{ entityType: 'TASK', blockId: props.taskId }}
+              taskId={props.taskId}
             />
           </>
         );

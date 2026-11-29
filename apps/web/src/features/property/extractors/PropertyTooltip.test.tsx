@@ -9,7 +9,10 @@ import {
   PropertyRootContext,
   type PropertyRootContextValue,
 } from '../core/context';
-import type { Property } from '../types';
+import { SYSTEM_PROPERTY_IDS } from '../identifiers';
+import type { EntityProperty, Property } from '../types';
+import { TaskDependencyHoverCard } from '../views/task-dependency-hover-card';
+import { TaskDependencyPills } from '../views/task-dependency-pills';
 import { PropertyPill } from './PropertyPill';
 import { PropertyTooltip } from './PropertyTooltip';
 
@@ -37,6 +40,63 @@ function context(canEdit: boolean, value = property): PropertyRootContextValue {
 }
 
 afterEach(cleanup);
+const dependencies = vi.hoisted(() => ({
+  empty: false,
+  taskId: undefined as (() => string) | undefined,
+}));
+const blockedBy: EntityProperty = {
+  propertyId: 'blockers',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+  displayName: 'Blocked by',
+  valueType: 'ENTITY',
+  specificEntityType: 'TASK',
+  isMultiSelect: true,
+  owner: { scope: 'system' },
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  value: [{ entity_id: 'prerequisite', entity_type: 'TASK' }],
+};
+const blocking: EntityProperty = {
+  ...blockedBy,
+  propertyId: 'dependents',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.BLOCKING,
+  displayName: 'Blocking',
+  value: [{ entity_id: 'dependent', entity_type: 'TASK' }],
+};
+vi.mock('../queries/task-dependencies', () => ({
+  createTaskDependencyModel: (taskId: () => string) => {
+    dependencies.taskId = taskId;
+    return {
+      properties: () => (taskId() ? [blockedBy, blocking] : []),
+      state: () => (taskId() ? { isBlocked: true } : undefined),
+      blockers: () =>
+        taskId() && !dependencies.empty
+          ? [{ id: 'prerequisite', visible: true }]
+          : [],
+      blocking: () =>
+        taskId() && !dependencies.empty
+          ? [{ id: 'dependent', visible: true }]
+          : [],
+      statusId: () => undefined,
+      pending: () => false,
+      error: () => undefined,
+    };
+  },
+}));
+vi.mock('@queries/preview', () => ({
+  useItemPreview: (entity: () => { id: string }) => [
+    () => ({
+      id: entity().id,
+      type: 'document',
+      access: 'access',
+      loading: false,
+      fileType: 'md',
+      name: entity().id === 'prerequisite' ? 'Prerequisite' : 'Dependent',
+    }),
+  ],
+  isAccessiblePreviewItem: (value: { access?: string } | undefined) =>
+    value?.access === 'access',
+}));
 
 it('tabs straight to an editable pill, where Enter opens its editor', async () => {
   const user = userEvent.setup();
@@ -77,3 +137,47 @@ it.each([
     expect(document.activeElement).toBe(screen.getByRole('link'));
   }
 );
+
+it('keeps Blocked by and Blocking hovers on separate property values', async () => {
+  dependencies.empty = false;
+  const user = userEvent.setup();
+  render(() => (
+    <TaskDependencyPills
+      taskId="current-task"
+      properties={() => [blockedBy, blocking]}
+      canEdit={false}
+      onSave={async () => {}}
+    />
+  ));
+  const blockers = screen.getByRole('link', { name: /Prerequisite/ });
+  await user.hover(blockers);
+  const blockerCard = (
+    await screen.findByText('Prerequisite', { selector: 'a span' })
+  ).closest('[data-popper-positioner]');
+  expect(blockerCard).not.toBeNull();
+  expect(blockerCard?.querySelector('a[href*="dependent"]')).toBeNull();
+  expect(blockerCard?.querySelector('a[href*="current-task"]')).toBeNull();
+  await user.unhover(blockers);
+  await user.hover(screen.getByRole('button', { name: 'Blocking' }));
+  const dependentCard = (
+    await screen.findByText('Dependent', { selector: 'a span' })
+  ).closest('[data-popper-positioner]');
+  expect(dependentCard).not.toBeNull();
+  expect(dependentCard?.querySelector('a[href*="prerequisite"]')).toBeNull();
+  expect(dependentCard?.querySelector('a[href*="current-task"]')).toBeNull();
+});
+
+it('defers badge dependency reads until hover and never opens an empty property card', async () => {
+  dependencies.empty = true;
+  const user = userEvent.setup();
+  render(() => (
+    <TaskDependencyHoverCard taskId="current-task">
+      <span>Blocked status</span>
+    </TaskDependencyHoverCard>
+  ));
+  expect(dependencies.taskId?.()).toBe('');
+  await user.hover(screen.getByRole('link', { name: 'Blocked status' }));
+  expect(dependencies.taskId?.()).toBe('current-task');
+  expect(screen.queryByText('Blocked by')).toBeNull();
+  expect(screen.queryByText('No Blocked by set')).toBeNull();
+});

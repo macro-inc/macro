@@ -10,6 +10,15 @@ export default {
   taskBlockedCompletion: 'Task is blocked',
   taskDependsOn: 'Blocked by',
   taskBlocking: 'Blocking',
+  taskDependenciesGallery: 'Task dependencies',
+  taskBlockedByCount: {
+    one: 'Blocked by {{count}} task',
+    other: 'Blocked by {{count}} tasks',
+  },
+  taskBlockingCount: {
+    one: 'Blocking {{count}} task',
+    other: 'Blocking {{count}} tasks',
+  },
   taskDependencyCount: {
     one: '{{count}} task',
     other: '{{count}} tasks',

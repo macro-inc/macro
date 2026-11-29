@@ -4,6 +4,7 @@
 
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HoverCard as StyledHoverCard } from '../../../components/ui/components/HoverCard';
 import { HoverCard } from './HoverCard';
@@ -43,6 +44,24 @@ async function renderOpenCard(
 }
 
 describe('HoverCard', () => {
+  it('waits for controlled content admission without opening an empty card', async () => {
+    const requested = Promise.withResolvers<boolean>();
+    const [open, setOpen] = createSignal(false);
+    render(() => (
+      <StyledHoverCard
+        open={open()}
+        onOpenChange={requested.resolve}
+        content={<div>Ready content</div>}
+      >
+        <span>Deferred property</span>
+      </StyledHoverCard>
+    ));
+    screen.getByRole('link', { name: 'Deferred property' }).focus();
+    expect(await requested.promise).toBe(true);
+    expect(screen.queryByText('Ready content')).toBeNull();
+    setOpen(true);
+    expect(await screen.findByText('Ready content')).toBeTruthy();
+  });
   it.each([false, true])(
     'keeps a standalone keyboard action enabled (touch: %s)',
     async (touch) => {

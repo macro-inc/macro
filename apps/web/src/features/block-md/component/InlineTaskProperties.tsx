@@ -31,7 +31,7 @@ import {
   formatStartDue,
   startDueOf,
 } from '@property/utils/start-due';
-import { TaskDependencyDetail } from '@property/views/task-dependency-detail';
+import { TaskDependencyPills } from '@property/views/task-dependency-pills';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { isTemporaryGraphqlProperty } from '@queries/properties/graphql-optimistic';
 import { useTagsQuery } from '@queries/properties/tags';
@@ -276,6 +276,22 @@ export function InlineTaskProperties() {
             class={documentKind === 'task' ? 'touch:min-h-9' : undefined}
             showAddButton={documentKind === 'document' && canEdit()}
           />
+          <Show
+            when={
+              documentKind === 'task' &&
+              !inlineProperties().some(
+                (property) =>
+                  property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+              )
+            }
+          >
+            <TaskDependencyPills
+              taskId={blockId}
+              properties={properties}
+              canEdit={canEdit()}
+              onSave={saveOne}
+            />
+          </Show>
           {/* A placeholder keeps its chip, and a pick in it, when saving assigns its ID. */}
           <Key each={inlineProperties()} by="propertyDefinitionId">
             {(property) => {
@@ -284,26 +300,42 @@ export function InlineTaskProperties() {
                 untrack(() => property().propertyDefinitionId)
               );
               return (
-                <InlinePropertyValue
-                  property={shownDate(property())}
-                  entityId={blockId}
-                  showLabel={
-                    documentKind === 'task' &&
-                    property().propertyDefinitionId ===
-                      SYSTEM_PROPERTY_IDS.DUE_DATE
-                      ? false
-                      : undefined
-                  }
-                  canManage={
-                    !property().propertyId.startsWith('pending:') ||
-                    defaultDefinitionIds().includes(
-                      property().propertyDefinitionId
-                    )
-                  }
-                  valueText={datesText(shownDate(property()))}
-                  editor={editor}
-                  unlink={datesUnlink(property())}
-                />
+                <>
+                  <InlinePropertyValue
+                    property={shownDate(property())}
+                    entityId={blockId}
+                    showLabel={
+                      documentKind === 'task' &&
+                      property().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.DUE_DATE
+                        ? false
+                        : undefined
+                    }
+                    canManage={
+                      !property().propertyId.startsWith('pending:') ||
+                      defaultDefinitionIds().includes(
+                        property().propertyDefinitionId
+                      )
+                    }
+                    valueText={datesText(shownDate(property()))}
+                    editor={editor}
+                    unlink={datesUnlink(property())}
+                  />
+                  <Show
+                    when={
+                      documentKind === 'task' &&
+                      property().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.STATUS
+                    }
+                  >
+                    <TaskDependencyPills
+                      taskId={blockId}
+                      properties={properties}
+                      canEdit={canEdit()}
+                      onSave={saveOne}
+                    />
+                  </Show>
+                </>
               );
             }}
           </Key>
@@ -316,9 +348,6 @@ export function InlineTaskProperties() {
                 <ProgressChip stats={progressStats()} />
               </Show>
             )}
-          </Show>
-          <Show when={documentKind === 'task'}>
-            <TaskDependencyDetail taskId={blockId} />
           </Show>
           <Modals />
         </PropertiesProvider>

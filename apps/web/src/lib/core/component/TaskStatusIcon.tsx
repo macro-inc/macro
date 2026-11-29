@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { HoverCard } from '@core/component/HoverCard';
 import BlockedMark from '@icon/system/fill/task-blocked-badge-fill.svg';
 import StatusCanceled from '@icon/system/fill/task-canceled-fill.svg';
 import StatusDone from '@icon/system/fill/task-completed-fill.svg';
@@ -8,13 +7,7 @@ import StatusInProgress from '@icon/system/regular/task-in-progress.svg';
 import StatusInReview from '@icon/system/regular/task-in-review.svg';
 import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import { cn } from '@ui/utils/classname';
-import {
-  type Component,
-  createSignal,
-  type JSX,
-  Match,
-  Switch,
-} from 'solid-js';
+import { type Component, type JSX, Match, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { EntityIconProps } from './EntityIcon';
 import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
@@ -63,7 +56,7 @@ export function TaskStatusIcon(
     /** The status slot size when rendering a badge. */
     badgeSize?: 10 | 12 | 16;
     /** Supplied preview content, mounted only while hovering a blocked status. */
-    badgeHover?: Component;
+    badgeHover?: Component<{ children: JSX.Element }>;
     /** Hide the glyph from assistive technology when its caller supplies the label. */
     decorative?: boolean;
   }
@@ -85,7 +78,6 @@ export function TaskStatusIcon(
     if (props.badgeSize === 10) return { mark: 6, box: 8 };
     return { mark: 8, box: 11 };
   };
-  const [hoverOpen, setHoverOpen] = createSignal(false);
 
   const icon = () => (
     <span
@@ -99,13 +91,7 @@ export function TaskStatusIcon(
           : t('entityActions.taskStatusIconLabel', { status: status().label() })
       }
       aria-hidden={props.decorative || undefined}
-      class={cn(
-        ICON_SIZE_CLASSES[props.size ?? 'xs'],
-        props.theme === 'monochrome' ? 'text-current' : status().color,
-        props.useBackground && 'bg-task/20 p-[20%]',
-        showBadge() && 'relative overflow-visible',
-        props.class
-      )}
+      class="relative flex size-full items-center justify-center overflow-visible"
     >
       <Dynamic
         component={status().icon}
@@ -138,25 +124,24 @@ export function TaskStatusIcon(
       </Switch>
     </span>
   );
-
+  // Keep the caller's sized root outside hover wrappers so percentage sizes
+  // retain their original parent and the badge can paint beyond the glyph.
   return (
-    <Switch>
-      <Match when={showBadge() && !!props.badgeHover}>
-        <HoverCard
-          trigger={icon()}
-          content={
-            <Switch>
-              <Match when={hoverOpen() && props.badgeHover}>
-                {(BadgeHover) => <Dynamic component={BadgeHover()} />}
-              </Match>
-            </Switch>
-          }
-          onOpenChange={setHoverOpen}
-          triggerTabIndex={-1}
-          isolateClicks
-        />
-      </Match>
-      <Match when={true}>{icon()}</Match>
-    </Switch>
+    <span
+      class={cn(
+        ICON_SIZE_CLASSES[props.size ?? 'xs'],
+        props.theme === 'monochrome' ? 'text-current' : status().color,
+        props.useBackground && 'bg-task/20 p-[20%]',
+        props.class,
+        showBadge() && 'overflow-visible'
+      )}
+    >
+      <Switch>
+        <Match when={showBadge() && !!props.badgeHover}>
+          <Dynamic component={props.badgeHover}>{icon()}</Dynamic>
+        </Match>
+        <Match when={true}>{icon()}</Match>
+      </Switch>
+    </span>
   );
 }

@@ -1,4 +1,6 @@
 import { t } from '@app/lib/i18n';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import LinkBreakIcon from '@icon/system/regular/link-break.svg';
 import PushPinSlashIcon from '@icon/system/regular/push-pin-slash.svg';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
@@ -6,7 +8,9 @@ import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
 import { openPropertyEditor } from '@property/editor/state/propertyEditor';
 import type { Property as PropertyT } from '@property/types';
-import { hasValue, toPropertyApiValue } from '@property/utils';
+import { getSelectValues, hasValue, toPropertyApiValue } from '@property/utils';
+import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
+import { createTaskDependencyQuery } from '@queries/properties/graphql/task-dependency-source';
 import { Button } from '@ui';
 import {
   type Component,
@@ -47,6 +51,27 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
   props
 ) => {
   const ctx = usePropertiesContext();
+  const isTaskStatus = () =>
+    ctx.entityType === 'TASK' &&
+    props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
+  const dependency = createTaskDependencyQuery(() =>
+    isTaskStatus() ? (props.entityId ?? '') : ''
+  );
+  const statusIcon = () => (
+    <TaskStatusIcon
+      statusId={getSelectValues(props.property)[0]}
+      blocked={dependency.data?.taskDependencies?.isBlocked}
+      badgeSize={isTouchDevice() ? 16 : 12}
+      badgeHover={(hover) => (
+        <TaskDependencyHoverCard taskId={props.entityId ?? ''}>
+          {hover.children}
+        </TaskDependencyHoverCard>
+      )}
+      size="xs"
+      decorative
+      class="size-3 shrink-0 touch:size-4"
+    />
+  );
   const usesInlineEditor = () =>
     ['STRING', 'NUMBER', 'BOOLEAN', 'LINK'].includes(props.property.valueType);
   const canManage = () =>
@@ -120,6 +145,7 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       class={props.class}
       iconClass={props.iconClass ?? 'size-3 touch:size-4 shrink-0'}
+      valueIcon={isTaskStatus() ? statusIcon() : undefined}
       emptyLabel={props.emptyLabel}
       opensProject={
         props.entityId !== undefined &&
@@ -161,6 +187,7 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       entitySelfFilter={{ entityType: ctx.entityType, blockId: props.entityId }}
       editor={props.editor}
+      taskId={isTaskStatus() ? props.entityId : undefined}
       valueText={props.valueText}
     />
   );
