@@ -1524,6 +1524,24 @@ to the cache or is ended by a login change, and it ends with
 The summary also counts the landed reads the cache's answer replaced
 (`direct.replaced`).
 
+Four refresh cases are left open. An affected cache reread that starts after a
+network result is published and before that operation's own write lands reads
+rows from before the write: the engine leaves the origin out of a write's
+affected operations (`engine.rs`), and nothing reads again. A page leaves its
+count unchanged on such a reread, so a refresh whose write changes the page
+still answers. The fix is for the exchange to hold an operation's affected
+rereads until its own write lands. An older reply that reaches a reader after
+its refresh answered (another reader's earlier request of the key, or one
+batch of a strict `refreshActiveGraphqlSoupQueries` pass answering while
+another is out) shows its older rows, though the reader was already counted;
+a deletion guard protects only until it releases. Closing it needs pages, and
+the shared live view, to drop answers older than the one they show. A
+refresh holds for as long as a retired first page hangs, as the infinite
+query's own refetch awaits its first page with no deadline. A streamed reply
+(`@defer`, `@stream`) counts as whole only on the part urql's parser marks
+final (`hasNext: false`); incremental delivery is outside the cache's
+contract, and the refresh does not check the parts itself.
+
 A predicate that still trails the observed cache revision after three consecutive
 reads reports a cache error instead of holding initial hydration indefinitely.
 The existing missing-record hydration path can then fetch unresolved identities.
