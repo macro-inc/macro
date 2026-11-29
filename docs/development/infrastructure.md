@@ -225,8 +225,9 @@ told, so a failure posts once however many runs fail after it. Dev is failing
 when:
 
 - the newest deploy run that ended failed, ran out of time, failed to start,
-  or was cancelled after its jobs started, by hand or by
-  `cancel_stuck_cloud_storage_deploys.yml` (90 minutes after the push);
+  or was cancelled after its jobs started: by hand, by the deploy's own
+  migration runner watchdog (20 minutes without a `db-migrator` runner), or
+  by `cancel_stuck_cloud_storage_deploys.yml` (90 minutes after the push);
 - a job of a run still going waited an hour for a runner (until that run
   ends);
 - or the oldest commit on `main` Dev does not run was pushed three hours ago,
@@ -244,9 +245,8 @@ What to do:
   failed jobs when the failure is flaky.
 - **Stuck waiting for a runner** or **cancelled while waiting**: the alert
   names the runner label. `db-migrator` is the self-hosted in-VPC runner the
-  migrations run on, since they must reach the databases: check that it is
-  online in the repository's Actions runners and that its EC2 instance passes
-  its status checks (an impaired instance needs a reboot or a larger size). A
+  migrations run on, since they must reach the databases: follow the
+  [`db-migrator` runner runbook](../runbooks/db-migrator-runner.md). A
   `namespace-profile-*` label means Namespace has no runner to give.
 - **Not deployed for hours**: check that `Deploy on Push` is enabled and
   whether a run is stuck in its queue.

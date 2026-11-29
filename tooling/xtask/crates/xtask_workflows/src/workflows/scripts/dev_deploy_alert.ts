@@ -15,8 +15,9 @@
 //
 // - The newest run that ended, past the replaced ones, did not succeed: it
 //   failed, ran out of time or failed to start, or it was cancelled after its
-//   jobs started, by hand or by `Cancel Stuck Cloud Storage Deploys`, which
-//   cancels a run CANCEL_STUCK_MINUTES after its push (DEV_DEPLOY_CANCEL_STUCK_MINUTES).
+//   jobs started: by hand, by the run's own migration runner watchdog, or by
+//   `Cancel Stuck Cloud Storage Deploys`, which cancels a run
+//   CANCEL_STUCK_MINUTES after its push (DEV_DEPLOY_CANCEL_STUCK_MINUTES).
 // - A job of a run still going waited RUNNER_WAIT_MINUTES for a runner, as the
 //   migrations did for the in-VPC `db-migrator` runner from 2026-11-25. The
 //   run counts as failing until it ends, though the job got a runner since.
