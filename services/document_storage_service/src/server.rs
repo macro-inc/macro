@@ -464,6 +464,12 @@ async fn run_server() -> anyhow::Result<()> {
         config.environment,
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let sync_stream_switch = Arc::new(
+        crate::api::graphql_soup::stream::switch::SyncStreamSwitch::new(
+            config.environment,
+            flags.clone(),
+        ),
+    );
     // DSS only reads CRM rows — no-op resolver keeps reqwest/scraper
     // out of this binary.
     let crm_service = crm::domain::service::CrmServiceImpl::new(
@@ -3054,6 +3060,7 @@ async fn run_server() -> anyhow::Result<()> {
         call_webhook_state,
         call_public_rate_limiter,
         sync_stream_budget,
+        sync_stream_switch,
         webhook_state,
         sse_stream_state,
         call_internal_state,

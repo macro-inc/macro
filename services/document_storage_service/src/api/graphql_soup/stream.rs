@@ -1,7 +1,8 @@
 //! `POST /soup/graphql/stream`: the streamed cache sync. Lane planning, the
 //! lane loop and the wire format live in `crates/soup_sync_stream`; this
-//! adapter authenticates, answers a body of a protocol it does not speak with
-//! 426,
+//! adapter authenticates, refuses every stream with 403 while the operator's
+//! kill switch is on ([`switch`]), answers a body of a protocol it does not
+//! speak with 426,
 //! limits each user to one open stream and each task to
 //! [`MAX_STREAMS_PER_TASK`] open streams that take turns on [`PAGE_SLOTS`]
 //! pages at once, keeps each user to a budget across streams and tasks
@@ -10,6 +11,7 @@
 
 mod budget;
 mod open_streams;
+pub(crate) mod switch;
 
 use super::{ContextScope, graphql_query_context_data, opaque_viewer_id, telemetry};
 use crate::api::context::{ApiContext, AuthorizationService};
@@ -75,6 +77,15 @@ pub(super) async fn sync_stream_handler(
         )
             .into_response();
     };
+    // 403, which clients read as "unsupported" and sync by paging: not a
+    // status they retry or wait out.
+    if state.sync_stream_switch.disabled().await {
+        return (
+            StatusCode::FORBIDDEN,
+            "the Soup sync stream is switched off; sync by paging",
+        )
+            .into_response();
+    }
     // The message echoes only the caller's own request; it is not logged.
     let now = chrono::Utc::now();
     // Calendar windows stay inside the occurrences the calendar service keeps.

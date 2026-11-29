@@ -27,7 +27,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use soup_sync_stream::PageBudget;
 use uuid::Uuid;
 
-mod stream;
+pub(crate) mod stream;
 mod websocket;
 
 use websocket::GraphqlWebSocketUpgrade;

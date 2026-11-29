@@ -1148,6 +1148,10 @@ pub(crate) struct ApiContext {
     /// Redis counters behind each user's streamed sync budget, over one
     /// shared connection: every stream page charges it.
     pub sync_stream_budget: rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
+    /// The operator's switch that turns the streamed sync off.
+    pub sync_stream_switch: std::sync::Arc<
+        crate::api::graphql_soup::stream::switch::SyncStreamSwitch<PostHogFeatureFlags>,
+    >,
     pub webhook_state: DssWebhookState,
     pub sse_stream_state: DssSseStreamState,
     pub call_internal_state: DssCallInternalState,
