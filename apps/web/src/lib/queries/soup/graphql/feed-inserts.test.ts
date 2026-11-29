@@ -288,6 +288,25 @@ describe('insertIntoMissingSoupFeeds', () => {
     expect(feed.keys('notified_at')).toEqual([KEY]);
   });
 
+  it('checks each concurrent notification against the row on its own', async () => {
+    // The row no longer lists the first notification, and the server's
+    // answer lacks the row; the second notification is still listed.
+    deviceCache([{ ...RECORD, notifications: [{ id: 'notification-2' }] }]);
+    answerById([]);
+    const feed = mountFeed('notified_at', () => false);
+
+    await Promise.all([
+      insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+        notificationId: 'notification-1',
+      }),
+      insertIntoMissingSoupFeeds('document', DOC_ID, 'notified_at', {
+        notificationId: 'notification-2',
+      }),
+    ]);
+
+    expect(feed.keys('notified_at')).toEqual([KEY]);
+  });
+
   it('keeps a stale cached row when the by-id read fails', async () => {
     // Lists that do not show rows by their notifications still take it.
     const spans = recordSpans();

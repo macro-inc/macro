@@ -3090,6 +3090,8 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         filters?: unknown;
         /** Filters read reactively, for a list whose input changes. */
         filtersOf?: () => unknown;
+        /** Show the previous input's rows while a new input loads. */
+        keepPreviousData?: boolean;
         emailView?: string;
         body?: Record<string, unknown>;
         insertFilter?: (item: unknown) => boolean;
@@ -3110,7 +3112,11 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       const { query, dispose } = createRoot((dispose) => {
         const query = createGraphqlSoupAstItemsQuery(
           () => ({ params: { sort_method: sort }, body: options.body ?? {} }),
-          () => ({ enabled: true, insertFilter: options.insertFilter })
+          () => ({
+            enabled: true,
+            insertFilter: options.insertFilter,
+            keepPreviousData: options.keepPreviousData,
+          })
         );
         // Registered as `useSoupAstItemsQuery` registers a flat list.
         onCleanup(
@@ -3606,6 +3612,7 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         // A repeat notification reaches a list mounted since.
         late = mountFeed('notified_at');
         late.firstPage([]);
+        const beforeRepeat = Date.now();
         await insertIntoMissingSoupFeeds('document', 'inserted', 'notified_at');
         await vi.waitFor(() => expect(late?.ids()).toEqual(['inserted']));
 
@@ -3623,6 +3630,11 @@ describe('createGraphqlSoupAstItemsQuery', () => {
             }),
           },
         ]);
+
+        // A page the late list requested before the repeat reached it, though
+        // past the grace of the first insert, predates the row for it.
+        await nextPage(late, beforeRepeat - 1);
+        expect(late.ids()).toEqual(['inserted']);
 
         // The repeat kept the first time, so the safety bound still ends it.
         vi.advanceTimersByTime(FEED_INSERT_RETAIN_MS - pageWaitMs);
@@ -3714,6 +3726,31 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       }
     });
 
+    it('holds no row of the previous input while the new one loads', async () => {
+      deviceCache();
+      const [tab, setTab] = createSignal<'all' | 'open'>('all');
+      const feed = mountFeed('notified_at', {
+        keepPreviousData: true,
+        filtersOf: () =>
+          tab() === 'open'
+            ? { documentFilter: { literal: { comp: false } } }
+            : { documentFilter: { literal: {} } },
+      });
+      try {
+        feed.firstPage([{ id: 'listed' }]);
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['listed']));
+        expect(feed.query.holds?.(keyOf('listed'))).toBe(true);
+
+        // A notification for the row now must reach the new input.
+        setTab('open');
+        await vi.waitFor(() => expect(feed.fake.executions).toHaveLength(2));
+        expect(feed.ids()).toEqual(['listed']);
+        expect(feed.query.holds?.(keyOf('listed'))).toBe(false);
+      } finally {
+        feed.dispose();
+      }
+    });
+
     it('keeps an insert to the list input it reached, as a tab or location switches', async () => {
       const cache = deviceCache();
       cache.put(row('first'));
@@ -3772,10 +3809,15 @@ describe('createGraphqlSoupAstItemsQuery', () => {
       try {
         feed.firstPage([{ id: 'listed' }]);
         const release = cache.holdReads();
+        const reads = readRecordsByKeysMock.mock.calls.length;
         const insert = insertIntoMissingSoupFeeds(
           'document',
           'inserted',
           'notified_at'
+        );
+        // The reset lands while the row read is running.
+        await vi.waitFor(() =>
+          expect(readRecordsByKeysMock.mock.calls.length).toBeGreaterThan(reads)
         );
         resetSoupFeedInserts();
         release();

@@ -309,7 +309,9 @@ export function createGraphqlSoupAstItemsQuery(
   );
   return {
     ...source,
-    holds: (key) => byKey().has(key),
+    // Only the current input's page holds a row; a previous input's rows
+    // kept on screen while it loads must not keep an insert from it.
+    holds: (key) => source.hasPageData() && byKey().has(key),
     insertTarget: () => (feed() ? insertList(source.inputKey()) : undefined),
     takesInserts: async (key) =>
       feed() !== undefined && options().enabled && insertRows.takes(key),

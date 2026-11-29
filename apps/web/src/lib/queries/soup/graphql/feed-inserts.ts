@@ -92,6 +92,8 @@ type FeedInsert = {
   /** The lists that were mounted and did not hold the row when it arrived. */
   targets: readonly FeedInsertTarget[];
   insertedAt: number;
+  /** When each target took the row; a page it requested earlier may predate it. */
+  reachedAt: Readonly<Record<FeedInsertTarget, number>>;
 };
 
 type ReadSource = 'cache' | 'network' | 'cache_error' | 'network_error';
@@ -210,6 +212,10 @@ function addInsert(
         feed,
         targets: [...new Set([...(previous?.targets ?? []), ...targets])],
         insertedAt: previous?.insertedAt ?? now,
+        reachedAt: {
+          ...Object.fromEntries(targets.map((target) => [target, now])),
+          ...previous?.reachedAt,
+        },
       },
       ...current
         .filter((insert) => !same(insert) && isLive(insert, now))
@@ -231,8 +237,8 @@ type FetchedFirstPage = {
  * `target`'s list fetched its first page of `feed`. An inserted row the page
  * lists leaves the insert for that list at once, so the page decides from
  * then. A row it lacks leaves only when the request left at least
- * `FEED_INSERT_GRACE_MS` after the insert: an earlier page may predate the
- * row, and keeps it.
+ * `FEED_INSERT_GRACE_MS` after the insert reached that list: an earlier page
+ * may predate the row, and keeps it.
  */
 export function settleSoupFeedInserts(
   feed: SoupFeedSort,
@@ -244,14 +250,16 @@ export function settleSoupFeedInserts(
   const kept = untrack(inserts).flatMap((insert) => {
     if (insert.feed !== feed || !insert.targets.includes(target))
       return [insert];
-    const waited = page.requestedAt - insert.insertedAt;
+    const waited =
+      page.requestedAt - (insert.reachedAt[target] ?? insert.insertedAt);
     if (!page.keys.has(insert.key)) {
       if (waited < FEED_INSERT_GRACE_MS) return [insert];
       unlisted.push({ key: insert.key, waitedMs: waited });
     }
     settled = true;
     const targets = insert.targets.filter((other) => other !== target);
-    return targets.length > 0 ? [{ ...insert, targets }] : [];
+    const { [target]: _settled, ...reachedAt } = insert.reachedAt;
+    return targets.length > 0 ? [{ ...insert, targets, reachedAt }] : [];
   });
   if (!settled) return;
   setInserts(kept);
@@ -491,7 +499,8 @@ export async function insertIntoMissingSoupFeeds(
   const type = soupTagEntityType(tag);
   const key = type && soupEntityRefKey({ entityType: type, entityId });
   if (!type || !key || !canInsertIntoSoupFeeds(tag)) return;
-  const flight = `${feed}|${key}`;
+  // Each notification checks the row lists it; one notification reads once.
+  const flight = `${feed}|${key}|${options.notificationId ?? ''}`;
   const pending = inFlight.get(flight);
   if (pending) return pending;
   const run = insertOnce({
