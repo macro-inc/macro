@@ -4828,7 +4828,7 @@ describe('CacheWorkerCore', () => {
       };
     }
 
-    it('aborts a run when the engine drains, replying before the engine closes', async () => {
+    it('ends a run the runtime aborts before the drain, replying before the engine closes', async () => {
       let messages: unknown[] = [];
       // The run's reply must reach the tab before the engine goes away.
       const close = vi.fn(async () => {
@@ -4841,6 +4841,8 @@ describe('CacheWorkerCore', () => {
 
       const run = core.handleRequest(port, { id: 2, kind: 'sync-start', args });
       await fetched;
+      // As the runtime does on drain-engine.
+      core.abortSync();
       await core.drain();
       await run;
 

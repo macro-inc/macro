@@ -15,6 +15,7 @@ import type {
   SyncRunResult,
   SyncStartArgs,
 } from '../sync-protocol';
+import { mergeRefreshHints } from './cache-change-batch';
 
 /** One applied frame, as the WASM engine reports it for fan-out. */
 export type SyncAppliedWire =
@@ -109,20 +110,18 @@ function mergeHydrated(
   earlier: HydratedWire,
   later: HydratedWire
 ): HydratedWire {
-  const { searchChangedBuckets: laterBuckets, ...write } = later.write;
-  const earlierBuckets = earlier.write.searchChangedBuckets;
-  // An unknown bucket set stays unknown (consumers refresh conservatively).
-  const buckets =
-    earlierBuckets && laterBuckets
-      ? [...new Set([...earlierBuckets, ...laterBuckets])]
-      : undefined;
+  const {
+    searchChangedBuckets: _laterBuckets,
+    unchangedViews: _laterViews,
+    ...write
+  } = later.write;
   return {
     ...later,
     write: {
       ...write,
       revisionAdvanced:
         earlier.write.revisionAdvanced || later.write.revisionAdvanced,
-      ...(buckets ? { searchChangedBuckets: buckets } : {}),
+      ...mergeRefreshHints(earlier.write, later.write),
     },
   };
 }
@@ -185,12 +184,7 @@ async function unlessStalled<T>(request: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stalled = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () =>
-        reject(
-          Object.assign(new Error(`no data for ${ms} ms`), {
-            cacheSyncFailure: 'stalled',
-          })
-        ),
+      () => reject(syncError('stalled', `no data for ${ms} ms`)),
       ms
     );
   });
@@ -218,16 +212,48 @@ type ActiveRun = {
   finished: Promise<void>;
 };
 
-const SYNC_FAILURE_KINDS = ['busy', 'stream', 'stalled', 'aborted'] as const;
+/**
+ * The failure kinds an error can be marked with (`cacheSyncFailure`): by
+ * this driver, or by the WASM engine. An unmarked error is the engine's own
+ * failure to write: `write`.
+ */
+type MarkedFailureKind = Extract<
+  SyncFailure['kind'],
+  'busy' | 'stream' | 'stalled' | 'aborted'
+>;
 
-/** The failure kind the WASM engine marked on an error, if any. */
-function markedFailureKind(
+const MARKED_FAILURE_KINDS: Record<MarkedFailureKind, true> = {
+  busy: true,
+  stream: true,
+  stalled: true,
+  aborted: true,
+};
+
+const isMarkedFailureKind = (value: unknown): value is MarkedFailureKind =>
+  typeof value === 'string' && Object.hasOwn(MARKED_FAILURE_KINDS, value);
+
+/** An error marked as a sync failure of `kind` (and stream `failureClass`). */
+export function syncError(
+  kind: MarkedFailureKind,
+  message: string,
+  failureClass?: StreamFailureClass
+): Error {
+  return Object.assign(new Error(message), {
+    cacheSyncFailure: kind,
+    ...(failureClass === undefined
+      ? {}
+      : { cacheSyncFailureClass: failureClass }),
+  });
+}
+
+/** The sync failure kind marked on `error`, if any. */
+export function syncFailureKindOf(
   error: unknown
-): (typeof SYNC_FAILURE_KINDS)[number] | undefined {
+): MarkedFailureKind | undefined {
   if (typeof error !== 'object' || error === null) return;
   if (!('cacheSyncFailure' in error)) return;
   const kind = error.cacheSyncFailure;
-  return SYNC_FAILURE_KINDS.find((known) => known === kind);
+  return isMarkedFailureKind(kind) ? kind : undefined;
 }
 
 /** Cancels a body or its reader; a stream that already failed rejects. */
@@ -246,10 +272,7 @@ async function network<T>(request: Promise<T>): Promise<T> {
   try {
     return await request;
   } catch (error) {
-    throw Object.assign(new Error(messageOf(error)), {
-      cacheSyncFailure: 'stream',
-      cacheSyncFailureClass: 'network',
-    });
+    throw syncError('stream', messageOf(error), 'network');
   }
 }
 
@@ -272,11 +295,6 @@ function retryAfterMsOf(headers: Headers): number | undefined {
   const value = headers.get('retry-after')?.trim();
   if (!value || !/^\d+$/.test(value)) return undefined;
   return Number(value) * 1_000;
-}
-
-/** A run stopped by its host: `stop`, an engine drain or a cache reset. */
-export function abortedError(message = 'the sync run was stopped'): Error {
-  return Object.assign(new Error(message), { cacheSyncFailure: 'aborted' });
 }
 
 const messageOf = (error: unknown): string =>
@@ -353,14 +371,9 @@ class ReadAhead {
       }
     } catch (error) {
       this.failure =
-        markedFailureKind(error) === 'stalled'
-          ? Object.assign(new Error(messageOf(error)), {
-              cacheSyncFailure: 'stalled',
-            })
-          : Object.assign(new Error(messageOf(error)), {
-              cacheSyncFailure: 'stream',
-              cacheSyncFailureClass: 'network',
-            });
+        syncFailureKindOf(error) === 'stalled'
+          ? syncError('stalled', messageOf(error))
+          : syncError('stream', messageOf(error), 'network');
     } finally {
       this.ended = true;
       this.wake('consumer');
@@ -416,32 +429,82 @@ export class CacheSyncDriver {
     this.active?.controller.abort();
   }
 
+  /**
+   * One run, in three phases: `syncBegin` (a failure there leaves no engine
+   * run to drop), `pump` (open the stream and apply its frames), then
+   * `syncFinish`, or `abortRun` when pumping or finishing failed.
+   */
   private async run(
     args: SyncStartArgs,
     signal: AbortSignal
   ): Promise<SyncRunOutcome> {
-    const { runTask } = this.options;
-    const nextTask = this.options.nextTask ?? nextTaskViaMessage;
+    let body: string;
+    try {
+      body = await this.options.runTask(
+        (engine) => engine.syncBegin(JSON.stringify(args)),
+        'begin'
+      );
+    } catch (error) {
+      // A busy engine belongs to another run; never abort that one.
+      return { ok: false, failure: this.failureOf(error) };
+    }
+    if (signal.aborted) return await this.abortRun({ kind: 'aborted' });
+
     const publisher = new CoalescedPublisher(
       this.options.publish,
       this.options.publishIntervalMs ?? SYNC_PUBLISH_INTERVAL_MS,
       this.options.now ?? (() => globalThis.performance?.now() ?? Date.now())
     );
+    try {
+      const failure = await this.pump(args, body, signal, publisher);
+      if (failure) return await this.abortRun(failure);
+      const finished = await this.options.runTask(
+        (engine) => engine.syncFinish(),
+        'finish'
+      );
+      if (finished.ok) return { ok: true, result: finished.result };
+      return {
+        ok: false,
+        failure: {
+          kind: 'stream',
+          message: finished.message,
+          ...(isStreamFailureClass(finished.class)
+            ? { class: finished.class }
+            : {}),
+        },
+        partial: finished.partial,
+      };
+    } catch (error) {
+      // `syncFinish` itself failed: the engine still holds the run.
+      return await this.abortRun(
+        signal.aborted ? { kind: 'aborted' } : this.failureOf(error)
+      );
+    } finally {
+      // Every written page is published, whatever ended the run.
+      publisher.flush();
+    }
+  }
+
+  /**
+   * Opens the stream and applies its frames until the body ends. Resolves
+   * with what ended it early, if anything. The connection closes on a stop
+   * and whenever pumping ends, which is what gives up a request that never
+   * answered and stops the server running pages.
+   */
+  private async pump(
+    args: SyncStartArgs,
+    body: string,
+    signal: AbortSignal,
+    publisher: CoalescedPublisher
+  ): Promise<SyncFailure | undefined> {
+    const { runTask } = this.options;
+    const nextTask = this.options.nextTask ?? nextTaskViaMessage;
     const stallMs = this.options.stallMs ?? SYNC_STALL_MS;
-    // The connection closes on a stop and whenever the run ends, which is
-    // what gives up a request that never answered.
     const connection = new AbortController();
     const closeConnection = () => connection.abort();
     signal.addEventListener('abort', closeConnection, { once: true });
-    let began = false;
     let readAhead: ReadAhead | undefined;
     try {
-      const body = await runTask(
-        (engine) => engine.syncBegin(JSON.stringify(args)),
-        'begin'
-      );
-      began = true;
-      if (signal.aborted) return await this.stopped(began, { kind: 'aborted' });
       const fetchImpl = this.options.fetch ?? globalThis.fetch.bind(globalThis);
       const response = await unlessStalled(
         network(
@@ -462,18 +525,18 @@ export class CacheSyncDriver {
       if (!response.ok) {
         await cancelQuietly(response.body ?? undefined);
         const retryAfterMs = retryAfterMsOf(response.headers);
-        return await this.stopped(began, {
+        return {
           kind: 'http',
           status: response.status,
           ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
-        });
+        };
       }
       if (!response.body) {
-        return await this.stopped(began, {
+        return {
           kind: 'stream',
           message: 'response has no body',
           class: 'network',
-        });
+        };
       }
       readAhead = new ReadAhead(
         response.body.getReader(),
@@ -482,77 +545,53 @@ export class CacheSyncDriver {
       );
       for (;;) {
         const chunk = await readAhead.next();
-        if (!chunk) break;
+        if (!chunk) return undefined;
         let pending = await runTask((engine) => engine.syncFeed(chunk), 'feed');
         for (; pending > 0; pending -= 1) {
           // Let body reads and foreground requests in before each write.
           await nextTask();
-          if (signal.aborted) {
-            return await this.stopped(began, { kind: 'aborted' });
-          }
+          if (signal.aborted) return { kind: 'aborted' };
           const applied = await runTask(async (engine) => {
             // A stop that arrived while this write waited in the queue.
-            if (signal.aborted) throw abortedError();
+            if (signal.aborted) throw syncError('aborted', 'the run stopped');
             return await engine.syncApplyNext();
           }, 'apply');
           publisher.push(applied);
         }
         readAhead.release(chunk.byteLength);
       }
-      const finished = await runTask((engine) => engine.syncFinish(), 'finish');
-      began = false;
-      return finished.ok
-        ? { ok: true, result: finished.result }
-        : {
-            ok: false,
-            failure: {
-              kind: 'stream',
-              message: finished.message,
-              ...(isStreamFailureClass(finished.class)
-                ? { class: finished.class }
-                : {}),
-            },
-            partial: finished.partial,
-          };
     } catch (error) {
-      if (signal.aborted) return await this.stopped(began, { kind: 'aborted' });
-      // Close the connection first, so the server stops running pages. The
-      // abort is what drops a connection that went silent.
-      closeConnection();
-      await readAhead?.close();
-      const failure = match(markedFailureKind(error))
-        .returnType<SyncFailure>()
-        .with('busy', () => ({ kind: 'busy' }))
-        .with('aborted', () => ({ kind: 'aborted' }))
-        .with('stream', () => ({
-          kind: 'stream',
-          message: messageOf(error),
-          ...streamFailureClassOf(error),
-        }))
-        .with('stalled', () => ({ kind: 'stalled' }))
-        .with(undefined, () => {
-          this.options.reportEngineError(error);
-          return { kind: 'write', message: messageOf(error) };
-        })
-        .exhaustive(() => ({ kind: 'stream', message: messageOf(error) }));
-      // A busy start belongs to another run; never abort that one.
-      return await this.stopped(began && failure.kind !== 'busy', failure);
+      return signal.aborted ? { kind: 'aborted' } : this.failureOf(error);
     } finally {
-      // Every written page is published, whatever ended the run.
-      publisher.flush();
-      // Every exit closes the connection (a no-op once the body ended).
-      await readAhead?.close();
+      // Close the connection first, so the server stops running pages.
       signal.removeEventListener('abort', closeConnection);
       closeConnection();
+      await readAhead?.close();
     }
   }
 
+  /** The failure `error` stands for; an unmarked one is the engine's own. */
+  private failureOf(error: unknown): SyncFailure {
+    const message = messageOf(error);
+    return match(syncFailureKindOf(error))
+      .returnType<SyncFailure>()
+      .with('busy', () => ({ kind: 'busy' }))
+      .with('aborted', () => ({ kind: 'aborted' }))
+      .with('stalled', () => ({ kind: 'stalled' }))
+      .with('stream', () => ({
+        kind: 'stream',
+        message,
+        ...streamFailureClassOf(error),
+      }))
+      .with(undefined, () => {
+        this.options.reportEngineError(error);
+        return { kind: 'write', message };
+      })
+      .exhaustive();
+  }
+
   /** Drops the engine's run (keeping written pages) and reports `failure`. */
-  private async stopped(
-    began: boolean,
-    failure: SyncFailure
-  ): Promise<SyncRunOutcome> {
-    if (!began) return { ok: false, failure };
+  private async abortRun(failure: SyncFailure): Promise<SyncRunOutcome> {
     let partial: SyncRunResult | null = null;
     try {
       partial = await this.options.runTask(
