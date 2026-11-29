@@ -7,7 +7,7 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import { err, ok, ResultAsync } from 'neverthrow';
-import { type Accessor, createEffect, createSignal } from 'solid-js';
+import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import { v7 as uuidv7 } from 'uuid';
 import type { DatabaseRowsSource } from '../context/table-source';
 import type {
@@ -149,8 +149,22 @@ export function createDatabaseApiSource(args: {
     () => tableSchemaQueryOptions(api, key, tableId),
     () => client
   );
-  // The previous rows' last read may have been refused; never bring them back.
+  // Once a rows read fails, no rows are kept until one succeeds: the rows on
+  // screen may be ones the reader was just refused. The cache tells listeners
+  // synchronously, before the query's own state reaches this view.
   let lastReadFailed = false;
+  const rowsKey = hashKey([...key, 'rows']);
+  onCleanup(
+    client.getQueryCache().subscribe((event) => {
+      if (
+        event.type !== 'updated' ||
+        hashKey(event.query.queryKey.slice(0, -1)) !== rowsKey
+      )
+        return;
+      if (event.action.type === 'error') lastReadFailed = true;
+      else if (event.action.type === 'success') lastReadFailed = false;
+    })
+  );
   const rows = useQuery(
     () =>
       tableRowsQueryOptions(
@@ -161,10 +175,6 @@ export function createDatabaseApiSource(args: {
       ),
     () => client
   );
-  createEffect(() => {
-    if (rows.isError) lastReadFailed = true;
-    else if (rows.isSuccess && !rows.isPlaceholderData) lastReadFailed = false;
-  });
   const held = useQuery(
     () => retainedRowsQueryOptions(api, key, tableId, [...retained()()]),
     () => client

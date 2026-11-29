@@ -202,6 +202,7 @@ describe('API rows across view changes', () => {
     const ids = () => source.snapshot()?.rows.map((row) => row.rowId);
     return {
       source,
+      client,
       pending,
       latest,
       ids,
@@ -269,6 +270,47 @@ describe('API rows across view changes', () => {
     await vi.waitFor(() => expect(table.source.error()).toBeDefined());
     table.query(descending);
     await vi.waitFor(() => expect(table.pending).toHaveLength(3));
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+  });
+
+  it('keeps no rows for a sort chosen as soon as the previous read fails', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    table.pending[1]!.answer({ kind: 'fetch', message: 'Forbidden' });
+    // The cache has the failure; the view has not drawn it yet (that waits
+    // for a timer), so check between microtasks.
+    const failed = () =>
+      table.client
+        .getQueryCache()
+        .findAll()
+        .some((query) => query.state.status === 'error');
+    for (let tick = 0; tick < 1000 && !failed(); tick++)
+      await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(failed()).toBe(true);
+    expect(table.source.error()).toBeUndefined();
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(3));
+    expect(table.source.settling?.()).toBe(false);
+    expect(table.source.snapshot()).toBeUndefined();
+  });
+
+  it('keeps no rows until a read succeeds, even through cached rows', async () => {
+    const table = mount({ filter: null });
+    (await table.latest()).answer(page('b', 'a'));
+    await vi.waitFor(() => expect(table.ids()).toEqual(['b', 'a']));
+    table.query(ascending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(2));
+    table.pending[1]!.answer({ kind: 'fetch', message: 'Forbidden' });
+    await vi.waitFor(() => expect(table.source.error()).toBeDefined());
+    // Back to the unsorted rows, cached, while they read again.
+    table.query({ filter: null });
+    await vi.waitFor(() => expect(table.pending).toHaveLength(3));
+    table.query(descending);
+    await vi.waitFor(() => expect(table.pending).toHaveLength(4));
     expect(table.source.settling?.()).toBe(false);
     expect(table.source.snapshot()).toBeUndefined();
   });
