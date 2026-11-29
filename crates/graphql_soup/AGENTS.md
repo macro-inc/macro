@@ -65,8 +65,9 @@ viewer pattern), which apply to every type defined here.
 - `SoupLaneLists` (request data, one per sync stream) makes timestamp-sorted
   `soup` pages slices of the lane's ordered list, fetched many pages per
   statement (`lane_list.rs`). A list's first statement fetches one page; each
-  statement under 2 s lets the next fetch 4 times as many, up to 65,535 items
-  for pages that select only `__typename id` and 5,000 with projection facts
+  statement under 2 s lets the next fetch 4 times as many, up to 16,384 items
+  for pages that select only `__typename id` (Soup still returns them
+  expanded, and the list holds them) and 5,000 with projection facts
   for any other, and never more than the stream will still send of the lane
   (`limit_next_page`, from the lane's `maxItems` and the stream's `maxPages`).
   Each statement stamps its rows; rows with fields are served for at most 30

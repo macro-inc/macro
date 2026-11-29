@@ -38,9 +38,13 @@ use crate::inputs::decode_simple_cursor;
 #[cfg(test)]
 mod test;
 
-/// Most items fetched per statement for a lane that selects only ids: the
-/// largest Soup page.
-const ID_CHUNK: u16 = u16::MAX;
+/// Most items fetched per statement for a lane that selects only ids. Soup
+/// returns them expanded, which the list holds until they are served, and
+/// a statement's cost is a fixed scan of the user's items plus a lookup per
+/// row: at this size the fixed part is still about half of a statement
+/// (about a second for 250,000 documents), its sort stays in memory, and the
+/// list holds a quarter of what the largest Soup page (65,535) would.
+const ID_CHUNK: u16 = 16_384;
 
 /// Most items fetched per statement for a lane that selects its items'
 /// fields. A statement finds the user's matching items once however many it
