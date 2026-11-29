@@ -15,6 +15,8 @@ import type {
   GraphqlFilterPropertiesLiteral,
   GraphqlForeignEntityLiteral,
   GraphqlGithubPullRequestLiteral,
+  GraphqlGithubPullRequestReviewStatus,
+  GraphqlGithubPullRequestState,
   GraphqlInitiativeLiteral,
   GraphqlProjectLiteral,
   SoupInitialInput as GraphqlSoupInitialInput,
@@ -300,6 +302,35 @@ export function mapCallStatus(value: unknown): GraphqlCallStatus {
   return known;
 }
 
+export function mapEmailAttachment(value: unknown) {
+  return match(value)
+    .with('pdf', () => 'PDF' as const)
+    .with('image', () => 'IMAGE' as const)
+    .with('document', () => 'DOCUMENT' as const)
+    .otherwise(() => unsupported('email attachment kind', value));
+}
+
+export function mapGithubPullRequestState(
+  value: unknown
+): GraphqlGithubPullRequestState {
+  const state = mapString(value, 'status');
+  if (state === 'open') return 'OPEN';
+  if (state === 'closed') return 'CLOSED';
+  if (state === 'merged') return 'MERGED';
+  unsupported('unsupported pull request status', state);
+}
+
+export function mapGithubPullRequestReviewStatus(
+  value: unknown
+): GraphqlGithubPullRequestReviewStatus {
+  const status = mapString(value, 'reviewStatus');
+  if (status === 'none') return 'NONE';
+  if (status === 'required') return 'REQUIRED';
+  if (status === 'approved') return 'APPROVED';
+  if (status === 'changes_requested') return 'CHANGES_REQUESTED';
+  unsupported('unsupported pull request review status', status);
+}
+
 export function mapEmailView(
   view: string | undefined
 ): GraphqlSoupInitialInput['emailView'] {
@@ -359,8 +390,7 @@ export function graphqlTargetFilters(
   if (trees.ccf) filters.crmCompanyFilter = graphqlExpr(trees.ccf);
   if (trees.crmf) filters.crmContactFilter = graphqlExpr(trees.crmf);
   if (trees.fef) filters.foreignEntityFilter = graphqlExpr(trees.fef);
-  if (trees.ghprf)
-    filters.githubPullRequestFilter = graphqlExpr(trees.ghprf);
+  if (trees.ghprf) filters.githubPullRequestFilter = graphqlExpr(trees.ghprf);
   if (trees.asf) filters.agentSessionFilter = graphqlExpr(trees.asf);
   if (trees.propf) filters.propertiesFilter = graphqlExpr(trees.propf);
   return filters;

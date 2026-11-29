@@ -16,8 +16,6 @@ import type {
   GraphqlEntityFilterAst as GraphqlEntityFilterAstInput,
   GraphqlForeignEntityLiteral as GraphqlForeignEntityLiteralInput,
   GraphqlGithubPullRequestLiteral as GraphqlGithubPullRequestLiteralInput,
-  GraphqlGithubPullRequestReviewStatus,
-  GraphqlGithubPullRequestState,
   GraphqlGroupByInput,
   GroupedSoupInput as GraphqlGroupedSoupInput,
   GraphqlInitiativeLiteral as GraphqlInitiativeLiteralInput,
@@ -40,8 +38,11 @@ import {
   mapCallStatus,
   mapChannelType,
   mapDocumentSubType,
+  mapEmailAttachment,
   mapEmailShared,
   mapEmailView,
+  mapGithubPullRequestReviewStatus,
+  mapGithubPullRequestState,
   mapNotificationState,
   mapString,
   notTree,
@@ -156,14 +157,6 @@ function mapDateLiteral(value: unknown): GraphqlDateLiteralInput {
   if (typeof value.lte === 'string') return { lte: value.lte };
 
   unsupported('expected one of gt/gte/lt/lte date literal');
-}
-
-function mapEmailAttachment(value: unknown) {
-  return match(value)
-    .with('pdf', () => 'PDF' as const)
-    .with('image', () => 'IMAGE' as const)
-    .with('document', () => 'DOCUMENT' as const)
-    .otherwise(() => unsupported('email attachment kind', value));
 }
 
 function mapEmailValue(value: unknown): GraphqlEmailValueInput {
@@ -485,27 +478,6 @@ function mapForeignEntityLiteral(
     default:
       unsupported('foreign entity literal with an unknown key', field);
   }
-}
-
-function mapGithubPullRequestState(
-  value: unknown
-): GraphqlGithubPullRequestState {
-  const state = mapString(value, 'status');
-  if (state === 'open') return 'OPEN';
-  if (state === 'closed') return 'CLOSED';
-  if (state === 'merged') return 'MERGED';
-  unsupported('unsupported pull request status', state);
-}
-
-function mapGithubPullRequestReviewStatus(
-  value: unknown
-): GraphqlGithubPullRequestReviewStatus {
-  const status = mapString(value, 'reviewStatus');
-  if (status === 'none') return 'NONE';
-  if (status === 'required') return 'REQUIRED';
-  if (status === 'approved') return 'APPROVED';
-  if (status === 'changes_requested') return 'CHANGES_REQUESTED';
-  unsupported('unsupported pull request review status', status);
 }
 
 function mapGithubPullRequestLiteral(

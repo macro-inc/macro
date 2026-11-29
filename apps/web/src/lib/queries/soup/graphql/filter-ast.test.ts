@@ -4,8 +4,11 @@ import {
   mapCallStatus,
   mapChannelType,
   mapDocumentSubType,
+  mapEmailAttachment,
   mapEmailShared,
   mapEmailView,
+  mapGithubPullRequestReviewStatus,
+  mapGithubPullRequestState,
   mapNotificationState,
   mapString,
   UnsupportedGraphqlSoupError,
@@ -32,6 +35,21 @@ const MAPPED: [string, unknown, string, (value: unknown) => unknown][] = [
   ['call status', 'ATTENDED', 'ATTENDED', mapCallStatus],
   ['call status', 'MISSED', 'MISSED', mapCallStatus],
   ['call status', 'UNATTENDED', 'UNATTENDED', mapCallStatus],
+  ['email attachment', 'pdf', 'PDF', mapEmailAttachment],
+  ['email attachment', 'image', 'IMAGE', mapEmailAttachment],
+  ['email attachment', 'document', 'DOCUMENT', mapEmailAttachment],
+  ['pull request state', 'open', 'OPEN', mapGithubPullRequestState],
+  ['pull request state', 'closed', 'CLOSED', mapGithubPullRequestState],
+  ['pull request state', 'merged', 'MERGED', mapGithubPullRequestState],
+  ['review status', 'none', 'NONE', mapGithubPullRequestReviewStatus],
+  ['review status', 'required', 'REQUIRED', mapGithubPullRequestReviewStatus],
+  ['review status', 'approved', 'APPROVED', mapGithubPullRequestReviewStatus],
+  [
+    'review status',
+    'changes_requested',
+    'CHANGES_REQUESTED',
+    mapGithubPullRequestReviewStatus,
+  ],
 ];
 
 const REJECTED: [string, unknown, (value: unknown) => unknown][] = [
@@ -42,6 +60,10 @@ const REJECTED: [string, unknown, (value: unknown) => unknown][] = [
   ['shared email', 'INCLUDE', mapEmailShared],
   ['call status', 'attended', mapCallStatus],
   ['call status', undefined, mapCallStatus],
+  ['email attachment', 'PDF', mapEmailAttachment],
+  ['pull request state', 'OPEN', mapGithubPullRequestState],
+  ['pull request state', 1, mapGithubPullRequestState],
+  ['review status', 'changes-requested', mapGithubPullRequestReviewStatus],
 ];
 
 describe('GraphQL value mappers', () => {

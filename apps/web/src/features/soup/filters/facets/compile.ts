@@ -71,10 +71,17 @@ export const confine = (facetClause: FacetClause): FacetClause => {
 const isEntityTarget = (target: Target): target is EntityTarget =>
   ENTITY_TARGETS.includes(target as EntityTarget);
 
-// per target: combine each facet's active options by mode, then AND the facets.
-// Keep `confine`d NIL leaves inside each facet's expression so OR semantics
-// preserve targets admitted by another active option.
-export const compileFacets = <
+/** A facet the selection activates: each target's option expressions and how they combine. */
+export type ActiveFacet = {
+  mode: 'and' | 'or';
+  exprsByTarget: Map<Target, TargetExpr[]>;
+};
+
+/**
+ * The facets a selection activates, in facet order, and the entity targets
+ * every restricting facet admits (`undefined` when none restricts).
+ */
+export const activeFacets = <
   TItem,
   TContext,
   TOption extends FacetOption<TItem, TContext>,
@@ -82,8 +89,8 @@ export const compileFacets = <
   selection: FacetSelection,
   facets: Facet<TItem, TContext, TOption>[],
   context: TContext
-): BackendAstMap => {
-  const byTarget = new Map<Target, BackendAstNode[]>();
+): { active: ActiveFacet[]; allowed: Set<EntityTarget> | undefined } => {
+  const active: ActiveFacet[] = [];
   let allowed: Set<EntityTarget> | undefined;
 
   for (const facet of facets) {
@@ -124,7 +131,28 @@ export const compileFacets = <
           : new Set([...allowed].filter((target) => facetAllowed.has(target)));
     }
 
-    const mode = resolveFacetMode(facet, context);
+    active.push({ mode: resolveFacetMode(facet, context), exprsByTarget });
+  }
+
+  return { active, allowed };
+};
+
+// per target: combine each facet's active options by mode, then AND the facets.
+// Keep `confine`d NIL leaves inside each facet's expression so OR semantics
+// preserve targets admitted by another active option.
+export const compileFacets = <
+  TItem,
+  TContext,
+  TOption extends FacetOption<TItem, TContext>,
+>(
+  selection: FacetSelection,
+  facets: Facet<TItem, TContext, TOption>[],
+  context: TContext
+): BackendAstMap => {
+  const byTarget = new Map<Target, BackendAstNode[]>();
+  const { active, allowed } = activeFacets(selection, facets, context);
+
+  for (const { mode, exprsByTarget } of active) {
     for (const [target, exprs] of exprsByTarget) {
       const combined: TargetExpr =
         mode === 'or' ? { or: exprs } : { and: exprs };
