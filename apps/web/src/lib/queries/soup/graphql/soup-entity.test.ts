@@ -301,13 +301,16 @@ const GOLDEN_SEED = 12_406;
 const GOLDENS_PER_TYPE = 12;
 // The fetcher documents select the fragments above, plus unread edges.
 const FETCHER_GOLDENS_PER_TYPE = 6;
+// Spam and Trash pages (`MailFolderSoup`) read only those two views.
+const FOLDER_VIEWS: GraphqlEmailView[] = ['SPAM', 'TRASH'];
 const GOLDEN_DOCUMENTS = [
-  ['SoupItemFields', fragmentRecordArbitraries],
-  ['SoupItemPreviewFields', fragmentRecordArbitraries],
-  ['MailItemFields', fragmentRecordArbitraries],
-  ['ChannelListItemFields', fragmentRecordArbitraries],
-  ['SoupPreviewPage', soupItemRecordArbitraries],
-  ['ChannelDetailSoup', soupItemRecordArbitraries],
+  ['SoupItemFields', fragmentRecordArbitraries, emailViews],
+  ['SoupItemPreviewFields', fragmentRecordArbitraries, emailViews],
+  ['MailItemFields', fragmentRecordArbitraries, emailViews],
+  ['ChannelListItemFields', fragmentRecordArbitraries, emailViews],
+  ['SoupPreviewPage', soupItemRecordArbitraries, emailViews],
+  ['ChannelDetailSoup', soupItemRecordArbitraries, emailViews],
+  ['MailFolderSoup', soupItemRecordArbitraries, FOLDER_VIEWS],
 ] as const;
 
 type GoldenInput = {
@@ -443,13 +446,14 @@ function goldenOracle(input: GoldenInput): GoldenExpected {
 
 function goldenInputs(
   records: fc.Arbitrary<unknown>,
+  views: ReadonlyArray<GraphqlEmailView | null | undefined>,
   perType: number
 ): GoldenInput[] {
   return fc
     .sample(
       fc.tuple(
         records,
-        fc.constantFrom(...emailViews),
+        fc.constantFrom(...views),
         fc.boolean(),
         fc.constantFrom(
           undefined,
@@ -477,11 +481,12 @@ describe('the recorded Soup entity goldens', () => {
   it('records or reads one case set per document', async () => {
     if (process.env.RECORD_SOUP_ENTITY_GOLDENS) {
       const groups = Object.fromEntries(
-        GOLDEN_DOCUMENTS.map(([document, arbitraries]) => [
+        GOLDEN_DOCUMENTS.map(([document, arbitraries, views]) => [
           document,
           [...arbitraries(document)].flatMap(([, records]) =>
             goldenInputs(
               records,
+              views,
               arbitraries === soupItemRecordArbitraries
                 ? FETCHER_GOLDENS_PER_TYPE
                 : GOLDENS_PER_TYPE
