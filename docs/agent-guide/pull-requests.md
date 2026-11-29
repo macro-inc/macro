@@ -101,8 +101,9 @@ body-free events. Stored review comments retain their thread grouping and file
 reference. Suggested-change fences render as display-only suggestion blocks.
 
 The M2 merge box uses the standard raised Card surface and slots without its
-outline or internal divider lines. Checks sit on the page background in an inset
-with 6px gutters and radius. It keeps one headline, available conflicting paths,
+outline or internal divider lines, retaining the canonical ambient shadow.
+Checks sit on the page background in an inset with 6px gutters and radius.
+It keeps one headline, available conflicting paths,
 up to four checks ordered failing/running/passed, and shared Badge requirements
 with Merge in its footer. When every check passed, one **All checks passed**
 summary row replaces the list and opens the full checks dialog. Running, failing,
@@ -138,8 +139,11 @@ opens in a popover. Search and filters belong to its header. Selecting a file
 reveals that file in the diff. Hiding the tree gives its width back to the diff.
 This PR-specific composition does not change the agent-session Changes pane.
 
-One bg-panel page scroller serves Overview and Changes. The content, complete
-diff region, file cards, and sticky headers are opaque below the header band. The title band scrolls naturally; the top bar stays visible and tabs pin.
+One bg-panel page scroller serves Overview and Changes. The content and complete
+diff region stay on the opaque page background below the band; borderless file
+cards and their sticky headers use their own solid surface, matching the diff
+renderer and remaining distinct from the page. The title band scrolls naturally;
+the top bar stays visible and tabs pin.
 The diff toolbar, file headers, and docked tree stick to that same page
 scroller, not an inner diff scroller. The toolbar keeps Unified/Split visible,
 with Split disabled below 802px instead of hiding the control. At 400px and

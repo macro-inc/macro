@@ -516,8 +516,8 @@ export function PrChangesView(props: {
                 scrollElement={props.scroller}
                 stickyOffset="calc(var(--pr-tabs-height, 0px) + 3rem)"
                 contentClass={cn('px-0', props.contentClass)}
-                headerClass="h-12 rounded-t-none border-0 bg-panel"
-                fileClass="border-0 bg-panel"
+                headerClass="h-12 rounded-t-none border-0 bg-surface"
+                fileClass="border-0 bg-surface"
                 collapseOnHeaderClick
                 hunkSeparators="metadata"
                 unsafeCSS="[data-separator] { background: rgb(from var(--color-accent) r g b / 0.1); color: var(--color-ink); }"
@@ -536,7 +536,7 @@ export function PrChangesView(props: {
                       {(item) => (
                         <Card
                           variant="raised"
-                          class="shadow-none! after:hidden touch:border-0"
+                          class="not-touch:shadow-(--elevation-ambient-shadow)! after:hidden touch:border-0"
                         >
                           <Card.Body class="px-3 py-0">
                             <PrTimelineComment

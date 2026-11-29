@@ -182,7 +182,7 @@ export function PrMergeBox(props: { page: PrPageReadModel }) {
     <Show when={props.page.pullRequest.status === 'open'}>
       <Card
         variant="raised"
-        class="overflow-hidden shadow-none! after:hidden touch:border-0"
+        class="overflow-hidden not-touch:shadow-(--elevation-ambient-shadow)! after:hidden touch:border-0"
       >
         <Card.Header class="flex-row items-center gap-3 text-sm leading-5">
           <span
