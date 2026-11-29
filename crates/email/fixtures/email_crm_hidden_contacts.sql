@@ -15,6 +15,8 @@
 --       draft        Carol to Olga, and Olga's unsent reply copying Dave
 --       sync_off     Carol to Olga, Frank copied
 --       own_domain   Carol to Olga, Kim copied
+--       foreign_row  Carol to Olga, Dave copied through the contact row of
+--                    Mia's inbox rather than Olga's
 --     Mia's thread:
 --       mine         Carol to Mia, Dave copied
 
@@ -81,6 +83,7 @@ FROM (VALUES
     ('draft', '00000000-0000-4000-8000-000000000211'::uuid, 'olga@kappa.example.com', 4, 'dave@acme.example.com', TRUE),
     ('sync_off', '00000000-0000-4000-8000-000000000211'::uuid, 'olga@kappa.example.com', 3, 'frank@offsite.example.com', FALSE),
     ('own_domain', '00000000-0000-4000-8000-000000000211'::uuid, 'olga@kappa.example.com', 2, 'kim@kappa.example.com', FALSE),
+    ('foreign_row', '00000000-0000-4000-8000-000000000211'::uuid, 'olga@kappa.example.com', 0, NULL, FALSE),
     ('mine', '00000000-0000-4000-8000-000000000213'::uuid, 'mia@kappa.example.com', 1, 'dave@acme.example.com', FALSE)
 ) AS thread(name, link_id, owner_email, day, copied, draft_only);
 
@@ -120,3 +123,9 @@ SELECT md5('kappa-draft' || t.name)::uuid, copied.id, 'CC'
 FROM kappa_thread t
 JOIN kappa_contact copied ON copied.link_id = t.link_id AND copied.email = t.copied
 WHERE t.draft_only;
+
+-- foreign_row's Cc names Dave through Mia's inbox's contact row.
+INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
+SELECT md5('kappa-message' || 'foreign_row')::uuid, dave.id, 'CC'
+FROM kappa_contact dave
+WHERE dave.link_id = '00000000-0000-4000-8000-000000000213' AND dave.email = 'dave@acme.example.com';

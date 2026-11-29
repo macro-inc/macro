@@ -158,6 +158,20 @@ async fn nobody_lists_a_teammate_thread_copying_a_contact_of_a_sync_off_company(
     Ok(())
 }
 
+/// The same when a message names the hidden contact through another inbox's
+/// contact row (here the reading member's own): the rule follows the address,
+/// not the inbox the row belongs to.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("email_crm_hidden_contacts"))
+)]
+async fn a_member_lists_no_teammate_thread_naming_a_hidden_contact_through_another_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    assert_eq!(who_lists(&pool, "foreign_row").await?, OWNER_AND_ADMIN);
+    Ok(())
+}
+
 /// A plain member still lists the other threads, a hidden contact at their
 /// own domain, and their own thread copying a hidden contact.
 #[sqlx::test(
@@ -226,6 +240,7 @@ async fn a_selected_contribution_follows_the_same_rules(
         ("plain", EVERYONE),
         ("own_domain", EVERYONE),
         ("mine", EVERYONE),
+        ("foreign_row", OWNER_AND_ADMIN),
     ] {
         assert_eq!(who_lists_in(&lists, thread), expected, "{thread}");
     }
