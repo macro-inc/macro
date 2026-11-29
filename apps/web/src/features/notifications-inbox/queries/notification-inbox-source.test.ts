@@ -596,7 +596,8 @@ describe('createNotificationInboxSource', () => {
     await flush();
     expect(rowIds()).toEqual([]);
 
-    // A notification that arrives after the clear started is not cleared.
+    // A notification that arrives before the reply says when the clear
+    // started waits for it.
     const arrived = inboxEntry({
       docId: 'doc-new',
       sortAt: '2030-01-01T00:00:00Z',
@@ -608,7 +609,7 @@ describe('createNotificationInboxSource', () => {
       notificationInboxUpdates: [upsertedPatch(arrived)],
     });
     await flush();
-    expect(rowIds()).toEqual(['document:doc-new#top_level']);
+    expect(rowIds()).toEqual([]);
 
     const reads = fake.queries.length;
     reply({
@@ -619,7 +620,8 @@ describe('createNotificationInboxSource', () => {
     const cleared = await clearing;
     await flush();
     expect(cleared).toMatchObject({ complete: true });
-    // The inbox is read again; until that read lands the rows stay hidden.
+    // It arrived after the clear started, so it is not cleared. The inbox is
+    // read again; until that read lands the rows stay hidden.
     expect(fake.queries.length).toBeGreaterThan(reads);
     expect(rowIds()).toEqual(['document:doc-new#top_level']);
     fake.queries.at(-1)?.resolve(inboxPage([arrived]));
@@ -674,6 +676,147 @@ describe('createNotificationInboxSource', () => {
     await flush();
     expect(rowIds()).toEqual([]);
     expect(watched.ever().size).toBe(0);
+  });
+
+  it('keeps hiding a finished clear whose start reply comes after its end', async () => {
+    vi.useFakeTimers();
+    let reply: (data: unknown) => void = () => {};
+    const { fake, feed, hintClear, rowIds } = setup({
+      ClearNotificationInbox: () =>
+        new Promise((resolve) => {
+          reply = resolve;
+        }),
+      NotificationInboxClears: (() => {
+        const answer = clearReads(
+          // Nothing at work when the inbox opens.
+          [],
+          [wireClear('DONE', { revision: 3 })]
+        );
+        let read = 0;
+        // Later reads are slow to answer.
+        return () => (read++ < 2 ? answer() : new Promise<never>(() => {}));
+      })(),
+    });
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB], 'cursor-2'));
+    await flush();
+    const clearing = feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    const watched = watchRowIds(feed);
+    await flush();
+
+    const later = inboxEntry({
+      docId: 'doc-later',
+      sortAt: '2026-02-01T10:06:00Z',
+      rows: [
+        {
+          id: 'document:doc-later#task',
+          rowType: 'TASK',
+          latestAt: '2026-02-01T10:06:00Z',
+        },
+      ],
+    });
+    // The hint that it ended is read before the reply from its start, and
+    // the inbox is read again.
+    hintClear(CLEAR_ID);
+    await flush();
+    const reread = fake.queries.at(-1);
+    expect(reread).not.toBe(fake.queries[0]);
+    reply({ clearNotificationInbox: { clear: wireClear('APPLYING') } });
+    await clearing;
+    await flush();
+    // That read lags the clear, and another read follows it.
+    reread?.resolve(inboxPage([docA, docB, later]));
+    await flush();
+    expect(rowIds()).toEqual([
+      'document:doc-a#top_level',
+      'document:doc-b#top_level',
+    ]);
+
+    expect(watched.ever()).not.toContain('document:doc-later#task');
+    expect(watched.ever()).not.toContain('document:doc-a#task');
+  });
+
+  it('keeps hiding a cleared row the read after the clear still lists, until the clear is undone elsewhere', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, hintClear, rowIds } = await loaded({
+      ClearNotificationInbox: {
+        clearNotificationInbox: { clear: wireClear('DONE') },
+      },
+      NotificationInboxClears: clearReads(
+        // Nothing at work when the inbox opens.
+        [],
+        [wireClear('UNDONE', { revision: 4 })]
+      ),
+    });
+    const later = inboxEntry({
+      docId: 'doc-later',
+      sortAt: '2026-02-01T10:02:00Z',
+      rows: [
+        {
+          id: 'document:doc-later#task',
+          rowType: 'TASK',
+          latestAt: '2026-02-01T10:02:00Z',
+        },
+      ],
+    });
+    await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    const watched = watchRowIds(feed);
+    // The replica the read comes from has not seen the clear yet.
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB, later]));
+    await flush();
+    expect(watched.ever()).not.toContain('document:doc-later#task');
+    expect(watched.ever()).not.toContain('document:doc-a#task');
+
+    // Another device undoes it.
+    hintClear(CLEAR_ID);
+    await flush();
+    expect(rowIds()).toContain('document:doc-a#task');
+    expect(rowIds()).toContain('document:doc-later#task');
+  });
+
+  it('hides what a finished clear took again when its undo fails', async () => {
+    vi.useFakeTimers();
+    let reply: (data: unknown) => void = () => {};
+    const { fake, feed, rowIds } = setup({
+      ClearNotificationInbox: () =>
+        new Promise((resolve) => {
+          reply = resolve;
+        }),
+      UndoNotificationInboxClear: () => Promise.reject(new Error('offline')),
+    });
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB], 'cursor-2'));
+    await flush();
+    const later = inboxEntry({
+      docId: 'doc-later',
+      sortAt: '2026-02-01T10:02:00Z',
+      rows: [
+        {
+          id: 'document:doc-later#task',
+          rowType: 'TASK',
+          latestAt: '2026-02-01T10:02:00Z',
+        },
+      ],
+    });
+    const clearing = feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    await flush();
+    // A page read while the clear runs.
+    fireAndForget(feed.loadMore(), 'test');
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([later]));
+    await flush();
+    reply({ clearNotificationInbox: { clear: wireClear('DONE') } });
+    const cleared = await clearing;
+    await flush();
+
+    // Undone before the read after the clear lands, but the undo fails.
+    await expect(cleared.undo()).rejects.toThrow();
+    await flush();
+
+    expect(rowIds()).toEqual([
+      'document:doc-a#top_level',
+      'document:doc-b#top_level',
+    ]);
   });
 
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {
