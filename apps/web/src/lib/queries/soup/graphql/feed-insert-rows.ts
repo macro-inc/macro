@@ -108,6 +108,8 @@ function createKindRows(options: {
 }): Accessor<readonly GraphqlSoupItem[]> {
   const live = createPredicateQuery<GraphqlSoupItem>({
     host: getGraphqlSoupCacheHost,
+    // An inserted row is no part of how the list loads.
+    pendingPhase: false,
     query: () => {
       const keys = options.keys();
       const filters = feedInsertFilters(options.input(), options.typename);

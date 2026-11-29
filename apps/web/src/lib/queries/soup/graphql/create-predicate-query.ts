@@ -74,6 +74,9 @@ const MAX_STALE_READS = 3;
 export function createPredicateQuery<T extends object>(options: {
   host: Accessor<LiveQueryHost | undefined>;
   query: Accessor<PredicateQueryRequest<T> | undefined>;
+  /** `false` for a read that is no part of how its list loads, which then
+   * holds no `soup.cache` phase of the flow. */
+  pendingPhase?: false;
 }) {
   const [data, setData] = createSignal<LiveQuerySnapshot<T>>();
   const [status, setStatus] = createSignal<PredicateQueryStatus>('idle');
@@ -354,6 +357,7 @@ export function createPredicateQuery<T extends object>(options: {
       });
     })
   );
-  usePending('soup.cache', () => status() === 'loading');
+  if (options.pendingPhase !== false)
+    usePending('soup.cache', () => status() === 'loading');
   return { data, status, error, refresh: () => requestRefresh() };
 }

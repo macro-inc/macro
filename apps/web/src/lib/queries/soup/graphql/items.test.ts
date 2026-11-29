@@ -29,6 +29,14 @@ const mapSoupPageToEntityListMock = vi.hoisted(() =>
   )
 );
 const makeGraphqlSoupInputMock = vi.hoisted(() => vi.fn());
+const usePendingMock = vi.hoisted(() => vi.fn());
+
+// Outside a flow `usePending` records nothing; the spy shows which phases a
+// list would hold.
+vi.mock('@app/observability/flow', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usePending: usePendingMock,
+}));
 
 vi.mock('../../../graphql-cache/exchange/record-selection', () => ({
   selectRecords: vi.fn((document) => ({ document })),
@@ -3219,6 +3227,29 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         expect(readRecordsByKeysMock).not.toHaveBeenCalled();
         expect(feed.ids()).toEqual(['listed']);
       } finally {
+        feed.dispose();
+      }
+    });
+
+    it('reads inserted rows in no loading phase, and none for a list without a feed', async () => {
+      const cache = deviceCache();
+      cache.put(row('doc'));
+      usePendingMock.mockClear();
+      const plain = mountFeed('updated_at');
+      const feed = mountFeed('notified_at', { filters: NOT_DONE });
+      const cachePhases = () =>
+        usePendingMock.mock.calls.filter(([name]) => name === 'soup.cache');
+      try {
+        // Each list times its own cached rows, and nothing else.
+        expect(cachePhases()).toHaveLength(2);
+        feed.firstPage([{ id: 'listed' }]);
+        const before = usePendingMock.mock.calls.length;
+        await insertIntoMissingSoupFeeds('document', 'doc', 'notified_at');
+        await vi.waitFor(() => expect(feed.ids()).toEqual(['doc', 'listed']));
+        // An inserted row is no part of how its list loads.
+        expect(usePendingMock.mock.calls.slice(before)).toEqual([]);
+      } finally {
+        plain.dispose();
         feed.dispose();
       }
     });
