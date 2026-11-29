@@ -185,8 +185,11 @@ Namespace [versions repeated uploads](https://namespace.so/docs/architecture/sto
 so a lost finalization response can leave duplicate, identical expiring versions;
 this is content-safe repetition, not exactly-once publication. Each path has one
 build-job producer and the archive must remain immutable while it uploads.
-Both deploy-all and single-service workflows use this helper. Download paths and
-build/deployment failure gates remain attempt-scoped.
+Both deploy-all and single-service workflows use this helper. A deploy job
+downloads the newest attempt's upload, from its own attempt back to the first:
+"Re-run failed jobs" keeps the builds that passed earlier, and their uploads
+stay under the attempt that built them. Only a "not found" answer moves to an
+older attempt; any other download error fails the job.
 
 - Only stacks listed in `services-config.json` deploy automatically. `gateway`,
   `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao` and a
@@ -241,8 +244,10 @@ The job runs on GitHub's own runner, apart from the deploys' Namespace and
 
 What to do:
 
-- **Failed jobs**: open the run and fix forward on `main`, or re-run the
-  failed jobs when the failure is flaky.
+- **Failed jobs**: open the run and fix forward on `main`, or, when the
+  failure was flaky or outside the code (a full database, an outage), re-run
+  the failed jobs once it is fixed. The deploys reuse the builds that passed;
+  after 24 hours those uploads have expired, so re-run all jobs instead.
 - **Stuck waiting for a runner** or **cancelled while waiting**: the alert
   names the runner label. `db-migrator` is the self-hosted in-VPC runner the
   migrations run on, since they must reach the databases: follow the
