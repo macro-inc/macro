@@ -50,7 +50,6 @@ export function useChatRenameWebsocketSync() {
     queryClient.invalidateQueries({ queryKey: ['entity'] });
     queryClient.invalidateQueries({ queryKey: historyKeys.list.queryKey });
     queryClient.invalidateQueries({ queryKey: soupKeys.items._def });
-    queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
     queryClient.invalidateQueries({ queryKey: soupKeys.search._def });
     // Soup updates rename the chat in the GraphQL cache; lists it doesn't
     // maintain, and every list without it, read again.

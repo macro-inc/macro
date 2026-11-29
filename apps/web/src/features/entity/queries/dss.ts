@@ -793,7 +793,6 @@ export function createBulkCopyDssEntityMutation() {
       );
       // No optimistic row: the IDs are assigned by the server.
       await queryClient.cancelQueries({ queryKey: soupKeys.items._def });
-      await queryClient.cancelQueries({ queryKey: soupKeys.astItems._def });
     },
 
     onSettled: (_data, error, variables) => {
@@ -805,7 +804,6 @@ export function createBulkCopyDssEntityMutation() {
           console.error('Failed bulk copy', error);
         }
         queryClient.invalidateQueries({ queryKey: soupKeys.items._def });
-        queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
         queryClient.invalidateQueries({ queryKey: ['entity'] });
       } finally {
         admissions.delete(variables);

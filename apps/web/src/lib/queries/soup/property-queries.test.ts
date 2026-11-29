@@ -10,9 +10,9 @@ vi.mock('@queries/client', async () => {
 });
 
 describe('refreshPropertyQueries', () => {
-  it('invalidates REST lists but refreshes only unmaintained GraphQL lists after a confirmed option write', async () => {
+  it('invalidates recently viewed but refreshes only unmaintained GraphQL lists after a confirmed option write', async () => {
     onTestFinished(() => queryClient.clear());
-    const key = soupKeys.astItems({
+    const key = soupKeys.items({
       params: {
         sort_method: 'property',
         sort_property_definition_id: 'tag-definition',
@@ -85,7 +85,7 @@ describe('refreshPropertyQueries', () => {
       const bodies = [filtered, unrelated, ordinary];
       const keys = bodies.map(
         (body) =>
-          soupKeys.astItems({ params: { sort_method: 'updated_at' }, body })
+          soupKeys.items({ params: { sort_method: 'updated_at' }, body })
             .queryKey
       );
       const readers = bodies.map((body) => {

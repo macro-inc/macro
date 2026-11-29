@@ -462,7 +462,7 @@ it('commits a thread exception through the shared privacy refresh and paginated 
       })
     );
   }
-  const emailsKey = soupKeys.astItems({
+  const emailsKey = soupKeys.items({
     params: { limit: 100, sort_method: 'updated_at' },
     body: { ecd: ['example.com'] },
   }).queryKey;
@@ -526,7 +526,7 @@ it('keeps a restoration saved and refreshes exception pages when a contribution 
       },
     })
   );
-  const emailsKey = soupKeys.astItems({
+  const emailsKey = soupKeys.items({
     params: { limit: 100, sort_method: 'updated_at' },
     body: { ecd: ['example.com'] },
   }).queryKey;
