@@ -507,10 +507,8 @@ async function askCalendarRange(
 
 /**
  * Brings a cache that was `behind` forward before a read answers, or says to
- * answer as first read (`as-read`). A week a pending write shaped answers as
- * read: neither a delta nor a second read of the cache can show it newer, and
- * a second read that failed would leave the viewport on a server answer
- * without the write.
+ * answer as first read (`as-read`). A week a pending write shaped
+ * (`pending-write`) starts no delta, which the write is not in yet.
  */
 async function catchUpBeforeAnswering(
   result: Extract<CalendarRangeCacheResult, { kind: 'range' }>,
@@ -519,11 +517,11 @@ async function catchUpBeforeAnswering(
     sync?: Pick<CalendarSyncController, 'catchUp'>;
     span?: TraceSpan;
   }
-): Promise<CalendarCatchUp | 'as-read'> {
+): Promise<CalendarCatchUp | 'as-read' | 'pending-write'> {
   if (!behind) return 'as-read';
   if (result.optimistic) {
     options.span?.setAttr('calendar.read.pending_write', true);
-    return 'as-read';
+    return 'pending-write';
   }
   if (!options.sync) return 'current';
   // Stays on a read whose deadline passes while the delta runs.
@@ -598,6 +596,9 @@ async function answerRange(
   if (options.signal?.aborted) throw options.signal.reason;
   const current = await match(catchUp)
     .with('as-read', () => result)
+    .with('pending-write', () =>
+      readPendingWriteAgain(host, args, result, options.span)
+    )
     // The cache moved on since the first read whenever it was behind then.
     .with('current', 'held', 'retried', () => host.calendarRange(args))
     .with('behind', () => undefined)
@@ -627,6 +628,26 @@ async function answerRange(
   );
   if (items === 'unsupported') return { kind: 'unsupported' };
   return { kind: 'range', data: { items, syncStatus: latestSyncStatus } };
+}
+
+/**
+ * A week a pending write shaped, read again: the cache can move on while the
+ * first read is out (a failed write rolled back, another viewport fetched
+ * coverage). A second read that fails answers with the first, which shows the
+ * write; the server's answer does not.
+ */
+async function readPendingWriteAgain(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  first: Extract<CalendarRangeCacheResult, { kind: 'range' }>,
+  span: TraceSpan | undefined
+): Promise<CalendarRangeCacheResult> {
+  try {
+    return await host.calendarRange(args);
+  } catch {
+    span?.setAttr('calendar.read.pending_write_reread', 'failed');
+    return first;
+  }
 }
 
 /**

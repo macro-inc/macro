@@ -1011,11 +1011,11 @@ describe('readCalendarViewport after the server showed newer data', () => {
     ['before its read', true],
     ['while it read', false],
   ] as const)(
-    'answers a week a pending write shaped as the cache holds it when the server showed newer %s',
+    'answers a week a pending write shaped from its first read when the server showed newer %s and the second read fails',
     async (_, behindFirst) => {
       const host = answeredHost();
       const first = deferred<CalendarRangeCacheResult>();
-      // A second read of the cache would fail in an owner handoff.
+      // The second read of the cache fails in an owner handoff.
       host.calendarRange
         .mockReturnValueOnce(first.promise)
         .mockRejectedValueOnce(handoffBlocked());
@@ -1035,9 +1035,49 @@ describe('readCalendarViewport after the server showed newer data', () => {
         deltas: catchUp.mock.calls.length,
         reads: host.calendarRange.mock.calls.length,
         direct: vi.mocked(direct).mock.calls.length,
-      }).toEqual({ source: 'cache', items: 1, deltas: 0, reads: 1, direct: 0 });
+      }).toEqual({ source: 'cache', items: 1, deltas: 0, reads: 2, direct: 0 });
       expect(span.attributes).toMatchObject({
         'calendar.read.pending_write': true,
+        'calendar.read.pending_write_reread': 'failed',
+      });
+    }
+  );
+
+  it.each([
+    ['a failed write rolls back', [], [KEY]],
+    [
+      'another viewport fetches coverage',
+      [KEY],
+      [KEY, 'GraphqlCalendarOccurrence:event-added:a'],
+    ],
+  ] as const)(
+    'answers a week a pending write shaped as the cache holds it now when %s while the first read is out',
+    async (_, before, after) => {
+      const host = answeredHost();
+      const first = deferred<CalendarRangeCacheResult>();
+      host.calendarRange
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(covered({ occurrenceKeys: [...after] }));
+      let caughtUp = false;
+      const catchUp = vi.fn(async (): Promise<CalendarCatchUp> => 'current');
+      const { result, direct } = read(host, {
+        sync: { caughtUp: () => caughtUp, catchUp },
+      });
+      // The cache moves on while the first read, from before, is out.
+      caughtUp = true;
+      first.resolve(covered({ occurrenceKeys: [...before], optimistic: true }));
+
+      const settled = await result;
+      expect({
+        source: settled.source,
+        items: settled.data.items.length,
+        deltas: catchUp.mock.calls.length,
+        direct: vi.mocked(direct).mock.calls.length,
+      }).toEqual({
+        source: 'cache',
+        items: after.length,
+        deltas: 0,
+        direct: 0,
       });
     }
   );

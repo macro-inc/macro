@@ -1208,3 +1208,67 @@ describe('a replaced cache host', () => {
     }
   );
 });
+
+describe('a failed write', () => {
+  it("shows its rollback when the rollback's cache notice joins a read of the week that was out", async () => {
+    vi.useFakeTimers();
+    const visible = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('visible');
+    const ready = makeHost();
+    const first = deferred<CalendarRangeCacheResult>();
+    ready.calendarRange.mockReturnValueOnce(first.promise);
+    let notify!: Parameters<CacheHost['onCacheChanged']>[0];
+    const host = {
+      ...ready.host,
+      onCacheChanged: (listener: typeof notify) => {
+        notify = listener;
+        return () => {};
+      },
+    } as CacheHost;
+    markCalendarCacheAnswered(host);
+    cacheHost = () => host;
+    let caughtUp = false;
+    setActiveCalendarSyncController({
+      ...caughtUpController(host),
+      caughtUp: () => caughtUp,
+    } as unknown as CalendarSyncController);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    try {
+      const query = renderHook(() =>
+        useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ready.calendarRange).toHaveBeenCalledOnce();
+
+      // The write fails while the read is out: its rollback puts the event
+      // back in the cache, which tells the viewport, and the notice joins the
+      // read already out instead of starting another.
+      ready.finish();
+      caughtUp = true;
+      notify(parseCacheRevision('2'));
+      expect({
+        invalidated: invalidate.mock.calls.length,
+        reads: ready.calendarRange.mock.calls.length,
+      }).toEqual({ invalidated: 1, reads: 1 });
+
+      // The read that was out answers with the week as the write shaped it.
+      first.resolve({
+        kind: 'range',
+        revision: parseCacheRevision('1'),
+        occurrenceKeys: [],
+        gaps: [],
+        freshness: 'fresh',
+        uncertainEventKeys: [],
+        optimistic: true,
+        watermark: null,
+      });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(query.data).toEqual(updatedData);
+    } finally {
+      visible.mockRestore();
+      invalidate.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
