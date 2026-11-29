@@ -1,4 +1,4 @@
-import { untilAborted } from '@core/util/abort-signal';
+import { anyAbortSignal, untilAborted } from '@core/util/abort-signal';
 import {
   visibleStopwatch,
   visibleTimeout,
@@ -487,27 +487,57 @@ async function readThroughCache(
   options: Parameters<typeof readCalendarViewport>[2],
   read: ViewportRead
 ): Promise<CalendarViewportRead> {
-  const { span, signal } = options;
+  const { signal } = options;
+  // A cancelled query reads nothing, not even the cache.
+  if (signal?.aborted) throw signal.reason;
   // The cache path stops with the query, and once the viewport stops waiting
   // for it after the server failed. A server answer leaves it running, so it
-  // still records the week.
+  // still records the week. It follows the query's signal, also while a
+  // starting host's late answer reads on, until the viewport read returns:
+  // a query's signal does not abort after its read has.
   const stop = new AbortController();
-  const stopWithQuery = () => stop.abort(signal?.reason);
-  if (signal?.aborted) stopWithQuery();
-  else signal?.addEventListener('abort', stopWithQuery, { once: true });
-  const followCache = async () => {
-    try {
-      return await readCalendarRange(host, range, {
-        signal: stop.signal,
-        span,
-        ...(options.fetchPage ? { fetchPage: options.fetchPage } : {}),
-        ...(options.sync ? { sync: options.sync } : {}),
-      });
-    } finally {
-      signal?.removeEventListener('abort', stopWithQuery);
-    }
-  };
-  const cache = ResultAsync.fromPromise(followCache(), (error) => error);
+  const following = new AbortController();
+  signal?.addEventListener('abort', () => stop.abort(signal.reason), {
+    once: true,
+    signal: following.signal,
+  });
+  // The read waits on the query's signal only while it runs: a startup read
+  // other viewports share can outlive it.
+  const waiting = signal && anyAbortSignal([signal, following.signal]);
+  try {
+    return await readFollowingCache(
+      host,
+      range,
+      { ...options, ...(waiting ? { signal: waiting } : {}) },
+      read,
+      stop
+    );
+  } finally {
+    following.abort();
+  }
+}
+
+/** The viewport read along the cache path that `stop` ends. */
+async function readFollowingCache(
+  host: Pick<
+    CacheHost,
+    'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+  >,
+  range: CalendarOccurrenceQueryRange,
+  options: Parameters<typeof readCalendarViewport>[2],
+  read: ViewportRead,
+  stop: AbortController
+): Promise<CalendarViewportRead> {
+  const { span, signal } = options;
+  const cache = ResultAsync.fromPromise(
+    readCalendarRange(host, range, {
+      signal: stop.signal,
+      span,
+      ...(options.fetchPage ? { fetchPage: options.fetchPage } : {}),
+      ...(options.sync ? { sync: options.sync } : {}),
+    }),
+    (error) => error
+  );
   // A cancelled query stops waiting, also on a startup read other viewports
   // share, which its signal does not reach.
   const first = await withinReadDeadline(cacheUntilAborted(cache, signal));

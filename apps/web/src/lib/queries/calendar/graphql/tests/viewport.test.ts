@@ -810,6 +810,18 @@ describe('readCalendarViewport', () => {
     expect(direct).not.toHaveBeenCalled();
   });
 
+  it('reads nothing for a query already cancelled', async () => {
+    const host = answeredHost();
+    const controller = new AbortController();
+    const reason = new Error('viewport left');
+    controller.abort(reason);
+    const { result, direct } = read(host, { signal: controller.signal });
+
+    await expect(result).rejects.toBe(reason);
+    expect(direct).not.toHaveBeenCalled();
+    expect(host.calendarRange).not.toHaveBeenCalled();
+  });
+
   it('reads the server for an engine without calendar ranges', async () => {
     const host = answeredHost();
     host.calendarRange.mockResolvedValueOnce({ kind: 'unsupported' });
@@ -1237,5 +1249,75 @@ describe('a ready cache path once its viewport stops waiting', () => {
     records.resolve({ revision: '2' as never, records: [] });
     await vi.advanceTimersByTimeAsync(0);
     expect(host.readRecordsByKeys).toHaveBeenCalledOnce();
+  });
+
+  it.each(['a ready host', 'a starting host'] as const)(
+    'starts no further page on %s once the query cancels as its page lands',
+    async (kind) => {
+      // A copy of the host has never answered a calendar read: it is starting.
+      const host =
+        kind === 'a ready host' ? answeredHost() : { ...answeredHost() };
+      const first = deferred<CalendarRangeCacheResult>();
+      host.calendarRange.mockReturnValueOnce(first.promise);
+      const pending = deferred<CalendarOccurrencePage>();
+      const fetchPage = vi
+        .fn(async () => page())
+        .mockReturnValueOnce(pending.promise);
+      const controller = new AbortController();
+      const reason = new Error('viewport left');
+      const { result } = read(host, {
+        signal: controller.signal,
+        direct: offline,
+        fetchPage,
+      });
+      const watched = settlement(result);
+      if (kind === 'a starting host')
+        await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
+      first.resolve(gap());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchPage).toHaveBeenCalledOnce();
+
+      // The page asks for the next one in the turn the query cancels.
+      pending.resolve({ ...page(), hasNextPage: true, endCursor: 'next' });
+      controller.abort(reason);
+      await watched.settled;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(watched.state.outcome).toEqual({ status: 'rejected', reason });
+      expect(fetchPage).toHaveBeenCalledOnce();
+      expect(host.calendarCommit).not.toHaveBeenCalled();
+    }
+  );
+
+  it('leaves no listener on the query once its wait ends while a page is out', async () => {
+    const host = answeredHost();
+    host.calendarRange.mockResolvedValueOnce(gap());
+    const pending = deferred<CalendarOccurrencePage>();
+    const controller = new AbortController();
+    const added = vi.spyOn(controller.signal, 'addEventListener');
+    const removed = vi.spyOn(controller.signal, 'removeEventListener');
+    const { result } = read(host, {
+      signal: controller.signal,
+      direct: offline,
+      fetchPage: () => pending.promise,
+    });
+    const watched = settlement(result);
+    try {
+      await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS + 10_000);
+      await watched.settled;
+      expect(watched.state.outcome?.status).toBe('rejected');
+
+      // Each listener was removed, or added under a signal that has aborted.
+      const left = added.mock.calls.filter(
+        ([type, listener, options]) =>
+          type === 'abort' &&
+          !(typeof options === 'object' && options.signal?.aborted) &&
+          !removed.mock.calls.some(([, other]) => other === listener)
+      );
+      expect(added).toHaveBeenCalled();
+      expect(left).toEqual([]);
+    } finally {
+      pending.resolve(page());
+      await vi.advanceTimersByTimeAsync(0);
+    }
   });
 });
