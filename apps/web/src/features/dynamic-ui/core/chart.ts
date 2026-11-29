@@ -7,17 +7,20 @@ import type {
   QueryChartData,
   QueryChartPoint,
 } from '@app/features/database-query/core/query-chart';
-import { isValid, parseISO } from 'date-fns';
+import { format, isValid, parseISO } from 'date-fns';
 import type { WidgetOf } from '../view';
 
 /** A calendar day as the agent writes one: "2026-11-20". */
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The day a label names, at local midnight, if it is a real calendar day. */
+/**
+ * The day a label names, at local midnight, if it is a real calendar day here:
+ * a day the time zone skipped parses as the next one, so it stays a label.
+ */
 function calendarDay(label: string): Date | undefined {
   if (!CALENDAR_DAY.test(label)) return undefined;
   const day = parseISO(label);
-  return isValid(day) ? day : undefined;
+  return isValid(day) && format(day, 'yyyy-MM-dd') === label ? day : undefined;
 }
 
 function allDays(days: (Date | undefined)[]): days is Date[] {

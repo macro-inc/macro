@@ -94,6 +94,25 @@ describe('a chart widget', () => {
       [1, 1901]
     );
     expect(new Set(data.categories).size).toBe(2);
+    // Too many days to tick each one, counted without listing them.
+    const plot = plotChart(data, { width: 400, palette: ['one'] });
+    expect(typeof plot.x?.ticks).toBe('number');
+  });
+
+  it('keeps labels as text when a day was skipped in this time zone', () => {
+    const zone = process.env.TZ;
+    // Samoa moved across the date line, skipping Dec 30, 2011.
+    process.env.TZ = 'Pacific/Apia';
+    try {
+      const labels = ['2011-12-29', '2011-12-30', '2011-12-31'];
+      const data = chartData(
+        chart('line', labels, [{ name: 'Trials', values: [1, 2, 3] }])
+      );
+      expect(data.scale).toBe('category');
+      expect(data.categories).toEqual(labels);
+    } finally {
+      process.env.TZ = zone;
+    }
   });
 
   it('ticks each day once on a line over fewer days than ticks', () => {
