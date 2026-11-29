@@ -43,6 +43,9 @@ threads, pins, recents, notifications, folders, activity.
   down, and a stream that found Redis down stops asking it). The budget holds
   one lazy `ConnectionManager`, as the search buckets below do: every page
   charges it.
+  Each stream start reads the replica's replay position once
+  (`outbound/replica_position.rs`, 250 ms budget, the server clock when it
+  fails) and plans no pass start later than it.
   Open streams take turns on `PAGE_SLOTS` pages at once, so the number of
   streams does not change what they ask of the database. Lanes, planning,
   lane loop, turns and wire format: `crates/soup_sync_stream`.

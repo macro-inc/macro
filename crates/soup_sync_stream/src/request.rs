@@ -162,14 +162,23 @@ pub struct SyncPlan {
     pub(crate) saved_lanes: usize,
     pub(crate) lanes: Vec<LanePlan>,
     pub(crate) max_pages: Option<u32>,
+    /// How far behind `now` the reads were at the start, when known.
+    pub(crate) replica_lag: Option<std::time::Duration>,
 }
 
 impl SyncPlan {
     /// Parses a request body, its protocol first, and plans its lanes at `now`,
     /// calendar windows inside the `materialized` range.
+    ///
+    /// `reads_as_of` is the latest commit the pages' reads are known to see
+    /// (a lagging replica's replay position), `None` when unknown. A pass
+    /// start, which the client keeps as the lane's watermark, is never
+    /// stamped later than it: a catch-up from that watermark then reads every
+    /// row the replica had not replayed, however far behind it was.
     pub fn from_json(
         body: &[u8],
         now: DateTime<Utc>,
+        reads_as_of: Option<DateTime<Utc>>,
         materialized: MaterializedRange,
     ) -> Result<Self, RequestError> {
         let ProtocolField { protocol } = serde_json::from_slice(body)?;
@@ -208,12 +217,14 @@ impl SyncPlan {
         if let Some(lane) = request.lanes.iter().find(|lane| !seen.insert(&lane.id)) {
             return Err(RequestError::DuplicateLane(lane.id.clone()));
         }
+        let pass_start = reads_as_of.map_or(now, |reads_as_of| reads_as_of.min(now));
         Ok(Self {
             protocol,
             pass: request.pass,
             saved_lanes: request.lanes.len(),
-            lanes: plan_lanes(&request, now, materialized)?,
+            lanes: plan_lanes(&request, now, pass_start, materialized)?,
             max_pages: request.max_pages,
+            replica_lag: reads_as_of.map(|_| (now - pass_start).to_std().unwrap_or_default()),
         })
     }
 

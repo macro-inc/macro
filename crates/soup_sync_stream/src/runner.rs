@@ -548,6 +548,12 @@ impl StreamTelemetry {
             "sync.saved_lanes" = span_number(plan.saved_lanes),
             "sync.lane_count" = span_number(plan.lanes.len()),
             "sync.max_pages" = plan.max_pages.map(i64::from),
+            "sync.replica_position" = if plan.replica_lag.is_some() {
+                "known"
+            } else {
+                "unknown"
+            },
+            "sync.replica_lag_ms" = plan.replica_lag.map(millis),
             "sync.pages" = Empty,
             "sync.items" = Empty,
             "sync.bytes" = Empty,

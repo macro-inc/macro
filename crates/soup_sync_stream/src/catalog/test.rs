@@ -25,6 +25,7 @@ fn plan(body: Value) -> SyncPlan {
             .to_string()
             .as_bytes(),
         now(),
+        None,
         MaterializedRange::around(now()),
     )
     .unwrap()

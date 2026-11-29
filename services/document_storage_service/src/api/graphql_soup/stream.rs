@@ -35,7 +35,7 @@ use soup_sync_stream::{
     MaterializedRange, PageBudget, PageCharge, PageExecutor, PageTurn, PageTurns, RequestError,
     StreamTurns, SyncPlan,
 };
-use std::{convert::Infallible, sync::LazyLock};
+use std::{convert::Infallible, sync::LazyLock, time::Duration};
 use uuid::Uuid;
 
 const NDJSON_CONTENT_TYPE: &str = "application/x-ndjson";
@@ -50,6 +50,10 @@ const PAGE_SLOTS: usize = 8;
 const MAX_STREAMS_PER_TASK: usize = 128;
 /// What a client told to come back later waits, in seconds.
 const RETRY_AFTER_SECONDS: &str = "30";
+/// The longest a stream start waits for the replica's replay position. Past
+/// it the pass starts are stamped at the server's clock, as without the
+/// fence.
+const REPLICA_POSITION_TIMEOUT: Duration = Duration::from_millis(250);
 
 /// The sync streams open on this server task.
 static OPEN_STREAMS: LazyLock<OpenStreams<MacroUserIdStr<'static>>> =
@@ -94,7 +98,18 @@ pub(super) async fn sync_stream_handler(
         starts_at: materialized.starts_at,
         ends_at: materialized.ends_at,
     };
-    let plan = match SyncPlan::from_json(&body, now, materialized) {
+    // Pages read the replica: a pass is never stamped as started later than
+    // what it has replayed, so the next catch-up from that watermark reads
+    // every row the replica had not yet replayed.
+    let reads_as_of = tokio::time::timeout(
+        REPLICA_POSITION_TIMEOUT,
+        crate::outbound::replica_position::reads_as_of(&state.readonly_db.0),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .flatten();
+    let plan = match SyncPlan::from_json(&body, now, reads_as_of, materialized) {
         Ok(plan) => plan,
         // The client's cache engine speaks another protocol: it cannot sync
         // through this server and pages instead.

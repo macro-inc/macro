@@ -11,6 +11,7 @@ fn parse(body: Value) -> Result<SyncPlan, RequestError> {
             .to_string()
             .as_bytes(),
         now(),
+        None,
         MaterializedRange::around(now()),
     )
 }
@@ -58,7 +59,7 @@ fn rejects_malformed_bodies() {
         assert!(matches!(error, RequestError::Body(_)), "{body}: {error}");
     }
     let error =
-        SyncPlan::from_json(b"not json", now(), MaterializedRange::around(now())).unwrap_err();
+        SyncPlan::from_json(b"not json", now(), None, MaterializedRange::around(now())).unwrap_err();
     assert!(matches!(error, RequestError::Body(_)));
 }
 

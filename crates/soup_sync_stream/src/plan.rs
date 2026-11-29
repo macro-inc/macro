@@ -25,10 +25,11 @@ use std::{
 };
 
 /// How far before its watermark a completed lane catches up. The watermark
-/// is when the server planned the pass, and pages read from a replica, so an
-/// edit committed around that time (or not yet replicated when its page read)
-/// can carry an `updatedAt` just below it; re-reading the overlap is cheap and
-/// the cache merges what it already holds.
+/// is when the server planned the pass, no later than what the replica the
+/// pages read had replayed then, so an edit committed around that time can
+/// carry an `updatedAt` just below it (it is stamped before its transaction
+/// commits); re-reading the overlap is cheap and the cache merges what it
+/// already holds.
 const CATCH_UP_OVERLAP: TimeDelta = TimeDelta::minutes(10);
 
 /// What a resumable lane's page carries as `resume`, and the client sends
@@ -57,10 +58,12 @@ enum Slot {
 }
 
 /// The stream's lanes, in load order. Calendar windows take what the lane
-/// cap leaves; the farthest are dropped first and come back next run.
+/// cap leaves; the farthest are dropped first and come back next run. A pass
+/// that starts in this stream is stamped `pass_start`, at or before `now`.
 pub(crate) fn plan_lanes(
     request: &SyncRequest,
     now: DateTime<Utc>,
+    pass_start: DateTime<Utc>,
     materialized: MaterializedRange,
 ) -> Result<Vec<LanePlan>, RequestError> {
     let saved = request
@@ -108,6 +111,7 @@ pub(crate) fn plan_lanes(
                     query.clone(),
                     state,
                     now,
+                    pass_start,
                 )?)));
             }
         }
@@ -140,7 +144,13 @@ pub(crate) fn plan_lanes(
                     calendar_windows(zone, &calendar.coverage, now, materialized, months, budget);
                 budget = budget.saturating_sub(windows.len());
                 for (index, window) in windows.into_iter().enumerate() {
-                    drafts.push(calendar_lane(id_prefix, index, window, query.clone(), now)?);
+                    drafts.push(calendar_lane(
+                        id_prefix,
+                        index,
+                        window,
+                        query.clone(),
+                        pass_start,
+                    )?);
                 }
             }
         }
@@ -176,6 +186,7 @@ fn soup_lane(
     query: Arc<str>,
     state: Option<&SavedLane>,
     now: DateTime<Utc>,
+    pass_start: DateTime<Utc>,
 ) -> Result<LaneDraft, RequestError> {
     let resumable = spec.kind.resumes();
     let input = (spec.input)(now);
@@ -210,7 +221,13 @@ fn soup_lane(
             source: LaneError::InvalidInput,
         })
     };
-    let fresh = |input: LaneInput| draft(json!({ "initial": json(&input)? }), 0, iso_instant(now));
+    let fresh = |input: LaneInput| {
+        draft(
+            json!({ "initial": json(&input)? }),
+            0,
+            iso_instant(pass_start),
+        )
+    };
     let Some(state) = state.filter(|_| resumable) else {
         return fresh(input);
     };
@@ -251,7 +268,7 @@ fn calendar_lane(
     index: usize,
     window: CalendarWindow,
     query: Arc<str>,
-    now: DateTime<Utc>,
+    pass_start: DateTime<Utc>,
 ) -> Result<LaneDraft, RequestError> {
     let mut input = window.input;
     input.insert("first".to_owned(), Value::from(CALENDAR_PAGE));
@@ -267,7 +284,7 @@ fn calendar_lane(
         max_items: None,
         items_before: 0,
         resumable: false,
-        pass_started_at: iso_instant(now),
+        pass_started_at: iso_instant(pass_start),
         budget: PageBudget::Operation,
     })
 }

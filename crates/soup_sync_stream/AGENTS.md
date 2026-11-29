@@ -21,7 +21,9 @@ with 426), then the pass, the saved lane state and the lane documents
 (`plan.rs`): an unfinished pass resumes from its `resume` checkpoint, a
 completed lane catches up from its watermark less `CATCH_UP_OVERLAP`,
 membership and restart-on-run lanes start fresh, and calendar windows fill
-what the 32-lane cap leaves.
+what the 32-lane cap leaves. A pass that starts in the stream is stamped no
+later than the replica's replay position the caller passes (`reads_as_of`),
+so a lagging replica cannot make the next catch-up skip rows.
 `frames` / `ndjson_stream` run lanes in order over a `PageExecutor`, one page
 per poll, each lane's `lane` line first: the next page executes only when the
 reader asks for the next line, and dropping the stream stops the loop.

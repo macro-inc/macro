@@ -17,6 +17,7 @@ fn plan(body: Value) -> Vec<LanePlan> {
             .to_string()
             .as_bytes(),
         now(),
+        None,
         MaterializedRange::around(now()),
     )
     .unwrap()
@@ -294,4 +295,41 @@ fn only_the_email_content_lane_loads_more_than_one_operation_may() {
             planned.id.as_str()
         );
     }
+}
+
+fn first_pass_reading_as_of(reads_as_of: &str) -> SyncPlan {
+    SyncPlan::from_json(
+        crate::test_support::with_client_queries(json!({ "protocol": 1, "pass": "first" }))
+            .to_string()
+            .as_bytes(),
+        now(),
+        Some(reads_as_of.parse().unwrap()),
+        MaterializedRange::around(now()),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_pass_starts_no_later_than_the_replica_has_replayed() {
+    // The replica is 20 minutes behind, more than the catch-up overlap: a
+    // watermark of `now` would let the next catch-up skip what it had not
+    // replayed.
+    let lagging = first_pass_reading_as_of("2026-11-02T11:40:00.000Z");
+    let tasks = lane(&lagging.lanes, "tasks");
+    assert_eq!(tasks.pass_started_at, "2026-11-02T11:40:00.000Z");
+    assert_eq!(
+        lagging.replica_lag,
+        Some(std::time::Duration::from_secs(20 * 60))
+    );
+
+    // A replica (or primary) whose clock reads past ours stamps `now`.
+    let current = first_pass_reading_as_of("2026-11-02T12:00:01.000Z");
+    assert_eq!(lane(&current.lanes, "tasks").pass_started_at, NOW);
+    assert_eq!(current.replica_lag, Some(std::time::Duration::ZERO));
+}
+
+#[test]
+fn an_unknown_replay_position_stamps_the_servers_clock() {
+    let lanes = first_pass(json!([]));
+    assert_eq!(lane(&lanes, "tasks").pass_started_at, NOW);
 }

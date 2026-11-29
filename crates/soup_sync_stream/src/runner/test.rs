@@ -128,6 +128,7 @@ fn test_plan(body: Value) -> SyncPlan {
         saved_lanes: 0,
         lanes,
         max_pages: number(&body, "maxPages"),
+        replica_lag: None,
     }
 }
 
