@@ -88,4 +88,23 @@ describe('stamp floors', () => {
       });
     }
   );
+
+  it.each([
+    ['floors that clear on reads', {}],
+    ['retained floors', { retainForMs: 60_000 }],
+  ])('keeps at most 200 %s, dropping the oldest raise', (_label, options) => {
+    // An own touch on an entity no list reads never clears by a read.
+    const floors = createStampFloors(options);
+    for (let index = 0; index <= 200; index += 1)
+      floors.raise(`e-${index}`, '2026-09-02T00:00:00Z');
+    expect(floors.has('e-0')).toBe(false);
+    expect(floors.has('e-1')).toBe(true);
+    expect(floors.has('e-200')).toBe(true);
+
+    // A newer raise of an old floor makes it the newest.
+    floors.raise('e-1', '2026-09-03T00:00:00Z');
+    floors.raise('e-201', '2026-09-02T00:00:00Z');
+    expect(floors.has('e-1')).toBe(true);
+    expect(floors.has('e-2')).toBe(false);
+  });
 });

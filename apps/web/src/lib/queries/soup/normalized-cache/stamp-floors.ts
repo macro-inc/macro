@@ -3,6 +3,9 @@ import { batch, untrack } from 'solid-js';
 
 type Floor = { stamp: string; expiresAt?: number };
 
+// What a long session keeps; the oldest raise goes first.
+const MAX_FLOORS = 200;
+
 /**
  * Optimistic timestamp floors keyed by entity id.
  *
@@ -14,6 +17,7 @@ type Floor = { stamp: string; expiresAt?: number };
  * max(server, floor). By default an entry clears when the value catches up.
  * Consumers that also map optimistic snapshots can retain floors briefly:
  * seeing the local stamp is not proof that an older refetch cannot arrive.
+ * Either way at most 200 floors are kept, the oldest raise dropped first.
  *
  * Reads are reactive per entity: a GraphQL list maps each row in its own
  * computation and keeps the same record when only the floor moves, so
@@ -25,7 +29,6 @@ type Floor = { stamp: string; expiresAt?: number };
  * import cycle.
  */
 export function createStampFloors(options: { retainForMs?: number } = {}) {
-  const maxRetainedFloors = 200;
   const floors = new ReactiveMap<string, Floor>();
   const { retainForMs } = options;
 
@@ -69,8 +72,10 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
             expiresAt:
               retainForMs === undefined ? undefined : Date.now() + retainForMs,
           });
-          // Retained floors do not clear on reads, so cap their session state.
-          if (retainForMs !== undefined && floors.size > maxRetainedFloors) {
+          // Cap the session state: retained floors do not clear on reads, and
+          // a floor no list reads (an own touch on an entity no list shows)
+          // never meets the read that would clear it.
+          if (floors.size > MAX_FLOORS) {
             const oldest = floors.keys().next().value;
             if (oldest !== undefined) floors.delete(oldest);
           }
