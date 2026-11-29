@@ -9,7 +9,11 @@ import {
   getGraphqlSoupClient,
   getGraphqlSoupNetworkClient,
 } from '@service-storage/graphql-soup';
-import type { AnyVariables, CombinedError, DocumentInput } from '@urql/core';
+import {
+  type AnyVariables,
+  CombinedError,
+  type DocumentInput,
+} from '@urql/core';
 import { filter, pipe } from 'wonka';
 
 /**
@@ -52,8 +56,9 @@ export async function fetchCached<Data, Variables extends AnyVariables>(
  * Aborting the signal tears the request down, which cancels its fetch; urql
  * replaces a `fetchOptions` signal with its own, so passing one there would
  * not. A signal aborted once the answer is in still rejects: the caller has
- * moved on. A refusal (HTTP 401 or 403) rejects with the code a REST read
- * gave it, which the query client does not retry.
+ * moved on. A refusal (HTTP 401 or 403, or a GraphQL error coded
+ * `UNAUTHORIZED` or `FORBIDDEN` on any status) rejects with the code a REST
+ * read gave it, which the query client does not retry.
  */
 export async function fetchUncached<Data, Variables extends AnyVariables>(
   document: DocumentInput<Data, Variables>,
@@ -81,8 +86,20 @@ export async function fetchUncached<Data, Variables extends AnyVariables>(
   return data;
 }
 
-function accessRefusal(error: CombinedError): ThrownResultError | undefined {
+/** The HTTP status a refusal stands for: its own, or the one its GraphQL code names. */
+function refusalStatus(error: Error): 401 | 403 | undefined {
+  if (!(error instanceof CombinedError)) return undefined;
   const status = error.response?.status;
-  if (status !== 401 && status !== 403) return undefined;
-  return new ThrownResultError([statusError(status)]);
+  if (status === 401 || status === 403) return status;
+  const codes = error.graphQLErrors.map(({ extensions }) =>
+    String(extensions.code)
+  );
+  if (codes.includes('UNAUTHORIZED')) return 401;
+  if (codes.includes('FORBIDDEN')) return 403;
+  return undefined;
+}
+
+function accessRefusal(error: Error): ThrownResultError | undefined {
+  const status = refusalStatus(error);
+  return status ? new ThrownResultError([statusError(status)]) : undefined;
 }

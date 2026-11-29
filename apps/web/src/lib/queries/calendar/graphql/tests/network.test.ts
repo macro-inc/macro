@@ -143,6 +143,31 @@ describe('fetchUncached', () => {
     }
   );
 
+  it.each(['UNAUTHORIZED', 'FORBIDDEN'])(
+    'rejects a GraphQL error coded %s on HTTP 200 with that access code',
+    async (code) => {
+      const refused = new CombinedError({
+        response: new Response(null, { status: 200 }),
+        graphQLErrors: [{ message: 'Access denied', extensions: { code } }],
+      });
+      const reading = fetchUncached({} as never, {});
+      answer({ error: refused });
+      await expect(reading).rejects.toSatisfy((error: unknown) =>
+        thrownResultErrorHasCode(error, code)
+      );
+    }
+  );
+
+  it('rejects an uncoded GraphQL error as it came', async () => {
+    const failed = new CombinedError({
+      response: new Response(null, { status: 200 }),
+      graphQLErrors: ['calendar unavailable'],
+    });
+    const reading = fetchUncached({} as never, {});
+    answer({ error: failed });
+    await expect(reading).rejects.toBe(failed);
+  });
+
   it('rejects with the reason when cancelled after the answer, before it is read', async () => {
     const controller = new AbortController();
     const reading = fetchUncached({} as never, {}, controller.signal);
