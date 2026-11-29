@@ -409,11 +409,13 @@ async function rereadFromCache(client: QueryClient, queryKey: QueryKey) {
 }
 
 /**
- * Refreshes a viewport the cache told of a change. A read already out is
- * joined, but it may have read the week before the change, so the viewport
- * refreshes once more after it settles (`refreshAgain`), on the same terms
- * as any refresh: once for every change that landed during that read, and
- * only while the tab is visible.
+ * Refreshes a viewport the cache told of a change. A read already out may
+ * have read the week before the change, so the viewport refreshes once more
+ * after it settles (`refreshAgain`), on the same terms as any refresh: once
+ * for every change that landed during that read, and only while the tab is
+ * visible. A week on screen joins that read; one nothing shows (its viewport
+ * disabled) is not read by an invalidation, so the refresh waits for the read
+ * to end instead.
  */
 async function refreshViewport(
   client: QueryClient,
@@ -421,8 +423,11 @@ async function refreshViewport(
   queryKey: QueryKey,
   refreshAgain: () => void
 ) {
-  if (client.getQueryState(queryKey)?.fetchStatus === 'fetching') {
-    await client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (query?.state.fetchStatus === 'fetching') {
+    await (query.isActive()
+      ? client.invalidateQueries({ queryKey }, { cancelRefetch: false })
+      : Promise.allSettled([query.promise]));
     refreshAgain();
     return;
   }

@@ -2,7 +2,7 @@ import type { CacheHost, CalendarRangeCacheResult } from '@graphql-cache/index';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { ok } from 'neverthrow';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mapCalendarOccurrence } from '../graphql/map';
@@ -14,6 +14,7 @@ import {
   setActiveCalendarSyncController,
 } from '../graphql/sync-controller';
 import { graphqlOccurrence } from '../graphql/tests/fixtures';
+import { calendarKeys } from '../keys';
 import { useCalendarOccurrencesQuery } from '../occurrences';
 import {
   caughtUpController,
@@ -216,6 +217,9 @@ const useWeek = () =>
   renderHook(() =>
     useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
   );
+
+const weekKey = () =>
+  calendarKeys.occurrences('user-1', range)._ctx.graphql.queryKey;
 
 let visibility: ReturnType<typeof vi.spyOn>;
 
@@ -473,6 +477,46 @@ describe('a cache change notice', () => {
       expect(query.data?.items).toHaveLength(2);
     } finally {
       selecting.resolve();
+    }
+  });
+
+  it('waits for the read of a week nothing shows, then marks the week to read when shown', async () => {
+    const held = deferred<CalendarRangeCacheResult>();
+    const { host, notify } = weekHost({ readWeek: () => held.promise });
+    setActiveCalendarSyncController(caughtUpController(host));
+    const [enabled, setEnabled] = createSignal(true);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    renderHook(() =>
+      useCalendarOccurrencesQuery(
+        () => ({ userId: 'user-1', range }),
+        () => ({ enabled: enabled() })
+      )
+    );
+
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      setEnabled(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(client.getQueryState(weekKey())?.fetchStatus).toBe('fetching');
+
+      // No invalidation reads a week nothing shows, so none joins its read.
+      notify();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(invalidate).not.toHaveBeenCalled();
+      held.resolve(week([updatedOccurrence]));
+      await vi.advanceTimersByTimeAsync(300);
+      expect({
+        invalidations: invalidate.mock.calls.length,
+        reads: vi.mocked(host.calendarRange).mock.calls.length,
+      }).toEqual({ invalidations: 1, reads: 1 });
+
+      // That read may have read the week before the change.
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(host.calendarRange).toHaveBeenCalledTimes(2);
+    } finally {
+      held.resolve(week([]));
+      invalidate.mockRestore();
     }
   });
 
