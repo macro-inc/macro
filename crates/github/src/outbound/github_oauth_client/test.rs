@@ -839,3 +839,48 @@ async fn native_queue_dequeue_uses_pull_request_id() {
         serde_json::json!({ "id": "PR_7" })
     );
 }
+
+#[tokio::test]
+async fn merge_options_preserve_graphql_rate_limits_even_with_partial_data() {
+    let server = github_answering(wiremock::ResponseTemplate::new(200).set_body_json(
+        serde_json::json!({
+            "data": { "repository": {
+                "mergeCommitAllowed": true, "squashMergeAllowed": true,
+                "rebaseMergeAllowed": true, "viewerDefaultMergeMethod": "SQUASH"
+            } },
+            "errors": [{ "type": "RATE_LIMITED", "message": "API rate limit exceeded" }]
+        }),
+    ))
+    .await;
+    let client = GithubOauthImpl::with_api_base_url(server.uri());
+    let settings = client
+        .get_repository_merge_settings("token", "owner", "repo")
+        .await
+        .unwrap_err();
+    assert_eq!(
+        upstream_failure(settings),
+        Some(UpstreamFailure::RateLimited { retry_after: None })
+    );
+    let options = client
+        .get_pull_request_merge_options("token", "owner", "repo", 7)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        upstream_failure(options),
+        Some(UpstreamFailure::RateLimited { retry_after: None })
+    );
+    let changed = client
+        .set_pull_request_auto_merge(
+            "token",
+            "PR_7",
+            None,
+            GithubAutoMergeOperation::Enable,
+            Some(GithubMergeMethod::Squash),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        upstream_failure(changed),
+        Some(UpstreamFailure::RateLimited { retry_after: None })
+    );
+}

@@ -103,6 +103,9 @@ fn method(value: &str) -> Option<GithubMergeMethod> {
 }
 
 fn refusal(error: Option<GraphqlError>) -> GithubError {
+    if error.as_ref().and_then(|error| error.kind.as_deref()) == Some("RATE_LIMITED") {
+        return upstream(UpstreamFailure::RateLimited { retry_after: None });
+    }
     let rejection = error
         .as_ref()
         .map(|error| match error.kind.as_deref() {
@@ -133,6 +136,9 @@ impl GithubOauthImpl {
                 serde_json::json!({ "owner": owner, "repo": repo }),
             )
             .await?;
+        if !response.errors.is_empty() {
+            return Err(refusal(response.errors.into_iter().next()));
+        }
         response
             .data
             .and_then(|data| data.repository)
