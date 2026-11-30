@@ -1,0 +1,29 @@
+apps/web/src/macrocn/stories/curated/property/PropertyUsers.story.tsx
+  s_5765fc8bb40a85::t_ff89fb44383c2c 2
+apps/web/src/macrocn/stories/curated/core/ItemPreview.story.tsx
+  s_5765fc8bb40a85::t_ff89fb44383c2c 1,6
+apps/web/src/macrocn/stories/curated/components-app/FileSidePanelSections.story.tsx
+  s_5765fc8bb40a85::t_ff89fb44383c2c 9
+apps/web/src/macrocn/stories/curated/core/GlobalIndicators.story.tsx
+  s_5765fc8bb40a85::t_ff89fb44383c2c 1
+apps/web/src/macrocn/stories/curated/property/PropertyEditorModal.story.tsx
+  s_5765fc8bb40a85::t_ff89fb44383c2c 13
+apps/web/src/macrocn/fixtures/tag-catalog.ts
+  s_5765fc8bb40a85::t_ff89fb44383c2c 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9046d8d6c46da794105cc907d56d68dd5af5156",
+  "prompts": {},
+  "sessions": {
+    "s_5765fc8bb40a85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103fe21d-ae58-4638-8e3d-3a02cd5163ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
