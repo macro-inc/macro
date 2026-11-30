@@ -151,6 +151,8 @@ import { runSubscriptionCacheEffects } from './subscription-cache-trace';
 /** Server writes acknowledged since this query left for the network. */
 const QUERY_MUTATION_VERSION_CONTEXT_KEY =
   'normalizedCacheQueryMutationVersion';
+/** When this query last left for the network, in epoch milliseconds. */
+const QUERY_FORWARDED_AT_CONTEXT_KEY = 'normalizedCacheQueryForwardedAt';
 /** Marks dependency-pushed reads as latency-sensitive worker work. */
 const AFFECTED_READ_CONTEXT_KEY = 'normalizedCacheAffectedRead';
 /** Collects the registered operations a link repair's write changed. */
@@ -912,6 +914,7 @@ export function normalizedCacheExchange(
           makeOperation(op.kind, op, {
             ...op.context,
             cacheSessionGeneration: cacheSessionGeneration.capture(),
+            [QUERY_FORWARDED_AT_CONTEXT_KEY]: Date.now(),
           })
         );
       const hydrationRequests = new Set<number>();
@@ -1989,9 +1992,12 @@ export function normalizedCacheExchange(
             op.context.persistResult === false
               ? Promise.resolve(undefined)
               : persistQueryResult(result, state, version);
+          const requestedAt: unknown =
+            op.context[QUERY_FORWARDED_AT_CONTEXT_KEY];
           return withResultMetadata(result, {
             source: 'live-network',
             persistence,
+            ...(typeof requestedAt === 'number' ? { requestedAt } : {}),
           });
         } else if (op.kind === 'mutation') {
           const attempt = queueAttemptOf(op);

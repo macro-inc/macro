@@ -6,6 +6,37 @@ query Soup($input: SoupInput!) {
 			items {
 				...SoupItemFields
 			}
+			stamps { ...SoupItemStampFields }
+			nextCursor
+		}
+	}
+}
+
+# Spam and Trash pages: the list rows without notifications, which these rows
+# never show (REST folder pages returned none), plus the row each page shows.
+# The folder date and the folder message depend on the page's view and
+# filters, not only on the thread, so they are keyed by `$page`, a key of the
+# list: opening the thread or reading another view rewrites the shared `name`,
+# `snippet` and `sortTs`.
+query MailFolderSoup($input: SoupInput!, $page: String!) {
+	user {
+		id
+		emailLinks @cacheOnly { ...MailAccountFields }
+		soup(input: $input) {
+			items {
+				...SoupItemPreviewFields
+				... on GraphqlSoupEmailThread {
+					pagePreview(page: $page) {
+						sortTs
+						subject
+						snippet
+						isDraft
+						senderEmail
+						senderName
+						senderPhotoUrl
+					}
+				}
+			}
 			nextCursor
 		}
 	}
@@ -22,6 +53,7 @@ query SoupPreviewPage($input: SoupInput!) {
 			items {
 				...SoupItemPreviewFields
 			}
+			stamps { ...SoupItemStampFields }
 			nextCursor
 		}
 	}
@@ -116,7 +148,12 @@ fragment MailSignalStateFields on GraphqlSoupEmailThread {
 # Local-only selection: materialize canonical preview references instead of the
 # query-dependent preview fields last written by a different tab/filter.
 fragment MailItemFields on GraphqlSoupEntity {
-	...SoupItemFields
+	...MailItemPreviewFields
+	notifications { ...SoupNotificationFields }
+}
+
+fragment MailItemPreviewFields on GraphqlSoupEntity {
+	...SoupItemPreviewFields
 	... on GraphqlSoupEmailThread {
 		mailDraftState { ...EmailDraftStateFields }
         mailAllPreview { ...MailPreviewFields }
@@ -927,4 +964,13 @@ fragment MailAccountFields on GraphqlEmailLink {
   needsReauth
   draftIsSignal
   settings { signature signatureOnRepliesForwards }
+}
+
+# A touched or notified page's order for one item, keyed as `soupItemKey`
+# keys the item (`__typename:id`). Other sorts answer none.
+fragment SoupItemStampFields on SoupItemStamp {
+	entityTypename
+	entityId
+	touchedAt
+	notifiedAt
 }

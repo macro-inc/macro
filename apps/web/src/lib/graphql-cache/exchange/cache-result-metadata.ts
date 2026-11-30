@@ -18,6 +18,11 @@ export type NormalizedCacheResultMetadata =
       revision?: CacheRevision;
       /** Local-only acknowledgement; never rejects or republishes response data. */
       persistence?: Promise<CacheRevision | undefined>;
+      /**
+       * When a query's request left for the network, in epoch milliseconds,
+       * so the server read its answer after then.
+       */
+      requestedAt?: number;
     }
   | { source: 'normalized-cache-hit' }
   | { source: 'normalized-cache-patch' }
@@ -38,11 +43,13 @@ export function normalizedCacheResultMetadata(
     return { source };
   }
   if (source !== 'live-network') return;
-  const { revision, persistence, cacheEffectsApplied } = metadata as {
-    cacheEffectsApplied?: unknown;
-    revision?: unknown;
-    persistence?: unknown;
-  };
+  const { revision, persistence, cacheEffectsApplied, requestedAt } =
+    metadata as {
+      cacheEffectsApplied?: unknown;
+      revision?: unknown;
+      persistence?: unknown;
+      requestedAt?: unknown;
+    };
   return {
     source,
     ...(typeof cacheEffectsApplied === 'boolean'
@@ -52,6 +59,7 @@ export function normalizedCacheResultMetadata(
     ...(isThenable(persistence)
       ? { persistence: persistence as Promise<CacheRevision | undefined> }
       : {}),
+    ...(typeof requestedAt === 'number' ? { requestedAt } : {}),
   };
 }
 
