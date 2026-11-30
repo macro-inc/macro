@@ -2196,6 +2196,11 @@ async fn pull_request_review_comment_with_task_id() {
         "pull_request_review_comment".to_string(),
         serde_json::json!({
             "action": "created",
+            "pull_request": {
+                "title": "some PR",
+                "body": null,
+                "head": { "ref": "main" }
+            },
             "comment": {
                 "body": "This line is related to MACRO-abc123"
             }
