@@ -7,7 +7,8 @@ implemented. An earlier static artifact stack is open and unmerged
 [#9749](https://github.com/macro-inc/macro/pull/9749),
 [#9777](https://github.com/macro-inc/macro/pull/9777) and
 [#9780](https://github.com/macro-inc/macro/pull/9780)). This design does not
-depend on that code: each part of it is reused or replaced on its merits.
+reuse that code or its decisions: it was a proof of concept, and this
+design is built fresh.
 "The open stack" below means those pull requests.
 
 ## Overview
@@ -80,7 +81,7 @@ person using it.
 | Exists today | State | What it gives this design |
 | --- | --- | --- |
 | Canvas inline artifact (`packages/graphics`, `features/block-canvas`) | Shipped, ungated | One HTML node inside one canvas. No network, no data, not shareable on its own. |
-| Standalone artifact (`crates/artifacts` in the open stack) | Open PRs, optional to reuse | A `Document` with file type `artifact`, immutable versions, scenes, a separate content origin per artifact, `macro.artifacts` in the SDK, `PublishArtifact` in macrod. Static: `connect-src 'self'`, no credential, no data bridge. |
+| Standalone artifact (`crates/artifacts` in the open stack) | Proof of concept, not reused | A `Document` with file type `artifact`, immutable versions, scenes, a separate content origin per artifact, `macro.artifacts` in the SDK, `PublishArtifact` in macrod. Static: `connect-src 'self'`, no credential, no data bridge. |
 | Scoped credentials (`crates/agent_correlation`) | Shipped | A signed credential held to a scope: reads only (`dry_run`), or anything but what reaches someone else (`no_send`). Every service that accepts the credential refuses requests outside it, and tests hold both lists to the SDK's catalog. |
 | Live questions (`DatabaseQueryNode`, `SavedQuery`) | Shipped | A saved `SELECT`, immutable and held on the server, shown in a document as a scalar, table or chart. |
 | Saved views | Shipped | Named filter definitions for email and tasks, evaluated with the viewer's access. |
@@ -912,10 +913,10 @@ Each step is useful by itself and ships behind the artifacts feature flag.
    two scopes, and issuing a credential for a person and an artifact.
    Independent of everything else.
 2. **Static artifacts.** The document type, immutable versions, files served
-   from an origin per artifact, and the frame in the web app. The open
-   stack's design fits; its code is reused or rewritten. Either way: link
-   sharing starts off, the content token names one version, and the frame
-   allows no popups and no navigating away.
+   from an origin per artifact, and the frame in the web app, built fresh
+   rather than from the open stack. Link sharing starts off, the content
+   token names one version, and the frame allows no popups and no
+   navigating away.
 3. **The runtime.** The SDK built for a browser with a transport to the
    frame, the frame's bridge, viewer consent, and artifacts nested in
    documents with props. Delivers custom views and living documents.
