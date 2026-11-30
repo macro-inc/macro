@@ -72,8 +72,7 @@ function TextFieldTextArea<T extends ValidComponent = 'textarea'>(
         'flex w-full resize-none text-ink caret-current outline-none',
         treatment(),
         'placeholder:text-ink-placeholder',
-        (!local.variant || local.variant === 'default') &&
-          inputOutlineFocusClasses,
+        local.variant !== 'embedded' && inputOutlineFocusClasses,
         'aria-invalid:border-failure aria-invalid:ring-2 aria-invalid:ring-failure/20',
         'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
         local.class
@@ -90,7 +89,7 @@ function TextFieldSurface(props: ComponentProps<'div'>) {
     <div
       {...rest}
       class={cn(
-        'min-h-12 w-full rounded-lg border border-transparent bg-control px-2.5 py-1 text-sm text-ink focus-within:border-input-focus',
+        'min-h-12 w-full rounded-lg border border-transparent bg-control px-2.5 py-1 text-sm text-ink keyboard:has-focus-visible:border-input-focus',
         local.class
       )}
     />

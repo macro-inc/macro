@@ -127,7 +127,7 @@ export function EventRsvpScopeDialog(props: {
                     {(option) => (
                       <KobalteRadioGroup.Item
                         value={option.scope}
-                        class="relative rounded-[20px] text-ink hover:bg-hover active:bg-active data-checked:bg-selected focus-within:outline-2 focus-within:outline-accent"
+                        class="relative rounded-[20px] text-ink hover:bg-hover active:bg-active data-checked:bg-selected has-focus-visible:ring-2 has-focus-visible:ring-edge-focus"
                       >
                         <KobalteRadioGroup.ItemInput />
                         <KobalteRadioGroup.ItemLabel class="flex min-h-12 items-center justify-between gap-3 px-4 py-3 text-base">

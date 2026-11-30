@@ -226,7 +226,7 @@ export function CalendarColorPicker(props: {
               </Slider.Thumb>
             </Slider.Track>
           </Slider>
-          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 focus-within:border-accent">
+          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 keyboard:has-focus-visible:border-input-focus">
             <span
               class="size-5 shrink-0 rounded-md border border-border-secondary"
               style={{ 'background-color': hex() }}

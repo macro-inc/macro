@@ -161,7 +161,7 @@ read their code, and follow that pattern rather than inventing a new one.
 - Size against the keyboard with `var(--dvh,1dvh)` and
   `var(--virtual-keyboard-height,0px)`, fallback included (Android leaves it
   unset); in JS read `virtualKeyboardVisible()`. Sheets with inputs call
-  `scrollToFocusedInput` from `onFocusIn`.
+  `scrollToFocusedInput` from the scroll body's `onFocusIn` to reveal only covered fields, never to reposition visible fields or scroll the sheet's chrome.
   Native iOS viewport clearance must be remeasured on fold/rotation even when
   the keyboard does not emit another show event.
 - Never remount a focused editor (keys on content ids, Suspense around it).

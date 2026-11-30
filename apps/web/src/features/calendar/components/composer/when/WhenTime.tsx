@@ -138,7 +138,7 @@ export function WhenTime(props: {
       <div
         ref={anchor}
         class={cn(
-          'relative shrink-0 bg-control focus-within:inset-ring-[1.5px] focus-within:inset-ring-accent',
+          'relative shrink-0 bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
           'h-8 min-w-0 flex-1 rounded-lg text-sm',
           props.compact && 'w-24.5 flex-none'
         )}

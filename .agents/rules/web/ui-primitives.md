@@ -29,6 +29,7 @@ Applies to `apps/web/src/components/ui`, including ports from shadcn-solid.
 - Keep `Input` a thin native control. Use `InputGroup` for icons, clear actions,
   inline Buttons, and shared ButtonGroup framing instead of adding composition
   props to `Input`.
+- Gate text-entry focus styles with `keyboard:focus-visible` or `keyboard:has-focus-visible`; native `:focus-visible` also matches inputs after pointer and touch focus.
 - In `InputGroup`, keep the input as the single control and place surrounding
   content in `Addon` slots. Use `align` for visual placement so accessible DOM
   order stays independent of layout.

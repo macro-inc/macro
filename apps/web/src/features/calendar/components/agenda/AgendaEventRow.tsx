@@ -42,7 +42,7 @@ export function AgendaEventRow(props: AgendaEventRowProps) {
         {startLabel()}
       </time>
       <div
-        class="calendar-agenda-event min-w-0 flex-1 overflow-hidden focus-within:ring-1 focus-within:ring-accent"
+        class="calendar-agenda-event min-w-0 flex-1 overflow-hidden"
         data-response-status={response()}
         data-selected={props.selected || undefined}
         style={{ '--event-calendar-color': props.event.calendar.color }}

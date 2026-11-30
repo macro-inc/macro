@@ -81,7 +81,7 @@ export function MonthGrid(props: {
                     <button
                       type="button"
                       data-date={formatLocalDate(day.date)}
-                      class="phone-month-day outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-accent aria-pressed:not-focus-visible:inset-ring-1 aria-pressed:inset-ring-accent"
+                      class="phone-month-day outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-edge-focus"
                       style={{ 'grid-column': index() + 1 }}
                       classList={{
                         'phone-month-day-selected':

@@ -89,6 +89,9 @@ cache serves again; then it moves to the server's id.
 
 ## Month and Agenda
 
+Desktop Month budgets event rows per day, so a busy neighbor cannot force a
+more-link into a day whose events fit. Resizing the calendar pane and changing
+between five- and six-week months recompute capacity, including during paging.
 Phone Month uses equal-height week rows above the bottom controls. All-day and
 multi-day spans precede stacked timed entries. Every pill is one fixed-height line
 with a truncated title and no time. Weekday headings use the next type-scale step
@@ -103,8 +106,10 @@ without a muted outline or opacity reduction.
 
 Agenda lists events chronologically with sticky headings and all-day events first.
 Arrows move one week; scrolling loads older/newer windows within supported dates.
-Loading, errors, empty days, and unavailable dates are distinct. Confirmed empty
-neighbors share a range heading, except Today. Date navigation anchors that heading.
+Loading shows shared date-heading and event-row skeletons with the same time
+gutter and row heights on desktop and phone. Errors, empty days, and unavailable
+dates remain distinct. Confirmed empty neighbors share a range heading, except
+Today. Date navigation anchors that heading.
 Late data and prepends preserve the visible day; equal-height event moves remain
 an anchoring limit. Rows open details; RSVP lives in details.
 Back from Search or Settings restores date and scroll position, including midnight.
@@ -126,6 +131,9 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   Today navigates and closes. Back, scrim, or downward swipe dismisses.
   Week navigation preserves the visible week's position.
 - The app's Settings shortcut remains available from desktop composer text fields.
+- Pointer and touch focus do not add calendar, composer, or sheet focus rings.
+  Keyboard focus remains visible through the component's standard `focus-visible`
+  treatment; selected events and dates keep their selection state.
 
 ## Create, edit, and pin
 
@@ -175,6 +183,9 @@ creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields
 and guest permissions. The compact title overlays scrolling without shifting
 content. Adding an optional field opens it in place; blur leaves it open and its
 remove action restores the add row.
+Drawer input focus leaves already visible fields and pinned chrome in place.
+When the keyboard covers a field, only the drawer's scroll body moves enough to
+reveal that field; switching fields during keyboard opening targets the latest one.
 
 Dates and short fixed menus expand inline. Longer/searchable menus use pages in
 the same sheet, never stacked drawers. Custom repeat stages edits: Done applies,

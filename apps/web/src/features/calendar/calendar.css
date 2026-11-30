@@ -605,10 +605,10 @@ html:not([data-touch-device="true"]) .calendar-view :is(.fc, .calendar-light-gri
 }
 
 .calendar-view :is(.fc, .calendar-light-grid) .fc-event:focus-visible,
-.calendar-agenda-event:focus-within {
+.calendar-agenda-event:has(:focus-visible) {
 	z-index: 4;
 	outline: none;
-	--calendar-event-ring: 0 0 0 1px var(--color-ink-muted);
+	--calendar-event-ring: 0 0 0 2px var(--color-edge-focus);
 }
 
 @media (hover: hover) {
