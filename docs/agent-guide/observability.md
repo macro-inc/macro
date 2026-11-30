@@ -22,6 +22,21 @@ Expected shape today: a `web-app` CLIENT span (`http POST /dss/...`, attributes 
 Secondary key: the HTTP response header `x-request-id` equals the server span's `request.id`
 attribute.
 
+## VNC viewer attempts
+
+Find `computer.screen.connect` by `screen.journey.id` and compare
+`screen.connect_generation` across reconnects. The browser's `screen.attempt`
+retains the retry counter used for backoff. The span records `screen.terminal_stage`
+and `screen.close_reason` once, at the first decoded frame or when setup ends.
+Use the ticket trace to find the corresponding `computer.screen.session` relay
+span. Its `screen.relay.stage` and `screen.relay.close_reason` identify guest
+or socket failures. An `aborted` relay stopped before its task recorded an
+ordinary end. `screen.bytes_written` counts binary bytes after a
+successful socket write. The `computer.screen.tunnel` child identifies the
+guest image and the relay or input role. The session's
+`macrod.connection.epoch` identifies a runtime connection observed on that
+harness replica.
+
 ## Finding traces without a reqid (TraceQL)
 
 - Discover services: `tempo_get-attribute-values` on `resource.service.name`.
@@ -313,6 +328,36 @@ prompt passes them:
 | `action queued behind the turn in flight` | the managing replica | Why the prompt is waiting: the in-flight turn, its action id, and `in_flight_age_secs`. |
 | `recovering a run started elsewhere` | the Cursor service | A mirror or a pre-prompt backfill is about to follow a cursor.com run; `cursor.run.still_running=true` means it will hold the turn gate until that run ends. `finished recovering …` closes it with `elapsed_ms`. |
 | `waiting for the turn gate behind a mirror …` / `acquired the turn gate` / `stopped while waiting …` / `gave up waiting for the turn gate` | the Cursor service, inside `agent.turn` | The prompt is parked behind that mirror, and how the wait ended. |
+
+## Streamed cache sync
+
+One sync is one `cache.sync_session` (a UUID) on the app's
+`graphql_cache.sync.pass` and `graphql_cache.sync.stream` spans, and the same
+value as `sync.session` (with `sync.stream_index` and `sync.client`) on the
+server's `soup.sync_stream` span, which every stream's request also reaches by
+`traceparent`. Each stream is its own trace: app stream span →
+`soup.sync_stream` → one `soup.sync_stream.page` per page → its
+`graphql.execute` (resource `graphql.sync_stream.<operation>`) and, for a
+lane-list statement, `soup.lane_list.fetch`.
+
+- A sync that gave way to paging: `graphql_cache.sync.pass` with
+  `cache.sync_outcome:fallback` and `cache.sync_fallback_reason`; the paged run
+  that follows is `graphql_cache.backfill.run` with
+  `cache.sync_mode:paged_fallback`. Compare flag on and off by
+  `cache.sync_mode` (`streamed`, `paged`, `paged_fallback`).
+- A slow or failing lane: `soup.sync_stream.page` by `sync.lane` and
+  `sync.page_outcome`; time waited for a page slot is `sync.wait_ms`.
+- One user's streams from the server side: `sync.viewer_id` (opaque) on
+  `soup.sync_stream`.
+- The stream endpoint's saturation and refusals are metrics, not spans:
+  `soup_sync.streams.open`, `soup_sync.page_slots.used`,
+  `soup_sync.turns.waiting`, `soup_sync.stream.refusals` by `reason`.
+
+The full field list is in the
+[architecture doc](../architecture/streamed-cache-sync.md#telemetry); alerts
+and switches are in the [runbook](../runbooks/streamed-cache-sync.md). Client
+spans export only for the `enable-browser-otel` cohort; the server spans and
+metrics cover everyone.
 
 ## Tauri desktop memory recordings
 

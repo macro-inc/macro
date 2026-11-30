@@ -434,6 +434,12 @@ export type ChannelMessageSearchResponseItem = {
      */
     channel_id: string;
     /**
+     * The channel's name as the viewer sees it: a DM or an unnamed private
+     * channel is named after its other participants. None if the channel
+     * could not be read.
+     */
+    channel_name?: string | null;
+    /**
      * The type of channel
      */
     channel_type: string;
@@ -2661,8 +2667,9 @@ export type UnifiedSearchRequest = {
      * address; `in:#` a channel name; and, beside `type:channel` or
      * `type:call`, `from:` a sender or speaker. `OR` between two of the
      * same operator joins them (`tag:a OR tag:b`); repeated without it,
-     * each must hold, except that two `from:` on calls, and tags joined by
-     * `OR` beside another tag, are refused with a 400. A minus before a
+     * each must hold (`tag:a OR tag:b tag:c` finds items tagged c and
+     * either a or b), except that two `from:` on calls are refused with a
+     * 400. A minus before a
      * word or quoted phrase (`-draft`, `-"team lunch"`) leaves out every
      * item that word would match as a search term, in each kind the search
      * reaches (mail holding it in any part); a minus inside a word

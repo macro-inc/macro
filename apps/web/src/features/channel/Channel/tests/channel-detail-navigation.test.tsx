@@ -16,8 +16,10 @@ const mocks = vi.hoisted(() => ({
   pass: (props: { children?: JSX.Element }) => props.children,
   requests: [] as (ChannelTargetRequest | undefined)[],
   joinRequested: false,
+  native: false,
   channel: undefined as DirectoryChannel | undefined,
   dmWork: [] as { direct: boolean; members: readonly string[] }[],
+  callTabIds: [] as (string | undefined)[],
 }));
 
 const analytics = vi.hoisted(() => ({ pageView: vi.fn(), track: vi.fn() }));
@@ -86,7 +88,12 @@ vi.mock('@channel/Call/ChannelCallAutoJoin', () => ({
 vi.mock('@channel/Call/ChannelCallButton', () => ({
   ChannelCallButton: () => null,
 }));
-vi.mock('@channel/Call/ChannelCallTab', () => ({ ChannelCallTab: () => null }));
+vi.mock('@channel/Call/ChannelCallTab', () => ({
+  ChannelCallTab: (props: { callId?: string }) => {
+    createComputed(() => mocks.callTabIds.push(props.callId));
+    return null;
+  },
+}));
 vi.mock('@channel/Call/use-call', () => ({
   useCall: () => ({ isInThisChannel: () => false }),
 }));
@@ -130,9 +137,11 @@ vi.mock('@core/constant/allBlocks', () => ({
 vi.mock('../ChannelTopBarLiveIndicators', () => ({
   ChannelLiveIndicators: () => null,
 }));
-vi.mock('../use-channel-tab-items', () => ({
-  canUseInlineCallTab: () => false,
-  normalizeChannelTab: (tab: string) => tab,
+vi.mock('@channel/Call/use-callkit', () => ({
+  isNativeCallEnabled: () => mocks.native,
+}));
+vi.mock('../use-channel-tab-items', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../use-channel-tab-items')>()),
   useChannelTabItems: () => () => [],
 }));
 
@@ -155,8 +164,10 @@ beforeEach(() => {
   analytics.track.mockClear();
   mocks.requests.length = 0;
   mocks.joinRequested = false;
+  mocks.native = false;
   mocks.channel = undefined;
   mocks.dmWork.length = 0;
+  mocks.callTabIds.length = 0;
 });
 afterEach(cleanup);
 
@@ -284,4 +295,24 @@ describe('channel detail navigation', () => {
       messageId: 'message-2',
     });
   });
+
+  it.each([false, true])(
+    'opens a session-bound waiting room without joining (native=%s)',
+    async (native) => {
+      mocks.native = native;
+      render(() => (
+        <ChannelDetail channelId={CHANNEL_ID}>{() => null}</ChannelDetail>
+      ));
+      const callId = '01991b2a-f4e0-7000-a000-111111111111';
+      await navigate({ open_call_tab: callId });
+      expect(mocks.callTabIds.at(-1)).toBe(callId);
+      expect(mocks.joinRequested).toBe(false);
+
+      if (!native) {
+        await navigate({ open_call_tab: 'true' });
+        expect(mocks.callTabIds.at(-1)).toBeUndefined();
+        expect(mocks.joinRequested).toBe(false);
+      }
+    }
+  );
 });

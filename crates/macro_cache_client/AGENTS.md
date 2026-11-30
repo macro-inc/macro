@@ -30,7 +30,7 @@ behind its own Cargo feature.
 ## Boundaries
 
 - Depends on: `macro_redis`, `email_validator` (optional, per rate-limit
-  feature).
+  feature), `zeroize` (a redeemed session's refresh token is zeroed on drop).
 - Used by: `authentication_service`.
 
 ## Recipes

@@ -4486,6 +4486,7 @@ export type SessionCreationData = {
 
 export type SessionCreationErrors = {
     400: ErrorResponse;
+    401: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -4507,6 +4508,8 @@ export type SessionLoginVerifiedData = {
 export type SessionLoginVerifiedErrors = {
     400: ErrorResponse;
     500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
 };
 
 export type SessionLoginVerifiedError = SessionLoginVerifiedErrors[keyof SessionLoginVerifiedErrors];
@@ -4533,6 +4536,8 @@ export type SessionLoginErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
 };
 
 export type SessionLoginError = SessionLoginErrors[keyof SessionLoginErrors];

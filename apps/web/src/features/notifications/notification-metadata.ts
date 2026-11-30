@@ -316,8 +316,10 @@ export function getNotificationContent(
       .with({ tag: 'password_access_requested' }, () => undefined)
       .with({ tag: 'inbox_reauth_required' }, (m) => m.content.emailAddress)
       // Names nothing the recipient may not see: their rules show the rest.
-      .with({ tag: 'crm_email_sharing_changed' }, () =>
-        t('crm.emailSharingChangedBody')
+      .with({ tag: 'crm_email_sharing_changed' }, (m) =>
+        m.content.reason === 'contacts_merged'
+          ? t('crm.emailSharingChangedPeopleBody')
+          : t('crm.emailSharingChangedBody')
       )
       .with(
         { tag: 'agent_session_settled' },

@@ -28,13 +28,30 @@ async fn stored_code(cache: &MacroCache) -> String {
     code
 }
 
-async fn refreshes(refresh_token: &str) -> Result<(String, String), &'static str> {
+async fn refreshes(refresh_token: &str) -> Result<(String, String), FusionAuthClientError> {
     assert_eq!(refresh_token, STORED_REFRESH_TOKEN);
     Ok((NEW_ACCESS_TOKEN.into(), NEW_REFRESH_TOKEN.into()))
 }
 
-async fn refresh_fails(_refresh_token: &str) -> Result<(String, String), &'static str> {
-    Err("identity provider unavailable")
+/// FusionAuth is down: a retry may succeed.
+async fn refresh_fails(_refresh_token: &str) -> Result<(String, String), FusionAuthClientError> {
+    Err(FusionAuthClientError::Upstream {
+        service: fusionauth::error::SERVICE_NAME,
+        failure: upstream_error::UpstreamFailure::Unavailable,
+    })
+}
+
+/// FusionAuth failed in a way that is not an outage, which a retry may
+/// still get past.
+async fn refresh_errs(_refresh_token: &str) -> Result<(String, String), FusionAuthClientError> {
+    Err(FusionAuthClientError::UserDoesNotExist)
+}
+
+/// The stored refresh token is revoked or expired: no retry can succeed.
+async fn refresh_token_dead(
+    _refresh_token: &str,
+) -> Result<(String, String), FusionAuthClientError> {
+    Err(FusionAuthClientError::InvalidRefreshToken)
 }
 
 #[tokio::test]
@@ -85,6 +102,11 @@ async fn a_failed_refresh_leaves_the_code_for_a_retry() {
     let code = stored_code(&cache).await;
 
     let failed = redeem_session_code(&cache, &code, None, refresh_fails).await;
+    assert!(
+        matches!(failed, Err(RedeemError::Upstream(_))),
+        "{failed:?}"
+    );
+    let failed = redeem_session_code(&cache, &code, None, refresh_errs).await;
     assert!(matches!(failed, Err(RedeemError::Refresh)), "{failed:?}");
 
     let retried = redeem_session_code(&cache, &code, None, refreshes).await;
@@ -97,12 +119,48 @@ async fn a_failed_refresh_leaves_the_code_for_a_retry() {
     );
 }
 
+#[tokio::test]
+async fn an_outage_answers_502_or_503_and_a_failure_500() {
+    let cache = cache();
+    let code = stored_code(&cache).await;
+
+    let outage = redeem_session_code(&cache, &code, None, refresh_fails)
+        .await
+        .unwrap_err()
+        .into_response();
+    assert_eq!(outage.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let failure = redeem_session_code(&cache, &code, None, refresh_errs)
+        .await
+        .unwrap_err()
+        .into_response();
+    assert_eq!(failure.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[tokio::test]
+async fn a_dead_refresh_token_spends_the_code_and_answers_invalid() {
+    let cache = cache();
+    let challenge = challenge_of(VERIFIER);
+    let codes = [
+        (stored_code(&cache).await, None),
+        (bound_code(&cache).await, Some(&challenge)),
+    ];
+    for (code, challenge) in codes {
+        let dead = redeem_session_code(&cache, &code, challenge, refresh_token_dead).await;
+        assert!(matches!(dead, Err(RedeemError::Invalid)), "{dead:?}");
+
+        // Not put back: a retry finds nothing to redeem.
+        let retried = redeem_session_code(&cache, &code, challenge, refreshes).await;
+        assert!(matches!(retried, Err(RedeemError::Invalid)), "{retried:?}");
+    }
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn redemption_telemetry_carries_no_code_or_token() {
-    // Fails a refresh (the code is restored), redeems the code, replays it,
-    // then redeems another one.
+    // Fails a refresh twice (the code is restored), redeems the code,
+    // replays it, then redeems another one.
     async fn every_outcome(cache: &MacroCache, codes: &[String; 2]) {
         let _ = redeem_session_code(cache, &codes[0], None, refresh_fails).await;
+        let _ = redeem_session_code(cache, &codes[0], None, refresh_errs).await;
         let _ = redeem_session_code(cache, &codes[0], None, refreshes).await;
         let _ = redeem_session_code(cache, &codes[0], None, refreshes).await;
         let _ = redeem_session_code(cache, &codes[1], None, refreshes).await;
@@ -117,7 +175,12 @@ async fn redemption_telemetry_carries_no_code_or_token() {
     every_outcome(&cache, &codes).await;
     let text = traces.text();
 
-    for outcome in ["refresh_failed", "redeemed", "invalid"] {
+    for outcome in [
+        "refresh_upstream_failed",
+        "refresh_failed",
+        "redeemed",
+        "invalid",
+    ] {
         assert!(
             text.contains(&format!("outcome=\"{outcome}\"")),
             "missing {outcome}: {text}"
@@ -199,13 +262,32 @@ async fn a_bound_code_redeems_only_with_its_verifier() {
 }
 
 #[tokio::test]
+async fn a_verified_redemption_never_takes_a_plain_code() {
+    let cache = cache();
+    let code = stored_code(&cache).await;
+
+    // A plain code (minted for whatever account sent the link) cannot sign
+    // in an app that asked for a bound one, whatever verifier it presents.
+    let refused =
+        redeem_session_code(&cache, &code, Some(&challenge_of(VERIFIER)), refreshes).await;
+    assert!(matches!(refused, Err(RedeemError::Invalid)), "{refused:?}");
+
+    // It stays for its own, plain redemption.
+    let plain = redeem_session_code(&cache, &code, None, refreshes).await;
+    assert!(plain.is_ok(), "{plain:?}");
+}
+
+#[tokio::test]
 async fn a_failed_refresh_leaves_a_bound_code_bound() {
     let cache = cache();
     let code = bound_code(&cache).await;
     let challenge = challenge_of(VERIFIER);
 
     let failed = redeem_session_code(&cache, &code, Some(&challenge), refresh_fails).await;
-    assert!(matches!(failed, Err(RedeemError::Refresh)), "{failed:?}");
+    assert!(
+        matches!(failed, Err(RedeemError::Upstream(_))),
+        "{failed:?}"
+    );
 
     let without_verifier = redeem_session_code(&cache, &code, None, refreshes).await;
     assert!(
@@ -232,8 +314,13 @@ async fn bound_redemption_telemetry_carries_no_code_token_or_verifier() {
     refused_then_redeemed(&cache, &code).await;
     let text = traces.text();
 
-    assert!(text.contains("outcome=\"challenge_mismatch\""), "{text}");
-    assert!(text.contains("bound=true"), "{text}");
+    // The refused attempt's own span says the code was bound.
+    assert!(
+        text.lines()
+            .any(|line| line.contains("outcome=\"challenge_mismatch\"")
+                && line.contains("bound=true")),
+        "{text}"
+    );
     for secret in [
         code.as_str(),
         VERIFIER,

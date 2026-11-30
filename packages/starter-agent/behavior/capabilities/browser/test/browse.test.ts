@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Tab } from '@macro-inc/muppet/utilities/browser';
 import type { Trace } from '../../../agent/claude.ts';
 import { hostOf, mostText, type Step, step } from '../browse.ts';
+import type { Driver } from '../driver.ts';
 
 /** A tab that records what was done to it. */
 const fakeTab = (page = 'Hello') => {
@@ -56,6 +57,17 @@ const recording = () => {
   return { spans, trace };
 };
 
+/** A browser whose newest tab is `tab`, driven by `driving`. */
+const ports = (
+  tab: Tab,
+  trace: Trace,
+  driving: Driver = { kind: 'agent' }
+) => ({
+  driver: async () => driving,
+  withTab: <Value>(use: (tab: Tab) => Promise<Value>) => use(tab),
+  trace,
+});
+
 test('a login: open, type the user, paste the password, click; each a span with only kind, host and outcome', async () => {
   const { tab, done } = fakeTab();
   const { spans, trace } = recording();
@@ -65,7 +77,7 @@ test('a login: open, type the user, paste the password, click; each a span with 
     { kind: 'paste', selector: '#password' },
     { kind: 'click', text: 'Sign in' },
   ];
-  for (const action of steps) await step({ tab, trace }, action);
+  for (const action of steps) await step(ports(tab, trace), action);
   expect(done).toEqual([
     'goto https://example.com/login?token=secret',
     'fill #user agent@example.com',
@@ -81,7 +93,10 @@ test('a login: open, type the user, paste the password, click; each a span with 
   expect(spans[0]?.fields).toEqual({
     'browser.step': 'open',
     'browser.host': 'example.com',
-    'browser.outcome': 'ok',
+    'computer.family': 'browser',
+    'computer.action': 'open',
+    'computer.driver': 'agent',
+    'computer.outcome': 'ok',
   });
   // Nothing typed, no path or query, no page text.
   expect(JSON.stringify(spans)).not.toContain('agent@example.com');
@@ -91,7 +106,7 @@ test('a login: open, type the user, paste the password, click; each a span with 
 test('a read is wrapped as untrusted data and capped', async () => {
   const { tab } = fakeTab('x'.repeat(mostText + 100));
   const { trace } = recording();
-  const read = await step({ tab, trace }, { kind: 'read' });
+  const read = await step(ports(tab, trace), { kind: 'read' });
   expect(read.text).toStartWith('<untrusted_page_content>');
   expect(read.text).toContain('x'.repeat(mostText));
   expect(read.text).not.toContain('x'.repeat(mostText + 1));
@@ -102,13 +117,73 @@ test('only web pages open, and a failed step is a failed span', async () => {
   const { tab, done } = fakeTab();
   const { spans, trace } = recording();
   for (const url of ['file:///etc/passwd', 'chrome://settings', 'javascript:1'])
-    await expect(step({ tab, trace }, { kind: 'open', url })).rejects.toThrow(
-      'only http and https'
-    );
+    await expect(
+      step(ports(tab, trace), { kind: 'open', url })
+    ).rejects.toThrow('only http and https');
   expect(done).toEqual([]);
   expect(
-    spans.every(({ fields }) => fields['browser.outcome'] === 'failed')
+    spans.every(({ fields }) => fields['computer.outcome'] === 'error')
   ).toBe(true);
+});
+
+test('while the owner drives the screen, a step is blocked: it never touches the tab, and its span says why without who', async () => {
+  const { tab, done } = fakeTab();
+  const { spans, trace } = recording();
+  await expect(
+    step(ports(tab, trace, { kind: 'owner' }), {
+      kind: 'type',
+      selector: '#message',
+      text: 'hello from the agent',
+    })
+  ).rejects.toThrow('your owner is driving your screen');
+  expect(done).toEqual([]);
+  expect(spans[0]?.fields).toEqual({
+    'browser.step': 'type',
+    'computer.family': 'browser',
+    'computer.action': 'type',
+    'computer.driver': 'owner',
+    'computer.outcome': 'blocked_owner_control',
+  });
+  expect(JSON.stringify(spans)).not.toContain('hello from the agent');
+  expect(JSON.stringify(spans)).not.toContain('#message');
+});
+
+test('while the CAPTCHA solver holds the browser, a step is blocked, without its solve id', async () => {
+  const { tab, done } = fakeTab();
+  const { spans, trace } = recording();
+  await expect(
+    step(ports(tab, trace, { kind: 'solver', solveId: 'solve-123' }), {
+      kind: 'read',
+    })
+  ).rejects.toThrow('CAPTCHA solver');
+  expect(done).toEqual([]);
+  expect(spans[0]?.fields['computer.outcome']).toBe('blocked_solver');
+  expect(spans[0]?.fields['computer.driver']).toBe('solver');
+  expect(JSON.stringify(spans)).not.toContain('solve-123');
+});
+
+test('a browser that never answers is unavailable, not a failed step', async () => {
+  const { spans, trace } = recording();
+  const failures: string[] = [];
+  const unreachable: Trace = (name, run) =>
+    trace(name, (span) =>
+      run({ ...span, fail: (category) => failures.push(category) })
+    );
+  await expect(
+    step(
+      {
+        driver: async () => ({ kind: 'agent' }),
+        withTab: async () => {
+          throw new Error('connect ECONNREFUSED 127.0.0.1:9223');
+        },
+        trace: unreachable,
+      },
+      { kind: 'open', url: 'https://example.com/' }
+    )
+  ).rejects.toThrow('ECONNREFUSED');
+  expect(spans[0]?.fields['computer.outcome']).toBe('unavailable');
+  expect(failures).toEqual(['browser_unavailable']);
+  expect(JSON.stringify(spans)).not.toContain('example.com');
 });
 
 test("a span's host is only the host", () => {

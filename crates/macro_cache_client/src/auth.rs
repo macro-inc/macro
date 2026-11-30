@@ -1,5 +1,6 @@
 use anyhow::Context;
 use redis::AsyncCommands;
+use zeroize::Zeroize;
 
 use crate::MacroCache;
 
@@ -27,20 +28,29 @@ pub static MACRO_SIGNUP_META_EXPIRY_SECONDS: u64 = MACRO_JUST_SIGNED_UP_EXPIRY_S
 const REFRESH_TOKEN_FIELD: &str = "refresh_token";
 const CHALLENGE_FIELD: &str = "challenge";
 
-/// Redeems a session code in one step. A plain code (`KEYS[1]`) is taken
-/// as it is. A bound code (`KEYS[2]`) is taken only when `ARGV[1]` is its
-/// challenge; otherwise it stays, so a caller without the verifier cannot
-/// spend it. Returns `{status, refresh_token, deadline_ms, challenge}`, or
-/// nil when neither key exists. The deadline is on Redis's own clock, so a
-/// restore can keep it whatever time passes in between.
+/// Redeems a session code in one step. Without a challenge (`ARGV[1]` is
+/// empty) only a plain code (`KEYS[1]`) is taken; a bound code (`KEYS[2]`)
+/// answers `mismatch` and stays, so a caller without the verifier cannot
+/// spend it. With a challenge only a bound code is taken, and only when the
+/// challenge is its own: a plain code is never redeemed there, or a code
+/// minted for one account could sign in the app that asked to be bound to
+/// another. Returns `{status, refresh_token, deadline_ms, challenge}`, or nil
+/// when no code the caller may redeem exists. The deadline is on Redis's own
+/// clock, so a restore can keep it whatever time passes in between.
 const TAKE_MOBILE_LOGIN_SESSION: &str = r"
 local clock = redis.call('TIME')
 local now_ms = clock[1] * 1000 + math.floor(clock[2] / 1000)
-local refresh_token = redis.call('GET', KEYS[1])
-if refresh_token then
-  local deadline_ms = now_ms + redis.call('PTTL', KEYS[1])
-  redis.call('DEL', KEYS[1])
-  return {'taken', refresh_token, deadline_ms, ''}
+if ARGV[1] == '' then
+  local refresh_token = redis.call('GET', KEYS[1])
+  if refresh_token then
+    local deadline_ms = now_ms + redis.call('PTTL', KEYS[1])
+    redis.call('DEL', KEYS[1])
+    return {'taken', refresh_token, deadline_ms, ''}
+  end
+  if redis.call('EXISTS', KEYS[2]) == 1 then
+    return {'mismatch', '', 0, ''}
+  end
+  return false
 end
 local bound = redis.call('HMGET', KEYS[2], 'refresh_token', 'challenge')
 if not bound[1] then
@@ -85,7 +95,8 @@ fn bound_mobile_login_session_key(session_code: &str) -> String {
 
 /// A redeemed session code's session: the refresh token it was minted for,
 /// the challenge it was bound to, if any, and when the code expires, in
-/// milliseconds on Redis's clock. `Debug` leaves the token and challenge out.
+/// milliseconds on Redis's clock. `Debug` leaves the token and challenge out,
+/// and dropping it zeroes them.
 pub struct MobileLoginSession {
     refresh_token: String,
     challenge: Option<String>,
@@ -104,6 +115,13 @@ impl MobileLoginSession {
     }
 }
 
+impl Drop for MobileLoginSession {
+    fn drop(&mut self) {
+        self.refresh_token.zeroize();
+        self.challenge.zeroize();
+    }
+}
+
 impl std::fmt::Debug for MobileLoginSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MobileLoginSession")
@@ -118,7 +136,8 @@ impl std::fmt::Debug for MobileLoginSession {
 pub enum MobileLoginRedemption {
     /// The code redeemed, and it is gone.
     Taken(MobileLoginSession),
-    /// The code is unknown, expired or already redeemed.
+    /// The code is unknown, expired or already redeemed, or it is a plain
+    /// code presented with a challenge, which it never redeems for (it stays).
     Missing,
     /// The code is bound to a challenge the caller did not present. It stays
     /// live for the caller that holds the verifier.
@@ -215,7 +234,7 @@ impl MacroCache {
     /// Redeems a session code: returns its session and deletes it in one
     /// atomic step, so a code succeeds at most once however many callers race
     /// for it. A bound code redeems only when `challenge` is the one it was
-    /// stored with.
+    /// stored with, and a plain code only when there is no `challenge`.
     pub async fn take_mobile_login_session(
         &self,
         session_code: &str,
