@@ -16,7 +16,7 @@ import {
   directoryParticipant,
 } from '@queries/channel/tests/directory-channel';
 import { cleanup, render } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { batch, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const viewer = vi.hoisted(() => ({ id: 'viewer' as string | undefined }));
@@ -72,6 +72,14 @@ function fillingDirectory(viewsCurrent = true) {
     fill(next: readonly DirectoryChannel[]) {
       setChannels(next);
       setComplete(true);
+    },
+    /** Starts over empty, as the app's directory does when the cache goes
+     * away or comes back. */
+    restart() {
+      batch(() => {
+        setChannels([]);
+        setComplete(false);
+      });
     },
     setChannels,
     setViewsCurrent,
@@ -143,6 +151,54 @@ describe('useChannel', () => {
     filling.fill([directoryChannel('first', { name: 'Renamed' })]);
     expect(channel()?.name).toBe('Renamed');
     filling.fill([directoryChannel('first', { isParticipant: false })]);
+    expect(channel()).toBeUndefined();
+  });
+
+  const FIRST = channelUuid('first');
+
+  function setupChannel(channelId: () => string) {
+    const filling = fillingDirectory();
+    let channel!: () => DirectoryChannel | undefined;
+    render(() => (
+      <ChannelDirectoryProvider directory={filling.directory}>
+        {(() => {
+          channel = useChannel(channelId);
+          return null;
+        })()}
+      </ChannelDirectoryProvider>
+    ));
+    return { ...filling, channel: () => channel() };
+  }
+
+  it('keeps a channel it found while a directory that starts over cannot tell, until it answers', () => {
+    const { fill, restart, channel } = setupChannel(() => FIRST);
+    fill([directoryChannel(FIRST, { name: 'First' })]);
+    const found = channel();
+
+    restart();
+    expect(channel()).toBe(found);
+
+    fill([directoryChannel(FIRST, { name: 'Renamed' })]);
+    expect(channel()?.name).toBe('Renamed');
+    restart();
+    fill([directoryChannel(channelUuid('other'))]);
+    expect(channel()).toBeUndefined();
+  });
+
+  it('keeps no channel for another viewer', () => {
+    const { fill, restart, channel } = setupChannel(() => FIRST);
+    fill([directoryChannel(FIRST)]);
+    viewer.id = 'someone-else';
+    restart();
+    expect(channel()).toBeUndefined();
+  });
+
+  it('keeps no channel for another channel id', () => {
+    const [id, setId] = createSignal(FIRST);
+    const { fill, restart, channel } = setupChannel(id);
+    fill([directoryChannel(FIRST)]);
+    restart();
+    setId(channelUuid('second'));
     expect(channel()).toBeUndefined();
   });
 });

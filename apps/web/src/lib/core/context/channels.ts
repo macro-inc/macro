@@ -148,6 +148,9 @@ function askWhileOpen(
   fireAndForget(flow ? flow.run(ask) : ask(), 'channel-viewed-at');
 }
 
+/** A lookup as last shown, with the viewer it was shown to. */
+type ShownLookup = { viewer: string | undefined; lookup: ChannelLookup };
+
 type ChannelDirectoryProviderProps = {
   /** The directory to provide: the app entry passes
    * `createAppChannelDirectory()`, tests and fixtures their own. */
@@ -170,15 +173,30 @@ export const [
 );
 
 /** One channel the viewer joined: `pending` while a cold directory cannot
- * tell yet, `missing` when it is not one of theirs. */
+ * tell yet, `missing` when it is not one of theirs. A channel it found stays
+ * found while the directory cannot tell again, until it answers: the app's
+ * directory starts over empty when the cache goes away or comes back, and a
+ * channel on screen must not blink out meanwhile. */
 export function useChannelLookup(
   channelId: string | Accessor<string>
 ): Accessor<ChannelLookup> {
   const directory = useChannelDirectory();
+  const viewer = useUserId();
   // A by-id read the lookup starts joins the view that asked, while it loads.
   const flow = useFlowTrace();
   const id = typeof channelId === 'string' ? () => channelId : channelId;
-  return createMemo(() => directory.lookup(id(), flow), undefined, {
+  const shown = createMemo((previous: ShownLookup | undefined): ShownLookup => {
+    const next = { viewer: viewer(), lookup: directory.lookup(id(), flow) };
+    if (
+      next.lookup.status === 'pending' &&
+      previous?.lookup.status === 'loaded' &&
+      previous.lookup.channel.id === id() &&
+      previous.viewer === next.viewer
+    )
+      return previous;
+    return next;
+  });
+  return createMemo(() => shown().lookup, undefined, {
     equals: sameChannelLookup,
   });
 }
