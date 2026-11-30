@@ -55,6 +55,10 @@ pub struct Exec<'a> {
     pub pause_ms: Option<u64>,
     /// Whether `idle` ops call the host's idle point directly.
     pub idle_hook: bool,
+    /// Whether an older cache's Mail attachment facts are written a batch
+    /// before each op, rather than all before the first op after an open.
+    /// Either way the rest are written after the last op.
+    pub attachment_batches_per_op: bool,
     /// Whether each hydrate is staged ahead of the op before it (see `stage_ahead`).
     pub stage_hydrates: bool,
     /// The share of hydrates run with reads issued while they run (see `check_split`).
@@ -168,6 +172,7 @@ impl<'a> Exec<'a> {
             counters: BTreeMap::new(),
             pause_ms: None,
             idle_hook: true,
+            attachment_batches_per_op: false,
             stage_hydrates: false,
             concurrent_reads: 0.0,
             #[cfg(staged_hydrate)]
@@ -363,6 +368,8 @@ impl<'a> Exec<'a> {
             {
                 self.stage_ahead(index + 1, next).await;
             }
+            self.attachment_facts(!self.attachment_batches_per_op)
+                .await?;
             let write = self.arm_fault(index, Fault::Write);
             let read = self.arm_fault(index, Fault::Read);
             let stepped = self.step(index, op).await;
@@ -373,6 +380,26 @@ impl<'a> Exec<'a> {
                 self.disarm_fault(Fault::Read);
             }
             stepped?;
+        }
+        // Both ways end with every batch written, so what they stored compares.
+        self.attachment_facts(true).await?;
+        Ok(())
+    }
+
+    /// Writes the batches of the Mail attachment facts an older cache still
+    /// lacks, as the host's idle task does between commands: all of them, or
+    /// one. Until the last, lists that read them are left to the server
+    /// (unsupported), so where the batches land shows in the trace only as
+    /// that. Counted, not traced; a failed batch fails the seed.
+    async fn attachment_facts(&mut self, all: bool) -> Result<(), String> {
+        while let Some(batch) = self.handle().fuzz_attachment_batch().await {
+            let Some(more) = batch? else {
+                break;
+            };
+            self.count("attachment-facts.batch");
+            if !more || !all {
+                break;
+            }
         }
         Ok(())
     }

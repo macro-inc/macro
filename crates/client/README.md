@@ -622,6 +622,54 @@ projection rebuild upgrades existing indexes once on open, preserving normalized
 records, storage generation, and queued mutations. Routine opens with the current
 projection version do not scan the corpus.
 
+Mail attachment kind facts (`mail-attachment`, one exact value per kind) come from
+a thread's `attachments` and each attachment record's `mimeType`, by the MIME
+prefixes the server's thread attachment flags use (`AttachmentKind::mime_prefixes`).
+A cache written before the projection carried them gets them mostly after it
+opens (`storage/mail_attachments.rs`), from the records it holds, so the open costs
+what it did before. The open gives the Mail documents of queued writes their
+threads' kinds, before an engine loads the queue (a push composes a thread's shadow
+from its queued document again, and one queued by an older build holds none); it
+is bounded by the queue. The host then writes the rest a batch at a time while the
+engine is idle (`TursoStorage::write_attachment_facts`, called by the browser
+worker's and the native plugin's idle work before the WAL copy below), each batch
+in its own transaction: 64 authoritative Mail documents per batch, then the Mail
+shadows. Until the last batch the storage reports the attribute as backfilling
+(`PredicateIndexStorage::backfilling`), and a Mail list filter that reads it is
+answered from the server, as by a build without the facts
+(`soup_filter_cache_adapter::mail::page`). When its first page comes back, the write
+passes write the batches left before reconciliation reads the page
+(`PredicateIndexStorage::finish_backfill`): the page is evidence of what every
+thread in its window holds, so each must hold its facts first. That costs at most
+the backfill once, for a filter that reads them in the seconds after the open. The
+derived sort list (meta `sort_fact_derivations`) records them as
+`mail-attachment-facts:1` once written, and while the batches run the next one
+(`mail-attachment-facts:1@a.0.512`),
+so the next open goes on from there. Every storage-13 build rewrites that list with
+its own entries on open, so after an older build had the cache (a rollback) the next
+open starts the batches over. A batch gives each authoritative document the kinds
+its thread record names in place of any it held, so ones an older build left stale
+(it stores a thread's new attachments without rewriting them) go too. A document
+written meanwhile has the facts from its projection. The last batch marks the kinds
+of every complete Mail shadow uncertain and writes no fact: a shadow composed before
+then may have been composed over a document without its kinds, and which composition
+wrote it last is not stored (a push composes without the aliases settled creates
+left, a settlement with them). The thread's next composition replaces the shadow
+and its uncertainty. Until no marked shadow is left (`mail-attachment-facts:1@d`,
+`PredicateIndexStorage::doubted_shadows`), a list filtered by kind is still
+answered from the server, and reconciliation of its first page decides a marked
+thread from its stored document: the page is evidence about it, and the queue
+replay that decides any thread with queued writes compares its result with the
+shadow but for the kinds. Every prefix of that replay reads each write as the server
+applies it, one queued under a local key reaching the thread its settled create named,
+because the masked kinds would hide an edit made under that key; its end may match the
+shadow, or the whole queue as stored may, composed as a push composes it. Each prefix is
+composed as storage composes a shadow, the attribute limit checked on its result. A shadow composed from a
+queued document keeps that document's kinds until the write settles. Documents past the
+attribute limit are marked incomplete, as the derived sort backfill does. Records, queued mutations, storage generation and
+the storage version stay. An attachment record the cache does not hold gives no kind
+until a response names it with its type.
+
 ## Local filter execution
 
 Single-partition queries first probe at most `max(64, 2 * limit)` sort-index
@@ -743,6 +791,13 @@ points:
   as part of that write, so a backfill that never goes quiet still bounds the
   WAL and what an open after a crash reads back.
 - A healthy close copies the WAL and empties its file.
+
+Before the idle copy, an engine still writing Mail attachment facts into an older
+cache (see the Mail attachment kind facts above) writes one batch per idle turn,
+and the next right after it while no request has arrived. On the web each batch is
+a `graphql_cache.attachment_facts` event (`cache.count` threads read,
+`cache.duration_ms` the batch took); on native hosts each is a
+`graphql_cache.native.attachment_facts` span.
 
 Each of these is a passive checkpoint followed by a restart checkpoint with
 nothing left to copy. The restart starts the log over and keeps the

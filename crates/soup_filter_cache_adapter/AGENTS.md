@@ -87,6 +87,31 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
 - A thread may have Drafts/Sent previews with no All Mail preview (junk);
   keep those projections complete and let each tab apply its own membership.
 
+- Mail attachment kinds come from the thread's `attachments` refs and each
+  attachment record's `mimeType`, read from the response or else from storage;
+  `attachments` is a projection input, not a Mail profile field. A response that
+  does not select `attachments` keeps the stored kinds. Keep the rule in step with
+  cache-turso's backfill (`storage/mail_attachments.rs`). While storage still
+  writes a fact into documents it stored before it had it
+  (`PredicateIndexStorage::backfilling`), a query reading it is answered from the
+  server: `mail::page` answers a query that `awaits_backfill` as unsupported,
+  and the write passes of its first page write the facts first
+  (`write_passes::write_awaited_facts`), since reconciliation reads the page as
+  evidence of what every document in its window holds. Reconciliation refuses
+  a page that reaches it while they are missing. After the batches, storage
+  may still doubt shadows composed before them
+  (`PredicateIndexStorage::doubted_shadows`), which the index leaves out of
+  every query reading the fact: `mail::page` answers such a query as
+  unsupported while any is left, and reconciliation adds the ones a page left
+  out to the threads it checks. Every prefix of their replay applies the
+  queued writes as the server does, a write under a local key reaching the
+  thread its settled create named (the alias records, as the engine loads its
+  queue); its end, or the whole queue as stored composed as a push composes
+  it (without the aliases), must match the shadow but for the doubted facts.
+  Each prefix is composed as storage composes a shadow
+  (`compose_effective_optimistic_prefixes`), so a write past the attribute
+  limit that a later one undoes does not end the replay.
+
 - Get an operation's parsed form from `parsed_document`, never
   `Document::parse`: one cache write passes the same text through the
   projection, notification, mail and property passes, and parsing a 20 KB Soup
