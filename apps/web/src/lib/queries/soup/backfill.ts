@@ -1164,6 +1164,8 @@ export function useSoupBackfills(
         finished.lanes.clear();
         setCacheResets((resets) => resets + 1);
       }
+      // After the count: the contact backfill reads it untracked, when this
+      // bump runs it again.
       setCacheGeneration((generation) => generation + 1);
     });
     onCleanup(unsubscribe);

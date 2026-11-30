@@ -310,7 +310,7 @@ export function useContactBackfill(
   host: Accessor<BackfillHost | undefined>,
   generation: Accessor<number>,
   /** Goes up on each change that says `storage: 'reset'`. */
-  resets: Accessor<number> = () => 0
+  resets: Accessor<number>
 ): void {
   const account = useQueryAccount();
   const listsSelected = useContactListsSelected();
@@ -341,9 +341,11 @@ export function useContactBackfill(
         try {
           const result = await Effect.runPromise(
             runContactBackfill(id, cache, {
-              // A run of an earlier selection can finish after this one starts.
+              // A run of an earlier selection, or from before a told reset, can
+              // finish after this one starts.
               refresh:
                 processed.scope !== scope ||
+                processed.resets !== told ||
                 requested !== processed.invalidation,
               lists,
               onProgress: (progress) => {

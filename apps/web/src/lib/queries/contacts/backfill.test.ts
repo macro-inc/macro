@@ -248,7 +248,12 @@ it.each(['account', 'session', 'generation', 'dispose'])(
       }
     );
     const mounted = render(() => {
-      useContactBackfill(user, () => cache, generation);
+      useContactBackfill(
+        user,
+        () => cache,
+        generation,
+        () => 0
+      );
       return null;
     });
     await started.promise;
@@ -273,7 +278,8 @@ it('scans no sooner than hourly after an engine replacement', async () => {
     useContactBackfill(
       () => viewer,
       () => cache,
-      generation
+      generation,
+      () => 0
     );
     return null;
   });
@@ -573,6 +579,7 @@ it('restarts the mounted runner with lists when the flag turns on', async () => 
     useContactBackfill(
       () => viewer,
       () => cache,
+      () => 0,
       () => 0
     );
     return null;
@@ -640,6 +647,7 @@ it('returns to a recent plain checkpoint when the flag turns off', async () => {
     useContactBackfill(
       () => viewer,
       () => cache,
+      () => 0,
       () => 0
     );
     return null;
