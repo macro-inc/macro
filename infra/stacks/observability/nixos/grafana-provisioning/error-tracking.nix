@@ -533,7 +533,7 @@ let
         inherit env;
         kind = "new";
         title = "New error issue";
-        summary = "New error in {{ $labels.service }} ({{ $labels.operation }}), issue {{ $labels.issue }}";
+        summary = "New error in {{ $labels.service }}, issue {{ $labels.issue }}";
         description = "First seen in the last 15 minutes, and not in the 30 days before. Quiet for the first day the rules run, when every issue is new.";
         expr = noText "(last_over_time(${firstSeen}{${f}}[5m]) > time() - 900) and on () (time() - min(last_over_time(${started}[5m])) > 86400)";
       })
@@ -541,7 +541,7 @@ let
         inherit env;
         kind = "spike";
         title = "Error issue spiking";
-        summary = "{{ $labels.service }} ({{ $labels.operation }}): {{ $values.B.Value }} errors in 15 minutes, issue {{ $labels.issue }}";
+        summary = "{{ $labels.service }}: {{ $values.B.Value }} errors in 15 minutes, issue {{ $labels.issue }}";
         description = "At least 50 events in the last 15 minutes and four times its rate of the day before (none counts as zero), for an issue older than a day.";
         expr =
           let
@@ -551,8 +551,8 @@ let
       })
     ];
   # An alert's labels reach GoAlert: the issue id and its dashboard link stand
-  # in for the free-text message.
-  noText = expr: "max without (message, search) (${expr})";
+  # in for the free text (message, and an operation that may be a span name).
+  noText = expr: "max without (message, search, operation) (${expr})";
 in
 {
   inherit dashboard;

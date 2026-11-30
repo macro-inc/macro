@@ -21,9 +21,9 @@
 # `token=`, JWTs), URLs, UUIDs, emails, hex ids, numbers, quoted single words.
 # At most 160 characters. It is a label, so free text the rules miss (a name
 # in an error) is stored as Loki and Tempo already store it; alerts leave it
-# out. Mimir caps the
-# metric at 20k series (`max_global_series_per_metric`), so a message the rules
-# miss stops at that, not at the tenant's limit.
+# out. Mimir caps the metric at 50k series (`max_global_series_per_metric`),
+# so a message the rules miss stops at that, not at the tenant's limit; the
+# recording rules keep at most 2000 issues (counts) and 5000 (sightings).
 #
 # spans.nix and logs.nix take `selections`, `metrics` and the statements below
 # into their definitions; alloy.nix runs them:
@@ -106,14 +106,20 @@ let
         "(?s)[\\\\r\\\\n].*$"
         ""
       ]
-      # Credentials an error may quote: a bearer or basic credential, a
-      # value given to a secret-looking key, a JWT.
+      # Credentials an error may quote: everything after an authorization or
+      # cookie header or field (a cookie holds several), a bearer or basic
+      # credential, the value of a secret-looking key (`access_token=`,
+      # `"password": "…"`, `session_id:`), a JWT.
+      [
+        "(?i)\\\\b(authorization|cookie)([\\\"']?\\\\s*[:=]\\\\s*).*$"
+        "\${1}\${2}<redacted>"
+      ]
       [
         "(?i)\\\\b(bearer|basic)\\\\s+[^\\\\s,;\\\"']+"
         "\${1} <redacted>"
       ]
       [
-        "(?i)\\\\b(token|api[_-]?key|secret|password|passwd|authorization|cookie)(\\\\s*[:=]\\\\s*)[^\\\\s,;\\\"']+"
+        "(?i)([a-z0-9_-]*(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|session|sid|credential)[a-z0-9_-]*)([\\\"']?\\\\s*[:=]\\\\s*[\\\"']?)[^\\\\s,;\\\"'&}]+"
         "\${1}\${2}<redacted>"
       ]
       [
@@ -342,6 +348,11 @@ in
       firstSeen = "macro:error_tracking_issue:first_seen_timestamp_seconds";
       started = "macro:error_tracking:started_timestamp_seconds";
       seenNow = "max without (instance, job) (timestamp(${events}))";
+      # Each rule keeps at most this many issues, so what the normalisation
+      # misses stays a bounded share of the tenant's series: the busiest in
+      # counts, the latest seen (and first seen) in sightings.
+      counted = "2000";
+      remembered = "5000";
     in
     [
       {
@@ -350,11 +361,11 @@ in
         rules = [
           {
             record = sum5m;
-            expr = "sum without (instance, job) (sum_over_time(${events}[5m]))";
+            expr = "topk(${counted}, sum without (instance, job) (sum_over_time(${events}[5m])))";
           }
           {
             record = "macro:error_tracking_events:sum1d";
-            expr = "sum_over_time(${sum5m}[1d])";
+            expr = "topk(${counted}, sum_over_time(${sum5m}[1d]))";
           }
         ];
       }
@@ -364,13 +375,13 @@ in
         rules = [
           {
             record = lastSeen;
-            expr = "${seenNow} or (max_over_time(${lastSeen}[1h]) > time() - 30 * 86400)";
+            expr = "topk(${remembered}, ${seenNow} or (max_over_time(${lastSeen}[1h]) > time() - 30 * 86400))";
           }
           {
             record = firstSeen;
             # Carried only while the issue's last sighting before this round
             # is within 30 days, so a returning forgotten issue starts again.
-            expr = "(last_over_time(${firstSeen}[1h]) and (max_over_time(${lastSeen}[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(${events}))";
+            expr = "topk(${remembered}, (last_over_time(${firstSeen}[1h]) and (max_over_time(${lastSeen}[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(${events})))";
           }
           {
             record = started;

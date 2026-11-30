@@ -237,8 +237,8 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   shadow alerts per environment (a new issue, a spiking one) read them
   (`infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix`).
   A message is a label, which alerts drop: what the normalisation misses makes
-  series, until the metric's 20k cap. An error that fails several nested spans
-  is an issue per span.
+  series, until the metric's 50k cap (its recording rules keep at most 5000
+  issues). An error that fails several nested spans is an issue per span.
 - Not Loki's ruler: a rule would read every service's logs each minute, and a
   quantile of logs can't be summed over time.
 - Not Tempo's metrics generator: it sees only the traces the sampler keeps and
