@@ -256,6 +256,9 @@ searchable file picker: a desktop popover or the phone Files sheet. One Previous
 Next pair traverses all files, disabled at the ends. When viewed state and its
 write exist, that same pair skips viewed files, and progress/Unviewed filtering
 return. Finish review/Review remains gated on submission availability.
+Without an active selection, all-file position defaults to file one and Next
+opens file two. Unviewed navigation includes the first unviewed file until an
+active selection exists.
 Phone FloatRegion and drawers stay parent-owned; file jumps go through the shared
 pager/dock owner so they preserve navigation history and suppress scroll intent.
 

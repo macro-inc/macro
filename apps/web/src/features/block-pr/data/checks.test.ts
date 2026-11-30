@@ -844,9 +844,14 @@ describe('empty check triggers', () => {
   });
 });
 
-it.each(['desktop', 'phone'] as const)(
-  'keeps the %s file island useful without production review writes',
-  (surface) => {
+it.each([
+  ['desktop', false],
+  ['phone', false],
+  ['desktop', true],
+  ['phone', true],
+] as const)(
+  'keeps the %s file island useful without production review writes (initial unviewed: %s)',
+  (surface, initialUnviewed) => {
     const container = document.createElement('div');
     document.body.append(container);
     const [viewed, setViewed] = createSignal<string[] | undefined>();
@@ -918,13 +923,15 @@ it.each(['desktop', 'phone'] as const)(
           .hasAttribute('disabled')
       ).toBe(true);
       expect(changes.review.active()).toBeUndefined();
-      setViewed([paths[1]]);
-      setCanMark(true);
-      fireEvent.click(
-        within(container).getByRole('button', { name: t('prPage.nextFile') })
-      );
-      expect(changes.review.active()).toBe(paths[0]);
-      setCanMark(false);
+      if (initialUnviewed) {
+        setViewed([paths[1]]);
+        setCanMark(true);
+        fireEvent.click(
+          within(container).getByRole('button', { name: t('prPage.nextFile') })
+        );
+        expect(changes.review.active()).toBe(paths[0]);
+        setCanMark(false);
+      }
       fireEvent.click(
         within(container).getByRole('button', { name: t('prPage.nextFileAll') })
       );
