@@ -2543,6 +2543,7 @@ fn build_query_from<'a>(
     if include_database_rows {
         push_union_separator(&mut builder, &mut needs_separator);
         builder.push(database_row_top_clause(
+            filter_ast.database_row_filter.as_deref(),
             sort_method,
             false,
             property_sort,
@@ -3452,7 +3453,13 @@ fn build_grouped_query<'a>(
 
     if include_database_rows {
         push_union_separator(&mut builder, &mut needs_separator);
-        builder.push(database_row_top_clause(sort_method, true, false, name_sort));
+        builder.push(database_row_top_clause(
+            filter_ast.database_row_filter.as_deref(),
+            sort_method,
+            true,
+            false,
+            name_sort,
+        ));
         builder.push(build_database_row_filter(
             filter_ast.database_row_filter.as_deref(),
         ));
