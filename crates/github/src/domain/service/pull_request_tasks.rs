@@ -157,6 +157,30 @@ where
     }
 }
 
+/// What a GitHub or App failure was, without its text: a transport error's
+/// text carries the request URL, and the URL names the repository's owner,
+/// a person's GitHub username for a personal installation.
+fn github_error_kind(error: &GithubError) -> &'static str {
+    match error {
+        GithubError::Internal(_) => "internal",
+        GithubError::Upstream(_) => "upstream",
+        GithubError::NoLinkFound
+        | GithubError::ReauthenticationRequired
+        | GithubError::AccountMismatch
+        | GithubError::NoRefreshTokenProvided => "account_link",
+        GithubError::InvalidWebhookSignature
+        | GithubError::InvalidInstallationState
+        | GithubError::InvalidInstallationSetupAction
+        | GithubError::MissingInstallationSetupField(_)
+        | GithubError::InstallationNotOwned
+        | GithubError::SetupUserNotLinked => "installation_setup",
+        GithubError::Forbidden | GithubError::RepositoryUnavailable => "refused",
+        GithubError::PullRequestMergeRejected { .. }
+        | GithubError::PullRequestUpdateRejected { .. }
+        | GithubError::TooManyPullRequests => "pull_request_rejected",
+    }
+}
+
 fn github_key(pull_request: &GithubPullRequestNumber) -> GithubKey {
     GithubKey::new(&pull_request.owner, &pull_request.repo, pull_request.number)
 }
@@ -214,7 +238,7 @@ where
             Ok(jwt) => jwt,
             Err(error) => {
                 tracing::warn!(
-                    error = ?error,
+                    error_kind = github_error_kind(&error),
                     pull_number = pull_request.number,
                     "could not sign in as the GitHub App, so a linked pull request's record is not stored"
                 );
@@ -228,7 +252,7 @@ where
             Ok(LinkedInstallation::NoClaim) => return StoreOutcome::NoClaim,
             Err(error) => {
                 tracing::warn!(
-                    error = ?error,
+                    error_kind = github_error_kind(&error),
                     pull_number = pull_request.number,
                     "could not find the GitHub App installation for a linked pull request, so its record is not stored"
                 );
@@ -240,7 +264,7 @@ where
             Ok(details) => details,
             Err(error) => {
                 tracing::warn!(
-                    error = ?error,
+                    error_kind = github_error_kind(&error),
                     installation_id,
                     pull_number = pull_request.number,
                     "could not fetch a linked pull request through its installation, so its record is not stored"
