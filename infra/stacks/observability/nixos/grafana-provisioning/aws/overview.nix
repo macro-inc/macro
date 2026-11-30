@@ -129,20 +129,19 @@ aws.dashboard {
           links = open "aws-sqs" "SQS queues";
         })
         (panel {
-          title = "Messages arriving in dead-letter queues";
-          description = "SQS NumberOfMessagesSent per minute on *-dlq queues.";
+          title = "Messages in dead-letter queues";
+          description = "SQS ApproximateNumberOfMessagesVisible Maximum on *-dlq queues: messages that failed every retry and wait to be redriven or dropped.";
           schema = "AWS/SQS,QueueName";
-          metric = "NumberOfMessagesSent";
-          stat = "Sum";
-          per = "minute";
+          metric = "ApproximateNumberOfMessagesVisible";
+          stat = "Maximum";
           terms = "dlq";
           period = 300;
           label = dim "QueueName";
           links = open "aws-sqs" "SQS queues";
         })
         (panel {
-          title = "Kafka consumers, time behind";
-          description = "MSK EstimatedMaxTimeLag per consumer group and topic.";
+          title = "Kafka consumers, time to catch up";
+          description = "MSK EstimatedMaxTimeLag per consumer group and topic: the estimated seconds to drain the worst partition's lag.";
           schema = "AWS/Kafka,\"Cluster Name\",\"Consumer Group\",Topic";
           metric = "EstimatedMaxTimeLag";
           stat = "Maximum";

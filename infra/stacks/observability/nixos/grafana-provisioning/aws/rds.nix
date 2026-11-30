@@ -50,7 +50,9 @@ aws.dashboard {
           title = "Connections";
           description = "DatabaseConnections Maximum. The macro-db-prod alert warns at 1700 and fires at 2200; the replica at 550 and 700.";
           metric = "DatabaseConnections";
-          stat = "Maximum";
+          stat = "Sum";
+          per = "minute";
+          unit = "short";
         })
         (byDb {
           title = "Active sessions, CPU";
@@ -194,21 +196,27 @@ aws.dashboard {
       panels = [
         (byProxy {
           title = "Client connections";
-          description = "ClientConnections Maximum: connections from the services to the proxy.";
+          description = "ClientConnections: connections from the services to the proxy. Each proxy node reports its own, so this sums them per minute.";
           metric = "ClientConnections";
-          stat = "Maximum";
+          stat = "Sum";
+          per = "minute";
+          unit = "short";
         })
         (byProxy {
           title = "Database connections";
-          description = "DatabaseConnections Maximum: connections from the proxy to the database, against MaxDatabaseConnectionsAllowed.";
+          description = "DatabaseConnections: connections from the proxy to the database, summed over the proxy's nodes per minute.";
           metric = "DatabaseConnections";
-          stat = "Maximum";
+          stat = "Sum";
+          per = "minute";
+          unit = "short";
         })
         (byProxy {
           title = "Connections borrowed";
-          description = "DatabaseConnectionsCurrentlyBorrowed Maximum: database connections serving a client right now.";
+          description = "DatabaseConnectionsCurrentlyBorrowed: database connections serving a client, summed over the proxy's nodes per minute.";
           metric = "DatabaseConnectionsCurrentlyBorrowed";
-          stat = "Maximum";
+          stat = "Sum";
+          per = "minute";
+          unit = "short";
         })
         (byProxy {
           title = "Borrow latency";
@@ -226,9 +234,11 @@ aws.dashboard {
         })
         (byProxy {
           title = "Session-pinned connections";
-          description = "DatabaseConnectionsCurrentlySessionPinned Maximum: connections the proxy can't share because a client changed session state.";
+          description = "DatabaseConnectionsCurrentlySessionPinned: connections the proxy can't share because a client changed session state, summed over the proxy's nodes per minute.";
           metric = "DatabaseConnectionsCurrentlySessionPinned";
-          stat = "Maximum";
+          stat = "Sum";
+          per = "minute";
+          unit = "short";
         })
         (byProxy {
           title = "Queries";

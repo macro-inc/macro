@@ -229,19 +229,17 @@ aws.dashboard {
       panels = [
         (byStream {
           title = "Firehose records in";
-          description = "IncomingRecords per second per delivery stream (observability-cloudwatch-logs carries production's CloudWatch Logs to this stack).";
+          description = "IncomingRecords per second per delivery stream.";
           metric = "IncomingRecords";
           stat = "Sum";
           per = "second";
         })
         (byStream {
-          title = "Firehose HTTP delivery success";
-          description = "DeliveryToHttpEndpoint.Success Minimum: share of delivery attempts the endpoint accepted.";
+          title = "Firehose HTTP deliveries succeeded";
+          description = "DeliveryToHttpEndpoint.Success per minute: delivery requests the HTTP endpoint accepted. A drop to zero with records still coming in means the endpoint refuses them.";
           metric = "DeliveryToHttpEndpoint.Success";
-          stat = "Minimum";
-          unit = "percentunit";
-          max = 1;
-          legendSort = "Last *";
+          stat = "Sum";
+          per = "minute";
         })
         (byStream {
           title = "Firehose data freshness";

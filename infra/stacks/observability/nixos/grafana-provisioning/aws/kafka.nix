@@ -49,8 +49,8 @@ aws.dashboard {
       title = "Consumer lag";
       panels = [
         (byLag {
-          title = "Time behind";
-          description = "EstimatedMaxTimeLag: how old, in seconds, the newest message the group hasn't consumed is, on the worst partition.";
+          title = "Estimated time to catch up";
+          description = "EstimatedMaxTimeLag: MSK's estimate, in seconds, of how long the group needs to drain its worst partition's lag (MaxOffsetLag) at its recent consumption rate. It jumps when consumption stalls, even with little lag.";
           metric = "EstimatedMaxTimeLag";
           unit = "s";
           w = 12;

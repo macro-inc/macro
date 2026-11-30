@@ -69,8 +69,8 @@ aws.dashboard {
           thresholds = aws.warnCrit 80 90;
         })
         (byService {
-          title = "Running tasks";
-          description = "AWS/ECS LiveTaskCount: tasks running, for every service, Container Insights or not.";
+          title = "Live tasks";
+          description = "AWS/ECS LiveTaskCount: tasks past provisioning and not yet stopped (activating, running and draining), for every service, Container Insights or not. Container Insights clusters also report RunningTaskCount (Tasks and deployments).";
           metric = "LiveTaskCount";
           stat = "Average";
         })

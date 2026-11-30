@@ -89,15 +89,45 @@ aws.dashboard {
           period = 300;
           w = 12;
         })
-        (byQueue {
-          title = "Messages arriving in dead-letter queues";
-          description = "NumberOfMessagesSent per minute on *-dlq queues. Datadog's DLQ monitor warns on any and alerts above 50 in 30 minutes.";
-          metric = "NumberOfMessagesSent";
-          stat = "Sum";
-          terms = dlq;
-          per = "minute";
-          period = 300;
+        # A redrive policy moves messages into a dead-letter queue without a
+        # send, so NumberOfMessagesSent misses them; the backlog's growth
+        # doesn't.
+        (aws.timeseries {
+          title = "Dead-letter backlog change";
+          description = "Change in ApproximateNumberOfMessagesVisible per minute on *-dlq queues: above zero, messages are failing their retries; below, they are being redriven or purged. Datadog's DLQ monitor warns on any arrival and alerts above 50 in 30 minutes.";
           w = 12;
+          unit = "cpm";
+          legendCalcs = [
+            "max"
+            "mean"
+          ];
+          targets = [
+            (aws.search {
+              schema = "AWS/SQS,QueueName";
+              metric = "ApproximateNumberOfMessagesVisible";
+              stat = "Maximum";
+              label = dim "QueueName";
+              terms = dlq;
+              period = 300;
+              refId = "A";
+              id = "visible";
+              hide = true;
+            })
+            {
+              refId = "B";
+              inherit (aws) datasource;
+              region = "us-east-1";
+              queryMode = "Metrics";
+              metricQueryType = 0;
+              metricEditorMode = 1;
+              # RATE: change per second between consecutive points.
+              expression = "RATE(visible) * 60";
+              statistic = "Maximum";
+              period = "300";
+              id = "";
+              label = dim "QueueName";
+            }
+          ];
         })
       ];
     }
