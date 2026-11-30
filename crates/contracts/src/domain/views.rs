@@ -9,6 +9,7 @@ use super::models::{AdoptedSignature, Packet, PacketOwner, Recipient, RecipientI
 /// page of packets stays small; one packet read by its id has them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractListedPacket)]
 pub struct ListedPacket {
     /// The packet.
     #[serde(flatten)]
@@ -52,6 +53,7 @@ fn elide(mark: &mut Option<AdoptedSignature>) -> bool {
 /// What a link opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ContractSessionMode)]
 pub enum SessionMode {
     /// The recipient may sign or decline.
     Sign,
@@ -62,6 +64,7 @@ pub enum SessionMode {
 /// A packet as the holder of a link sees it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractSigningSession)]
 pub struct SigningSession {
     /// What the link opens.
     pub mode: SessionMode,
@@ -131,3 +134,6 @@ pub fn for_party(packet: &Packet) -> Packet {
         ..packet.clone()
     }
 }
+
+#[cfg(test)]
+mod test;

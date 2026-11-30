@@ -35,6 +35,7 @@ pub const MAX_DOCUMENT_BYTES: usize = 25 * 1024 * 1024;
 /// What a sender supplies to start a packet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractNewPacket)]
 pub struct NewPacket {
     /// The packet's title.
     pub title: String,
@@ -60,6 +61,7 @@ pub struct NewPacket {
 /// A page of packets, newest first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractPacketPage)]
 pub struct PacketPage {
     /// The packets.
     pub packets: Vec<ListedPacket>,
@@ -71,6 +73,7 @@ pub struct PacketPage {
 /// What the Contracts workspace opens with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractWorkspace)]
 pub struct Workspace {
     /// The sender's databases, oldest first.
     pub databases: Vec<ContractDatabase>,
@@ -159,3 +162,6 @@ fn invalid(reason: &'static str) -> ContractsError {
 fn internal(report: Report) -> ContractsError {
     ContractsError::Internal(report)
 }
+
+#[cfg(test)]
+pub(crate) mod test;

@@ -23,6 +23,7 @@ pub const DEFAULT_REMINDER_DAYS: u16 = 3;
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 #[serde(transparent)]
+#[schema(as = ContractPacketId)]
 pub struct PacketId(pub Uuid);
 
 /// A PDF stored for a packet.
@@ -30,6 +31,7 @@ pub struct PacketId(pub Uuid);
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 #[serde(transparent)]
+#[schema(as = ContractDocumentId)]
 pub struct DocumentId(pub Uuid);
 
 /// A Contracts database: a named collection of packets.
@@ -37,6 +39,7 @@ pub struct DocumentId(pub Uuid);
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 #[serde(transparent)]
+#[schema(as = ContractDatabaseId)]
 pub struct DatabaseId(pub Uuid);
 
 /// A recipient within one packet.
@@ -44,6 +47,7 @@ pub struct DatabaseId(pub Uuid);
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 #[serde(transparent)]
+#[schema(as = ContractRecipientId)]
 pub struct RecipientId(pub Uuid);
 
 /// A field placed on a packet's document.
@@ -51,6 +55,7 @@ pub struct RecipientId(pub Uuid);
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 #[serde(transparent)]
+#[schema(as = ContractFieldId)]
 pub struct FieldId(pub Uuid);
 
 /// One entry of a packet's audit log.
@@ -58,6 +63,7 @@ pub struct FieldId(pub Uuid);
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 #[serde(transparent)]
+#[schema(as = ContractEventId)]
 pub struct EventId(pub Uuid);
 
 /// One grant of signing access to a recipient. It is public: the certificate
@@ -66,6 +72,7 @@ pub struct EventId(pub Uuid);
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 #[serde(transparent)]
+#[schema(as = ContractAccessId)]
 pub struct AccessId(pub Uuid);
 
 impl PacketId {
@@ -133,6 +140,7 @@ impl AccessId {
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
+#[schema(as = ContractPacketStatus)]
 pub enum PacketStatus {
     /// Not sent yet.
     Draft,
@@ -153,6 +161,7 @@ pub enum PacketStatus {
 /// Parallel invites every signer at once; sequential invites them in list order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ContractSigningOrder)]
 pub enum SigningOrder {
     /// Every signer is invited at once.
     Parallel,
@@ -163,6 +172,7 @@ pub enum SigningOrder {
 /// What a recipient does with the packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ContractRecipientRole)]
 pub enum RecipientRole {
     /// Completes fields and signs.
     Signer,
@@ -173,6 +183,7 @@ pub enum RecipientRole {
 /// What a placed field collects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ContractFieldKind)]
 pub enum FieldKind {
     /// The signer's adopted signature.
     Signature,
@@ -192,6 +203,7 @@ pub enum FieldKind {
 
 /// A handwriting face a typed signature is drawn in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = ContractSignatureStyle)]
 pub enum SignatureStyle {
     /// The first script face.
     #[serde(rename = "script-1")]
@@ -207,6 +219,7 @@ pub enum SignatureStyle {
 /// How a recipient chose to render their signature or initials.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = ContractAdoptedSignature)]
 pub enum AdoptedSignature {
     /// Typed text drawn in a script face.
     Typed {
@@ -245,6 +258,7 @@ pub enum AdoptedSignature {
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
+#[schema(as = ContractDocumentSource)]
 pub enum DocumentSource {
     /// A document already in the sender's Drive.
     Drive,
@@ -268,6 +282,7 @@ pub enum DocumentSource {
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
+#[schema(as = ContractConvertedFrom)]
 pub enum ConvertedFrom {
     /// A Word document.
     Docx,
@@ -276,6 +291,7 @@ pub enum ConvertedFrom {
 /// A PDF in a packet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractPacketDocument)]
 pub struct PacketDocument {
     /// The stored document.
     pub id: DocumentId,
@@ -295,6 +311,7 @@ pub struct PacketDocument {
 /// An active grant of signing access. A recipient without one cannot open the packet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractRecipientAccess)]
 pub struct RecipientAccess {
     /// The grant's public id.
     pub token_id: AccessId,
@@ -305,6 +322,7 @@ pub struct RecipientAccess {
 /// Someone a packet is sent to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractRecipient)]
 pub struct Recipient {
     /// The recipient within this packet.
     pub id: RecipientId,
@@ -351,6 +369,7 @@ pub struct Recipient {
 /// A field's box as fractions of its page.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractFieldBox)]
 pub struct FieldBox {
     /// Left edge, from 0 to 1.
     pub x_pct: f64,
@@ -366,6 +385,7 @@ pub struct FieldBox {
 /// shape is the bare value, as the web app's packet model has it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(untagged)]
+#[schema(as = ContractFieldValue)]
 pub enum FieldValue {
     /// A checkbox's state.
     Checked(bool),
@@ -376,6 +396,7 @@ pub enum FieldValue {
 /// A field placed on a page for one recipient.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractPacketField)]
 pub struct PacketField {
     /// The field.
     pub id: FieldId,
@@ -412,6 +433,7 @@ pub struct PacketField {
     AsRefStr,
     EnumString,
 )]
+#[schema(as = ContractEventType)]
 pub enum EventType {
     /// The packet was created.
     #[serde(rename = "contract.created")]
@@ -470,6 +492,7 @@ pub enum EventType {
 /// One entry of a packet's audit log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractPacketEvent)]
 pub struct PacketEvent {
     /// The entry.
     pub id: EventId,
@@ -497,6 +520,7 @@ pub struct PacketEvent {
 /// The status a sender may set by hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ContractOverrideStatus)]
 pub enum OverrideStatus {
     /// Signed outside Macro.
     Signed,
@@ -505,6 +529,7 @@ pub enum OverrideStatus {
 /// Why a status was set by hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ContractOverrideTag)]
 pub enum OverrideTag {
     /// Signed on paper or in another tool.
     Offline,
@@ -513,6 +538,7 @@ pub enum OverrideTag {
 /// A status the sender set by hand, recorded with an audit tag.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractStatusOverride)]
 pub struct StatusOverride {
     /// The status that was set.
     pub status: OverrideStatus,
@@ -527,6 +553,7 @@ pub struct StatusOverride {
 /// Who a packet belongs to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractPacketOwner)]
 pub struct PacketOwner {
     /// Their Macro user id.
     pub id: String,
@@ -537,6 +564,7 @@ pub struct PacketOwner {
 /// A recipient of a packet that was merged away, kept so its log still reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractMergedRecipient)]
 pub struct MergedRecipient {
     /// The recipient within the merged packet.
     pub id: RecipientId,
@@ -547,6 +575,7 @@ pub struct MergedRecipient {
 /// A packet that was merged into another, with the log it had, kept whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractMergedPacket)]
 pub struct MergedPacket {
     /// The packet that was merged in.
     pub id: PacketId,
@@ -563,6 +592,7 @@ pub struct MergedPacket {
 /// A signing packet: documents, the people they go to, and what has happened.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractPacket)]
 pub struct Packet {
     /// The packet.
     pub id: PacketId,
@@ -651,6 +681,7 @@ impl Packet {
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
+#[schema(as = ContractDatabaseColor)]
 pub enum DatabaseColor {
     /// Green.
     Green,
@@ -681,6 +712,7 @@ pub struct ContractDatabase {
 /// Someone to send a new packet to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractDraftRecipient)]
 pub struct DraftRecipient {
     /// The id fields will refer to them by.
     pub id: RecipientId,
@@ -720,6 +752,7 @@ pub struct DraftInput {
 /// What a signer submits to sign.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = ContractSigningInput)]
 pub struct SigningInput {
     /// The signature they adopt.
     pub signature: AdoptedSignature,

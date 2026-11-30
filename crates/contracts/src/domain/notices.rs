@@ -216,3 +216,6 @@ impl Owed<'_> {
         self.mail.push(message);
     }
 }
+
+#[cfg(test)]
+mod test;

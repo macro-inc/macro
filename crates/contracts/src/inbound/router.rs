@@ -215,3 +215,6 @@ async fn no_store(mut response: Response) -> Response {
     tags((name = "contracts", description = "Signing packets and their signing links"))
 )]
 pub struct ContractsApi;
+
+#[cfg(test)]
+mod test;

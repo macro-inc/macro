@@ -803,3 +803,6 @@ impl DocumentRow {
         })
     }
 }
+
+#[cfg(test)]
+mod test;
