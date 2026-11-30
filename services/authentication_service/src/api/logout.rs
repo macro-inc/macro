@@ -8,14 +8,14 @@ use crate::api::utils::{create_access_token_cookie, create_refresh_token_cookie}
 use axum::{
     Json, Router,
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header::ORIGIN},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use decode_jwt::JwtContext;
 use fusionauth::FusionAuthClient;
 use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::EmptyResponse;
+use model::response::{EmptyResponse, ErrorResponse};
 use tower_cookies::{CookieManagerLayer, Cookies};
 use tracing::field::Empty;
 
@@ -34,34 +34,57 @@ pub fn router() -> Router<ApiContext> {
 ///
 /// Answers 200 with or without a session, and with an expired or invalid
 /// one, so a browser can always be signed out: a page that must start
-/// signed out (a sign-up the native app opened) relies on it. Only `POST`
-/// takes no credential, so another site cannot sign a browser out with a
-/// plain link or image.
+/// signed out (a sign-up the native app opened) relies on it.
+///
+/// Because it takes no credential, it refuses (403, cookies untouched) a
+/// request whose `Origin` is not one of Macro's own: a browser stores the
+/// expired cookies even from a cross-site form post, so any site could
+/// otherwise sign its visitors out. A request without an `Origin` (the
+/// native apps' HTTP client, a non-browser caller) cannot be forged by
+/// another site. Only `POST` takes no credential, so a plain link or image
+/// cannot sign anyone out either.
 #[utoipa::path(
         post,
         operation_id = "logout",
         path = "/logout",
         responses(
-            (status = 200, body= EmptyResponse),
+            (status = 200, body = EmptyResponse),
+            (status = 403, body = ErrorResponse),
         )
     )]
 #[tracing::instrument(
     name = "auth.logout",
     skip_all,
-    fields(fusionauth_session = Empty)
+    fields(outcome = Empty, fusionauth_session = Empty)
 )]
 pub(in crate::api) async fn handler(
     State(auth_client): State<Arc<FusionAuthClient>>,
+    headers: HeaderMap,
     JwtSessionContext(jwt_session): JwtSessionContext,
     cookies: Cookies,
 ) -> Response {
-    tracing::Span::current().record("fusionauth_session", jwt_session.is_some());
+    let span = tracing::Span::current();
+    let foreign_origin = headers
+        .get(ORIGIN)
+        .is_some_and(|origin| !origin.to_str().is_ok_and(macro_cors::is_allowed_origin));
+    if foreign_origin {
+        span.record("outcome", "foreign_origin");
+        return (
+            StatusCode::FORBIDDEN,
+            Json(ErrorResponse {
+                message: "logout must come from Macro".into(),
+            }),
+        )
+            .into_response();
+    }
+    span.record("outcome", "signed_out");
+    span.record("fusionauth_session", jwt_session.is_some());
     end_session(&auth_client, jwt_session, &cookies).await;
     (StatusCode::OK, Json(EmptyResponse::default())).into_response()
 }
 
 /// `GET /logout`, which requires a valid credential.
-#[tracing::instrument(skip(ctx, authorization, jwt_session, cookies), fields(user_id=%authorization.authorization.user.user_context.user_id, organization_id=?authorization.authorization.user.user_context.organization_id))]
+#[tracing::instrument(skip_all, fields(organization_id=?authorization.authorization.user.user_context.organization_id))]
 pub(in crate::api) async fn authorized_handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

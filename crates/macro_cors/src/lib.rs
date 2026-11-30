@@ -54,7 +54,10 @@ pub fn cors_layer() -> CorsLayer {
     cors_layer_with_headers(vec![])
 }
 
-fn is_allowed_origin(origin: &str) -> bool {
+/// Whether `origin` (an `Origin` header value) is one of Macro's own web or
+/// app origins, the same set the CORS layer allows. A handler that acts
+/// without a credential uses it to refuse requests another site started.
+pub fn is_allowed_origin(origin: &str) -> bool {
     let allowed_origins = get_allowed_origins();
     // Check static origins first
     if allowed_origins.contains(&Cow::Borrowed(origin)) {

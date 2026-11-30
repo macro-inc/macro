@@ -5,7 +5,7 @@ use axum::{
     extract::FromRef,
     http::{
         Request,
-        header::{AUTHORIZATION, COOKIE, SET_COOKIE},
+        header::{AUTHORIZATION, COOKIE, ORIGIN, SET_COOKIE},
     },
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
@@ -92,7 +92,8 @@ async fn post_logout(fusionauth: &MockServer, headers: &[(&str, String)]) -> (St
     (response.status(), set_cookies)
 }
 
-/// Both session cookies are set to expire.
+/// Both session cookies are replaced by empty ones that have already
+/// expired.
 fn assert_cookies_cleared(set_cookies: &str, case: &str) {
     for name in [
         create_access_token_cookie("").name().to_owned(),
@@ -100,9 +101,17 @@ fn assert_cookies_cleared(set_cookies: &str, case: &str) {
     ] {
         let cookie = set_cookies
             .lines()
-            .find(|cookie| cookie.starts_with(&format!("{name}=")))
+            .filter_map(|line| tower_cookies::Cookie::parse(line.to_owned()).ok())
+            .find(|cookie| cookie.name() == name)
             .unwrap_or_else(|| panic!("{case}: {name} not cleared: {set_cookies}"));
-        assert!(cookie.contains("Expires="), "{case}: {cookie}");
+        assert_eq!(cookie.value(), "", "{case}: {cookie}");
+        let expires = cookie
+            .expires_datetime()
+            .unwrap_or_else(|| panic!("{case}: {cookie} has no expiry"));
+        assert!(
+            expires <= time::OffsetDateTime::now_utc(),
+            "{case}: {cookie} is still live"
+        );
     }
 }
 
@@ -144,6 +153,43 @@ async fn an_expired_or_invalid_session_is_still_signed_out() {
         let (status, set_cookies) = post_logout(&fusionauth, &headers).await;
         assert_eq!(status, StatusCode::OK, "{case}");
         assert_cookies_cleared(&set_cookies, case);
+    }
+}
+
+#[tokio::test]
+async fn a_request_from_macro_signs_out() {
+    let fusionauth = fusionauth(0).await;
+
+    for origin in [
+        "https://www.macro.com",
+        "https://macro.com",
+        "tauri://localhost",
+    ] {
+        let (status, set_cookies) =
+            post_logout(&fusionauth, &[(ORIGIN.as_str(), origin.to_owned())]).await;
+        assert_eq!(status, StatusCode::OK, "{origin}");
+        assert_cookies_cleared(&set_cookies, origin);
+    }
+}
+
+#[tokio::test]
+async fn another_site_cannot_sign_a_browser_out() {
+    let fusionauth = fusionauth(0).await;
+    let refresh_cookie = create_refresh_token_cookie("").name().to_owned();
+
+    // A form another site posts carries its own origin (or `null` from a
+    // sandboxed frame). A browser would store expired cookies even then.
+    for origin in ["https://attacker.example", "null"] {
+        let (status, set_cookies) = post_logout(
+            &fusionauth,
+            &[
+                (ORIGIN.as_str(), origin.to_owned()),
+                (COOKIE.as_str(), format!("{refresh_cookie}=refresh-token")),
+            ],
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{origin}");
+        assert_eq!(set_cookies, "", "{origin} touched cookies");
     }
 }
 
