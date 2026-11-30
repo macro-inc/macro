@@ -189,7 +189,7 @@ let
             }
             {
               id = "custom.minWidth";
-              value = 360;
+              value = 280;
             }
           ];
         }
@@ -206,11 +206,12 @@ let
                 drawStyle = "bars";
                 fillOpacity = 60;
                 lineWidth = 0;
+                hideValue = true;
               };
             }
             {
               id = "custom.width";
-              value = 160;
+              value = 140;
             }
           ];
         }
@@ -226,23 +227,33 @@ let
             }
             {
               id = "custom.width";
-              value = 130;
+              value = 120;
             }
           ];
         }
-        {
+      ]
+      # The message takes what the others leave.
+      ++ lib.mapAttrsToList
+        (name: width: {
           matcher = {
             id = "byName";
-            options = "Events";
+            options = name;
           };
           properties = [
             {
               id = "custom.width";
-              value = 90;
+              value = width;
             }
           ];
-        }
-      ];
+        })
+        {
+          Service = 190;
+          Operation = 210;
+          Type = 130;
+          Source = 80;
+          Events = 80;
+          Issue = 120;
+        };
     };
     options = {
       showHeader = true;
