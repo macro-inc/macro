@@ -317,10 +317,12 @@ export function createGraphqlSoupSubscriptionsLifecycle(
    * write the cache stayed attached. Undefined while they do not. */
   updatesLiveSince(): number | undefined;
   receivesSoupUpdates(): boolean;
+  soupSubscription(): object | undefined;
   dispose(): void;
 } {
   let currentClient: Pick<Client, 'subscription' | 'query'> | undefined;
   let currentHost: CacheHost | undefined;
+  let soupSubscription: object | undefined;
   let suspended = false;
   let unsubscribes: Array<() => void> = [];
   let activity: ReturnType<typeof createActivityUpdatesHandler> | undefined;
@@ -361,6 +363,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     setLiveSince(undefined);
     generation += 1;
     soupUpdatesActive = false;
+    soupSubscription = undefined;
     stopWatchingForReattach?.();
     stopWatchingForReattach = undefined;
     for (const unsubscribe of unsubscribes) unsubscribe();
@@ -412,6 +415,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
         : LIVE_UPDATE_SUBSCRIPTIONS.filter(
             ({ document }) => document !== SoupUpdatesDocument
           );
+      if (soupUpdatesActive) soupSubscription = {};
       const setGeneration = generation;
       // A subscription that failed or ended misses what follows, and no
       // reconnect of the socket brings it back: only a new set does, on the
@@ -443,6 +447,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
             soupUpdatesActive
           ) {
             soupUpdatesActive = false;
+            soupSubscription = undefined;
             if (clean) channelHandler.reconnect();
           }
           lost();
@@ -549,6 +554,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       return currentHost && !currentHost.disabled ? since : undefined;
     },
     receivesSoupUpdates: () => soupUpdatesActive,
+    soupSubscription: () =>
+      currentHost && !currentHost.disabled ? soupSubscription : undefined,
     dispose() {
       if (options.suspendOnPagehide) {
         removeEventListener('pagehide', onPagehide);

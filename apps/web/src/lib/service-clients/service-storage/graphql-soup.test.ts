@@ -669,6 +669,7 @@ vi.mock('./graphql-soup-websocket', () => ({
     socketConnected: mocks.socketConnected,
     socketClosed: mocks.socketClosed,
     updatesLiveSince: mocks.updatesLiveSince,
+    soupSubscription: () => undefined,
     dispose: vi.fn(() => mocks.recordSubscriptionDisposal()),
   }),
 }));
