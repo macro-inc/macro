@@ -159,7 +159,7 @@ export function PrDetailBody(props: PrDetailBodyProps) {
                   prRef={data().prRef}
                   pullRequest={data().pullRequest}
                 />
-                <PrDescription pullRequest={data().pullRequest} />
+                <PrDescription description={data().pullRequest?.description} />
                 <Suspense fallback={<PrTimelineSkeleton />}>
                   <PrTimeline
                     githubItems={data().pullRequest.comments ?? []}

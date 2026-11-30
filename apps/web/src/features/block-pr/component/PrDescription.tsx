@@ -3,24 +3,21 @@ import {
   StaticMarkdownContext,
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
-import type { GithubPullRequestWithDetails } from '@service-storage/generated/schemas';
 import type { LexicalEditor } from 'lexical';
 import { createMemo, onCleanup, Show } from 'solid-js';
 import { githubImagesPlugin } from '../util/githubImagesPlugin';
 
 /** The PR description, rendered from its GitHub Markdown. */
-export function PrDescription(props: {
-  pullRequest?: GithubPullRequestWithDetails;
-}) {
+export function PrDescription(props: { description?: string | null }) {
   const description = createMemo(() => {
-    const raw = props.pullRequest?.description;
+    const raw = props.description;
     if (!raw) return null;
     const cleaned = normalizeGithubMarkdown(raw);
     return cleaned || null;
   });
 
   // Images GitHub draws where our importer reads links (a screenshot table).
-  const githubImages = githubImagesPlugin(() => props.pullRequest?.description);
+  const githubImages = githubImagesPlugin(() => props.description);
   let pluginEditor: LexicalEditor | undefined;
   let unregisterPlugin: (() => void) | undefined;
   const registerPlugin = (editor: LexicalEditor) => {

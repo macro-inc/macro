@@ -64,7 +64,7 @@ function $isOnlyContent(node: LexicalNode): boolean {
  * `source` returns the GitHub Markdown being rendered, before normalization.
  */
 export function githubImagesPlugin(
-  source: () => string | undefined
+  source: () => string | null | undefined
 ): PluginFunction {
   let parsedSource: string | undefined;
   let imageUrls: ReadonlySet<string> = new Set();
