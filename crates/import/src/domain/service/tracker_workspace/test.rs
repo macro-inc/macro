@@ -21,6 +21,7 @@ fn issue(id: &str, parent: Option<&str>, group: Option<&str>) -> Issue {
         cycle: None,
         url: format!("https://example.com/{id}"),
         comments: Vec::new(),
+        dates: None,
     }
 }
 

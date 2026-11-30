@@ -48,6 +48,15 @@ pub enum GroupKind {
     Project,
     /// A Jira epic, also represented as a task when it has content.
     Epic,
+    /// A ClickUp Workspace (the API's `team`), the root of its hierarchy.
+    Workspace,
+    /// A ClickUp Space inside a Workspace.
+    Space,
+    /// A ClickUp Folder inside a Space, or a subfolder inside a Folder.
+    Folder,
+    /// A ClickUp List: in a Folder, or directly in a Space. Every ClickUp
+    /// task has a home List.
+    List,
 }
 
 /// A collection whose issues become tasks in a Macro project.
@@ -143,6 +152,19 @@ pub struct Issue {
     pub url: String,
     /// All readable comments.
     pub comments: Vec<Comment>,
+    /// When the issue was created and last updated in the source, where the
+    /// provider exposes both. Snapshots staged before this was read have none.
+    #[serde(default)]
+    pub dates: Option<IssueDates>,
+}
+
+/// An issue's source timestamps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueDates {
+    /// When it was created.
+    pub created: chrono::DateTime<chrono::Utc>,
+    /// When it was last updated.
+    pub updated: chrono::DateTime<chrono::Utc>,
 }
 
 /// All readable objects in the requested workspace.
@@ -196,6 +218,12 @@ pub enum TrackerError {
 pub enum ForbiddenReason {
     /// The grant lacks a scope the read needs (HubSpot's `MISSING_SCOPES`).
     MissingScopes,
+    /// The grant no longer exists: the user revoked it (ClickUp's token not
+    /// found codes).
+    AccessRevoked,
+    /// The user did not authorize the grant for the workspace being read
+    /// (ClickUp's team not authorized codes).
+    WorkspaceNotAuthorized,
     /// Any other refusal.
     Other,
 }

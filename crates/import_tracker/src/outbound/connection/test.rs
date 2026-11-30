@@ -184,3 +184,55 @@ async fn a_refusal_keeps_only_a_typed_reason_never_the_body() {
     // Nothing the provider wrote about who may read what reaches a log.
     assert!(!format!("{error:?} {error}").contains("Ada"));
 }
+
+/// With `UnixSeconds` (ClickUp), an answer showing no requests left holds
+/// the account until `X-RateLimit-Reset`, before the next request is refused.
+#[tokio::test(start_paused = true)]
+async fn an_exhausted_window_holds_the_account_until_its_reset() {
+    let reset = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 20;
+    let mut last = support::ok(json!({"ok":true}));
+    last.headers
+        .insert("x-ratelimit-remaining", "0".parse().unwrap());
+    last.headers
+        .insert("x-ratelimit-reset", reset.to_string().parse().unwrap());
+    let (_, service) = support::connected("clickup", vec![last, support::ok(json!({"ok":true}))]);
+    let connections = Connections::new(service, "clickup", Duration::ZERO)
+        .with_rate_limit_headers(RateLimitHeaders::UnixSeconds);
+    let session = connections.open(&support::user()).await.unwrap();
+    let started = Instant::now();
+    session
+        .read(Method::GET, "https://api.clickup.com/api/v2/team", None)
+        .await
+        .unwrap();
+    session
+        .read(Method::GET, "https://api.clickup.com/api/v2/team", None)
+        .await
+        .unwrap();
+    assert!(Instant::now() - started >= Duration::from_secs(18));
+}
+
+/// Linear's headers never read ClickUp's: a Unix-seconds reset is ignored,
+/// so Linear and Jira keep their pacing.
+#[tokio::test(start_paused = true)]
+async fn linear_pacing_ignores_a_unix_seconds_reset() {
+    let mut last = support::ok(json!({"ok":true}));
+    last.headers
+        .insert("x-ratelimit-remaining", "0".parse().unwrap());
+    last.headers
+        .insert("x-ratelimit-reset", "99999999999".parse().unwrap());
+    let (_, service) = support::connected("linear", vec![last, support::ok(json!({"ok":true}))]);
+    let connections = Connections::new(service, linear(), Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let started = Instant::now();
+    for _ in 0..2 {
+        session
+            .read(Method::POST, "https://api.linear.app/graphql", None)
+            .await
+            .unwrap();
+    }
+    assert_eq!(Instant::now() - started, Duration::ZERO);
+}

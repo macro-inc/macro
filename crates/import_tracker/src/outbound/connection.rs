@@ -43,6 +43,75 @@ impl RequestPacer {
     }
 }
 
+/// How a provider reports when its rate-limit window resets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RateLimitHeaders {
+    /// Linear's millisecond epoch resets for its request and complexity
+    /// budgets (`X-RateLimit-Requests-Reset`, `X-RateLimit-Complexity-Reset`),
+    /// read on a rate-limited answer.
+    LinearMillis,
+    /// `X-RateLimit-Remaining` and a Unix-seconds `X-RateLimit-Reset`
+    /// (ClickUp). Read on every answer: a window with nothing remaining holds
+    /// the account until it resets, before the next request is refused.
+    UnixSeconds,
+}
+
+impl RateLimitHeaders {
+    /// How long to wait for the window in `headers` to reset, if it says.
+    fn reset(self, headers: &HeaderMap) -> Option<Duration> {
+        let header = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u64>().ok();
+        let until = |reset: Duration| {
+            std::time::UNIX_EPOCH
+                .checked_add(reset)?
+                .duration_since(std::time::SystemTime::now())
+                .ok()
+        };
+        match self {
+            Self::LinearMillis => ["x-ratelimit-requests-reset", "x-ratelimit-complexity-reset"]
+                .iter()
+                .filter_map(|name| header(name))
+                .filter_map(|millis| until(Duration::from_millis(millis)))
+                .max(),
+            Self::UnixSeconds => header("x-ratelimit-reset")
+                .and_then(|seconds| until(Duration::from_secs(seconds))),
+        }
+    }
+
+    /// How long to hold a successful answer's account: until the window
+    /// resets when it has no requests left.
+    fn exhausted(self, headers: &HeaderMap) -> Option<Duration> {
+        match self {
+            Self::LinearMillis => None,
+            Self::UnixSeconds => {
+                let remaining = headers
+                    .get("x-ratelimit-remaining")?
+                    .to_str()
+                    .ok()?
+                    .parse::<u64>()
+                    .ok()?;
+                if remaining == 0 {
+                    self.reset(headers)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+}
+
+/// Why a provider refused a read, from the refusal's body. The body itself
+/// is never kept.
+pub type ForbiddenClassifier = fn(&str) -> ForbiddenReason;
+
+/// HubSpot's missing-scope refusal; anything else is [`ForbiddenReason::Other`].
+fn missing_scopes(body: &str) -> ForbiddenReason {
+    if body.contains("MISSING_SCOPES") {
+        ForbiddenReason::MissingScopes
+    } else {
+        ForbiddenReason::Other
+    }
+}
+
 /// Opens a user's API access to one app and shares one request budget per
 /// user and app across every client.
 pub struct Connections<S> {
@@ -50,6 +119,8 @@ pub struct Connections<S> {
     pacers: Mutex<HashMap<MacroUserIdStr<'static>, Arc<RequestPacer>>>,
     app: &'static str,
     interval: Duration,
+    limits: RateLimitHeaders,
+    forbidden: ForbiddenClassifier,
 }
 
 impl<S: ApiConnectionsService> Connections<S> {
@@ -61,7 +132,22 @@ impl<S: ApiConnectionsService> Connections<S> {
             pacers: Mutex::new(HashMap::new()),
             app,
             interval,
+            limits: RateLimitHeaders::LinearMillis,
+            forbidden: missing_scopes,
         }
+    }
+
+    /// Read the provider's rate-limit window from `limits` instead of
+    /// Linear's headers.
+    pub fn with_rate_limit_headers(mut self, limits: RateLimitHeaders) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    /// Classify the provider's 401/403 bodies with `forbidden`.
+    pub fn with_forbidden_classifier(mut self, forbidden: ForbiddenClassifier) -> Self {
+        self.forbidden = forbidden;
+        self
     }
 
     /// Open the user's API access to the app. A user whose connection gives
@@ -87,6 +173,8 @@ impl<S: ApiConnectionsService> Connections<S> {
             service: self.service.clone(),
             handle,
             pacer,
+            limits: self.limits,
+            forbidden: self.forbidden,
         })
     }
 }
@@ -98,6 +186,8 @@ pub struct Session<S> {
     handle: ApiHandle,
     /// Shared account budget, including GraphQL complexity exhaustion.
     pub pacer: Arc<RequestPacer>,
+    limits: RateLimitHeaders,
+    forbidden: ForbiddenClassifier,
 }
 
 impl<S: ApiConnectionsService> Session<S> {
@@ -166,37 +256,22 @@ impl<S: ApiConnectionsService> Session<S> {
                 || graphql_limited
             {
                 if attempt < 4 {
-                    // Linear returns millisecond epoch resets for both request
-                    // and complexity budgets; never immediately retry a 200 rate error.
-                    let reset = ["x-ratelimit-requests-reset", "x-ratelimit-complexity-reset"]
-                        .iter()
-                        .filter_map(|header| {
-                            response
-                                .headers
-                                .get(*header)?
-                                .to_str()
-                                .ok()?
-                                .parse::<u64>()
-                                .ok()
-                        })
-                        .filter_map(|millis| {
-                            std::time::UNIX_EPOCH
-                                .checked_add(Duration::from_millis(millis))?
-                                .duration_since(std::time::SystemTime::now())
-                                .ok()
-                        })
-                        .max();
+                    // Never immediately retry a rate error, including
+                    // Linear's 200 rate error.
                     self.pacer
                         .hold(
                             response
                                 .retry_after()
-                                .or(reset)
+                                .or_else(|| self.limits.reset(&response.headers))
                                 .unwrap_or(Duration::from_secs(1 << attempt)),
                         )
                         .await;
                     continue;
                 }
             } else if response.status.is_success() {
+                if let Some(reset) = self.limits.exhausted(&response.headers) {
+                    self.pacer.hold(reset).await;
+                }
                 return serde_json::from_str(&response.body)
                     .map_err(|error| TrackerError::Decode(error.to_string()));
             }
@@ -208,11 +283,7 @@ impl<S: ApiConnectionsService> Session<S> {
                     status: response.status.as_u16(),
                     // Classified here so no caller ever holds the provider's
                     // text, which can name people or projects.
-                    reason: if response.body.contains("MISSING_SCOPES") {
-                        ForbiddenReason::MissingScopes
-                    } else {
-                        ForbiddenReason::Other
-                    },
+                    reason: (self.forbidden)(&response.body),
                 });
             }
             return Err(TrackerError::Upstream {

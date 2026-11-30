@@ -234,6 +234,7 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
                         created_at: Some(comment.created_at),
                     })
                     .collect(),
+                dates: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }
