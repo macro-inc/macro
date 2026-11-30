@@ -11,6 +11,8 @@
 #   whose labels match `filter`);
 # - `thresholds`: { critical; warning?; below? } the monitor's bands, drawn
 #   as lines with the bad side shaded;
+# - `reference`: { value; label; } a dashed line Datadog drew as a marker
+#   (a limit to read against, no monitor behind it);
 # - `links`: panel links (`traces`, `logs`) shown in the panel header;
 #   `dataLinks`: the same on each series, where `${__field.labels.<name>}`
 #   is that series' label;
@@ -404,7 +406,9 @@ rec {
               showPoints = "auto";
               # Nothing happened is a gap, not zero.
               spanNulls = false;
-              stacking.mode = if kind == "bars" then "normal" else "none";
+              # Stacked, except against a band: a monitor judges each
+              # series alone, so a stack would cross it falsely.
+              stacking.mode = if kind == "bars" && !(spec ? thresholds) then "normal" else "none";
             }
             // lib.optionalAttrs (spec ? thresholds) (
               {
@@ -421,7 +425,26 @@ rec {
                     axisSoftMax = if spec.thresholds.critical > 0 then spec.thresholds.critical * 1.2 else 1;
                   }
               )
-            );
+            )
+            // lib.optionalAttrs (spec ? reference) {
+              thresholdsStyle.mode = "dashed";
+              axisSoftMax = spec.reference.value * 1.1;
+            };
+          }
+          // lib.optionalAttrs (spec ? reference) {
+            thresholds = {
+              mode = "absolute";
+              steps = [
+                {
+                  color = "transparent";
+                  value = null;
+                }
+                {
+                  color = "orange";
+                  value = spec.reference.value;
+                }
+              ];
+            };
           }
           // lib.optionalAttrs (spec ? min) { inherit (spec) min; }
           // lib.optionalAttrs (spec ? thresholds) {
@@ -566,7 +589,18 @@ rec {
       byKind.${kind}
       // {
         inherit (spec) title;
-        description = spec.description or "";
+        # Grafana ignores a panel's own window under an absolute dashboard
+        # range; say so where the window matters.
+        description =
+          (spec.description or "")
+          + lib.optionalString (spec ? timeFrom) (
+            (lib.optionalString (spec ? description) " ")
+            + "Its window is fixed (${spec.timeFrom}) only while the dashboard's range is relative; under an absolute range it shows that range${
+              lib.optionalString (lib.any (
+                target: target ? metricsQueryType
+              ) targets) ", and Tempo refuses one over 3 hours"
+            }."
+          );
       }
       // lib.optionalAttrs (targets != [ ]) {
         datasource = panelDatasource targets;

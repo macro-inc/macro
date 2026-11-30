@@ -40,7 +40,11 @@ let
     panel:
     let
       status = panel.status or { };
-      band = lib.optionalString (panel ? thresholds) " Band: ${l.thresholdText panel.thresholds}.";
+      band =
+        lib.optionalString (panel ? thresholds) " Band: ${l.thresholdText panel.thresholds}."
+        + lib.optionalString (
+          panel ? reference
+        ) " Marker: ${panel.reference.label} at ${builtins.toJSON panel.reference.value}.";
     in
     "| ${cell panel.row} | ${cell panel.title} | ${queryText panel} | ${
       dataText.${status.data or "none"}

@@ -5,6 +5,7 @@
 # onward to the traces or log lines behind it.
 #
 # A file returns { uid, title, source, description, variables, links, rows },
+# and optionally `from` (default now-6h) and `timezone` (default browser),
 # with panels as `lib.nix` describes. `dashboards` here is what
 # grafana-provisioning/default.nix provisions; MAPPING.md (rendered by
 # mapping.nix through the observability cluster's flake) is what maps and what
@@ -53,7 +54,7 @@ let
       "macro"
       "from-datadog"
     ];
-    timezone = "browser";
+    timezone = def.timezone or "browser";
     refresh = "1m";
     time = {
       from = def.from or "now-6h";

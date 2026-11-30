@@ -11,7 +11,7 @@ let
     dataLinks = [ linkTraces ];
     status = derived;
   };
-  linkTraces = l.traces "This mailbox's sync spans" ''{resource.deployment.environment="$env" && name=~"outlook[.]sync[.].*" && span.link_id="''${__field.labels.link_id}"}'';
+  linkTraces = l.traces "This mailbox's sync spans" ''{resource.deployment.environment="$env" && name=~"outlook[.]sync[.].*" && (span.mailbox.link_id="''${__field.labels.link_id}" || span.link_id="''${__field.labels.link_id}")}'';
   syncTraces =
     extra:
     l.traces "Sync spans" ''{resource.deployment.environment="$env" && name=~"outlook[.]sync[.].*"${extra}}'';
@@ -27,6 +27,8 @@ let
     note = "Same derived count.";
   };
   graph = "macro_outlook_graph_request_seconds";
+  throttledTraces = l.traces "Throttled Graph requests" ''{resource.deployment.environment="$env" && span.outlook.throttle_origin != nil && span.outlook.throttle_origin != "none"}'';
+  tokenFailureTraces = l.traces "Failed token lookups" ''{resource.deployment.environment="$env" && span.outlook.token_cache != nil && span.outlook.outcome != "ok"}'';
 in
 {
   uid = "outlook-sync";
@@ -77,6 +79,13 @@ in
                 l.deltaMin "$__interval" "link_id" (mailbox "seconds_since_last_import") env
               ))
             ];
+          }
+        )
+        (
+          perMailbox "Longest-due import round (s) by mailbox" "import_round_wait_seconds"
+            "How long each mailbox's next import round has been due."
+          // {
+            unit = "s";
           }
         )
         {
@@ -152,6 +161,7 @@ in
             ))
           ];
           interval = "1m";
+          links = [ throttledTraces ];
           status = count;
         }
         {
@@ -200,9 +210,7 @@ in
           ];
           interval = "1m";
           w = 12;
-          links = [
-            (l.traces "Failed token lookups" ''{resource.deployment.environment="$env" && span.outlook.token_cache != nil && span.outlook.outcome != "ok"}'')
-          ];
+          links = [ tokenFailureTraces ];
           status = count;
         }
       ];
@@ -301,6 +309,7 @@ in
             critical = 0.1;
             warning = 0.02;
           };
+          links = [ throttledTraces ];
           status = count;
         }
         {
@@ -315,6 +324,7 @@ in
             critical = 0.05;
             warning = 0.01;
           };
+          links = [ tokenFailureTraces ];
           status = count;
         }
         {

@@ -1,11 +1,19 @@
 { lib, l }:
 let
-  health = ''{service_name="notification-service"} | telemetry_event="notification_consumer_health"'';
-  sweep = ''{service_name="notification-service"} |= "notification retention sweep complete"'';
+  # The independent consumer runs inside cloud-storage-service (and the
+  # notification service); Datadog searched every service.
+  health = ''{service_name=~"cloud-storage-service|document_storage_service|notification-service|notification_service"} |= "notification_consumer_health" | telemetry_event="notification_consumer_health"'';
+  # The sweep is the notification-retention Lambda.
+  sweep = ''{service_name=~"notification-retention|notification_retention_handler"} |= "notification retention sweep complete"'';
   logs = {
     data = "none";
     fidelity = "same";
-    note = "Same log events, by structured metadata; none in dev's logs this week.";
+    note = "Same log events; none in Loki this week.";
+  };
+  sweepLogs = {
+    data = "none";
+    fidelity = "same";
+    note = "Same log event. The sweep Lambda's logs go to CloudWatch Logs and Datadog's Lambda extension, not to Loki, so this stays empty until the Lambda's logs are shipped to Loki.";
   };
 in
 {
@@ -50,7 +58,7 @@ in
           ];
           interval = "1h";
           w = 12;
-          status = logs;
+          status = sweepLogs;
         }
         {
           title = "MacroDB CPU during rollout";

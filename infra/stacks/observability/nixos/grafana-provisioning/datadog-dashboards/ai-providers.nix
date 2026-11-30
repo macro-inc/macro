@@ -2,9 +2,14 @@
 let
   env = ''deployment_environment="$env"'';
   fireworks = ''provider="fireworks"'';
-  hourlyFireworks = l.deltaHistSum "1h" "" "macro_ai_usage_cost_usd" fireworks;
+  # Each hourly point sums the hour before it, so the month's first point
+  # (00:00 UTC on the 1st) is last month's final hour: dropped.
+  hourlyFireworks = "${
+    l.deltaHistSum "1h" "" "macro_ai_usage_cost_usd" fireworks
+  } and on () (day_of_month() > 1 or hour() > 0)";
   # Spend so far this calendar month, as Datadog's `cumsum` of hourly sums
-  # over the monitor's month_to_date window.
+  # over the monitor's month_to_date window. The dashboard is in UTC, so
+  # `now/M` starts on the first at 00:00 UTC, when the cap resets.
   monthToDate = title: thresholds: {
     inherit title thresholds;
     description = "Fireworks spend summed since the first of the month (UTC), every environment: the account's cap is USD 30 a month, and the API refuses calls past it.";
@@ -31,7 +36,7 @@ let
     status = {
       data = "dev";
       fidelity = "same";
-      note = "Same hourly sums and running total. Prod cost reaches Mimir once services tee spans to Grafana (derived from `macro.ai.usage` spans).";
+      note = "Same hourly sums and running total. Derived from the `ai usage priced` log lines, so prod cost reaches Mimir once prod services' logs reach Loki; span export alone doesn't fill it.";
     };
   };
 in
@@ -39,7 +44,9 @@ in
   uid = "ai-providers";
   title = "AI providers";
   source = "monitors/ai-providers.ts";
-  description = "Model provider accounts refusing calls (suspended, out of credit) and priced spend by provider, from every model-call span before sampling.";
+  # UTC, so the month-to-date panels start when the provider's cap resets.
+  timezone = "utc";
+  description = "Model provider accounts refusing calls (suspended, out of credit), from logs and AI editing's spans, and priced spend by provider, from the `ai usage priced` log lines.";
   variables = [ (l.envVariable "macro_ai_usage_cost_usd") ];
   links = [
     (l.dashboard "AI and agents" "macro-agents")

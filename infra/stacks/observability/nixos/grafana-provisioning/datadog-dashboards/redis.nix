@@ -45,7 +45,7 @@ in
         }
         {
           title = "Redis memory forecast to fill within three days";
-          description = "Days until each node reaches 95 % at its rate of change over the last 6 hours; the monitor fires on a forecast reaching 95 % within three days. A line off the top (30 days) or the bottom is a node whose memory is flat or falling.";
+          description = "Days until each node reaches 95 % at its rate of change over the last 6 hours; the monitor fires on a forecast reaching 95 % within three days. A line off the top (30 days) is a node whose memory is flat or falling; 0 is a node already at 95 %.";
           unit = "d";
           targets = [
             (l.cloudwatchMath {
@@ -62,7 +62,7 @@ in
               hide = true;
               period = "21600";
             })
-            (l.math "days" "(95 - $M) / ($R * 86400)")
+            (l.math "days" "($M < 95) * (($R > 0) * (95 - $M) / ((abs($R) + 1e-12) * 86400) + ($R <= 0) * 999)")
           ];
           thresholds = {
             critical = 3;

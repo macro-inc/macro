@@ -86,12 +86,16 @@ in
             })
             (l.math "IOPS" "$R + $W")
           ];
+          reference = {
+            value = 12000;
+            label = "provisioned storage IOPS";
+          };
           extra.fieldConfig.defaults.displayName = "\${__field.labels.Series}";
           w = 6;
           status = {
             data = "prod";
             fidelity = "same";
-            note = "Metric math over the same two metrics.";
+            note = "Metric math over the same two metrics, with Datadog's 12,000 IOPS marker.";
           };
         }
         {
@@ -176,7 +180,7 @@ in
         (l.prodAlert a.macrodb-free-storage { w = 12; })
         {
           title = "macro-db-prod free storage forecast to run low within a week";
-          description = "Days until free storage falls to 500 GB at each 6 hours' rate of change. Datadog's monitor fires when a linear forecast a week out is below 500 GB; here, below 7 days. A line off the top (60 days) or the bottom is storage not shrinking.";
+          description = "Days until free storage falls to 500 GB at each 6 hours' rate of change. Datadog's monitor fires when a linear forecast a week out is below 500 GB; here, below 7 days. A line off the top (60 days) is storage not shrinking; 0 is storage already below 500 GB.";
           unit = "d";
           targets = [
             (search "FreeStorageSpace" "Minimum" 21600 {
@@ -190,7 +194,7 @@ in
               refId = "R";
               hide = true;
             })
-            (l.math "days" "($F - 500000000000) / (-$R * 86400)")
+            (l.math "days" "($F > 500000000000) * (($R < 0) * ($F - 500000000000) / ((abs($R) + 1e-12) * 86400) + ($R >= 0) * 999)")
           ];
           thresholds = {
             critical = 7;

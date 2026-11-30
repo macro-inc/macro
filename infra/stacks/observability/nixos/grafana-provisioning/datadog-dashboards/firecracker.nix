@@ -64,7 +64,7 @@ in
           };
           w = 6;
           links = [
-            (l.traces "Slow restores" ''{resource.service.name="firecracker-host" && resource.deployment.environment="$env" && name=~".*restore.*" && duration > 1s}'')
+            (l.traces "Slow restores" ''{resource.service.name="firecracker-host" && resource.deployment.environment="$env" && name="firecracker_host.launch" && (span.source="golden" || span.source="hibernation") && duration > 1s}'')
           ];
           status = {
             data = "none";

@@ -25,8 +25,16 @@ let
   };
   flowTraces = ''{resource.service.name="web-app" && resource.deployment.environment="$env" && name="''${__field.labels.resource_name}"}'';
   viewTraces = ''{resource.service.name="web-app" && resource.deployment.environment="$env" && span.route.id="''${__field.labels.route_id}"}'';
-  pair = title: metric: unit: {
+  # p75 and p95 of a response body's read time, linked to the spans
+  # whose `attribute` (milliseconds) was slow.
+  pair = title: metric: unit: attribute: {
     inherit title unit;
+    links = [
+      (l.traces "Slow response bodies" ''{resource.service.name="web-app" && resource.deployment.environment="$env" && span.${attribute} > 1000}'')
+    ];
+    dataLinks = [
+      (l.traces "This platform's slow response bodies" ''{resource.service.name="web-app" && resource.deployment.environment="$env" && .app.platform="''${__field.labels.app_platform}" && span.${attribute} > 1000}'')
+    ];
     targets = [
       (l.prom "p75 {{app_platform}}" (l.deltaQuantile "0.75" "$__interval" "app_platform" (m metric) sel))
       (l.prom "p95 {{app_platform}}" (l.deltaQuantile "0.95" "$__interval" "app_platform" (m metric) sel))
@@ -185,8 +193,8 @@ in
     {
       title = "Response bodies (headers to body read)";
       panels = [
-        (pair "HTTP body p75 / p95 (ms) by platform" "http_body_ms" "ms")
-        (pair "GraphQL body p75 / p95 (ms) by platform" "graphql_body_ms" "ms")
+        (pair "HTTP body p75 / p95 (ms) by platform" "http_body_ms" "ms" "http.body_ms")
+        (pair "GraphQL body p75 / p95 (ms) by platform" "graphql_body_ms" "ms" "graphql.body_ms")
       ];
     }
     {

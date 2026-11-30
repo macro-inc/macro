@@ -215,20 +215,46 @@ in
             (rds "EBSByteBalance%" "Minimum")
           ]
         )
-        (
-          instance "Read plus write IOPS against the prod provisioned storage IOPS" "iops" [
-            (rds "ReadIOPS" "Average")
-            (rds "WriteIOPS" "Average")
-          ]
-          // {
-            status = {
-              data = "prod";
-              fidelity = "approx";
-              note = "Read and write drawn stacked rather than added: Grafana can't run CloudWatch math across queries.";
-            };
-            extra.fieldConfig.defaults.custom.stacking.mode = "normal";
-          }
-        )
+        {
+          title = "Read plus write IOPS against the prod provisioned storage IOPS";
+          description = "Read and write IOPS added, per chosen instance; the dashed line is the 12,000 IOPS prod's storage is provisioned for.";
+          unit = "iops";
+          targets =
+            map
+              (
+                { metric, refId }:
+                l.cloudwatch {
+                  namespace = "AWS/RDS";
+                  inherit metric refId;
+                  statistic = "Average";
+                  dimensions.DBInstanceIdentifier = "$db";
+                  period = "60";
+                  label = "\${PROP('Dim.DBInstanceIdentifier')}";
+                  hide = true;
+                }
+              )
+              [
+                {
+                  metric = "ReadIOPS";
+                  refId = "R";
+                }
+                {
+                  metric = "WriteIOPS";
+                  refId = "W";
+                }
+              ]
+            ++ [ (l.math "IOPS" "$R + $W") ];
+          reference = {
+            value = 12000;
+            label = "provisioned storage IOPS";
+          };
+          extra.fieldConfig.defaults.displayName = "\${__field.labels.Series}";
+          status = {
+            data = "prod";
+            fidelity = "same";
+            note = "Read plus write per instance, with Datadog's 12,000 IOPS marker.";
+          };
+        }
         (instance "Disk queue depth" "short" [ (rds "DiskQueueDepth" "Average") ])
         (instance "Disk read latency (s)" "s" [ (rds "ReadLatency" "Average") ])
         (instance "CPU (%) and CPU credit balance (burstable classes only)" "percent" [
