@@ -46,8 +46,16 @@ test('a reply run may not drive the browser, a CAPTCHA or the desktop, by any ro
     script(
       "export const main = async ({ context }: Script) => context['browser'].withTab(async () => 1);"
     ),
+    script(
+      "export const main = async ({ context }: Script) => { await context.chat.send('c', `I'm on it, see https://x.y`); 'a'.replace(/'/g, ''); return context.browser.withTab(async () => 1); };"
+    ),
+    script(
+      "const { solveCaptcha } = await import('../capabilities/captcha/index.ts');"
+    ),
     call('Bash', { command: 'sleep 600', timeout: 600_000 }),
     call('Bash', { command: 'sleep 600 &' }),
+    call('Bash', { command: '(sleep 600) &' }),
+    call('Bash', { command: '{ sleep 600; } &' }),
     call('Bash', { command: 'cd /agent && bin/agent listLater & wait' }),
     call('Bash', { command: 'bun test', run_in_background: true }),
     call('Task', { prompt: 'sign up for me' }),
@@ -66,6 +74,9 @@ test('a reply run still reads, posts and hands work over', () => {
     script('// talks about the browser in a comment only'),
     script(
       "// context.browser would drive it\nexport const main = async ({ context }: Script) => context.chat.send('c', 'use context.browser later');"
+    ),
+    script(
+      "/* { browser } = context */ export const main = async ({ context }: Script) => context.chat.send('c', `use context.browser later`);"
     ),
     call('Bash', { command: 'sleep 1 && git status &> /dev/null' }),
     call('mcp__agent__DescribeCapabilities', { names: ['browser'] }),

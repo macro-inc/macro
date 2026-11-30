@@ -180,18 +180,24 @@ test("a wake's receipts nobody read back are swept once a day old; newer ones st
   expect(await store(undefined).of('new')).toHaveLength(1);
 });
 
-test('a wake folder with no receipt yet, perhaps one being written, is never swept', async () => {
+test('a wake folder with no receipt yet, perhaps one being written, is never swept; one a crash left is, once old', async () => {
   const disk = memoryDisk();
   const clock = fixedClock('2026-11-30T20:00:00Z');
   await disk.write('run/chat/receipts/writing/.tmp-1', '');
+  await disk.write('run/chat/receipts/crashed/.tmp-2', '');
   const store = receipts({
-    disk,
+    disk: {
+      ...disk,
+      // The memory disk says every file was written long ago; this one is new.
+      modified: async (path) =>
+        path.includes('/writing/') ? clock.now() : disk.modified(path),
+    },
     join,
     directory: 'run/chat/receipts',
     clock,
     wakeId: undefined,
     id: () => crypto.randomUUID(),
   });
-  await store.sweep(clock.now().add({ hours: 1 }));
+  await store.sweep(clock.now().subtract({ hours: 24 }));
   expect([...disk.files.keys()]).toEqual(['run/chat/receipts/writing/.tmp-1']);
 });

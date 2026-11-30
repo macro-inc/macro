@@ -7,6 +7,7 @@
  * check reads the tool call, not a sandbox: it catches the agent reaching
  * for slow work by habit, which is what left people unanswered.
  */
+import ts from 'typescript';
 import { capabilityServer } from '../claude.ts';
 import { bashCommand, type Guard, type ToolCall } from '../guard.ts';
 import { basename } from './path.ts';
@@ -39,57 +40,61 @@ const field = (input: unknown, name: string): unknown =>
     ? Object.getOwnPropertyDescriptor(input, name)?.value
     : undefined;
 
-/**
- * A script's source without its comments, and with its quoted strings kept
- * or emptied (`''`), so a capability named in a comment or a message is not
- * mistaken for a use of it. Template literals are kept: their `${}` is code.
- */
-const codeOf = (source: string, strings: 'keep' | 'empty'): string => {
-  let out = '';
-  let index = 0;
-  while (index < source.length) {
-    const character = source.charAt(index);
-    if (source.startsWith('//', index)) {
-      const end = source.indexOf('\n', index);
-      index = end === -1 ? source.length : end;
-    } else if (source.startsWith('/*', index)) {
-      const end = source.indexOf('*/', index + 2);
-      index = end === -1 ? source.length : end + 2;
-    } else if (character === "'" || character === '"') {
-      let end = index + 1;
-      while (end < source.length && source.charAt(end) !== character)
-        end += source.charAt(end) === '\\' ? 2 : 1;
-      out +=
-        strings === 'keep'
-          ? source.slice(index, end + 1)
-          : `${character}${character}`;
-      index = end + 1;
-    } else {
-      out += character;
-      index += 1;
-    }
-  }
-  return out;
-};
+/** A module path into a slow area's directory. */
+const intoArea = (specifier: ts.Node | undefined, areas: readonly string[]) =>
+  specifier !== undefined &&
+  ts.isStringLiteralLike(specifier) &&
+  areas.some((area) => specifier.text.includes(`capabilities/${area}/`));
 
-/** Does a script reach a slow area: by importing its module, or through its part of the context? */
+/** A property name, as written: `browser` in `.browser`, `['browser']` or `{ browser }`. */
+const nameOf = (node: ts.Node | undefined): string | undefined =>
+  node !== undefined && (ts.isIdentifier(node) || ts.isStringLiteralLike(node))
+    ? node.text
+    : undefined;
+
+/**
+ * Does a script reach a slow area: by importing its module, or through its
+ * part of the context? Read from the script's syntax, so a name in a
+ * comment or a message is not a use of it.
+ */
 const scriptReaches = (source: string, { areas }: Slow): boolean => {
-  const withStrings = codeOf(source, 'keep');
-  const code = codeOf(source, 'empty');
-  return areas.some((area) => {
-    // Module paths are strings, so imports are read with them.
-    const imported = new RegExp(
-      `(from|import)\\s*\\(?\\s*['"][^'"]*capabilities/${area}/`
-    );
-    const used = new RegExp(
-      `\\.\\s*${area}\\b|\\{[^}]*\\b${area}\\b[^}]*\\}\\s*=`
-    );
-    // `context['browser']`: a string, but used as code.
-    const indexed = new RegExp(`\\[\\s*(['"\`])${area}\\1\\s*\\]`);
-    return (
-      imported.test(withStrings) || indexed.test(withStrings) || used.test(code)
-    );
-  });
+  const file = ts.createSourceFile(
+    'script.ts',
+    source,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TS
+  );
+  const slow = (name: string | undefined) =>
+    name !== undefined && areas.includes(name);
+  const reaches = (node: ts.Node): boolean => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      intoArea(node.moduleSpecifier, areas)
+    )
+      return true;
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        nameOf(node.expression) === 'require') &&
+      intoArea(node.arguments[0], areas)
+    )
+      return true;
+    if (ts.isPropertyAccessExpression(node) && slow(node.name.text))
+      return true;
+    if (
+      ts.isElementAccessExpression(node) &&
+      slow(nameOf(node.argumentExpression))
+    )
+      return true;
+    if (
+      ts.isBindingElement(node) &&
+      slow(nameOf(node.propertyName ?? node.name))
+    )
+      return true;
+    return ts.forEachChild(node, reaches) ?? false;
+  };
+  return reaches(file);
 };
 
 /** What `bin/agent` (or `bun cli.ts`) is asked to do: the word after it. */

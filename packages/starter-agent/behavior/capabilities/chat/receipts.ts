@@ -58,7 +58,7 @@ export const receipts = ({
   wakeId,
   id,
 }: {
-  readonly disk: Pick<Disk, 'write' | 'read' | 'list' | 'remove'>;
+  readonly disk: Pick<Disk, 'write' | 'read' | 'list' | 'remove' | 'modified'>;
   readonly join: (...parts: readonly string[]) => string;
   readonly directory: string;
   readonly clock: Clock;
@@ -103,16 +103,22 @@ export const receipts = ({
     for (const wake of await disk.list(directory)) {
       if (!safe(wake)) continue;
       const folder = join(directory, wake);
+      // Each file's time: its receipt's, or, for one that isn't a receipt
+      // (a write in progress, or left by a crash), when it was written.
       const times = (
         await Promise.all(
           (
             await disk.list(folder)
-          ).map((name) => readJson(disk, join(folder, name), Receipt))
+          ).map(async (name) => {
+            const path = join(folder, name);
+            const receipt = await readJson(disk, path, Receipt);
+            return receipt === undefined
+              ? await disk.modified(path)
+              : Temporal.Instant.from(receipt.at);
+          })
         )
-      ).flatMap((receipt) =>
-        receipt === undefined ? [] : [Temporal.Instant.from(receipt.at)]
-      );
-      // A folder with no receipt yet may be one being written right now.
+      ).flatMap((at) => (at === undefined ? [] : [at]));
+      // A folder with nothing in it yet may be one being written right now.
       if (
         times.length > 0 &&
         times.every((at) => Temporal.Instant.compare(at, before) < 0)
