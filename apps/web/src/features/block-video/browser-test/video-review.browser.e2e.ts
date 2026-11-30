@@ -1,0 +1,305 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const video = (page: Page) => page.locator('video');
+
+const playbackState = (page: Page) =>
+  video(page).evaluate((element: HTMLVideoElement) => ({
+    time: element.currentTime,
+    paused: element.paused,
+  }));
+
+/** The clip is loaded and held on its first frames. */
+async function openPaused(page: Page, query = '') {
+  await page.goto(`/?${query}`);
+  await expect(page.getByTestId('video-frame')).toBeVisible();
+  await video(page).evaluate((element: HTMLVideoElement) => {
+    element.pause();
+    element.currentTime = 2;
+  });
+  await expect.poll(async () => (await playbackState(page)).time).toBe(2);
+}
+
+/** Drags across part of the frame, from and to fractions of its size. */
+async function dragOnFrame(
+  page: Page,
+  from: [number, number],
+  to: [number, number]
+) {
+  const box = await page.getByTestId('video-frame').boundingBox();
+  if (!box) throw new Error('The frame is not on screen');
+
+  await page.mouse.move(
+    box.x + box.width * from[0],
+    box.y + box.height * from[1]
+  );
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], {
+    steps: 4,
+  });
+  await page.mouse.up();
+}
+
+const threads = (page: Page) =>
+  page.evaluate(() => window.videoFixture.threads());
+
+/** The app's composer at the bottom of the comments panel. */
+const composer = (page: Page) =>
+  page.getByTestId('video-comments-panel').locator('[contenteditable="true"]');
+
+/** Writes a comment in the composer and sends it with Enter. */
+async function post(page: Page, text: string) {
+  await composer(page).click();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+// The fixture runs over comments kept in memory; no hosted data is read or
+// written, and the app's own queries are answered as signed out.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === '127.0.0.1') await route.continue();
+    else
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: '{"responses":[]}',
+      });
+  });
+  await page.routeWebSocket(/^(?!ws:\/\/127\.0\.0\.1)/, (socket) =>
+    socket.close()
+  );
+});
+
+test.describe('desktop', () => {
+  test.skip(({ isMobile }) => isMobile, 'The desktop view');
+
+  test('a timeline mark goes to its comment and shows its region', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+
+    // Four comments at a moment, two of them too close to mark apart.
+    const markers = page.getByTestId('video-timeline-marker');
+    await expect(markers).toHaveCount(3);
+    await expect(markers.nth(1)).toHaveText('2');
+    await expect(page.getByTestId('video-region')).toHaveCount(0);
+
+    await markers.first().click();
+
+    await expect.poll(async () => (await playbackState(page)).time).toBe(4);
+    expect((await playbackState(page)).paused).toBe(true);
+    await expect(
+      page.locator('[data-testid="video-comment"][data-open="true"]')
+    ).toContainText('The logo is cut off');
+    await expect(page.getByTestId('video-region')).toHaveCount(1);
+  });
+
+  test('a comment sits at the moment playback is paused on', async ({
+    page,
+  }) => {
+    await openPaused(page);
+    await expect(page.getByTestId('video-comments-empty')).toBeVisible();
+    await expect(page.getByTestId('video-draft-moment')).toHaveText('At 0:02');
+
+    await post(page, 'Tighten this cut');
+
+    expect(await threads(page)).toMatchObject([
+      { text: 'Tighten this cut', anchor: { timeMs: 2000, region: null } },
+    ]);
+    await expect(page.getByTestId('video-comment-time')).toHaveText('0:02');
+    await expect(page.getByTestId('video-timeline-marker')).toHaveCount(1);
+  });
+
+  test('a drag on a paused frame marks the region a comment is about', async ({
+    page,
+  }) => {
+    await openPaused(page);
+
+    await dragOnFrame(page, [0.25, 0.25], [0.75, 0.5]);
+
+    await expect(page.getByTestId('video-draft-region')).toHaveText(
+      'Region marked'
+    );
+    await expect(page.getByTestId('video-region')).toHaveCount(1);
+
+    await post(page, 'This corner');
+
+    const [thread] = await threads(page);
+    expect(thread?.anchor?.timeMs).toBe(2000);
+    expect(thread?.anchor?.region?.x).toBeCloseTo(0.25, 2);
+    expect(thread?.anchor?.region?.y).toBeCloseTo(0.25, 2);
+    expect(thread?.anchor?.region?.width).toBeCloseTo(0.5, 2);
+    expect(thread?.anchor?.region?.height).toBeCloseTo(0.25, 2);
+
+    // The posted thread is open, so its region stays on the frame.
+    await expect(page.getByTestId('video-region')).toHaveCount(1);
+    await expect(page.getByTestId('video-draft-region')).toHaveText(
+      'Mark a region'
+    );
+  });
+
+  test('a click on the frame plays and pauses instead of drawing', async ({
+    page,
+  }) => {
+    await openPaused(page);
+
+    await page.getByTestId('video-frame').click();
+    await expect
+      .poll(async () => (await playbackState(page)).paused)
+      .toBe(false);
+
+    await page.getByTestId('video-frame').click();
+    await expect
+      .poll(async () => (await playbackState(page)).paused)
+      .toBe(true);
+    await expect(page.getByTestId('video-region')).toHaveCount(0);
+  });
+
+  test('a comment on the whole video carries no moment', async ({ page }) => {
+    await openPaused(page);
+
+    await page.getByTestId('video-draft-moment').click();
+    await expect(page.getByTestId('video-draft-moment')).toHaveText(
+      'Whole video'
+    );
+    await post(page, 'Lovely work');
+
+    expect(await threads(page)).toMatchObject([
+      { text: 'Lovely work', anchor: null },
+    ]);
+    await expect(page.getByTestId('video-comment')).toContainText(
+      'Whole video'
+    );
+    await expect(page.getByTestId('video-timeline-marker')).toHaveCount(0);
+  });
+
+  test('resolving moves a thread and its mark out of the open list', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+    await expect(page.getByTestId('video-comment')).toHaveCount(5);
+
+    await page.getByTestId('video-comment-resolve').first().click();
+
+    await expect(page.getByTestId('video-comment')).toHaveCount(4);
+    await expect(page.getByTestId('video-timeline-marker')).toHaveCount(2);
+
+    await page
+      .getByTestId('video-comments-panel')
+      .getByText('Resolved', { exact: true })
+      .click();
+    await expect(page.getByTestId('video-comment')).toHaveCount(1);
+    await expect(page.getByTestId('video-comment')).toContainText(
+      'The logo is cut off'
+    );
+  });
+
+  test('a followed comment link opens its thread at its moment', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+    const [, second] = await threads(page);
+    if (!second) throw new Error('The fixture has no second thread');
+
+    await page.evaluate((id) => window.videoFixture.follow(id), second.id);
+
+    await expect.poll(async () => (await playbackState(page)).time).toBe(9.5);
+    await expect(
+      page.locator('[data-testid="video-comment"][data-open="true"]')
+    ).toContainText('Hold this shot');
+  });
+
+  test('typing a comment holds the frame it is about', async ({ page }) => {
+    await page.goto('/');
+    await expect
+      .poll(async () => (await playbackState(page)).paused)
+      .toBe(false);
+
+    await composer(page).click();
+    await page.keyboard.type('Wait');
+
+    expect((await playbackState(page)).paused).toBe(true);
+  });
+
+  test('the keyboard plays, pauses, and steps frames from the player', async ({
+    page,
+  }) => {
+    await openPaused(page);
+    await page.getByTestId('video-player').focus();
+
+    await page.keyboard.press('.');
+    await expect
+      .poll(async () => (await playbackState(page)).time)
+      .toBeCloseTo(2 + 1 / 30, 3);
+
+    await page.keyboard.press('Space');
+    await expect
+      .poll(async () => (await playbackState(page)).paused)
+      .toBe(false);
+  });
+
+  test('a viewer who may not comment reads without the tools to write', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed&readonly');
+
+    await expect(page.getByTestId('video-comment')).toHaveCount(5);
+    await expect(composer(page)).toHaveCount(0);
+    await expect(page.getByTestId('video-comment-resolve')).toHaveCount(0);
+
+    await dragOnFrame(page, [0.25, 0.25], [0.75, 0.5]);
+    await expect(page.getByTestId('video-region')).toHaveCount(0);
+  });
+
+  test('a narrow pane stacks the comments under the player', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed&width=600px');
+
+    const player = await page.getByTestId('video-player').boundingBox();
+    const panel = await page.getByTestId('video-comments-panel').boundingBox();
+    if (!player || !panel) throw new Error('The review is not on screen');
+
+    expect(panel.y).toBeGreaterThanOrEqual(player.y + player.height - 1);
+    expect(panel.width).toBeCloseTo(player.width, 0);
+  });
+
+  test('an unplayable format says so', async ({ page }) => {
+    await page.goto('/?unsupported');
+
+    await expect(page.getByRole('status')).toContainText(
+      'This video format can’t be played here'
+    );
+  });
+});
+
+test.describe('phone', () => {
+  test.skip(({ isMobile }) => !isMobile, 'The touch view');
+
+  test('the comments sit under the player and a region needs the tool', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+
+    const player = await page.getByTestId('video-player').boundingBox();
+    const panel = await page.getByTestId('video-comments-panel').boundingBox();
+    if (!player || !panel) throw new Error('The review is not on screen');
+    expect(panel.y).toBeGreaterThanOrEqual(player.y + player.height - 1);
+
+    // A drag on the paused frame is not a region until the tool is chosen.
+    await dragOnFrame(page, [0.25, 0.25], [0.75, 0.6]);
+    await expect(page.getByTestId('video-draft-region')).toHaveText(
+      'Mark a region'
+    );
+
+    await page.getByTestId('video-draft-region').tap();
+    await expect(page.getByTestId('video-region-hint')).toBeVisible();
+    await dragOnFrame(page, [0.25, 0.25], [0.75, 0.6]);
+
+    await expect(page.getByTestId('video-draft-region')).toHaveText(
+      'Region marked'
+    );
+    await expect(page.getByTestId('video-region-hint')).toHaveCount(0);
+  });
+});

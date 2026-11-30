@@ -49,7 +49,8 @@ ignores:
   - apps/web/src/features/block-psd/psd-block.tsx
   - apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx
   - apps/web/src/features/block-unknown/component/Block.tsx
-  - apps/web/src/features/block-video/component/Block.tsx
+  - apps/web/src/features/block-video/video-block.tsx
+  - apps/web/src/features/block-video/video-review.tsx
   - apps/web/src/features/block-write/DocxBlock.tsx
   - apps/web/src/features/crm/add-to-pipeline.tsx
   - apps/web/src/features/email-view/components/EmailComposeRouteView.tsx

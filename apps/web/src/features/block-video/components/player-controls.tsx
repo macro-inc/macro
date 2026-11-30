@@ -1,0 +1,141 @@
+/**
+ * The player's control row: play, frame stepping, the clock, speed, sound,
+ * and full screen, with the host's own actions after the clock.
+ */
+
+import { t } from '@app/lib/i18n';
+import { formatVideoTimestamp } from '@core/util/duration';
+import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
+import CaretRightIcon from '@icon/system/regular/caret-right.svg';
+import CheckIcon from '@icon/system/regular/check.svg';
+import FullscreenIcon from '@icon/system/regular/corners-out.svg';
+import PauseIcon from '@icon/system/regular/pause.svg';
+import PlayIcon from '@icon/system/regular/play.svg';
+import VolumeIcon from '@icon/system/regular/speaker-high.svg';
+import MutedVolumeIcon from '@icon/system/regular/speaker-slash.svg';
+import { Button, Dropdown } from '@ui';
+import { For, type JSX, Show } from 'solid-js';
+
+/** What the controls show of playback, and what they can ask of it. */
+export interface PlayerControlsPlayback {
+  time: () => number;
+  duration: () => number;
+  paused: () => boolean;
+  muted: () => boolean;
+  volume: () => number;
+  rate: () => number;
+  toggle: () => void;
+  toggleMute: () => void;
+  setRate: (rate: number) => void;
+  fullscreen: () => void;
+}
+
+export function PlayerControls(props: {
+  playback: PlayerControlsPlayback;
+  rates: readonly number[];
+  /** Moves one frame back (-1) or forward (1). */
+  onStepFrame: (direction: -1 | 1) => void;
+  /** Where menus mount, so they show inside a full-screen player. */
+  menuMount: HTMLElement | undefined;
+  /** The host's actions, before speed and sound. */
+  children?: JSX.Element;
+}) {
+  const playback = () => props.playback;
+  const silent = () => playback().muted() || playback().volume() === 0;
+  const playLabel = () =>
+    playback().paused() ? t('video.play') : t('video.pause');
+  const muteLabel = () => (silent() ? t('video.unmute') : t('video.mute'));
+
+  return (
+    <div class="flex flex-wrap items-center gap-1" data-testid="video-controls">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={playLabel()}
+        tooltip={{ content: playLabel(), shortcut: 'Space' }}
+        onClick={() => playback().toggle()}
+      >
+        <Show
+          when={playback().paused()}
+          fallback={<PauseIcon class="size-4" />}
+        >
+          <PlayIcon class="size-4" />
+        </Show>
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('video.previousFrame')}
+        tooltip={{ content: t('video.previousFrame'), shortcut: ',' }}
+        onClick={() => props.onStepFrame(-1)}
+      >
+        <CaretLeftIcon class="size-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('video.nextFrame')}
+        tooltip={{ content: t('video.nextFrame'), shortcut: '.' }}
+        onClick={() => props.onStepFrame(1)}
+      >
+        <CaretRightIcon class="size-4" />
+      </Button>
+      <span class="mr-auto min-w-0 whitespace-nowrap px-1 text-ink text-xs tabular-nums">
+        {formatVideoTimestamp(playback().time())}{' '}
+        <span class="text-ink-muted">
+          / {formatVideoTimestamp(playback().duration())}
+        </span>
+      </span>
+      {props.children}
+      <Dropdown placement="top-end">
+        <Dropdown.Trigger
+          variant="ghost"
+          size="sm"
+          aria-label={t('video.speed')}
+          tooltip={t('video.speed')}
+        >
+          {playback().rate()}×
+        </Dropdown.Trigger>
+        <Dropdown.Content mount={props.menuMount} class="min-w-32">
+          <Dropdown.Group>
+            <Dropdown.RadioGroup
+              value={String(playback().rate())}
+              onChange={(value) => playback().setRate(Number(value))}
+            >
+              <For each={props.rates}>
+                {(rate) => (
+                  <Dropdown.RadioItem value={String(rate)} closeOnSelect>
+                    <span class="flex-1">{rate}×</span>
+                    <Dropdown.ItemIndicator>
+                      <CheckIcon class="size-3.5 text-accent" />
+                    </Dropdown.ItemIndicator>
+                  </Dropdown.RadioItem>
+                )}
+              </For>
+            </Dropdown.RadioGroup>
+          </Dropdown.Group>
+        </Dropdown.Content>
+      </Dropdown>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={muteLabel()}
+        tooltip={muteLabel()}
+        onClick={() => playback().toggleMute()}
+      >
+        <Show when={silent()} fallback={<VolumeIcon class="size-4" />}>
+          <MutedVolumeIcon class="size-4" />
+        </Show>
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('video.fullscreen')}
+        tooltip={t('video.fullscreen')}
+        onClick={() => playback().fullscreen()}
+      >
+        <FullscreenIcon class="size-4" />
+      </Button>
+    </div>
+  );
+}
