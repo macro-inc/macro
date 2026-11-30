@@ -90,7 +90,6 @@ import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import {
   useChannel,
   useChannelCanCall,
-  useChannelName,
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
@@ -122,6 +121,7 @@ import {
   useContext,
 } from 'solid-js';
 import { ActiveCallHeader } from '../../channel/Call/views/ActiveCallHeader';
+import { useChannelBlockName } from './channel-block-name';
 import { ChannelTopLeft } from './Top';
 
 const CHANNEL_STATE_ENTRY_KEY = 'channel.state';
@@ -158,7 +158,7 @@ const initialChannelTab = (options: {
 function NewTop(props: { channelId: string }) {
   const { activeTab, setActiveTab } = useChannelTab();
   const panel = useSplitPanelOrThrow();
-  const channelName = useChannelName(props.channelId);
+  const channelName = useChannelBlockName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const channel = useChannel(props.channelId);
   const screenHarnessId = useDmScreenHarnessId(props.channelId);

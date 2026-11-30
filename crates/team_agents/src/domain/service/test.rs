@@ -419,6 +419,26 @@ impl FeatureFlags for Flags {
     }
 }
 
+/// Records each mailbox release; a failing one answers an error, as an
+/// unreachable email_service would.
+#[derive(Clone)]
+struct FakeMailboxes {
+    journal: Journal,
+    fail: Arc<AtomicBool>,
+}
+
+impl AgentMailboxes for FakeMailboxes {
+    async fn release(&self, _: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
+        self.journal.record("mailbox.release");
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(TeamAgentError::Internal(rootcause::report!(
+                "email_service unavailable"
+            )));
+        }
+        Ok(())
+    }
+}
+
 struct Addresses;
 
 impl EnrollmentEnvironment for Addresses {
@@ -439,6 +459,7 @@ type Service = TeamAgentServiceImpl<
     FakeRepository,
     Flags,
     FakeNotices,
+    FakeMailboxes,
 >;
 
 fn service(flag: bool, computers: FakeComputers) -> (Service, Journal) {
@@ -462,6 +483,10 @@ fn service_with_flags(flag: bool, computers: FakeComputers) -> (Service, Journal
         repository,
         Some(flags.clone()),
         FakeNotices::default(),
+        FakeMailboxes {
+            journal: journal.clone(),
+            fail: Arc::default(),
+        },
         Addresses,
     );
     (service, journal, flags)
@@ -900,12 +925,14 @@ async fn removing_an_agent_deactivates_it_and_keeps_its_account() {
 
     // The computer goes first, so nothing keeps running as the agent. The
     // account, and all it owns (docs shared with the team, threads,
-    // routines), stays: only its seat, keys, repo token and membership go.
+    // routines), stays: only its seat, keys, mailbox, repo token and
+    // membership go.
     assert_eq!(
         journal.entries()[4..],
         [
             "computer.release".to_owned(),
             "api_key.revoke_all".to_owned(),
+            "mailbox.release".to_owned(),
             "repo.create Sam Rivera".to_owned(),
             "team.remove".to_owned(),
             "seat.remove".to_owned(),
@@ -937,6 +964,7 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         journal.entries()[4..],
         [
             "api_key.revoke_all".to_owned(),
+            "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
             format!("team.take_back {team_id} by macro|admin@example.com"),
             "seat.remove".to_owned(),
@@ -948,7 +976,23 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         .undo_invite(team_id, &created.user_id)
         .await
         .unwrap();
-    assert_eq!(journal.entries().len(), 8);
+    assert_eq!(journal.entries().len(), 9);
+}
+
+#[tokio::test]
+async fn removing_an_agent_finishes_when_its_mailbox_cannot_be_deleted() {
+    let (service, journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    service.mailboxes.fail.store(true, Ordering::SeqCst);
+
+    service
+        .delete(receipt(), &created.user_id)
+        .await
+        .expect("the agent is removed");
+
+    assert!(journal.entries().contains(&"mailbox.release".to_owned()));
+    assert!(journal.entries().contains(&"seat.remove".to_owned()));
+    assert!(service.list(receipt()).await.unwrap().agents.is_empty());
 }
 
 #[tokio::test]
