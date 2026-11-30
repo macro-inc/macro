@@ -55,22 +55,22 @@ import {
 } from '@service-storage/graphql-soup';
 
 const IDS = ['ch-1', 'ch-2'];
-const row = (id: string) => ({
+const row = (id: string, source = 'old owner') => ({
   __typename: 'GraphqlSoupChannel',
   id,
-  channelName: `name ${id}`,
+  channelName: `${source} ${id}`,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 });
 /** A cache answer holding every channel the section asks for. */
-const holdingAll = () => ({
+const holdingAll = (source?: string) => ({
   kind: 'live-query',
   revision: parseCacheRevision('0'),
   reset: true,
   keys: IDS.map((id) => `GraphqlSoupChannel:${id}`),
   upserts: IDS.map((id) => ({
     recordKey: `GraphqlSoupChannel:${id}`,
-    record: row(id),
+    record: row(id, source),
   })),
   patches: [],
   removed: [],
@@ -135,6 +135,12 @@ function mountSection(answer: (owner: number) => Promise<unknown>) {
   };
 }
 
+const names = (mounted: ReturnType<typeof mountSection>) =>
+  mounted.section
+    .channels()
+    .map(({ name }) => name)
+    .sort();
+
 /** The counts from the first full answer on. */
 const afterFirstAnswer = (counts: number[]) =>
   counts.slice(counts.indexOf(IDS.length));
@@ -148,8 +154,9 @@ describe('a by-ID channel section across a cache owner change', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const replacement = deferred<void>();
     const section = mountSection(async (owner) => {
-      if (owner > 0) await replacement.promise;
-      return holdingAll();
+      if (owner === 0) return holdingAll();
+      await replacement.promise;
+      return holdingAll('new owner');
     });
     try {
       await vi.advanceTimersByTimeAsync(0);
@@ -157,9 +164,10 @@ describe('a by-ID channel section across a cache owner change', () => {
       await section.changeOwner();
       await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS / 2);
       expect(section.section.channels()).toHaveLength(IDS.length);
+      expect(names(section)).toEqual(['old owner ch-1', 'old owner ch-2']);
       replacement.resolve();
       await vi.advanceTimersByTimeAsync(0);
-      expect(section.section.channels()).toHaveLength(IDS.length);
+      expect(names(section)).toEqual(['new owner ch-1', 'new owner ch-2']);
       expect(afterFirstAnswer(section.counts)).not.toContain(0);
       expect(section.network.executions).toHaveLength(0);
     } finally {
@@ -180,12 +188,15 @@ describe('a by-ID channel section across a cache owner change', () => {
       await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
       expect(section.network.executions).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(200);
-      expect(section.section.channels()).toHaveLength(IDS.length);
+      expect(names(section)).toEqual(['old owner ch-1', 'old owner ch-2']);
       section.network.executions[0].nextFromNetwork(
-        graphqlSoupPage({ items: IDS.map(row), next_cursor: null })
+        graphqlSoupPage({
+          items: IDS.map((id) => row(id, 'server')),
+          next_cursor: null,
+        })
       );
       await vi.advanceTimersByTimeAsync(0);
-      expect(section.section.channels().map(({ id }) => id)).toEqual(IDS);
+      expect(names(section)).toEqual(['server ch-1', 'server ch-2']);
       expect(afterFirstAnswer(section.counts)).not.toContain(0);
     } finally {
       section.dispose();
