@@ -160,10 +160,15 @@ name or domain, which reaches past the recent companies; tick them). Then choose
 it, pipelines where it ends up with several entries (kept separate), values
 that differ (the kept company's win), what email sync does, and, when a
 teammate's email sharing names a merged company, Keep sharing the same mail or
-Stop sharing it (Keep is unavailable when it wouldn't fit). People under
+Stop sharing it (Keep is unavailable when it wouldn't fit); that teammate then
+gets one "Your CRM email sharing changed" row in Notifications, under Email,
+naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
-notice. After the merge a toast offers Open, the merged companies' old links and
+notice; when the merge flag couldn't be read, the review stays open with a
+"try again" notice (or Try again, if the review itself hit it). The dialog
+closes as soon as the server has merged, and lists read again behind it. After
+the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
 one "merged … into this" entry with the team-visible values it dropped. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
@@ -175,7 +180,8 @@ toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
 or a long-press on a phone. Merge with… searches the current team's people by
 name, address or company. The review lists the person's addresses after the merge (its primary
 first), what moves, pipelines, values that differ, email sync and teammates'
-sharing, as for companies. Someone under another company with a work address,
+sharing, as for companies; a teammate's notice and Sharing history then say
+people were merged. Someone under another company with a work address,
 or no address, blocks it; the block lists each of them with their company.
 After the merge a toast offers Open, and the merged people's old links open the
 person who stays. The routes take `recordType: "contact"`, and the SDK has

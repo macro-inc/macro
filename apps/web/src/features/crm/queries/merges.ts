@@ -1,5 +1,6 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { ResultError } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import {
@@ -57,12 +58,15 @@ function refusalOf(errors: ResultError<string>[]): MergeRefusal {
  * copies go, so their chips read the record that stays, and so do their
  * unopened reads: kept, the next open would show a merged record as it was,
  * under its old id, until the read went stale. An open read refetches and
- * moves to the record that stays.
+ * moves to the record that stays. Each step is a child of `span` when given.
  */
 export async function refreshAfterMerge(
   client: QueryClient,
-  merged: MergedCrmRecords
+  merged: MergedCrmRecords,
+  span?: Span
 ) {
+  const step = (name: string, operation: () => Promise<unknown>) =>
+    span ? span.span(name, operation) : operation();
   const ids = (list: readonly string[]) => [
     ...new Set(list.flatMap((id) => [id, id.toLowerCase()])),
   ];
@@ -84,16 +88,20 @@ export async function refreshAfterMerge(
       type: 'inactive',
     });
   }
-  await forgetMergedCrmRecords({
-    companies: merged.companies.map((id) => id.toLowerCase()),
-    contacts: merged.contacts.map((id) => id.toLowerCase()),
-  });
-  await invalidateCachedCrmContacts();
-  await Promise.all([
-    client.invalidateQueries({ queryKey: crmKeys._def }),
-    client.invalidateQueries({ queryKey: soupKeys._def }),
-  ]);
-  await refreshActiveGraphqlSoupQueries();
+  await step('crm.merge.refresh.forget', () =>
+    forgetMergedCrmRecords({
+      companies: merged.companies.map((id) => id.toLowerCase()),
+      contacts: merged.contacts.map((id) => id.toLowerCase()),
+    })
+  );
+  await step('crm.merge.refresh.contacts', () => invalidateCachedCrmContacts());
+  await step('crm.merge.refresh.queries', () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: crmKeys._def }),
+      client.invalidateQueries({ queryKey: soupKeys._def }),
+    ])
+  );
+  await step('crm.merge.refresh.soup', () => refreshActiveGraphqlSoupQueries());
 }
 
 /** Review and commit merges of `recordType` through `POST /crm/merges`. */
@@ -140,11 +148,22 @@ export function createMergeCommands(
           return { ok: false, refusal };
         }
         span.setAttr('crm.merge.id', result.value.mergeId);
-        await span.span('crm.merge.commit.refresh', () =>
-          refreshAfterMerge(deps.client, {
-            companies: recordType === 'company' ? result.value.mergedIds : [],
-            contacts: recordType === 'contact' ? result.value.mergedIds : [],
-          })
+        // The merge is done: the dialog closes now, and what it moved reads
+        // again behind it. Refetching open lists can take seconds.
+        fireAndForget(
+          span.span('crm.merge.commit.refresh', (refresh) =>
+            refreshAfterMerge(
+              deps.client,
+              {
+                companies:
+                  recordType === 'company' ? result.value.mergedIds : [],
+                contacts:
+                  recordType === 'contact' ? result.value.mergedIds : [],
+              },
+              refresh
+            )
+          ),
+          'crm'
         );
         return {
           ok: true,
