@@ -44,10 +44,25 @@ let
     in
     "(${recent} - on (${by}) ${mean}) / on (${by}) sqrt(clamp_min(${square} - on (${by}) ${mean} ^ 2, 0) + 1)";
   # The lowest of the alert window's six five-minute values, when all six
-  # have one, and the highest of the recovery window's three.
+  # have one, and the highest of the recovery window's three. For a count,
+  # a window without one is 0, so a service with a count in the last half
+  # hour always has both values: a quiet window lowers the alert value to
+  # the band's bottom rather than dropping the service, which would leave
+  # the recovery value without its pair and the rule without a state.
   window =
-    five: "(min_over_time((${five})[30m:5m]) and on (${by}) count_over_time((${five})[30m:5m]) >= 6)";
-  recovering = five: "max_over_time((${five})[15m:5m])";
+    signal:
+    let
+      lowest = "(min_over_time((${signal.five})[30m:5m]) and on (${by}) count_over_time((${signal.five})[30m:5m]) >= 6)";
+    in
+    if signal ? total then "(${lowest} or on (${by}) ${anyZero signal})" else lowest;
+  recovering =
+    signal:
+    let
+      highest = "max_over_time((${signal.five})[15m:5m])";
+    in
+    if signal ? total then "(${highest} or on (${by}) ${anyZero signal})" else highest;
+  # 0 for each service with a count in the last half hour.
+  anyZero = signal: "(max_over_time((${signal.five})[30m:5m]) * 0)";
   # Span counts per service over a range, from a selector's counter.
   spans =
     selector: range: offset:
@@ -76,11 +91,11 @@ let
       inputs = [
         {
           id = "deviations";
-          query = q.prometheus (deviations attrs.signal (window attrs.signal.five));
+          query = q.prometheus (deviations attrs.signal (window attrs.signal));
         }
         {
           id = "recovery";
-          query = q.prometheus (deviations attrs.signal (recovering attrs.signal.five));
+          query = q.prometheus (deviations attrs.signal (recovering attrs.signal));
         }
       ];
       recovery = "$recovery";
@@ -137,8 +152,10 @@ in
         in
         {
           # The native histogram, or the fixed buckets the sampler wrote
-          # before it, for a day that spans the change.
-          five = "histogram_quantile(0.95, sum by (${by}) (increase(traces_spanmetrics_latency${served}[5m]))) or histogram_quantile(0.95, sum by (le, ${by}) (increase(traces_spanmetrics_latency_bucket${served}[5m])))";
+          # before it, for a day that spans the change. A window without a
+          # span has no p95 (NaN), which would make the day's mean NaN, so
+          # `>= 0` leaves it out.
+          five = "(histogram_quantile(0.95, sum by (${by}) (increase(traces_spanmetrics_latency${served}[5m]))) >= 0 or histogram_quantile(0.95, sum by (le, ${by}) (increase(traces_spanmetrics_latency_bucket${served}[5m]))) >= 0)";
         };
       translation = "${shape "each five-minute p95 server span duration, for cloud-storage-service and authentication-service"} The p95 is interpolated within the span metrics' native histogram buckets (https://github.com/macro-inc/macro/pull/12451; before it, fixed buckets doubling from 2 ms to 16 s), where Datadog's is within 1%; the band is in seconds. ${agile} ${noProdSpans}";
       comparison = "No prod series to compare yet; Datadog alerted 64 times across the two services in its last 15 days (2026-11-15 to 11-30).";
