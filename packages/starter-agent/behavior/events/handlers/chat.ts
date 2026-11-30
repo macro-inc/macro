@@ -1,10 +1,16 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { isoText } from '@macro-inc/muppet/utilities/time';
+import type { Wakes } from '../../agent/wakes.ts';
 import type { ChatContext } from '../../capabilities/chat/context.ts';
-import type { Incoming } from '../../capabilities/chat/entry.ts';
+import type {
+  Conversation,
+  Incoming,
+  Queued,
+} from '../../capabilities/chat/entry.ts';
 import { judge, screenAttributes } from '../../capabilities/chat/listen.ts';
 import { replyPrompt, threadOf } from '../../capabilities/chat/prompt.ts';
+import { deliveryIn } from '../../capabilities/chat/receipts.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { chatSources } from '../sources/chat.ts';
 import { millisecondsSince, recordOutcome } from './outcome.ts';
@@ -94,8 +100,133 @@ export const listen = async (
   if (queued) waiting.push(channelId, message);
 };
 
+/** What a reply run uses of the context. */
+export type Replying = {
+  readonly typing: Pick<ChatContext['typing'], 'stop'>;
+  readonly history: Pick<ChatContext['history'], 'answered'>;
+  readonly unanswered: Pick<ChatContext['unanswered'], 'push'>;
+  readonly receipts: Pick<ChatContext['receipts'], 'of' | 'clear'>;
+  readonly wakes: Pick<Wakes, 'of'>;
+  readonly log: Pick<ChatContext['log'], 'event'>;
+  readonly clock: ChatContext['clock'];
+  readonly trace: ChatContext['trace'];
+  readonly wake: (request: string) => Promise<Woke>;
+};
+
+/**
+ * Whether a run that ended with nothing sent in its conversation leaves
+ * someone waiting: it failed, or a message in it was a DM or an @mention,
+ * which always get an answer.
+ */
+export const leftWaiting = (
+  woke: Woke,
+  messages: readonly Pick<Queued, 'dm' | 'mentioned'>[]
+): boolean =>
+  woke.kind === 'failed' ||
+  messages.some(({ dm, mentioned }) => dm || mentioned);
+
+/**
+ * One reply run: wakes the agent for a conversation, then reads its wake's
+ * own send receipts to learn whether anything reached the conversation. A
+ * run that left someone waiting with nothing sent is handed to a run of its
+ * own (`unanswered`), so a message for the agent never goes unanswered.
+ */
+export const replyTurn = (
+  conversation: Conversation,
+  request: string,
+  context: Replying
+): Promise<void> => {
+  const { channelId, messages } = conversation;
+  const { typing, history, unanswered, receipts, wakes, log, clock, trace } =
+    context;
+  const last = messages.at(-1);
+  const started = clock.now();
+  // One span from the reply run's start to its end, in the trace of the
+  // screen that queued the conversation's last message; the wake (and every
+  // script and Macro call it makes) is its child.
+  return trace(
+    turnSpan,
+    async (span) => {
+      span.set('chat.channel_id', channelId);
+      if (last !== undefined) {
+        span.set('chat.message_id', last.id);
+        span.set('chat.turn.dm', last.dm);
+        span.set('chat.turn.in_thread', last.thread !== null);
+      }
+      span.set('chat.turn.messages', messages.length);
+      const queued = millisecondsSince(messages[0]?.at, started);
+      if (queued !== undefined) span.set('chat.turn.queued_ms', queued);
+      const woke = await context.wake(request).catch(
+        (error: unknown): Woke => ({
+          kind: 'failed',
+          error: String(error),
+        })
+      );
+      recordOutcome(span, 'chat.turn', woke);
+      await typing.stop(channelId);
+      // The wake's id joins it to what its scripts sent; a wake that never
+      // started (refused before it ran) sent nothing.
+      const wakeId = wakes.of(conversation);
+      const sent = wakeId === undefined ? [] : await receipts.of(wakeId);
+      const delivery = deliveryIn(sent, channelId);
+      const first = sent.find((receipt) => receipt.channelId === channelId);
+      span.set('chat.turn.answered', delivery !== 'none');
+      // Whether anything reached the conversation: what a person sees.
+      span.set(
+        'chat.turn.result',
+        delivery === 'none' ? 'not_posted' : 'posted'
+      );
+      span.set('chat.turn.delivery', delivery);
+      span.set(
+        'chat.turn.duration_ms',
+        Math.round(clock.now().since(started).total('milliseconds'))
+      );
+      // From the run's start to the first receipt.
+      const firstReply =
+        first === undefined
+          ? undefined
+          : Math.max(
+              0,
+              Math.round(
+                Temporal.Instant.from(first.at)
+                  .since(started)
+                  .total('milliseconds')
+              )
+            );
+      if (firstReply !== undefined)
+        span.set('chat.turn.first_reply_ms', firstReply);
+      const rescued = delivery === 'none' && leftWaiting(woke, messages);
+      span.set('chat.turn.rescued', rescued);
+      await log.event(replyLog, {
+        channel: conversation.channel,
+        messages: messages.length,
+        result: woke.kind,
+        ...(woke.kind === 'failed' ? { error: woke.error } : {}),
+        delivery,
+        first_reply:
+          firstReply === undefined
+            ? 'none'
+            : `${(firstReply / 1000).toFixed(1)}s`,
+      });
+      // Nobody is left waiting on a run that sent nothing.
+      if (rescued) await unanswered.push(conversation);
+      for (const message of messages)
+        await log.event(handledLog, {
+          ...message,
+          handled: isoText(clock.now()),
+        });
+      await history.answered(
+        channelId,
+        messages.map(({ id }) => id)
+      );
+      if (wakeId !== undefined) await receipts.clear(wakeId);
+    },
+    last?.traceparent
+  );
+};
+
 export const chatHandlers = (sources: ReturnType<typeof chatSources>) =>
-  behavior<ChatContext>()
+  behavior<ChatContext & { readonly wakes: Wakes }>()
     .use(sources)
     // The listener: records every message, and queues the ones that are for the agent.
     .on(
@@ -117,100 +248,27 @@ export const chatHandlers = (sources: ReturnType<typeof chatSources>) =>
     .on(
       (sources) => sources.conversations,
       async (conversation, context) => {
-        const { channelId, messages } = conversation;
-        const {
-          typing,
-          history,
-          waiting,
-          answered,
-          unanswered,
-          log,
-          clock,
-          trace,
-        } = context;
-        const last = messages.at(-1);
-        if (last === undefined) return waiting.release(channelId);
-        const started = clock.now();
-        answered.delete(channelId);
-        typing.start(channelId, threadOf(last));
+        const last = conversation.messages.at(-1);
+        if (last === undefined)
+          return context.waiting.release(conversation.channelId);
+        context.typing.start(conversation.channelId, threadOf(last));
         const request = replyPrompt(
           conversation,
-          await history.recent(channelId, promptHistory)
+          await context.history.recent(conversation.channelId, promptHistory)
         );
-        // One span from the reply run's start to its end, in the trace of
-        // the screen that queued the conversation's last message; the wake
-        // (and every script and Macro call it makes) is its child.
         void trackMaintenanceTask(() =>
-          trace(
-            turnSpan,
-            async (span) => {
-              span.set('chat.channel_id', channelId);
-              span.set('chat.message_id', last.id);
-              span.set('chat.turn.dm', last.dm);
-              span.set('chat.turn.in_thread', last.thread !== null);
-              span.set('chat.turn.messages', messages.length);
-              const queued = millisecondsSince(messages[0]?.at, started);
-              if (queued !== undefined) span.set('chat.turn.queued_ms', queued);
-              const woke = await context.wake(request).catch(
-                (error: unknown): Woke => ({
-                  kind: 'failed',
-                  error: String(error),
-                })
-              );
-              recordOutcome(span, 'chat.turn', woke);
-              await typing.stop(channelId);
-              const first = answered.get(channelId);
-              span.set('chat.turn.answered', first !== undefined);
-              // Whether anything reached the conversation: what a person sees.
-              span.set(
-                'chat.turn.result',
-                first === undefined ? 'not_posted' : 'posted'
-              );
-              span.set(
-                'chat.turn.duration_ms',
-                Math.round(clock.now().since(started).total('milliseconds'))
-              );
-              if (first !== undefined)
-                span.set(
-                  'chat.turn.first_reply_ms',
-                  Math.round(first.since(started).total('milliseconds'))
-                );
-              await log.event(replyLog, {
-                channel: conversation.channel,
-                messages: messages.length,
-                result: woke.kind,
-                ...(woke.kind === 'failed' ? { error: woke.error } : {}),
-                first_reply:
-                  first === undefined
-                    ? 'none'
-                    : `${(first.since(started).total('milliseconds') / 1000).toFixed(1)}s`,
-              });
-              // A run that died before answering must not lose the messages.
-              if (woke.kind === 'failed' && first === undefined)
-                await unanswered.push(conversation);
-              for (const message of messages)
-                await log.event(handledLog, {
-                  ...message,
-                  handled: isoText(clock.now()),
-                });
-              await history.answered(
-                channelId,
-                messages.map(({ id }) => id)
-              );
-            },
-            last.traceparent
-          )
+          replyTurn(conversation, request, context)
             // The run is detached: its bookkeeping failing must not become an
             // unhandled rejection. Logged (log.event never throws), and the
             // conversation is released either way.
             .catch((error: unknown) =>
-              log.event(replyLog, {
+              context.log.event(replyLog, {
                 channel: conversation.channel,
                 failed: 'bookkeeping',
                 error: String(error),
               })
             )
-            .finally(() => waiting.release(channelId))
+            .finally(() => context.waiting.release(conversation.channelId))
         );
       }
     );
