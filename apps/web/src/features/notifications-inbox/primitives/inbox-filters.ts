@@ -30,9 +30,6 @@ export function createInboxFilters(storage: {
     activeCount: () => activeFilterCount(filters()),
     isSelected: (category: InboxCategory) =>
       filters().selectedCategories.includes(category),
-    isShown: (category: InboxCategory) =>
-      filters().selectedCategories.length === 0 ||
-      filters().selectedCategories.includes(category),
     /** The rows the feed reads: these kinds, and only unread ones under Unread. */
     scope: () => ({
       rowTypes: rowTypesFor(filters()),

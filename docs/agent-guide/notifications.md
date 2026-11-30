@@ -128,7 +128,14 @@ the rows under the list's today sections), **Clear all**, and **Clear by kind**
 for each kind the filters show. It acts on the whole inbox, not only the
 loaded rows, and never on a kind the filters hide; under Unread the choices
 read **Clear today's unread** and **Clear all unread** and take unread rows
-only. Clearing marks the rows done, but unlike a row's Mark done it doesn't
+only. While a type filter is on, the menu (and the sheet) first says what a
+clear takes, under the filter's funnel: **Filtered to Mentions and Email**,
+naming up to three kinds and counting the rest (**Mentions, Replies, and 5
+more**). Its choices then read **Clear today's filtered** and **Clear all
+filtered** (**Clear today's filtered unread** and **Clear all filtered unread**
+under Unread), and they still take every row of those kinds in the inbox, not
+only the loaded ones. Clear by kind lists the filtered kinds, and is left out
+when one kind is filtered, since Clear all filtered takes it. Clearing marks the rows done, but unlike a row's Mark done it doesn't
 archive email threads; a cleared email row stays gone until new mail arrives.
 The clear belongs to the server: it finishes even if the tab closes, the
 connection drops or the server restarts, and it takes only what had arrived
