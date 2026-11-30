@@ -472,8 +472,10 @@ Forward to a channel returns to it, in a channel split
 message (or the nearest one when none is in view), the history entry's
 original target never overrides it (`historyRestoreSnapshot`; a
 `ChannelDetail` snapshot restores only into the channel it was taken in,
-since its host stays mounted across conversations), and a cached window that
-lost it loads around it without a highlight
+since its host stays mounted across conversations; Back between two entries
+of one channel stays put when the entry's captured route target matches, as
+the history cause alone survives a search carried in after a Back), and a
+cached window that lost it loads around it without a highlight
 (`prepareUntargetedChannelWindow`). The backend-free regression over the
 production `ThreadList`, including a restore into a different loaded window, is
 `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.

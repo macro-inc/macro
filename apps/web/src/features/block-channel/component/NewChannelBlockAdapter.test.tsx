@@ -228,12 +228,29 @@ it('keeps the reader in place on Back between two entries of the channel', () =>
   const { setSearch, target } = setup();
   expect(target()).toEqual({ kind: 'message', messageId: 'route-message' });
 
-  // The same split key, so no remount: only the route changes to the entry's.
+  // The same split key, so no remount: only the route changes, to an entry
+  // the reader left at that same target.
   state.navigationCause = 'history-back';
+  state.entryState = {
+    'channel.state': { routeTarget: 'earlier-entry::second' },
+  };
   setSearch({ messageId: 'earlier-entry', seek: 'second' });
   expect(target()).toEqual({ kind: 'message', messageId: 'route-message' });
+});
 
-  state.navigationCause = 'fresh';
-  setSearch({ messageId: 'next-link', seek: 'third' });
-  expect(target()).toEqual({ kind: 'message', messageId: 'next-link' });
+it('follows a search carried into the pane after a Back', () => {
+  const { setSearch, target } = setup();
+  // A carried search keeps the pane's history cause but lands on a new
+  // entry (or a new seek), which no captured state matches.
+  state.navigationCause = 'history-back';
+  state.entryState = undefined;
+  setSearch({ messageId: 'search-hit', seek: 'new-request' });
+  expect(target()).toEqual({ kind: 'message', messageId: 'search-hit' });
+
+  // A search replacing an entry the reader had left still navigates.
+  state.entryState = {
+    'channel.state': { routeTarget: 'search-hit::new-request' },
+  };
+  setSearch({ messageId: 'next-hit', seek: 'next-request' });
+  expect(target()).toEqual({ kind: 'message', messageId: 'next-hit' });
 });

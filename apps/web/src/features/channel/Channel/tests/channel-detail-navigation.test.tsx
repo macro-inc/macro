@@ -392,12 +392,46 @@ describe('channel detail history', () => {
     ]);
   });
 
+  it('keeps the reader in place on Back between two entries of the conversation', () => {
+    const [target, setTarget] = createSignal<ChannelTargetRequest | undefined>({
+      kind: 'latest',
+    });
+    render(() => (
+      <ChannelDetail channelId={CHANNEL_ID} target={target()}>
+        {() => null}
+      </ChannelDetail>
+    ));
+    const before = mocks.requests.length;
+
+    // Forward to an entry the reader left at a message: no jump to it.
+    mocks.navigationCause = 'history-forward';
+    mocks.entryState = {
+      'channel.detail': { channelId: CHANNEL_ID, targetKey: 'message-x::0' },
+    };
+    setTarget({ kind: 'message', messageId: 'message-x' });
+    // Back to the entry left at latest: no jump to the bottom either.
+    mocks.navigationCause = 'history-back';
+    mocks.entryState = {
+      'channel.detail': { channelId: CHANNEL_ID, targetKey: 'latest:0' },
+    };
+    setTarget({ kind: 'latest' });
+    expect(mocks.requests.length).toBe(before);
+
+    // A new target in a new entry (a search carried in after the Back).
+    mocks.entryState = undefined;
+    setTarget({ kind: 'message', messageId: 'message-y' });
+    expect(messageRequests()).toEqual([
+      { kind: 'message', messageId: 'message-y' },
+    ]);
+  });
+
   it('captures the position with its conversation for the history entry', () => {
     mocks.surfaceSnapshot = CAPTURED_MESSAGES;
     const view = renderAt();
     expect(mocks.captors.get('channel.detail')?.()).toEqual({
       channelId: CHANNEL_ID,
       messages: CAPTURED_MESSAGES,
+      targetKey: ':0',
     });
     view.unmount();
     expect(mocks.captors.has('channel.detail')).toBe(false);

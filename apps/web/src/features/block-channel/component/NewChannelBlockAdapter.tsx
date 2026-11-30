@@ -142,6 +142,8 @@ export type BlockChannelProps = ChannelTargetMessageParams;
 type ChannelEntryStateSnapshot = {
   activeTab?: ChannelTabId;
   messages?: MessageTimelineStateSnapshot;
+  /** The route's message target when the reader left (`routeTargetKey`). */
+  routeTarget?: string;
 };
 
 const initialChannelTab = (options: {
@@ -429,6 +431,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   const blockHandle = blockHandleSignal.get;
   const [searchParams, setSearchParams] = useSearchParams();
   const [routeSearch] = createSearchParams(channelsSearch);
+  const routeTargetKey = () =>
+    `${routeSearch.messageId}:${routeSearch.threadId}:${routeSearch.seek}`;
 
   const initialTargetMessageParams = (): ChannelTargetMessageParams => {
     if (routeSearch.messageId)
@@ -558,8 +562,17 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
         }
         routeOwnsTarget = true;
         // Back or Forward between two entries of this channel keeps the
-        // reader where they are, not on the entry's original target.
-        if (isHistoryNavigation(splitPanel.handle.lastNavigationCause()))
+        // reader where they are, not on the entry's original target. The
+        // cause alone can't tell: a search carried into this pane after a
+        // Back keeps it. A return lands on an entry left at this same route
+        // target; a new request has a new entry or `seek`.
+        const returned = splitPanel.handle.currentEntryState()?.[
+          CHANNEL_STATE_ENTRY_KEY
+        ] as ChannelEntryStateSnapshot | undefined;
+        if (
+          isHistoryNavigation(splitPanel.handle.lastNavigationCause()) &&
+          returned?.routeTarget === routeTargetKey()
+        )
           return;
         setActiveTab(DEFAULT_CHANNEL_TAB);
         setTargetRequest({
@@ -644,6 +657,7 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
     (): ChannelEntryStateSnapshot => ({
       activeTab: activeTab(),
       messages: surfaceApi?.getMessagesStateSnapshot(),
+      routeTarget: routeTargetKey(),
     })
   );
   onCleanup(disposeChannelStateCaptor);

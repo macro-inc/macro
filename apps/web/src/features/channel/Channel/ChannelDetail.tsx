@@ -110,6 +110,8 @@ const CHANNEL_DETAIL_ENTRY_KEY = 'channel.detail';
 type ChannelDetailEntryState = {
   channelId: string;
   messages?: MessageTimelineStateSnapshot;
+  /** The host's target when the reader left (`targetKey`). */
+  targetKey?: string;
 };
 
 export type ChannelDetailContext = {
@@ -509,9 +511,11 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   // to the target its history entry was opened at. The host stays mounted
   // while its list switches conversations, so the captured state names its
   // channel and restores only into that one.
-  const capturedEntry = untrack(() => panel.handle.currentEntryState())?.[
-    CHANNEL_DETAIL_ENTRY_KEY
-  ] as ChannelDetailEntryState | undefined;
+  const currentEntry = () =>
+    untrack(() => panel.handle.currentEntryState())?.[
+      CHANNEL_DETAIL_ENTRY_KEY
+    ] as ChannelDetailEntryState | undefined;
+  const capturedEntry = currentEntry();
   const restoredMessages = historyRestoreSnapshot(
     untrack(() => panel.handle.lastNavigationCause()),
     capturedEntry?.channelId === channelId ? capturedEntry.messages : undefined
@@ -523,9 +527,19 @@ function ChannelDetailContent(props: ChannelDetailProps) {
       (): ChannelDetailEntryState => ({
         channelId,
         messages: surfaceApi?.getMessagesStateSnapshot(),
+        targetKey: targetKey(),
       })
     )
   );
+
+  // Back or Forward between two entries of this conversation changes only
+  // the host's target. Returning lands on an entry the reader left at that
+  // same target (a new request makes a new entry or `seek`), and keeps them
+  // where they are instead of jumping to it.
+  const returnsToEntryAt = (key: string) => {
+    const entry = currentEntry();
+    return entry?.channelId === channelId && entry.targetKey === key;
+  };
 
   // The surface navigates on a fresh request object. The host's `target` is
   // value-semantic, so it only produces one when its value changes; a mention
@@ -541,6 +555,7 @@ function ChannelDetailContent(props: ChannelDetailProps) {
     const key = targetKey();
     if (key === lastTargetKey) return;
     lastTargetKey = key;
+    if (returnsToEntryAt(key)) return;
     setTargetRequest(requestFromTarget(props.target));
   });
 
