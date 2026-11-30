@@ -14,7 +14,7 @@ data:
         rules:
           - expr: "max without (instance, job) (timestamp(macro_error_tracking_events)) or (max_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds[1h]) > time() - 30 * 86400)"
             record: "macro:error_tracking_issue:last_seen_timestamp_seconds"
-          - expr: "(min_over_time(macro:error_tracking_issue:first_seen_timestamp_seconds[1h]) and last_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds[10m])) or min without (instance, job) (timestamp(macro_error_tracking_events))"
+          - expr: "(last_over_time(macro:error_tracking_issue:first_seen_timestamp_seconds[1h]) and (max_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(macro_error_tracking_events))"
             record: "macro:error_tracking_issue:first_seen_timestamp_seconds"
           - expr: "min_over_time(macro:error_tracking:started_timestamp_seconds[1h]) or vector(time())"
             record: "macro:error_tracking:started_timestamp_seconds"
