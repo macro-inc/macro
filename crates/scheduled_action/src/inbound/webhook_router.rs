@@ -339,13 +339,14 @@ pub async fn deliver_routine_webhook<W: RoutineWebhookService>(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    // `headers` reads the scheme in any case (RFC 9110, section 11.1).
-    // Anything but a bearer token is checked as an empty secret, so it gets
-    // the same answer as a wrong one.
+    // `headers` reads the scheme in any case (RFC 9110, section 11.1) and
+    // trims only the whitespace before the token; a sender's trailing
+    // whitespace isn't part of it either. Anything but a bearer token is
+    // checked as an empty secret, so it gets the same answer as a wrong one.
     let bearer = headers.typed_get::<Authorization<Bearer>>();
     let secret = bearer
         .as_ref()
-        .map_or("", |Authorization(bearer)| bearer.token());
+        .map_or("", |Authorization(bearer)| bearer.token().trim());
     deliver(&*service, &hook_id, secret, address, &headers, &body).await
 }
 

@@ -213,6 +213,27 @@ async fn the_bearer_scheme_is_read_in_any_case() {
 }
 
 #[tokio::test]
+async fn whitespace_around_the_bearer_token_is_not_part_of_the_secret() {
+    for value in [
+        format!("Bearer  {SECRET}"),
+        format!("Bearer {SECRET} "),
+        format!("Bearer {SECRET}\t"),
+    ] {
+        let fake = Fake::answering(Ok(Delivered::Unmatched));
+        let (status, _, _) = send(
+            app(Arc::clone(&fake)),
+            post(&format!("/scheduled-action/hooks/{HOOK}"))
+                .header(AUTHORIZATION, value.as_str())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value:?}");
+        assert_eq!(fake.received()[0].secret, SECRET, "{value:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_bearer_post_without_a_token_is_checked_with_an_empty_secret() {
     let fake = Fake::answering(Err(DeliveryError::NotFound));
     let (status, _, body) = send(
