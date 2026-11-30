@@ -25,6 +25,8 @@ let
   replicas = 3;
 
   sampling = import ./policies.nix { inherit lib; } { inherit replicas; };
+  apm = import ./dimensions.nix { inherit lib; };
+  statementList = indent: lines: lib.concatMapStringsSep "\n" (s: "${indent}`${s}`,") lines;
 
   # Spans wait this long for the rest of their trace. Sized with the load
   # tests in the README: memory grows with spans a second times
@@ -42,6 +44,16 @@ let
     TEMPO = endpoints.tempo.otlpGrpc;
     POLICIES = sampling.policies;
     ROOT_STATEMENTS = sampling.rootStatements;
+    APM_STATEMENTS = statementList "      " apm.statements;
+    APM_DIMENSIONS = lib.concatMapStringsSep "\n" (a: ''dimension { name = "${a}" }'') (
+      lib.attrValues apm.labels
+    );
+    APM_LABELS = statementList "      " (
+      lib.mapAttrsToList (
+        label: from:
+        ''set(attributes["${label}"], attributes["${from}"]) where attributes["${from}"] != nil''
+      ) apm.labels
+    );
   };
   configText =
     let

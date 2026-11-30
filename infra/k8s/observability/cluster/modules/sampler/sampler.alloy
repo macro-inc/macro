@@ -35,9 +35,17 @@ otelcol.processor.transform "root" {
 @ROOT_STATEMENTS@
     ]
   }
+  // The span metrics' endpoint, peer and HTTP status (./dimensions.nix).
+  trace_statements {
+    context = "span"
+    statements = [
+@APM_STATEMENTS@
+    ]
+  }
   output {
     traces = [
       otelcol.connector.spanmetrics.all.input,
+      otelcol.connector.spanmetrics.versions.input,
       otelcol.connector.servicegraph.all.input,
       otelcol.processor.tail_sampling.traces.input,
     ]
@@ -45,22 +53,57 @@ otelcol.processor.transform "root" {
 }
 
 // The series Tempo's metrics generator wrote, now from every span instead of
-// the sampled ones.
+// the sampled ones, by endpoint, peer and HTTP status (./dimensions.nix).
+// Latency is a native histogram: one series where fixed buckets took
+// sixteen, so every endpoint fits Mimir's series limits.
 otelcol.connector.spanmetrics "all" {
   namespace = "traces.spanmetrics"
-  // Span names are unbounded.
+  // Span names can hold ids; `endpoint` is the bounded part.
   exclude_dimensions = ["span.name"]
   dimension { name = "deployment.environment" }
+@APM_DIMENSIONS@
   // Every instance of a service is one series.
   resource_metrics_key_attributes = ["service.name"]
-  aggregation_cardinality_limit = 5000
+  // Per service. Past it, new combinations count in one series labelled
+  // `otel_metric_overflow`.
+  aggregation_cardinality_limit = 1500
   metrics_flush_interval = "30s"
   metrics_expiration = "15m"
   histogram {
     unit = "s"
-    explicit { buckets = ["2ms", "4ms", "8ms", "16ms", "32ms", "64ms", "128ms", "256ms", "512ms", "1024ms", "2048ms", "4096ms", "8192ms", "16384ms"] }
+    exponential { max_size = 160 }
   }
   exemplars { enabled = true }
+  output { metrics = [otelcol.processor.transform.series.input] }
+}
+
+// Which versions of each service are serving, and their errors: a deploy, a
+// canary or a rollback, for the services that set `service.version`.
+otelcol.connector.spanmetrics "versions" {
+  namespace = "traces.versions"
+  exclude_dimensions = ["span.name", "span.kind"]
+  dimension { name = "deployment.environment" }
+  dimension { name = "service.version" }
+  resource_metrics_key_attributes = ["service.name"]
+  aggregation_cardinality_limit = 100
+  metrics_flush_interval = "30s"
+  metrics_expiration = "15m"
+  // Counts only; the block is required even when disabled.
+  histogram {
+    disable = true
+    exponential { max_size = 2 }
+  }
+  output { metrics = [otelcol.processor.filter.versions.input] }
+}
+
+otelcol.processor.filter "versions" {
+  error_mode = "ignore"
+  metrics {
+    datapoint = [
+      `attributes["service.version"] == nil`,
+      `IsMatch(attributes["deployment.environment"], "^(ci|local)$")`,
+    ]
+  }
   output { metrics = [otelcol.processor.transform.series.input] }
 }
 
@@ -108,6 +151,8 @@ otelcol.processor.transform "series" {
       `set(attributes["deployment.environment"], attributes["server_deployment.environment"]) where attributes["server_deployment.environment"] != nil`,
       `set(attributes["client_environment"], attributes["client_deployment.environment"]) where attributes["client_deployment.environment"] != nil and attributes["server_deployment.environment"] != nil and attributes["client_deployment.environment"] != attributes["server_deployment.environment"]`,
       `delete_matching_keys(attributes, "^(client|server)_deployment.environment$")`,
+@APM_LABELS@
+      `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
     ]
   }
   metric_statements {
@@ -128,7 +173,10 @@ otelcol.exporter.prometheus "series" {
 // its own; the StatefulSet's pod name stays across restarts.
 prometheus.remote_write "mimir" {
   external_labels = { sampler = constants.hostname }
-  endpoint { url = "@MIMIR_PUSH@" }
+  endpoint {
+    url = "@MIMIR_PUSH@"
+    send_native_histograms = true
+  }
 }
 
 otelcol.processor.tail_sampling "traces" {
@@ -152,7 +200,10 @@ otelcol.processor.transform "unmark" {
   error_mode = "ignore"
   trace_statements {
     context = "span"
-    statements = [`delete_key(attributes, "macro.sampling.root")`]
+    statements = [
+      `delete_key(attributes, "macro.sampling.root")`,
+      `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
+    ]
   }
   output { traces = [otelcol.processor.batch.kept.input] }
 }

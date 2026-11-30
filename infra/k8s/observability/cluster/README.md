@@ -305,7 +305,14 @@ its trace ID, over the headless Service's DNS. Each replica:
 
 - counts `traces_spanmetrics_*` and `traces_service_graph_*` from every span,
   before anything is dropped. Series carry the replica's name in `sampler`, so
-  sum across it;
+  sum across it. Span metrics break each service down by `endpoint` (a route
+  with its method, a call's URL template, a topic, else the span's name),
+  `peer` (who a call or message goes to) and `http_response_status_code`;
+  `modules/sampler/dimensions.nix` says how, and local and CI stacks get none
+  of the three. Their latency, `traces_spanmetrics_latency`, is a native
+  histogram (`histogram_quantile(0.95, sum(rate(traces_spanmetrics_latency[5m])))`,
+  no `_bucket`). `traces_versions_calls_total` counts calls by `service_version`
+  for the services that set it;
 - holds a trace 30 seconds, then keeps it if a policy in
   `modules/sampler/policies.nix` matches: from prod, every trace with an error,
   every served request of 1 s or more, and a tenth of the rest; from any

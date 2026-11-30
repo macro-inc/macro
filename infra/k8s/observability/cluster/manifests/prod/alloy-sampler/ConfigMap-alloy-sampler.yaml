@@ -39,9 +39,37 @@ data:
           `set(attributes["macro.sampling.root"], resource.attributes["service.name"]) where IsRootSpan() and IsMatch(resource.attributes["service.name"], "^(agent-harness-service|ai-editing-worker|authentication-service|calendar-service|github-actions|cloud-storage-service|connection-gateway|contacts-service|convert-service|email-focus-worker|email-service|gitai-service|notification-service|search-freshness-probe|search-processing-service|static-file-service|sync-service|web-app|whatsapp-session-service|agent_harness_service|authentication_service|calendar_service|connection_gateway_service|contacts_service|document_storage_service|document_upload_finalizer_local_worker|email_service|image_proxy_service|notification_service|pubsub_workers|search_processing_service|static_file_service|unfurl_service|whatsapp_session_service)$")`,
         ]
       }
+      // The span metrics' endpoint, peer and HTTP status (./dimensions.nix).
+      trace_statements {
+        context = "span"
+        statements = [
+          `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
+          `set(attributes["macro.apm.on"], true) where not (IsMatch(resource.attributes["deployment.environment"], "^(ci|local)$") or IsMatch(attributes["deployment.environment"], "^(ci|local)$"))`,
+          `set(attributes["macro.apm.method"], attributes["http.request.method"]) where attributes["macro.apm.on"] == true`,
+          `set(attributes["macro.apm.method"], attributes["http.method"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.method"] == nil`,
+          `set(attributes["macro.apm.url"], true) where attributes["macro.apm.on"] == true and (attributes["http.url"] != nil or attributes["url.full"] != nil or attributes["url.path"] != nil or attributes["http.target"] != nil)`,
+          `set(attributes["macro.apm.endpoint"], Concat([attributes["macro.apm.method"], attributes["http.route"]], " ")) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_SERVER and attributes["http.route"] != nil and attributes["macro.apm.method"] != nil`,
+          `set(attributes["macro.apm.endpoint"], attributes["http.route"]) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_SERVER and attributes["http.route"] != nil and attributes["macro.apm.endpoint"] == nil`,
+          `set(attributes["macro.apm.endpoint"], Concat([attributes["macro.apm.method"], attributes["url.template"]], " ")) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_CLIENT and attributes["url.template"] != nil and attributes["macro.apm.method"] != nil`,
+          `set(attributes["macro.apm.endpoint"], attributes["messaging.destination.name"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["messaging.destination.name"] != nil`,
+          `set(attributes["macro.apm.endpoint"], name) where attributes["macro.apm.on"] == true and attributes["macro.apm.endpoint"] == nil and attributes["macro.apm.url"] == nil`,
+          `set(attributes["macro.apm.endpoint"], attributes["macro.apm.method"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.endpoint"] == nil`,
+          `set(attributes["macro.apm.peer"], attributes["peer.service"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER)`,
+          `set(attributes["macro.apm.peer"], Concat([attributes["db.system"], attributes["db.name"]], " ")) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["db.system"] != nil and attributes["db.name"] != nil`,
+          `set(attributes["macro.apm.peer"], attributes["db.system"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
+          `set(attributes["macro.apm.peer"], attributes["messaging.system"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
+          `set(attributes["macro.apm.peer"], attributes["server.address"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
+          `set(attributes["macro.apm.peer"], ExtractPatterns(attributes["url.full"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?P<host>[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["url.full"] != nil`,
+          `set(attributes["macro.apm.peer"], ExtractPatterns(attributes["http.url"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?P<host>[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["http.url"] != nil`,
+          `set(attributes["macro.apm.peer"], name) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.url"] == nil`,
+          `set(attributes["macro.apm.status"], attributes["http.response.status_code"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_SERVER or kind == SPAN_KIND_CLIENT)`,
+          `set(attributes["macro.apm.status"], attributes["http.status_code"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_SERVER or kind == SPAN_KIND_CLIENT) and attributes["macro.apm.status"] == nil`,
+        ]
+      }
       output {
         traces = [
           otelcol.connector.spanmetrics.all.input,
+          otelcol.connector.spanmetrics.versions.input,
           otelcol.connector.servicegraph.all.input,
           otelcol.processor.tail_sampling.traces.input,
         ]
@@ -49,22 +77,59 @@ data:
     }
 
     // The series Tempo's metrics generator wrote, now from every span instead of
-    // the sampled ones.
+    // the sampled ones, by endpoint, peer and HTTP status (./dimensions.nix).
+    // Latency is a native histogram: one series where fixed buckets took
+    // sixteen, so every endpoint fits Mimir's series limits.
     otelcol.connector.spanmetrics "all" {
       namespace = "traces.spanmetrics"
-      // Span names are unbounded.
+      // Span names can hold ids; `endpoint` is the bounded part.
       exclude_dimensions = ["span.name"]
       dimension { name = "deployment.environment" }
+    dimension { name = "macro.apm.endpoint" }
+    dimension { name = "macro.apm.status" }
+    dimension { name = "macro.apm.peer" }
       // Every instance of a service is one series.
       resource_metrics_key_attributes = ["service.name"]
-      aggregation_cardinality_limit = 5000
+      // Per service. Past it, new combinations count in one series labelled
+      // `otel_metric_overflow`.
+      aggregation_cardinality_limit = 1500
       metrics_flush_interval = "30s"
       metrics_expiration = "15m"
       histogram {
         unit = "s"
-        explicit { buckets = ["2ms", "4ms", "8ms", "16ms", "32ms", "64ms", "128ms", "256ms", "512ms", "1024ms", "2048ms", "4096ms", "8192ms", "16384ms"] }
+        exponential { max_size = 160 }
       }
       exemplars { enabled = true }
+      output { metrics = [otelcol.processor.transform.series.input] }
+    }
+
+    // Which versions of each service are serving, and their errors: a deploy, a
+    // canary or a rollback, for the services that set `service.version`.
+    otelcol.connector.spanmetrics "versions" {
+      namespace = "traces.versions"
+      exclude_dimensions = ["span.name", "span.kind"]
+      dimension { name = "deployment.environment" }
+      dimension { name = "service.version" }
+      resource_metrics_key_attributes = ["service.name"]
+      aggregation_cardinality_limit = 100
+      metrics_flush_interval = "30s"
+      metrics_expiration = "15m"
+      // Counts only; the block is required even when disabled.
+      histogram {
+        disable = true
+        exponential { max_size = 2 }
+      }
+      output { metrics = [otelcol.processor.filter.versions.input] }
+    }
+
+    otelcol.processor.filter "versions" {
+      error_mode = "ignore"
+      metrics {
+        datapoint = [
+          `attributes["service.version"] == nil`,
+          `IsMatch(attributes["deployment.environment"], "^(ci|local)$")`,
+        ]
+      }
       output { metrics = [otelcol.processor.transform.series.input] }
     }
 
@@ -112,6 +177,10 @@ data:
           `set(attributes["deployment.environment"], attributes["server_deployment.environment"]) where attributes["server_deployment.environment"] != nil`,
           `set(attributes["client_environment"], attributes["client_deployment.environment"]) where attributes["client_deployment.environment"] != nil and attributes["server_deployment.environment"] != nil and attributes["client_deployment.environment"] != attributes["server_deployment.environment"]`,
           `delete_matching_keys(attributes, "^(client|server)_deployment.environment$")`,
+          `set(attributes["endpoint"], attributes["macro.apm.endpoint"]) where attributes["macro.apm.endpoint"] != nil`,
+          `set(attributes["http.response.status_code"], attributes["macro.apm.status"]) where attributes["macro.apm.status"] != nil`,
+          `set(attributes["peer"], attributes["macro.apm.peer"]) where attributes["macro.apm.peer"] != nil`,
+          `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
         ]
       }
       metric_statements {
@@ -132,7 +201,10 @@ data:
     // its own; the StatefulSet's pod name stays across restarts.
     prometheus.remote_write "mimir" {
       external_labels = { sampler = constants.hostname }
-      endpoint { url = "http://mimir.observability.svc.cluster.local:8080/api/v1/push" }
+      endpoint {
+        url = "http://mimir.observability.svc.cluster.local:8080/api/v1/push"
+        send_native_histograms = true
+      }
     }
 
     otelcol.processor.tail_sampling "traces" {
@@ -5880,7 +5952,10 @@ data:
       error_mode = "ignore"
       trace_statements {
         context = "span"
-        statements = [`delete_key(attributes, "macro.sampling.root")`]
+        statements = [
+          `delete_key(attributes, "macro.sampling.root")`,
+          `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
+        ]
       }
       output { traces = [otelcol.processor.batch.kept.input] }
     }

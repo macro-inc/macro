@@ -20,7 +20,8 @@ The [README](README.md) has the application list, bootstrap and contract with
 - `modules/derived-metrics/`: Datadog's derived metrics, computed here; `MAPPING.md`
   there is how to translate a Datadog query.
 - `modules/sampler/`: the tier behind ingest that samples traces and counts span
-  metrics (README, "Trace sampling"); what is kept is `policies.nix`.
+  metrics (README, "Trace sampling"); what is kept is `policies.nix`, what span
+  metrics break down by is `dimensions.nix`.
 
 ## Scope
 
@@ -95,6 +96,9 @@ The [README](README.md) has the application list, bootstrap and contract with
   there, and its push path is `/api/v1/push`, not Prometheus' `/api/v1/write`.
 - A change to the host's `nixos/grafana.nix`, `nixos/grafana-provisioning/` or
   `nixos/ingest.alloy` changes this render; re-render with it.
+- Span metric latency is a native histogram: query `traces_spanmetrics_latency`, not
+  `_bucket`. A new span metric label costs series in every service; measure it first
+  (Mimir allows 20,000 series per metric).
 - Derived metrics are delta samples: query them with `sum_over_time`, never `rate` or
   `increase` (`modules/derived-metrics/MAPPING.md`).
 - Grafana's contact point **Test** button sends even while `notify` is false.
