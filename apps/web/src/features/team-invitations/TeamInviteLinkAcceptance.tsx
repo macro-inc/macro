@@ -1,3 +1,4 @@
+import { usePending } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import {
@@ -39,6 +40,8 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
     (currentTeamQuery.isFetching && cachedOnLinkedTeam());
   const alreadyMember = () =>
     !currentTeamQuery.isFetching && cachedOnLinkedTeam();
+  usePending('team_invite.link', () => teamQuery.isPending);
+  usePending('team_invite.membership', membershipPending);
 
   const joinMutation = useJoinTeamByInviteLinkMutation({
     onSuccess: (result) => {

@@ -1,3 +1,4 @@
+import { usePending } from '@app/observability/flow';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { useUserInfo } from '@queries/auth';
 import { queryReadyGate } from '@queries/gate';
@@ -36,6 +37,7 @@ export function TeamInviteAcceptance() {
     (alreadyLanded: boolean) => alreadyLanded || atInvite() !== undefined,
     false
   );
+  usePending('team_invite.location', () => !landed());
 
   const inviteId = () => searchParams.id as string | undefined;
   // A team's shareable invite link opens this page with `link` instead of an
@@ -113,6 +115,10 @@ export function TeamInviteAcceptance() {
       invitesQuery.isLoading ||
       teamQuery.isLoading ||
       (!invite() && currentTeamQuery.isLoading)
+  );
+  usePending(
+    'team_invite.invite',
+    () => landed() && !inviteLink() && isLoading()
   );
 
   return (
