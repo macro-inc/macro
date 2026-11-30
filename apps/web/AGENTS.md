@@ -259,7 +259,9 @@ list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, unresolved
-people holding the search, typing in place) has a backend-free regression:
+people holding the search, typing in place, an edited **Search for** submitting
+at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
+backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 
 Agent image attachments preserve external and inline image URLs; only configured
@@ -1182,6 +1184,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Settings → Integrations: one searchable list row per integration, styled like
   the Drive/Tasks lists, custom MCP servers then connected ones first,
   described by what each does in Macro; preserve `agent-connections` and `team-connections` as aliases for existing links.
+  Its columns follow the list's width, not the window's; the backend-free
+  desktop/phone regression for names staying readable in a split is
+  `bunx playwright test --config src/features/settings/browser-test/integrations-list/playwright.config.ts`.
 - Keep Macro computers (`features/settings/computers`) team-only. Gate purchase
   and Claude account surfaces with `useMacroComputersRollout`
   (`@queries/computers/computers`: the backend's `enable-macro-computers` plus
@@ -1285,7 +1290,14 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   streamed compile that fails other than on an invalid binary is reported as a
   failed download and retried once from bytes.
 - Drain browser cache engines once their last visible consumer has been hidden
-  for a second, then park without retiring clients; end a drain that takes 15 s
+  for a second while another tab is visible, or for `HIDDEN_OWNER_IDLE_MS` (3 min)
+  while none is, except in WebKit and Gecko on Android, which may freeze a hidden
+  page unannounced;
+  an owner page that hears `freeze` leaves as for the back-forward cache. Then
+  park without retiring clients, unless a queue head one of
+  their pages claimed is still out: an engine of this build, hidden if need be,
+  keeps the lock until it settles or its lease ends, so a newer build asks for
+  the database rather than opening it under the head; end a drain that takes 15 s
   while a page is visible like a departed owner, keeping its files; queue
   background work until a visible owner reopens storage, retaining accepted
   mutation settlements even if their caller leaves.
@@ -1553,6 +1565,16 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `V19_CONTRACTS`. Read and write a lane's checkpoint through
   `queries/soup/backfill-checkpoint.ts` with the lane itself, never a
   checkpoint id: the channel directory reads `CHANNEL_DIRECTORY_LANE`.
+- An engine replacement starts the sync again (`onCacheGenerationChanged`).
+  When it pages from the start (`runCacheSync` without the streamed sync or a
+  host that has one), a lane a pass of this tab completed is skipped while its
+  checkpoint is that completed pass in the current storage generation, and the
+  rest resume from their checkpoints. Only a page load, storage that was
+  reset, or a change that says `storage: 'reset'` (a page back from the
+  back-forward cache or a freeze) runs a completed lane's pass again; a lane
+  that restarts every run always runs. Paging after a stream that ran skips no
+  lane, since the stream stopped short of some, and what it completes counts
+  for no later run (a reset told meanwhile would not reach it).
 - Refresh the channel list's bounded unread and mention edges when opening a
   conversation, including an empty unread result after a read on another
   device. Include off-page favorites in unread presence without adding them to

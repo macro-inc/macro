@@ -37,9 +37,16 @@ Check a stale incoming notification and a disconnect during permission setup:
 neither may create or join a replacement call. These joins work for signed-in
 human sessions with `enable-programmatic-calls` off as well as on.
 
-Channel navigation carries `join_call=<callId>` for a selected call,
+Channel navigation uses `open_call_tab=<callId>` to show a selected call's
+waiting room without joining, and `open_call_tab=true` to return to its call tab.
+The waiting room retains that session across channel history restoration and
+failed joins, including on native. A failure stays with its selected session;
+opening another waiting room does not show the earlier failure. An already-joined
+return keeps the native live-surface behavior.
+A refused Join distinguishes another connecting or active call from an ended session.
+Explicit Join uses `join_call=<callId>` for a selected call,
 `join_call=true` to look up a live session without creating one, and
-`join_call=start` only for an explicit new-call action. Each intent is consumed
+`join_call=start` only for an explicit new-call action. Each join intent is consumed
 once. A retry retains the original call ID, including after a Start request
 allocated a session but media connection failed. If Start timed out before its
 response arrived, Retry waits for that request instead of sending another Start.
