@@ -28,7 +28,8 @@ persona/model to run later.
   Distinguishes 402 `routine_limit_reached` (tells the agent to explain the
   plan cap without pausing or deleting routines unasked) from AI allowance
   402s, and reads a run's 422 `apps_not_connected` / `apps_unsupported`
-  refusal for its explanation; other 422s stay plain text.
+  refusal (or one with a code it doesn't know) for its explanation; other
+  422s stay plain text.
 
 The tools reach the scheduler with the internal key, not a session's
 credential, so a routine `CreateRoutine` makes is always top-level, and

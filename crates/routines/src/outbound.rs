@@ -131,6 +131,11 @@ impl RoutineClient {
                     }) => bail!(
                         "Routine not run: {error} Ask the user whether to remove those apps from requiredApps or select an agent that can use apps."
                     ),
+                    // A newer scheduler's refusal: its own words still explain it.
+                    Ok(AppsRefusal {
+                        error,
+                        code: AppsRefusalCode::Other,
+                    }) => bail!("Routine not run: {error} Tell the user."),
                     Err(_) => bail!(
                         "Invalid routine configuration, or a required app is not connected or unusable by the selected agent ({}). Ask the user to connect each app in requiredApps (DiscoverConnectors gives a link) or remove it.",
                         reason_text(&body)
@@ -213,6 +218,8 @@ struct AppsRefusal {
 enum AppsRefusalCode {
     AppsNotConnected,
     AppsUnsupported,
+    #[serde(other)]
+    Other,
 }
 #[derive(Deserialize)]
 struct WireRoutine {

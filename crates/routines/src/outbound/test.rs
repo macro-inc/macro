@@ -294,7 +294,7 @@ async fn run_now_explains_an_exhausted_ai_allowance() {
 }
 
 /// A run refused over its apps reads the scheduler's explanation, not its
-/// JSON, however many apps it names.
+/// JSON, however many apps it names and whatever its code.
 #[tokio::test]
 async fn run_now_explains_a_refusal_over_the_routines_apps() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -313,11 +313,18 @@ async fn run_now_explains_a_refusal_over_the_routines_apps() {
     })
     .to_string();
     assert!(unsupported.len() > MAX_REASON_BYTES);
+    let unknown = serde_json::json!({
+        "error": "This routine's apps are paused.",
+        "code": "apps_paused",
+        "apps": ["GitHub"],
+    })
+    .to_string();
     let server = serve_responses(
         listener,
         vec![
             ("422 Unprocessable Entity", not_connected),
             ("422 Unprocessable Entity", unsupported),
+            ("422 Unprocessable Entity", unknown),
         ],
     );
     let client = RoutineClient::new(&url, "test-internal-key").unwrap();
@@ -347,6 +354,17 @@ async fn run_now_explains_a_refusal_over_the_routines_apps() {
         "{error}"
     );
     assert!(!error.contains("apps_unsupported"), "{error}");
+
+    // A code this client doesn't know keeps the scheduler's words, not its JSON.
+    let error = client
+        .run_now(&user, Uuid::from_u128(7))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        error,
+        "Routine not run: This routine's apps are paused. Tell the user."
+    );
     server.await.unwrap();
 }
 
