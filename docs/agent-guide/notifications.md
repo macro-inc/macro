@@ -100,9 +100,10 @@ shown again re-aims it. A calendar event or join request opens the Calendar
 beside the list at the event, at `/app/notifications/calendar/<period>` with the
 event in `sN.calendar.*`, with the row in the same entry; the list keeps its place.
 A project shows beside the list as well, at the discussion message its
-notification names, as Home previews one. Shift-click or the alternate key opens a new
-split, a project's at that message; a project already open in another split is
-activated instead (a stack item moves it to its message). Hover a row and choose **Mark done**, or press `e`, to complete that row
+notification names, as Home previews one; when another split already shows the
+project, that split comes forward instead, as for any open item. Shift-click or the
+alternate key opens a new split, a project's at that message, or moves a split
+already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview moves to the next row. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
