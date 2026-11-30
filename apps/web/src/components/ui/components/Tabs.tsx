@@ -342,6 +342,7 @@ function PillOption<T extends string>(props: {
       disabled={props.option.disabled}
       class={cn(
         'relative inline-flex min-w-0 shrink-0 rounded-full border text-ink-muted transition-colors duration-120 motion-reduce:transition-none',
+        props.option.prioritizeLabel && !props.iconOnly && 'min-w-max',
         props.choices
           ? 'group/choice h-6 touch:h-11 border-transparent text-ink-muted'
           : cn(
@@ -406,6 +407,7 @@ function PillOption<T extends string>(props: {
           onFocusOut={() => setTooltipOpen(false)}
           class={cn(
             'inline-flex min-w-0 shrink-0 self-stretch items-center',
+            props.option.prioritizeLabel && !props.iconOnly && 'min-w-max',
             props.fullWidth && 'flex-1'
           )}
         >
@@ -437,6 +439,7 @@ function Track<T extends string>(props: TabsProps<T>) {
             disabled={option.disabled}
             class={cn(
               'relative z-1 inline-flex h-full min-w-0 items-center rounded-full',
+              option.prioritizeLabel && !props.iconOnly && 'min-w-max',
               'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus data-disabled:pointer-events-none data-disabled:opacity-50',
               props.fullWidth && 'flex-1'
             )}
@@ -482,6 +485,7 @@ function TouchPill<T extends string>(props: TabsProps<T>) {
             disabled={option.disabled}
             class={cn(
               'relative z-1 inline-flex min-w-0 items-center rounded-full',
+              option.prioritizeLabel && !props.iconOnly && 'min-w-max',
               'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus data-disabled:pointer-events-none data-disabled:opacity-50',
               props.iconOnly && option.icon !== undefined
                 ? iconControlSizes[size()]
@@ -552,6 +556,7 @@ function TouchInset<T extends string>(props: TabsProps<T>) {
                 disabled={option.disabled}
                 class={cn(
                   'relative inline-flex min-w-0 items-center rounded-full touch:min-h-8',
+                  option.prioritizeLabel && !props.iconOnly && 'min-w-max',
                   props.iconOnly && option.icon !== undefined
                     ? iconControlSizes[size()]
                     : labeledControlFrames[size()],
@@ -617,6 +622,7 @@ function TouchSegmented<T extends string>(props: TabsProps<T>) {
             disabled={option.disabled}
             class={cn(
               'relative flex items-center justify-center border-r border-edge-divider font-medium outline-none last:border-r-0 has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus transition-colors duration-120 motion-reduce:transition-none',
+              option.prioritizeLabel && !props.iconOnly && 'min-w-max',
               props.iconOnly && option.icon !== undefined
                 ? iconControlSizes[size()]
                 : labeledControlFrames[size()],
