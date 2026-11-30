@@ -52,9 +52,9 @@ export function presetFor(
 }
 
 /** Whether two sets hold the same kinds. */
-export function sameKinds(
-  left: ReadonlySet<ChannelNotificationKind>,
-  right: ReadonlySet<ChannelNotificationKind>
+export function sameKinds<Kind extends string>(
+  left: ReadonlySet<Kind>,
+  right: ReadonlySet<Kind>
 ): boolean {
   return left.size === right.size && [...left].every((kind) => right.has(kind));
 }

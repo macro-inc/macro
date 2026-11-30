@@ -1,19 +1,66 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
-import type { NotificationSettingsMenuProps } from '@notifications/components/NotificationSettingsMenu';
+import type {
+  AgentSessionSettingsMenuProps,
+  ChannelSettingsMenuProps,
+  NotificationSettingsMenuProps,
+} from '@notifications/components/NotificationSettingsMenu';
 import { presetSummary } from '@notifications/components/notification-settings-labels';
+import type { AgentSessionNotificationSettingsState } from '@notifications/primitives/create-agent-session-notification-settings';
 import type { ChannelNotificationSettingsState } from '@notifications/primitives/create-channel-notification-settings';
+
+/**
+ * Notification Settings for one channel or one agent session, or nothing
+ * for any other selection.
+ */
+export function notificationSettingsMenuFor(
+  settings: ChannelNotificationSettingsState,
+  entities: EntityData[],
+  agentSessionSettings?: AgentSessionNotificationSettingsState
+): NotificationSettingsMenuProps | undefined {
+  const [entity] = entities;
+  if (entities.length === 1 && entity?.type === 'agent_session') {
+    return agentSessionSettings
+      ? agentSessionMenu(agentSessionSettings, entity.id, entity.name)
+      : undefined;
+  }
+  return channelMenu(settings, entities);
+}
+
+/**
+ * One agent session's settings: Everything, Only when it needs me (no turn
+ * ends), Custom or Nothing, for the viewer alone.
+ */
+function agentSessionMenu(
+  settings: AgentSessionNotificationSettingsState,
+  sessionId: string,
+  name: string
+): AgentSessionSettingsMenuProps | undefined {
+  if (!settings.enabled()) return undefined;
+  const view = settings.session(sessionId);
+  const run = (write: Promise<unknown>) =>
+    fireAndForget(write, 'entity-actions');
+  return {
+    subject: 'agent_session',
+    preset: view.preset,
+    enabled: view.enabled,
+    targetName: name || t('agentNotificationSettings.unnamedSession'),
+    disabled: settings.pending(),
+    onPreset: (preset) => run(settings.setSessionPreset(sessionId, preset)),
+    onSetKinds: (kinds) => run(settings.setSessionKinds(sessionId, kinds)),
+  };
+}
 
 /**
  * Notification Settings for one channel: All messages, Messages involving
  * me, Custom or Nothing. Choosing one gives the channel its own setting for
  * every kind; Use section default hands them all back to its sections.
  */
-export function notificationSettingsMenuFor(
+function channelMenu(
   settings: ChannelNotificationSettingsState,
   entities: EntityData[]
-): NotificationSettingsMenuProps | undefined {
+): ChannelSettingsMenuProps | undefined {
   const [entity] = entities;
   if (
     !settings.enabled() ||

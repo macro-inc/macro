@@ -64,6 +64,12 @@ vi.mock(
   '@notifications/primitives/create-channel-notification-settings',
   () => ({ useChannelNotificationSettings: () => ({ enabled: () => false }) })
 );
+vi.mock(
+  '@notifications/primitives/create-agent-session-notification-settings',
+  () => ({
+    createAgentSessionNotificationSettings: () => ({ enabled: () => false }),
+  })
+);
 vi.mock('@app/features/projects/project-entity-actions', () => ({
   openProjectEntityAction: mocks.openProjectAction,
 }));

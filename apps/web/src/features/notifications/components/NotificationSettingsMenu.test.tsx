@@ -1,15 +1,20 @@
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import type { AgentSessionNotificationKind } from '@service-notification/generated/schemas/agentSessionNotificationKind';
 import type { ChannelNotificationKind } from '@service-notification/generated/schemas/channelNotificationKind';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  AGENT_SESSION_PRESET_KINDS,
+  agentSessionPresetFor,
+} from '../core/agent-session-notification-settings';
 import {
   type NotificationPreset,
   PRESET_KINDS,
   presetFor,
 } from '../core/channel-notification-settings';
 import {
-  type NotificationSettingsMenuProps,
+  type ChannelSettingsMenuProps,
   NotificationSettingsPage,
 } from './NotificationSettingsMenu';
 
@@ -41,7 +46,7 @@ afterEach(() => {
 
 function setup(
   initial: readonly ChannelNotificationKind[],
-  extra: Partial<NotificationSettingsMenuProps> = {}
+  extra: Partial<ChannelSettingsMenuProps> = {}
 ) {
   const [kinds, setKinds] = createSignal<ChannelNotificationKind[]>([
     ...initial,
@@ -190,5 +195,73 @@ describe('phone notification settings page', () => {
     await Promise.resolve();
 
     expect(page.onSetKinds).not.toHaveBeenCalled();
+  });
+});
+
+function setupSession(initial: readonly AgentSessionNotificationKind[]) {
+  const [kinds, setKinds] = createSignal<AgentSessionNotificationKind[]>([
+    ...initial,
+  ]);
+  const onPreset = vi.fn((preset: Exclude<NotificationPreset, 'custom'>) =>
+    setKinds([...AGENT_SESSION_PRESET_KINDS[preset]])
+  );
+  const onSetKinds = vi.fn((next: ReadonlySet<AgentSessionNotificationKind>) =>
+    setKinds([...next])
+  );
+  render(() => (
+    <MobileDrawer open>
+      <MobileDrawer.Portal>
+        <MobileDrawer.Content aria-label="Session actions">
+          <NotificationSettingsPage
+            subject="agent_session"
+            preset={agentSessionPresetFor(new Set(kinds()))}
+            enabled={new Set(kinds())}
+            targetName="Fix flaky tests"
+            onPreset={onPreset}
+            onSetKinds={onSetKinds}
+            onBack={vi.fn()}
+          />
+        </MobileDrawer.Content>
+      </MobileDrawer.Portal>
+    </MobileDrawer>
+  ));
+  return { kinds, onPreset, onSetKinds };
+}
+
+describe('phone agent session notification settings page', () => {
+  it('names the session presets and marks the current one', () => {
+    setupSession(AGENT_SESSION_PRESET_KINDS.involving);
+
+    expect(screen.getByRole('radio', { name: 'Everything' })).toBeTruthy();
+    expect(
+      screen
+        .getByRole('radio', { name: 'Only when it needs me' })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+    expect(screen.queryByRole('radio', { name: 'All messages' })).toBeNull();
+  });
+
+  it('applies Only when it needs me', () => {
+    const page = setupSession(AGENT_SESSION_PRESET_KINDS.all);
+
+    fireEvent.click(
+      screen.getByRole('radio', { name: 'Only when it needs me' })
+    );
+
+    expect(page.onPreset).toHaveBeenCalledWith('involving');
+  });
+
+  it('lists the session kinds under custom settings and saves only them', () => {
+    const page = setupSession(AGENT_SESSION_PRESET_KINDS.all);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Custom settings…' }));
+    expect(
+      screen.getAllByRole('checkbox').map((box) => box.textContent?.trim())
+    ).toEqual(['Finished a turn', 'Waiting for input', 'Pings']);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pings' }));
+
+    expect(page.onSetKinds).toHaveBeenLastCalledWith(
+      new Set(['agent_session_settled', 'agent_session_waiting_for_input'])
+    );
   });
 });

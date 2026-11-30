@@ -89,6 +89,7 @@ import PriorityHighIcon from '@icon/wide-priority-high.svg';
 import type { NotificationMuteMenuProps } from '@notifications/components/NotificationMuteMenu';
 import type { NotificationSettingsMenuProps } from '@notifications/components/NotificationSettingsMenu';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { createAgentSessionNotificationSettings } from '@notifications/primitives/create-agent-session-notification-settings';
 import { useChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -218,6 +219,7 @@ export function createSoupEntityActions(
   const copyAction = makeCopyAction();
   const favoriteAction = makeFavoriteAction();
   const channelSettings = useChannelNotificationSettings();
+  const agentSessionSettings = createAgentSessionNotificationSettings();
   const muteAction = makeMuteAction({
     notificationSource: () => notificationSource,
     channelSettings,
@@ -511,7 +513,8 @@ export function createSoupEntityActions(
     // With Notification Settings, Mute joins it in a group of its own.
     const notificationSettingsMenu = notificationSettingsMenuFor(
       channelSettings,
-      entities
+      entities,
+      agentSessionSettings
     );
     const notificationItems: SoupEntityActionItem[] = [];
     const muteItems = notificationSettingsMenu

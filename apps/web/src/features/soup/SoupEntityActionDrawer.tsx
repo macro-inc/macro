@@ -165,6 +165,7 @@ export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
                                     {(menu) => (
                                       <NotificationSettingsSummary
                                         preset={menu().preset}
+                                        subject={menu().subject}
                                       />
                                     )}
                                   </Show>
