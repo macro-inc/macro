@@ -315,6 +315,7 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
             acp_session_id: None,
             external: None,
             status: SessionStatus::default(),
+            runtime_credential_stale: false,
             created_at: now,
             modified_at: now,
             source: params.purpose.source(),
@@ -527,6 +528,26 @@ impl AgentSessionRepo for InMemoryAgentSessionRepo {
         hashes.retain(|_, session| *session != id);
         hashes.insert(hash.to_owned(), id);
         Ok(())
+    }
+
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.get(id).await?;
+        Ok(self
+            .egress_token_hashes
+            .lock()
+            .expect("token store poisoned")
+            .iter()
+            .find_map(|(hash, session)| (*session == id).then(|| hash.clone())))
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        let mut sessions = self.sessions.lock().expect("session store poisoned");
+        let session = sessions
+            .get_mut(&id)
+            .ok_or(AgentSessionError::NotFound(id))?;
+        let changed = session.runtime_credential_stale != stale;
+        session.runtime_credential_stale = stale;
+        Ok(changed)
     }
 
     async fn set_turn_prompter(&self, id: AgentSessionId, prompter: &TurnPrompter) -> Result<()> {
@@ -1271,6 +1292,7 @@ pub fn test_agent_session(id: AgentSessionId) -> AgentSession {
         acp_session_id: None,
         external: None,
         status: SessionStatus::NoMessages,
+        runtime_credential_stale: false,
         created_at: now,
         modified_at: now,
         source: SessionSource::User,

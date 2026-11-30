@@ -35,6 +35,8 @@ github = { path = "../github", default-features = false, features = [
   "sync",
 ] }
 http = { workspace = true }
+# Comparing a presented session token's hash with the stored one in constant time.
+subtle = { workspace = true }
 httpdate = { workspace = true }
 # Wrapping upstream event-stream bodies so their lifetime and volume get logged.
 http-body = { workspace = true }

@@ -328,6 +328,7 @@ struct AgentSessionRow {
     status_event_name: Option<String>,
     created_at: DateTime<Utc>,
     modified_at: DateTime<Utc>,
+    runtime_credential_stale: bool,
 }
 
 impl TryFrom<AgentSessionRow> for AgentSession {
@@ -394,6 +395,7 @@ impl TryFrom<AgentSessionRow> for AgentSession {
                     last_run_id: row.external_last_run_id,
                 }),
             status,
+            runtime_credential_stale: row.runtime_credential_stale,
             created_at: row.created_at,
             modified_at: row.modified_at,
         })
@@ -478,7 +480,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, created_at, modified_at,
+                status_event_name, created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -648,7 +650,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -758,7 +760,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -802,7 +804,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -839,7 +841,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -878,7 +880,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -971,6 +973,30 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
         .await
         .context("failed to rotate session credential")?;
         Ok(())
+    }
+
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        let hash = sqlx::query_scalar!(
+            "SELECT egress_token_hash FROM agent_session WHERE id = $1",
+            id.as_uuid(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .context("failed to read session credential hash")?
+        .ok_or(AgentSessionError::NotFound(id))?;
+        Ok(hash)
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        let result = sqlx::query!(
+            "UPDATE agent_session SET runtime_credential_stale = $2 WHERE id = $1 AND runtime_credential_stale <> $2",
+            id.as_uuid(),
+            stale,
+        )
+        .execute(&self.pool)
+        .await
+        .context("failed to record runtime credential state")?;
+        Ok(result.rows_affected() > 0)
     }
 
     async fn set_turn_prompter(&self, id: AgentSessionId, prompter: &TurnPrompter) -> Result<()> {

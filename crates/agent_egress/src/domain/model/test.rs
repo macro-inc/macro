@@ -482,3 +482,13 @@ fn a_custom_server_key_is_a_fixed_width_digest_of_the_url() {
     );
     assert_eq!(CustomMcpServerKey::parse(""), None);
 }
+
+#[test]
+fn a_token_matches_only_its_own_stored_hash() {
+    let token = SessionToken::mint();
+    let stored = token.hash();
+    assert!(token.matches_hash(&stored));
+    assert!(!SessionToken::mint().matches_hash(&stored));
+    assert!(!token.matches_hash(""));
+    assert!(!token.matches_hash(&stored.to_uppercase()));
+}

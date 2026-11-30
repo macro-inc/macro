@@ -309,6 +309,10 @@ where
     /// stays idle, and a later prompt relaunches it. Auto-archive hears this
     /// fact through its own observer.
     fn runtime_closed(&self, _id: AgentSessionId) {}
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        drop(self.execute_here(id, HarnessCommand::RuntimeCredential { stale }));
+    }
 }
 
 impl<

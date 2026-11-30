@@ -300,6 +300,12 @@ pub enum Effect<Token> {
     /// runtime session behind the live ACP session. Never emitted for a
     /// disconnect: only the runtime's explicit `_session/closed` says this.
     RuntimeClosed,
+    /// The runtime reported, with `_session/credential_stale`, whether the
+    /// agent behind the open ACP session still holds a replaced credential.
+    RuntimeCredential {
+        /// `true` while it does.
+        stale: bool,
+    },
     /// Tear the connection down. Always the final effect of its batch; the
     /// machine is [`RuntimeStatus::Dead`] once it appears.
     Stop {

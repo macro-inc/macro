@@ -26,6 +26,10 @@ use agent_client_protocol::schema::v1::{
     SessionId,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
+use agent_runtime_protocol::domain::credential::{
+    PresentedCredential, SESSION_CREDENTIAL_CAPABILITY, SESSION_CREDENTIAL_METHOD,
+    SessionCredentialRequest, SessionCredentialResponse,
+};
 use agent_runtime_protocol::domain::ports::{
     Transport, TransportError, TransportReceiver, TransportSender,
 };
@@ -506,6 +510,54 @@ where
         Err(ListSessionsError::Runtime(
             "session/list did not end its pages".to_owned(),
         ))
+    }
+
+    /// The credential the agent this runtime runs for the ACP session
+    /// `session` was launched with, while that agent still runs.
+    ///
+    /// Asked only of a runtime whose `initialize`, already run on this
+    /// connection, advertised [`SESSION_CREDENTIAL_CAPABILITY`]; any other
+    /// runtime, or one not initialized yet, answers `Ok(None)` without a
+    /// request. The caller owns the deadline. The token is a live credential:
+    /// it is never logged here, and the caller must not record it either.
+    pub async fn session_credential(
+        &self,
+        session: &SessionId,
+    ) -> Result<Option<PresentedCredential>, ListSessionsError> {
+        if !self.advertises_session_credential() {
+            return Ok(None);
+        }
+        let params = serde_json::to_value(SessionCredentialRequest {
+            session_id: session.clone(),
+        })
+        .map_err(|error| ListSessionsError::Runtime(error.to_string()))?;
+        let (_, result) = self
+            .request(SESSION_CREDENTIAL_METHOD.to_owned(), params)
+            .await?;
+        let response = serde_json::from_value::<SessionCredentialResponse>(result)
+            .map_err(|_| ListSessionsError::Runtime("unreadable credential answer".to_owned()))?;
+        Ok(response.token)
+    }
+
+    /// Whether this connection's finished `initialize` advertised
+    /// [`SESSION_CREDENTIAL_CAPABILITY`].
+    fn advertises_session_credential(&self) -> bool {
+        let handshake = self.handshake.borrow();
+        let HandshakeStatus::ReadyWithContext { context, .. } = &*handshake else {
+            return false;
+        };
+        let ToServerMessage::Acp(AcpMessage(RawJsonRpcMessage::Response(Response::Result {
+            result,
+            ..
+        }))) = &context.response
+        else {
+            return false;
+        };
+        result
+            .pointer("/agentCapabilities/_meta")
+            .and_then(|meta| meta.get(SESSION_CREDENTIAL_CAPABILITY))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
     }
 
     /// Send this connection's `initialize` and publish its answer to every

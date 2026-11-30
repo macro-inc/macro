@@ -127,6 +127,7 @@ impl AgentSessionRepo for StubSessions {
                 .map(SessionId::new),
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: chrono::Utc::now(),
             modified_at: chrono::Utc::now(),
             source: agent_session::domain::model::SessionSource::User,
@@ -184,6 +185,18 @@ impl AgentSessionRepo for StubSessions {
 
     async fn set_egress_token_hash(&self, _id: AgentSessionId, _hash: &str) -> SessionResult<()> {
         unimplemented!("this adapter does not rotate credentials")
+    }
+
+    async fn egress_token_hash(&self, _id: AgentSessionId) -> SessionResult<Option<String>> {
+        unimplemented!("this adapter does not read credentials")
+    }
+
+    async fn set_runtime_credential_stale(
+        &self,
+        _id: AgentSessionId,
+        _stale: bool,
+    ) -> SessionResult<bool> {
+        unimplemented!("this adapter does not record runtime credentials")
     }
 
     async fn set_turn_prompter(
