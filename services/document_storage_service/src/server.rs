@@ -2360,6 +2360,44 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
+    // Hears how connects finish and tells the connecting user's open apps.
+    let integration_connect_results = Arc::new(integration_realtime::ConnectResultFanOut::new(
+        integration_realtime::IntegrationTopicConsumer::from_env(config.kafka_brokers.as_ref())
+            .map_err(|error| {
+                anyhow::anyhow!("failed to create integrations topic consumer: {error:?}")
+            })?,
+    ));
+    consumer_tracker.spawn({
+        let service = Arc::clone(&integration_connect_results);
+        let cancellation_token = consumer_cancellation_token.clone();
+        async move {
+            loop {
+                let result = tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    result = service.run() => result,
+                };
+
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+
+                let _ = result.inspect_err(|error| {
+                    tracing::error!(
+                        error = ?error,
+                        "connect results subscription consumer stopped"
+                    );
+                });
+
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                }
+            }
+        }
+    });
+
     let soup_realtime_service = Arc::new(SoupRealtimeConsumerService::new(
         SoupTopicConsumer::from_env(config.kafka_brokers.as_ref()).map_err(|error| {
             anyhow::anyhow!("failed to create realtime Soup topic consumer: {error:?}")
@@ -3021,6 +3059,9 @@ async fn run_server() -> anyhow::Result<()> {
             soup_realtime_service,
             websocket_notification_consumer_service,
             activity_realtime_service.clone(),
+        ),
+        integration_connect_results: complete_graph::integration_connect_results(
+            integration_connect_results,
         ),
         agent_session_log_subscriptions: complete_graph::agent_session_log_subscriptions(
             agent_session_log_realtime,
