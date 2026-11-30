@@ -1,9 +1,11 @@
 // MacroDB (macro-db-prod and its read replica) health.
 //
 // Thresholds come from two weeks of 5-minute data before the October overload.
-// Monitors on CloudWatch metrics also exist in Grafana
-// (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix); change both together.
-// Grafana pages on-call for those through GoAlert, so they only notify here.
+// Monitors on CloudWatch metrics, except the free storage forecast, also exist
+// in Grafana (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix);
+// change both together.
+// Grafana pages on-call for the ones marked `pages` there, through GoAlert, so
+// they only notify here.
 import * as datadog from '@pulumi/datadog';
 import { graphGroup, prodMonitor, thresholdGraph } from '../prod-monitor';
 
@@ -323,7 +325,9 @@ prodMonitor('macrodb-free-storage', {
   runbook: 'docs/runbooks/macrodb.md#storage',
 });
 
-// Datadog only: Grafana alerting has no forecast function.
+// No hand-written Grafana copy. Its shadow rule (`datadog/macrodb.nix` in the
+// Grafana provisioning) fits a line to the last week in place of Datadog's
+// forecast.
 prodMonitor('macrodb-free-storage-forecast', {
   title: 'macro-db-prod free storage forecast to run low within a week',
   service: 'macro-db-prod',

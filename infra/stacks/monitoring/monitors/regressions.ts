@@ -1,8 +1,10 @@
 // Per-service error and latency anomalies: each compares a service with its
 // own usual band, so it fires on a change rather than a fixed count.
 //
-// Datadog only: prod traces and logs don't reach Grafana, and Grafana alerting
-// has no anomaly detection.
+// Datadog alerts on these. Grafana has only their shadow rules, in
+// `infra/stacks/observability/nixos/grafana-provisioning/datadog/regressions.nix`:
+// a band around the mean of the 24 hours before the alert window, with no
+// prod data until the services' prod spans and logs reach the cluster.
 import * as datadog from '@pulumi/datadog';
 import { graphGroup, prodMonitor, thresholdGraph } from '../prod-monitor';
 
