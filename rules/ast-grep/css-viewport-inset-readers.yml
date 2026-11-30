@@ -14,8 +14,11 @@ files:
   - apps/web/src/**
   - packages/**
 ignores:
-  # `.calendar-view-content` follows the inset in calendar-view Workspace.tsx.
+  # `.calendar-view-content` follows the inset in calendar-view Workspace.tsx
+  # and passes it to the time grid's table as `--calendar-grid-inset-bottom`.
   - apps/web/src/features/calendar/calendar.css
+  # `.phone-month-bars` follows the inset in calendar-view MonthGrid.tsx.
+  - apps/web/src/features/calendar-view/components/month/month-grid.css
   # `.pdfViewerContainer` follows the inset in block-pdf Document.tsx.
   - apps/web/src/features/block-pdf/component/block.css
 rule:

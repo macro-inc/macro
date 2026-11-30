@@ -14,6 +14,7 @@ import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { useAndroidBackNavigation } from '@core/mobile/androidBack';
+import { followContentInsetBottom } from '@core/mobile/viewport-insets';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Plus from '@icon/system/regular/plus.svg';
@@ -81,7 +82,10 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
           </ViewShell.TopBarTitle>
         </ViewShell.TopBar>
         <Layer depth={2}>
-          <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-[var(--mobile-content-inset-top,0px)] pb-[calc(var(--mobile-content-inset-bottom,0px)+2rem)]">
+          <div
+            ref={followContentInsetBottom}
+            class="min-h-0 flex-1 overflow-y-auto px-3 pt-[var(--mobile-content-inset-top,0px)] pb-[calc(var(--mobile-content-inset-bottom,0px)+2rem)]"
+          >
             <Show
               when={!busyPage()}
               fallback={

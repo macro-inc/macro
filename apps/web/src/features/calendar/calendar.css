@@ -1041,9 +1041,15 @@ html[data-touch-device="true"] .calendar-view-content {
 }
 @media (max-width: 639px) {
 
+	/* The inset reaches only the element that follows it, so hand the time
+	   grid FullCalendar renders inside it an inheriting copy. */
+	.calendar-view-content {
+		--calendar-grid-inset-bottom: var(--mobile-content-inset-bottom, 0px);
+	}
+
 	/* The floating chrome height is measured by the host; add only a small gap. */
 	.calendar-view .fc-timegrid-slots table {
-		margin-bottom: calc(var(--mobile-content-inset-bottom, 0px) + var(--calendar-grid-bottom-gap));
+		margin-bottom: calc(var(--calendar-grid-inset-bottom, 0px) + var(--calendar-grid-bottom-gap));
 	}
 
 	/* The modal owns editing; the range ends remain visible behind its low sheet. */
