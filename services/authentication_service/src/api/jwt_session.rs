@@ -13,7 +13,9 @@ use macro_authorization::{INTERNAL_API_KEY_HEADER, LEGACY_DSS_INTERNAL_API_KEY_H
 ///
 /// This extractor must follow the primary authorization extractor in handler
 /// arguments. Authorization rejects invalid credentials before session decoding
-/// errors are treated as an absent FusionAuth session here.
+/// errors are treated as an absent FusionAuth session here. `POST /logout` is
+/// the exception: it takes no credential, and an invalid one ends no
+/// FusionAuth session.
 pub(crate) struct JwtSessionContext(pub(crate) Option<JwtContext>);
 
 impl<S> FromRequestParts<S> for JwtSessionContext
