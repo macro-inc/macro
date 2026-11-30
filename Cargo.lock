@@ -1766,6 +1766,43 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ccd462b64c3c72f1be8305905a85d85403d768e8690c9b8bd3b9009a5761679"
 
 [[package]]
+name = "artifacts"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-sdk-s3",
+ "axum",
+ "base64 0.22.1",
+ "bot_id",
+ "bytes",
+ "chrono",
+ "entity_access",
+ "entity_registry",
+ "feature_flags",
+ "hex",
+ "hmac 0.12.1",
+ "jsonwebtoken 10.3.0",
+ "lru 0.16.4",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model",
+ "model-error-response",
+ "model_owner",
+ "models_permissions",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "as-any"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

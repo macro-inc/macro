@@ -1,0 +1,152 @@
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::domain::models::RuntimeVersion;
+
+fn page(files: &[(&str, FileSource)]) -> PageInput {
+    PageInput {
+        files: files
+            .iter()
+            .map(|(path, source)| ((*path).to_owned(), source.clone()))
+            .collect::<BTreeMap<_, _>>(),
+        scenes: Vec::new(),
+        runtime: RuntimeVersion::V1,
+        declares: Declares::default(),
+        message: None,
+    }
+}
+
+fn html() -> FileSource {
+    FileSource::Bytes(b"<!doctype html><p>hi</p>".to_vec())
+}
+
+#[test]
+fn a_version_needs_an_index_page() {
+    let error = validate_page(&page(&[("about.html", html())])).unwrap_err();
+    assert!(matches!(error, ArtifactError::InvalidPage(message) if message.contains("index.html")));
+
+    validate_page(&page(&[("index.html", html())])).unwrap();
+}
+
+#[test]
+fn paths_stay_inside_the_version_and_need_no_escaping() {
+    for path in [
+        "../index.html",
+        "a/../index.html",
+        "/index.html",
+        "a//b.html",
+        "./a.html",
+        "a b.html",
+        "a%2e.html",
+        "a\\b.html",
+        "__macro/runtime/1.js",
+        "page.exe",
+        "noextension",
+    ] {
+        assert!(validate_path(path).is_err(), "{path} should be refused");
+    }
+    for path in ["index.html", "css/site.css", "img/logo-2x.png", "a_b~c.js"] {
+        validate_path(path).unwrap();
+    }
+}
+
+#[test]
+fn the_type_comes_from_the_extension() {
+    assert_eq!(
+        content_type_for("a/b.HTML"),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(
+        content_type_for("app.mjs"),
+        Some("text/javascript; charset=utf-8")
+    );
+    assert_eq!(content_type_for("data.json"), Some("application/json"));
+    assert_eq!(content_type_for("archive.zip"), None);
+    assert!(is_html("scenes/empty.htm"));
+    assert!(!is_html("app.js"));
+}
+
+#[test]
+fn a_reused_file_names_a_real_hash() {
+    let reused = FileSource::Stored {
+        sha256: "not-a-hash".to_owned(),
+    };
+    assert!(validate_page(&page(&[("index.html", html()), ("a.js", reused)])).is_err());
+
+    let reused = FileSource::Stored {
+        sha256: "a".repeat(64),
+    };
+    validate_page(&page(&[("index.html", html()), ("a.js", reused)])).unwrap();
+}
+
+#[test]
+fn a_file_over_the_limit_is_refused() {
+    let large = FileSource::Bytes(vec![b'a'; (MAX_FILE_BYTES + 1) as usize]);
+    assert!(validate_page(&page(&[("index.html", html()), ("big.js", large)])).is_err());
+}
+
+#[test]
+fn scenes_open_html_files_of_the_version_under_unique_slugs() {
+    let scene = |id: &str, path: &str| Scene {
+        id: id.to_owned(),
+        title: "Empty state".to_owned(),
+        path: path.to_owned(),
+    };
+    let mut input = page(&[
+        ("index.html", html()),
+        ("empty.html", html()),
+        ("a.js", html()),
+    ]);
+
+    input.scenes = vec![scene("empty", "empty.html")];
+    validate_page(&input).unwrap();
+
+    for scenes in [
+        vec![scene("Empty", "empty.html")],
+        vec![scene("-empty", "empty.html")],
+        vec![scene("empty", "missing.html")],
+        vec![scene("empty", "a.js")],
+        vec![scene("empty", "empty.html"), scene("empty", "index.html")],
+    ] {
+        input.scenes = scenes;
+        assert!(validate_page(&input).is_err(), "{:?}", input.scenes);
+    }
+}
+
+#[test]
+fn declarations_later_phases_enforce_are_refused_until_then() {
+    let mut input = page(&[("index.html", html())]);
+
+    input.declares.database = Some(uuid::Uuid::nil());
+    assert!(matches!(
+        validate_page(&input),
+        Err(ArtifactError::NotYetSupported(_))
+    ));
+
+    input.declares = Declares {
+        shared: vec!["quotas".to_owned()],
+        ..Declares::default()
+    };
+    assert!(matches!(
+        validate_page(&input),
+        Err(ArtifactError::NotYetSupported(_))
+    ));
+
+    input.declares = Declares {
+        model_calls: true,
+        ..Declares::default()
+    };
+    assert!(matches!(
+        validate_page(&input),
+        Err(ArtifactError::NotYetSupported(_))
+    ));
+
+    input.declares = Declares::default();
+    input.declares.props.insert(
+        "project".to_owned(),
+        crate::domain::models::PropDeclaration::Entity {
+            entity_type: "project".to_owned(),
+        },
+    );
+    validate_page(&input).unwrap();
+}

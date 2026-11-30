@@ -1,0 +1,57 @@
+[package]
+edition = "2024"
+name = "artifacts"
+publish = false
+version = "0.1.0"
+
+[features]
+default = []
+# The HTTP API under `/artifacts` and the content router for the content origin.
+inbound = [
+  "dep:axum",
+  "dep:entity_registry",
+  "entity_registry/axum",
+  "dep:macro_authorization",
+  "dep:model",
+  "dep:model-error-response",
+  "dep:utoipa",
+  "entity_access/inbound",
+]
+# Postgres versions, S3 files and the per-user rollout flag.
+outbound = ["dep:aws-sdk-s3", "dep:feature_flags", "dep:sqlx"]
+
+[dependencies]
+anyhow = { workspace = true }
+aws-sdk-s3 = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+base64 = { workspace = true }
+bot_id = { path = "../bot_id" }
+bytes = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+entity_access = { path = "../entity_access", default-features = false, features = ["ports"] }
+entity_registry = { path = "../entity_registry/entity_registry", optional = true }
+feature_flags = { path = "../feature_flags", optional = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+jsonwebtoken = { workspace = true }
+lru = { workspace = true }
+macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
+macro_user_id = { path = "../macro_user_id" }
+model = { path = "../model", optional = true }
+model-error-response = { path = "../model-error-response", optional = true }
+model_owner = { path = "../model_owner" }
+models_permissions = { path = "../models_permissions" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+bot_id = { path = "../bot_id", features = ["test-utils"] }
+macro_db_migrator = { path = "../macro_db_migrator" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
