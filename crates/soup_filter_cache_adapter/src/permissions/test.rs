@@ -612,3 +612,73 @@ fn a_cold_device_with_an_unreadable_queued_write_still_completes_a_denial() {
         );
     });
 }
+
+#[test]
+fn a_denial_while_a_record_is_open_discards_its_snapshot_and_its_next_read_misses() {
+    block_on(async {
+        const OPEN_RECORD: u64 = 7;
+        const OPEN_SESSION: u64 = 8;
+        const SESSION_QUERY: &str =
+            "query { user { id agentSession(sessionId: \"session\") { __typename id } } }";
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("profile").await.unwrap();
+        engine
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("open"),
+                None,
+            )
+            .await
+            .unwrap();
+        engine
+            .write_query(
+                None,
+                SESSION_QUERY,
+                None,
+                &Default::default(),
+                &json!({"user":{"id":"viewer","agentSession":{"__typename":"GraphqlSoupAgentSession","id":"session"}}}),
+                None,
+            )
+            .await
+            .unwrap();
+        // Each open view reads, and so registers, what it shows.
+        for (op, query) in [(OPEN_RECORD, THREAD_QUERY), (OPEN_SESSION, SESSION_QUERY)] {
+            assert!(matches!(
+                engine
+                    .read_query(Some(op), query, None, &Default::default())
+                    .await
+                    .unwrap(),
+                ReadResult::Hit { .. }
+            ));
+        }
+        let denied = transition_crm_authority(
+            &mut engine,
+            "profile",
+            initial.generation,
+            "team:denied".into(),
+        )
+        .await
+        .unwrap();
+        // Both views refetch, the unrelated one too, as after an account change.
+        for (op, query) in [(OPEN_RECORD, THREAD_QUERY), (OPEN_SESSION, SESSION_QUERY)] {
+            assert!(denied.affected_ops.contains(&op));
+            assert!(matches!(
+                engine
+                    .read_query(Some(op), query, None, &Default::default())
+                    .await
+                    .unwrap(),
+                ReadResult::Miss
+            ));
+        }
+        // A response either view fetched before the denial is rejected.
+        assert!(
+            !engine
+                .snapshot_is_current(Some(initial.generation))
+                .await
+                .unwrap()
+        );
+    });
+}
