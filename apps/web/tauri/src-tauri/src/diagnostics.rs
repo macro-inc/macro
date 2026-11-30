@@ -16,6 +16,8 @@ mod ios;
 mod launch;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(target_os = "macos", test))]
+mod process_roles;
 #[cfg(test)]
 mod test;
 
@@ -37,10 +39,16 @@ pub struct Identity {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProcessRole {
+    /// The app's own process: the Rust host, which is also Chromium's browser
+    /// process in CEF builds.
     Native,
+    /// WebKit WebContent or Chromium renderer processes.
     WebContent,
     Gpu,
+    /// WebKit's networking process.
     Network,
+    /// Chromium utility processes (network service, storage, audio).
+    Utility,
 }
 
 #[derive(Clone, Serialize)]

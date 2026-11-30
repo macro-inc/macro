@@ -1123,12 +1123,19 @@ and abrupt exit, export failures, or buffer overflow can lose telemetry.
 
 Memory fields (bytes):
 
-- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process.
-- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend WebContent processes.
-- `macro.memory.gpu.*` / `macro.memory.network.*`: attributed WebKit helpers.
-- `macro.memory.frontend.footprint_bytes`: sum of measured WebKit helper footprints.
+- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process, which is
+  also Chromium's browser process in the CEF build.
+- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend processes:
+  WebKit WebContent, or Chromium renderers (`<app> Helper (Renderer)`).
+- `macro.memory.gpu.*`: the WebKit GPU process or `<app> Helper (GPU)`.
+- `macro.memory.network.*`: the WebKit networking process (WKWebView only).
+- `macro.memory.utility.*`: Chromium utility processes (network service,
+  storage, audio), from `<app> Helper` and its Plugin and Alerts variants
+  (CEF only).
+- `macro.memory.frontend.footprint_bytes`: sum of measured helper footprints.
 - `macro.memory.app.footprint_bytes`: native + frontend footprint sum, present only
-  when the native host and WebContent were measured with no helper-read failures.
+  when the native host and a frontend process were measured with no helper-read
+  failures.
 - `macro.memory.frontend.status`: `available`, `partial`, or `unavailable`.
 - `macro.memory.timestamp_ms` / `sample_age_ms`: native sample time and its age.
 
@@ -1137,15 +1144,17 @@ RSS and macOS physical footprint have different accounting; sums are explicitly
 process sums and need not equal Activity Monitor's app total.
 
 macOS sampling uses `proc_pid_rusage`. The sampler recognizes WebKit helpers in
-older WKWebView builds; Chromium desktop builds currently report only native
-process memory and mark frontend coverage unavailable. WebKit helpers are XPC
+WKWebView builds and the CEF helper apps the bundler names after the main
+executable (`process_roles.rs`). WebKit helpers are XPC
 processes, so PPID alone is insufficient. Attribution resolves the optional
 private libSystem SPI
 `responsibility_get_pid_responsible_for_pid` at runtime and includes only known
-WebKit helpers whose responsible PID is this app. If the SPI, permissions, or
+helpers whose responsible PID is this app, or, for a Chromium helper that
+disclaims responsibility, whose parent PID is. If the SPI, permissions, or
 attribution are unavailable, frontend coverage is explicitly unavailable. Never
 sum every WebKit process on the machine. Launch through `open`/LaunchServices:
-executing the binary directly from a terminal may attribute helpers to Terminal.
+executing the binary directly from a terminal may attribute WebKit helpers to
+Terminal.
 Memory recording is currently macOS-only; normal runtime identification works on
 all Tauri platforms. The private attribution API is a compatibility consideration
 for future App Store distribution.

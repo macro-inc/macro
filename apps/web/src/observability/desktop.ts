@@ -16,9 +16,18 @@ import type {
 } from './generated/bundle-updater';
 import type { EventSnapshot } from './generated/native-diagnostics';
 
+const PROCESS_ROLES = [
+  'native',
+  'web_content',
+  'gpu',
+  'network',
+  'utility',
+] as const;
+
 export type ProcessMemory = {
   pid: number;
-  role: 'native' | 'web_content' | 'gpu' | 'network';
+  /** `utility` comes only from Chromium (CEF) builds. */
+  role: (typeof PROCESS_ROLES)[number];
   residentBytes: number;
   footprintBytes: number;
 };
@@ -69,7 +78,7 @@ export function memoryAttributes(sample: MemorySample): Attributes {
     'macro.memory.sequence': sample.sequence,
     'macro.memory.frontend.status': sample.frontendStatus,
   };
-  for (const role of ['native', 'web_content', 'gpu', 'network'] as const) {
+  for (const role of PROCESS_ROLES) {
     const processes = sample.processes.filter(
       (process) => process.role === role
     );

@@ -71,6 +71,44 @@ describe('desktop recording', () => {
     ).not.toHaveProperty('macro.memory.app.footprint_bytes');
   });
 
+  it('reports Chromium renderer, GPU, and utility helpers under their own roles and in the frontend total', () => {
+    const chromium: MemorySample = {
+      ...sample(),
+      processes: [
+        { pid: 1, role: 'native', residentBytes: 100, footprintBytes: 80 },
+        {
+          pid: 2,
+          role: 'web_content',
+          residentBytes: 300,
+          footprintBytes: 250,
+        },
+        {
+          pid: 3,
+          role: 'web_content',
+          residentBytes: 200,
+          footprintBytes: 150,
+        },
+        { pid: 4, role: 'gpu', residentBytes: 50, footprintBytes: 40 },
+        { pid: 5, role: 'utility', residentBytes: 30, footprintBytes: 20 },
+        { pid: 6, role: 'utility', residentBytes: 20, footprintBytes: 10 },
+      ],
+    };
+    expect(memoryAttributes(chromium)).toMatchObject({
+      'macro.memory.web_content.footprint_bytes': 400,
+      'macro.memory.web_content.process_count': 2,
+      'macro.memory.gpu.footprint_bytes': 40,
+      'macro.memory.utility.rss_bytes': 50,
+      'macro.memory.utility.footprint_bytes': 30,
+      'macro.memory.utility.process_count': 2,
+      'macro.memory.utility.pids': [5, 6],
+      'macro.memory.frontend.footprint_bytes': 470,
+      'macro.memory.app.footprint_bytes': 550,
+    });
+    expect(memoryAttributes(chromium)).not.toHaveProperty(
+      'macro.memory.network.footprint_bytes'
+    );
+  });
+
   it('correlates launches independently of recordings and tags the native runtime', () => {
     const recorded = snapshot([]);
     expect(desktopResourceAttributes(recorded)).toMatchObject({

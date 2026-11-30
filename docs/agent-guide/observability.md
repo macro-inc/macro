@@ -381,8 +381,9 @@ TraceQL examples:
 ```
 
 Each action span has its latest memory sample at start and end (`.end` suffix).
-Use `macro.memory.web_content.footprint_bytes` for the frontend renderer and
-`macro.memory.frontend.footprint_bytes` for the measured WebKit helpers together.
+Use `macro.memory.web_content.footprint_bytes` for the frontend renderers (WebKit
+WebContent or Chromium renderer processes) and
+`macro.memory.frontend.footprint_bytes` for all measured helpers together.
 Check `macro.memory.frontend.status` and sample age before interpreting readings.
 Missing/unavailable values are not zero. The Rust host is reported separately as
 `macro.memory.native.*`. Sample spans retain native timestamps after a webview
