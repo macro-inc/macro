@@ -1,27 +1,31 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { userTeamsQueryOptions } from '@queries/team/teams';
 import { useQuery } from '@tanstack/solid-query';
-import { createMemo } from 'solid-js';
+import { createSignal, onMount } from 'solid-js';
 import type { Loadable, Team } from '../context/onboarding-context';
 import { loadableQuery } from './loadable-query';
 
 /**
- * The viewer's teams, confirmed with the server when this source mounts. The
+ * The viewer's teams, read again from the server when onboarding opens. The
  * shared cache can still hold a list read before an invite, invite link or
- * domain join, so a cached list is not trusted until a fetch made after mount
- * succeeds. Once confirmed, the list stays through a failed background refresh.
+ * domain join, so the list stays loading until a request started on entry
+ * settles; that request replaces one already in flight rather than joining
+ * it. If it fails, the cached list (if any) stands in for it.
  */
 export function useOnboardingTeams() {
   const query = useQuery(() => ({
     ...userTeamsQueryOptions(),
-    refetchOnMount: 'always' as const,
+    refetchOnMount: false,
   }));
-  const confirmed = createMemo<boolean>(
-    (previous) => previous || (query.isSuccess && query.isFetchedAfterMount),
-    false
-  );
+  const [entryReadSettled, setEntryReadSettled] = createSignal(false);
+  const readOnEntry = async () => {
+    await query.refetch({ cancelRefetch: true });
+    setEntryReadSettled(true);
+  };
+  onMount(() => fireAndForget(readOnEntry(), 'onboarding'));
   return {
     teams: (): Loadable<readonly Team[]> => {
-      if (!confirmed()) return { t: query.isError ? 'error' : 'loading' };
+      if (!entryReadSettled()) return { t: 'loading' };
       return loadableQuery(query, (data) =>
         data.map((team) => ({ name: team.name, ownerId: team.owner_id }))
       );

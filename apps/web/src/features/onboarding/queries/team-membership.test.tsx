@@ -66,8 +66,41 @@ it('keeps the confirmed list through a failed background refresh', async () => {
   expect(teams()).toEqual(ready);
 });
 
-it('reports an error instead of a cached list it could not confirm', async () => {
+it('replaces a read already in flight instead of joining it', async () => {
+  client.setQueryData(key, []);
+  let finishEarlierRead = () => {};
+  fetchTeams.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishEarlierRead = () => resolve(ok([]));
+      })
+  );
+  fetchTeams.mockResolvedValueOnce(ok([northwind]));
+  // A read started before the join, still in flight when onboarding opens.
+  const earlierRead = client.fetchQuery({
+    ...userTeamsQueryOptions(),
+    staleTime: 0,
+  });
+  const { teams } = mountTeams();
+  await waitFor(() => expect(teams()).toEqual(ready));
+  finishEarlierRead();
+  await earlierRead;
+  expect(teams()).toEqual(ready);
+  expect(fetchTeams).toHaveBeenCalledTimes(2);
+});
+
+it('falls back to the cached list when the read on entry fails', async () => {
   client.setQueryData(key, [northwind]);
+  fetchTeams.mockResolvedValueOnce(
+    err([{ code: 'INTERNAL_SERVER_ERROR', message: 'Offline' }])
+  );
+  const { teams } = mountTeams();
+  expect(teams()).toEqual({ t: 'loading' });
+  await waitFor(() => expect(fetchTeams).toHaveBeenCalledOnce());
+  await waitFor(() => expect(teams()).toEqual(ready));
+});
+
+it('reports an error when the read on entry fails with nothing cached', async () => {
   fetchTeams.mockResolvedValueOnce(
     err([{ code: 'INTERNAL_SERVER_ERROR', message: 'Offline' }])
   );

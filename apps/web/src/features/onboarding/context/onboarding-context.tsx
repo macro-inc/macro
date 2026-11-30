@@ -82,8 +82,9 @@ export type Team = { name: string; ownerId: string };
 export type TeamInvite = { id: string; invitedBy: string };
 
 export type TeamDirectorySource = {
-  /** Confirmed with the server on entry: a cached list from before an invite
-   * or domain join stays loading until the fresh one arrives. */
+  /** Read from the server once per onboarding entry and shared by every
+   * directory: a cached list from before an invite or domain join stays
+   * loading until that read settles, and stands in only if it fails. */
   teams: Accessor<Loadable<readonly Team[]>>;
   invites: Accessor<Loadable<readonly TeamInvite[]>>;
   /** At most PREFILL_CAP same-domain invite suggestions, not a contact catalog. */
