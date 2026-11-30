@@ -61,8 +61,7 @@ Applies to `apps/web/src/components/ui`, including ports from shadcn-solid.
 - Keep `aria-expanded` on disclosure controls without treating expanded content
   as a selected action. Button highlights an open popup only when the same
   trigger has `aria-haspopup`; use `aria-pressed` for genuine action toggles.
-- Keep Button's visible focus outline suppressed in ordinary color modes and
-  retain its forced-colors indicator. Do not remove other controls' focus styling.
+- Reset native pointer/touch outlines in shared controls; show keyboard focus with canonical focus-visible edge-focus styling and retain forced-colors indicators.
 - Keep Tooltip's assembled and compound APIs on the same implementation and
   clean up closed or detached popups. Do not add document-wide mutation observers
   to track individual triggers.

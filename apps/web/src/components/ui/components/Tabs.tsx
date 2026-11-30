@@ -352,7 +352,7 @@ function PillOption<T extends string>(props: {
               'data-checked:overlay-active data-checked:text-ink'
             ),
         props.filledChoices && 'h-7',
-        'shadow-none has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus',
+        'shadow-none has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2',
         'data-disabled:pointer-events-none data-disabled:opacity-50',
         !props.joined &&
           !props.choices &&
@@ -437,12 +437,12 @@ function Track<T extends string>(props: TabsProps<T>) {
             disabled={option.disabled}
             class={cn(
               'relative z-1 inline-flex h-full min-w-0 items-center rounded-full',
-              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus data-disabled:pointer-events-none data-disabled:opacity-50',
+              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-50',
               props.fullWidth && 'flex-1'
             )}
           >
             <KSegmentedControl.ItemInput
-              class="pointer-events-none absolute inset-0"
+              class="pointer-events-none absolute inset-0 outline-none"
               aria-description={option.tooltip}
             />
             <KSegmentedControl.ItemLabel
@@ -482,7 +482,7 @@ function TouchPill<T extends string>(props: TabsProps<T>) {
             disabled={option.disabled}
             class={cn(
               'relative z-1 inline-flex min-w-0 items-center rounded-full',
-              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus data-disabled:pointer-events-none data-disabled:opacity-50',
+              'has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current forced-colors:has-focus-visible:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-50',
               props.iconOnly && option.icon !== undefined
                 ? iconControlSizes[size()]
                 : labeledControlFrames[size()],
@@ -499,7 +499,7 @@ function TouchPill<T extends string>(props: TabsProps<T>) {
             )}
           >
             <KSegmentedControl.ItemInput
-              class="pointer-events-none absolute inset-0"
+              class="pointer-events-none absolute inset-0 outline-none"
               aria-description={option.tooltip}
             />
             <KSegmentedControl.ItemLabel
