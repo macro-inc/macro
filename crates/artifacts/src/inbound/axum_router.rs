@@ -98,7 +98,7 @@ impl<T, D, Svc, Auth> FromRef<ArtifactsRouterState<T, D, Svc, Auth>> for NonUser
 /// this artifact stores.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct FileInput {
+pub struct ArtifactFileInput {
     /// Relative path, `/`-separated.
     pub path: String,
     /// The file's bytes, base64. Give this or `sha256`.
@@ -112,9 +112,9 @@ pub struct FileInput {
 /// The page a save describes.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PageRequest {
+pub struct ArtifactPageRequest {
     /// Every file of the version, `index.html` included.
-    pub files: Vec<FileInput>,
+    pub files: Vec<ArtifactFileInput>,
     /// Entry points other than `index.html`.
     #[serde(default)]
     pub scenes: Vec<Scene>,
@@ -140,25 +140,25 @@ pub struct CreateArtifactRequest {
     pub project_id: Option<uuid::Uuid>,
     /// Version 1.
     #[serde(flatten)]
-    pub page: PageRequest,
+    pub page: ArtifactPageRequest,
 }
 
 /// `POST /artifacts/{document_id}/versions`.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PublishVersionRequest {
+pub struct PublishArtifactVersionRequest {
     /// The version this save was made from: the current one, or the save is
     /// refused with 409.
     pub base_version: VersionNumber,
     /// The new version.
     #[serde(flatten)]
-    pub page: PageRequest,
+    pub page: ArtifactPageRequest,
 }
 
 /// `POST /artifacts/{document_id}/versions/{number}/restore`.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct RestoreVersionRequest {
+pub struct RestoreArtifactVersionRequest {
     /// The current version, or the restore is refused with 409.
     pub base_version: VersionNumber,
     /// What the restore says in the history; "Restored version N" when
@@ -182,7 +182,7 @@ pub struct ViewArtifactRequest {
 /// Who saved a version.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PublisherResponse {
+pub struct ArtifactPublisherResponse {
     /// The person.
     pub user_id: String,
     /// The bot that saved it for them.
@@ -192,7 +192,7 @@ pub struct PublisherResponse {
 /// A version with its file table.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct VersionResponse {
+pub struct ArtifactVersionResponse {
     /// Its number.
     pub number: VersionNumber,
     /// Path → stored file.
@@ -206,12 +206,12 @@ pub struct VersionResponse {
     /// What changed.
     pub message: Option<String>,
     /// Who saved it.
-    pub publisher: PublisherResponse,
+    pub publisher: ArtifactPublisherResponse,
     /// When.
     pub created_at: DateTime<Utc>,
 }
 
-impl From<ArtifactVersion> for VersionResponse {
+impl From<ArtifactVersion> for ArtifactVersionResponse {
     fn from(version: ArtifactVersion) -> Self {
         Self {
             number: version.number,
@@ -220,7 +220,7 @@ impl From<ArtifactVersion> for VersionResponse {
             runtime: version.runtime,
             declares: version.declares,
             message: version.message,
-            publisher: PublisherResponse {
+            publisher: ArtifactPublisherResponse {
                 user_id: version.publisher.user_id.as_ref().to_owned(),
                 bot_id: version.publisher.bot_id.map(|bot| bot.as_uuid()),
             },
@@ -238,7 +238,7 @@ pub struct ArtifactResponse {
     /// Its name.
     pub name: String,
     /// The served version.
-    pub current: VersionResponse,
+    pub current: ArtifactVersionResponse,
 }
 
 impl From<Artifact> for ArtifactResponse {
@@ -254,13 +254,13 @@ impl From<Artifact> for ArtifactResponse {
 /// A version in the history.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct VersionSummaryResponse {
+pub struct ArtifactVersionSummaryResponse {
     /// Its number.
     pub number: VersionNumber,
     /// What changed.
     pub message: Option<String>,
     /// Who saved it.
-    pub publisher: PublisherResponse,
+    pub publisher: ArtifactPublisherResponse,
     /// When.
     pub created_at: DateTime<Utc>,
     /// How many files it holds.
@@ -272,17 +272,17 @@ pub struct VersionSummaryResponse {
 /// `GET /artifacts/{document_id}/versions`.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct VersionsResponse {
+pub struct ArtifactVersionsResponse {
     /// Newest first.
-    pub versions: Vec<VersionSummaryResponse>,
+    pub versions: Vec<ArtifactVersionSummaryResponse>,
 }
 
-impl From<VersionSummary> for VersionSummaryResponse {
+impl From<VersionSummary> for ArtifactVersionSummaryResponse {
     fn from(summary: VersionSummary) -> Self {
         Self {
             number: summary.number,
             message: summary.message,
-            publisher: PublisherResponse {
+            publisher: ArtifactPublisherResponse {
                 user_id: summary.publisher.user_id.as_ref().to_owned(),
                 bot_id: summary.publisher.bot_id.map(|bot| bot.as_uuid()),
             },
@@ -296,7 +296,7 @@ impl From<VersionSummary> for VersionSummaryResponse {
 /// One file read back.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct FileContentResponse {
+pub struct ArtifactFileContentResponse {
     /// Its path.
     pub path: String,
     /// Lowercase hex SHA-256.
@@ -312,14 +312,14 @@ pub struct FileContentResponse {
 /// `GET /artifacts/{document_id}/versions/{number}/files`.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct FilesResponse {
+pub struct ArtifactFilesResponse {
     /// The version read.
     pub version: VersionNumber,
     /// Every file, by path.
-    pub files: Vec<FileContentResponse>,
+    pub files: Vec<ArtifactFileContentResponse>,
 }
 
-impl From<FileContent> for FileContentResponse {
+impl From<FileContent> for ArtifactFileContentResponse {
     fn from(file: FileContent) -> Self {
         Self {
             path: file.path,
@@ -362,7 +362,7 @@ impl From<ArtifactView> for ArtifactViewResponse {
     }
 }
 
-fn page_input(page: PageRequest) -> Result<PageInput, ArtifactError> {
+fn page_input(page: ArtifactPageRequest) -> Result<PageInput, ArtifactError> {
     let mut files = BTreeMap::new();
     for file in page.files {
         let source = match (file.content_base64, file.sha256) {
@@ -543,7 +543,7 @@ where
     operation_id = "list_artifact_versions",
     params(("document_id" = String, Path, description = "The artifact document")),
     responses(
-        (status = 200, body = VersionsResponse),
+        (status = 200, body = ArtifactVersionsResponse),
         (status = 401, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
     )
@@ -552,7 +552,7 @@ where
 pub async fn list_versions_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-) -> Result<Json<VersionsResponse>, ArtifactError>
+) -> Result<Json<ArtifactVersionsResponse>, ArtifactError>
 where
     T: ArtifactsApi,
     Svc: EntityAccessService,
@@ -562,7 +562,7 @@ where
         .service
         .versions(&access.entity_access_receipt)
         .await?;
-    Ok(Json(VersionsResponse {
+    Ok(Json(ArtifactVersionsResponse {
         versions: versions.into_iter().map(Into::into).collect(),
     }))
 }
@@ -574,9 +574,9 @@ where
     path = "/artifacts/{document_id}/versions",
     operation_id = "publish_artifact_version",
     params(("document_id" = String, Path, description = "The artifact document")),
-    request_body = PublishVersionRequest,
+    request_body = PublishArtifactVersionRequest,
     responses(
-        (status = 201, body = VersionResponse),
+        (status = 201, body = ArtifactVersionResponse),
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
@@ -588,8 +588,8 @@ where
 pub async fn publish_version_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    Json(request): Json<PublishVersionRequest>,
-) -> Result<(StatusCode, Json<VersionResponse>), ArtifactError>
+    Json(request): Json<PublishArtifactVersionRequest>,
+) -> Result<(StatusCode, Json<ArtifactVersionResponse>), ArtifactError>
 where
     T: ArtifactsApi,
     Svc: EntityAccessService,
@@ -618,7 +618,7 @@ where
         ("number" = u32, Path, description = "The version number"),
     ),
     responses(
-        (status = 200, body = VersionResponse),
+        (status = 200, body = ArtifactVersionResponse),
         (status = 401, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
     )
@@ -628,7 +628,7 @@ async fn get_version_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
     Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-) -> Result<Json<VersionResponse>, ArtifactError>
+) -> Result<Json<ArtifactVersionResponse>, ArtifactError>
 where
     T: ArtifactsApi,
     Svc: EntityAccessService,
@@ -653,7 +653,7 @@ where
         ("number" = u32, Path, description = "The version number"),
     ),
     responses(
-        (status = 200, body = FilesResponse),
+        (status = 200, body = ArtifactFilesResponse),
         (status = 401, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
     )
@@ -663,7 +663,7 @@ async fn get_files_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
     Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-) -> Result<Json<FilesResponse>, ArtifactError>
+) -> Result<Json<ArtifactFilesResponse>, ArtifactError>
 where
     T: ArtifactsApi,
     Svc: EntityAccessService,
@@ -673,7 +673,7 @@ where
         .service
         .files(&access.entity_access_receipt, path.number)
         .await?;
-    Ok(Json(FilesResponse {
+    Ok(Json(ArtifactFilesResponse {
         version: path.number,
         files: files.into_iter().map(Into::into).collect(),
     }))
@@ -689,9 +689,9 @@ where
         ("document_id" = String, Path, description = "The artifact document"),
         ("number" = u32, Path, description = "The version to restore"),
     ),
-    request_body = RestoreVersionRequest,
+    request_body = RestoreArtifactVersionRequest,
     responses(
-        (status = 201, body = VersionResponse),
+        (status = 201, body = ArtifactVersionResponse),
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
@@ -703,8 +703,8 @@ async fn restore_version_handler<T, D, Svc, Auth>(
     State(state): State<ArtifactsRouterState<T, D, Svc, Auth>>,
     Path(path): Path<VersionPath>,
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    Json(request): Json<RestoreVersionRequest>,
-) -> Result<(StatusCode, Json<VersionResponse>), ArtifactError>
+    Json(request): Json<RestoreArtifactVersionRequest>,
+) -> Result<(StatusCode, Json<ArtifactVersionResponse>), ArtifactError>
 where
     T: ArtifactsApi,
     Svc: EntityAccessService,
@@ -776,18 +776,18 @@ where
     ),
     components(schemas(
         CreateArtifactRequest,
-        PublishVersionRequest,
-        RestoreVersionRequest,
+        PublishArtifactVersionRequest,
+        RestoreArtifactVersionRequest,
         ViewArtifactRequest,
-        FileInput,
-        PageRequest,
+        ArtifactFileInput,
+        ArtifactPageRequest,
         ArtifactResponse,
-        VersionResponse,
-        VersionsResponse,
-        VersionSummaryResponse,
-        PublisherResponse,
-        FilesResponse,
-        FileContentResponse,
+        ArtifactVersionResponse,
+        ArtifactVersionsResponse,
+        ArtifactVersionSummaryResponse,
+        ArtifactPublisherResponse,
+        ArtifactFilesResponse,
+        ArtifactFileContentResponse,
         ArtifactViewResponse,
         StoredFile,
         Scene,
