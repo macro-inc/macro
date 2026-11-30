@@ -32,7 +32,7 @@ export function InviteMessage(props: {
       <h1 class="mt-8 w-full font-[Roboto_Slab_Variable] text-[30px] font-[315] leading-[1.2] tracking-[-.025em] wrap-anywhere [text-wrap:balance] sm:text-[36px]">
         {props.title}
       </h1>
-      <p class="mt-4 font-[Inter_Variable] text-sm leading-6 text-ink-muted [text-wrap:balance] sm:text-[15px]">
+      <p class="mt-4 w-full font-[Inter_Variable] text-sm leading-6 text-ink-muted wrap-anywhere [text-wrap:balance] sm:text-[15px]">
         {props.body}
       </p>
       <Show when={props.children}>
