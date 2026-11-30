@@ -1,5 +1,7 @@
 //! What the fan-out reads from and what subscribers get.
 
+use std::sync::Arc;
+
 use futures::stream::BoxStream;
 use integration_events::ConnectFinishedMetadata;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -36,4 +38,10 @@ pub trait ConnectResultSource: Send + Sync + 'static {
 pub trait ConnectResultSubscriptions: Send + Sync + 'static {
     /// The results of `user_id`'s connects that finish from now on.
     fn subscribe(&self, user_id: MacroUserIdStr<'static>) -> ConnectResultStream;
+}
+
+impl<S: ConnectResultSubscriptions> ConnectResultSubscriptions for Arc<S> {
+    fn subscribe(&self, user_id: MacroUserIdStr<'static>) -> ConnectResultStream {
+        self.as_ref().subscribe(user_id)
+    }
 }

@@ -102,7 +102,11 @@ async fn a_subscriber_that_stops_reading_ends_with_an_error() {
     let results = results.collect::<Vec<_>>().await;
 
     assert_eq!(results.len(), SUBSCRIBER_BUFFER_CAPACITY.get() + 1);
-    assert!(results[..SUBSCRIBER_BUFFER_CAPACITY.get()].iter().all(Result::is_ok));
+    assert!(
+        results[..SUBSCRIBER_BUFFER_CAPACITY.get()]
+            .iter()
+            .all(Result::is_ok)
+    );
     assert_eq!(
         results.last(),
         Some(&Err(ConnectResultsMissed::SlowConsumer))
