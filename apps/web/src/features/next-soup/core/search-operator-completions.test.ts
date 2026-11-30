@@ -49,6 +49,10 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('inbox:te')).toEqual(['inbox:team@example.com']);
     expect(inserts('in:#q')).toEqual(['in:#"Q3 launch"']);
     expect(inserts('in:q'), 'without the #').toEqual(['in:#"Q3 launch"']);
+    expect(
+      inserts('in:Launch'),
+      'a whole name without the # already names the channel'
+    ).toEqual(['in:#"Q3 launch"'].filter(() => false));
     expect(inserts('in:inbox')).toEqual([]);
   });
 

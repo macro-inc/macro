@@ -249,10 +249,16 @@ export function searchOperatorCompletions(
           )
       )
       .with('in', () => {
-        // A channel is offered by its name typed with or without the `#`.
-        const typedName = value.startsWith('#') ? value.slice(1) : value;
+        // A channel is offered by its name typed with or without the `#`;
+        // a whole name without it already names the channel.
+        const hashed = value.startsWith('#');
+        const typedName = hashed ? value.slice(1) : value;
+        const whole = (channel: string) =>
+          asValue(nameAsTyped(channel)).toLowerCase() ===
+          typedName.toLowerCase();
         return values.channels
           .filter((channel) => startsWith(nameAsTyped(channel), typedName))
+          .filter((channel) => hashed || !whole(channel))
           .map(
             (channel): SearchOperatorCompletion => ({
               kind: 'channel',
