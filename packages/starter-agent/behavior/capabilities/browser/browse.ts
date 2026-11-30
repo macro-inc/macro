@@ -1,11 +1,17 @@
 /**
  * The agent's browser, as steps over a `Tab` port: open, read, click, type,
  * paste, press, screenshot. Each is a `browser.step` span with its kind, the
- * host and the outcome; never a page's content, a selector's text or a full
- * URL, which can carry tokens.
+ * host, who was driving the screen and the outcome (`agent/computer.ts`);
+ * never a page's content, a selector's text or a full URL, which can carry
+ * tokens.
  */
 import type { Tab, Target } from '@macro-inc/muppet/utilities/browser';
 import type { Trace } from '../../agent/claude.ts';
+import {
+  type ComputerOutcome,
+  computerAttributes,
+} from '../../agent/computer.ts';
+import { type Driver, refusal } from './driver.ts';
 
 export type Step =
   | { readonly kind: 'open'; readonly url: string }
@@ -46,23 +52,64 @@ export const hostOf = (url: string): string => {
 
 const web = /^https?:\/\//;
 
-/** Runs one step on the tab, in a `browser.step` span. */
-export const step = (
-  { tab, trace }: { readonly tab: Tab; readonly trace: Trace },
+/** What a step needs: who drives the screen, the browser's newest tab, and a trace. */
+export type StepPorts = {
+  readonly driver: () => Promise<Driver>;
+  readonly withTab: <Value>(
+    use: (tab: Tab) => Promise<Value>
+  ) => Promise<Value>;
+  readonly trace: Trace;
+};
+
+const blocked = (driver: Driver): ComputerOutcome =>
+  driver.kind === 'owner' ? 'blocked_owner_control' : 'blocked_solver';
+
+/**
+ * Runs one step on the browser's newest tab, in a `browser.step` span,
+ * unless the owner or the CAPTCHA solver is driving the screen. A browser
+ * that never handed over a tab is `unavailable`; a step that failed on the
+ * tab is an `error`.
+ */
+export const step = async (
+  { driver, withTab, trace }: StepPorts,
   action: Step
-): Promise<Stepped> =>
-  trace('browser.step', async (span) => {
-    span.set('browser.step', action.kind);
-    try {
-      const text = await run(tab, action);
-      span.set('browser.host', hostOf(tab.url()));
-      span.set('browser.outcome', 'ok');
-      return { url: tab.url(), title: await tab.title(), text };
-    } catch (error) {
-      span.set('browser.outcome', 'failed');
-      throw error;
+): Promise<Stepped> => {
+  // A refusal ends the span cleanly (it is no error) and is thrown after it.
+  const stepped = await trace(
+    'browser.step',
+    async (span): Promise<Stepped | { readonly refused: string }> => {
+      span.set('browser.step', action.kind);
+      span.set(computerAttributes.family, 'browser');
+      span.set(computerAttributes.action, action.kind);
+      const outcome = (value: ComputerOutcome) =>
+        span.set(computerAttributes.outcome, value);
+      const driving = await driver();
+      span.set(computerAttributes.driver, driving.kind);
+      const refused = refusal(driving);
+      if (refused !== undefined) {
+        outcome(blocked(driving));
+        return { refused };
+      }
+      let reached = false;
+      try {
+        const done = await withTab(async (tab) => {
+          reached = true;
+          const text = await run(tab, action);
+          span.set('browser.host', hostOf(tab.url()));
+          return { url: tab.url(), title: await tab.title(), text };
+        });
+        outcome('ok');
+        return done;
+      } catch (error) {
+        outcome(reached ? 'error' : 'unavailable');
+        span.fail?.(reached ? 'browser_step_failed' : 'browser_unavailable');
+        throw error;
+      }
     }
-  });
+  );
+  if ('refused' in stepped) throw new Error(stepped.refused);
+  return stepped;
+};
 
 const run = async (tab: Tab, action: Step): Promise<string | undefined> => {
   switch (action.kind) {

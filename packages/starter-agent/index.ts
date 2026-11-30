@@ -26,6 +26,7 @@ import {
 import { agentClaude, capabilityServer } from './behavior/agent/claude.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { profile } from './behavior/agent/profile.ts';
+import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { childEnvironment, claude } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -235,6 +236,7 @@ const claudeAgent = agentClaude({
   guards,
   wakeId: () => Bun.randomUUIDv7(),
   trace,
+  screenDriver: async () => (await browserPorts(base).driving.driver()).kind,
   sandbox: claudeSandbox,
   record: async (entry) => {
     await base.log.event(wakesLog, entry);

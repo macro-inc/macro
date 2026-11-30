@@ -14,6 +14,13 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import {
+  desktopActions,
+  desktopStatus,
+  desktopStatusAttribute,
+  failedResult,
+  type ScreenDriver,
+} from './computer.ts';
 import { type Guard, refusal } from './guard.ts';
 
 /** The name of the agent's own MCP server, which no server it is given may take. */
@@ -97,6 +104,7 @@ export const agentClaude = ({
   sandbox,
   wakeId,
   trace = passthrough,
+  screenDriver = async () => 'agent',
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -128,6 +136,8 @@ export const agentClaude = ({
   readonly wakeId: () => string;
   /** Runs `run` inside a span named `name`; spans record ids, counts and outcomes, never content. */
   readonly trace?: Trace;
+  /** Who drives the computer's screen, recorded on each desktop action's span. */
+  readonly screenDriver?: () => Promise<ScreenDriver>;
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
@@ -168,6 +178,7 @@ export const agentClaude = ({
         )
       )
     );
+    const desktop = desktopActions({ trace, driver: screenDriver });
     const abort = new AbortController();
     let late = false;
     let session: string | undefined;
@@ -222,6 +233,9 @@ export const agentClaude = ({
                       environment: env,
                       event,
                     });
+                    desktop.start(input.tool_use_id, input.tool_name);
+                    if (reason !== undefined)
+                      desktop.finish(input.tool_use_id, 'refused');
                     return reason === undefined
                       ? {}
                       : {
@@ -235,6 +249,34 @@ export const agentClaude = ({
                 ],
               },
             ],
+            PostToolUse: [
+              {
+                hooks: [
+                  async (input) => {
+                    if (input.hook_event_name === 'PostToolUse')
+                      desktop.finish(
+                        input.tool_use_id,
+                        failedResult(input.tool_response) ? 'error' : 'ok'
+                      );
+                    return {};
+                  },
+                ],
+              },
+            ],
+            PostToolUseFailure: [
+              {
+                hooks: [
+                  async (input) => {
+                    if (input.hook_event_name === 'PostToolUseFailure')
+                      desktop.finish(
+                        input.tool_use_id,
+                        input.is_interrupt === true ? 'interrupted' : 'error'
+                      );
+                    return {};
+                  },
+                ],
+              },
+            ],
           },
           // The agent runs unattended, so nothing waits on approval; the guards are the limit.
           permissionMode: 'bypassPermissions',
@@ -244,6 +286,7 @@ export const agentClaude = ({
         // The session id ties this wake to its transcript, so it can be traced while it runs.
         if (message.type === 'system' && message.subtype === 'init') {
           session = message.session_id;
+          span.set(desktopStatusAttribute, desktopStatus(message.mcp_servers));
           await record({
             event: event.name,
             phase: 'start',
@@ -278,6 +321,7 @@ export const agentClaude = ({
       return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
     } finally {
       cancel();
+      await desktop.settle();
     }
   };
   return {
