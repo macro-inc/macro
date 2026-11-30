@@ -1456,7 +1456,7 @@
     "/connectors/{kind}/{id}/complete": {
       "post": {
         "tags": ["connectors"],
-        "summary": "Record the connection the user just finished making, once the connect\npage or dialog is done. Answers 404 until it exists, so it can be polled.\nA server added by URL finishes on its OAuth callback; this answers it as\nit stands.",
+        "summary": "Record the connection the user just finished making, once the connect\npage or dialog is done. Answers 404 until it exists. A recorded app is\nreported to the result hook as connected; a server added by URL finishes\non its OAuth callback, and this answers it as it stands.",
         "operationId": "complete_connector_connect",
         "parameters": [
           {
@@ -2800,6 +2800,7 @@
       "get": {
         "tags": ["connectors"],
         "summary": "Finish signing in to a server by URL: the authorization server redirects\nthe browser here with a code or an error.",
+        "description": "A finished sign-in is reported connected, and a refusal whose state still\nnames a sign-in in flight is reported rejected or failed for that user.\nA failed exchange is reported to no one: the exchange consumes the state\nbefore it fails, and its error does not say whose sign-in it was.",
         "operationId": "connector_oauth_callback",
         "parameters": [
           {

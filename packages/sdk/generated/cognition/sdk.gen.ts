@@ -319,9 +319,9 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Record the connection the user just finished making, once the connect
-     * page or dialog is done. Answers 404 until it exists, so it can be polled.
-     * A server added by URL finishes on its OAuth callback; this answers it as
-     * it stands.
+     * page or dialog is done. Answers 404 until it exists. A recorded app is
+     * reported to the result hook as connected; a server added by URL finishes
+     * on its OAuth callback, and this answers it as it stands.
      */
     public completeConnectorConnect<ThrowOnError extends boolean = false>(options: Options<CompleteConnectorConnectData, ThrowOnError>): RequestResult<CompleteConnectorConnectResponses, CompleteConnectorConnectErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CompleteConnectorConnectResponses, CompleteConnectorConnectErrors, ThrowOnError>({ url: '/connectors/{kind}/{id}/complete', ...options });
@@ -562,6 +562,11 @@ export class Sdk extends HeyApiClient {
     /**
      * Finish signing in to a server by URL: the authorization server redirects
      * the browser here with a code or an error.
+     *
+     * A finished sign-in is reported connected, and a refusal whose state still
+     * names a sign-in in flight is reported rejected or failed for that user.
+     * A failed exchange is reported to no one: the exchange consumes the state
+     * before it fails, and its error does not say whose sign-in it was.
      */
     public connectorOauthCallback<ThrowOnError extends boolean = false>(options?: Options<ConnectorOauthCallbackData, ThrowOnError>): RequestResult<ConnectorOauthCallbackResponses, ConnectorOauthCallbackErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ConnectorOauthCallbackResponses, ConnectorOauthCallbackErrors, ThrowOnError>({ url: '/mcp/servers/auth/callback', ...options });
