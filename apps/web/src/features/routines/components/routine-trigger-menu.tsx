@@ -207,7 +207,16 @@ export function TriggerMenu(props: {
       match(type.label)
         .with('Schedule', () => true)
         .with('Webhooks', () => props.offerWebhooks !== false)
-        .otherwise(() => props.offerEvents !== false)
+        .with(
+          'Channels',
+          'Documents',
+          'Tasks',
+          'Email',
+          'Calls',
+          'GitHub',
+          () => props.offerEvents !== false
+        )
+        .exhaustive()
     );
     const hidden = props.hiddenEvents ?? [];
     if (!hidden.length) return offered;
