@@ -801,7 +801,8 @@ COMMIT, which opens whole.
   layers, a schema adoption (it can retire queued layers), the queue reset
   and the salvage import. So do the records the engine
   trusts after a crash (`Storage::put_batch_durable`): the permission marker
-  and the storage generation. A failed flush leaves the write's outcome
+  and the storage generation, including the marker a retirement writes as it
+  forgets the sync lanes (`put_batch_forgetting_sync`). A failed flush leaves the write's outcome
   unknown, and the cache needs a physical reset
   (`TransactionOutcomeUncertain`).
 - Cache writes hold data the server sends again. After a request that can

@@ -239,7 +239,9 @@ impl SyncStorage for TursoStorage {
         let result = (|| {
             let mut entries = prepare_records(records)?;
             let connection = self.connection();
-            driver::write_transaction(&connection, driver::Durability::Cache, || {
+            // It carries the permission marker of a retirement, which
+            // recovery after a crash must find (`put_batch_durable`).
+            driver::write_transaction(&connection, driver::Durability::Durable, || {
                 self.insert_records(&connection, &mut entries)?;
                 write_derived_rows(&connection, &entries)?;
                 clear(&connection)

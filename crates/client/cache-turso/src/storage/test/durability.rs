@@ -490,3 +490,30 @@ fn a_failed_flush_after_a_sync_page_resets_and_a_power_loss_keeps_its_lane_with_
     assert_eq!(queue.len(), 1);
     storage.check_integrity().unwrap();
 }
+
+#[test]
+fn forgetting_the_sync_lanes_is_durable_with_the_marker_it_writes() {
+    use cache_core::store::SyncStorage;
+    let io = PowerIo::new("durability-forget-sync.db");
+    let (mut storage, flushes) = open_browser_like(&io, true);
+    sync_page(&mut storage, "Document:1", "page-1");
+    let opened = flushes.load(Ordering::SeqCst);
+
+    // A retirement's marker forgets every lane, and is on disk when the
+    // write returns, as the marker always is.
+    block_on(
+        storage.put_batch_forgetting_sync(vec![(key("Authority:marker"), record("retiring"))]),
+    )
+    .unwrap();
+    assert_eq!(flushes.load(Ordering::SeqCst), opened + 1);
+    cache_write(&mut storage, "Document:after", "after");
+
+    drop(storage);
+    let io = io.after_power_loss();
+    let (storage, _) = open_browser_like(&io, false);
+    assert_eq!(read(&storage, "Authority:marker"), Some(record("retiring")));
+    assert_eq!(
+        sync_state(&storage, &["Document:1", "Document:after"]),
+        (Vec::new(), Vec::new(), vec![true, false])
+    );
+}

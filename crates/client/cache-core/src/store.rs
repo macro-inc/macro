@@ -515,7 +515,9 @@ pub trait SyncStorage: Storage {
 
     /// Upserts `records` and forgets every lane's state and members,
     /// atomically: a permission change is about to retire records the lanes
-    /// say they fetched, so every lane runs whole next time.
+    /// say they fetched, so every lane runs whole next time. The records are
+    /// the permission marker, so they are on disk when it returns, as with
+    /// [`Storage::put_batch_durable`].
     fn put_batch_forgetting_sync(
         &mut self,
         records: Vec<(EntityKey<'static>, Record)>,
