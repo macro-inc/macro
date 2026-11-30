@@ -2233,7 +2233,10 @@ reason: string } |
  *  flight, which is how a failed prompt used to wedge a session.
  */
 { kind: "failed";
-/**  The runtime's error message, verbatim. */
+/**
+ *  The runtime's error message, followed by the readable detail in
+ *  the error's `data` (`agent_runtime_protocol`'s `failure_message`).
+ */
 message: string;
 /**
  *  The failure in the person's terms, when the runtime classified it

@@ -73,3 +73,14 @@ fn a_long_detail_is_cut_on_a_character_boundary() {
         "Internal error: ".chars().count() + super::MAX_FAILURE_DETAIL_CHARS + 1
     );
 }
+
+#[test]
+fn a_detail_that_repeats_the_message_stands_alone() {
+    assert_eq!(
+        failure_message(
+            "Internal error",
+            Some(&json!("Internal error: quota exceeded"))
+        ),
+        "Internal error: quota exceeded"
+    );
+}

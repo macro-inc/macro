@@ -71,11 +71,14 @@ pub fn failure_message(message: &str, data: Option<&serde_json::Value>) -> Strin
     let Some(detail) = detail else {
         return message.to_owned();
     };
+    // A detail that already leads with the message ("Internal error: ...")
+    // stands alone rather than repeating it.
+    let stands_alone = message.trim().is_empty() || detail.starts_with(message);
     let detail = match detail.char_indices().nth(MAX_FAILURE_DETAIL_CHARS) {
         Some((end, _)) => format!("{}…", &detail[..end]),
         None => detail.to_owned(),
     };
-    if message.trim().is_empty() {
+    if stands_alone {
         detail
     } else {
         format!("{message}: {detail}")
