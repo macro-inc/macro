@@ -98,9 +98,11 @@ gateway `/calendar` prefix.
   group in `armed_at` order, which every insert and re-arm stamps. Ordering by
   `created_at` let older accounts' routine re-arms fill every round once they
   came as fast as the drain published, so newer rows, first imports above all,
-  never went out (November 2026). A round that publishes its limit starts the next at once instead of
-  sleeping five seconds. The span's `outbox_depth` and `oldest_armed_seconds`
-  are the rows still waiting after the round and the oldest one's wait, so a
+  never went out (November 2026). A round that publishes its limit starts the
+  next at once instead of sleeping five seconds, so the limit stays well above
+  what routine re-syncs arm in one interval, or the scheduler and reaper would
+  run back to back. The span's `outbox_depth` and `oldest_armed_seconds` are
+  the rows still waiting after the round and the oldest one's wait, so a
   backlog shows in traces without a database read.
 - Reauth-required notifications ride the shared `LinkManagerQueue`, consumed by
   `email_service`; don't add a second calendar-specific reconnect notification.
