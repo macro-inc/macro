@@ -10,8 +10,9 @@ const message = vi.hoisted(() => ({
   content: '',
   documents: ['chart-doc', 'report-doc'],
 }));
-// Documents whose URL hasn't arrived yet.
+// Documents whose URL hasn't arrived yet, and ones storage refused.
 const pendingUrls = vi.hoisted(() => new Set<string>());
+const refusedUrls = vi.hoisted(() => new Set<string>());
 
 const fileTypes: Record<string, string> = {
   'chart-doc': 'png',
@@ -40,7 +41,12 @@ vi.mock('@queries/storage/binary-document', async () => {
       const [signature, setSignature] = createSignal(1);
       return {
         get isSuccess() {
-          return id() !== '' && !pendingUrls.has(id());
+          return (
+            id() !== '' && !pendingUrls.has(id()) && !refusedUrls.has(id())
+          );
+        },
+        get isError() {
+          return refusedUrls.has(id());
         },
         get data() {
           return `https://storage.test/${id()}?signature=${signature()}`;
@@ -96,6 +102,7 @@ afterEach(() => {
   message.content = '';
   message.documents = ['chart-doc', 'report-doc'];
   pendingUrls.clear();
+  refusedUrls.clear();
 });
 
 it('previews an attached image document inline and keeps its chip', () => {
@@ -176,4 +183,22 @@ it('holds a tile for an image whose URL is still on its way', () => {
   expect(gallery.textContent).toContain('Inline chart-doc');
   expect(gallery.textContent).not.toContain('Inline diagram-doc');
   expect(gallery.dataset.placeholders).toBe('1');
+});
+
+it('leaves the chip alone when storage refuses an image URL', () => {
+  message.documents = ['chart-doc', 'diagram-doc'];
+  refusedUrls.add('diagram-doc');
+  render(() => <Attachments />);
+
+  const gallery = screen.getByTestId('gallery');
+  expect(gallery.textContent).toContain('Inline chart-doc');
+  expect(gallery.dataset.placeholders).toBe('0');
+  expect(screen.getByText('Chip document diagram-doc')).toBeTruthy();
+});
+
+it('previews a document attached twice once', () => {
+  message.documents = ['chart-doc', 'chart-doc'];
+  render(() => <Attachments />);
+
+  expect(screen.getAllByText(/^Inline chart-doc/)).toHaveLength(1);
 });

@@ -109,7 +109,9 @@ function createDocumentImage(documentId: string): DocumentImage {
 
   return {
     id: documentId,
-    shown: () => isImage() && !gaveUp(),
+    // A URL storage refused for good leaves the chip alone, as a failed
+    // image does, rather than a spinner that never resolves.
+    shown: () => isImage() && !gaveUp() && !(location.isError && !shownUrl()),
     item,
     onError: retryWithFreshUrl,
     onLoad: () => setFailedUrl(undefined),

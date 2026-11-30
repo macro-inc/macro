@@ -34,13 +34,15 @@ export function Attachments(props: AttachmentsProps) {
       splitMessageContent(message()).body
     ).map((mention) => mention.documentId);
 
-    return buckets()
+    const ids = buckets()
       .documentAttachments.filter(
         (attachment) =>
           attachment.entity_type === 'document' &&
           !mentioned.includes(attachment.entity_id)
       )
       .map((attachment) => attachment.entity_id);
+    // A document attached twice previews once.
+    return [...new Set(ids)];
   });
   const hasAttachments = createMemo(
     () =>

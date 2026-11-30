@@ -94,20 +94,30 @@ function MessageImageTile(props: {
   );
 }
 
-/** A message image still waiting for its file's URL, in its tile's box. */
+/**
+ * A message image still waiting for its file's URL. Same frame and image box
+ * as `MessageImageTile`, so the tile doesn't move when the URL arrives.
+ */
 function MessageImagePlaceholder(props: { large: boolean }) {
   const box = () => messageImageBox(undefined, props.large);
 
   return (
-    <div
-      class="flex max-w-full"
-      style={{
-        width: `${box().width}px`,
-        'aspect-ratio': `${box().width} / ${box().height}`,
-      }}
-      data-media-placeholder
-    >
-      <MediaImage.Fallback fill />
+    <div class="flex max-w-full" data-media-placeholder>
+      <div
+        class="relative flex rounded-2xl border border-edge"
+        style={{ width: `${box().width}px`, 'max-width': '100%' }}
+      >
+        <div
+          class="max-h-[80vh] w-full"
+          style={{
+            'aspect-ratio': `${box().width} / ${box().height}`,
+            'max-width': `${box().width}px`,
+          }}
+        />
+        <div class="absolute inset-0">
+          <MediaImage.Fallback fill />
+        </div>
+      </div>
     </div>
   );
 }
