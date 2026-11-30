@@ -10,11 +10,12 @@ import {
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import {
   CHANNEL_SORT_OPTIONS,
+  CRM_COMPANY_SORT_OPTIONS,
+  CRM_PEOPLE_SORT_OPTIONS,
   DEFAULT_SORT_OPTIONS,
   DOCUMENT_SORT_OPTIONS,
   EMAIL_SORT_OPTIONS,
   type SortOption,
-  type SystemSortOption,
   TASK_SORT_OPTIONS,
 } from '@app/features/next-soup/soup-view/sort-options';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
@@ -33,7 +34,7 @@ import { useSelectedFirst } from '@core/util/useSelectedFirst';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Accordion } from '@kobalte/core/accordion';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { batch, createMemo, createSignal, For, Show } from 'solid-js';
 import { ConsolidatedFilterChip } from './consolidated-filter-chip';
 import { useInboxPicker } from './inbox-picker';
 import {
@@ -136,13 +137,26 @@ export const MobileFilterDrawer = (props: {
   const sortOptions = createMemo(() => {
     const view = currentView();
     if (!view) return [];
+    if (view === 'companies') {
+      return activeTab() === 'people'
+        ? CRM_PEOPLE_SORT_OPTIONS
+        : CRM_COMPANY_SORT_OPTIONS;
+    }
     return VIEW_SORT_OPTIONS[view] ?? [];
   });
 
-  const activeSort = createMemo(
-    () => (soup.sort.active()[0]?.id as SystemSortOption) ?? 'updated_at'
-  );
-  const setSort = (value: SystemSortOption) => soup.sort.setAll([value]);
+  const activeSort = createMemo(() => {
+    const sort = soup.sort.active()[0];
+    return { id: sort?.id ?? 'updated_at', reversed: sort?.reversed === true };
+  });
+  const isActiveSort = (option: SortOption) =>
+    activeSort().id === option.value &&
+    activeSort().reversed === (option.reversed === true);
+  const setSort = (option: SortOption) =>
+    batch(() => {
+      soup.sort.setAll([option.value]);
+      if (option.reversed) soup.sort.flip(option.value);
+    });
 
   const hasFiltersOrCategories = () =>
     categories().length > 0 ||
@@ -266,12 +280,12 @@ export const MobileFilterDrawer = (props: {
           >
             <For each={sortOptions()}>
               {(option) => {
-                const active = () => activeSort() === option.value;
+                const active = () => isActiveSort(option);
                 return (
                   <FilterDrawer.Option
                     selectionMode="single"
                     checked={active()}
-                    onChange={() => setSort(option.value)}
+                    onChange={() => setSort(option)}
                     icon={option.icon?.()}
                   >
                     {option.label}

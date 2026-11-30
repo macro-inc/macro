@@ -533,6 +533,8 @@ dependencies = [
  "macro_db_migrator",
  "macro_tower_layers",
  "macro_user_id",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
@@ -548,6 +550,8 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "urlencoding",
  "uuid",
  "workspace-hack",
@@ -1019,6 +1023,7 @@ dependencies = [
  "model_owner",
  "model_user",
  "models_permissions",
+ "nom 8.0.0",
  "non_empty",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -3919,8 +3924,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -7157,6 +7164,7 @@ dependencies = [
  "slack_integration",
  "soup",
  "soup_realtime",
+ "soup_sync_stream",
  "sqlx",
  "sqs_client",
  "sqs_worker",
@@ -7555,6 +7563,7 @@ dependencies = [
  "specta",
  "specta-serde",
  "specta-typescript",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -10040,7 +10049,6 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "entity_access",
- "futures",
  "macro_user_id",
  "model-entity",
  "rootcause",
@@ -20025,11 +20033,13 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.0",
  "item-filter-index",
+ "maybe_send",
  "pollster",
  "predicate-index",
  "serde",
  "serde_json",
  "soup-filter-projection",
+ "soup_sync_stream",
  "tempfile",
  "thiserror 2.0.18",
  "tracing",
@@ -20091,6 +20101,27 @@ dependencies = [
  "tokio-retry",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "soup_sync_stream"
+version = "0.1.0"
+dependencies = [
+ "apollo-compiler",
+ "async-graphql",
+ "bytes",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "graphql_soup_filter_input",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
  "workspace-hack",
 ]
 
@@ -21354,6 +21385,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "strum 0.27.2",
  "team_agents",
  "teams",
  "thiserror 2.0.18",
@@ -24948,6 +24980,7 @@ version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 

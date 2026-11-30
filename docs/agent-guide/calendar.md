@@ -223,6 +223,10 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
+Noninteractive pages use query-free date/event projections; FullCalendar mounts
+only for the active settled page. Phone Month always uses MonthGrid without a
+hidden FullCalendar. Promotion preserves event geometry and vertical scroll while
+the lightweight page stays visible until the interactive grid is ready.
 Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
@@ -231,16 +235,21 @@ event reads leave the grid and its loading state navigable. On the iOS and Andro
 apps, recently seen periods and the calendar
 list remain on the device for a week; fresh reads replace those restored results.
 
-Period headings follow the live viewport position. Each recycled slot retargets
-its grid immediately, independently of occurrence readiness. Calendar grids
-stay mounted and undimmed while occurrences load. An uncached range never shows events
+Period headings follow the live viewport position. Each recycled slot updates
+its lightweight grid immediately, independently of occurrence readiness. Page
+owners remain mounted and undimmed while occurrences load. An uncached range never shows events
 from the previous range. The existing representative event skeletons appear immediately,
 without synthetic FullCalendar events. Week/Day use sparse blocks with varied start times
 and durations, plus separate all-day bars. Month mixes bars and subtle text lines without
 placeholder dots or time chips. Phone Month places these skeletons on its visible card,
-not the covered FullCalendar grid. Patterns stay stable for each date and clear date headers.
+with no backing FullCalendar. Patterns stay stable for each date and clear date headers.
 There is no minimum hold: incoming events replace the skeletons as soon as they are ready,
 with the existing short fade. Changing period carries feedback into the new cells.
+Check Day, Week and three-day views after a partial swipe and after settling:
+all-day lanes, event columns, time labels and scroll position must not jump.
+Dragging, range selection and event editing belong only to the settled active
+grid. Long touch/trackpad sequences must keep adjacent projections visible;
+recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
 appear in their configured colors. A REST/GraphQL handoff for the same user and
@@ -788,10 +797,14 @@ The sidebar's `Calendars` section folds each connected account into a collapsibl
 group: a caret plus the account address header with a checkbox that shows or hides all of
 that account's calendars at once, and the account's calendars listed beneath it (color dot,
 name, per-calendar checkbox). Accounts start expanded.
-(Google holidays, birthdays) carry a small RSS icon. A calendar whose sync has been failing persistently carries a small
+Subscription calendars (Google holidays and birthdays, calendars added by URL, Outlook
+web subscriptions) carry a small RSS icon named `Subscription calendar` after their name:
+here, in Settings → Calendar, and on the phone navigation drawer's calendar rows and
+Busy calendars page. A calendar whose sync has been failing persistently carries a small
 warning icon whose tooltip shows `Sync failed: <provider error>`, Settings → Calendar's
-wording; touch has no hover, so on phones and tablets that line is written under the
-calendar's name instead (the row grows to fit), as a menu item's disabled reason is. The
+wording. Phones and tablets use the phone navigation drawer instead of this sidebar;
+touch has no hover, so its calendar rows show the same warning icon with
+`Sync failed: <provider error>` written under the name (the row grows to fit). The
 account keeps syncing its other calendars and the badge clears on its own once that
 calendar syncs again.
 The phone navigation drawer uses plain account captions and calendar rows rather
@@ -923,8 +936,8 @@ invitation on save (other edits are saved first); a guest who may not invite kee
 read-only pill that explains why. A guest on an event whose organizer hides the guest list
 may not invite either (`viewerCan.inviteGuests` is false; the route answers 403
 `guest_list_hidden`), since that guest's copy lists only themselves and perhaps the organizer:
-the guests row reads `Guest list hidden` instead of a count (so does the editor's read-only
-guests pill), and when the organizer does let guests invite, the explanation reads `Guests
+the guests row reads `Guest list hidden` instead of a count (the editor names the guests the
+copy lists and notes `Guest list hidden` under its guests field), and when the organizer does let guests invite, the explanation reads `Guests
 cannot be added while the organizer hides the guest list.` instead. To check the refusal
 states without a Google account, answer `POST /events/{id}/guests` with HTTP 403 and code
 `guests_cannot_invite` or `guest_list_hidden`; each switches the guest list to its own
@@ -1812,12 +1825,13 @@ cancelled, declined, and free events do not count as conflicts. Calendar 12/24-h
 already-open invitation cards as well as the calendar view.
 
 Outlook cannot remove Teams from an existing event. In the editor of a writable
-Outlook event you organize, turning Teams off (the pill reads `No meeting link`)
-disables Save and shows a notice with `Replace event…` and `Undo`; `Undo` turns
-Teams back on. `Replace event…` previews a replacement that carries the editor's
-unsaved changes (title, time, description, location, guests, reminders, repeat
-rule) without Teams; nothing is saved to the old event. For recurring events,
-`Replace without meeting` asks for Apply to this event or Apply to all events before its preview.
+Outlook event you organize, the conferencing choice offers only the event's
+meeting and `No meeting link`. Turning Teams off disables Save (Enter and the
+recurring Save menu too) and shows a notice with `Undo`, which turns Teams back
+on. `Replace without meeting`, after the notice at the end of the fields,
+previews a replacement that carries the editor's unsaved changes (title, time, description, location, guests,
+reminders, repeat rule) without Teams; nothing is saved to the old event. For
+recurring events, it asks for Apply to this event or Apply to all events before its preview.
 A time or repeat change on the whole series drops its changed and cancelled occurrences, as Outlook does;
 otherwise occurrences still showing the series' value take the edit, and guests
 added or removed on the series are added to or removed from every occurrence. Check the
