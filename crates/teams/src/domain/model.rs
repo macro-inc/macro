@@ -688,6 +688,10 @@ pub struct PatchTeamRequest {
     /// unchanged or pass `null` to let each member's browser decide.
     #[serde(default, deserialize_with = "double_option")]
     pub language: Option<Option<Language>>,
+    /// The `https://` URL of the team's icon. Omit to leave unchanged or
+    /// pass `null` to remove it.
+    #[serde(default, deserialize_with = "double_option")]
+    pub icon_url: Option<Option<String>>,
 }
 
 /// Request to update the team plan
@@ -784,6 +788,9 @@ pub struct Team {
     /// The interface language for the team's members, unless a member picks
     /// their own. `None` lets each member's browser decide.
     pub(crate) language: Option<Language>,
+    /// The `https://` URL of the team's uploaded icon, or `None` when the
+    /// team has none.
+    pub(crate) icon_url: Option<String>,
 }
 
 impl Team {
@@ -808,6 +815,7 @@ impl Team {
             allow_non_admin_invites: true,
             default_link_share: Some(LinkShare::Team),
             language: None,
+            icon_url: None,
         }
     }
 }
@@ -863,6 +871,11 @@ impl Team {
     /// member's browser decides.
     pub fn language(&self) -> Option<Language> {
         self.language
+    }
+
+    /// The URL of the team's icon, or `None` when the team has none.
+    pub fn icon_url(&self) -> Option<&str> {
+        self.icon_url.as_deref()
     }
 }
 

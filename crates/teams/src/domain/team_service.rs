@@ -2796,6 +2796,14 @@ where
         let team_id =
             macro_uuid::string_to_uuid(&entity_access_receipt.entity().entity_id).unwrap();
 
+        if let Some(Some(icon_url)) = &req.icon_url
+            && !icon_url.starts_with("https://")
+        {
+            return Err(TeamError::BadRequest(
+                "team icon must be an https URL".into(),
+            ));
+        }
+
         if let Some(change) = &req.member_crm_access {
             self.crm_access_rollout.require_enabled().await?;
             if req

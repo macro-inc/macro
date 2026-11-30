@@ -6,6 +6,7 @@
  */
 import type { TeamAutoJoinDomain } from './teamAutoJoinDomain';
 import type { TeamDefaultLinkShare } from './teamDefaultLinkShare';
+import type { TeamIconUrl } from './teamIconUrl';
 import type { TeamLanguage } from './teamLanguage';
 
 /**
@@ -26,6 +27,9 @@ field does not indicate whether any mailbox contributes emails. */
 billed out-of-band; membership changes skip all Stripe subscription
 bookkeeping (no seat counts, no subscription backfill, no paying check). */
   enterprise: boolean;
+  /** The `https://` URL of the team's uploaded icon, or `None` when the
+team has none. */
+  icon_url?: TeamIconUrl;
   id: string;
   language?: TeamLanguage;
   name: string;

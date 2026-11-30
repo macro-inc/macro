@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PatchTeamRequestDefaultLinkShare } from './patchTeamRequestDefaultLinkShare';
+import type { PatchTeamRequestIconUrl } from './patchTeamRequestIconUrl';
 import type { PatchTeamRequestLanguage } from './patchTeamRequestLanguage';
 import type { PatchTeamRequestMemberCrmAccess } from './patchTeamRequestMemberCrmAccess';
 import type { PatchTeamRequestName } from './patchTeamRequestName';
@@ -16,6 +17,9 @@ import type { PatchTeamRequestUserRoleUpdates } from './patchTeamRequestUserRole
  */
 export interface PatchTeamRequest {
   default_link_share?: PatchTeamRequestDefaultLinkShare;
+  /** The `https://` URL of the team's icon. Omit to leave unchanged or
+pass `null` to remove it. */
+  icon_url?: PatchTeamRequestIconUrl;
   language?: PatchTeamRequestLanguage;
   member_crm_access?: PatchTeamRequestMemberCrmAccess;
   /** The new name for the team */

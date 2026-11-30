@@ -1512,6 +1512,7 @@ async fn test_patch_team_normalizes_slug_to_screaming_snake_case(
         user_role_updates: None,
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     team_repo.patch_team(&team_id, &req).await?;
@@ -1543,6 +1544,7 @@ async fn test_patch_team_rejects_invalid_slug_without_updating_name(
         user_role_updates: None,
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     let err = team_repo.patch_team(&team_id, &req).await.err().unwrap();
@@ -1573,6 +1575,7 @@ async fn test_patch_team_rejects_too_long_slug(pool: Pool<Postgres>) -> anyhow::
         user_role_updates: None,
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     let err = team_repo.patch_team(&team_id, &req).await.err().unwrap();
@@ -1602,6 +1605,7 @@ async fn test_patch_team_default_link_share_round_trip(pool: Pool<Postgres>) -> 
         user_role_updates: None,
         default_link_share: Some(Some(LinkShare::Public)),
         language: None,
+        icon_url: None,
     };
     team_repo.patch_team(&team_id, &req).await?;
     let team = team_repo.get_team_by_id(&team_id).await?;
@@ -1615,6 +1619,7 @@ async fn test_patch_team_default_link_share_round_trip(pool: Pool<Postgres>) -> 
         user_role_updates: None,
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
     team_repo.patch_team(&team_id, &req).await?;
     let team = team_repo.get_team_by_id(&team_id).await?;
@@ -1628,10 +1633,69 @@ async fn test_patch_team_default_link_share_round_trip(pool: Pool<Postgres>) -> 
         user_role_updates: None,
         default_link_share: Some(None),
         language: None,
+        icon_url: None,
     };
     team_repo.patch_team(&team_id, &req).await?;
     let team = team_repo.get_team_by_id(&team_id).await?;
     assert_eq!(team.team.default_link_share(), None);
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("teams"))
+)]
+async fn test_patch_team_icon_url_round_trip(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let team_repo = TeamRepositoryImpl::new(pool);
+    let team_id = macro_uuid::string_to_uuid("11111111-1111-1111-1111-111111111111")?;
+    let icon_url = "https://static-file-service.macro.com/file/team-icon";
+
+    let team = team_repo.get_team_by_id(&team_id).await?;
+    assert_eq!(team.team.icon_url(), None);
+
+    let req = PatchTeamRequest {
+        member_crm_access: None,
+        name: None,
+        slug: None,
+        user_role_updates: None,
+        default_link_share: None,
+        language: None,
+        icon_url: Some(Some(icon_url.to_string())),
+    };
+    team_repo.patch_team(&team_id, &req).await?;
+    let team = team_repo.get_team_by_id(&team_id).await?;
+    assert_eq!(team.team.icon_url(), Some(icon_url));
+
+    // Omitting the field leaves it unchanged.
+    let req = PatchTeamRequest {
+        member_crm_access: None,
+        name: Some("Renamed".to_string()),
+        slug: None,
+        user_role_updates: None,
+        default_link_share: None,
+        language: None,
+        icon_url: None,
+    };
+    team_repo.patch_team(&team_id, &req).await?;
+    let owner_id = MacroUserIdStr::parse_from_str(team.team.owner_id())?;
+    let teams = team_repo.get_user_teams(&owner_id).await?;
+    let team = teams.iter().find(|team| team.id() == &team_id).unwrap();
+    assert_eq!(team.icon_url(), Some(icon_url));
+
+    // An explicit null removes the icon.
+    let req = PatchTeamRequest {
+        member_crm_access: None,
+        name: None,
+        slug: None,
+        user_role_updates: None,
+        default_link_share: None,
+        language: None,
+        icon_url: Some(None),
+    };
+    team_repo.patch_team(&team_id, &req).await?;
+    let team = team_repo.get_team_by_id(&team_id).await?;
+    assert_eq!(team.team.icon_url(), None);
 
     Ok(())
 }

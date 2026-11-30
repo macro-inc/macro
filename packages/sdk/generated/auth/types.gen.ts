@@ -1636,6 +1636,11 @@ export type PatchTeamMemberPlanRequest = {
  */
 export type PatchTeamRequest = {
     default_link_share?: null | LinkShare;
+    /**
+     * The `https://` URL of the team's icon. Omit to leave unchanged or
+     * pass `null` to remove it.
+     */
+    icon_url?: string | null;
     language?: null | Language;
     member_crm_access?: null | PatchTeamMemberCrmAccess;
     /**
@@ -2437,6 +2442,11 @@ export type Team = {
      * bookkeeping (no seat counts, no subscription backfill, no paying check).
      */
     enterprise: boolean;
+    /**
+     * The `https://` URL of the team's uploaded icon, or `None` when the
+     * team has none.
+     */
+    icon_url?: string | null;
     id: string;
     language?: null | Language;
     name: string;

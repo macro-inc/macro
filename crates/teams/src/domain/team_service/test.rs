@@ -4827,6 +4827,7 @@ async fn test_patch_team_rejects_owner_role_assignment() {
         }]),
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     let receipt = test_team_receipt::<AdminTeamRole>(
@@ -4867,6 +4868,7 @@ async fn test_patch_team_rejects_owner_downgrade() {
         }]),
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     let receipt = test_team_receipt::<AdminTeamRole>(team_id, &owner_id);
@@ -4916,6 +4918,7 @@ async fn test_patch_team_applies_role_updates_and_name() {
         ]),
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     let receipt = test_team_receipt::<AdminTeamRole>(team_id, &owner_id);
@@ -4969,6 +4972,7 @@ async fn test_patch_team_empty_role_updates() {
         user_role_updates: Some(Vec::new()),
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     let receipt = test_team_receipt::<AdminTeamRole>(team_id, &owner_id);
@@ -4978,6 +4982,39 @@ async fn test_patch_team_empty_role_updates() {
     let name_calls = name_calls.lock().unwrap();
     assert_eq!(name_calls.len(), 1);
     assert_eq!(name_calls[0], (team_id, Some("New Name".to_string()), None));
+}
+
+#[tokio::test]
+async fn test_patch_team_rejects_non_https_icon_url() {
+    let team_id = uuid::Uuid::from_u128(1);
+    let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com")
+        .unwrap()
+        .into_owned();
+    let team = Team::new(
+        team_id,
+        "Team".to_string(),
+        "TEAM".to_string(),
+        owner_id.clone(),
+        false,
+        false,
+    );
+    let (service, _, name_calls) = build_service_with_team(team);
+
+    let req = PatchTeamRequest {
+        member_crm_access: None,
+        name: None,
+        slug: None,
+        user_role_updates: None,
+        default_link_share: None,
+        language: None,
+        icon_url: Some(Some("javascript:alert(1)".to_string())),
+    };
+
+    let receipt = test_team_receipt::<AdminTeamRole>(team_id, &owner_id);
+    let err = service.patch_team(receipt, &req).await.unwrap_err();
+
+    assert!(matches!(err, TeamError::BadRequest(_)));
+    assert!(name_calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -4996,6 +5033,7 @@ async fn test_patch_team_metadata_publishes_updated_with_omitted_fields() {
         user_role_updates: None,
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     service
@@ -5042,6 +5080,7 @@ async fn test_patch_team_role_only_publishes_previous_role_without_updated_event
         }]),
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     service
@@ -5099,6 +5138,7 @@ async fn test_patch_team_partial_role_failure_keeps_ordered_success_events() {
         ]),
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     assert!(
@@ -5131,6 +5171,7 @@ async fn test_patch_team_repository_failure_does_not_publish_updated() {
         user_role_updates: None,
         default_link_share: None,
         language: None,
+        icon_url: None,
     };
 
     assert!(
