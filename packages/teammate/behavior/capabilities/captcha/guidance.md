@@ -11,4 +11,4 @@ to complete the check in your browser, by taking over your screen (the
 `screen` link it gives you) and handing it back; only the team's owner and
 admins can take over, so if your owner can't, they ask one of them. That is
 the website's check, never a problem with their Macro sign-in or access.
-While they drive, your browser waits for them.
+While they drive, you are paused (see "Your computer").

@@ -16,6 +16,10 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **Each step connects, works in the newest tab of the default context, and disconnects.** For
   anything the steps don't cover, a script drives the same browser with Playwright's
   `connectOverCDP` (the module's docs).
+- **Pages are this area's; the rest of the screen is the desktop server's.** The module docs and
+  the charter's "Your computer" (`guidance.md`) send web pages here (a page's upload, download or
+  dialog through Playwright on the same browser) and the browser's own chrome, the system file
+  picker and other apps to the image's `computer-use-linux` MCP tools, when the computer has them.
 - **One driver at a time.** Every step first checks `driver.ts`: while the owner has taken over
   the screen (`$HOME/state/screen-driver`) or the CAPTCHA solver holds its lease, the step refuses.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
