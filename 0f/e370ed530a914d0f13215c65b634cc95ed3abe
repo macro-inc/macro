@@ -1,0 +1,23 @@
+apps/web/tests/native/driver.ts
+  s_29724be6dcd119::t_efaad6164eef6e 191-217
+apps/web/tests/native/runner.ts
+  s_29724be6dcd119::t_2d22fc0a7c6ed9 11,626-629
+apps/web/tests/native/README.md
+  s_29724be6dcd119::t_b8c12cf16542f9 60-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0fe370ed530a914d0f13215c65b634cc95ed3abe",
+  "prompts": {},
+  "sessions": {
+    "s_29724be6dcd119": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6dda29b4-70da-40a7-a854-9ddd30cf3d7a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
