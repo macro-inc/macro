@@ -10,7 +10,8 @@ const call = vi.hoisted(() => ({
   isJoining: (): boolean => false,
   joinCall: vi.fn(),
   setActiveTab: vi.fn(),
-  joinError: (): string | null => null,
+  joinError: (_callId?: string): string | null => null,
+  connectedCallId: (): string | null => null,
 }));
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
@@ -20,16 +21,19 @@ vi.mock('@channel/Channel/ChannelTabContext', () => ({
   useChannelTab: () => ({ setActiveTab: call.setActiveTab }),
 }));
 vi.mock('../use-call', () => ({
-  useCall: (_channelId: () => string, options?: { onJoin?: () => void }) => ({
+  useCall: (
+    _channelId: () => string,
+    options?: { onJoin?: () => void; callId?: () => string | undefined }
+  ) => ({
     ...call,
     joinCall: (source: string, intent: CallJoinIntent) => {
       options?.onJoin?.();
       return call.joinCall(source, intent);
     },
     isLeaving: () => false,
-    isInThisChannel: () => false,
-    joinError: () => call.joinError(),
-    callCtx: { activeCallId: () => null },
+    isInThisChannel: () => !!call.connectedCallId(),
+    joinError: () => call.joinError(options?.callId?.()),
+    callCtx: { activeCallId: () => call.connectedCallId() },
   }),
 }));
 vi.mock('@core/context/channels', () => ({
@@ -40,13 +44,19 @@ vi.mock('@queries/call/call', () => ({
   useActiveCallQuery: () => ({ data: { callId: 'replacement-call' } }),
   useLiveCallRecordQuery: () => ({ data: { participants: [] } }),
 }));
-vi.mock('../CallOverlay', () => ({ CallOverlay: () => null }));
+vi.mock('../CallOverlay', () => ({
+  CallOverlay: () => <div data-testid="live-call" />,
+}));
 vi.mock('../discussion/CallDiscussionContent', () => ({
   CallDiscussionContent: () => null,
 }));
 vi.mock('../views/ActiveCallHeader', () => ({ ActiveCallHeader: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  call.connectedCallId = () => null;
+  call.joinError = () => null;
+});
 
 it('retains a newer navigation target while an earlier join fails', async () => {
   const first: CallJoinIntent = { kind: 'join', callId: 'first-call' };
@@ -107,14 +117,20 @@ it('joins only the selected waiting-room session after an explicit Join', async 
 it('retains same-session retries without leaking a failure to another waiting room', async () => {
   const [error, setError] = createSignal<string | null>(null);
   const [callId, setCallId] = createSignal('selected-call');
+  const [connected, setConnected] = createSignal<string | null>(null);
+  call.connectedCallId = connected;
   call.isJoining = () => false;
-  call.joinError = error;
+  let failedCallId: string | undefined;
+  call.joinError = (target) => (target === failedCallId ? error() : null);
   call.setActiveTab.mockClear();
   call.joinCall.mockReset();
-  call.joinCall.mockImplementation(async () => {
-    setError('Selected call ended');
-    throw new Error('Selected call ended');
-  });
+  call.joinCall.mockImplementation(
+    async (_source: string, intent: CallJoinIntent) => {
+      failedCallId = intent.kind === 'join' ? intent.callId : undefined;
+      setError('Selected call ended');
+      throw new Error('Selected call ended');
+    }
+  );
   render(() => <ChannelCallTab channelId="channel-id" callId={callId()} />);
   await userEvent.click(screen.getByRole('button', { name: 'Join call' }));
   expect(call.setActiveTab).not.toHaveBeenCalled();
@@ -130,4 +146,34 @@ it('retains same-session retries without leaking a failure to another waiting ro
     kind: 'join',
     callId: 'replacement-call',
   });
+
+  // Joining through another control must replace this room's retained error.
+  setConnected('replacement-call');
+  expect(screen.getByTestId('live-call')).toBeTruthy();
+  call.connectedCallId = () => null;
+});
+
+it('restores the selected failure after remounting its waiting room', () => {
+  call.joinError = (target) =>
+    target === 'selected-call' ? 'Selected call ended' : null;
+  const view = render(() => (
+    <ChannelCallTab channelId="channel-id" callId="selected-call" />
+  ));
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  view.unmount();
+  render(() => (
+    <ChannelCallTab channelId="channel-id" callId="selected-call" />
+  ));
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+});
+
+it('does not replace another selected session with the active call in the same channel', () => {
+  call.joinError = () => null;
+  call.connectedCallId = () => 'another-call';
+  render(() => (
+    <ChannelCallTab channelId="channel-id" callId="selected-call" />
+  ));
+  expect(screen.getByRole('button', { name: 'Join call' })).toBeTruthy();
+  expect(screen.queryByTestId('live-call')).toBeNull();
+  call.connectedCallId = () => null;
 });

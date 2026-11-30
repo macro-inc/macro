@@ -200,8 +200,11 @@ function changeIntent(event: Event) {
     .otherwise(() => undefined);
 }
 
-function joinFailureMessage(error: unknown, intent: CallJoinIntent) {
-  if (thrownResultErrorHasCode(error, 'CONFLICT'))
+export function joinFailureMessage(error: unknown, intent: CallJoinIntent) {
+  if (
+    thrownResultErrorHasCode(error, 'CONFLICT') ||
+    (error instanceof Error && error.message === ALREADY_IN_CALL_MESSAGE)
+  )
     return ALREADY_IN_CALL_MESSAGE;
   if (thrownResultErrorHasCode(error, 'GONE'))
     return 'This call has ended. Start a new call to continue.';

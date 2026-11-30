@@ -17,6 +17,7 @@ import {
   Switch,
 } from 'solid-js';
 import { CallOverlay } from './CallOverlay';
+import { joinFailureMessage } from './call-lifecycle';
 import { getCallJoinTab, getCallLeaveTab } from './call-tabs';
 import { CallDiscussionContent } from './discussion/CallDiscussionContent';
 import { callDiscussionOf } from './discussion/call-discussion';
@@ -126,6 +127,7 @@ export function ChannelCallTab(props: {
   // overlay (or disconnect) switches back to Messages — not only when
   // the join was initiated from the header button.
   const call = useCall(() => props.channelId, {
+    callId: () => props.callId,
     onJoin: () => {
       // A targeted waiting room owns failure and retry, including on native.
       if (!props.callId) setActiveTab(getCallJoinTab());
@@ -141,27 +143,38 @@ export function ChannelCallTab(props: {
   const channel = useChannel(props.channelId);
   const [outsideCount, setOutsideCount] = createSignal(0);
   const [failedJoin, setFailedJoin] = createSignal<CallJoinFailure>();
+  const isInSelectedCall = () =>
+    call.isInThisChannel() &&
+    (!props.callId || call.callCtx.activeCallId() === props.callId);
   const joinError = () => {
-    if (!props.callId) return call.joinError();
+    if (isInSelectedCall()) return null;
+    const sessionError = call.joinError();
+    if (sessionError || !props.callId) return sessionError;
     const failure = failedJoin();
     return failure?.callId === props.callId ? failure.message : null;
   };
 
   async function handleJoin(callId = props.callId) {
+    const previousError = joinError();
+    if (callId && previousError) {
+      setFailedJoin({ callId, message: previousError });
+    }
     try {
       await call.joinCall(
         'user',
         callId ? { kind: 'join', callId } : undefined
       );
-      if (callId === props.callId && call.isInThisChannel()) {
+      if (callId === props.callId && isInSelectedCall()) {
         setFailedJoin(undefined);
         setActiveTab(getCallJoinTab());
       }
     } catch (error) {
       // A different selected session must never inherit this attempt's error.
-      const message = call.joinError();
-      if (callId && callId === props.callId && message) {
-        setFailedJoin({ callId, message });
+      if (callId && callId === props.callId) {
+        setFailedJoin({
+          callId,
+          message: joinFailureMessage(error, { kind: 'join', callId }),
+        });
       }
       console.error('Failed to join call', error);
     }
@@ -195,7 +208,7 @@ export function ChannelCallTab(props: {
         />
       }
     >
-      <Match when={call.isInThisChannel() && !joinError()}>
+      <Match when={isInSelectedCall()}>
         <div class="size-full min-h-0">
           <Show when={isMobile()}>
             <SplitHeaderRight>
