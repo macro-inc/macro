@@ -1,0 +1,25 @@
+//! The `enable-artifacts` flag, per person.
+
+use feature_flags::FeatureFlags;
+use macro_user_id::user_id::MacroUserIdStr;
+
+use crate::domain::ports::ArtifactsRollout;
+
+/// The flag key, the same one the web app reads.
+pub const ENABLE_ARTIFACTS: &str = "enable-artifacts";
+
+/// Artifacts rolled out by the `enable-artifacts` flag. A failed load
+/// counts as off.
+pub struct FlaggedArtifacts<F>(pub F);
+
+impl<F: FeatureFlags + Send + Sync + 'static> ArtifactsRollout for FlaggedArtifacts<F> {
+    async fn enabled_for(&self, user_id: &MacroUserIdStr<'static>) -> bool {
+        match self.0.load(user_id).await {
+            Ok(flags) => flags.is_enabled(ENABLE_ARTIFACTS),
+            Err(error) => {
+                tracing::warn!(error = ?error, "failed to load the artifacts flag");
+                false
+            }
+        }
+    }
+}
