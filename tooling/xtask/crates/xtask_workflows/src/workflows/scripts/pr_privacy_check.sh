@@ -50,9 +50,12 @@ scan() {
     | sed -E 's/^[[:space:]]*//' \
     | grep -vE '^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$' || true)"
   # The repository is public and commit messages show on its front page.
-  # Print the whole word, so a prefixed or suffixed form shows in the error.
-  report "$source" "offensive language" "$(grep -oiE '[A-Za-z]*(retard|fuck|shit|cunt|faggot|bitch)[A-Za-z]*' <<<"$text" \
-    | grep -viE '^retardants?$' || true)"
+  # camelCase is split first so identifiers (isHit, runSyncUntilDone) don't
+  # match across a word boundary; the whole word is printed, so a prefixed or
+  # suffixed form shows in the error.
+  report "$source" "offensive language" "$(sed -E 's/([a-z])([A-Z])/\1 \2/g' <<<"$text" \
+    | grep -oiE '[A-Za-z]*(retard|fuck|shit|cunt|faggot|bitch)[A-Za-z]*' \
+    | grep -viE '^(retardants?|retardation|retarders?)$' || true)"
 }
 
 if [[ -n "${PR_TITLE:-}" ]]; then
