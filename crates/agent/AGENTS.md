@@ -75,6 +75,9 @@ and usage metering.
   response types there, not in `ai_tools`.
 - `rig-core`/`rig-agent` are pinned exact versions (not workspace deps);
   bump both together and check `test-utils` feature compatibility.
+- OpenAI Responses requests carry the system prompt as the first `system`
+  item of `input`, never the top-level `instructions` field: gpt-6.2-sol bills
+  `instructions` uncached on every call (`OpenAiResponsesModel::completion`).
 - `AgentLoop::with_provider_api_key` rekeys only the loop's own model calls
   (native Anthropic/OpenAI); call it after `with_model`. Tools and
   `complete*` still use the deployment's keys.
