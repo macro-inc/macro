@@ -128,6 +128,9 @@ function updateSoupEntity<T extends SoupEntityTag>(
       [key, queryClient.getQueryData<SoupItemsInfiniteData>(key)] as const
   );
   const previousAllSoup = snapshotSoup();
+  const previousEntity = normKey
+    ? getSoupEntityById(stripSoupNormPrefix(normKey))
+    : undefined;
 
   normalizer.setNormalizedData(partial as NormalizerData);
 
@@ -136,7 +139,7 @@ function updateSoupEntity<T extends SoupEntityTag>(
     const entity = getSoupEntityById(entityId);
     if (entity) {
       syncGroupedParents(entityId, entity);
-      syncGroupQueries(entityId, entity, cancelRefetches);
+      syncGroupQueries(entityId, entity, cancelRefetches, previousEntity);
       syncFlatQueries(entityId, entity, dependentKeys);
     }
   }

@@ -175,7 +175,8 @@ export function syncGroupedParents(entityId: string, entity: SoupApiItem) {
 export function syncGroupQueries(
   entityId: string,
   entity: SoupApiItem,
-  cancelRefetches = false
+  cancelRefetches = false,
+  previousEntity?: SoupApiItem
 ) {
   const queries = queryClient.getQueryCache().findAll({
     queryKey: soupKeys.groupedGroup._def,
@@ -260,12 +261,18 @@ export function syncGroupQueries(
       index += 1;
     }
 
+    // A pending page can still contain a row that just left this group, even
+    // when no loaded page holds it yet. Fence that read using the old row.
+    const previousGroupKeys =
+      previousEntity && (!filter || filter(previousEntity))
+        ? computeGroupKeysForItem(previousEntity, meta.groupBy)
+        : undefined;
+    const leftGroup = !shouldHave && previousGroupKeys?.includes(meta.groupKey);
+    if (cancelRefetches && (changed || leftGroup)) {
+      queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
+    }
+
     if (changed) {
-      // Expanded groups opt out of normy, so they are absent from the
-      // normalized entity's dependent keys. Cancel only groups we patch.
-      if (cancelRefetches) {
-        queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
-      }
       query.setData({ ...prev, pages }, { manual: true });
       bumpGroupedCacheVersion();
     }
