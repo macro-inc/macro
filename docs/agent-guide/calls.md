@@ -43,6 +43,7 @@ The waiting room retains that session across channel history restoration and
 failed joins, including on native. A failure stays with its selected session;
 opening another waiting room does not show the earlier failure. An already-joined
 return keeps the native live-surface behavior.
+A refused Join distinguishes another connecting or active call from an ended session.
 Explicit Join uses `join_call=<callId>` for a selected call,
 `join_call=true` to look up a live session without creating one, and
 `join_call=start` only for an explicit new-call action. Each join intent is consumed
