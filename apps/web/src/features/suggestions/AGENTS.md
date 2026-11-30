@@ -182,9 +182,10 @@ only, behind `enable-suggestions`.
   one nested card: headed by what a run sends (since Run is the approval),
   who a reply goes to (its thread beside it), "Opens a chat with" or when a
   routine runs, over the run's or chat's prompt, the routine's sentence or the
-  reply's draft (scrolling inside the card when long), with how a run stands
-  in its footer. Then the items it is about (each opens it,
-  `feed.openAbout`) and its actions: the destructive one (Dismiss, or Stop
+  reply's draft (scrolling inside the card in `Scroll` when long; a draft
+  with no text shows only the header), with how a run stands in its footer.
+  Then the items it is about (each opens it, `feed.openAbout`; the draft's
+  thread is left out, a cited message in it is not) and its actions: the destructive one (Dismiss, or Stop
   the run and dismiss) as a `ghost` button on the left, the rest in a "…"
   menu, and a `primary` button for the main one. Every action closes the
   dialog first. Opening it takes nothing up. A done row, and a just-finished
