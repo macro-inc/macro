@@ -5,14 +5,17 @@ import {
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import type { LexicalEditor } from 'lexical';
 import { createMemo, onCleanup, Show } from 'solid-js';
-import { githubImagesPlugin } from '../util/githubImagesPlugin';
+import {
+  githubImagesPlugin,
+  unwrapLinkedImages,
+} from '../util/githubImagesPlugin';
 
 /** The PR description, rendered from its GitHub Markdown. */
 export function PrDescription(props: { description?: string | null }) {
   const description = createMemo(() => {
     const raw = props.description;
     if (!raw) return null;
-    const cleaned = normalizeGithubMarkdown(raw);
+    const cleaned = normalizeGithubMarkdown(unwrapLinkedImages(raw));
     return cleaned || null;
   });
 

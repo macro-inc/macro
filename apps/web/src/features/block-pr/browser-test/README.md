@@ -18,11 +18,15 @@ and that icons drop out of bold labels, inline code stays code, badge
 images in tables read as their alt text, and an inline comment's long file
 path truncates before its author's name does.
 
-`pr-description.browser.e2e.ts` renders a description with a screenshot
-table through the real `PrDescription`, with the image proxy answered locally:
-an image alone in its cell, Markdown or `<img>`, shows as an image (through
-`githubImagesPlugin`), and a link among other text stays a link.
-`PR_COMMENTS_SCREENSHOT_DIR` saves its screenshots too.
+`pr-description.browser.e2e.ts` renders a description in the shapes PRs here
+use through the real `PrDescription`, with the image proxy answered by
+labelled stand-ins: images alone in a cell (Markdown or `<img>`), a linked
+image, two images in one cell and an image after a caption all show as images
+(`githubImagesPlugin`), and a link among other text stays a link.
+`PR_COMMENTS_SCREENSHOT_DIR` saves its screenshots too. Served by Vite on its
+own (`/src/features/block-pr/browser-test/pr-description.html`), the page
+loads the real screenshots through the dev image proxy once you have signed in
+to the app on the same origin.
 
 `changes-split.browser.e2e.ts` mounts the real `ChangesSplit` and Changes pane
 with the PR's minimum width over an in-memory changeset: an 800px PR opens

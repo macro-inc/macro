@@ -12,7 +12,7 @@ function Fixture() {
   document.documentElement.dataset.touchDevice = String(isTouchDevice());
   return (
     <QueryClientProvider client={new QueryClient()}>
-      <main class="h-dvh overflow-y-auto bg-page text-ink p-4 max-w-3xl">
+      <main class="min-h-dvh bg-page text-ink p-4 max-w-3xl">
         <PrDescription description={SCREENSHOT_TABLE_DESCRIPTION} />
       </main>
     </QueryClientProvider>

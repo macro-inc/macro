@@ -133,16 +133,28 @@ export const CODERABBIT_COMMENTS: GithubPullRequestComment[] = [
   }),
 ];
 
-const SHOT = (name: string) =>
-  `https://github.com/example/repo/raw/4ca62c4759dca72c35b229bff020f022aed43ed6/pr-1/${name}.png`;
+/** Screenshots a PR in this repository committed for its description. */
+const SHOT = (commit: string, name: string) =>
+  `https://github.com/macro-inc/macro/raw/${commit}/pr-12011/${name}.png`;
+const OPEN_360 = SHOT('4ca62c4759dca72c35b229bff020f022aed43ed6', 'open-360');
+const OPEN_320 = SHOT('66bba08621150d7a5ab4c1c1023ae670c9221854', 'open-320');
+const OPEN_800 = SHOT('bbe6103d8cd42db68aa5f9ae7395fa666fb9836b', 'open-800');
 
-/** A PR description's Validation section with a screenshot table. */
+/**
+ * A PR description's Validation section in the shapes PRs here use: a
+ * screenshot table, a linked image in a cell, images side by side and after
+ * a caption, and a link to an image that must stay a link.
+ */
 export const SCREENSHOT_TABLE_DESCRIPTION = `## Validation
 The checks pass at 360px and 320px. Screenshots from that run:
 
 | | |
 | --- | --- |
-| 360px, Search open: controls stay in view | ![open 360](${SHOT('open-360')}) |
-| 320px, Search open | <img alt="open 320" src="${SHOT('open-320')}" width="320"> |
-| The run's notes | [notes](${SHOT('open-360')}) and the log |
+| 360px, Search open: controls stay in view | ![open 360](${OPEN_360}) |
+| 320px, Search open | <img alt="open 320" src="${OPEN_320}" width="320"> |
+| Linked, as a GIF that opens its video | [![open 800](${OPEN_800})](${OPEN_800}) |
+| Side by side | ![side 360](${OPEN_360}) ![side 320](${OPEN_320}) |
+| The run's notes | [notes](${OPEN_360}) and the log |
+
+After, phone: <img src="${OPEN_320}" width="160">
 `;
