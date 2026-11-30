@@ -3,7 +3,7 @@ import {
   fetchTeamAgents,
   useCreateTeamAgentMutation,
 } from '@queries/team-agents/team-agents';
-import { agentTelemetryId } from '@queries/team-agents/telemetry-id';
+import { recordAgentTelemetryId } from '@queries/team-agents/telemetry-id';
 import type { ComputerSize } from '@service-auth/computers';
 import type { CreateTeamAgent, TeamAgent } from '@service-auth/team-agents';
 import { createSignal, onCleanup } from 'solid-js';
@@ -151,7 +151,7 @@ export function useAddTeamAgent(options: {
       );
       phase = 'idle';
       finish(span, ending, agent, 1);
-      span.setAttr('agent.user_id', await agentTelemetryId(agent.userId));
+      await recordAgentTelemetryId(span, agent.userId);
     });
   };
 
@@ -187,7 +187,7 @@ export function useAddTeamAgent(options: {
       );
       phase = 'idle';
       finish(span, ending, agent, 2);
-      span.setAttr('agent.user_id', await agentTelemetryId(agent.userId));
+      await recordAgentTelemetryId(span, agent.userId);
     });
   };
 

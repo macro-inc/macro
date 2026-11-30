@@ -104,3 +104,28 @@ it('records an agent that came online while the dialog waited as observed', asyn
   expect(mocks.attributes.get('wait.ended')).toBe('settled');
   expect(mocks.attributes.get('wait.agent_status')).toBe('running');
 });
+
+it('finishes Add even when the agent id cannot be hashed', async () => {
+  mocks.mutateAsync.mockResolvedValue(AGENT);
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...AGENT, status: 'running' }],
+  });
+  const digest = vi
+    .spyOn(crypto.subtle, 'digest')
+    .mockRejectedValue(new Error('no digest'));
+  const onAdded = vi.fn();
+
+  await createRoot((dispose) =>
+    useAddTeamAgent({ teamId: () => 'team-1', onAdded })
+      .add(
+        { name: 'Sam Rivera', purchaseKey: 'invite-1', size: 'standard' },
+        'standard'
+      )
+      .finally(dispose)
+  );
+  digest.mockRestore();
+
+  expect(onAdded).toHaveBeenCalledWith({ agent: AGENT, online: true });
+  expect(mocks.attributes.get('add.outcome')).toBe('online');
+  expect(mocks.attributes.has('agent.user_id')).toBe(false);
+});
