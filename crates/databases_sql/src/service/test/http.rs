@@ -36,6 +36,7 @@ impl JwtValidator for Token {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: user_id.into(),
                 fusion_user_id: "fusion-sql-test".into(),
                 organization_id: None,

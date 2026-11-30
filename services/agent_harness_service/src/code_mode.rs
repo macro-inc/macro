@@ -163,6 +163,9 @@ fn native_tool_allowed(scope: SessionScope, tool: &str) -> bool {
                 | "LoadTools"
                 | "ReadToolResult"
         ),
+        // No session runs for an artifact's page yet; when one does, its
+        // tools are decided then.
+        SessionScope::ArtifactView | SessionScope::ArtifactUse => false,
     }
 }
 

@@ -253,6 +253,8 @@ fn a_run_that_sends_nothing_reaches_nobody() {
             "/agent-sessions/a/code-executions/b/connected-apps/slack/send/calls",
         ),
         ("POST", "/team/invite"),
+        // Removing a teammate reaches them.
+        ("DELETE", "/auth/team/remove/01a1"),
         ("POST", "/notification/v1/user_notifications/send"),
         ("POST", "/notification/user_notifications/send"),
         ("POST", "/user_notifications/send"),
@@ -271,6 +273,8 @@ fn a_signed_scope_is_read_from_its_claim() {
         SessionScope::Generation,
         SessionScope::NoSend,
         SessionScope::DryRun,
+        SessionScope::ArtifactView,
+        SessionScope::ArtifactUse,
     ] {
         assert_eq!(
             SignedScope::from_claim(Some(scope.as_str())),
@@ -303,6 +307,8 @@ fn no_scope_reaches_graphql() {
         SignedScope::Known(SessionScope::Generation),
         SignedScope::Known(SessionScope::NoSend),
         SignedScope::Known(SessionScope::DryRun),
+        SignedScope::Known(SessionScope::ArtifactView),
+        SignedScope::Known(SessionScope::ArtifactUse),
         SignedScope::Unknown,
     ] {
         for (method, path) in [
@@ -359,10 +365,137 @@ fn no_scope_gets_a_screen_ticket() {
         SessionScope::NoSend,
         SessionScope::DryRun,
         SessionScope::Generation,
+        SessionScope::ArtifactView,
+        SessionScope::ArtifactUse,
     ] {
         assert!(!scope.allows(
             "POST",
             "/agent-harness/computers/0193a3c2-0000-7000-8000-000000000001/screen/tickets"
         ));
+    }
+}
+
+/// A template's path with every parameter filled in.
+fn concrete(template: &str) -> String {
+    template.replace("{id}", "x").replace("{type}", "x")
+}
+
+/// A page at "Can view" is allowed exactly what a dry run is: every list's
+/// requests, reads by method and the ones that run writes too, under any
+/// service prefix and API version.
+#[test]
+fn a_page_that_can_view_reads_as_a_dry_run_does() {
+    let mut requests: Vec<(&str, &str)> = [
+        SENDS,
+        PERMANENT_DELETES,
+        ANY_WRITE,
+        GENERATION_WRITES,
+        POST_READS,
+    ]
+    .concat();
+    requests.extend([
+        ("GET", "/email/threads/{id}"),
+        ("HEAD", "/documents/{id}"),
+        ("OPTIONS", "/documents"),
+        ("POST", "/documents"),
+        ("PATCH", "/documents/{id}"),
+        ("PUT", "/documents/{id}/revert_delete"),
+        ("DELETE", "/documents/{id}"),
+    ]);
+    for (method, template) in requests {
+        let path = concrete(template);
+        for prefix in std::iter::once("").chain(SERVICE_PREFIXES.iter().copied()) {
+            for version in ["", "/v1"] {
+                let sent = format!("{prefix}{version}{path}");
+                assert_eq!(
+                    SessionScope::ArtifactView.allows(method, &sent),
+                    SessionScope::DryRun.allows(method, &sent),
+                    "{method} {sent}"
+                );
+            }
+        }
+    }
+    assert!(!SessionScope::ArtifactView.allows_sharing());
+}
+
+/// A page at "Can use" changes what a run that sends nothing may, and may
+/// move things to the trash, but is refused every send and every delete that
+/// can't be undone, under any service prefix and API version.
+#[test]
+fn a_page_that_can_use_deletes_nothing_for_good() {
+    let scope = SessionScope::ArtifactUse;
+    for (method, template) in SessionScope::permanent_deletes()
+        .iter()
+        .chain(SessionScope::sends())
+        .chain(ANY_WRITE)
+    {
+        let path = concrete(template);
+        for prefix in std::iter::once("").chain(SERVICE_PREFIXES.iter().copied()) {
+            for version in ["", "/v1"] {
+                let sent = format!("{prefix}{version}{path}");
+                assert!(!scope.allows(method, &sent), "{method} {sent}");
+            }
+        }
+    }
+    for (method, path) in [
+        ("GET", "/dss/documents/01a1"),
+        ("POST", "/dss/documents"),
+        ("PATCH", "/dss/documents/01a1"),
+        // To the trash, and back.
+        ("DELETE", "/dss/documents/01a1"),
+        ("PUT", "/dss/documents/01a1/revert_delete"),
+        ("DELETE", "/dss/projects/01a1"),
+        ("DELETE", "/cognition/chat/01a1"),
+        ("PATCH", "/email/threads/01a1/archived"),
+        ("POST", "/dss/search"),
+    ] {
+        assert!(scope.allows(method, path), "{method} {path}");
+        assert!(SessionScope::NoSend.allows(method, path), "{method} {path}");
+    }
+    // Background runs keep the deletes a page is refused.
+    assert!(SessionScope::NoSend.allows("DELETE", "/dss/documents/01a1/permanent"));
+    assert!(!scope.allows_sharing());
+}
+
+/// The artifact scopes are stored and signed by names of their own, not as
+/// the scopes they start from, so a later change for pages leaves background
+/// runs alone.
+#[test]
+fn an_artifact_scope_has_a_name_of_its_own() {
+    for (scope, name) in [
+        (ArtifactScope::View, "artifact_view"),
+        (ArtifactScope::Use, "artifact_use"),
+    ] {
+        let session = scope.session_scope();
+        assert_eq!(session.as_str(), name);
+        assert_eq!(SessionScope::parse(name), Some(session));
+        assert_eq!(
+            SignedScope::from_claim(Some(name)),
+            SignedScope::Known(session)
+        );
+        assert_eq!(
+            serde_json::to_value(scope).unwrap(),
+            serde_json::json!(name)
+        );
+    }
+    assert_ne!(ArtifactScope::View.session_scope(), SessionScope::DryRun);
+    assert_ne!(ArtifactScope::Use.session_scope(), SessionScope::NoSend);
+}
+
+/// A build that doesn't know an artifact scope yet, mid-deploy, holds the
+/// page to reads by method: no write and no POST read.
+#[test]
+fn a_build_that_does_not_know_an_artifact_scope_allows_it_reads_only() {
+    let unknown = SignedScope::from_claim(Some("artifact_newer"));
+    assert_eq!(unknown, SignedScope::Unknown);
+    assert!(unknown.allows("GET", "/dss/documents/01a1"));
+    for (method, path) in [
+        ("DELETE", "/dss/documents/01a1"),
+        ("PATCH", "/dss/documents/01a1"),
+        ("POST", "/dss/search"),
+        ("DELETE", "/dss/documents/01a1/permanent"),
+        ("GET", "/dss/items/soup/graphql/ws"),
+    ] {
+        assert!(!unknown.allows(method, path), "{method} {path}");
     }
 }

@@ -73,6 +73,7 @@ fn acting(user: &str, origin: CredentialOrigin) -> MacroUserAuthentication {
         agent_id: None,
         agent_via: None,
         routine_id: None,
+        artifact_id: None,
         macro_user_id: user.to_owned().try_into().unwrap(),
         user_context: context(user),
     }
@@ -110,6 +111,7 @@ impl MacroAuthorizationService for Credentials {
                 agent_id: (jwt == ALICE_AGENT_JWT).then_some(bot_id::MACRO_AI_BOT_ID),
                 agent_via: None,
                 routine_id: (jwt == ALICE_ROUTINE_JWT).then(Uuid::nil),
+                artifact_id: None,
                 user_id: user.to_owned(),
                 fusion_user_id: "fusion-user-id".to_owned(),
                 organization_id: None,

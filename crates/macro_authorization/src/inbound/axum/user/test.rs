@@ -32,6 +32,7 @@ impl JwtValidator for Validator {
                 agent_id: (jwt == "execution").then_some(bot_id::MACRO_NEW_BOT_ID),
                 agent_via: None,
                 routine_id: (jwt == "routine").then_some(ROUTINE_ID),
+                artifact_id: None,
                 user_id: "macro|owner@example.com".into(),
                 fusion_user_id: "fusion-owner".into(),
                 organization_id: Some(42),

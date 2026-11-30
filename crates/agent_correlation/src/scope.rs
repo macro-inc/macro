@@ -19,6 +19,37 @@ pub enum SessionScope {
     /// reads and changes nothing, so code written to get past the dry run
     /// inside its process still can't write.
     DryRun,
+    /// An artifact's page used by someone with "Can view": it reads, as a dry
+    /// run does, and changes nothing. A name of its own, so a later change for
+    /// artifacts leaves dry runs alone.
+    ArtifactView,
+    /// An artifact's page used by someone with "Can use" or above: it changes
+    /// the person's own items as a run that sends nothing does, but reaches
+    /// nobody and deletes nothing for good. A name of its own, so a later
+    /// change for artifacts leaves background runs alone.
+    ArtifactUse,
+}
+
+/// The scope an artifact's credential signs, from the viewer's level on the
+/// artifact. Only these two are ever issued for a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ArtifactScope {
+    /// "Can view": [`SessionScope::ArtifactView`].
+    #[serde(rename = "artifact_view")]
+    View,
+    /// "Can use", "Can edit" or Owner: [`SessionScope::ArtifactUse`].
+    #[serde(rename = "artifact_use")]
+    Use,
+}
+
+impl ArtifactScope {
+    /// The session scope it signs.
+    pub fn session_scope(self) -> SessionScope {
+        match self {
+            Self::View => SessionScope::ArtifactView,
+            Self::Use => SessionScope::ArtifactUse,
+        }
+    }
 }
 
 /// Requests that reach someone else: sending or scheduling mail, invites
@@ -165,6 +196,7 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/web/search"),
     ("POST", "/team/invite"),
     ("POST", "/team/invite-link"),
+    ("DELETE", "/team/remove/{id}"),
     ("POST", "/team/domain-notice"),
     ("POST", "/referral/send"),
     ("POST", "/mobile-welcome-email"),
@@ -200,6 +232,50 @@ const SENDS: &[(&str, &str)] = &[
     ("PUT", "/scheduling/settings"),
     ("POST", "/github_pull_requests/draft"),
     ("POST", "/mcp/servers"),
+];
+
+/// Deletes that can't be undone in Macro: purging an item from the trash, and
+/// deleting what a person keeps that has no trash to restore it from (files,
+/// initiatives, call records, collaborative surfaces, agent sessions,
+/// routines, passwords and their one-time codes, property definitions, saved
+/// views, templates, time entries, drafts, messages, external chats,
+/// connected inboxes, stored API keys and Codex sign-ins, the team's CRM
+/// stages, the account, the team and its agents). A page at "Can use" may
+/// move things to the trash but never makes these. Paths as the SDK sends
+/// them; the harness test `an_artifact_page_deletes_nothing_for_good` holds
+/// the list to the SDK's catalog.
+const PERMANENT_DELETES: &[(&str, &str)] = &[
+    ("DELETE", "/documents/{id}/permanent"),
+    ("DELETE", "/projects/{id}/permanent"),
+    ("DELETE", "/chat/{id}/permanent"),
+    ("DELETE", "/api/file/{id}"),
+    ("POST", "/api/file/bulk-delete"),
+    ("DELETE", "/initiatives/{id}"),
+    ("DELETE", "/call/record/{id}"),
+    ("DELETE", "/collab_surfaces/{id}"),
+    ("DELETE", "/agent-sessions/{id}"),
+    ("DELETE", "/scheduled-actions/{id}"),
+    ("DELETE", "/passwords/teams/{id}/items/{id}"),
+    ("DELETE", "/passwords/teams/{id}/folders/{id}"),
+    ("DELETE", "/passwords/teams/{id}/items/{id}/totp"),
+    ("DELETE", "/cursor-api-key"),
+    ("DELETE", "/codex"),
+    ("DELETE", "/crm/stages"),
+    ("DELETE", "/properties/definitions/{id}"),
+    ("DELETE", "/properties/definitions/{id}/options/{id}"),
+    ("DELETE", "/saved_views/{id}"),
+    ("DELETE", "/saved_views/definitions/{id}"),
+    ("DELETE", "/task_templates/{id}"),
+    ("DELETE", "/time/entries/{id}"),
+    ("DELETE", "/email/drafts/{id}"),
+    ("DELETE", "/email/links/{id}"),
+    ("DELETE", "/messages/{type}/{id}/items/{id}"),
+    ("DELETE", "/messages/{type}/{id}/threads/{id}"),
+    ("DELETE", "/call/guest-chat/{id}/messages/{id}"),
+    ("DELETE", "/external-chats/{id}"),
+    ("DELETE", "/user/me"),
+    ("DELETE", "/team"),
+    ("DELETE", "/team_agents/{id}"),
 ];
 
 /// Requests that run any of a service's writes behind one path, outside
@@ -270,6 +346,8 @@ impl SessionScope {
             Self::Generation => "generation",
             Self::NoSend => "no_send",
             Self::DryRun => "dry_run",
+            Self::ArtifactView => "artifact_view",
+            Self::ArtifactUse => "artifact_use",
         }
     }
 
@@ -279,6 +357,8 @@ impl SessionScope {
             "generation" => Some(Self::Generation),
             "no_send" => Some(Self::NoSend),
             "dry_run" => Some(Self::DryRun),
+            "artifact_view" => Some(Self::ArtifactView),
+            "artifact_use" => Some(Self::ArtifactUse),
             _ => None,
         }
     }
@@ -289,11 +369,19 @@ impl SessionScope {
         SENDS
     }
 
+    /// The deletes that can't be undone, which a page at "Can use" never
+    /// makes.
+    pub fn permanent_deletes() -> &'static [(&'static str, &'static str)] {
+        PERMANENT_DELETES
+    }
+
     /// Whether a request with `method` to `path` is inside the scope. Reads
     /// by method are, unless the path runs writes too ([`ANY_WRITE`]). A
     /// generation session makes other requests only on its list or
-    /// [`POST_READS`], and a dry run only on [`POST_READS`]; a run that sends
-    /// nothing makes any but the ones that reach someone else. `path` may
+    /// [`POST_READS`], and a dry run or a page at "Can view" only on
+    /// [`POST_READS`]; a run that sends nothing makes any but the ones that
+    /// reach someone else, and a page at "Can use" neither those nor
+    /// [`PERMANENT_DELETES`]. `path` may
     /// carry one service prefix before the SDK's path. Credentials are not
     /// decided here: a scoped
     /// credential is a `ScopedMacroApiJwt`, which `AccountHolderOrInternal`
@@ -310,7 +398,10 @@ impl SessionScope {
                 listed(GENERATION_WRITES, method, path) || listed(POST_READS, method, path)
             }
             Self::NoSend => !listed(SENDS, method, path),
-            Self::DryRun => listed(POST_READS, method, path),
+            Self::ArtifactUse => {
+                !listed(SENDS, method, path) && !listed(PERMANENT_DELETES, method, path)
+            }
+            Self::DryRun | Self::ArtifactView => listed(POST_READS, method, path),
         }
     }
 
@@ -320,7 +411,11 @@ impl SessionScope {
     /// [`crate::context::refuse_sharing`], since a path can't tell.
     pub fn allows_sharing(self) -> bool {
         match self {
-            Self::Generation | Self::NoSend | Self::DryRun => false,
+            Self::Generation
+            | Self::NoSend
+            | Self::DryRun
+            | Self::ArtifactView
+            | Self::ArtifactUse => false,
         }
     }
 }

@@ -618,6 +618,8 @@ fn every_sdk_host_holds_a_scoped_credential_to_its_scope() {
                 SessionScope::Generation,
                 SessionScope::NoSend,
                 SessionScope::DryRun,
+                SessionScope::ArtifactView,
+                SessionScope::ArtifactUse,
             ] {
                 assert!(
                     scope.allows(&operation.method, &concrete(&operation.path)),
@@ -628,6 +630,174 @@ fn every_sdk_host_holds_a_scoped_credential_to_its_scope() {
             }
         }
     }
+}
+
+/// An artifact's page at "Can view" may call exactly the SDK operations a
+/// dry run may, and at "Can use" exactly those a run that sends nothing may,
+/// less the deletes that can't be undone.
+#[test]
+fn the_artifact_scopes_start_from_the_background_scopes_over_the_sdk_catalog() {
+    for (key, operation) in code_execution::domain::operations() {
+        let path = concrete(&operation.path);
+        let method = operation.method.as_str();
+        assert_eq!(
+            SessionScope::ArtifactView.allows(method, &path),
+            SessionScope::DryRun.allows(method, &path),
+            "{key} ({method} {path})"
+        );
+        let purges = SessionScope::permanent_deletes()
+            .iter()
+            .any(|(listed, template)| {
+                *listed == method && agent_correlation::scope::matches(&path, template)
+            });
+        assert_eq!(
+            SessionScope::ArtifactUse.allows(method, &path),
+            SessionScope::NoSend.allows(method, &path) && !purges,
+            "{key} ({method} {path})"
+        );
+    }
+}
+
+/// A page at "Can use" moves things to the trash but deletes nothing for
+/// good. Every SDK write that deletes or removes something is refused it or
+/// listed here as reviewed, so a new one is classified before it ships, and
+/// every listed delete is one the SDK makes.
+#[test]
+fn an_artifact_page_deletes_nothing_for_good() {
+    // Deletes and removals a page may make: they go to the trash, undo
+    // something, or only rearrange the person's own view, links and settings.
+    let reviewed = [
+        // To the trash, where the person can restore it, and back.
+        "storage.deleteDocument",
+        "storage.deleteProjectHandler",
+        "cognition.deleteChat",
+        "storage.revertDeleteDocument",
+        "storage.revertDeleteProject",
+        "cognition.revertDeleteChat",
+        // Rows and values, which "Can use" changes: a pipeline's entries
+        // (the companies and contacts stay), a property's value, a label on
+        // a message, a contact's email or company, an anchor in a document,
+        // a draft's attachment.
+        "storage.removeCrmPipelineEntries",
+        "storage.removeCrmCompanyDomain",
+        "storage.removeCrmContactEmail",
+        "storage.unlinkCrmContactCompany",
+        "storage.deleteAnchor",
+        "properties.deleteEntityProperty",
+        "properties.removeEntityPropertyOption",
+        "email.addRemoveLabel",
+        "email.addRemoveThreadLabel",
+        "email.removeDraftAttachment",
+        "email.removeForwardedAttachment",
+        // The person's own arrangement: favorites, pins, history, sidebar
+        // labels and sections, notifications, mentions, saved positions,
+        // email labels and filters, and a password's favorite mark.
+        "storage.removeFavoriteByEntity",
+        "storage.removePinHandler",
+        "storage.deleteHistoryHandler",
+        "storage.deleteChannelLabel",
+        "storage.deleteChannelSection",
+        "storage.deleteEntityMention",
+        "storage.deleteUserDocumentViewLocation",
+        "storage.passwordsRemoveFavorite",
+        "notification.deleteUserNotificationV2",
+        "notification.bulkDeleteUserNotificationsV2",
+        "email.deleteLabel",
+        "email.deleteEmailFilter",
+        // Undoing or cancelling something not yet done: a scheduled send, a
+        // queued prompt, an invitation, an access request, a pairing, a
+        // login, a preview, a meeting's preparation, a replacement, an
+        // import, a routine draft, a cancellation.
+        "email.deleteScheduledDraft",
+        "agent-harness.removeQueuedAction",
+        "auth.deleteTeamInviteHandler",
+        "auth.deleteTeamInviteLink",
+        "auth.revokeGtmInviteLink",
+        "auth.rejectInvitation",
+        "storage.accessRequestsCancel",
+        "storage.cancelChannelAccessRequest",
+        "storage.whatsappCancelPairing",
+        "auth.cancelCodexLogin",
+        "storage.cancelCrmEmailRulePreview",
+        "storage.meetingCancelPreparation",
+        "calendar.discardCalendarReplacement",
+        "cognition.declineImportEntity",
+        "scheduled-action.discardRoutineDraftJob",
+        "auth.undoCancelTeamComputer",
+        // Links and settings the person can set again: a session's links and
+        // work, a connector, inbox sync and calendar, notification
+        // subscriptions, a blocked domain, a template's sharing, and webhooks,
+        // whose removal stops data going out.
+        "agent-harness.unlinkAgentSessionPullRequest",
+        "agent-harness.unregisterAgentSessionWork",
+        "cognition.removeConnector",
+        "email.cancelBackfillGmail",
+        "email.disableSync",
+        "email.disableLinkCalendar",
+        "notification.removeUnsubscribeAll",
+        "notification.removeUnsubscribeItem",
+        "notification.removeUnsubscribeItems",
+        "notification.resetChannelNotificationSettings",
+        "storage.unblockCrmDomain",
+        "scheduled-action.unshareScheduledActionTemplate",
+        "storage.deleteDatabaseWebhook",
+        "storage.deleteWebhook",
+        // A bot leaving a channel; a page's credential is no bot's.
+        "storage.removeBotFromChannelByBot",
+        // Refused by their routes to every scoped credential
+        // (`AccountHolderOrInternal`).
+        "auth.deleteGithubLink",
+        "storage.deleteUserApiKey",
+        "storage.revokeAccountManagerGrant",
+    ];
+    // Static files' deletes, which code mode's catalog leaves out;
+    // `static_file_service`'s tests hold a page to them.
+    let outside_the_catalog = [
+        ("DELETE", "/api/file/{id}"),
+        ("POST", "/api/file/bulk-delete"),
+    ];
+    let operations = code_execution::domain::operations();
+    let scope = SessionScope::ArtifactUse;
+    let missing: Vec<String> = SessionScope::permanent_deletes()
+        .iter()
+        .filter(|delete| !outside_the_catalog.contains(delete))
+        .filter(|(method, template)| {
+            !operations.values().any(|operation| {
+                operation.method == *method
+                    && agent_correlation::scope::matches(&concrete(&operation.path), template)
+            })
+        })
+        .map(|(method, template)| format!("{method} {template}"))
+        .collect();
+    assert!(missing.is_empty(), "not in the SDK: {missing:#?}");
+    let stale: Vec<&str> = reviewed
+        .iter()
+        .copied()
+        .filter(|key| {
+            operations.get(*key).is_none_or(|operation| {
+                !scope.allows(&operation.method, &concrete(&operation.path))
+            })
+        })
+        .collect();
+    assert!(stale.is_empty(), "stale reviewed entries: {stale:#?}");
+    let looks_like_a_delete = |key: &str, method: &str, path: &str| {
+        let text = format!("{key} {path}").to_lowercase();
+        method == "DELETE"
+            || ["delete", "remove", "purge", "permanent", "destroy", "erase"]
+                .iter()
+                .any(|word| text.contains(word))
+    };
+    let mut unclassified = Vec::new();
+    for (key, operation) in operations {
+        if !operation.write || !looks_like_a_delete(key, &operation.method, &operation.path) {
+            continue;
+        }
+        let allowed = scope.allows(&operation.method, &concrete(&operation.path));
+        if allowed && !reviewed.contains(&key.as_str()) {
+            unclassified.push(format!("{key} {} {}", operation.method, operation.path));
+        }
+    }
+    assert!(unclassified.is_empty(), "unclassified: {unclassified:#?}");
 }
 
 const PRIVATE: &str = include_str!(
