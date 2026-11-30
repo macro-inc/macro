@@ -110,7 +110,7 @@ class ProductionSession {
   private readonly tabChannel: BroadcastChannel;
   private readonly runtimeChannel: BroadcastChannel;
   private readonly cacheTelemetryChannel = new BroadcastChannel(
-    'macro:graphql-cache-telemetry:v2'
+    'macro:graphql-cache-telemetry:v6'
   );
 
   constructor(readonly scope: string) {

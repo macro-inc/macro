@@ -130,6 +130,33 @@ describe('email thread sort keys', () => {
     }
   );
 
+  it("shows a folder page's own message and date, not the shared fields", () => {
+    const folderRow = {
+      ...thread,
+      emailName: 'Kept in the inbox',
+      snippet: 'Inbox reply',
+      senderName: 'Hal',
+      pagePreview: {
+        sortTs: '2026-09-27T10:00:00+00:00',
+        subject: 'Trashed',
+        snippet: 'Trashed original',
+        isDraft: false,
+        senderEmail: 'grace@example.com',
+        senderName: 'Grace',
+        senderPhotoUrl: null,
+      },
+    } as unknown as SoupItemFieldsFragment;
+    expect(
+      mapGraphqlSoupItem(folderRow, { emailView: 'TRASH' })?.data
+    ).toMatchObject({
+      name: 'Trashed',
+      snippet: 'Trashed original',
+      senderName: 'Grace',
+      senderEmail: 'grace@example.com',
+      sortTs: '2026-09-27T10:00:00+00:00',
+    });
+  });
+
   it('falls back to the thread update time when the view has no key', () => {
     const bare = {
       ...thread,
@@ -377,7 +404,7 @@ const mocks = vi.hoisted(() => {
     dispose: vi.fn(() => cleanupOrder.push('host')),
     enqueueOptimisticMutation: vi.fn(async () => {
       queuedMutationCount += 1;
-      return { transactionId: 'tx-1' };
+      return { transactionId: 'tx-1', initialClaim: { kind: 'not-runnable' } };
     }),
     commitOptimisticWrite: vi.fn(async () => {
       queuedMutationCount -= 1;
@@ -644,7 +671,8 @@ vi.mock('graphql-ws', () => ({
 vi.mock('../../queries/optimistic-resolvers', () => ({
   soupOptimisticResolvers: [],
 }));
-vi.mock('./graphql/generated/graphql', () => ({
+vi.mock('./graphql/generated/graphql', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./graphql/generated/graphql')>()),
   GroupSoupDocument: {},
   SoupDocument: {},
 }));
@@ -675,7 +703,8 @@ vi.mock('./graphql-soup-websocket', () => ({
     dispose: vi.fn(() => mocks.recordSubscriptionDisposal()),
   }),
 }));
-vi.mock('@urql/core', () => ({
+vi.mock('@urql/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@urql/core')>()),
   fetchExchange: { kind: 'fetch' },
   subscriptionExchange: () => ({ kind: 'subscription' }),
   createClient: (options: {

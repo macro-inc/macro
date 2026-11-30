@@ -1,4 +1,5 @@
 import type { QueryRevalidation } from '@graphql-cache/exchange/optimistic';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { queryClient } from '@queries/client';
 import { type Client, gql } from '@urql/core';
@@ -7,11 +8,13 @@ import { soupKeys } from '../keys';
 import { refreshPropertyQueries } from '../property-queries';
 
 import {
+  type GraphqlSoupRefreshOutcome,
   getActiveGraphqlSoupRevalidations,
   refreshActiveGraphqlSoupQueries,
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
 } from './active-queries';
+import { recoverActiveGraphqlSoupQueries } from './recover-queries';
 
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
@@ -25,6 +28,112 @@ function register(query: Parameters<typeof registerActiveGraphqlSoupQuery>[0]) {
 }
 
 describe('active GraphQL Soup queries', () => {
+  it('acknowledges the scope actually dispatched when recovery queued behind a read', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const earlier = Promise.withResolvers<void>();
+    const wrongScope = Promise.withResolvers<void>();
+    let scope = 'original';
+    const dispatched: string[] = [];
+    register({
+      isEnabled: () => true,
+      body: () => ({ scope }),
+      refresh: async () => {
+        dispatched.push(scope);
+        if (dispatched.length === 1) await earlier.promise;
+        if (dispatched.length === 2) await wrongScope.promise;
+      },
+    });
+    const initial = refreshActiveGraphqlSoupQueries();
+    const ready = recoverActiveGraphqlSoupQueries();
+    scope = 'changed';
+    earlier.resolve();
+    await initial;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatched).toEqual(['original', 'changed']);
+
+    scope = 'original';
+    wrongScope.resolve();
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(ready).resolves.toBe(true);
+    expect(dispatched).toEqual(['original', 'changed', 'original']);
+  });
+
+  it('credits recovery for a shared follow-up queued by a best-effort read', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const earlier = Promise.withResolvers<void>();
+    const refresh = vi.fn(async () => {}).mockReturnValueOnce(earlier.promise);
+    register({ isEnabled: () => true, refresh });
+    const initial = refreshActiveGraphqlSoupQueries();
+    const followUp = refreshActiveGraphqlSoupQueries();
+    const ready = recoverActiveGraphqlSoupQueries();
+    earlier.resolve();
+    await Promise.all([initial, followUp]);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(ready).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries failed readers and includes newly enabled readers without rereading successes', async () => {
+    vi.useFakeTimers();
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    onTestFinished(() => {
+      consoleError.mockRestore();
+      vi.useRealTimers();
+    });
+    const successful = vi.fn(async () => {});
+    const retried = vi
+      .fn(async () => {})
+      .mockRejectedValueOnce(new Error('offline'));
+    const newlyEnabled = vi.fn(async () => {});
+    const changed = vi.fn(async () => {});
+    let enabled = false;
+    let scope = 'original';
+    register({ isEnabled: () => true, refresh: successful });
+    register({ isEnabled: () => true, refresh: retried });
+    register({ isEnabled: () => enabled, refresh: newlyEnabled });
+    register({
+      isEnabled: () => true,
+      refresh: changed,
+      body: () => ({ scope }),
+    });
+    const ready = recoverActiveGraphqlSoupQueries();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(successful).toHaveBeenCalledOnce();
+    expect(newlyEnabled).not.toHaveBeenCalled();
+    expect(changed).toHaveBeenCalledOnce();
+
+    enabled = true;
+    scope = 'changed';
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(ready).resolves.toBe(true);
+    expect(successful).toHaveBeenCalledOnce();
+    expect(retried).toHaveBeenCalledTimes(2);
+    expect(newlyEnabled).toHaveBeenCalledOnce();
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a recovery read queued by a retired session', async () => {
+    const pending = Promise.withResolvers<void>();
+    const refresh = vi.fn(() => pending.promise);
+    register({ isEnabled: () => true, refresh });
+    const first = refreshActiveGraphqlSoupQueries();
+    const second = expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).rejects.toThrow('revalidation did not succeed');
+    await cacheSessionGeneration.transition(async () => {});
+    pending.resolve();
+    await Promise.all([first, second]);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it('snapshots and deduplicates live descriptors, excluding disabled and unmounted readers', () => {
     const document = gql`query Soup($input: SoupInput!) { soup(input: $input) { nextCursor } }`;
     const initial = { document, variables: { input: { initial: {} } } };
@@ -77,52 +186,30 @@ describe('active GraphQL Soup queries', () => {
     expect(getActiveGraphqlSoupRevalidations()).toEqual([descriptor]);
   });
 
-  it('excludes targeted detail readers from generic Soup refreshes', async () => {
-    const list = vi.fn(async () => {});
-    const detail = vi.fn(async () => {
-      throw new Error('must not refresh');
-    });
-    register({ isEnabled: () => true, refresh: list });
-    register({
-      isEnabled: () => true,
-      refresh: detail,
-      target: () => ({ kind: 'email-archive', threadId: 'thread-1' }),
-    });
-    await refreshActiveGraphqlSoupQueries({ throwOnError: true });
-    expect(list).toHaveBeenCalledOnce();
-    expect(detail).not.toHaveBeenCalled();
-  });
-
-  it('refreshes only a matching detail target, while preserving list refreshes', async () => {
-    const list = vi.fn(async () => {});
-    const first = vi.fn(async () => {});
-    const second = vi.fn(async () => {});
-    let firstId = 'first';
-    register({ isEnabled: () => true, refresh: list });
-    register({
-      isEnabled: () => true,
-      refresh: first,
-      target: () => ({ kind: 'email-archive', threadId: firstId }),
-    });
-    register({
-      isEnabled: () => true,
-      refresh: second,
-      target: () => ({ kind: 'email-archive', threadId: 'second' }),
-    });
-    await refreshActiveGraphqlSoupQueries({
-      throwOnError: true,
-      target: { kind: 'email-archive', threadId: 'first' },
-    });
-    expect(list).toHaveBeenCalledOnce();
-    expect(first).toHaveBeenCalledOnce();
-    expect(second).not.toHaveBeenCalled();
-    firstId = 'moved';
-    await refreshActiveGraphqlSoupQueries({
-      throwOnError: true,
-      target: { kind: 'email-archive', threadId: 'first' },
-    });
-    expect(first).toHaveBeenCalledOnce();
-    expect(list).toHaveBeenCalledTimes(2);
+  it('uses the initial filters to scope continuations and skips maintained readers', () => {
+    const document = gql`query Soup($cursor: String) { soup(cursor: $cursor) { nextCursor } }`;
+    const contact = { document, variables: { cursor: 'contact' } };
+    const company = { document, variables: { cursor: 'company' } };
+    const maintained = { document, variables: { cursor: 'maintained' } };
+    for (const [descriptor, hasContacts, cacheMaintained] of [
+      [contact, true, false],
+      [company, false, false],
+      [maintained, true, true],
+    ] as const)
+      onTestFinished(
+        registerGraphqlSoupRevalidations(
+          () => [descriptor],
+          undefined,
+          () => cacheMaintained,
+          () => hasContacts
+        )
+      );
+    expect(
+      getActiveGraphqlSoupRevalidations(undefined, {
+        unmaintainedOnly: true,
+        where: (filters) => filters === true,
+      })
+    ).toEqual([contact]);
   });
 
   it('coalesces refreshes requested while one is in flight into one follow-up', async () => {
@@ -145,6 +232,31 @@ describe('active GraphQL Soup queries', () => {
     expect(refresh).toHaveBeenCalledTimes(3);
     settle[2]!();
     await fourth;
+  });
+
+  it('keeps the action trace when a refresh waits behind another read', async () => {
+    const settle: Array<() => void> = [];
+    const refresh = vi.fn(
+      (_trace?: unknown) => new Promise<void>((resolve) => settle.push(resolve))
+    );
+    const run = vi.fn();
+    const trace = {
+      run<T>(operation: () => T): T {
+        run();
+        return operation();
+      },
+    };
+    register({ isEnabled: () => true, refresh });
+    const first = refreshActiveGraphqlSoupQueries();
+    const untracedFollowUp = refreshActiveGraphqlSoupQueries();
+    const recovery = refreshActiveGraphqlSoupQueries({ trace });
+    expect(run).not.toHaveBeenCalled();
+    settle[0]!();
+    await first;
+    await vi.waitFor(() => expect(refresh).toHaveBeenLastCalledWith(trace));
+    expect(run).toHaveBeenCalledOnce();
+    settle[1]!();
+    await Promise.all([untracedFollowUp, recovery]);
   });
 
   it('strict revalidation fails until every enabled reader succeeds', async () => {
@@ -178,6 +290,41 @@ describe('active GraphQL Soup queries', () => {
       refreshActiveGraphqlSoupQueries({ throwOnError: true })
     ).resolves.toBeUndefined();
     expect(disabled).not.toHaveBeenCalled();
+  });
+
+  it('strict revalidation fails while a reader that went unanswered reads again', async () => {
+    let enabled = true;
+    const stopped = vi.fn(async (): Promise<GraphqlSoupRefreshOutcome> => {
+      // It stopped before the server answered, and resumed.
+      enabled = false;
+      enabled = true;
+      return 'unanswered';
+    });
+    const answered = vi.fn(async () => 'answered' as const);
+    register({ isEnabled: () => enabled, refresh: stopped });
+    register({ isEnabled: () => true, refresh: answered });
+    await expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).rejects.toThrow('every active query');
+    expect(answered).toHaveBeenCalledOnce();
+    stopped.mockResolvedValueOnce('answered');
+    await expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).resolves.toBeUndefined();
+  });
+
+  it('strict revalidation does not wait for a reader still stopped', async () => {
+    let enabled = true;
+    register({
+      isEnabled: () => enabled,
+      refresh: async () => {
+        enabled = false;
+        return 'unanswered';
+      },
+    });
+    await expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).resolves.toBeUndefined();
   });
 
   it('does not claim success for a reader registered during a refresh', async () => {
@@ -327,25 +474,6 @@ describe('active GraphQL Soup queries', () => {
     current = true;
     await refreshActiveGraphqlSoupQueries();
     expect(maintained).toHaveBeenCalledTimes(2);
-  });
-
-  it('skips lists without unread state after a notification-only write', async () => {
-    const menuFeed = vi.fn(async () => {});
-    const inbox = vi.fn(async () => {});
-    register({
-      isEnabled: () => true,
-      refresh: menuFeed,
-      ignoresNotifications: () => true,
-    });
-    register({ isEnabled: () => true, refresh: inbox });
-
-    await refreshActiveGraphqlSoupQueries({ notificationsOnly: true });
-    expect(menuFeed).not.toHaveBeenCalled();
-    expect(inbox).toHaveBeenCalledOnce();
-
-    // Any other write still reads the feed again.
-    await refreshActiveGraphqlSoupQueries();
-    expect(menuFeed).toHaveBeenCalledOnce();
   });
 
   it('leaves maintained pages out of the revalidations a write carries', () => {

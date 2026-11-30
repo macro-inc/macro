@@ -1,11 +1,9 @@
 import {
   materializeCachedGraphqlCrmCompanies,
   useQuickAccessCrmCompaniesQuery,
-} from '@app/features/crm/crm-search';
-import {
-  materializeCachedGraphqlCrmContacts,
   useQuickAccessCrmContactsQuery,
-} from '@app/features/crm/record-adapter';
+} from '@app/features/crm/crm-search';
+import { materializeCachedGraphqlCrmContacts } from '@app/features/crm/record-adapter';
 import { readEntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import { scheduleToEntity } from '@app/features/routines/queries/entities';
 import { useSchedulesQuery } from '@app/features/routines/queries/schedules';

@@ -3,6 +3,7 @@ import { useCreateContext } from '@app/features/command/context/create-context';
 import {
   useCrmCompanyPickerSearch,
   useQuickAccessCrmCompaniesQuery,
+  useQuickAccessCrmContactsQuery,
 } from '@app/features/crm/crm-search';
 import { composeEmail } from '@app/features/email-view/compose-email';
 import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
@@ -44,7 +45,10 @@ import {
 } from '@service-storage/crm-access-authority';
 import { crmEmailPolicyClient } from '@service-storage/crm-email-policy';
 import { crmEmailPrivacyClient } from '@service-storage/crm-email-privacy';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlSoupClient,
+  hasGraphqlCacheHost,
+} from '@service-storage/graphql-soup';
 import { useNavigate } from '@solidjs/router';
 import { useQueryClient } from '@tanstack/solid-query';
 import { createMemo } from 'solid-js';
@@ -115,10 +119,7 @@ import {
   useResetCrmStagesMutation,
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
-import {
-  useCrmContactSearch,
-  useQuickAccessCrmContactsQuery,
-} from './record-adapter';
+import { useCrmContactSearch } from './record-adapter';
 import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
@@ -224,6 +225,7 @@ export function createAppCrmContext(): CrmContext {
     client: useQueryClient(),
     storage: storageServiceClient,
     feedback: toast,
+    hasLiveCache: hasGraphqlCacheHost,
   };
   const userId = useUserId();
   const layout = useSplitLayout();

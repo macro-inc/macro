@@ -1309,7 +1309,7 @@ fn open_cost_on_a_retained_cache() {
     };
     let (storage, first) = open();
     let (batches, backfill, slowest) = timed_batches(&storage);
-    let count = |sql: &str| {
+    let count = |sql: &'static str| {
         required_i64(
             &driver::query(&storage.connection(), sql, vec![]).unwrap()[0],
             0,

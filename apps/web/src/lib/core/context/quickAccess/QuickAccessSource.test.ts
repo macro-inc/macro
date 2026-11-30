@@ -235,13 +235,13 @@ vi.mock('@app/features/crm/crm-search', async () => ({
     query: {},
     companies: () => mocks.companies,
   }),
-}));
-vi.mock('@app/features/crm/record-adapter', async () => ({
-  ...(await import('@app/features/crm/queries/graphql')),
   useQuickAccessCrmContactsQuery: () => ({
     query: { refetch: vi.fn() },
     contacts: () => mocks.crmContacts,
   }),
+}));
+vi.mock('@app/features/crm/record-adapter', async () => ({
+  ...(await import('@app/features/crm/queries/graphql')),
 }));
 vi.mock('@queries/soup/quick-access-skills', () => ({
   useQuickAccessSkillsQuery: () => ({ query: {}, skills: () => [] }),

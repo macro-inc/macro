@@ -22,6 +22,7 @@ Chat's desktop sidebar, mobile conversation lists, section membership, and route
 - Keep failed referenced lookups retryable and omit successfully unavailable channel favorites from the rail without deleting saved favorites.
 - Require a cached or fetched Soup page before treating missing reference IDs as unavailable; an empty offline index proves nothing.
 - Keep `channels.sidebar.*.render`, `channels.sidebar.references`, and Soup cache/network phases under the routed flow.
+- Open Live rows through `openChannelCallTab` with the selected call ID for pre-join; only already-joined rows omit it to return to the live view.
 
 ## Checks
 

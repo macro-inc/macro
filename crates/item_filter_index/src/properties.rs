@@ -108,6 +108,9 @@ pub fn compile_soup(
     ast: &EntityFilterAst,
     request: SoupFlatRequest,
 ) -> Result<LocalCompileOutcome, CompileError> {
+    if let Some(outcome) = crm::compile(ast, request)? {
+        return Ok(outcome);
+    }
     if !supported(ast) {
         return Ok(LocalCompileOutcome::Unsupported(
             UnsupportedReason::GlobalProperties,

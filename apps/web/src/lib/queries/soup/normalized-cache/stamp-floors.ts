@@ -1,3 +1,11 @@
+import { ReactiveMap } from '@solid-primitives/map';
+import { batch, untrack } from 'solid-js';
+
+type Floor = { stamp: string; expiresAt?: number };
+
+// What a long session keeps; the oldest raise goes first.
+const MAX_FLOORS = 200;
+
 /**
  * Optimistic timestamp floors keyed by entity id.
  *
@@ -9,20 +17,36 @@
  * max(server, floor). By default an entry clears when the value catches up.
  * Consumers that also map optimistic snapshots can retain floors briefly:
  * seeing the local stamp is not proof that an older refetch cannot arrive.
+ * Either way at most 200 floors are kept, the oldest raise dropped first.
  *
- * Import-free on purpose: floors sit below the normalized cache, the entity
- * mappers, and the list-view gates, which would otherwise form an import
- * cycle.
+ * Reads are reactive per entity: a GraphQL list maps each row in its own
+ * computation and keeps the same record when only the floor moves, so
+ * raising an entity's floor maps again the rows that read that entity, and
+ * no other row.
+ *
+ * Free of app imports on purpose: floors sit below the normalized cache, the
+ * entity mappers, and the list-view gates, which would otherwise form an
+ * import cycle.
  */
 export function createStampFloors(options: { retainForMs?: number } = {}) {
-  const maxRetainedFloors = 200;
-  const floors = new Map<string, { stamp: string; expiresAt?: number }>();
+  const floors = new ReactiveMap<string, Floor>();
   const { retainForMs } = options;
 
-  function getFloor(entityId: string) {
+  // A read must not write the map, or the computation reading it would run
+  // again at once. Clear the floor after the read, unless a raise has
+  // replaced it since.
+  function clearAfterRead(entityId: string, floor: Floor): void {
+    queueMicrotask(() => {
+      if (untrack(() => floors.get(entityId)) === floor)
+        floors.delete(entityId);
+    });
+  }
+
+  // Tracks only `entityId` when read in a computation.
+  function readFloor(entityId: string) {
     const floor = floors.get(entityId);
     if (floor?.expiresAt !== undefined && floor.expiresAt <= Date.now()) {
-      floors.delete(entityId);
+      clearAfterRead(entityId, floor);
       return undefined;
     }
     return floor;
@@ -31,23 +55,32 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
   return {
     /** Record `stamp` as the entity's floor unless a newer one is held. */
     raise(entityId: string, stamp: string): void {
-      const current = getFloor(entityId);
-      if (
-        current === undefined ||
-        new Date(stamp).getTime() > new Date(current.stamp).getTime()
-      ) {
-        floors.delete(entityId);
-        floors.set(entityId, {
-          stamp,
-          expiresAt:
-            retainForMs === undefined ? undefined : Date.now() + retainForMs,
+      // A raise must not track, or raising a floor inside a computation would
+      // make it depend on its own write.
+      untrack(() => {
+        const current = readFloor(entityId);
+        if (
+          current !== undefined &&
+          new Date(stamp).getTime() <= new Date(current.stamp).getTime()
+        )
+          return;
+        batch(() => {
+          // Re-insert, so the map's order is raise order for the cap below.
+          floors.delete(entityId);
+          floors.set(entityId, {
+            stamp,
+            expiresAt:
+              retainForMs === undefined ? undefined : Date.now() + retainForMs,
+          });
+          // Cap the session state: retained floors do not clear on reads, and
+          // a floor no list reads (an own touch on an entity no list shows)
+          // never meets the read that would clear it.
+          if (floors.size > MAX_FLOORS) {
+            const oldest = floors.keys().next().value;
+            if (oldest !== undefined) floors.delete(oldest);
+          }
         });
-        // Retained floors do not clear on reads, so cap their session state.
-        if (retainForMs !== undefined && floors.size > maxRetainedFloors) {
-          const oldest = floors.keys().next().value;
-          if (oldest !== undefined) floors.delete(oldest);
-        }
-      }
+      });
     },
 
     /**
@@ -58,20 +91,20 @@ export function createStampFloors(options: { retainForMs?: number } = {}) {
       entityId: string,
       serverValue: string | null | undefined
     ): string | null | undefined {
-      const floor = getFloor(entityId);
+      const floor = readFloor(entityId);
       if (floor === undefined) return serverValue;
       if (
         serverValue &&
         new Date(serverValue).getTime() >= new Date(floor.stamp).getTime()
       ) {
-        if (retainForMs === undefined) floors.delete(entityId);
+        if (retainForMs === undefined) clearAfterRead(entityId, floor);
         return serverValue;
       }
       return floor.stamp;
     },
 
     has(entityId: string): boolean {
-      return getFloor(entityId) !== undefined;
+      return readFloor(entityId) !== undefined;
     },
 
     /** Test-only: reset all floors between cases. */

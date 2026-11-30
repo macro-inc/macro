@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { visibleTimeout } from './visible-timeout';
+import { visibleStopwatch, visibleTimeout } from './visible-timeout';
 
 let state: DocumentVisibilityState = 'visible';
 
@@ -47,4 +47,19 @@ it('never calls back once canceled', () => {
   vi.advanceTimersByTime(100);
   expect(expired).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('measures visible time only, and stops when told to', () => {
+  const stopwatch = visibleStopwatch();
+  vi.advanceTimersByTime(6);
+  show('hidden');
+  vi.advanceTimersByTime(1_000);
+  show('visible');
+  vi.advanceTimersByTime(3);
+  expect(stopwatch.elapsedMs()).toBe(9);
+  stopwatch.stop();
+  vi.advanceTimersByTime(100);
+  show('hidden');
+  show('visible');
+  expect(stopwatch.elapsedMs()).toBe(9);
 });

@@ -176,6 +176,9 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
               queryKey: crmKeys.companyContacts(companyId).queryKey,
             }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+          // The rename writes no Soup row and the cache dropped the contact,
+          // so the lists that held it read it again.
+          refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrmContacts }),
         ]);
       },
     }),
@@ -223,7 +226,12 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                     hidden,
                   };
                   await Promise.all([
-                    cacheWrite.commit({ contactIds: [contactId], hidden }),
+                    // A restored contact stays hidden while its company is,
+                    // which only the re-read knows.
+                    cacheWrite.commit({
+                      contactIds: hidden ? [contactId] : [],
+                      hidden,
+                    }),
                     updateVisibilityDetails(
                       deps.client,
                       change,
@@ -232,9 +240,11 @@ export function useSetContactHiddenMutation(deps: CrmRecordDependencies) {
                   ]);
                   if (!cacheWrite.isCurrent()) return;
                   await Promise.all([
+                    // Both ways contact lists read again: a hidden contact
+                    // can hand its email to another the cache cannot vouch
+                    // for, as an email edit can.
                     refreshActiveGraphqlSoupQueries({
                       where: listCanIncludeCrmContacts,
-                      unmaintainedOnly: true,
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityQueryFilter(change),

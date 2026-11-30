@@ -100,6 +100,11 @@ fn extend_document(
     if document.partition == item_filter_index::calls::partition() {
         return ProjectionMutation::Replace(document);
     }
+    if crate::crm::is_partition(&document.partition) {
+        // CRM lists compile without property or favorite filters, so their
+        // documents are complete without that evidence.
+        return ProjectionMutation::Replace(document);
+    }
     let Some(properties) = properties.filter(|facts| {
         facts
             .iter()
@@ -213,6 +218,10 @@ pub async fn augment_authoritative_response<S: DurableRead>(
             crate::mail::reconciliation::first_page_updates(storage, variables, data, &result)
                 .await?,
         );
+    }
+    // Quick Access reads its companies with the preview page.
+    if reuse_stored_identity && matches!(operation, Some("Soup" | "SoupPreviewPage")) {
+        result.extend(crate::crm::first_page_updates(storage, variables, data, &result).await?);
     }
     Ok(result)
 }

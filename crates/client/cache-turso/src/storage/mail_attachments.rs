@@ -43,6 +43,7 @@
 //! reads. A record the cache does not hold, or holds without a type, gives none.
 
 use super::*;
+use crate::sql::Sql;
 use cache_core::identity;
 use cache_core::queue::{decode_optimistic_source, encode_optimistic_source};
 use cache_core::value::CacheValue;
@@ -81,13 +82,17 @@ pub(super) enum Position {
 /// marked shadow left records the facts written.
 pub(super) fn open(connection: &Db) -> Result<Option<Position>, TursoStorageError> {
     match derived_sorts::ensure_version(connection)? {
-        Some(Position::Queue) => driver::write_transaction(connection, || {
-            let step = step(connection, Position::Queue)?;
-            derived_sorts::save_attachment_position(connection, step.next)?;
-            Ok(step.next)
-        }),
+        // The queued writes' batch rewrites their optimistic layers, which a
+        // crash must not take back, as a tier's rewrite in `schema_store`.
+        Some(Position::Queue) => {
+            driver::write_transaction(connection, driver::Durability::Durable, || {
+                let step = step(connection, Position::Queue)?;
+                derived_sorts::save_attachment_position(connection, step.next)?;
+                Ok(step.next)
+            })
+        }
         Some(Position::Doubted) if doubted(connection)?.is_empty() => {
-            driver::write_transaction(connection, || {
+            driver::write_transaction(connection, driver::Durability::Cache, || {
                 derived_sorts::save_attachment_position(connection, None)
             })?;
             Ok(None)
@@ -276,9 +281,9 @@ fn doubt_mail_shadow_kinds(connection: &Db) -> Result<u64, TursoStorageError> {
     parameters.extend(mail::DOCUMENT_PROFILES.iter().map(|profile| text(profile)));
     let shadows = driver::query(
         connection,
-        &format!(
-            "SELECT id FROM optimistic_index_documents WHERE partition = ?1 AND state = ?2 AND profile IN ({})",
-            derived_sorts::placeholders(3, mail::DOCUMENT_PROFILES.len())
+        &crate::sql!(
+            "SELECT id FROM optimistic_index_documents WHERE partition = ?1 AND state = ?2 AND profile IN ({profiles})",
+            profiles = derived_sorts::placeholders(3, mail::DOCUMENT_PROFILES.len())
         ),
         parameters,
     )?
@@ -328,9 +333,9 @@ pub(super) fn doubted(connection: &Db) -> Result<Vec<PredicateRecordKey>, TursoS
     parameters.extend(mail::DOCUMENT_PROFILES.iter().map(|profile| text(profile)));
     let rows = driver::query(
         connection,
-        &format!(
-            "SELECT d.id, d.record_key, u.attribute FROM optimistic_index_documents AS d JOIN optimistic_uncertain_attributes AS u ON u.document_id = d.id WHERE d.partition = ?1 AND d.state = ?2 AND d.profile IN ({}) ORDER BY d.id",
-            derived_sorts::placeholders(3, mail::DOCUMENT_PROFILES.len())
+        &crate::sql!(
+            "SELECT d.id, d.record_key, u.attribute FROM optimistic_index_documents AS d JOIN optimistic_uncertain_attributes AS u ON u.document_id = d.id WHERE d.partition = ?1 AND d.state = ?2 AND d.profile IN ({profiles}) ORDER BY d.id",
+            profiles = derived_sorts::placeholders(3, mail::DOCUMENT_PROFILES.len())
         ),
         parameters,
     )?;
@@ -418,8 +423,9 @@ fn backfill_batch(
     // statement let the planner scan every thread record for each batch.
     let rows = driver::query(
         connection,
-        &format!(
-            "SELECT id, record_key FROM {documents} WHERE profile = ?1 AND partition = ?2 AND state = 0 AND id > ?3 ORDER BY id LIMIT ?4"
+        &crate::sql!(
+            "SELECT id, record_key FROM {documents} WHERE profile = ?1 AND partition = ?2 AND state = 0 AND id > ?3 ORDER BY id LIMIT ?4",
+            documents
         ),
         vec![
             text(profile),
@@ -491,7 +497,11 @@ fn mime_types(
 }
 
 /// Drops the attachment facts of `documents`, at most [`BATCH_SIZE`] of them.
-fn delete(connection: &Db, exact: &str, documents: &[i64]) -> Result<(), TursoStorageError> {
+fn delete(
+    connection: &Db,
+    exact: &'static str,
+    documents: &[i64],
+) -> Result<(), TursoStorageError> {
     if documents.is_empty() {
         return Ok(());
     }
@@ -507,24 +517,31 @@ fn delete(connection: &Db, exact: &str, documents: &[i64]) -> Result<(), TursoSt
 /// planner off the lookup index (attribute, value, document_id), on which it
 /// read every attachment fact written so far, so each batch took longer than
 /// the last.
-pub(super) fn delete_sql(exact: &str, count: usize) -> String {
-    format!(
-        "DELETE FROM {exact} WHERE +attribute = ?1 AND document_id IN ({})",
-        derived_sorts::placeholders(2, count)
+pub(super) fn delete_sql(exact: &'static str, count: usize) -> Sql {
+    crate::sql!(
+        "DELETE FROM {exact} WHERE +attribute = ?1 AND document_id IN ({documents})",
+        exact,
+        documents = derived_sorts::placeholders(2, count)
     )
 }
 
 /// Writes `facts`, a statement per [`INSERT_BATCH_SIZE`] of them.
 fn insert(
     connection: &Db,
-    exact: &str,
+    exact: &'static str,
     facts: &[(i64, mail::AttachmentKind)],
 ) -> Result<(), TursoStorageError> {
     for chunk in facts.chunks(INSERT_BATCH_SIZE) {
-        let rows = (0..chunk.len())
-            .map(|index| format!("(?{}, ?1, ?{})", index * 2 + 2, index * 2 + 3))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let rows = Sql::join(
+            (0..chunk.len()).map(|index| {
+                crate::sql!(
+                    "({document}, ?1, {value})",
+                    document = Sql::placeholder(index * 2 + 2),
+                    value = Sql::placeholder(index * 2 + 3)
+                )
+            }),
+            ", ",
+        );
         let mut parameters = Vec::with_capacity(chunk.len() * 2 + 1);
         parameters.push(text(mail::ATTACHMENT_ATTRIBUTE));
         for (document_id, kind) in chunk {
@@ -535,8 +552,10 @@ fn insert(
         }
         driver::execute(
             connection,
-            &format!(
-                "INSERT INTO {exact} (document_id, attribute, value) VALUES {rows} ON CONFLICT DO NOTHING"
+            &crate::sql!(
+                "INSERT INTO {exact} (document_id, attribute, value) VALUES {rows} ON CONFLICT DO NOTHING",
+                exact,
+                rows
             ),
             parameters,
         )?;
