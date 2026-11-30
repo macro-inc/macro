@@ -1,6 +1,8 @@
 // Fakes for the by-ID read tests: urql clients that answer only what a test
 // sends, and a cache host whose answers it shapes. Each test file mocks
 // `@service-storage/graphql-soup`, whose client and host getters these set.
+
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
@@ -25,6 +27,7 @@ import {
 } from '../../../graphql-cache/protocol';
 import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { createSoupLiveQuery } from './create-soup-live-query';
+import { recoverActiveGraphqlSoupQueries } from './recover-queries';
 
 export const REVISION_0 = '0';
 export const REVISION_1 = '1';
@@ -303,4 +306,18 @@ export async function landWithCacheHolding(held: {
   first.resolve();
   await vi.advanceTimersByTimeAsync(0);
   return read;
+}
+
+/**
+ * The strict reread a committed write runs: `recovered` turns true only once
+ * every applicable reader's own read has the server's answer, and stays false
+ * while one that stopped before it reads again or after the last retry.
+ */
+export function recoverAfterWrite() {
+  const state = { recovered: false };
+  const watch = async () => {
+    state.recovered = await recoverActiveGraphqlSoupQueries();
+  };
+  fireAndForget(watch(), 'by-id-read-test');
+  return state;
 }

@@ -73,6 +73,7 @@ import {
   holding,
   mountById,
   newer,
+  recoverAfterWrite,
 } from './by-id-read.test-helpers';
 import { createGraphqlSoupDeletion } from './optimistic-deletions';
 
@@ -314,13 +315,12 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       // A write's reread of the list goes out before the delete commits.
       const owner = read.network.executions[0].context.networkRevalidation;
       const rereading = owner?.revalidate({ run: (work) => work() });
       expect(read.network.executions).toHaveLength(2);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.network.executions).toHaveLength(2);
       read.network.executions[1].nextFromNetwork(
         graphqlSoupPage({ items: [newer, directOnly], next_cursor: null })
@@ -331,11 +331,10 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       expect(read.network.executions).toHaveLength(3);
       read.network.executions[2].complete();
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -347,7 +346,6 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       const paging = read.query.fetchNextPage();
       read.network.executions[1].nextFromNetwork(
@@ -358,7 +356,7 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       const owner = read.network.executions[0].context.networkRevalidation;
       const rereading = owner?.revalidate({ run: (work) => work() });
       expect(read.network.executions).toHaveLength(3);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.network.executions).toHaveLength(3);
       read.network.executions[2].nextFromNetwork(
         graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
@@ -385,11 +383,10 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       });
       read.network.executions[5].complete();
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -401,7 +398,6 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       const paging = read.query.fetchNextPage();
       // A write's reread of the list, asked before the delete commits,
@@ -409,7 +405,7 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       const owner = read.network.executions[0].context.networkRevalidation;
       const rereading = owner?.revalidate({ run: (work) => work() });
       expect(read.network.executions).toHaveLength(2);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.network.executions).toHaveLength(2);
       read.network.executions[1].nextFromNetwork(
         graphqlSoupPage({ items: [], next_cursor: null })
@@ -427,11 +423,10 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       expect(read.network.executions).toHaveLength(4);
       read.network.executions[3].complete();
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -444,14 +439,13 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       const paging = read.query.fetchNextPage();
       read.network.executions[1].nextFromNetwork(
         graphqlSoupPage({ items: [], next_cursor: null })
       );
       await paging;
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       read.network.executions[2].nextFromNetwork(
         graphqlSoupPage({ items: [newer, directOnly], next_cursor: 'next' })
       );
@@ -468,11 +462,10 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
         graphqlSoupPage({ items: [], next_cursor: null })
       );
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -514,7 +507,6 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     let other: { unsubscribe(): void } | undefined;
     try {
       await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
@@ -532,28 +524,27 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
         .subscribe(() => {});
       await vi.advanceTimersByTimeAsync(0);
       expect(sends).toHaveLength(2);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       await vi.advanceTimersByTimeAsync(0);
       expect(sends).toHaveLength(3);
       // urql hands that earlier answer to this reader too, which settles
       // its refresh with no answer of its own.
       respond(1, lastPage(newer, directOnly));
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
       respond(2, lastPage(newer));
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
       // The deletion reads again, and that read's own answer releases it.
       await vi.advanceTimersByTimeAsync(1_000);
       expect(sends).toHaveLength(4);
       respond(3, lastPage(newer));
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([]);
+      expect(recovery.recovered).toBe(true);
     } finally {
       other?.unsubscribe();
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -579,6 +570,7 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
         isEnabled: read.query.isEnabled,
         refresh: read.query.refresh,
       });
+      // The committed delete hides its row from every reader.
       const deletion = createGraphqlSoupDeletion([directKey]);
       let other: { unsubscribe(): void } | undefined;
       try {
@@ -594,6 +586,7 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
         await vi.advanceTimersByTimeAsync(0);
         expect(sends).toHaveLength(3);
         deletion.settle([directKey]);
+        const recovery = recoverAfterWrite();
         await vi.advanceTimersByTimeAsync(0);
         expect(sends).toHaveLength(4);
         respond(3, firstPage(newer));
@@ -616,7 +609,7 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
         await vi.advanceTimersByTimeAsync(0);
         respond(4, lastPage());
         await vi.advanceTimersByTimeAsync(0);
-        expect(deletion.keys()).toEqual([directKey]);
+        expect(recovery.recovered).toBe(false);
         expect(ids(read)).toEqual(['cached']);
       } finally {
         other?.unsubscribe();
@@ -710,9 +703,8 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.network.executions).toHaveLength(2);
       setEnabled(false);
       setEnabled(true);
@@ -723,11 +715,10 @@ describe('a direct refresh asked while another is out, or outliving a stop', () 
       read.network.executions[2].complete();
       await vi.advanceTimersByTimeAsync(0);
       expect(read.query.isEnabled()).toBe(true);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });

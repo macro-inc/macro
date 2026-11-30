@@ -68,8 +68,8 @@ import {
   holding,
   mountById,
   newer,
+  recoverAfterWrite,
 } from './by-id-read.test-helpers';
-import { createGraphqlSoupDeletion } from './optimistic-deletions';
 
 const ids = (read: ReturnType<typeof mountById>) =>
   read.query.data()?.map(({ id }) => id);
@@ -148,12 +148,11 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       await vi.advanceTimersByTimeAsync(0);
       expect(read.wrapped.executions).toHaveLength(0);
       // The delete committed: the guard holds until the reader's server read.
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.wrapped.executions).toHaveLength(1);
       setEnabled(false);
       expect(read.wrapped.executions[0].ended).toBe(true);
@@ -161,16 +160,15 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       await vi.advanceTimersByTimeAsync(0);
       expect(read.wrapped.executions).toHaveLength(2);
       expect(read.wrapped.executions[1].ended).toBe(false);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
       read.wrapped.executions[1].next(
         graphqlSoupPage({ items: [newer], next_cursor: null })
       );
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([]);
+      expect(recovery.recovered).toBe(true);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -185,17 +183,16 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       await vi.advanceTimersByTimeAsync(0);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.wrapped.executions).toHaveLength(1);
       setEnabled(false);
       expect(read.wrapped.executions[0].ended).toBe(true);
       queueMicrotask(() => setEnabled(true));
       await vi.advanceTimersByTimeAsync(0);
       expect(read.query.isEnabled()).toBe(true);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
       // The guard reads again; the server's answer releases it.
       for (const execution of read.wrapped.executions)
         if (!execution.ended)
@@ -209,11 +206,10 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
             graphqlSoupPage({ items: [newer], next_cursor: null })
           );
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([]);
+      expect(recovery.recovered).toBe(true);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -226,7 +222,6 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
       read.network.executions[0].nextFromNetwork(
@@ -234,23 +229,22 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       );
       // The cache has not answered: the direct pages show.
       await vi.advanceTimersByTimeAsync(0);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.network.executions).toHaveLength(2);
       setEnabled(false);
       setEnabled(true);
       await vi.advanceTimersByTimeAsync(0);
       expect(read.network.executions[1].ended).toBe(true);
       expect(read.network.executions[2].ended).toBe(false);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
       read.network.executions[2].nextFromNetwork(
         graphqlSoupPage({ items: [newer], next_cursor: null })
       );
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([]);
+      expect(recovery.recovered).toBe(true);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -262,7 +256,6 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
       read.network.executions[0].nextFromNetwork(
@@ -270,7 +263,7 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       );
       // The cache has not answered: the direct pages show.
       await vi.advanceTimersByTimeAsync(0);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.network.executions).toHaveLength(2);
       // Asked while the guard's refresh is out: it reads after that one.
       const refresh = read.query.refresh();
@@ -282,11 +275,10 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       await expect(refresh).resolves.toBe('unanswered');
       await vi.advanceTimersByTimeAsync(0);
       expect(read.query.isEnabled()).toBe(true);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -341,7 +333,6 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS);
       read.network.executions[0].nextFromNetwork(
@@ -350,7 +341,7 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       // The cache has not answered: the direct pages show.
       await vi.advanceTimersByTimeAsync(0);
       const paging = read.query.fetchNextPage();
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       // The refresh waits behind the Load More.
       expect(read.network.executions).toHaveLength(2);
       // The reset cancels both before the refresh's request goes out.
@@ -358,7 +349,7 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       await paging;
       await vi.advanceTimersByTimeAsync(0);
       expect(read.network.executions[1].ended).toBe(true);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
       // The refresh reads again; the server's answer releases the guard.
       const reread = read.network.executions[2];
       expect(reread?.ended).toBe(false);
@@ -366,11 +357,10 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
         graphqlSoupPage({ items: [newer], next_cursor: null })
       );
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([]);
+      expect(recovery.recovered).toBe(true);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -387,10 +377,9 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       isEnabled: read.query.isEnabled,
       refresh: read.query.refresh,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       await vi.advanceTimersByTimeAsync(0);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       // Stopped and resumed: the refresh waits for the resumed read.
       setEnabled(false);
       setEnabled(true);
@@ -401,7 +390,7 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       await vi.advanceTimersByTimeAsync(0);
       expect(read.query.isEnabled()).toBe(true);
       expect(read.wrapped.executions[1].ended).toBe(true);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
       // The refresh reads the new scope; its answer releases the guard.
       for (const execution of read.wrapped.executions)
         if (!execution.ended)
@@ -409,11 +398,10 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
             graphqlSoupPage({ items: [newer], next_cursor: null })
           );
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([]);
+      expect(recovery.recovered).toBe(true);
     } finally {
       untrackReader();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
@@ -437,12 +425,10 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
         isEnabled: read.query.isEnabled,
         refresh: read.query.refresh,
       });
-      const deletion = createGraphqlSoupDeletion([directKey]);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([]);
+      expect(recovery.recovered).toBe(true);
       untrackReader();
-      deletion.release();
     } finally {
       read.dispose();
       vi.useRealTimers();
@@ -465,10 +451,9 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       isEnabled: () => true,
       refresh: () => other.promise,
     });
-    const deletion = createGraphqlSoupDeletion([directKey]);
     try {
       await vi.advanceTimersByTimeAsync(0);
-      deletion.settle([directKey]);
+      const recovery = recoverAfterWrite();
       expect(read.wrapped.executions).toHaveLength(1);
       setLimit(undefined);
       await vi.advanceTimersByTimeAsync(0);
@@ -478,13 +463,12 @@ describe('an explicit refresh whose reader ends or stops while it waits', () => 
       expect(read.query.isEnabled()).toBe(true);
       other.resolve();
       await vi.advanceTimersByTimeAsync(0);
-      expect(deletion.keys()).toEqual([directKey]);
+      expect(recovery.recovered).toBe(false);
     } finally {
       untrackOther();
       untrackReader();
       other.resolve();
       read.dispose();
-      deletion.release();
       vi.useRealTimers();
     }
   });
