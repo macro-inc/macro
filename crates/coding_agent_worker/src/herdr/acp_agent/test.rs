@@ -455,6 +455,10 @@ async fn commands_are_advertised_after_successful_new_and_load_responses() {
         .await;
     assert_eq!(output.try_recv().unwrap()["id"], 2);
     assert_eq!(output.try_recv().unwrap(), commands);
+    assert_eq!(
+        output.try_recv().unwrap(),
+        json!({"jsonrpc":"2.0", "method":"_session/credential_stale", "params":{"sessionId":id, "stale":false}})
+    );
     assert!(output.try_recv().is_err());
 
     adapter

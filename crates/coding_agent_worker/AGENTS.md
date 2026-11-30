@@ -263,7 +263,10 @@ external chat replies depend on it. Direct session controls still mint IDs.
 - `README.md` in this directory is the native herdr behavior contract —
   update it alongside `src/herdr/` changes.
 - MCP server selection is supplied by `agent_harness` when the session binds;
-  native launch forwards that list, with credentials refreshed on launch/resume.
+  native launch forwards that list. A running agent keeps its launch credential
+  across a re-bind (`_session/credential`, `src/herdr/acp_agent/credential.rs`);
+  a replaced one is reported stale and refreshed by relaunching before the next
+  prompt (README.md, "Native controls and MCP").
 
 Macro computers replace the managed `/workspace` placeholder with their configured
 workspace on session start. The enrollment deployment's egress URL is

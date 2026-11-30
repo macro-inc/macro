@@ -34,6 +34,12 @@ impl Adapter {
         self.respond(id, result);
         if let Some(session) = session {
             self.notify_update(&session, available(self.options.kind));
+            // After the load's response, so Macro has the session open.
+            if method == "session/load"
+                && let Ok(loaded) = self.session(&json!({"sessionId": session}))
+            {
+                self.report_credential(&loaded);
+            }
         }
     }
 }
