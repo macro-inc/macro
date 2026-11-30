@@ -93,13 +93,19 @@ export function createPrActions(
     if (id) invalidatePrForeignEntity(id);
     queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
   };
+  let otherWriteRevision = 0;
   const setDraft = useSetGithubPullRequestDraftMutation();
   const setState = useSetGithubPullRequestStateMutation();
   const autoMerge = useSetGithubPullRequestAutoMergeMutation();
   const otherWritePending = () =>
     setDraft.isPending || setState.isPending || autoMerge.isPending;
   const merge = createMergePullRequestAction({
-    confirm: (target) => confirmMerge(target, owner),
+    confirm: async (target) => {
+      // A completed sibling write also supersedes the older confirmation intent.
+      const revision = otherWriteRevision;
+      const confirmed = await confirmMerge(target, owner);
+      return confirmed && revision === otherWriteRevision;
+    },
     onMerged: (target) => refresh(target.foreignEntityId),
     canMerge: () => !otherWritePending(),
   });
@@ -128,6 +134,7 @@ export function createPrActions(
   ) => {
     const data = detail();
     if (!data || pending() || data.pullRequest.status !== 'open') return;
+    otherWriteRevision += 1;
     const operation = startUiOperation('pr.merge_when_ready', {
       attributes: {
         'foreign_entity.id': data.id,
@@ -155,6 +162,7 @@ export function createPrActions(
     request: () => Promise<unknown>,
     copy: { done: string; failed: string }
   ) => {
+    otherWriteRevision += 1;
     try {
       await request();
     } catch (error) {

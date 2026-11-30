@@ -112,60 +112,67 @@ afterEach(() => {
 });
 
 describe('PullRequestActionsButton', () => {
-  it('does not confirm a concurrent merge while automatic merging is changing', async () => {
-    let confirm: ((value: boolean) => void) | undefined;
-    const confirmation = new Promise<boolean>((resolve) => {
-      confirm = resolve;
-    });
-    let release: (() => void) | undefined;
-    const changing = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const snapshot: GithubPullRequestMergeOptions = {
-      allowedMergeMethods: ['squash'],
-      defaultMergeMethod: 'squash',
-      autoMergeAllowed: true,
-      autoMerge: { mergeMethod: 'squash', enabledByLogin: null },
-      mergeQueue: { required: false, mergeMethod: null, entry: null },
-      viewerCanEnableAutoMerge: true,
-      viewerCanDisableAutoMerge: true,
-    };
-    vi.mocked(
-      authServiceClient.setGithubPullRequestAutoMerge
-    ).mockImplementation(async () => {
-      await changing;
-      return ok(snapshot);
-    });
-    let actions: ReturnType<typeof createPrActions> | undefined;
-    const { unmount } = render(() => (
-      <QueryClientProvider client={queryClient}>
-        {(() => {
-          actions = createPrActions(
-            () => pullRequest({}),
-            () => confirmation
-          );
-          return null;
-        })()}
-      </QueryClientProvider>
-    ));
-    if (!actions) throw new Error('PR actions did not initialize');
-    const merging = actions.mergeWithMethod('squash');
-    const automatic = actions.setMergeWhenReady(true, 'squash');
-    try {
-      await waitFor(() =>
-        expect(
-          authServiceClient.setGithubPullRequestAutoMerge
-        ).toHaveBeenCalledOnce()
-      );
-      confirm?.(true);
-      await merging;
-      expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
-    } finally {
-      release?.();
-      await automatic;
-      unmount();
+  it.each([false, true])(
+    'discards a merge confirmation after another write starts (completed: %s)',
+    async (completeBeforeConfirm) => {
+      let confirm: ((value: boolean) => void) | undefined;
+      const confirmation = new Promise<boolean>((resolve) => {
+        confirm = resolve;
+      });
+      let release: (() => void) | undefined;
+      const changing = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const snapshot: GithubPullRequestMergeOptions = {
+        allowedMergeMethods: ['squash'],
+        defaultMergeMethod: 'squash',
+        autoMergeAllowed: true,
+        autoMerge: { mergeMethod: 'squash', enabledByLogin: null },
+        mergeQueue: { required: false, mergeMethod: null, entry: null },
+        viewerCanEnableAutoMerge: true,
+        viewerCanDisableAutoMerge: true,
+      };
+      vi.mocked(
+        authServiceClient.setGithubPullRequestAutoMerge
+      ).mockImplementation(async () => {
+        await changing;
+        return ok(snapshot);
+      });
+      let actions: ReturnType<typeof createPrActions> | undefined;
+      const { unmount } = render(() => (
+        <QueryClientProvider client={queryClient}>
+          {(() => {
+            actions = createPrActions(
+              () => pullRequest({}),
+              () => confirmation
+            );
+            return null;
+          })()}
+        </QueryClientProvider>
+      ));
+      if (!actions) throw new Error('PR actions did not initialize');
+      const merging = actions.mergeWithMethod('squash');
+      const automatic = actions.setMergeWhenReady(true, 'squash');
+      try {
+        await waitFor(() =>
+          expect(
+            authServiceClient.setGithubPullRequestAutoMerge
+          ).toHaveBeenCalledOnce()
+        );
+        if (completeBeforeConfirm) {
+          release?.();
+          await automatic;
+        }
+        confirm?.(true);
+        await merging;
+        expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+      } finally {
+        release?.();
+        await automatic;
+        unmount();
+      }
     }
-  });
+  );
   it('marks a draft ready for review, with Close behind the chevron', async () => {
     vi.mocked(authServiceClient.setGithubPullRequestDraft).mockResolvedValue(
       ok({ draft: false })
