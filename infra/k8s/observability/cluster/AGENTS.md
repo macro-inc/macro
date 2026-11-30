@@ -57,6 +57,8 @@ The [README](README.md) has the application list, bootstrap and contract with
 - Port a Datadog monitor: the host stack's `grafana-provisioning/datadog/`
   (recipe in `infra/stacks/observability/AGENTS.md`); render writes its
   `MAPPING.md` too.
+- Change an SLO: the host stack's `grafana-provisioning/slo/objectives.nix`;
+  render writes `slo/SLO.md` too.
 
 ## Checks
 
@@ -96,6 +98,9 @@ The [README](README.md) has the application list, bootstrap and contract with
 - Derived metrics are delta samples: query them with `sum_over_time`, never `rate` or
   `increase` (`modules/derived-metrics/MAPPING.md`).
 - Grafana's contact point **Test** button sends even while `notify` is false.
+- A ConfigMap holds at most 1 MiB. Grafana's alerting ConfigMap is close to a
+  fifth of it; large rule sets get their own ConfigMap, listed in
+  `grafana-alerting`'s `alsoFrom` (`modules/grafana.nix`), as the SLO rules do.
 - Rule state history goes to Loki through the query gateway's one write path,
   `/state-history/loki/api/v1/push` (`macro.edge.stateHistoryUrl`), with basic
   auth Grafana's historian sends (grafana users can point a datasource there);

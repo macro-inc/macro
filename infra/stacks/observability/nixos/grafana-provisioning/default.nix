@@ -22,6 +22,7 @@ let
   dashboard = file: import file { inherit lib; };
   dev = dashboard ./dashboards.nix;
   aws = import ./aws { inherit lib; };
+  slo = dashboard ./slo/dashboards.nix;
   provider = name: files: {
     inherit name files;
     folder = "Macro";
@@ -87,6 +88,20 @@ in
       {
         name = "ci.json";
         dashboard = dashboard ./ci-dashboard.nix;
+      }
+    ])
+    # The on-call home dashboard: Grafana's home page in the cluster
+    # (`dashboards.default_home_dashboard_path`).
+    (provider "macro-home" [
+      {
+        name = "home.json";
+        dashboard = slo.home;
+      }
+    ])
+    (provider "macro-slo" [
+      {
+        name = "slo.json";
+        dashboard = slo.slo;
       }
     ])
     (provider "macro" [
