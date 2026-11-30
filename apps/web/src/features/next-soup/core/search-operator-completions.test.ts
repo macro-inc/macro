@@ -48,6 +48,7 @@ describe('searchOperatorCompletions', () => {
     expect(inserts('launch tag:“Team off')).toEqual(['tag:"Team offsite"']);
     expect(inserts('inbox:te')).toEqual(['inbox:team@example.com']);
     expect(inserts('in:#q')).toEqual(['in:#"Q3 launch"']);
+    expect(inserts('in:q'), 'without the #').toEqual(['in:#"Q3 launch"']);
     expect(inserts('in:inbox')).toEqual([]);
   });
 

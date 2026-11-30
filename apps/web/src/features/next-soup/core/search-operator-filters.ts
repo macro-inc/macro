@@ -24,6 +24,7 @@ import {
   type SearchOperators,
   type SearchOperatorTag,
   type SearchOperatorTaskStatus,
+  type SearchQueryParts,
   searchOperatorIndexes,
 } from './search-operators';
 import {
@@ -119,7 +120,11 @@ function userIds(group: SearchOperatorGroup, userId: string): string[] {
 }
 
 const names = (group: SearchOperatorGroup) =>
-  group.values.flatMap((value) => (value.kind === 'name' ? [value.name] : []));
+  group.values.flatMap((value) =>
+    value.kind === 'name' || value.kind === 'channel-or-label'
+      ? [value.name]
+      : []
+  );
 
 /** The tags a group's bound tokens stand for. */
 const boundTags = (group: SearchOperatorGroup) =>
@@ -217,7 +222,14 @@ export function searchOperatorFilters(
   const [firstGroup = [], ...otherGroups] = tagGroups;
   const tags = tagFilters(oneList ? tagGroups.flat() : firstGroup);
 
-  const indexes = searchOperatorIndexes(read);
+  // The view's lists can't check a Mail label, so an `in:` name without a
+  // `#` leaves mail to the search service.
+  const namesLabel = groupsOf('in').some((group) =>
+    group.values.some((value) => value.kind === 'channel-or-label')
+  );
+  const indexes = searchOperatorIndexes(read).filter(
+    (index) => !namesLabel || index !== 'email'
+  );
   if (indexes.length === 0) matchesNothing = true;
   const allIndexes = indexes.length === SEARCH_OPERATOR_TYPES.length;
 
@@ -240,6 +252,21 @@ export function searchOperatorFilters(
     matchesNothing,
     moreTagGroups: oneList ? [] : otherGroups.map(tagFilters),
   };
+}
+
+/**
+ * The text a query sends the search service: none when an `in:` name alone
+ * is a channel the caller is in, which lists through the view's feed as
+ * `in:#` alone does; its mail label waits for a word.
+ */
+export function searchServiceText(
+  parts: SearchQueryParts,
+  lookup: SearchOperatorLookup
+): string {
+  const namesChannel = parts.channelNamesAlone.some(
+    (name) => lookup.channels(name).length > 0
+  );
+  return namesChannel ? '' : parts.serviceText;
 }
 
 /** `tags` as the view's tag filters, each option once. */

@@ -70,6 +70,42 @@ describe('readSearchOperators', () => {
     ]);
   });
 
+  it('reads from: as who sent it on every kind with a sender', () => {
+    const sender = read('from:Ana@Example.com in:#launch test');
+    expect(sender.groups.map((group) => group.name)).toEqual(['from', 'in']);
+    expect(sender.terms).toEqual(['test']);
+    expect(searchOperatorIndexes(read('from:me launch'))).toEqual([
+      'email',
+      'channels',
+      'calls',
+    ]);
+    expect(searchOperatorIndexes(sender)).toEqual(['channels', 'calls']);
+    expect(
+      searchOperatorIndexes(read('from:me OR from:bo@example.com launch')),
+      'mail meets one sender, not either of two'
+    ).toEqual(['channels', 'calls']);
+    expect(read('from:ana launch').terms).toContain('from:ana');
+    expect(read('-from:me launch').terms).toContain('-from:me');
+    expect(read('type:email from:me launch').terms).toContain('from:me');
+    expect(read('from:me launch', false).terms).toContain('from:me');
+  });
+
+  it('reads in: without a # as the channel and the Mail label of that name', () => {
+    const named = read('in:Battlefield test');
+    expect(named.groups[0]?.values).toEqual([
+      { kind: 'channel-or-label', name: 'Battlefield' },
+    ]);
+    expect(searchOperatorIndexes(named)).toEqual([
+      'email',
+      'channels',
+      'calls',
+    ]);
+    for (const view of ['in:inbox', 'in:sent', 'in:focus'])
+      expect(read(`${view} lunch`).terms, view).toContain(view);
+    expect(read('in:travel lunch', false).terms).toContain('in:travel');
+    expect(read('type:email in:travel lunch').terms).toContain('in:travel');
+  });
+
   it('leaves in:# to Mail where the search or its other operators reach no channel', () => {
     expect(read('in:#travel lunch', false).terms).toContain('in:#travel');
     expect(read('type:email in:#travel lunch').terms).toContain('in:#travel');
@@ -119,6 +155,18 @@ describe('searchQueryParts', () => {
     const parts = searchQueryParts('assignee:me status:in_progress');
     expect(parts.serviceText).toBe('');
     expect(parts.read.operators).toBe(2);
+  });
+
+  it('sends a sender or an in: name alone, which searches the mail it reaches', () => {
+    expect(searchQueryParts('from:me').serviceText).toBe('from:me');
+    expect(searchQueryParts('in:travel').serviceText).toBe('in:travel');
+    expect(searchQueryParts('in:travel').channelNamesAlone).toEqual(['travel']);
+    expect(
+      searchQueryParts('from:me in:travel').channelNamesAlone,
+      'a sender keeps it to mail'
+    ).toEqual([]);
+    expect(searchQueryParts('type:channel from:me').serviceText).toBe('');
+    expect(searchQueryParts('from:me in:#launch').serviceText).toBe('');
   });
 
   it('needs a word with a letter or digit, as the service drops the rest', () => {
@@ -366,7 +414,7 @@ describe('a field that searches channel messages only', () => {
       text.slice(start, end)
     );
 
-  it('reads from: as their sender, as the Search view does beside type:channel', () => {
+  it('reads from: as their sender, as the Search view does', () => {
     const scoped = readSearchOperators(
       splitSearchTerms('from:me launch'),
       true,
@@ -376,8 +424,9 @@ describe('a field that searches channel messages only', () => {
     expect(scoped.groups.map((group) => group.name)).toEqual(['from']);
     expect(scoped.terms).toEqual(['launch']);
     expect(read('type:channel from:me launch').groups).toHaveLength(2);
-    // Everywhere else it is Mail's from:, a word to the service.
-    expect(read('from:me launch').groups).toEqual([]);
+    expect(read('from:me launch').groups.map((group) => group.name)).toEqual([
+      'from',
+    ]);
   });
 
   it('searches only channels, and nothing once an operator leaves them out', () => {

@@ -13,6 +13,7 @@ import {
   searchOperatorFilters,
   searchOperatorQuery,
   searchOperatorTagAst,
+  searchServiceText,
   withSearchOperatorQuery,
 } from './search-operator-filters';
 import {
@@ -203,6 +204,26 @@ describe('searchOperatorFilters', () => {
     expect(searchOperatorQuery(inbox).include?.emailLinkId).toEqual([
       'link-ana',
     ]);
+  });
+});
+
+describe('in: without a #', () => {
+  it('lists a channel of that name through the feed, without the mail label it can’t check', () => {
+    const filters = compile('in:Launch');
+    expect(filters.state.channels.in).toEqual(['channel-launch']);
+    expect(filters.indexes).toEqual(['channels', 'calls']);
+
+    expect(searchServiceText(searchQueryParts('in:launch'), LOOKUP)).toBe('');
+  });
+
+  it('searches mail with that label when no channel has the name', () => {
+    expect(searchServiceText(searchQueryParts('in:travel'), LOOKUP)).toBe(
+      'in:travel'
+    );
+    expect(
+      searchServiceText(searchQueryParts('in:launch lunch'), LOOKUP),
+      'beside a word the service searches both'
+    ).toBe('in:launch lunch');
   });
 });
 

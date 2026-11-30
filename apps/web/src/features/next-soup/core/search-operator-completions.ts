@@ -249,8 +249,8 @@ export function searchOperatorCompletions(
           )
       )
       .with('in', () => {
-        if (value !== '' && !value.startsWith('#')) return [];
-        const typedName = value.slice(1);
+        // A channel is offered by its name typed with or without the `#`.
+        const typedName = value.startsWith('#') ? value.slice(1) : value;
         return values.channels
           .filter((channel) => startsWith(nameAsTyped(channel), typedName))
           .map(
