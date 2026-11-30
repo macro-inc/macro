@@ -71,7 +71,7 @@ function envOverride(env: string | undefined): boolean | undefined {
 
 /**
  * Define a feature flag. Pass `key` for PostHog, or `env` (and no `key`)
- * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_REMINDERS'`.
+ * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_FOO'`.
  *
  * `default` is used when env is unset. A new flag is usually on in dev:
  * `DEV_MODE_ENV` for env-only, `onInDev` (`DEV_MODE_ENV || undefined`) for
@@ -534,16 +534,6 @@ export const enableTimeTracking = defineFlag({
 export const enableTaskTemplates = defineFlag({
   key: 'enable-task-templates',
   env: 'ENABLE_TASK_TEMPLATES',
-  default: onInDev,
-});
-
-// Email snooze: the "Remind me" action, its 'h' shortcut, and the shared
-// time-selection command menu.
-// Every surface routes through `makeCreateReminderAction().canExecute`, so this
-// is the single gate for all of them. PostHog-gated with a dev-mode default.
-export const enableReminders = defineFlag({
-  key: 'enable-reminders',
-  env: 'ENABLE_REMINDERS',
   default: onInDev,
 });
 
