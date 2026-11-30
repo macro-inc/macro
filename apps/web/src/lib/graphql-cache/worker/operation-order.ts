@@ -71,10 +71,7 @@ export function operationsOf(request: CacheRequest): readonly string[] {
             'people-references',
             'people-sql',
             'contact-snapshot',
-            'contact-reconcile',
-            'sync-start',
-            'sync-stop',
-            'sync-fence'
+            'contact-reconcile'
           ),
         },
         () => []
@@ -85,8 +82,7 @@ export function operationsOf(request: CacheRequest): readonly string[] {
 }
 
 type Indexed = {
-  /** A routed request, or work of the worker's own (a sync run's step). */
-  request: { readonly kind: string };
+  request: CacheRequest;
   /** `operationsOf(request)`. */
   ops: readonly string[];
   /** Its place in arrival order: a request queued later has a larger one. */

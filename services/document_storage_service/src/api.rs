@@ -31,7 +31,7 @@ mod middleware;
 mod annotations;
 mod documents;
 mod folders_query;
-pub(crate) mod graphql_soup;
+mod graphql_soup;
 mod health;
 mod history;
 mod instructions;

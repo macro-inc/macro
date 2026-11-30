@@ -51,10 +51,6 @@ const STEPS: &[StorageUpgradeStep] = &[
         from: 12,
         apply: &upgrade_12_to_13,
     },
-    StorageUpgradeStep {
-        from: 13,
-        apply: &upgrade_13_to_14,
-    },
 ];
 
 const _: () = assert!(
@@ -187,21 +183,6 @@ fn upgrade_12_to_13(connection: &Db) -> Result<(), TursoStorageError> {
     Ok(())
 }
 
-/// Storage 14 adds the streamed sync's lane state and lane membership, empty:
-/// a file's records stay, and the sync's first run fills both.
-pub(super) const UPGRADE_13_TO_14: [&str; 3] = [
-    "CREATE TABLE sync_lanes (id TEXT PRIMARY KEY, state TEXT NOT NULL)",
-    "CREATE TABLE sync_members (lane TEXT NOT NULL, record_key TEXT NOT NULL, PRIMARY KEY (lane, record_key))",
-    "CREATE INDEX sync_members_record_key_idx ON sync_members(record_key)",
-];
-
-fn upgrade_13_to_14(connection: &Db) -> Result<(), TursoStorageError> {
-    for sql in UPGRADE_13_TO_14 {
-        driver::execute(connection, sql, Vec::new())?;
-    }
-    Ok(())
-}
-
 /// Hooks that stop an upgrade between steps, for tests and the differential
 /// fuzzer. Not part of the production build.
 #[cfg(any(test, feature = "migration-test-hooks"))]
@@ -236,14 +217,12 @@ pub mod test_hooks {
     }
 
     /// Rewrites a database of this build as the last storage 12 build left
-    /// it: the inverse of the 12 to 14 steps.
+    /// it: the inverse of the 12 to 13 step.
     pub fn rewrite_as_storage_12(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
         storage.latch_result(driver::write_transaction(&connection, || {
             for sql in [
-                "DROP TABLE sync_members",
-                "DROP TABLE sync_lanes",
                 "DROP TABLE cache_schema",
                 "UPDATE meta SET value = '12' WHERE key = 'storage_schema_version'",
             ] {
@@ -265,8 +244,6 @@ pub mod test_hooks {
         let connection = storage.connection();
         storage.latch_result(driver::write_transaction(&connection, || {
             for sql in [
-                "DROP TABLE sync_members",
-                "DROP TABLE sync_lanes",
                 "DROP TABLE cache_schema",
                 "DROP INDEX records_contacts_cover_idx",
                 "DROP INDEX search_documents_browse_idx",
@@ -277,23 +254,6 @@ pub mod test_hooks {
             }
             for part in Storage11DerivedState::ALL {
                 rewind(&connection, part)?;
-            }
-            Ok(())
-        }))
-    }
-
-    /// Rewrites a database of this build as the last storage 13 build left
-    /// it: the inverse of the 13 to 14 step.
-    pub fn rewrite_as_storage_13(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
-        storage.require_healthy()?;
-        let connection = storage.connection();
-        storage.latch_result(driver::write_transaction(&connection, || {
-            for sql in [
-                "DROP TABLE sync_members",
-                "DROP TABLE sync_lanes",
-                "UPDATE meta SET value = '13' WHERE key = 'storage_schema_version'",
-            ] {
-                driver::execute(&connection, sql, Vec::new())?;
             }
             Ok(())
         }))

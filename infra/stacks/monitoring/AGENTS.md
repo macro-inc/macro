@@ -119,14 +119,6 @@ From `infra/`:
   `search.freshness.probe_*` metrics of `services/search_freshness_probe`
   (`src/outbound/metrics.rs`); the probe's heartbeat is declared only once
   `PROBE_RUNS_IN_PROD` is true, for the same reason.
-- `monitors/soup-sync-stream.ts` reads the `soup.sync_stream` and
-  `soup.sync_stream.page` span fields (`crates/soup_sync_stream/src/runner.rs`),
-  the stream refusal and budget warn logs DSS writes
-  (`services/document_storage_service/src/api/graphql_soup/stream.rs`,
-  `stream/budget.rs`) and the web app's `graphql_cache.sync.pass` span; its
-  header is the contract. Renaming a field or rewording a log silences it.
-  `graphql-soup.ts` and `regressions.ts` leave the stream route and its
-  `graphql.sync_stream.*` lane pages out of their latency monitors.
 - `monitors/storage-pool.ts` reads the `db.client.connection.*` pool metrics
   cloud-storage-service records and the `perform_unified_search` span fields
   from `crates/search_service`; its header is the name and tag contract.

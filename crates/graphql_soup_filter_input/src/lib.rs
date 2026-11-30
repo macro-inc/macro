@@ -2,14 +2,7 @@
 //!
 //! This crate owns the GraphQL variables shape and conversion into the
 //! authoritative `item_filters` AST without depending on Axum or a GraphQL
-//! server adapter crate. The input types are public so a server-side caller
-//! that sends Soup filters as variables (the streamed sync's lane catalog)
-//! builds them typed: each expression family has `and`, `or`, `!` and
-//! `From<literal>`, and the filter structs implement `Default`. They
-//! serialize an absent option as an explicit null. GraphQL reads that null
-//! as absent for these fields (none has a default value), but it is not what
-//! a GraphQL client sends, so a caller whose variables must match a client's
-//! (the lane catalog, whose pages echo their variables) drops the nulls.
+//! server adapter crate.
 #![deny(missing_docs)]
 
 use std::{str::FromStr, sync::Arc};
@@ -61,7 +54,7 @@ mod reminder;
 #[cfg(test)]
 mod test;
 
-pub use reminder::{GraphqlReminderBinaryExpr, GraphqlReminderExpr, GraphqlReminderLiteral};
+use reminder::GraphqlReminderExpr;
 
 /// Maximum accepted GraphQL filter expression depth.
 pub const MAX_FILTER_DEPTH: usize = 64;
@@ -197,18 +190,18 @@ macro_rules! filter_expr_input {
         #[cfg_attr(feature = "server", derive(async_graphql::InputObject))]
         #[derive(Serialize, Deserialize)]
         #[serde(rename_all = "camelCase")]
-        pub struct $binary_name {
+        struct $binary_name {
             /// Left expression.
-            pub left: Box<$name>,
+            left: Box<$name>,
             /// Right expression.
-            pub right: Box<$name>,
+            right: Box<$name>,
         }
 
         #[doc = concat!("A recursive `", $type_name, "` filter expression.")]
         #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
         #[derive(Serialize, Deserialize)]
         #[serde(rename_all = "camelCase")]
-        pub enum $name {
+        enum $name {
             /// Both expressions must match.
             And($binary_name),
             /// Either expression may match.
@@ -217,39 +210,6 @@ macro_rules! filter_expr_input {
             Not(Box<$name>),
             /// Match a literal.
             Literal($literal),
-        }
-
-        impl $name {
-            /// Both `left` and `right` must match.
-            pub fn and(left: Self, right: Self) -> Self {
-                Self::And($binary_name {
-                    left: Box::new(left),
-                    right: Box::new(right),
-                })
-            }
-
-            /// Either `left` or `right` may match.
-            pub fn or(left: Self, right: Self) -> Self {
-                Self::Or($binary_name {
-                    left: Box::new(left),
-                    right: Box::new(right),
-                })
-            }
-        }
-
-        /// The negated expression.
-        impl std::ops::Not for $name {
-            type Output = Self;
-
-            fn not(self) -> Self {
-                Self::Not(Box::new(self))
-            }
-        }
-
-        impl From<$literal> for $name {
-            fn from(literal: $literal) -> Self {
-                Self::Literal(literal)
-            }
         }
 
         impl IntoFilterExpr<$target> for $name {
@@ -281,13 +241,13 @@ filter_expr_input!(
 #[cfg_attr(feature = "server", derive(async_graphql::InputObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GraphqlFilterPropertiesLiteral {
+struct GraphqlFilterPropertiesLiteral {
     /// Property definition id to match.
-    pub property_definition_id: ID,
+    property_definition_id: ID,
     /// Optional entity type scope for the property match.
-    pub entity_type: Option<GraphqlPropertyEntityType>,
+    entity_type: Option<GraphqlPropertyEntityType>,
     /// Value to compare against the property.
-    pub value: GraphqlFilterPropertyMatchValue,
+    value: GraphqlFilterPropertyMatchValue,
 }
 
 impl GraphqlFilterPropertiesLiteral {
@@ -317,7 +277,7 @@ impl IntoFilterExpr<PropertiesLiteral> for GraphqlFilterPropertiesLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlFilterPropertyMatchValue {
+enum GraphqlFilterPropertyMatchValue {
     /// Select option id to match.
     SelectOption(ID),
     /// Entity reference id to match.
@@ -330,11 +290,11 @@ pub enum GraphqlFilterPropertyMatchValue {
 #[cfg_attr(feature = "server", derive(async_graphql::InputObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GraphqlPropertyDateRange {
+struct GraphqlPropertyDateRange {
     /// Inclusive UTC start, or no lower bound.
-    pub start: Option<String>,
+    start: Option<String>,
     /// Exclusive UTC end, or no upper bound.
-    pub end: Option<String>,
+    end: Option<String>,
 }
 
 impl GraphqlFilterPropertyMatchValue {
@@ -374,7 +334,7 @@ impl GraphqlFilterPropertyMatchValue {
 #[cfg(not(feature = "server"))]
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlPropertyEntityType {
+enum GraphqlPropertyEntityType {
     /// Calendar event entity.
     CalendarEvent,
     /// Call record entity.
@@ -428,89 +388,42 @@ impl TryFrom<GraphqlPropertyEntityType> for PropertyEntityType {
     }
 }
 
-/// GraphQL input representing the email view.
-#[cfg_attr(feature = "server", derive(async_graphql::Enum))]
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlEmailView {
-    /// The inbox option.
-    Inbox,
-    /// The drafts option.
-    Drafts,
-    /// The sent option.
-    Sent,
-    /// The all option.
-    All,
-    /// The starred option.
-    Starred,
-    /// The important option.
-    Important,
-    /// The other option.
-    Other,
-}
-
-/// GraphQL representation of Soup timestamp, notification, and selected-property sorts.
-#[cfg_attr(feature = "server", derive(async_graphql::Enum))]
-#[derive(Debug, Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlSimpleSortMethod {
-    /// Sort by most recently viewed.
-    ViewedAt,
-    /// Sort by creation timestamp.
-    CreatedAt,
-    /// Sort by update timestamp.
-    UpdatedAt,
-    /// Sort by viewed timestamp, falling back to updated timestamp.
-    ViewedUpdated,
-    /// Only entities the caller holds a live notification for, most recently
-    /// notified first. Descending `soup` only; not supported by `groupSoup`.
-    NotifiedAt,
-    /// Sort by the selected property key, missing last, then newest update and ID.
-    /// Missing definitions and unsupported types use update-time ordering.
-    /// Email, channels, calls, companies, and agent sessions never appear.
-    Property,
-    /// Sort by the item's own name, case-insensitively in ICU root collation
-    /// order, unnamed last, then newest update and ID. Database rows have no
-    /// name here and sort last. Omits the same sources `PROPERTY` does.
-    Name,
-}
-
 /// GraphQL input mirroring `item_filters::ast::EntityFilterAst`.
 #[cfg_attr(feature = "server", derive(async_graphql::InputObject))]
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct GraphqlEntityFilterAst {
     /// Restrict results to the authenticated viewer's favorites when true.
-    pub favorites_only: Option<bool>,
+    favorites_only: Option<bool>,
     /// Restrict every entity type to items associated with this CRM record,
     /// or to activity across visible CRM-enabled teams.
     /// Requires an expanded query sorted by a timestamp or selected property.
-    pub crm_association: Option<GraphqlCrmAssociation>,
+    crm_association: Option<GraphqlCrmAssociation>,
     /// The calendar event filter to apply.
-    pub calendar_event_filter: Option<GraphqlCalendarEventExpr>,
+    calendar_event_filter: Option<GraphqlCalendarEventExpr>,
     /// The document filter to apply.
-    pub document_filter: Option<GraphqlDocumentExpr>,
+    document_filter: Option<GraphqlDocumentExpr>,
     /// The project filter to apply.
-    pub project_filter: Option<GraphqlProjectExpr>,
+    project_filter: Option<GraphqlProjectExpr>,
     /// The chat filter to apply.
-    pub chat_filter: Option<GraphqlChatExpr>,
+    chat_filter: Option<GraphqlChatExpr>,
     /// The email filter to apply.
-    pub email_filter: Option<GraphqlEmailFilterAst>,
+    email_filter: Option<GraphqlEmailFilterAst>,
     /// The channel filter to apply.
-    pub channel_filter: Option<GraphqlChannelExpr>,
+    channel_filter: Option<GraphqlChannelExpr>,
     /// The channel thread filter to apply.
-    pub channel_thread_filter: Option<GraphqlChannelThreadExpr>,
+    channel_thread_filter: Option<GraphqlChannelThreadExpr>,
     /// The call filter to apply.
-    pub call_filter: Option<GraphqlCallExpr>,
+    call_filter: Option<GraphqlCallExpr>,
     /// The crm company filter to apply.
-    pub crm_company_filter: Option<GraphqlCrmCompanyExpr>,
+    crm_company_filter: Option<GraphqlCrmCompanyExpr>,
     /// Opt-in CRM contact filters, applied before contacts are collapsed by
     /// normalized email address.
-    pub crm_contact_filter: Option<GraphqlCrmContactExpr>,
+    crm_contact_filter: Option<GraphqlCrmContactExpr>,
     /// The foreign entity filter to apply.
-    pub foreign_entity_filter: Option<GraphqlForeignEntityExpr>,
+    foreign_entity_filter: Option<GraphqlForeignEntityExpr>,
     /// The GitHub pull request filter to apply, on top of the foreign entity filter.
-    pub github_pull_request_filter: Option<GraphqlGithubPullRequestExpr>,
+    github_pull_request_filter: Option<GraphqlGithubPullRequestExpr>,
     /// Ignored: Soup no longer returns reminders.
     #[cfg_attr(
         feature = "server",
@@ -518,15 +431,15 @@ pub struct GraphqlEntityFilterAst {
             deprecation = "Soup no longer returns reminders (#7536). Remove after 2026-11-30."
         )
     )]
-    pub reminder_filter: Option<GraphqlReminderExpr>,
+    reminder_filter: Option<GraphqlReminderExpr>,
     /// The agent session filter to apply.
-    pub agent_session_filter: Option<GraphqlAgentSessionExpr>,
+    agent_session_filter: Option<GraphqlAgentSessionExpr>,
     /// The initiative filter to apply. Initiatives are opt-in.
-    pub initiative_filter: Option<GraphqlInitiativeExpr>,
+    initiative_filter: Option<GraphqlInitiativeExpr>,
     /// The database row filter to apply. Rows are opt-in: name a table.
-    pub database_row_filter: Option<GraphqlDatabaseRowExpr>,
+    database_row_filter: Option<GraphqlDatabaseRowExpr>,
     /// The properties filter to apply.
-    pub properties_filter: Option<GraphqlFilterPropertiesExpr>,
+    properties_filter: Option<GraphqlFilterPropertiesExpr>,
 }
 
 impl GraphqlEntityFilterAst {
@@ -590,7 +503,7 @@ filter_expr_input!(
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlCalendarEventLiteral {
+enum GraphqlCalendarEventLiteral {
     /// Canonical event id.
     Id(ID),
     /// Event status.
@@ -706,13 +619,13 @@ filter_expr_input!(
 );
 /// GraphQL input representing the email filter ast.
 #[cfg_attr(feature = "server", derive(async_graphql::InputObject))]
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GraphqlEmailFilterAst {
+struct GraphqlEmailFilterAst {
     /// The tree.
-    pub tree: Option<GraphqlEmailExpr>,
+    tree: Option<GraphqlEmailExpr>,
     /// The crm scope.
-    pub crm_scope: Option<GraphqlCrmScope>,
+    crm_scope: Option<GraphqlCrmScope>,
 }
 
 impl GraphqlEmailFilterAst {
@@ -729,7 +642,7 @@ impl GraphqlEmailFilterAst {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlCrmScope {
+enum GraphqlCrmScope {
     /// The domains option.
     Domains(Vec<String>),
     /// The addresses option.
@@ -756,7 +669,7 @@ impl GraphqlCrmScope {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlDateLiteral {
+enum GraphqlDateLiteral {
     /// The gt option.
     Gt(String),
     /// The lt option.
@@ -790,7 +703,7 @@ impl GraphqlDateLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlDocumentLiteral {
+enum GraphqlDocumentLiteral {
     /// The file type option.
     FileType(String),
     /// The id option.
@@ -833,7 +746,7 @@ pub enum GraphqlDocumentLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlCrmAssociation {
+enum GraphqlCrmAssociation {
     /// Items associated with the company or any of its contacts.
     Company(ID),
     /// Items associated with the contact.
@@ -895,7 +808,7 @@ impl IntoFilterExpr<DocumentLiteral> for GraphqlDocumentLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlDocumentSubType {
+enum GraphqlDocumentSubType {
     /// The task option.
     Task,
     /// The snippet option.
@@ -922,7 +835,7 @@ impl GraphqlDocumentSubType {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlProjectLiteral {
+enum GraphqlProjectLiteral {
     /// The project id option.
     ProjectId(ID),
     /// The project id self option.
@@ -962,7 +875,7 @@ impl IntoFilterExpr<ProjectLiteral> for GraphqlProjectLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlChatLiteral {
+enum GraphqlChatLiteral {
     /// The project id option.
     ProjectId(ID),
     /// The role option.
@@ -1003,7 +916,7 @@ impl IntoFilterExpr<ChatLiteral> for GraphqlChatLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlChatRole {
+enum GraphqlChatRole {
     /// The user option.
     User,
     /// The system option.
@@ -1027,7 +940,7 @@ impl GraphqlChatRole {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlEmailLiteral {
+enum GraphqlEmailLiteral {
     /// The sender option.
     Sender(GraphqlEmailValue),
     /// The cc option.
@@ -1103,7 +1016,7 @@ impl IntoFilterExpr<EmailLiteral> for GraphqlEmailLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlEmailValue {
+enum GraphqlEmailValue {
     /// The partial option.
     Partial(String),
     /// The complete option.
@@ -1133,7 +1046,7 @@ impl GraphqlEmailValue {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlAttachmentKind {
+enum GraphqlAttachmentKind {
     /// PDF files.
     Pdf,
     /// PNG, JPEG, GIF, WebP or SVG images.
@@ -1157,7 +1070,7 @@ impl GraphqlAttachmentKind {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlSharedEmailFilter {
+enum GraphqlSharedEmailFilter {
     /// The exclude option.
     Exclude,
     /// The include option.
@@ -1181,7 +1094,7 @@ impl GraphqlSharedEmailFilter {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlChannelLiteral {
+enum GraphqlChannelLiteral {
     /// The thread id option.
     ThreadId(ID),
     /// The mention option.
@@ -1234,7 +1147,7 @@ impl IntoFilterExpr<ChannelLiteral> for GraphqlChannelLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlChannelTypeFilter {
+enum GraphqlChannelTypeFilter {
     /// The public option.
     Public,
     /// The private option.
@@ -1261,7 +1174,7 @@ impl GraphqlChannelTypeFilter {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlChannelThreadLiteral {
+enum GraphqlChannelThreadLiteral {
     /// The thread id option.
     ThreadId(ID),
     /// The channel id option.
@@ -1299,7 +1212,7 @@ impl IntoFilterExpr<ChannelThreadLiteral> for GraphqlChannelThreadLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlCallLiteral {
+enum GraphqlCallLiteral {
     /// The call id option.
     CallId(ID),
     /// The channel id option.
@@ -1332,7 +1245,7 @@ impl IntoFilterExpr<CallLiteral> for GraphqlCallLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlCallStatus {
+enum GraphqlCallStatus {
     /// The attended option.
     Attended,
     /// The missed option.
@@ -1356,7 +1269,7 @@ impl GraphqlCallStatus {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlAgentSessionLiteral {
+enum GraphqlAgentSessionLiteral {
     /// Opt this query into agent sessions at all. Agent sessions are off by
     /// default, so without this (or an `id`/`owner`) Soup omits them entirely.
     /// Must be `true`; there is no literal for excluding agent sessions, that
@@ -1472,7 +1385,7 @@ impl IntoFilterExpr<AgentSessionLiteral> for GraphqlAgentSessionLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlCrmCompanyLiteral {
+enum GraphqlCrmCompanyLiteral {
     /// The id option.
     Id(ID),
     /// The hidden option.
@@ -1494,7 +1407,7 @@ impl IntoFilterExpr<CrmCompanyLiteral> for GraphqlCrmCompanyLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlForeignEntityLiteral {
+enum GraphqlForeignEntityLiteral {
     /// The id option.
     Id(ID),
     /// The foreign entity id option.
@@ -1530,7 +1443,7 @@ impl IntoFilterExpr<ForeignEntityLiteral> for GraphqlForeignEntityLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlGithubPullRequestLiteral {
+enum GraphqlGithubPullRequestLiteral {
     /// The numeric GitHub repository id option.
     RepositoryId(String),
     /// The author's numeric GitHub user id option.
@@ -1592,7 +1505,7 @@ filter_expr_input!(
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlInitiativeLiteral {
+enum GraphqlInitiativeLiteral {
     /// Opt into initiatives; must be true. Omit the filter to exclude them.
     Include(bool),
     /// Match an initiative identifier.
@@ -1641,7 +1554,7 @@ filter_expr_input!(
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlDatabaseRowLiteral {
+enum GraphqlDatabaseRowLiteral {
     /// Include accessible rows of every table; must be true.
     Include(bool),
     /// Match the rows of a table.
@@ -1669,7 +1582,7 @@ impl IntoFilterExpr<DatabaseRowLiteral> for GraphqlDatabaseRowLiteral {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlGithubPullRequestState {
+enum GraphqlGithubPullRequestState {
     /// The open option.
     Open,
     /// The closed option.
@@ -1693,7 +1606,7 @@ impl GraphqlGithubPullRequestState {
 #[cfg_attr(feature = "server", derive(async_graphql::Enum))]
 #[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum GraphqlGithubPullRequestReviewStatus {
+enum GraphqlGithubPullRequestReviewStatus {
     /// The no reviews option.
     None,
     /// The review required option.
@@ -1720,7 +1633,7 @@ impl GraphqlGithubPullRequestReviewStatus {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlCrmContactLiteral {
+enum GraphqlCrmContactLiteral {
     /// Include visible contacts. Must be true.
     Include(bool),
     /// Exact team-owned contact ID.

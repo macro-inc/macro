@@ -12,7 +12,7 @@ use crate::ID;
 #[cfg_attr(feature = "server", derive(async_graphql::InputObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GraphqlReminderBinaryExpr {
+pub(crate) struct GraphqlReminderBinaryExpr {
     /// Left expression.
     left: Box<GraphqlReminderExpr>,
     /// Right expression.
@@ -23,7 +23,7 @@ pub struct GraphqlReminderBinaryExpr {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlReminderExpr {
+pub(crate) enum GraphqlReminderExpr {
     /// Both expressions must match.
     And(GraphqlReminderBinaryExpr),
     /// Either expression may match.
@@ -38,7 +38,7 @@ pub enum GraphqlReminderExpr {
 #[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum GraphqlReminderLiteral {
+pub(crate) enum GraphqlReminderLiteral {
     /// Opt the query into reminders.
     Include(bool),
     /// The reminder id.

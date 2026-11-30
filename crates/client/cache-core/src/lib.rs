@@ -25,5 +25,4 @@ pub mod revision;
 pub mod schema_change;
 pub mod search;
 pub mod store;
-pub mod sync;
 pub mod value;

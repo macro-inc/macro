@@ -4,7 +4,7 @@
 
 use super::{Engine, TursoStorage, Variables};
 use cache_core::predicate::{PredicateQueryResult, ProjectionMutation};
-use predicate_index::OptimisticProjectionMutation;
+use predicate_index::{OptimisticProjectionMutation, RecordKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use soup_filter_cache_adapter::{
@@ -289,10 +289,15 @@ pub(super) async fn write_passes(
         .map_err(|error| error.to_string())?;
     // Do not compose the new viewer's partial writes with the old viewer's
     // authoritative data. Engine still owns the actual atomic identity reset.
-    let reuse_stored_identity =
-        soup_filter_cache_adapter::host_projections::reuses_stored_identity(engine, identity)
+    let reuse_stored_identity = match identity {
+        Some(observed) => engine
+            .current_identity()
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())?
+            .as_deref()
+            .is_none_or(|bound| bound == observed),
+        None => true,
+    };
     Ok(WritePasses::new(reuse_stored_identity, projections))
 }
 
@@ -400,7 +405,20 @@ pub(super) async fn deletion_projections(
     engine: &Engine<TursoStorage>,
     keys: &[String],
 ) -> Result<Vec<ProjectionMutation>, String> {
-    soup_filter_cache_adapter::host_projections::deletion_projections(engine, keys)
+    let mut projections = notification_deletion_updates(engine.storage(), keys, false)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    projections.extend(
+        keys.iter()
+            .filter_map(|key| RecordKey::new(key.clone()).ok())
+            .map(ProjectionMutation::Delete),
+    );
+    projections.extend(
+        soup_filter_cache_adapter::properties::deletion_updates(engine.storage(), keys)
+            .await
+            .map_err(|error| error.to_string())?,
+    );
+    Ok(soup_filter_cache_adapter::properties::current_mutations(
+        projections,
+    ))
 }

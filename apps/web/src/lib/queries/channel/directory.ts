@@ -156,8 +156,7 @@ const FULL_READ_PRIMARY_CONCURRENCY = 4;
 // The fallback's by-id reads settle a batch at a time; the channels they
 // decide are laid over the network's at most this often.
 const CONFIRM_RENDER_MS = 250;
-// The lane saves its checkpoint after every page, in whichever tab runs it
-// (the streamed sync saves it every 10 s while its first pass runs).
+// The lane saves its checkpoint after every page, in whichever tab runs it.
 // Silence this long before it finishes means it stalled (that tab closed or
 // stopped mid-pass, or a request hung), and the directory pages the network
 // itself rather than stay partial.

@@ -18,10 +18,7 @@ export function isReadOnlyCacheRequest(kind: CacheRequest['kind']): boolean {
     kind === 'people-search' ||
     kind === 'inspect-mutations' ||
     kind === 'inspect-query' ||
-    kind === 'inspect-query-variants' ||
-    // Stopping and fencing change no storage; a parked engine has no run.
-    kind === 'sync-stop' ||
-    kind === 'sync-fence'
+    kind === 'inspect-query-variants'
   );
 }
 
