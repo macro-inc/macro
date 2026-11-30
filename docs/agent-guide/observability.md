@@ -389,6 +389,10 @@ Missing/unavailable values are not zero. The Rust host is reported separately as
 `macro.memory.native.*`. Sample spans retain native timestamps after a webview
 pause; sessionStorage avoids duplicate draining on ordinary reloads.
 
+Outside recordings, macOS desktop launches put the same `macro.memory.*` fields
+on the perf-sampled `app.runtime.sample` span, once a minute, for fleet-wide
+memory by process role.
+
 Backend spans join through the existing `traceparent` trace ID; recording resource
 attributes belong to the frontend, and are not automatically copied onto backend
 services. Correlate complete traces by finding their frontend span. Always-on

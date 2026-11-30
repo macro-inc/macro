@@ -7,6 +7,8 @@ import {
   type MemorySample,
   memoryAttributes,
   nativeBuildAttribute,
+  nativeMemoryReader,
+  sampleNativeMemory,
 } from './desktop';
 
 vi.mock('@core/util/platform', () => ({
@@ -256,5 +258,47 @@ describe('native build', () => {
     const build = readNativeBuildAttribute();
     await vi.advanceTimersByTimeAsync(3000);
     expect(await build).toBeUndefined();
+  });
+
+  it('reads a recording, else samples on demand on macOS only', () => {
+    const recording = {
+      attributes: () => ({ 'macro.memory.status': 'current' }),
+    };
+    const macos = snapshot([]);
+    expect(nativeMemoryReader(macos, recording)?.()).toEqual({
+      'macro.memory.status': 'current',
+    });
+    macos.identity.recordingId = null;
+    expect(nativeMemoryReader(macos, undefined)).toBe(sampleNativeMemory);
+    const linux = snapshot([]);
+    linux.identity.os = 'linux';
+    expect(nativeMemoryReader(linux, undefined)).toBeUndefined();
+    expect(nativeMemoryReader(undefined, undefined)).toBeUndefined();
+  });
+
+  it('samples native memory on demand and leaves it out when the binary cannot', async () => {
+    vi.mocked(invoke).mockReset().mockResolvedValue(sample(0));
+    expect(await sampleNativeMemory()).toMatchObject({
+      'macro.memory.native.footprint_bytes': 80,
+      'macro.memory.frontend.footprint_bytes': 290,
+      'macro.memory.frontend.status': 'available',
+    });
+    expect(await sampleNativeMemory()).not.toHaveProperty(
+      'macro.memory.sequence'
+    );
+    expect(invoke).toHaveBeenCalledWith('sample_desktop_memory');
+
+    vi.mocked(invoke).mockReset().mockRejectedValue(new Error('not found'));
+    expect(await sampleNativeMemory()).toEqual({});
+    vi.mocked(invoke).mockReset().mockResolvedValue(null);
+    expect(await sampleNativeMemory()).toEqual({});
+
+    vi.useFakeTimers();
+    vi.mocked(invoke)
+      .mockReset()
+      .mockReturnValue(new Promise(() => {}));
+    const hung = sampleNativeMemory();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await hung).toEqual({});
   });
 });

@@ -1139,6 +1139,11 @@ Memory fields (bytes):
 - `macro.memory.frontend.status`: `available`, `partial`, or `unavailable`.
 - `macro.memory.timestamp_ms` / `sample_age_ms`: native sample time and its age.
 
+Launches that are not recording report the same fields, except
+`macro.memory.sequence`, on the perf-sampled `app.runtime.sample` (once a minute
+while visible): on macOS the frontend asks the host for one sample
+(`sample_desktop_memory`) each time. Binaries without the command leave them out.
+
 These are process memory measurements, not JavaScript heap/allocation profiles.
 RSS and macOS physical footprint have different accounting; sums are explicitly
 process sums and need not equal Activity Monitor's app total.
