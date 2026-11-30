@@ -1,6 +1,7 @@
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type ResultError, ThrownResultError } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import {
@@ -112,7 +113,7 @@ function commitRefusal(error: unknown): MergeRefusal {
  * copies go, so their chips read the record that stays, and so do their
  * unopened reads: kept, the next open would show a merged record as it was,
  * under its old id, until the read went stale. An open read refetches and
- * moves to the record that stays.
+ * moves to the record that stays. Each step is a child of `span` when given.
  */
 export async function refreshAfterMerge(
   client: QueryClient,
@@ -123,8 +124,11 @@ export async function refreshAfterMerge(
     cacheRevalidates: boolean;
     listsReadAgain: boolean;
     contactsOnly: boolean;
-  }
+  },
+  span?: Span
 ) {
+  const step = (name: string, operation: () => Promise<unknown>) =>
+    span ? span.span(name, operation) : operation();
   const ids = (list: readonly string[]) => [
     ...new Set(list.flatMap((id) => [id, id.toLowerCase()])),
   ];
@@ -147,21 +151,27 @@ export async function refreshAfterMerge(
     });
   }
   if (!graphql?.effectsResolved) {
-    await forgetMergedCrmRecords({
-      companies: merged.companies.map((id) => id.toLowerCase()),
-      contacts: merged.contacts.map((id) => id.toLowerCase()),
-    });
+    await step('crm.merge.refresh.forget', () =>
+      forgetMergedCrmRecords({
+        companies: merged.companies.map((id) => id.toLowerCase()),
+        contacts: merged.contacts.map((id) => id.toLowerCase()),
+      })
+    );
   }
-  await invalidateCachedCrmContacts();
-  await Promise.all([
-    client.invalidateQueries({ queryKey: crmKeys._def }),
-    client.invalidateQueries({ queryKey: soupKeys._def }),
-  ]);
-  if (graphql?.contactsOnly)
-    await refreshCrmCreateLists(graphql.hasLiveCache, 'contact', graphql);
-  else if (graphql)
-    await refreshCrmCompanyEditLists(graphql.hasLiveCache, graphql);
-  else await refreshActiveGraphqlSoupQueries();
+  await step('crm.merge.refresh.contacts', () => invalidateCachedCrmContacts());
+  await step('crm.merge.refresh.queries', () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: crmKeys._def }),
+      client.invalidateQueries({ queryKey: soupKeys._def }),
+    ])
+  );
+  await step('crm.merge.refresh.soup', async () =>
+    graphql?.contactsOnly
+      ? refreshCrmCreateLists(graphql.hasLiveCache, 'contact', graphql)
+      : graphql
+        ? refreshCrmCompanyEditLists(graphql.hasLiveCache, graphql)
+        : refreshActiveGraphqlSoupQueries()
+  );
 }
 
 /** Review and commit merges of one CRM record type. */
@@ -222,19 +232,25 @@ export function createMergeCommands(
         const survivorId = outcome.payload?.survivorId ?? input.survivorId;
         const mergedIds = outcome.payload?.mergedIds ?? input.sourceIds;
         if (canCache()) {
-          await span.span('crm.merge.commit.refresh', () =>
-            refreshAfterMerge(
-              deps.client,
-              {
-                companies: recordType === 'company' ? mergedIds : [],
-                contacts: recordType === 'contact' ? mergedIds : [],
-              },
-              {
-                ...outcome,
-                hasLiveCache: deps.hasLiveCache(),
-                contactsOnly: recordType === 'contact',
-              }
-            )
+          // The merge is done: the dialog closes now, and what it moved reads
+          // again behind it. Refetching open lists can take seconds.
+          fireAndForget(
+            span.span('crm.merge.commit.refresh', (refresh) =>
+              refreshAfterMerge(
+                deps.client,
+                {
+                  companies: recordType === 'company' ? mergedIds : [],
+                  contacts: recordType === 'contact' ? mergedIds : [],
+                },
+                {
+                  ...outcome,
+                  hasLiveCache: deps.hasLiveCache(),
+                  contactsOnly: recordType === 'contact',
+                },
+                refresh
+              )
+            ),
+            'crm'
           );
         }
         return {

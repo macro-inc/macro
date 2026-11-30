@@ -259,6 +259,7 @@ export function dssFetch<T extends Record<string, any> | null = never>(
 export type CrmMergeErrorCode =
   | 'merge_permission_required'
   | 'merge_unavailable'
+  | 'merge_availability_unknown'
   | 'record_unavailable'
   | 'record_hidden'
   | 'record_already_merged'
@@ -271,6 +272,7 @@ export type CrmMergeErrorCode =
 export const CRM_MERGE_ERROR_CODES: readonly string[] = [
   'merge_permission_required',
   'merge_unavailable',
+  'merge_availability_unknown',
   'record_unavailable',
   'record_hidden',
   'record_already_merged',
