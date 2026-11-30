@@ -7,7 +7,7 @@ import type { GithubPullRequestComment } from '@service-storage/generated/schema
 import { Key } from '@solid-primitives/keyed';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, cn } from '@ui';
-import { createSignal, onMount, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 
 import { githubAvatarUrl, githubDisplayLogin } from '../util/githubMarkdown';
 
@@ -155,17 +155,12 @@ function GithubCommentMessage(props: {
   const [expanded, setExpanded] = createSignal(false);
   const [overflowing, setOverflowing] = createSignal(false);
   const truncated = () => !expanded() && overflowing();
-  let contentRef: HTMLDivElement | undefined;
+  const [contentRef, setContentRef] = createSignal<HTMLDivElement>();
 
-  onMount(() => {
-    // The markdown renders asynchronously — track its real height.
-    createResizeObserver(
-      () => contentRef,
-      () => {
-        if (!contentRef) return;
-        setOverflowing(contentRef.scrollHeight > PREVIEW_MAX_HEIGHT + 60);
-      }
-    );
+  // The markdown renders asynchronously and the body can appear after mount.
+  createResizeObserver(contentRef, () => {
+    const content = contentRef();
+    if (content) setOverflowing(content.scrollHeight > PREVIEW_MAX_HEIGHT + 60);
   });
 
   return (
@@ -201,7 +196,7 @@ function GithubCommentMessage(props: {
         <Show when={props.comment.body}>
           <Message.Slot placement="content" class="ph-no-capture">
             <div
-              ref={contentRef}
+              ref={setContentRef}
               class={cn('relative', truncated() && 'overflow-hidden')}
               style={
                 truncated()

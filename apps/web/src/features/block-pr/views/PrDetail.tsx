@@ -40,7 +40,14 @@ import {
   Scroll,
   Tooltip,
 } from '@ui';
-import { type Accessor, createMemo, Show, Suspense } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  on,
+  Show,
+  Suspense,
+} from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
 import {
@@ -58,7 +65,10 @@ import {
 import { PrTimeline } from '../component/PrTimeline';
 import { PullRequestActionsButton } from '../component/PullRequestActionsButton';
 import { PrSidePanelSections } from '../component/sidepanel/PrSidePanelSections';
-import { usePrMergeabilityQuery } from '../data/mergeability';
+import {
+  prMergeabilityQueryKey,
+  usePrMergeabilityQuery,
+} from '../data/mergeability';
 import { createPrDiscussionSource } from '../data/prDiscussionSource';
 import {
   type PrForeignEntityData,
@@ -83,11 +93,23 @@ export function usePrDetail(foreignEntityId: Accessor<string>) {
   const discussionSource = createPrDiscussionSource();
   const data = (): PrForeignEntityData | undefined =>
     query.isPending ? undefined : query.data;
-  const mergeabilityQuery = usePrMergeabilityQuery(foreignEntityId, () => {
+  const openReference = () => {
     const detail = data();
     return detail?.pullRequest.status === 'open' ? detail.prRef : undefined;
-  });
-  usePending('pr.mergeability', () => mergeabilityQuery.isLoading);
+  };
+  const mergeabilityQuery = usePrMergeabilityQuery(
+    foreignEntityId,
+    openReference
+  );
+  createEffect(
+    on(
+      () => Boolean(openReference()),
+      (enabled) => {
+        if (enabled)
+          usePending('pr.mergeability', () => mergeabilityQuery.isLoading);
+      }
+    )
+  );
   const mergeability = () =>
     mergeabilityQuery.isPending ? undefined : mergeabilityQuery.data?.state;
   const changeCounts = () => {
@@ -113,11 +135,18 @@ export function usePrDetail(foreignEntityId: Accessor<string>) {
       const id = foreignEntityId();
       return [
         prForeignEntityQueryKey(id),
+        prMergeabilityQueryKey(id),
         githubPullRequestChangesKeys.summary(id).queryKey,
       ];
     }
   );
-  return { query, data, discussionSource, changeCounts, mergeability };
+  return {
+    query,
+    data,
+    discussionSource,
+    changeCounts,
+    mergeability,
+  };
 }
 
 type PrDetailBodyProps = {
