@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 
 use anyhow::bail;
-use models_search_cursor::SearchCursorOption;
 use opensearch::{DeleteByQueryParts, OpenSearch};
 use opensearch_client::{
     OpensearchClient,
@@ -17,6 +16,7 @@ use opensearch_client::{
     },
     upsert::channel_message::UpsertChannelMessageArgs,
 };
+use search_cursor_types::SearchCursorOption;
 use uuid::Uuid;
 
 use crate::{SEARCH_INDICES, UPDATED_AT_MILLIS, VIEWER, count_documents, refresh, test_clients};
