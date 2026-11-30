@@ -1,0 +1,23 @@
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.test.tsx
+  s_8f34767c8bc9e5::t_12faf7fb9126e9 226-239
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.tsx
+  s_8f34767c8bc9e5::t_1bb58648a81bc5 52-54,562-563
+  s_8f34767c8bc9e5::t_19c3a52fb895ec 502-505,560-561
+  s_8f34767c8bc9e5::t_61404a212c2a3d 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f3b2e7ffba00d3585d92b7b79dade6e4aafa0843",
+  "prompts": {},
+  "sessions": {
+    "s_8f34767c8bc9e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55458056-d4d3-4104-afdd-cb9e6bd291ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
