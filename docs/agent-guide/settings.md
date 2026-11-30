@@ -501,7 +501,7 @@ seconds (pointer, or Space/Enter); releasing early cancels.
 
 Left nav (feature and platform gates still apply):
 
-- **Team · <team name>** (just **Team** without a team): General (name, slug,
+- **Team · <team name>** (just **Team** without a team): General (name, icon, slug,
   GitHub autolink, default link sharing, Delete Team), Members (member list,
   roles and seat plans, **Invite**, pending invites, auto-join and
   members-can-invite). Without a team only General shows, with pending

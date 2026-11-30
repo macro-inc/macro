@@ -624,6 +624,9 @@ the shimmer.
   at weight 390 with softened ink in light mode and 315 in dark mode, including the Chat and Code
   starting headings, legacy Home, and the conversation preview empty state.
   Code uses the wireframe blocks from the loading mark; Chat uses the filled mark.
+  On a team with an icon (Settings → Team → General), the New conversation
+  greeting shows that icon in place of the mark, and falls back to the mark
+  if the image fails to load.
   The marks crossfade and scale over 300ms on mode changes while the incoming
   mark's three blocks lift and settle in a staggered wave.
 - The desktop input uses 28px corners with an 18px horizontal text inset and
@@ -711,7 +714,8 @@ the shimmer.
   stops waiting. Check with a coding session blocked on a permission prompt.
 - The Agents view's New conversation page shows the Agents `TutorialPill` centered under the composer (from `features/video-tutorials`) once that video is in its catalog (Home's agent input does not).
 - Selecting an agent changes the heading: **What should we work on?** for chat
-  agents and **What should we build?** for coding agents. The draft stays intact
+  agents and **What should we build?** for coding agents. On a team, the team
+  name replaces "we" (**What should Acme work on?**). The draft stays intact
   when changing agents. Unsent New conversation text and attachments also come
   back after opening a session and returning, the same way channel replies persist
   when switching channels. The phone Agents list's composer and the desktop
