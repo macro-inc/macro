@@ -149,6 +149,19 @@ replica is down its share of TraceQL metrics and log patterns is missing. Each p
 | Tempo | `tempo-distributor` OTLP gRPC `:4317`, HTTP `:4318` | `tempo-query-frontend:3200` | `macro-observability-k8s-tempo` |
 | Mimir | `mimir:8080` remote write `/api/v1/push`, OTLP `/otlp` | `mimir:8080/prometheus` | `macro-observability-k8s-mimir` |
 
+**Traffic between zones** is billed per GB each way, and replication makes
+most of it: every write goes to the replicas in the two other zones. The
+backends compress what they replicate (snappy, gRPC), and the Services their
+writers use (`alloy-ingest`, `loki`, `mimir`, `tempo-distributor`) send each
+client to the replica in its own zone (`trafficDistribution: PreferSameZone`),
+falling back to any while its zone has none. What still crosses zones is
+replication, the trace-ID routing from ingest to the sampler, Alloy's sends
+to `derived-metrics`, and queries. S3 goes through the VPC's gateway
+endpoint, which has no transfer charge: the compactors' bucket traffic,
+though the largest per pod, pays only S3's request prices. With writers in
+two zones, Mimir's per-distributor rate limit lets through two thirds of
+`ingestion_rate`, and Loki's of `ingestion_rate_mb`.
+
 Full URLs are in `modules/backends/endpoints.nix`; other modules import them
 from there. No tenant headers: Loki runs without auth (tenant `fake`), Tempo
 and Mimir without multitenancy.

@@ -67,6 +67,12 @@ let
     compactor.data_dir = "${data}/compactor";
     activity_tracker.filepath = "${data}/metrics-activity.log";
 
+    # Each sample goes to all three ingesters, two of them in other zones, and
+    # Mimir sends them uncompressed by default: about 10 times the bytes the
+    # senders' snappy remote write took in, most of the cluster's cross-zone
+    # traffic.
+    ingester_client.grpc_client_config.grpc_compression = "snappy";
+
     ingester.ring = {
       replication_factor = 3;
       tokens_file_path = "${data}/ingester-tokens";
@@ -99,9 +105,11 @@ let
       # refused; queries sum them with sum_over_time. Experimental in Mimir.
       otel_native_delta_ingestion = true;
       # Mimir's 10k samples/s would cut off senders catching up after an
-      # outage; the host takes about 900/s.
-      ingestion_rate = 50000;
-      ingestion_burst_size = 500000;
+      # outage; the cluster takes about 3k/s. Each distributor enforces its
+      # share (a third), and the edge, in two zones, writes to the two
+      # distributors there: 75k leaves 50k usable.
+      ingestion_rate = 75000;
+      ingestion_burst_size = 750000;
     };
   };
 
@@ -227,7 +235,9 @@ in
       };
 
       services = {
-        ${name}.spec = {
+        # Writers and readers go to the replica in their own zone, which
+        # replicates to the others (`shared.sameZone`).
+        ${name}.spec = shared.sameZone // {
           inherit selector;
           ports = [
             {

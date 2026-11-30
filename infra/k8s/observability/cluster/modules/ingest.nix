@@ -190,6 +190,9 @@ in
       })
     ];
 
+    # The edge, in the same zones, sends to the replica in its own zone.
+    resources.services.${name}.spec.trafficDistribution = "PreferSameZone";
+
     resources.networkPolicies.${name}.spec = {
       podSelector.matchLabels = selector;
       policyTypes = [

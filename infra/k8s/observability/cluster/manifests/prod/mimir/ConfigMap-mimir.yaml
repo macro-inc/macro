@@ -22,10 +22,13 @@ data:
       ring:
         replication_factor: 3
         tokens_file_path: "/data/ingester-tokens"
+    ingester_client:
+      grpc_client_config:
+        grpc_compression: "snappy"
     limits:
       compactor_blocks_retention_period: "30d"
-      ingestion_burst_size: 500000
-      ingestion_rate: 50000
+      ingestion_burst_size: 750000
+      ingestion_rate: 75000
       max_global_exemplars_per_user: 100000
       max_global_series_per_metric: 20000
       max_global_series_per_user: 450000
