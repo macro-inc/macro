@@ -234,15 +234,7 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
     assert_eq!(first["kind"], "live-query", "{first}");
     assert_eq!(first["upserts"].as_array().unwrap().len(), 1);
     let registration = serde_json::from_value(first["registrationId"].clone()).unwrap();
-    block_on(async {
-        let mut state = handle.inner.lock().await;
-        let current = state.engine.current_authority("profile").await.unwrap();
-        state
-            .engine
-            .begin_authority_transition("profile", current.generation, "team:denied".into(), true)
-            .await
-            .unwrap();
-    });
+    block_on(leave_closed_marker(&handle, "team:denied"));
     // Do not read authority first: this retained-view entry point must recover
     // the durable marker itself before returning any old content.
     assert!(
@@ -250,11 +242,16 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
             .unwrap()
             .is_none()
     );
+    block_on(async {
+        let state = handle.inner.lock().await;
+        assert_eq!(state.engine.unfinished_retirement().await.unwrap(), None);
+    });
     let current = block_on(handle.current_authority("profile")).unwrap();
     assert!(current.ready);
     assert_eq!(current.policy.as_deref(), Some("team:denied"));
     block_on(async {
         use cache_core::store::Storage;
+        // The cleanup empties the cache, as an account change does.
         assert!(
             handle
                 .inner
@@ -265,7 +262,7 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
                 .get_batch(&[EntityKey(project_key.into())])
                 .await
                 .unwrap()[0]
-                .is_some()
+                .is_none()
         );
         assert!(
             handle

@@ -75,14 +75,6 @@ impl BrowserStorage {
 
 impl Storage for BrowserStorage {
     type Error = TursoStorageError;
-
-    fn write_position(&self) -> Option<cache_core::store::WritePosition> {
-        if self.failed.load(Ordering::Acquire) {
-            return None;
-        }
-        self.inner.write_position()
-    }
-
     async fn record_keys(
         &self,
         typename: &str,
@@ -92,13 +84,11 @@ impl Storage for BrowserStorage {
         self.inner.record_keys(typename, after_id, limit).await
     }
 
-    async fn projection_keys(
-        &self,
-        typename: &str,
-        after_id: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<EntityKey<'static>>, Self::Error> {
-        self.inner.projection_keys(typename, after_id, limit).await
+    fn write_position(&self) -> Option<cache_core::store::WritePosition> {
+        if self.failed.load(Ordering::Acquire) {
+            return None;
+        }
+        self.inner.write_position()
     }
 
     async fn scan_contact_records(
@@ -210,20 +200,6 @@ impl Storage for BrowserStorage {
         self.inner.load_optimistic_projections(keys).await
     }
 
-    async fn replace_optimistic_layers(
-        &mut self,
-        layers: &[(
-            cache_core::queue::MutationId,
-            cache_core::queue::PersistedOptimisticLayer,
-        )],
-        affected_projection_keys: &[predicate_index::RecordKey],
-        projections: &[predicate_index::EffectiveOptimisticProjection],
-    ) -> Result<(), Self::Error> {
-        self.inner
-            .replace_optimistic_layers(layers, affected_projection_keys, projections)
-            .await
-    }
-
     async fn load_mutation_queue(&self) -> Result<Vec<QueuedMutation>, Self::Error> {
         self.inner.load_mutation_queue().await
     }
@@ -316,6 +292,14 @@ impl Storage for BrowserStorage {
         projections: Vec<ProjectionMutation>,
     ) -> Result<(), Self::Error> {
         self.inner.reset_with_records(entries, projections).await
+    }
+
+    async fn clear_keeping_queue(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+        keep: cache_core::queue::KeepAuthored,
+    ) -> Result<(), Self::Error> {
+        self.inner.clear_keeping_queue(entries, keep).await
     }
 }
 

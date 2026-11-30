@@ -31,19 +31,7 @@ fn native_implicit_retirement_notifies_other_windows_before_returning_content() 
         });
         let before = handle.current_authority("profile").await.unwrap();
         let old = handle.clone().with_generation(Some(before.generation));
-        {
-            let mut state = handle.inner.lock().await;
-            state
-                .engine
-                .begin_authority_transition(
-                    "profile",
-                    before.generation,
-                    "team:denied".into(),
-                    true,
-                )
-                .await
-                .unwrap();
-        }
+        leave_closed_marker(&handle, "team:denied").await;
         handle
             .read(
                 None,
@@ -406,15 +394,7 @@ fn an_abandoned_read_still_finishes_an_interrupted_retirement() {
     let handle = handle.with_authority_listener("profile".into(), move |authority| {
         sender.send(authority.clone()).unwrap();
     });
-    block_on(async {
-        let before = handle.current_authority("profile").await.unwrap();
-        let mut state = handle.inner.lock().await;
-        state
-            .engine
-            .begin_authority_transition("profile", before.generation, "team:denied".into(), true)
-            .await
-            .unwrap();
-    });
+    block_on(leave_closed_marker(&handle, "team:denied"));
     let reader = handle.clone().abandonable(Some("read-1".to_owned()));
     abandon_queued(
         &handle,

@@ -585,8 +585,7 @@ impl EngineHandle {
                 .filter(|c| *c > 0)
                 .map_or(cache_core::engine::DEFAULT_HOT_CAPACITY, |c| c as usize),
             schema,
-        )
-        .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners);
+        );
         let inner = Arc::new(EngineAccess::new(EngineState {
             engine,
             ops: OpInterner::default(),

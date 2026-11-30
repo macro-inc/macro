@@ -17,9 +17,9 @@ use crate::predicate::{
     StagedOptimisticProjectionOwner, apply_authoritative_projection_mutations,
 };
 use crate::queue::{
-    ClaimedMutation, MutationClaimRequest, MutationClaimToken, MutationId, MutationQueueSnapshot,
-    MutationUpsertKind, MutationUpsertResult, NewQueuedMutation, PersistedOptimisticLayer,
-    QueuedMutation,
+    ClaimedMutation, KeepAuthored, MutationClaimRequest, MutationClaimToken, MutationId,
+    MutationQueueSnapshot, MutationUpsertKind, MutationUpsertResult, NewQueuedMutation,
+    PersistedOptimisticLayer, QueuedMutation, retire_stored_overlay,
 };
 use crate::search::{
     SearchCursor, SearchDocument, SearchDocumentRef, SearchProfile, SearchQuery,
@@ -143,28 +143,10 @@ pub trait Storage: MaybeSend {
         None
     }
 
-    /// Atomically replace copied layers and recomposed shadows for affected keys.
-    /// Preserve all other shadows and authored command metadata.
-    fn replace_optimistic_layers(
-        &mut self,
-        layers: &[(MutationId, PersistedOptimisticLayer)],
-        affected_projection_keys: &[predicate_index::RecordKey],
-        projections: &[predicate_index::EffectiveOptimisticProjection],
-    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
-
     /// Enumerate raw normalized keys of one type, including hidden, partial and
     /// unprojected records. The exclusive cursor is the entity ID; at most 500
     /// keys are returned. Mutation commands are separate and remain untouched.
     fn record_keys(
-        &self,
-        typename: &str,
-        after_id: Option<&str>,
-        limit: usize,
-    ) -> impl Future<Output = Result<Vec<EntityKey<'static>>, Self::Error>> + MaybeSend;
-
-    /// Enumerate authoritative predicate keys even when their normalized record
-    /// is absent. Uses the same exclusive ID cursor and 500-key page bound.
-    fn projection_keys(
         &self,
         typename: &str,
         after_id: Option<&str>,
@@ -430,6 +412,21 @@ pub trait Storage: MaybeSend {
     /// identity mismatch).
     fn clear(&mut self) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
 
+    /// [`Self::clear`] for a permission change, which keeps what the person
+    /// authored: drops every record, projection, Quick Access row, calendar
+    /// and sync row and index shadow, but keeps the identity and authority
+    /// records, the identity metadata of every record it drops, and the queued
+    /// mutations with their retry state. Each queued layer's source is
+    /// retired with [`crate::queue::retire_stored_overlay`] and `keep`, and
+    /// loses its normalized updates; a source that does not decode never fails
+    /// the clear. Then writes `records`. One transaction: a failure keeps
+    /// everything as it was.
+    fn clear_keeping_queue(
+        &mut self,
+        records: Vec<(EntityKey<'static>, Record)>,
+        keep: KeepAuthored,
+    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+
     /// Atomically replaces the entire cache, including its identity witness.
     /// A definite failure preserves the previous records, projections, and queue.
     /// An uncertain commit must retire the adapter until durable recovery; it
@@ -611,28 +608,6 @@ impl InMemoryStorage {
 
 impl Storage for InMemoryStorage {
     type Error = Infallible;
-
-    async fn projection_keys(
-        &self,
-        typename: &str,
-        after_id: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<EntityKey<'static>>, Self::Error> {
-        let mut keys: Vec<_> = self
-            .projections
-            .keys()
-            .map(|key| EntityKey(key.as_str().to_owned().into()))
-            .filter(|key| {
-                key.typename() == Some(typename)
-                    && key
-                        .id()
-                        .is_some_and(|id| after_id.is_none_or(|after| id > after))
-            })
-            .collect();
-        keys.sort();
-        keys.truncate(limit.min(500));
-        Ok(keys)
-    }
 
     async fn record_keys(
         &self,
@@ -924,27 +899,6 @@ impl Storage for InMemoryStorage {
             .collect())
     }
 
-    async fn replace_optimistic_layers(
-        &mut self,
-        layers: &[(MutationId, PersistedOptimisticLayer)],
-        affected_projection_keys: &[predicate_index::RecordKey],
-        projections: &[predicate_index::EffectiveOptimisticProjection],
-    ) -> Result<(), Self::Error> {
-        for (id, layer) in layers {
-            if let Some(entry) = self.mutations.get_mut(id) {
-                entry.optimistic = layer.clone();
-            }
-        }
-        for key in affected_projection_keys {
-            self.optimistic_projections.remove(key);
-        }
-        for projection in projections {
-            self.optimistic_projections
-                .insert(projection.state.record_key().clone(), projection.clone());
-        }
-        Ok(())
-    }
-
     async fn load_mutation_queue(&self) -> Result<Vec<QueuedMutation>, Self::Error> {
         self.mutation_queue_load_count
             .fetch_add(1, Ordering::Relaxed);
@@ -1177,6 +1131,49 @@ impl Storage for InMemoryStorage {
     ) -> Result<(), Self::Error> {
         self.clear().await?;
         self.put_batch_with_projections(entries, projections).await
+    }
+
+    async fn clear_keeping_queue(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+        keep: KeepAuthored,
+    ) -> Result<(), Self::Error> {
+        let kept = std::mem::take(&mut self.records)
+            .into_iter()
+            .filter_map(|(key, record)| {
+                if [
+                    crate::engine::IDENTITY_META_KEY,
+                    crate::engine::authority::AUTHORITY_META_KEY,
+                ]
+                .contains(&key.as_ref())
+                {
+                    return Some((key, record));
+                }
+                crate::identity::identity_metadata(record).map(|record| (key, record))
+            })
+            .collect::<HashMap<_, _>>();
+        self.search_documents.clear();
+        self.projections.clear();
+        self.optimistic_projections.clear();
+        self.calendar_ranges.clear();
+        self.calendar_coverage.clear();
+        self.calendar_sync = CalendarSyncState::default();
+        self.sync_lanes.clear();
+        self.sync_members.clear();
+        for row in self.mutations.values_mut() {
+            row.optimistic = PersistedOptimisticLayer {
+                optimistic_data_json: retire_stored_overlay(
+                    &row.optimistic.optimistic_data_json,
+                    row.mutation.request.operation_name.as_deref(),
+                    keep,
+                ),
+                normalized_updates: Default::default(),
+            };
+        }
+        for (key, record) in kept.into_iter().chain(entries) {
+            self.write_record(key, record);
+        }
+        Ok(())
     }
 }
 

@@ -78,6 +78,9 @@ const TYPE_FACTS_DELETE: [&str; 3] = [
 const STORAGE_GENERATION_DELETE: &str =
     "DELETE FROM records WHERE __typename = '__meta' AND id = 'storage-generation'";
 const LAYER_UPDATE: &str = "UPDATE optimistic_layers SET optimistic_data_json = ?2, normalized_updates = ?3 WHERE mutation_id = ?1";
+/// Each queued write's overlay source with its mutation's operation name, as
+/// stored: neither is decoded here.
+const LAYER_SOURCES: &str = "SELECT l.mutation_id, q.operation_name, l.optimistic_data_json FROM optimistic_layers l JOIN mutation_queue q ON q.id = l.mutation_id";
 
 // Making every document dirty drops their facts, then marks them with the one
 // incomplete state, in the same transaction. Contact documents are storage's
@@ -861,6 +864,45 @@ pub(super) fn restore_kept_identity(
         )?;
     }
     restore_identity(connection, &identity.identity)
+}
+
+/// Empties the cache as a schema Reset does, inside the caller's transaction,
+/// for a permission change: every record and every table derived from records
+/// goes but the identity and authority records and every record's identity
+/// metadata, and every queued write keeps its mutation while its overlay is
+/// retired ([`cache_core::queue::retire_stored_overlay`]). An overlay whose
+/// source cannot be read is retired too, without being read; nothing in the
+/// queue can fail the clear.
+pub(super) fn clear_keeping_queue(
+    connection: &Db,
+    keep: cache_core::queue::KeepAuthored,
+) -> Result<(), TursoStorageError> {
+    let kept = dropped_identity(connection, None)?;
+    clear_records(connection)?;
+    restore_identity(connection, &kept)?;
+    recreate_tables(connection, &SHADOW_TABLES)?;
+    let empty = Value::from_blob(encode_record_updates(&RecordUpdates::new()));
+    for row in driver::query(connection, LAYER_SOURCES, Vec::new())? {
+        let id = required_i64(&row, 0)?;
+        let operation = match row.get(1) {
+            Some(Value::Text(operation)) => Some(operation.as_str()),
+            _ => None,
+        };
+        let source = match row.get(2) {
+            Some(Value::Text(source)) => source.as_str(),
+            _ => "",
+        };
+        let retired = cache_core::queue::retire_stored_overlay(source, operation, keep);
+        require_changed(
+            driver::execute(
+                connection,
+                LAYER_UPDATE,
+                vec![Value::from_i64(id), text(&retired), empty.clone()],
+            )?,
+            1,
+        )?;
+    }
+    Ok(())
 }
 
 /// Puts back the identity metadata [`dropped_identity`] read, once the tier

@@ -1,7 +1,69 @@
 use super::*;
+use cache_core::engine::{BeginOptimisticWrite, ReadResult};
+use cache_core::normalize::RecordUpdates;
+use cache_core::queue::{
+    MutationRequest, NewQueuedMutation, PersistedOptimisticLayer, StoredMutation,
+    decode_optimistic_source,
+};
 use cache_core::store::{InMemoryStorage, Storage};
+use cache_core::value::{CacheValue, EntityKey, Record};
 use pollster::block_on;
 use serde_json::json;
+
+const THREAD_QUERY: &str =
+    "query { user { id emailThread(id: \"thread\") { __typename id name } } }";
+const SAVE_DRAFT: &str = "mutation SaveEmailDraft($input: Input!) { saveEmailDraft(input:$input) { draft { id subject linkId attachmentsDraft { id fileName s3Key } } thread { __typename id name } } }";
+
+fn thread(name: &str) -> Value {
+    json!({"user":{"id":"viewer","emailThread":{"__typename":"GraphqlSoupEmailThread","id":"thread","name":name}}})
+}
+
+async fn queue_draft_save<S: Storage>(engine: &mut Engine<S>) {
+    engine
+        .begin_optimistic_write(
+            None,
+            BeginOptimisticWrite {
+                uuid: &Uuid::now_v7().to_string(),
+                client_metadata: Some(&json!({"draftRevision":4})),
+                query: SAVE_DRAFT,
+                operation_name: Some("SaveEmailDraft"),
+                variables: json!({"input":{"draftId":"draft","bodyText":"authored reply"}})
+                    .as_object()
+                    .unwrap(),
+                data: &json!({"saveEmailDraft":{
+                    "draft":{"id":"draft","subject":"copied draft","linkId":"mailbox","attachmentsDraft":[{"id":"file","fileName":"draft.txt","s3Key":"object"}]},
+                    "thread":{"__typename":"GraphqlSoupEmailThread","id":"thread","name":"private thread"}
+                }}),
+                link_patches: &[],
+                revalidations: &[],
+                identity_bindings: &[],
+                created_at_ms: 1,
+            },
+        )
+        .await
+        .unwrap();
+}
+
+/// A queued write whose stored overlay no longer decodes, as a torn write or
+/// an older build can leave one.
+fn unreadable_write() -> NewQueuedMutation {
+    NewQueuedMutation {
+        uuid: Uuid::now_v7(),
+        mutation: StoredMutation::new(
+            MutationRequest {
+                query: "mutation Rename($inputs: [RenameEntityInput!]!) { renameEntities(inputs: $inputs) { results { __typename } } }".into(),
+                operation_name: Some("Rename".into()),
+                variables_json: json!({"inputs":[]}).to_string(),
+                identity: Some("viewer".into()),
+            },
+            2,
+        ),
+        optimistic: PersistedOptimisticLayer {
+            optimistic_data_json: "@macro-cache/optimistic-source:{torn".into(),
+            normalized_updates: RecordUpdates::new(),
+        },
+    }
+}
 
 fn key(kind: &str, id: &str) -> EntityKey<'static> {
     EntityKey::entity(kind, &[id])
@@ -14,88 +76,6 @@ fn record(fields: &[(&str, CacheValue)]) -> Record {
             .map(|(field, value)| ((*field).into(), value.clone()))
             .collect(),
     }
-}
-
-#[test]
-fn orphan_projection_facts_retire_without_deleting_unrelated_facts_or_identity_aliases() {
-    block_on(async {
-        use cache_core::predicate::ProjectionMutation;
-        use predicate_index::{IndexDocument, Profile, Token};
-        let keys = [
-            key("GraphqlSoupCrmCompany", ""),
-            key("GraphqlSoupEmailThread", ""),
-            key("GraphqlProperty", "orphan"),
-            key("GraphqlSoupCrmContact", "alias"),
-            key("GraphqlSoupDocument", "kept"),
-        ];
-        let mut storage = InMemoryStorage::new();
-        storage
-            .put_batch_with_projections(
-                vec![],
-                keys.iter()
-                    .map(|key| {
-                        ProjectionMutation::Replace(IndexDocument {
-                            record_key: RecordKey::new(key.to_string()).unwrap(),
-                            profile: Profile::new(Token::new("permission-test").unwrap()),
-                            partition: Token::new("items").unwrap(),
-                            exact_facts: vec![],
-                            integer_facts: vec![],
-                            sort_facts: vec![],
-                        })
-                    })
-                    .collect(),
-            )
-            .await
-            .unwrap();
-        let alias = cache_core::identity::alias_record(&key("GraphqlSoupCrmContact", "canonical"));
-        storage
-            .put_batch(vec![(keys[3].clone(), alias.clone())])
-            .await
-            .unwrap();
-        storage
-            .put_batch(vec![(
-                keys[0].clone(),
-                record(&[("name", CacheValue::String("empty-id snapshot".into()))]),
-            )])
-            .await
-            .unwrap();
-        let mut engine = Engine::new(storage);
-        let before = engine.current_authority("profile").await.unwrap();
-        transition_crm_authority(
-            &mut engine,
-            "profile",
-            before.generation,
-            "team:denied".into(),
-        )
-        .await
-        .unwrap();
-        for key in &keys[..4] {
-            assert!(
-                engine
-                    .storage()
-                    .projection_keys(key.typename().unwrap(), None, 500)
-                    .await
-                    .unwrap()
-                    .is_empty()
-            );
-        }
-        assert_eq!(
-            engine
-                .storage()
-                .projection_keys("GraphqlSoupDocument", None, 500)
-                .await
-                .unwrap(),
-            vec![keys[4].clone()]
-        );
-        assert_eq!(
-            engine
-                .storage()
-                .get_batch(&[keys[3].clone()])
-                .await
-                .unwrap(),
-            vec![Some(alias)]
-        );
-    });
 }
 
 #[test]
@@ -151,155 +131,6 @@ fn a_later_transition_keeps_settled_coalescing_identity_and_deletion_tombstones(
 }
 
 #[test]
-fn retirement_removes_children_orphans_and_aggregates_but_keeps_offline_work_and_history() {
-    block_on(async {
-        let mut storage = InMemoryStorage::new();
-        let company = key("GraphqlSoupCrmCompany", "company");
-        let document = key("GraphqlSoupDocument", "document");
-        let crm_property = key("GraphqlProperty", "crm-property");
-        let doc_property = key("GraphqlProperty", "doc-property");
-        let orphan = key("GraphqlProperty", "orphan-property");
-        let notification = key("GraphqlNotification", "notification");
-        let viewer = key("GraphqlUser", "viewer");
-        let notification_record = record(&[(
-            "metadata",
-            CacheValue::opaque(&json!({"text":"received comment"})),
-        )]);
-        let document_record = record(&[
-            ("name", CacheValue::String("offline document".into())),
-            (
-                "properties",
-                CacheValue::List(vec![CacheValue::Ref(doc_property.clone())]),
-            ),
-        ]);
-        let value = record(&[("value", CacheValue::String("copied value".into()))]);
-        storage
-            .put_batch(vec![
-                (
-                    company.clone(),
-                    record(&[(
-                        "properties",
-                        CacheValue::List(vec![CacheValue::Ref(crm_property.clone())]),
-                    )]),
-                ),
-                (document.clone(), document_record.clone()),
-                (crm_property.clone(), value.clone()),
-                (doc_property.clone(), value.clone()),
-                (orphan.clone(), value.clone()),
-                (key("GraphqlMailPreviewMessage", "preview"), value.clone()),
-                (
-                    key("GraphqlSoupEmailMessageAttachment", "attachment"),
-                    value.clone(),
-                ),
-                (notification.clone(), notification_record.clone()),
-                (
-                    viewer.clone(),
-                    record(&[
-                        ("id", CacheValue::String("viewer".into())),
-                        (
-                            "activityOverview({\"input\":{}})",
-                            CacheValue::opaque(&json!({"total":42})),
-                        ),
-                        (
-                            "groupSoup({\"input\":{}})",
-                            CacheValue::opaque(&json!({"label":"copied label","totalCount":12})),
-                        ),
-                        (
-                            "soup({\"input\":{\"initial\":{\"filters\":{\"crmCompanyFilter\":{\"literal\":{\"id\":\"00000000-0000-0000-0000-000000000000\"}},\"emailFilter\":{\"tree\":{\"literal\":{\"threadId\":\"00000000-0000-0000-0000-000000000000\"}}}}}}})",
-                            CacheValue::List(vec![CacheValue::Ref(document.clone())]),
-                        ),
-                        ("contacts", CacheValue::List(vec![])),
-                        ("calendars", CacheValue::List(vec![])),
-                    ]),
-                ),
-            ])
-            .await
-            .unwrap();
-        let mut engine = Engine::new(storage);
-        let initial = engine.current_authority("viewer").await.unwrap();
-        transition_crm_authority(
-            &mut engine,
-            "viewer",
-            initial.generation,
-            "team:denied".into(),
-        )
-        .await
-        .unwrap();
-        let rows = engine
-            .storage()
-            .get_batch(&[
-                company,
-                crm_property,
-                orphan,
-                key("GraphqlMailPreviewMessage", "preview"),
-                key("GraphqlSoupEmailMessageAttachment", "attachment"),
-                document,
-                doc_property,
-                notification,
-                viewer,
-            ])
-            .await
-            .unwrap();
-        assert!(rows[..5].iter().all(Option::is_none));
-        assert_eq!(rows[5], Some(document_record));
-        assert_eq!(rows[6], Some(value));
-        assert_eq!(rows[7], Some(notification_record));
-        let viewer = rows[8].as_ref().unwrap();
-        assert_eq!(viewer.fields.len(), 4);
-        assert!(!format!("{viewer:?}").contains("copied label"));
-    });
-}
-
-#[test]
-fn mutation_only_property_ownership_survives_without_a_parent_record() {
-    block_on(async {
-        let mut engine =
-            Engine::new(InMemoryStorage::new()).with_response_records(response_property_owners);
-        let query = "mutation Set($input: SetEntityPropertyInput!, $first: Boolean!) { setEntityProperty(input: $input) { __typename first: id @include(if: $first) id propertyDefinitionId } }";
-        for (id, entity_type) in [("crm-property", "COMPANY"), ("doc-property", "DOCUMENT")] {
-            let variables =
-                json!({"first":false,"input":{"entityType":entity_type,"entityId":"owner"}});
-            let data = json!({"setEntityProperty":{"__typename":"GraphqlProperty","id":id,"propertyDefinitionId":"definition"}});
-            engine
-                .write_query(
-                    None,
-                    query,
-                    Some("Set"),
-                    variables.as_object().unwrap(),
-                    &data,
-                    None,
-                )
-                .await
-                .unwrap();
-        }
-        let initial = engine.current_authority("viewer").await.unwrap();
-        transition_crm_authority(
-            &mut engine,
-            "viewer",
-            initial.generation,
-            "team:denied".into(),
-        )
-        .await
-        .unwrap();
-        let engine = Engine::new(engine.into_storage());
-        let rows = engine
-            .storage()
-            .get_batch(&[
-                key("GraphqlProperty", "crm-property"),
-                key("GraphqlProperty", "doc-property"),
-                key(OWNER_TYPE, "crm-property"),
-                key(OWNER_TYPE, "doc-property"),
-            ])
-            .await
-            .unwrap();
-        assert!(rows[0].is_none());
-        assert!(rows[1].is_some());
-        assert!(rows[2].is_none());
-        assert!(rows[3].is_some());
-    });
-}
-
-#[test]
 fn legacy_draft_recovery_keeps_authored_attachments_without_thread_content() {
     let mut source = cache_core::queue::decode_optimistic_source(&json!({
         "saveEmailDraft":{"draft":{
@@ -319,343 +150,6 @@ fn legacy_draft_recovery_keeps_authored_attachments_without_thread_content() {
     assert_eq!(recovery["linkId"], "inbox");
     assert!(recovery.get("subject").is_none());
     assert!(recovery.get("bodyText").is_none());
-}
-
-#[test]
-fn aliased_property_mutations_keep_each_assignments_actual_owner_in_both_orders() {
-    block_on(async {
-        for reverse in [false, true] {
-            let mut engine = Engine::new(InMemoryStorage::new());
-            let crm = "crm: setEntityProperty(input: {entityType: COMPANY, entityId: \"company\"}) { __typename key: id }";
-            let doc = "doc: setEntityProperty(input: {entityType: DOCUMENT, entityId: \"document\"}) { __typename key: id }";
-            let query = if reverse {
-                format!("mutation {{ {doc} {crm} }}")
-            } else {
-                format!("mutation {{ {crm} {doc} }}")
-            };
-            let data = json!({"crm":{"__typename":"GraphqlProperty","key":"crm-property"},"doc":{"__typename":"GraphqlProperty","key":"doc-property"}});
-            engine
-                .write_query(None, &query, None, &Map::new(), &data, None)
-                .await
-                .unwrap();
-            remember_property_owners(&mut engine, &query, None, &Map::new(), &data)
-                .await
-                .unwrap();
-            let initial = engine.current_authority("viewer").await.unwrap();
-            transition_crm_authority(
-                &mut engine,
-                "viewer",
-                initial.generation,
-                "team:denied".into(),
-            )
-            .await
-            .unwrap();
-            let rows = engine
-                .storage()
-                .get_batch(&[
-                    key("GraphqlProperty", "crm-property"),
-                    key("GraphqlProperty", "doc-property"),
-                ])
-                .await
-                .unwrap();
-            assert!(
-                rows[0].is_none(),
-                "CRM property must not inherit the document owner"
-            );
-            assert!(rows[1].is_some());
-        }
-    });
-}
-
-#[test]
-fn embedded_crm_parent_cannot_inherit_viewer_ownership_and_history_membership_survives() {
-    block_on(async {
-        let mut storage = InMemoryStorage::new();
-        let property = key("GraphqlProperty", "embedded-property");
-        let history = CacheValue::Object(
-            [
-                (
-                    "entity".into(),
-                    CacheValue::Ref(key("GraphqlSoupCrmCompany", "company")),
-                ),
-                (
-                    "rows".into(),
-                    CacheValue::List(vec![CacheValue::Ref(key("NotificationInboxRow", "row"))]),
-                ),
-            ]
-            .into(),
-        );
-        storage
-            .put_batch(vec![
-                (
-                    key("GraphqlUser", "viewer"),
-                    record(&[
-                        (
-                            "soup",
-                            CacheValue::Object(
-                                [(
-                                    "properties".into(),
-                                    CacheValue::List(vec![CacheValue::Ref(property.clone())]),
-                                )]
-                                .into(),
-                            ),
-                        ),
-                        ("notificationInbox", history.clone()),
-                    ]),
-                ),
-                (
-                    property.clone(),
-                    record(&[("value", CacheValue::String("private".into()))]),
-                ),
-            ])
-            .await
-            .unwrap();
-        let mut engine = Engine::new(storage);
-        let initial = engine.current_authority("viewer").await.unwrap();
-        transition_crm_authority(
-            &mut engine,
-            "viewer",
-            initial.generation,
-            "team:denied".into(),
-        )
-        .await
-        .unwrap();
-        let rows = engine
-            .storage()
-            .get_batch(&[property, key("GraphqlUser", "viewer")])
-            .await
-            .unwrap();
-        assert!(rows[0].is_none());
-        assert_eq!(
-            rows[1].as_ref().unwrap().fields.get("notificationInbox"),
-            Some(&history)
-        );
-    });
-}
-
-#[test]
-fn shared_options_and_calendar_properties_survive_but_unknown_options_and_database_activity_do_not()
-{
-    block_on(async {
-        let mut storage = InMemoryStorage::new();
-        let property = key("GraphqlProperty", "calendar-property");
-        let shared = key("GraphqlPropertyOption", "shared-option");
-        let definition = key("GraphqlPropertyDefinition", "shared-definition");
-        let value = record(&[("name", CacheValue::String("cached value".into()))]);
-        storage
-            .put_batch(vec![
-                (
-                    key("GraphqlSoupCalendarEvent", "event"),
-                    record(&[(
-                        "properties",
-                        CacheValue::List(vec![CacheValue::Ref(property.clone())]),
-                    )]),
-                ),
-                (property.clone(), value.clone()),
-                (
-                    definition,
-                    record(&[
-                        (
-                            "owner",
-                            CacheValue::Object(
-                                [("scope".into(), CacheValue::String("TEAM".into()))].into(),
-                            ),
-                        ),
-                        (
-                            "options",
-                            CacheValue::List(vec![CacheValue::Ref(shared.clone())]),
-                        ),
-                    ]),
-                ),
-                (shared.clone(), value.clone()),
-                (
-                    key("GraphqlCrmPipelineColumn", "column"),
-                    record(&[(
-                        "options",
-                        CacheValue::List(vec![CacheValue::Ref(shared.clone())]),
-                    )]),
-                ),
-                (key("GraphqlPropertyOption", "orphan-option"), value.clone()),
-                (key("GraphqlSoupDatabaseRow", "orphan-row"), value.clone()),
-                (
-                    key("GraphqlActivityEvent", "db-activity"),
-                    record(&[("entityType", CacheValue::String("DATABASE".into()))]),
-                ),
-                (
-                    key("GraphqlActivityEvent", "doc-activity"),
-                    record(&[("entityType", CacheValue::String("DOCUMENT".into()))]),
-                ),
-            ])
-            .await
-            .unwrap();
-        let mut engine = Engine::new(storage);
-        let initial = engine.current_authority("viewer").await.unwrap();
-        transition_crm_authority(
-            &mut engine,
-            "viewer",
-            initial.generation,
-            "team:denied".into(),
-        )
-        .await
-        .unwrap();
-        let rows = engine
-            .storage()
-            .get_batch(&[
-                property,
-                shared,
-                key("GraphqlPropertyOption", "orphan-option"),
-                key("GraphqlSoupDatabaseRow", "orphan-row"),
-                key("GraphqlActivityEvent", "db-activity"),
-                key("GraphqlActivityEvent", "doc-activity"),
-            ])
-            .await
-            .unwrap();
-        assert_eq!(rows[0], Some(value.clone()));
-        assert_eq!(rows[1], Some(value));
-        assert!(rows[2..5].iter().all(Option::is_none));
-        assert!(rows[5].is_some());
-    });
-}
-
-#[test]
-fn document_favorite_optimism_survives_without_restoring_the_old_mixed_list() {
-    block_on(async {
-        use cache_core::engine::BeginOptimisticWrite;
-        use cache_core::link_patch::{LinkOperation, LinkPathSegment, OptimisticLinkPatch};
-        use cache_turso::TursoFileDatabase;
-        use predicate_index::{IndexDocument, OptimisticProjectionMutation, Profile, Token};
-        let directory = tempfile::tempdir().unwrap();
-        let database =
-            TursoFileDatabase::new(directory.path().join("favorite-retirement.turso")).unwrap();
-        let mut engine = Engine::new(database.open("viewer").unwrap());
-        let favorites =
-            "query Favorites { user { __typename id favorites { __typename id entityType } } }";
-        engine.write_query(None, favorites, Some("Favorites"), &Map::new(), &json!({"user":{"__typename":"GraphqlUser","id":"viewer","favorites":[{"__typename":"GraphqlFavorite","id":"company","entityType":"CRM_COMPANY"}]}}), None).await.unwrap();
-        let mutation =
-            "mutation Favorite { setFavorite { favorite { __typename id entityType } } }";
-        let patch = OptimisticLinkPatch {
-            query: favorites.into(),
-            record_root: None,
-            operation_name: Some("Favorites".into()),
-            variables_json: "{}".into(),
-            path: vec![
-                LinkPathSegment::Field {
-                    field: "user".into(),
-                },
-                LinkPathSegment::Field {
-                    field: "favorites".into(),
-                },
-            ],
-            operation: LinkOperation::PrependUnique {
-                entity_key: key("GraphqlFavorite", "document"),
-            },
-        };
-        let projection_key = RecordKey::new("GraphqlFavorite:document").unwrap();
-        engine
-            .begin_optimistic_write_with_projections(
-                None,
-                BeginOptimisticWrite {
-                    uuid: &Uuid::now_v7().to_string(),
-                    client_metadata: Some(&json!({"intent":"favorite document"})),
-                    query: mutation,
-                    operation_name: Some("Favorite"),
-                    variables: &Map::new(),
-                    data: &json!({"setFavorite":{"favorite":{"__typename":"GraphqlFavorite","id":"document","entityType":"DOCUMENT"}}}),
-                    link_patches: &[patch],
-                    revalidations: &[],
-                    identity_bindings: &[],
-                    created_at_ms: 1,
-                },
-                vec![OptimisticProjectionMutation::Replace(IndexDocument {
-                    record_key: projection_key.clone(),
-                    profile: Profile::new(Token::new("permission-test").unwrap()),
-                    partition: Token::new("favorites").unwrap(),
-                    exact_facts: vec![],
-                    integer_facts: vec![],
-                    sort_facts: vec![],
-                })],
-            )
-            .await
-            .unwrap();
-        let before = engine.storage().load_mutation_queue().await.unwrap();
-        assert!(
-            format!("{:?}", before[0].optimistic.normalized_updates)
-                .contains("GraphqlFavorite:company")
-        );
-        let shadows = engine
-            .storage()
-            .load_optimistic_projections(std::slice::from_ref(&projection_key))
-            .await
-            .unwrap();
-        assert!(shadows[0].is_some());
-        let initial = engine.current_authority("profile").await.unwrap();
-        transition_crm_authority(
-            &mut engine,
-            "profile",
-            initial.generation,
-            "team:denied".into(),
-        )
-        .await
-        .unwrap();
-        let after = engine.storage().load_mutation_queue().await.unwrap();
-        assert_eq!(before[0].mutation, after[0].mutation);
-        assert_eq!(before[0].id, after[0].id);
-        assert_eq!(before[0].uuid, after[0].uuid);
-        assert_eq!(before[0].superseded, after[0].superseded);
-        assert!(
-            !format!("{:?}", after[0].optimistic.normalized_updates)
-                .contains("GraphqlFavorite:company")
-        );
-        assert_eq!(
-            after[0].optimistic.optimistic_data_json,
-            before[0].optimistic.optimistic_data_json
-        );
-        assert_eq!(
-            engine
-                .storage()
-                .load_optimistic_projections(std::slice::from_ref(&projection_key))
-                .await
-                .unwrap(),
-            shadows
-        );
-        let source = decode_optimistic_source(&after[0].optimistic.optimistic_data_json).unwrap();
-        assert_eq!(
-            source.mutation_data["setFavorite"]["favorite"]["entityType"],
-            "DOCUMENT"
-        );
-        assert_eq!(source.link_patches.len(), 1);
-        let viewer = engine
-            .storage()
-            .get_batch(&[key("GraphqlUser", "viewer")])
-            .await
-            .unwrap();
-        assert!(!viewer[0].as_ref().unwrap().fields.contains_key("favorites"));
-        assert!(
-            engine
-                .storage()
-                .get_batch(&[key("GraphqlFavorite", "company")])
-                .await
-                .unwrap()[0]
-                .is_none()
-        );
-        engine.into_storage().try_close().unwrap();
-        let mut reopened = Engine::new(database.open("viewer").unwrap());
-        reopened.refresh_optimistic_queue().await.unwrap();
-        assert_eq!(
-            reopened.storage().load_mutation_queue().await.unwrap(),
-            after
-        );
-        assert_eq!(
-            reopened
-                .storage()
-                .load_optimistic_projections(&[projection_key])
-                .await
-                .unwrap(),
-            shadows
-        );
-        reopened.into_storage().try_close().unwrap();
-        directory.close().unwrap();
-    });
 }
 
 #[test]
@@ -819,9 +313,176 @@ fn changing_or_leaving_a_team_retires_the_previous_scope() {
 }
 
 #[test]
-fn interrupted_scope_retirement_resumes_before_accepting_the_same_proof() {
+fn a_denial_clears_the_cache_like_an_account_change_and_a_regrant_keeps_what_followed() {
     block_on(async {
-        for policy in ["other-team:allowed", "none"] {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("profile").await.unwrap();
+        let allowed = transition_crm_authority(
+            &mut engine,
+            "profile",
+            initial.generation,
+            "team:allowed".into(),
+        )
+        .await
+        .unwrap();
+        let document = key("GraphqlSoupDocument", "independent");
+        let notification = key("GraphqlNotification", "received");
+        engine
+            .put_records_with_projections(
+                None,
+                vec![
+                    (
+                        key("GraphqlSoupCrmContact", "contact"),
+                        record(&[("name", CacheValue::String("copied contact".into()))]),
+                    ),
+                    (
+                        document.clone(),
+                        record(&[("name", CacheValue::String("offline document".into()))]),
+                    ),
+                    (
+                        notification.clone(),
+                        record(&[("text", CacheValue::String("received comment".into()))]),
+                    ),
+                ],
+                vec![],
+            )
+            .await
+            .unwrap();
+        engine
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("private"),
+                None,
+            )
+            .await
+            .unwrap();
+
+        let denied = transition_crm_authority(
+            &mut engine,
+            "profile",
+            allowed.authority.generation,
+            "team:denied".into(),
+        )
+        .await
+        .unwrap();
+        assert!(denied.changed);
+        assert!(denied.authority.ready);
+        // Nothing is kept for being unrelated to CRM: it comes back from the
+        // server under the access held now, as after an account change.
+        assert!(
+            engine
+                .storage()
+                .get_batch(&[
+                    key("GraphqlSoupCrmContact", "contact"),
+                    document,
+                    notification
+                ])
+                .await
+                .unwrap()
+                .iter()
+                .all(Option::is_none)
+        );
+        assert!(matches!(
+            engine
+                .read_query(None, THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Miss
+        ));
+        assert!(
+            !engine
+                .snapshot_is_current(Some(allowed.authority.generation))
+                .await
+                .unwrap()
+        );
+
+        // What is fetched while denied stays through the regrant, which only
+        // renews the generation that new responses carry.
+        engine
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("fetched while denied"),
+                None,
+            )
+            .await
+            .unwrap();
+        let regranted = transition_crm_authority(
+            &mut engine,
+            "profile",
+            denied.authority.generation,
+            "team:allowed".into(),
+        )
+        .await
+        .unwrap();
+        assert!(regranted.changed);
+        assert!(regranted.affected_ops.is_empty());
+        assert_ne!(regranted.authority.generation, denied.authority.generation);
+        assert!(matches!(
+            engine
+                .read_query(None, THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Hit { .. }
+        ));
+        assert!(
+            engine
+                .snapshot_is_current(Some(regranted.authority.generation))
+                .await
+                .unwrap()
+        );
+    });
+}
+
+#[test]
+fn a_denial_keeps_queued_writes_and_a_queued_draft_saves_attachment_recovery() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("profile").await.unwrap();
+        queue_draft_save(&mut engine).await;
+        let before = engine.storage().load_mutation_queue().await.unwrap();
+        transition_crm_authority(
+            &mut engine,
+            "profile",
+            initial.generation,
+            "team:denied".into(),
+        )
+        .await
+        .unwrap();
+        let after = engine.storage().load_mutation_queue().await.unwrap();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].mutation, before[0].mutation);
+        assert_eq!(after[0].uuid, before[0].uuid);
+        let source = decode_optimistic_source(&after[0].optimistic.optimistic_data_json).unwrap();
+        assert_eq!(source.mutation_data, json!({}));
+        let metadata = source.client_metadata.unwrap();
+        assert_eq!(metadata["draftRevision"], 4);
+        assert_eq!(
+            metadata["legacyDraftRecovery"]["attachmentsDraft"][0]["s3Key"],
+            "object"
+        );
+        assert!(
+            !after[0]
+                .optimistic
+                .optimistic_data_json
+                .contains("private thread")
+        );
+        // The queue still hydrates and the write can still be sent.
+        engine.refresh_optimistic_queue().await.unwrap();
+        let commands = inspect_authored_mutations(&engine).await.unwrap();
+        assert_eq!(commands[0].variables["input"]["bodyText"], "authored reply");
+    });
+}
+
+#[test]
+fn an_earlier_builds_interrupted_cleanup_finishes_when_the_cache_reopens() {
+    block_on(async {
+        for policy in ["team:denied", "other-team:allowed", "none"] {
             let mut engine = Engine::new(InMemoryStorage::new());
             let initial = engine.current_authority("profile").await.unwrap();
             let allowed = transition_crm_authority(
@@ -832,53 +493,122 @@ fn interrupted_scope_retirement_resumes_before_accepting_the_same_proof() {
             )
             .await
             .unwrap();
-            let contact = key("GraphqlSoupCrmContact", "old-contact");
-            let document = key("GraphqlSoupDocument", "independent");
-            let independent = record(&[("name", CacheValue::String("kept".into()))]);
             engine
-                .put_records_with_projections(
+                .write_query(
                     None,
-                    vec![
-                        (
-                            contact.clone(),
-                            record(&[("name", CacheValue::String("old team".into()))]),
-                        ),
-                        (document.clone(), independent.clone()),
-                    ],
-                    vec![],
+                    THREAD_QUERY,
+                    None,
+                    &Default::default(),
+                    &thread("old team"),
+                    None,
                 )
                 .await
                 .unwrap();
-            let interrupted = engine
-                .begin_authority_transition(
-                    "profile",
-                    allowed.authority.generation,
-                    policy.into(),
-                    true,
-                )
+            // The closed marker earlier builds wrote before retiring anything.
+            let marker = json!({
+                "identity": "profile", "account": allowed.authority.account,
+                "generation": Uuid::now_v7(), "policy": policy, "ready": false,
+            });
+            let mut storage = engine.into_storage();
+            storage
+                .put_batch(vec![(
+                    EntityKey("__meta:authority".into()),
+                    record(&[("state", CacheValue::opaque(&marker))]),
+                )])
                 .await
                 .unwrap();
-            assert!(!interrupted.ready);
-            // Reopening after interruption retains the new policy and the old
-            // records; an identical proof still has to finish the cleanup.
-            let mut reopened = Engine::new(engine.into_storage());
-            let resumed = transition_crm_authority(
-                &mut reopened,
-                "profile",
-                interrupted.generation,
-                policy.into(),
+            let mut reopened = Engine::new(storage);
+            let resumed = resume_crm_retirement(&mut reopened).await.unwrap().unwrap();
+            assert!(resumed.changed);
+            assert!(resumed.authority.ready);
+            assert_eq!(resumed.authority.policy.as_deref(), Some(policy));
+            assert!(
+                resume_crm_retirement(&mut reopened)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(matches!(
+                reopened
+                    .read_query(None, THREAD_QUERY, None, &Default::default())
+                    .await
+                    .unwrap(),
+                ReadResult::Miss
+            ));
+        }
+    });
+}
+
+#[test]
+fn a_cold_device_with_an_unreadable_queued_write_still_completes_a_denial() {
+    block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let database =
+            cache_turso::TursoFileDatabase::new(directory.path().join("cache.turso")).unwrap();
+        let mut engine = Engine::new(database.open("viewer").unwrap());
+        let initial = engine.current_authority("profile").await.unwrap();
+        let allowed = transition_crm_authority(
+            &mut engine,
+            "profile",
+            initial.generation,
+            "team:allowed".into(),
+        )
+        .await
+        .unwrap();
+        engine
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("private"),
+                None,
             )
             .await
             .unwrap();
-            assert!(resumed.authority.ready);
-            assert_eq!(
-                reopened
-                    .storage()
-                    .get_batch(&[contact, document])
-                    .await
-                    .unwrap(),
-                vec![None, Some(independent)]
-            );
-        }
+        queue_draft_save(&mut engine).await;
+        let mut storage = engine.into_storage();
+        storage.enqueue_mutation(unreadable_write()).await.unwrap();
+        storage.try_close().unwrap();
+
+        // The next start: nothing has hydrated the queue yet, and it cannot.
+        let mut cold = Engine::new(database.open("viewer").unwrap());
+        assert!(cold.refresh_optimistic_queue().await.is_err());
+        let current = cold.current_authority("profile").await.unwrap();
+        assert_eq!(current, allowed.authority);
+        let denied = transition_crm_authority(
+            &mut cold,
+            "profile",
+            current.generation,
+            "team:denied".into(),
+        )
+        .await
+        .unwrap();
+        assert!(denied.authority.ready);
+        assert!(matches!(
+            cold.read_query(None, THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Miss
+        ));
+        // Both writes stay queued, and the queue hydrates again: the
+        // unreadable overlay was retired like every other.
+        let queued = cold.storage().load_mutation_queue().await.unwrap();
+        assert_eq!(queued.len(), 2);
+        assert!(queued.iter().all(|entry| {
+            decode_optimistic_source(&entry.optimistic.optimistic_data_json)
+                .is_ok_and(|source| cache_core::schema_change::is_retired(&source))
+        }));
+        cold.refresh_optimistic_queue().await.unwrap();
+        cold.into_storage().try_close().unwrap();
+        let mut reopened = Engine::new(database.open("viewer").unwrap());
+        assert_eq!(
+            reopened.current_authority("profile").await.unwrap(),
+            denied.authority
+        );
+        assert_eq!(
+            reopened.storage().load_mutation_queue().await.unwrap(),
+            queued
+        );
     });
 }

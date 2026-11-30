@@ -16,9 +16,9 @@ use cache_core::predicate::{
     StagedOptimisticProjectionOwner, apply_authoritative_projection_mutations,
 };
 use cache_core::queue::{
-    ClaimedMutation, MutationClaimRequest, MutationClaimToken, MutationId, MutationQueueSnapshot,
-    MutationRequest, MutationUpsertKind, MutationUpsertResult, NewQueuedMutation,
-    PersistedOptimisticLayer, QueuedMutation, StoredMutation,
+    ClaimedMutation, KeepAuthored, MutationClaimRequest, MutationClaimToken, MutationId,
+    MutationQueueSnapshot, MutationRequest, MutationUpsertKind, MutationUpsertResult,
+    NewQueuedMutation, PersistedOptimisticLayer, QueuedMutation, StoredMutation,
 };
 use cache_core::search::{
     QUICK_ACCESS_PROJECTION_VERSION, QUICK_ACCESS_TYPENAMES, SearchCursor, SearchDocument,
@@ -1125,37 +1125,6 @@ impl Storage for TursoStorage {
         self.wal_position().ok().map(Into::into)
     }
 
-    async fn projection_keys(
-        &self,
-        typename: &str,
-        after_id: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<EntityKey<'static>>, Self::Error> {
-        self.require_healthy()?;
-        let mut keys = Vec::new();
-        driver::query_each(
-            &self.connection(),
-            if after_id.is_some() {
-                "SELECT record_key FROM index_documents WHERE record_key > ?1 AND record_key < ?2 ORDER BY record_key LIMIT ?3"
-            } else {
-                "SELECT record_key FROM index_documents WHERE record_key >= ?1 AND record_key < ?2 ORDER BY record_key LIMIT ?3"
-            },
-            vec![
-                text(&format!("{typename}:{}", after_id.unwrap_or_default())),
-                text(&format!("{typename};")),
-                Value::from_i64(limit.min(500) as i64),
-            ],
-            |row| {
-                let Some(Value::Text(key)) = row.get_values().next() else {
-                    return Err(invariant());
-                };
-                keys.push(EntityKey(key.to_string().into()));
-                Ok(())
-            },
-        )?;
-        Ok(keys)
-    }
-
     async fn record_keys(
         &self,
         typename: &str,
@@ -1566,43 +1535,6 @@ impl Storage for TursoStorage {
         self.latch_result(result)
     }
 
-    async fn replace_optimistic_layers(
-        &mut self,
-        layers: &[(MutationId, PersistedOptimisticLayer)],
-        affected_projection_keys: &[predicate_index::RecordKey],
-        projections: &[predicate_index::EffectiveOptimisticProjection],
-    ) -> Result<(), Self::Error> {
-        self.require_healthy()?;
-        let connection = self.connection();
-        let result = driver::write_transaction(&connection, || {
-            for (id, layer) in layers {
-                let id = mutation_id_to_sql(*id)?;
-                driver::execute(
-                    &connection,
-                    "UPDATE optimistic_layers SET optimistic_data_json = ?2, normalized_updates = ?3 WHERE mutation_id = ?1",
-                    vec![
-                        Value::from_i64(id),
-                        text(&layer.optimistic_data_json),
-                        Value::from_blob(encode_record_updates(&layer.normalized_updates)),
-                    ],
-                )?;
-            }
-            for key in affected_projection_keys {
-                delete_optimistic_projection(&connection, key)?;
-            }
-            for projection in projections {
-                insert_optimistic_projection(
-                    &connection,
-                    mutation_id_to_sql(projection.owner)?,
-                    projection.state.clone(),
-                    projection.uncertainty.clone(),
-                )?;
-            }
-            Ok(())
-        });
-        self.latch_result(result)
-    }
-
     async fn load_mutation_queue(&self) -> Result<Vec<QueuedMutation>, Self::Error> {
         self.require_healthy()?;
         let result = {
@@ -1816,6 +1748,37 @@ impl Storage for TursoStorage {
                 )?;
                 mutation_retry::remove(&connection, sql_id)?;
                 Ok(true)
+            })
+        })();
+        self.latch_result(result)
+    }
+
+    async fn clear_keeping_queue(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+        keep: KeepAuthored,
+    ) -> Result<(), Self::Error> {
+        self.require_healthy()?;
+        let result = (|| {
+            let entries = prepare_records(entries)?;
+            let connection = self.connection();
+            driver::write_transaction(&connection, || {
+                schema_store::clear_keeping_queue(&connection, keep)?;
+                let mut statement = driver::prepare(&connection, RECORD_UPSERT)?;
+                for entry in &entries {
+                    require_changed(
+                        driver::execute_prepared(
+                            &mut statement,
+                            vec![
+                                text(&entry.key.typename),
+                                text(&entry.key.id),
+                                Value::from_blob(entry.value.clone()),
+                            ],
+                        )?,
+                        1,
+                    )?;
+                }
+                write_derived_rows(&connection, &entries)
             })
         })();
         self.latch_result(result)

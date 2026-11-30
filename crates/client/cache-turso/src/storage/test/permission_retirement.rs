@@ -1,126 +1,131 @@
 use super::*;
+use cache_core::store::SyncStorage;
+use cache_core::sync::SyncLaneRow;
 
-#[test]
-fn orphan_projection_pages_are_bounded_and_seek_by_type_and_id() {
-    block_on(async {
-        let mut storage = TursoStorage::open_in_memory("permission-projections").unwrap();
-        storage
-            .put_batch_with_projections(
-                Vec::new(),
-                (0..1001)
-                    .map(|n| {
-                        ProjectionMutation::Replace(authoritative_projection(
-                            &format!("GraphqlSoupCrmCompany:{n:04}"),
-                            "viewer",
-                        ))
-                    })
-                    .chain([ProjectionMutation::Replace(authoritative_projection(
-                        "GraphqlSoupDocument:kept",
-                        "viewer",
-                    ))])
-                    .collect(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(
-            storage
-                .projection_keys("GraphqlSoupCrmCompany", None, 900)
-                .await
-                .unwrap()
-                .len(),
-            500
-        );
-        assert_eq!(
-            storage
-                .projection_keys("GraphqlSoupCrmCompany", Some("0998"), 900)
-                .await
-                .unwrap(),
-            vec![
-                key("GraphqlSoupCrmCompany:0999"),
-                key("GraphqlSoupCrmCompany:1000")
-            ]
-        );
-        assert!(
-            storage
-                .record_keys("GraphqlSoupCrmCompany", None, 500)
-                .await
-                .unwrap()
-                .is_empty()
-        );
-    });
+fn keep_marker(source: &mut cache_core::queue::OptimisticSource, operation: Option<&str>) {
+    source.client_metadata = Some(serde_json::json!({ "kept": operation }));
 }
 
 #[test]
-#[ignore = "explicit 100k-record local query-plan measurement"]
-fn permission_pages_at_one_hundred_thousand_records() {
+fn a_permission_clear_keeps_the_queue_and_identity_and_drops_everything_derived() {
     block_on(async {
-        let mut storage = TursoStorage::open_in_memory("permission-page-cost").unwrap();
-        for start in (0..100_000).step_by(500) {
-            let keys = (start..start + 500)
-                .map(|n| format!("GraphqlSoupCrmContact:{n:06}"))
-                .collect::<Vec<_>>();
-            storage
-                .put_batch_with_projections(
-                    keys.iter()
-                        .map(|key| (super::key(key), record("snapshot")))
-                        .collect(),
-                    keys.iter()
-                        .map(|key| {
-                            ProjectionMutation::Replace(authoritative_projection(key, "viewer"))
-                        })
-                        .collect(),
-                )
-                .await
-                .unwrap();
-        }
-        for (kind, sql, params) in [
-            (
-                "records",
-                "SELECT id FROM records WHERE __typename = ?1 AND id > ?2 ORDER BY id LIMIT ?3",
+        let mut storage = TursoStorage::open_in_memory("permission-clear").unwrap();
+        let alias = key("GraphqlSoupDocument:local");
+        storage
+            .put_batch_with_projections(
                 vec![
-                    text("GraphqlSoupCrmContact"),
-                    text("098999"),
-                    Value::from_i64(500),
+                    (
+                        key("GraphqlSoupDocument:1"),
+                        quick_access_document("private", 1),
+                    ),
+                    (
+                        alias.clone(),
+                        cache_core::identity::alias_record(&key("GraphqlSoupDocument:1")),
+                    ),
                 ],
-            ),
-            (
-                "projections",
-                "SELECT record_key FROM index_documents WHERE record_key > ?1 AND record_key < ?2 ORDER BY record_key LIMIT ?3",
-                vec![
-                    text("GraphqlSoupCrmContact:098999"),
-                    text("GraphqlSoupCrmContact;"),
-                    Value::from_i64(500),
-                ],
-            ),
-        ] {
-            let plan = driver::query(
-                &storage.connection(),
-                &format!("EXPLAIN QUERY PLAN {sql}"),
-                params.clone(),
+                vec![ProjectionMutation::Replace(authoritative_projection(
+                    "GraphqlSoupDocument:1",
+                    "viewer",
+                ))],
             )
+            .await
             .unwrap();
-            let details = plan
-                .iter()
-                .map(|row| required_text(row, 3).unwrap())
-                .collect::<Vec<_>>()
-                .join("; ");
-            let mut statement = driver::prepare(&storage.connection(), sql).unwrap();
-            let started = std::time::Instant::now();
-            let rows = driver::query_prepared(&mut statement, params).unwrap();
-            let elapsed = started.elapsed();
-            let steps = statement.metrics().vm_steps;
-            eprintln!(
-                "permission {kind}: seed=100000, page=500, after=98999; plan={details}; rows={}; steps={steps}; elapsed={elapsed:?}",
-                rows.len()
+        storage
+            .save_sync_lane(
+                SyncLaneRow {
+                    id: "documents".into(),
+                    state: "{}".into(),
+                },
+                vec![key("GraphqlSoupDocument:1")],
+            )
+            .await
+            .unwrap();
+        let readable = storage
+            .enqueue_mutation_with_shadow(
+                queued("Readable"),
+                vec![pending_projection("GraphqlSoupDocument:1", "viewer", 2)],
+            )
+            .await
+            .unwrap();
+        let unreadable = storage
+            .enqueue_mutation(queued("Unreadable"))
+            .await
+            .unwrap();
+        raw_execute(
+            &storage,
+            "UPDATE mutation_queue SET attempt_count = 3, last_error = 'retry' WHERE id = ?1",
+            vec![Value::from_i64(mutation_id_to_sql(readable).unwrap())],
+        );
+        // Stored as bytes, which no build writes: not even text to decode.
+        raw_execute(
+            &storage,
+            "UPDATE optimistic_layers SET optimistic_data_json = x'00ff' WHERE mutation_id = ?1",
+            vec![Value::from_i64(mutation_id_to_sql(unreadable).unwrap())],
+        );
+        let before = driver::query(
+            &storage.connection(),
+            "SELECT id, uuid, query, variables_json, attempt_count, last_error FROM mutation_queue ORDER BY id",
+            Vec::new(),
+        )
+        .unwrap();
+
+        storage
+            .clear_keeping_queue(
+                vec![(key("__meta:authority"), record("denied"))],
+                keep_marker,
+            )
+            .await
+            .unwrap();
+
+        for table in [
+            "index_documents",
+            "exact_facts",
+            "search_documents",
+            "optimistic_index_documents",
+            "sync_lanes",
+            "sync_members",
+        ] {
+            assert_eq!(
+                raw_scalar(&storage, &format!("SELECT count(*) FROM {table}")),
+                0,
+                "{table}"
             );
-            assert_eq!(rows.len(), 500);
-            assert!(
-                details.contains("SEARCH")
-                    && !details.contains("SCAN ")
-                    && !details.contains("TEMP B-TREE"),
-                "{details}"
+        }
+        assert_eq!(
+            storage
+                .get_batch(&[
+                    key("GraphqlSoupDocument:1"),
+                    alias.clone(),
+                    key("__meta:authority")
+                ])
+                .await
+                .unwrap(),
+            vec![
+                None,
+                Some(cache_core::identity::alias_record(&key(
+                    "GraphqlSoupDocument:1"
+                ))),
+                Some(record("denied")),
+            ]
+        );
+        let after = driver::query(
+            &storage.connection(),
+            "SELECT id, uuid, query, variables_json, attempt_count, last_error FROM mutation_queue ORDER BY id",
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(after, before);
+        let queue = storage.load_mutation_queue().await.unwrap();
+        for (entry, operation) in queue.iter().zip(["Readable", "Unreadable"]) {
+            let source =
+                cache_core::queue::decode_optimistic_source(&entry.optimistic.optimistic_data_json)
+                    .unwrap();
+            assert!(cache_core::schema_change::is_retired(&source));
+            assert_eq!(
+                source.client_metadata,
+                Some(serde_json::json!({ "kept": operation }))
             );
-            assert!(steps < 10_000, "late page must seek: {steps}");
+            assert!(entry.optimistic.normalized_updates.is_empty());
         }
     });
 }

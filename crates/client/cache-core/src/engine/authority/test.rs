@@ -150,7 +150,13 @@ fn stale_commands_keep_fresh_revalidations_through_retirement_and_settlement() {
                 panic!("command must be claimed")
             };
             engine
-                .retire_optimistic_snapshots_where(|_, _| true)
+                .transition_authority(
+                    "profile",
+                    initial.generation,
+                    "team:denied".into(),
+                    true,
+                    |_, _| {},
+                )
                 .await
                 .unwrap();
             let stored = engine.storage().load_mutation_queue().await.unwrap();
@@ -193,112 +199,6 @@ fn stale_commands_keep_fresh_revalidations_through_retirement_and_settlement() {
                 engine
                     .storage()
                     .get_batch(&[EntityKey("GraphqlSoupEmailThread:thread".into())])
-                    .await
-                    .unwrap()[0]
-                    .is_none()
-            );
-        }
-    });
-}
-
-#[test]
-fn retirement_recomposes_shared_projection_shadows_in_both_layer_orders() {
-    block_on(async {
-        use predicate_index::{
-            IndexDocument, IntegerAttributePatch, OptimisticProjectionMutation,
-            OptimisticProjectionState, Profile, RecordKey, Token,
-        };
-        for (aliased, retired_index) in [false, true]
-            .into_iter()
-            .flat_map(|aliased| [0, 1].map(move |retired_index| (aliased, retired_index)))
-        {
-            let mut engine = Engine::new(InMemoryStorage::new());
-            let key = RecordKey::new("GraphqlSoupDocument:shared").unwrap();
-            let local = EntityKey("GraphqlSoupDocument:local".into());
-            let source_key = if aliased {
-                RecordKey::new(local.0.as_ref()).unwrap()
-            } else {
-                key.clone()
-            };
-            let bindings = if aliased {
-                vec![IdentityBinding {
-                    local_key: local.clone(),
-                    delete_record: false,
-                    response_path: vec![],
-                    reference_fields: vec![],
-                    revalidation_variables: vec![],
-                }]
-            } else {
-                vec![]
-            };
-            let profile = Profile::new(Token::new("retirement-test").unwrap());
-            let partition = Token::new("documents").unwrap();
-            engine
-                .put_records_with_projections(
-                    None,
-                    if aliased {
-                        vec![(
-                            local,
-                            identity::alias_record(&EntityKey("GraphqlSoupDocument:shared".into())),
-                        )]
-                    } else {
-                        vec![]
-                    },
-                    vec![ProjectionMutation::Replace(IndexDocument {
-                        record_key: key.clone(),
-                        profile: profile.clone(),
-                        partition: partition.clone(),
-                        exact_facts: vec![],
-                        integer_facts: vec![],
-                        sort_facts: vec![],
-                    })],
-                )
-                .await
-                .unwrap();
-            let mut ids = Vec::new();
-            for (index, attribute) in ["older", "newer"].into_iter().enumerate() {
-                let result = engine.begin_optimistic_write_with_projections(None, BeginOptimisticWrite {
-                    client_metadata: None, identity_bindings: &bindings, uuid: &format!("00000000-0000-4000-8000-00000000009{index}"),
-                    query: "mutation Rename($inputs: [RenameEntityInput!]!) { renameEntities(inputs: $inputs) { results { __typename } } }",
-                    operation_name: Some("Rename"), variables: json!({"inputs":[]}).as_object().unwrap(), data: &json!({}),
-                    link_patches: &[], revalidations: &[], created_at_ms: 1,
-                }, vec![OptimisticProjectionMutation::Patch {
-                    record_key: source_key.clone(), profile: profile.clone(), partition: partition.clone(),
-                    exact: vec![], integers: vec![IntegerAttributePatch { attribute: Token::new(attribute).unwrap(), values: vec![1] }], sorts: vec![],
-                }]).await.unwrap();
-                ids.push(result.0);
-            }
-            engine
-                .retire_optimistic_snapshots_where(|entry, _| entry.id == ids[retired_index])
-                .await
-                .unwrap();
-            let mut reopened = Engine::new(engine.into_storage());
-            let shadows = reopened
-                .storage()
-                .load_optimistic_projections(&[key.clone()])
-                .await
-                .unwrap();
-            let shadow = shadows[0]
-                .as_ref()
-                .expect("surviving layer must remain projected");
-            assert_eq!(shadow.owner, ids[1 - retired_index]);
-            let OptimisticProjectionState::Complete(document) = &shadow.state else {
-                panic!("base remains complete")
-            };
-            assert_eq!(document.integer_facts.len(), 1);
-            assert_eq!(
-                document.integer_facts[0].attribute,
-                Token::new(["newer", "older"][retired_index]).unwrap()
-            );
-            reopened
-                .retire_optimistic_snapshots_where(|_, _| true)
-                .await
-                .unwrap();
-            let reopened = Engine::new(reopened.into_storage());
-            assert!(
-                reopened
-                    .storage()
-                    .load_optimistic_projections(&[key])
                     .await
                     .unwrap()[0]
                     .is_none()
@@ -357,12 +257,13 @@ impl<S: Storage> Engine<S> {
 }
 
 #[test]
-fn retirement_strips_projection_only_sources_and_preserves_other_queued_owners() {
+fn a_clearing_transition_retires_every_queued_overlay_even_an_unreadable_one() {
     block_on(async {
         use predicate_index::{
             IndexDocument, OptimisticProjectionMutation, Profile, RecordKey, Token,
         };
         let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("profile").await.unwrap();
         let mut keys = Vec::new();
         for (kind, uuid) in [
             (
@@ -385,7 +286,7 @@ fn retirement_strips_projection_only_sources_and_preserves_other_queued_owners()
                         query: "mutation Rename($inputs: [RenameEntityInput!]!) { renameEntities(inputs: $inputs) { results { __typename } } }",
                         operation_name: Some("Rename"),
                         variables: json!({"inputs":[{"entity":{"type":"DOCUMENT","id":"record"},"displayName":"authored name"}]}).as_object().unwrap(),
-                        data: &json!({}),
+                        data: &json!({"renameEntities":{"results":[{"__typename":"GraphqlMutationSuccess"}]}}),
                         link_patches: &[],
                         revalidations: &[],
                         created_at_ms: 17,
@@ -403,23 +304,42 @@ fn retirement_strips_projection_only_sources_and_preserves_other_queued_owners()
                 .unwrap();
             keys.push(key);
         }
-        let before = engine.storage().load_mutation_queue().await.unwrap();
-        assert!(
-            before
-                .iter()
-                .all(|entry| entry.optimistic.normalized_updates.is_empty())
-        );
-        let shadows = engine
-            .storage()
-            .load_optimistic_projections(&keys)
+        // An entry an older build wrote, or a torn write, that no longer decodes.
+        let mut storage = engine.into_storage();
+        storage
+            .enqueue_mutation(NewQueuedMutation {
+                uuid: Uuid::now_v7(),
+                mutation: StoredMutation::new(
+                    MutationRequest {
+                        query: "mutation Rename($inputs: [RenameEntityInput!]!) { renameEntities(inputs: $inputs) { results { __typename } } }".into(),
+                        operation_name: Some("Rename".into()),
+                        variables_json: "{\"inputs\":[]}".into(),
+                        identity: None,
+                    },
+                    18,
+                ),
+                optimistic: PersistedOptimisticLayer {
+                    optimistic_data_json: "@macro-cache/optimistic-source:{torn".into(),
+                    normalized_updates: RecordUpdates::new(),
+                },
+            })
             .await
             .unwrap();
-        assert!(shadows.iter().all(Option::is_some));
+        let before = storage.load_mutation_queue().await.unwrap();
+        let mut engine = Engine::new(storage);
+        assert!(engine.refresh_optimistic_queue().await.is_err());
 
-        engine
-            .retire_optimistic_snapshots(&["GraphqlSoupCrmContact".into()])
+        let denied = engine
+            .transition_authority(
+                "profile",
+                initial.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
+        assert!(denied.authority.ready);
         let mut reopened = Engine::new(engine.into_storage());
         reopened.refresh_optimistic_queue().await.unwrap();
         let after = reopened.storage().load_mutation_queue().await.unwrap();
@@ -429,21 +349,27 @@ fn retirement_strips_projection_only_sources_and_preserves_other_queued_owners()
             assert_eq!(before.uuid, after.uuid);
             assert_eq!(before.superseded, after.superseded);
             assert_eq!(before.mutation, after.mutation);
+            assert!(after.optimistic.normalized_updates.is_empty());
         }
         let retired = decode_optimistic_source(&after[0].optimistic.optimistic_data_json).unwrap();
         assert!(retired.projection_mutations.is_empty());
+        assert_eq!(retired.mutation_data, json!({}));
         assert_eq!(
             retired.client_metadata,
             Some(json!({"intent":"keep command"}))
         );
-        assert_eq!(after[1].optimistic, before[1].optimistic);
-        let after_shadows = reopened
-            .storage()
-            .load_optimistic_projections(&keys)
-            .await
-            .unwrap();
-        assert!(after_shadows[0].is_none());
-        assert_eq!(after_shadows[1], shadows[1]);
+        let unreadable =
+            decode_optimistic_source(&after[2].optimistic.optimistic_data_json).unwrap();
+        assert!(crate::schema_change::is_retired(&unreadable));
+        assert!(
+            reopened
+                .storage()
+                .load_optimistic_projections(&keys)
+                .await
+                .unwrap()
+                .iter()
+                .all(Option::is_none)
+        );
     });
 }
 
@@ -454,7 +380,13 @@ fn stale_success_settles_the_command_and_identity_without_restoring_its_response
         engine.bind_identity("viewer").await.unwrap();
         let initial = engine.current_authority("viewer").await.unwrap();
         let allowed = engine
-            .transition_authority("viewer", initial.generation, "team:allowed".into(), &[])
+            .transition_authority(
+                "viewer",
+                initial.generation,
+                "team:allowed".into(),
+                false,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let mutation = "mutation Save($input: SaveEmailDraftInput!) { saveEmailDraft(input: $input) { thread { __typename id name snippet messages { __typename id bodyText } } } }";
@@ -508,10 +440,8 @@ fn stale_success_settles_the_command_and_identity_without_restoring_its_response
                 "viewer",
                 allowed.authority.generation,
                 "team:denied".into(),
-                &[
-                    "GraphqlSoupEmailThread".into(),
-                    "GraphqlSoupEmailMessage".into(),
-                ],
+                true,
+                |_, _| {},
             )
             .await
             .unwrap();
@@ -579,7 +509,13 @@ fn an_old_windows_enqueue_keeps_authored_variables_but_no_copied_snapshot() {
         let mut engine = Engine::new(InMemoryStorage::new());
         let initial = engine.current_authority("viewer").await.unwrap();
         engine
-            .transition_authority("viewer", initial.generation, "team:denied".into(), &[])
+            .transition_authority(
+                "viewer",
+                initial.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let variables = json!({"input":{"threadId":"thread","bodyText":"authored reply"}});
@@ -627,18 +563,36 @@ fn another_clients_older_proof_cannot_restore_revoked_authority() {
                 .is_ok()
         );
         let allowed = engine
-            .transition_authority("viewer", initial.generation, "team:allowed".into(), &[])
+            .transition_authority(
+                "viewer",
+                initial.generation,
+                "team:allowed".into(),
+                false,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let earlier_request = allowed.authority.generation;
         let stable = engine
-            .transition_authority("viewer", earlier_request, "team:allowed".into(), &[])
+            .transition_authority(
+                "viewer",
+                earlier_request,
+                "team:allowed".into(),
+                false,
+                |_, _| {},
+            )
             .await
             .unwrap();
         assert!(!stable.changed);
         assert_eq!(stable.authority.generation, earlier_request);
         let denied = engine
-            .transition_authority("viewer", earlier_request, "team:denied".into(), &[])
+            .transition_authority(
+                "viewer",
+                earlier_request,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
         assert!(
@@ -650,7 +604,13 @@ fn another_clients_older_proof_cannot_restore_revoked_authority() {
         assert!(engine.check_snapshot_generation(None).await.is_ok());
         assert!(matches!(
             engine
-                .transition_authority("viewer", earlier_request, "team:allowed".into(), &[])
+                .transition_authority(
+                    "viewer",
+                    earlier_request,
+                    "team:allowed".into(),
+                    false,
+                    |_, _| {}
+                )
                 .await,
             Err(EngineError::StaleAuthority)
         ));
@@ -663,7 +623,8 @@ fn another_clients_older_proof_cannot_restore_revoked_authority() {
                 "viewer",
                 denied.authority.generation,
                 "team:allowed".into(),
-                &[],
+                false,
+                |_, _| {},
             )
             .await
             .unwrap();
@@ -676,7 +637,7 @@ fn another_clients_older_proof_cannot_restore_revoked_authority() {
 }
 
 #[test]
-fn retirement_removes_raw_children_and_preserves_unrelated_offline_records() {
+fn a_clearing_transition_empties_the_cache_but_keeps_identity_metadata() {
     block_on(async {
         let mut storage = InMemoryStorage::new();
         let company = EntityKey("GraphqlSoupCrmCompany:company".into());
@@ -705,11 +666,8 @@ fn retirement_removes_raw_children_and_preserves_unrelated_offline_records() {
                 "viewer",
                 initial.generation,
                 "team:denied".into(),
-                &[
-                    "GraphqlSoupCrmCompany".into(),
-                    "GraphqlSoupEmailThread".into(),
-                    "GraphqlSoupEmailMessage".into(),
-                ],
+                true,
+                |_, _| {},
             )
             .await
             .unwrap();
@@ -718,13 +676,14 @@ fn retirement_removes_raw_children_and_preserves_unrelated_offline_records() {
             .get_batch(&[company, thread.clone(), message, document, alias])
             .await
             .unwrap();
-        assert_eq!(&records[..3], &[None, None, None]);
-        assert_eq!(records[3], Some(content));
+        // As after an account change, unrelated content is fetched again too.
+        assert_eq!(&records[..4], &[None, None, None, None]);
         assert_eq!(
             identity::alias_target(records[4].as_ref().unwrap()),
             Some(&thread)
         );
-        assert_eq!(
+        // An empty cache starts its backfill over.
+        assert_ne!(
             engine.current_storage_generation().await.unwrap(),
             storage_generation
         );
@@ -732,16 +691,26 @@ fn retirement_removes_raw_children_and_preserves_unrelated_offline_records() {
             .check_snapshot_generation(Some(result.authority.generation))
             .await
             .unwrap();
+        assert_eq!(
+            engine.current_authority("viewer").await.unwrap(),
+            result.authority
+        );
     });
 }
 
 #[test]
-fn reopening_an_interrupted_retirement_stays_closed_until_it_is_retried() {
+fn a_closed_marker_an_earlier_build_left_is_cleared_by_the_next_proof() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
         let initial = engine.current_authority("viewer").await.unwrap();
         let allowed = engine
-            .transition_authority("viewer", initial.generation, "team:allowed".into(), &[])
+            .transition_authority(
+                "viewer",
+                initial.generation,
+                "team:allowed".into(),
+                false,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let query =
@@ -751,41 +720,37 @@ fn reopening_an_interrupted_retirement_stays_closed_until_it_is_retried() {
                 "__typename": "GraphqlSoupEmailThread", "id": "thread", "name": "private", "snippet": "private"
             }}
         }), None).await.unwrap();
-        // A process may stop immediately after persisting the transition's
-        // closed state, before deleting even the first protected record.
-        let pending = engine
-            .begin_authority_transition(
-                "viewer",
-                allowed.authority.generation,
-                "team:denied".into(),
-                true,
-            )
-            .await
-            .unwrap();
-        let mut reopened = Engine::new(engine.into_storage());
-        assert!(
-            reopened
-                .check_snapshot_generation(Some(allowed.authority.generation))
-                .await
-                .is_err()
-        );
-        assert!(
-            reopened
-                .check_snapshot_generation(Some(pending.generation))
-                .await
-                .is_ok()
+        // Earlier builds persisted a closed marker before deleting anything, and
+        // a process could stop right after it.
+        let pending = CacheAuthority {
+            generation: Uuid::now_v7(),
+            policy: Some("team:denied".into()),
+            ready: false,
+            ..allowed.authority.clone()
+        };
+        let mut storage = engine.into_storage();
+        storage.put_batch(vec![pending.record()]).await.unwrap();
+        let mut reopened = Engine::new(storage);
+        assert_eq!(
+            reopened.unfinished_retirement().await.unwrap(),
+            Some(pending.clone())
         );
         let observed = reopened.current_authority("viewer").await.unwrap();
         assert_eq!(observed, pending);
+        // Even a proof this build would not clear for finishes the cleanup.
         let completed = reopened
             .transition_authority(
                 "viewer",
                 observed.generation,
                 "team:denied".into(),
-                &["GraphqlSoupEmailThread".into()],
+                false,
+                |_, _| {},
             )
             .await
             .unwrap();
+        assert!(completed.changed);
+        assert!(completed.authority.ready);
+        assert_eq!(reopened.unfinished_retirement().await.unwrap(), None);
         reopened
             .check_snapshot_generation(Some(completed.authority.generation))
             .await
@@ -943,7 +908,8 @@ fn an_account_witness_cannot_be_confused_with_the_physical_cache_profile() {
                 "anonymous-profile",
                 initial.generation,
                 "team:allowed".into(),
-                &[],
+                false,
+                |_, _| {},
             )
             .await
             .unwrap()
@@ -966,7 +932,8 @@ fn an_account_witness_cannot_be_confused_with_the_physical_cache_profile() {
                 "anonymous-profile",
                 bound.generation,
                 "team:allowed".into(),
-                &[],
+                false,
+                |_, _| {},
             )
             .await
             .unwrap()
@@ -1019,13 +986,16 @@ fn an_account_witness_cannot_be_confused_with_the_physical_cache_profile() {
 #[test]
 fn binding_an_account_preserves_unfinished_retirement() {
     block_on(async {
-        let mut engine = Engine::new(InMemoryStorage::new());
-        let initial = engine.current_authority("profile").await.unwrap();
-        let interrupted = engine
-            .begin_authority_transition("profile", initial.generation, "team:denied".into(), true)
-            .await
-            .unwrap();
-        assert!(!interrupted.ready);
+        let interrupted = CacheAuthority {
+            identity: "profile".into(),
+            account: None,
+            generation: Uuid::now_v7(),
+            policy: Some("team:denied".into()),
+            ready: false,
+        };
+        let mut storage = InMemoryStorage::new();
+        storage.put_batch(vec![interrupted.record()]).await.unwrap();
+        let mut engine = Engine::new(storage);
         engine.bind_identity("viewer").await.unwrap();
         let mut reopened = Engine::new(engine.into_storage());
         let bound = reopened.current_authority("profile").await.unwrap();
@@ -1034,20 +1004,23 @@ fn binding_an_account_preserves_unfinished_retirement() {
         assert_eq!(bound.policy.as_deref(), Some("team:denied"));
         assert!(!bound.ready);
         let resumed = reopened
-            .begin_authority_transition("profile", bound.generation, "team:allowed".into(), false)
+            .transition_authority(
+                "profile",
+                bound.generation,
+                "team:allowed".into(),
+                false,
+                |_, _| {},
+            )
             .await
             .unwrap();
-        assert!(!resumed.ready);
+        assert!(resumed.changed);
+        assert!(resumed.authority.ready);
         assert!(
             reopened
-                .check_snapshot_generation(Some(resumed.generation))
+                .check_snapshot_generation(Some(resumed.authority.generation))
                 .await
                 .is_ok()
         );
-        reopened
-            .complete_authority_transition(resumed)
-            .await
-            .unwrap();
     });
 }
 
@@ -1064,7 +1037,13 @@ fn retired_calendar_create_can_select_its_committed_identity_without_response_co
         engine.bind_identity("viewer").await.unwrap();
         let initial = engine.current_authority("viewer").await.unwrap();
         let allowed = engine
-            .transition_authority("viewer", initial.generation, "allowed".into(), &[])
+            .transition_authority(
+                "viewer",
+                initial.generation,
+                "allowed".into(),
+                false,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let query = "mutation Create($input: CreateCalendarEventInput!) { createCalendarEvent(input: $input) { event { __typename id title } } }";
@@ -1113,7 +1092,13 @@ fn retired_calendar_create_can_select_its_committed_identity_without_response_co
             panic!("create must be claimed")
         };
         engine
-            .transition_authority("viewer", allowed.authority.generation, "denied".into(), &[])
+            .transition_authority(
+                "viewer",
+                allowed.authority.generation,
+                "denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let result = engine

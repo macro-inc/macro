@@ -2,13 +2,14 @@ use super::*;
 use cache_core::predicate::ProjectionMutation;
 use cache_core::queue::{
     MutationRequest, NewQueuedMutation, PersistedOptimisticLayer, StoredMutation,
-    encode_optimistic_source,
+    decode_optimistic_source, encode_optimistic_source,
 };
 use cache_core::store::Storage;
+use cache_core::value::{CacheValue, EntityKey, Record};
 use cache_turso::TursoFileDatabase;
 use predicate_index::{
     ExactFact, ExactValue, IndexDocument, OptimisticProjectionMutation, OptimisticProjectionState,
-    PendingOptimisticProjection, Profile, Token,
+    PendingOptimisticProjection, Profile, RecordKey, Token,
 };
 use serde_json::json;
 use std::time::Instant;
@@ -256,60 +257,59 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
             );
             let verified = Instant::now();
             assert!(completed.authority.ready);
+            // Every record goes, the independent document's too, as after an
+            // account change.
+            let sample = [
+                EntityKey::entity("GraphqlSoupCrmContact", &["000000"]),
+                EntityKey::entity("GraphqlSoupCrmContact", &["099999"]),
+                EntityKey::entity("GraphqlProperty", &["000000-0"]),
+                kept.clone(),
+                kept_property.clone(),
+            ];
             assert!(
                 engine
                     .storage()
-                    .record_keys("GraphqlSoupCrmContact", None, 500)
+                    .get_batch(&sample)
                     .await
                     .unwrap()
-                    .is_empty()
+                    .iter()
+                    .all(Option::is_none)
             );
-            assert_eq!(
-                engine
-                    .storage()
-                    .record_keys("GraphqlProperty", None, 500)
-                    .await
-                    .unwrap(),
-                vec![kept_property.clone()]
-            );
-            assert!(
-                engine
-                    .storage()
-                    .projection_keys("GraphqlSoupCrmContact", None, 500)
-                    .await
-                    .unwrap()
-                    .is_empty()
-            );
-            assert_eq!(
-                engine
-                    .storage()
-                    .get_batch(&[kept.clone(), kept_property.clone()])
-                    .await
-                    .unwrap(),
-                vec![Some(kept_record), Some(kept_property_record)]
-            );
-            let kept_projection_keys = [kept, kept_property]
+            let sample_projections = sample
                 .iter()
+                .chain([&orphan])
                 .map(|key| RecordKey::new(key.to_string()).unwrap())
                 .collect::<Vec<_>>();
             assert!(
                 engine
                     .storage()
-                    .load_projection_states(&kept_projection_keys)
+                    .load_projection_states(&sample_projections)
                     .await
                     .unwrap()
                     .iter()
-                    .all(Option::is_some)
+                    .all(Option::is_none)
             );
             let after = engine.storage().load_mutation_queue().await.unwrap();
             assert_eq!(before.len(), after.len());
-            let shadows_after = engine
-                .storage()
-                .load_optimistic_projections(&queued_projection_keys)
-                .await
-                .unwrap();
-            let queued_base_after = engine.storage().get_batch(&queued_keys).await.unwrap();
-            for (index, (before, after)) in before.iter().zip(&after).enumerate() {
+            assert!(
+                engine
+                    .storage()
+                    .load_optimistic_projections(&queued_projection_keys)
+                    .await
+                    .unwrap()
+                    .iter()
+                    .all(Option::is_none)
+            );
+            assert!(
+                engine
+                    .storage()
+                    .get_batch(&queued_keys)
+                    .await
+                    .unwrap()
+                    .iter()
+                    .all(Option::is_none)
+            );
+            for (before, after) in before.iter().zip(&after) {
                 assert_eq!(before.mutation, after.mutation);
                 assert_eq!(before.uuid, after.uuid);
                 assert_eq!(before.id, after.id);
@@ -320,31 +320,8 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
                     decode_optimistic_source(&after.optimistic.optimistic_data_json).unwrap();
                 assert_eq!(original.client_metadata, retired.client_metadata);
                 assert_eq!(original.identity_bindings, retired.identity_bindings);
-                if index % 2 == 1 {
-                    assert_eq!(
-                        before.optimistic.optimistic_data_json,
-                        after.optimistic.optimistic_data_json
-                    );
-                    // Directly seeded layers omit the lifecycle marker that
-                    // the engine derives from an explicit non-delete binding.
-                    let mut expected = before.optimistic.normalized_updates.clone();
-                    expected
-                        .get_mut(&queued_keys[index])
-                        .unwrap()
-                        .fields
-                        .insert(
-                            cache_core::identity::DELETED_FIELD.into(),
-                            CacheValue::Bool(false),
-                        );
-                    assert_eq!(expected, after.optimistic.normalized_updates);
-                    assert_eq!(shadows_before[index], shadows_after[index]);
-                    assert_eq!(queued_base_after[index], Some(queued_base[index].1.clone()));
-                } else {
-                    assert_eq!(retired.mutation_data, json!({}));
-                    assert!(after.optimistic.normalized_updates.is_empty());
-                    assert!(shadows_after[index].is_none());
-                    assert!(queued_base_after[index].is_none());
-                }
+                assert_eq!(retired.mutation_data, json!({}));
+                assert!(after.optimistic.normalized_updates.is_empty());
             }
             let started = std::time::Instant::now();
             let unchanged = transition_crm_authority(
