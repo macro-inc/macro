@@ -159,9 +159,10 @@ type OwnerHide = {
 
 /**
  * Whether this browser's pages are frozen only after saying so (Chromium's
- * `freeze` event), or not at all while hidden (Gecko). WebKit may suspend a
- * hidden page without a word, and a suspended owner keeps the database from
- * every other tab, so there a hidden owner drains as soon as before.
+ * `freeze` event), or not at all while hidden (desktop Gecko). WebKit may
+ * suspend a hidden page without a word, and a suspended owner keeps the
+ * database from every other tab, so there a hidden owner drains as soon as
+ * before; so it does in Gecko on Android, which can suspend background tabs.
  */
 export function keepsHiddenOwners(
   agent: { userAgent?: string; userAgentData?: unknown } | undefined = (
@@ -172,7 +173,8 @@ export function keepsHiddenOwners(
 ): boolean {
   if (!agent) return false;
   if (agent.userAgentData !== undefined) return true;
-  return /\bFirefox\/\d/.test(agent.userAgent ?? '');
+  const userAgent = agent.userAgent ?? '';
+  return /\bFirefox\/\d/.test(userAgent) && !/\bAndroid\b/.test(userAgent);
 }
 
 /** How long a write waits for an owner while some page is visible. */

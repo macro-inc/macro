@@ -2940,6 +2940,7 @@ describe('createWorkerCacheHost', () => {
     document.dispatchEvent(new Event('resume'));
     await host.currentRevision();
     expect(requireAdapter()).not.toBe(old);
+    host.dispose();
   });
 
   it('keeps the connection of a frozen page that runs no engine', async () => {
@@ -2951,6 +2952,7 @@ describe('createWorkerCacheHost', () => {
     expect(adapter.dispose).not.toHaveBeenCalled();
     await host.currentRevision();
     expect(requireAdapter()).toBe(adapter);
+    host.dispose();
   });
 
   it('reconnects the same host repeatedly and retains subscriptions and active query dependencies', async () => {

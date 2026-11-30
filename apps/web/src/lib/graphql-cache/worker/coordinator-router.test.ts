@@ -2928,8 +2928,15 @@ describe('CoordinatorRouter', () => {
       },
       keeps: false,
     },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
+      },
+      keeps: false,
+    },
   ])(
-    'keeps a hidden owner where pages freeze only after saying so: ',
+    'keeps a hidden owner where pages freeze only after saying so: $agent.userAgent',
     ({ agent, keeps }) => {
       expect(keepsHiddenOwners(agent)).toBe(keeps);
     }
