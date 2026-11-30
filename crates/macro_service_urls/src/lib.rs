@@ -855,3 +855,13 @@ service_url! {
         prod: "https://gateway.macro.com/preview",
     }
 }
+
+service_url! {
+    /// The Passwords vault (OpenBao), which the document storage service
+    /// calls. Its hosts resolve only inside the VPC; no browser calls it.
+    pub struct OpenBaoServiceUrl {
+        local: "http://localhost:8200",
+        dev: "https://openbao-dev.macro-internal.com",
+        prod: "https://openbao.macro-internal.com",
+    }
+}
