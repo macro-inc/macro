@@ -1284,8 +1284,8 @@ describe('createNotificationInboxSource', () => {
 
     const refreshing = feed.refresh();
     await flush();
-    // doc-a has left the inbox. The cache never gets to store the read.
-    fake.queries.at(-1)?.resolveUnstored(inboxPage([docB]));
+    // doc-a has left the inbox. The cache is slow to store the read.
+    const read = fake.queries.at(-1)?.resolveUnstored(inboxPage([docB]));
     await refreshing;
     await flush();
     const reads = fake.queries.length;
@@ -1297,7 +1297,9 @@ describe('createNotificationInboxSource', () => {
 
     expect(fake.queries.length).toBe(reads + 1);
     expect(rowIds()).toEqual(['document:doc-b#top_level']);
-    fake.queries.at(-1)?.resolve(inboxPage([docC, docB]));
+    read?.store();
+    // The read comes from a replica that has not seen doc-c yet.
+    fake.queries.at(-1)?.resolve(inboxPage([docB]));
     await flush();
     expect(rowIds()).toEqual([
       'document:doc-c#top_level',
@@ -1325,6 +1327,85 @@ describe('createNotificationInboxSource', () => {
 
     expect(fake.queries.length).toBe(reads + 1);
     expect(rowIds()).not.toContain('document:doc-a#top_level');
+    // The read comes from a replica that has not seen doc-c yet.
+    fake.queries.at(-1)?.resolve(inboxPage([docB]));
+    await flush();
+    expect(rowIds()).toEqual([
+      'document:doc-c#top_level',
+      'document:doc-b#top_level',
+    ]);
+  });
+
+  it('reads the inbox again instead of placing a live change when the read before it came back in part', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = await loaded();
+
+    const refreshing = feed.refresh();
+    await flush();
+    // doc-a has left the inbox; some fields of the read failed.
+    fake.queries.at(-1)?.resolvePartial(inboxPage([docB]), 'partly');
+    await refreshing;
+    await flush();
+    const reads = fake.queries.length;
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(docC)],
+    });
+    await flush();
+
+    expect(fake.queries.length).toBe(reads + 1);
+    expect(rowIds()).not.toContain('document:doc-a#top_level');
+  });
+
+  it('places live changes again once the inbox is read after a filter whose read could not be stored', async () => {
+    vi.useFakeTimers();
+    const [scope, setScope] = createSignal<InboxScope>({
+      rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
+    });
+    const { fake, rowIds } = setup({}, scope);
+    await flush();
+    fake.queries[0].resolveUnstored(inboxPage([docA, docB])).lose();
+    await flush();
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES });
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+
+    // The page the old filter could not store is gone; one read settles it.
+    fake.subscriptions.at(-1)?.next({
+      notificationInboxUpdates: [upsertedPatch(docC)],
+    });
+    await flush();
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+    const reads = fake.queries.length;
+    fake.subscriptions.at(-1)?.next({
+      notificationInboxUpdates: [removedPatch('document:doc-a')],
+    });
+    await flush();
+
+    expect(fake.queries.length).toBe(reads);
+    expect(rowIds()).toEqual([
+      'document:doc-c#top_level',
+      'document:doc-b#top_level',
+    ]);
+  });
+
+  it('reads the inbox even while a live change is stuck being written', async () => {
+    vi.useFakeTimers();
+    const { fake, feed } = await loaded();
+    // The cache takes the change's write and never answers.
+    fake.host.writeQuery = () => new Promise(() => {});
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(docC)],
+    });
+    await flush();
+    const reads = fake.queries.length;
+
+    fireAndForget(feed.refresh(), 'test');
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(fake.queries.length).toBe(reads + 1);
   });
 
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {

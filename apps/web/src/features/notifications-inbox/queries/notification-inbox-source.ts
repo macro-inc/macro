@@ -205,7 +205,7 @@ export function createNotificationInboxSource(
     enabled,
     shape: notificationInboxShape,
     query,
-    pagesStored: pageWrites.stored,
+    pageWrites,
     pages: {
       cachedQuery: inboxCachedQuery,
       variables: (cursor) => inboxPageVariables(scopeInput(), cursor),

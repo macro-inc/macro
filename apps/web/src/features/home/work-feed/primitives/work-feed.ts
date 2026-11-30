@@ -86,7 +86,7 @@ export function createWorkFeed(options: WorkFeedOptions) {
     enabled: options.enabled,
     shape: workFeedShape,
     query,
-    pagesStored: pageWrites.stored,
+    pageWrites,
     pages: {
       cachedQuery: workFeedCachedQuery,
       variables: (cursor) =>

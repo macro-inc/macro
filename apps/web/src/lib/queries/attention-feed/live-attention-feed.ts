@@ -20,28 +20,39 @@ export const ATTENTION_FEED_RESUBSCRIBE_DELAY_MS = 3_000;
 export const ATTENTION_FEED_MAX_RESUBSCRIBE_DELAY_MS = 60_000;
 
 /**
- * Longest a live change waits for the feed's page reads to be stored. After
- * that it is not placed: the feed is read again, which brings it too.
+ * Longest a live change waits for the feed's page reads to be stored, or a
+ * read waits for a change being written. A change that waited this long is
+ * placed after the feed is read again; a read goes ahead.
  */
 export const ATTENTION_FEED_PAGE_WRITE_WAIT_MS = 10_000;
 
 type PageWritesState = {
   writing: Set<Promise<unknown>>;
-  /** Pages whose latest read was shown but not stored, by operation key. */
-  unstored: Set<number>;
+  /**
+   * Pages whose latest read was shown but not stored, by operation key, with
+   * the number of that read.
+   */
+  unstored: Map<number, number>;
+  /** How many page reads have been seen. */
+  reads: number;
 };
 
 /** Records how a page read's cache write ended, once it has. */
 async function settlePageWrite(
   state: PageWritesState,
   page: number,
+  read: number,
   write: Promise<unknown>
 ) {
   try {
     // A write that failed, was refused, or was superseded ends without a
     // revision; the cache then still holds what the read replaced.
-    if ((await write) === undefined) state.unstored.add(page);
-    else state.unstored.delete(page);
+    const failed = (await write) === undefined;
+    const marked = state.unstored.get(page);
+    if (failed && (marked === undefined || marked < read))
+      state.unstored.set(page, read);
+    if (!failed && marked !== undefined && marked <= read)
+      state.unstored.delete(page);
   } finally {
     state.writing.delete(write);
   }
@@ -77,41 +88,75 @@ async function drainPageWrites(state: PageWritesState) {
   return state.unstored.size === 0;
 }
 
+/** What a live feed needs of its page reads' cache writes. */
+export type PageWrites = {
+  /**
+   * Whether every page read seen so far, and while waiting, is stored;
+   * false when one is not, or they take longer than
+   * `ATTENTION_FEED_PAGE_WRITE_WAIT_MS`.
+   */
+  stored(): Promise<boolean>;
+  /** Numbers the page reads seen so far, for `forgetBefore`. */
+  mark(): number;
+  /** Forgets unstored pages read up to `mark`: the feed was read since. */
+  forgetBefore(mark: number): void;
+};
+
 /**
  * The cache writes of a feed's page reads. The cache shows a read before it
  * has stored it, so a change placed in that gap, or after the write failed,
  * would read the page the read replaced and write it back over the read.
- * Give `observe` to the paged query's `onResult` and `stored` to the live
- * feed's `pagesStored`.
+ * Give `observe` to the paged query's `onResult` and the rest to the live
+ * feed's `pageWrites`.
  */
-export function createPageWrites() {
-  const state: PageWritesState = { writing: new Set(), unstored: new Set() };
+export function createPageWrites(): PageWrites & {
+  observe(
+    result: Pick<OperationResult, 'extensions' | 'operation' | 'data' | 'error'>
+  ): void;
+} {
+  const state: PageWritesState = {
+    writing: new Set(),
+    unstored: new Map(),
+    reads: 0,
+  };
   return {
-    observe(
-      result: Pick<OperationResult, 'extensions' | 'operation' | 'data'> & {
-        error?: unknown;
-      }
-    ) {
+    observe(result) {
       // A failed read shows nothing new, so the cache still matches it.
-      if (result.data == null || result.error) return;
+      if (result.data == null) return;
+      const page = result.operation.key;
+      const read = ++state.reads;
+      // A partial read is shown, but the cache never stores one.
+      if (result.error) {
+        state.unstored.set(page, read);
+        return;
+      }
       const metadata = normalizedCacheResultMetadata(result);
       if (metadata?.source !== 'live-network' || !metadata.persistence) return;
       // It never rejects.
       const write = metadata.persistence;
       state.writing.add(write);
       fireAndForget(
-        settlePageWrite(state, result.operation.key, write),
+        settlePageWrite(state, page, read, write),
         'attention-feed'
       );
     },
-    /**
-     * Whether every page read seen so far, and while waiting, is stored;
-     * false when one is not, or they take longer than
-     * `ATTENTION_FEED_PAGE_WRITE_WAIT_MS`.
-     */
     stored: () => drainPageWrites(state),
+    mark: () => state.reads,
+    forgetBefore(mark) {
+      for (const [page, read] of state.unstored) {
+        if (read <= mark) state.unstored.delete(page);
+      }
+    },
   };
 }
+
+/** Changes waiting to be placed, from one cache session. */
+type PendingBatch<Patch> = {
+  patches: Patch[];
+  generation: string;
+  /** Already put back once after page reads were not stored. */
+  retried?: boolean;
+};
 
 /** The paged feed query a live feed writes changes into. */
 export type LiveAttentionFeedQuery = {
@@ -137,8 +182,8 @@ export type LiveAttentionFeedOptions<
   enabled: Accessor<boolean>;
   shape: AttentionFeedShape<Page, Entry, Patch>;
   query: LiveAttentionFeedQuery;
-  /** Whether the page reads shown so far are stored (`createPageWrites`). */
-  pagesStored?: () => Promise<boolean>;
+  /** The cache writes of the query's page reads (`createPageWrites`). */
+  pageWrites?: PageWrites;
   /** The cached page query and the variables of the page read at `cursor`. */
   pages: {
     cachedQuery: AttentionFeedCachedQuery;
@@ -194,15 +239,20 @@ export function createLiveAttentionFeed<
   let landed = false;
   const readUntilCurrent = async () => {
     landed = false;
+    const mark = options.pageWrites?.mark();
     try {
       do {
         readAgain = false;
-        if (writing) await writing;
+        // A cache that stopped answering must not hold the read for good.
+        if (writing) {
+          await settlesWithin(writing, ATTENTION_FEED_PAGE_WRITE_WAIT_MS);
+        }
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
       } while (readAgain);
       // A read cut short by a change of filter left the old pages up.
       landed = query.error == null && !query.isFetching;
+      if (landed && mark !== undefined) options.pageWrites?.forgetBefore(mark);
     } catch (error) {
       console.warn('Attention feed refresh failed', error);
     } finally {
@@ -227,7 +277,7 @@ export function createLiveAttentionFeed<
   // Batches are written in arrival order, and only between page reads, so a
   // read that started before a batch cannot land over it, and a read waits
   // for a batch being written, which cannot land over the read.
-  let pending: { patches: Patch[]; generation: string }[] = [];
+  let pending: PendingBatch<Patch>[] = [];
   // Counts each time the pending batches were dropped (a new cache session, or
   // the stream restarting for other variables): a batch written meanwhile
   // belongs to what was dropped.
@@ -244,18 +294,20 @@ export function createLiveAttentionFeed<
   ) => a.length === b.length && a.every((cursor, index) => cursor === b[index]);
   const writeBatch = async (
     host: Pick<CacheHost, 'readQuery' | 'writeQuery'>,
-    batch: { patches: Patch[]; generation: string }
+    batch: PendingBatch<Patch>
   ) => {
     const started = resets;
     try {
       // A page read that just landed is registered by the query's `onResult`,
       // which runs right after the read is shown, and so after this started.
       await Promise.resolve();
-      const stored = (await options.pagesStored?.()) ?? true;
+      const stored = (await options.pageWrites?.stored()) ?? true;
       if (resets !== started) return;
       // Placing it now could write a page over a read the cache has not
-      // stored; a fresh read brings the change.
+      // stored. Read again, then place it once on what that read brought,
+      // which can come from a replica that lacks it.
       if (!stored) {
+        if (!batch.retried) pending.unshift({ ...batch, retried: true });
         fireAndForget(refetch(), surface);
         return;
       }
@@ -317,7 +369,8 @@ export function createLiveAttentionFeed<
     }
     options.onPatches?.(patches);
     const previous = pending.at(-1);
-    if (previous?.generation === generation) previous.patches.push(...patches);
+    if (previous?.generation === generation && !previous.retried)
+      previous.patches.push(...patches);
     else pending.push({ patches: [...patches], generation });
     fireAndForget(writePending(), surface);
   };

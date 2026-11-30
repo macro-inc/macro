@@ -28,6 +28,8 @@ export type FakeQuery = {
   resolve(data: unknown): void;
   /** Answers with an error, as a read that failed. */
   fail(message: string): void;
+  /** Answers with `data` and an error, as a read some fields failed in. */
+  resolvePartial(data: unknown, message: string): void;
   /**
    * Shows `data` the way the normalized cache shows a network read, before
    * it is stored; the cache keeps the previous page until `store` is called,
@@ -102,6 +104,14 @@ export function createFakeAttentionFeedClient(
       fail: (message) => {
         subject.next({
           operation,
+          error: new CombinedError({ graphQLErrors: [message] }),
+        } as OperationResult<D, V>);
+      },
+      resolvePartial: (data, message) => {
+        // The cache stores no partial read.
+        subject.next({
+          operation,
+          data,
           error: new CombinedError({ graphQLErrors: [message] }),
         } as OperationResult<D, V>);
       },
