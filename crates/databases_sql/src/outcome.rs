@@ -8,7 +8,7 @@ use database_sql::fold::Cell;
 use database_sql::resolve::{Query, SelectItem};
 use database_sql::run::{Outcome, OutcomeKind};
 use databases::domain::models::{ColumnId, RowId, TableId, TableVersion};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::ViewerCatalog;
 use crate::service::SqlError;
@@ -119,7 +119,7 @@ pub struct ResultSet {
 
 /// One result column, with what its cells mean.
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ai_tools", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ResultColumn {
@@ -139,6 +139,36 @@ pub struct ResultColumn {
     /// table read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub related_table: Option<TableId>,
+}
+
+/// A saved question's answer, whole, for storing: the same for everyone it
+/// is shown to, so it carries no row ids and no table versions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedQueryResult {
+    /// The columns, in select-list order.
+    pub columns: Vec<ResultColumn>,
+    /// One cell per column per row; `null` is an empty cell.
+    pub rows: Vec<Vec<Option<Cell>>>,
+    /// How many rows the answer has.
+    pub row_count: usize,
+    /// Whether a read hit the engine's row cap, so aggregates may be partial.
+    pub truncated: bool,
+}
+
+impl From<SqlOutcome> for SavedQueryResult {
+    fn from(outcome: SqlOutcome) -> Self {
+        let (columns, rows) = outcome
+            .result
+            .map(|result| (result.columns, result.rows))
+            .unwrap_or_default();
+        Self {
+            columns,
+            row_count: rows.len(),
+            rows,
+            truncated: !outcome.truncated_tables.is_empty(),
+        }
+    }
 }
 
 /// The engine's outcome for `query` in the viewer's terms.

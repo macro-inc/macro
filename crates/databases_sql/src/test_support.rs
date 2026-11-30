@@ -82,6 +82,8 @@ pub(crate) struct World {
     pub(crate) op_answers: VecDeque<Result<Vec<OpResult>, DatabaseError>>,
     /// Every question the databases service stored.
     pub(crate) saved: Vec<(Option<DatabaseId>, QueryDefinition)>,
+    /// Questions the databases service reads back by id.
+    pub(crate) queries: Vec<SavedQuery>,
     pub(crate) created: Vec<CreateDatabase>,
     /// Versions observed atomically at apply time, which can advance after catalog reads.
     pub(crate) current_write_versions:
@@ -349,8 +351,25 @@ impl DatabasesService for FakeDatabases {
     ) -> Result<(), DatabaseError> {
         unimplemented!("SQL never shares awareness")
     }
-    async fn get_query(&self, _: Viewer, _: QueryId) -> Result<SavedQuery, SavedQueryError> {
-        unimplemented!("SQL never reads a saved query back")
+    /// Readable by its creator and by anyone with a grant on its database,
+    /// as the service decides it.
+    async fn get_query(&self, viewer: Viewer, id: QueryId) -> Result<SavedQuery, SavedQueryError> {
+        let world = self.0.lock().unwrap();
+        let saved = world
+            .queries
+            .iter()
+            .find(|saved| saved.id == id)
+            .cloned()
+            .ok_or(SavedQueryError::NotFound)?;
+        let readable = saved.created_by.as_deref() == Some(viewer.user_id.as_ref())
+            || world.grants.iter().any(|(grantee, database, _)| {
+                *grantee == viewer.user_id.as_ref() && Some(*database) == saved.database_id
+            });
+        if readable {
+            Ok(saved)
+        } else {
+            Err(SavedQueryError::NotFound)
+        }
     }
 }
 

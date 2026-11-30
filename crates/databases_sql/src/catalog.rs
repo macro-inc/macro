@@ -29,6 +29,21 @@ impl ViewerCatalog {
         Self { databases, catalog }
     }
 
+    /// The catalog of one database alone, with none of the platform tables:
+    /// what a statement sees when its answer is shown to people other than
+    /// the one it runs as, so it must read that database and nothing of the
+    /// viewer's own, such as their people.
+    pub(crate) fn of_database(database: DatabaseDetail) -> Self {
+        let scope = Some(database.database.id);
+        let databases = vec![database];
+        let schema = Schema {
+            platform: Vec::new(),
+            ..schema(&databases)
+        };
+        let catalog = database_sql::catalog::build(&schema, scope);
+        Self { databases, catalog }
+    }
+
     /// The engine's catalog.
     pub(crate) fn catalog(&self) -> &Catalog {
         &self.catalog
