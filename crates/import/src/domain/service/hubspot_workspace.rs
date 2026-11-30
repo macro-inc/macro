@@ -93,3 +93,13 @@ pub(in crate::domain::service) fn report<'a>(
 ) -> Option<CrmReport> {
     super::crm_workspace::report(review, rows, CrmKinds::HUBSPOT)
 }
+
+/// Withdraws the HubSpot section's planned losses the write did not incur.
+pub(in crate::domain::service) fn withdraw_kept_companies<'a>(
+    report: &mut CrmReport,
+    review: Option<uuid::Uuid>,
+    rows: impl IntoIterator<Item = &'a ImportEntity>,
+    created: &std::collections::HashSet<uuid::Uuid>,
+) {
+    super::crm_workspace::withdraw_kept_companies(report, review, rows, created, CrmKinds::HUBSPOT);
+}

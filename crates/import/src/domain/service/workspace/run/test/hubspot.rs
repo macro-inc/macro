@@ -910,6 +910,60 @@ async fn contacts_of_a_left_out_company_are_counted(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_contact_matched_to_one_with_a_company_keeps_it_and_is_not_counted(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-kept-company", team).await;
+    let crm = crm_for(team, &[&owner]);
+    // Ada is already in the CRM, filed under a company.
+    let kept = Uuid::now_v7();
+    let ada = Uuid::now_v7();
+    crm.contacts.lock().unwrap().push((
+        ada,
+        NewCrmContact {
+            name: "Ada".into(),
+            emails: vec!["ada@acme.example".into()],
+            company: Some(kept),
+        },
+    ));
+    let planned = plan(
+        &pool,
+        portal("hubspot-kept-company@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    let choices = NotionWriteChoices {
+        excluded: vec![
+            row_id(&pool, &owner, "company:10").await,
+            row_id(&pool, &owner, "company:11").await,
+        ],
+        ..NotionWriteChoices::default()
+    };
+    let report = finish(planned, &owner, choices).await;
+
+    // Ada keeps her company; only Bob and Carol are created without one.
+    let contacts = crm.contacts.lock().unwrap().clone();
+    assert_eq!(contacts.len(), 4, "{contacts:?}");
+    assert_eq!(
+        contacts
+            .iter()
+            .find(|(id, _)| *id == ada)
+            .unwrap()
+            .1
+            .company,
+        Some(kept)
+    );
+    let losses = report.hubspot.unwrap().losses;
+    assert!(
+        losses.contains(&CrmLossCount {
+            loss: CrmLoss::ContactWithoutCompany,
+            count: 2
+        }),
+        "{losses:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn records_made_before_a_stop_are_found_again_not_duplicated(pool: PgPool) {
     let team = Uuid::now_v7();
     let owner = teammate(&pool, "hubspot-crash", team).await;
