@@ -79,9 +79,9 @@ describe('handover checker', () => {
     );
   }
 
-  for (const { name, pages, script, unwritten } of SCRIPTS) {
+  for (const { name, pages, script, unwritten, browser } of SCRIPTS) {
     it(`finds nothing new: ${name}`, async () => {
-      const result = await runScript(pages, script);
+      const result = await runScript(pages, script, browser);
       report.push({
         scenario: name,
         findings: result.violations,

@@ -3,7 +3,7 @@
  * fault sequences for defects that need more faults than exploration reaches.
  */
 import type { Bound, ScriptStep } from './explore';
-import type { FaultKind, Scenario } from './world';
+import type { Browser, FaultKind, Scenario } from './world';
 
 export const EVERY_FAULT: FaultKind[] = [
   'hide',
@@ -158,10 +158,20 @@ export type ScriptedScenario = {
   script: ScriptStep[];
   /** Its sends are not written: the server's answer comes too late. */
   unwritten?: true;
+  /** Chromium unless given (`Scenario.browser`). */
+  browser?: Browser;
 };
 
 const repeat = (times: number, steps: ScriptStep[]): ScriptStep[] =>
   Array.from({ length: times }, () => steps).flat();
+
+/** tab1 owns the engine, then both tabs hide; tab1 has been hidden 30 s. */
+const KEPT_OWNER: ScriptStep[] = [
+  { waitMs: 5_000 },
+  { kind: 'hide', page: 'tab2' },
+  { kind: 'hide', page: 'tab1' },
+  { waitMs: 30_000 },
+];
 
 export const SCRIPTS: ScriptedScenario[] = [
   // The server answers a head `SERVER_MS` after it was sent, long after the
@@ -433,6 +443,136 @@ export const SCRIPTS: ScriptedScenario[] = [
       { kind: 'kill', page: 'tab1' },
       { waitMs: 500 },
     ],
+  },
+  // A lone hidden owner keeps its engine (HIDDEN_OWNER_IDLE_MS) where the
+  // browser says it freezes a page, or does not freeze one.
+  {
+    name: 'a kept hidden owner is shown again',
+    pages: [1, 1],
+    script: [...KEPT_OWNER, { kind: 'show', page: 'tab1' }, { waitMs: 60_000 }],
+  },
+  {
+    name: 'another tab is shown while the hidden owner is kept',
+    pages: [1, 1],
+    script: [...KEPT_OWNER, { kind: 'show', page: 'tab2' }, { waitMs: 60_000 }],
+  },
+  {
+    name: 'a kept hidden owner reaches its idle limit',
+    pages: [1, 1],
+    script: [...KEPT_OWNER, { waitMs: 200_000 }],
+  },
+  {
+    name: 'a newer build opens while the hidden owner is kept',
+    pages: [1, 1],
+    script: [...KEPT_OWNER, { kind: 'open-newer' }, { waitMs: 120_000 }],
+  },
+  {
+    name: 'a kept hidden owner is frozen, and another tab is shown',
+    pages: [1, 1],
+    script: [
+      ...KEPT_OWNER,
+      { kind: 'freeze', page: 'tab1' },
+      { waitMs: 10_000 },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 60_000 },
+      { kind: 'thaw', page: 'tab1' },
+      { waitMs: 60_000 },
+    ],
+  },
+  {
+    name: 'a kept hidden owner is frozen without a word, and another tab is shown',
+    pages: [1, 1],
+    browser: 'gecko',
+    script: [
+      ...KEPT_OWNER,
+      { kind: 'freeze', page: 'tab1' },
+      { waitMs: 10_000 },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 60_000 },
+      { kind: 'thaw', page: 'tab1' },
+      { waitMs: 60_000 },
+    ],
+  },
+  {
+    name: 'a kept hidden owner is frozen without a word, and is discarded',
+    pages: [1, 1],
+    browser: 'gecko',
+    script: [
+      ...KEPT_OWNER,
+      { kind: 'freeze', page: 'tab1' },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 60_000 },
+      { kind: 'kill', page: 'tab1' },
+      { waitMs: 60_000 },
+    ],
+  },
+  {
+    name: 'a kept hidden owner is killed, and another tab is shown',
+    pages: [1, 1],
+    script: [
+      ...KEPT_OWNER,
+      { kind: 'kill', page: 'tab1' },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 60_000 },
+    ],
+  },
+  {
+    name: "a kept hidden owner's engine dies, and another tab is shown",
+    pages: [1, 1],
+    script: [
+      ...KEPT_OWNER,
+      { kind: 'crash-engine', page: 'tab1' },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 60_000 },
+    ],
+  },
+  {
+    name: 'a kept hidden owner goes into the back/forward cache',
+    pages: [1, 1],
+    script: [
+      ...KEPT_OWNER,
+      { kind: 'bfcache', page: 'tab1' },
+      { waitMs: 10_000 },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 30_000 },
+      { kind: 'restore', page: 'tab1' },
+      { waitMs: 30_000 },
+    ],
+  },
+  {
+    name: 'a hidden owner with a write out is kept, then another tab is shown',
+    pages: [1, 1],
+    script: [
+      { waitMs: 5_000 },
+      { send: 'tab1', serverMs: 10_000 },
+      { kind: 'hide', page: 'tab2' },
+      { kind: 'hide', page: 'tab1' },
+      { waitMs: 3_000 },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 120_000 },
+    ],
+  },
+  {
+    name: 'a hidden owner with a write out is frozen, then another tab is shown',
+    pages: [1, 1],
+    script: [
+      { waitMs: 5_000 },
+      { send: 'tab1', serverMs: 10_000 },
+      { kind: 'hide', page: 'tab2' },
+      { kind: 'hide', page: 'tab1' },
+      { waitMs: 3_000 },
+      { kind: 'freeze', page: 'tab1' },
+      { kind: 'show', page: 'tab2' },
+      { waitMs: 120_000 },
+      { kind: 'thaw', page: 'tab1' },
+      { waitMs: 60_000 },
+    ],
+  },
+  {
+    name: 'WebKit drains a lone hidden owner after a second',
+    pages: [1, 1],
+    browser: 'webkit',
+    script: [...KEPT_OWNER, { kind: 'show', page: 'tab1' }, { waitMs: 60_000 }],
   },
   {
     name: 'the owner is hidden and shown again and again',

@@ -32,7 +32,7 @@
  */
 import { getOrCreateCacheScope } from '../scope';
 import { databaseOwnerLockName } from '../worker/coordinator-protocol';
-import type { CallOutcome, Page, World } from './world';
+import { browserOf, type CallOutcome, type Page, type World } from './world';
 
 export type Violation = {
   symptom: string;
@@ -180,8 +180,13 @@ const REJOINS =
   /^(bfcache|crash-process|hang-coordinator|late-message|lose-coordinator|restart-coordinator)/;
 
 function needlesslyTold(world: World): Violation[] {
+  // Chromium says a page is about to be frozen, and an owner that hears it
+  // leaves as for the back-forward cache, to join anew when it thaws.
+  const announced = browserOf(world.scenario) === 'chromium';
   const excused = (fault: string) =>
-    fault === 'corrupt-database' || REJOINS.test(fault);
+    fault === 'corrupt-database' ||
+    REJOINS.test(fault) ||
+    (announced && fault === 'freeze owner');
   if (world.injected.some(excused)) return [];
   return world.calls
     .filter(({ page, uuid, result, settledAt }) => {
