@@ -12238,8 +12238,19 @@ dependencies = [
 name = "integration_realtime"
 version = "0.1.0"
 dependencies = [
+ "broadcast",
+ "futures",
  "integration_events",
+ "kafka_util",
+ "macro_event_broker",
  "macro_user_id",
+ "rdkafka",
+ "rootcause",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-retry",
+ "tracing",
  "workspace-hack",
 ]
 
