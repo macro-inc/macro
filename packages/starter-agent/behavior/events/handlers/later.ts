@@ -285,29 +285,33 @@ export const laterHandlers = (
       async (fired, context) => {
         const running: Running = context;
         if (fired.name.startsWith(quietPrefix)) {
-          await checkQuiet(running, fired.name).catch((error: unknown) =>
-            context.log.event(laterLog, {
+          try {
+            await checkQuiet(running, fired.name);
+          } catch (error) {
+            await context.log.event(laterLog, {
               quiet_check: fired.name,
               error: String(error),
-            })
-          );
+            });
+          }
           return;
         }
         if (!fired.name.startsWith(prefix)) return;
         const action = actionOf(fired, true);
         if (action.kind !== 'wake') return;
-        void trackMaintenanceTask(() =>
-          runTask(
-            { ...running, wake: context.wake },
-            fired,
-            action.text,
-            action.traceparent
-          ).catch((error: unknown) =>
-            context.log.event(laterLog, {
+        void trackMaintenanceTask(async () => {
+          try {
+            await runTask(
+              { ...running, wake: context.wake },
+              fired,
+              action.text,
+              action.traceparent
+            );
+          } catch (error) {
+            await context.log.event(laterLog, {
               task: fired.name,
               error: String(error),
-            })
-          )
-        );
+            });
+          }
+        });
       }
     );
