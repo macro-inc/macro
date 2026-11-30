@@ -1,8 +1,13 @@
 import { cleanup, render } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EntityAppearance } from '../../entity-appearance/core/appearance';
-import type { RoutineTriggerDraft } from '../core/routine-triggers';
-import { triggerKind } from '../core/routine-triggers';
+import type { ScheduleDraft } from '../core/draft';
+import {
+  newScheduleTrigger,
+  type RoutineEventName,
+  type RoutineTriggerDraft,
+  triggerKind,
+} from '../core/routine-triggers';
 import type { RoutineRow } from '../core/types';
 import { RoutineCard } from './routine-card';
 import { RoutineEditor } from './routine-editor';
@@ -28,6 +33,25 @@ vi.stubGlobal(
 );
 
 afterEach(cleanup);
+
+/** A routine started by one event, such as a channel being created. */
+function onEvent(event: RoutineEventName): RoutineTriggerDraft {
+  return { id: event, kind: 'event', events: [event] };
+}
+
+function draft(name: string, trigger?: RoutineTriggerDraft): ScheduleDraft {
+  return {
+    name,
+    prompt: '',
+    triggers: trigger ? [trigger] : [],
+    frequency: 'week',
+    time: '09:00',
+    daysOfWeek: [],
+    dayOfMonth: '1',
+    target: { kind: 'model', model: '' },
+    apps: [],
+  };
+}
 
 type Case = {
   name: string;
@@ -56,7 +80,6 @@ function cardTile(c: Case) {
     whenKind: c.trigger ? triggerKind(c.trigger) : undefined,
     appearance: c.appearance,
     does: '',
-    ai: '',
     group: c.trigger?.kind === 'event' ? 'activity' : 'schedule',
     status: c.enabled ? 'Active' : 'Paused',
     enabled: c.enabled,
@@ -81,11 +104,7 @@ function cardTile(c: Case) {
 function pageTile(c: Case) {
   const { container, unmount } = render(() => (
     <RoutineEditor
-      draft={{
-        name: c.name,
-        prompt: '',
-        triggers: c.trigger ? [c.trigger] : [],
-      }}
+      draft={draft(c.name, c.trigger)}
       appearance={c.appearance}
       off={!c.enabled}
       onChange={() => {}}
@@ -103,28 +122,28 @@ function pageTile(c: Case) {
 const CASES: Case[] = [
   {
     name: 'Channel created',
-    trigger: { kind: 'event', events: ['channel.created'] },
+    trigger: onEvent('channel.created'),
     enabled: true,
   },
   {
     name: 'Task created',
-    trigger: { kind: 'event', events: ['task.created'] },
+    trigger: onEvent('task.created'),
     enabled: true,
   },
   {
     name: 'Weekday mornings',
-    trigger: { kind: 'schedule', frequency: 'daily', time: '09:00' },
+    trigger: newScheduleTrigger('day'),
     enabled: true,
   },
   {
     name: 'Chosen colour',
-    trigger: { kind: 'event', events: ['channel.created'] },
+    trigger: onEvent('channel.created'),
     appearance: { color: 'red' },
     enabled: true,
   },
   {
     name: 'Turned off',
-    trigger: { kind: 'event', events: ['channel.created'] },
+    trigger: onEvent('channel.created'),
     appearance: { color: 'red' },
     enabled: false,
   },
@@ -150,7 +169,7 @@ describe('routine tile', () => {
   it('greys a routine that is off, its chosen colour included', () => {
     const { container, unmount } = render(() => (
       <RoutineEditor
-        draft={{ name: 'Off', prompt: '' }}
+        draft={draft('Off')}
         appearance={{ color: 'red' }}
         off
         onChange={() => {}}
