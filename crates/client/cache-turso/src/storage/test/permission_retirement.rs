@@ -129,3 +129,85 @@ fn a_permission_clear_keeps_the_queue_and_identity_and_drops_everything_derived(
         }
     });
 }
+
+#[test]
+fn a_failed_permission_clear_changes_nothing_and_the_next_proof_finishes_it() {
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("permission-clear-fault").unwrap();
+        let document = key("GraphqlSoupDocument:1");
+        storage
+            .put_batch(vec![(
+                document.clone(),
+                quick_access_document("private", 1),
+            )])
+            .await
+            .unwrap();
+        storage.enqueue_mutation(queued("Readable")).await.unwrap();
+        let before = storage.load_mutation_queue().await.unwrap();
+        let mut engine = cache_core::engine::Engine::new(storage);
+        let initial = engine.current_authority("profile").await.unwrap();
+        let allowed = engine
+            .transition_authority(
+                "profile",
+                initial.generation,
+                "team:allowed".into(),
+                false,
+                keep_marker,
+            )
+            .await
+            .unwrap();
+
+        // The clear's transaction fails after dropping the records.
+        engine.storage().arm_fault(TestFault::After {
+            site: TestFaultSite::Clear,
+            index: 0,
+        });
+        assert!(
+            engine
+                .transition_authority(
+                    "profile",
+                    allowed.authority.generation,
+                    "team:denied".into(),
+                    true,
+                    keep_marker,
+                )
+                .await
+                .is_err()
+        );
+        // Nothing was half done: the content, the queue and the owner's
+        // authority are those before the proof.
+        assert_eq!(
+            engine.current_authority("profile").await.unwrap(),
+            allowed.authority
+        );
+        assert!(
+            engine
+                .storage()
+                .get_batch(&[document.clone()])
+                .await
+                .unwrap()[0]
+                .is_some()
+        );
+        assert_eq!(
+            engine.storage().load_mutation_queue().await.unwrap(),
+            before
+        );
+
+        let denied = engine
+            .transition_authority(
+                "profile",
+                allowed.authority.generation,
+                "team:denied".into(),
+                true,
+                keep_marker,
+            )
+            .await
+            .unwrap();
+        assert!(denied.changed);
+        assert!(engine.storage().get_batch(&[document]).await.unwrap()[0].is_none());
+        assert_eq!(
+            engine.storage().load_mutation_queue().await.unwrap().len(),
+            1
+        );
+    });
+}

@@ -11,6 +11,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { match } from 'ts-pattern';
 import {
   type AuthorityTransition,
+  authorityClearedStorage,
   type CacheAuthority,
   cacheAuthorityError,
   createAuthorityObserver,
@@ -569,6 +570,12 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       if (ownerReadySubscribers.has(cb)) cb();
     }
   }
+
+  // A denial empties the owner's storage but keeps its queue: reads refill
+  // the cache as after a reset, and queued writes keep their attempts.
+  authorityObserver.onStorageCleared(() =>
+    emitGenerationChange({ storage: 'reset', queue: 'preserved' })
+  );
 
   function emitGenerationChange(change: CacheGenerationChange): void {
     // A transport replacement can preserve the durable permission generation.
@@ -1878,10 +1885,15 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
             policy,
             traceparent: span.traceparent(),
           })) as AuthorityTransition;
+          const previous = authorityObserver.snapshot();
           span.run(() =>
             authorityObserver.observe(result.authority, version, 'transition')
           );
           span.setAttr('crm.access.changed', result.changed);
+          span.setAttr(
+            'crm.access.cleared',
+            authorityClearedStorage(previous, result.authority)
+          );
           return result;
         });
       },

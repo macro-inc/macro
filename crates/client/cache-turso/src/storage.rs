@@ -1764,6 +1764,7 @@ impl Storage for TursoStorage {
             let connection = self.connection();
             driver::write_transaction(&connection, || {
                 schema_store::clear_keeping_queue(&connection, keep)?;
+                self.fault_after(TestFaultSite::Clear, 0)?;
                 let mut statement = driver::prepare(&connection, RECORD_UPSERT)?;
                 for entry in &entries {
                     require_changed(
