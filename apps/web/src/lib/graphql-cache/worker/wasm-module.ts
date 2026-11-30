@@ -50,10 +50,15 @@ import type {
   SearchCachePage,
   WriteResult,
 } from '../protocol';
-import type { CacheQueueOutcome } from '../telemetry';
+import type {
+  CacheQueueOutcome,
+  CacheSchemaChange,
+  CacheSchemaResetReason,
+} from '../telemetry';
 import { workerCacheTelemetry } from '../telemetry-relay';
 import type { CompiledEngineExchange } from './compiled-engine';
 import type { StaleDatabaseRemovalOutcome } from './stale-databases';
+import type { SyncEngine } from './sync-driver';
 import { compileCacheWasm } from './wasm-compile';
 
 /** Stable, payload-free marker latched on reset-required WASM errors. */
@@ -107,6 +112,20 @@ export interface CacheOpenResult {
   outcome: CacheOpenOutcome;
   /** Optional while older cached WASM artifacts are still in circulation. */
   queue?: CacheQueueCrossing;
+  /** What bringing the opened records to the worker's GraphQL schema did;
+   * absent from WASM built before the cache stored its schema. */
+  schemaChange?: CacheOpenSchemaChange;
+}
+
+/** `schemaChange` of an open result. */
+export interface CacheOpenSchemaChange {
+  change: CacheSchemaChange;
+  resetReason?: CacheSchemaResetReason;
+  changedTypes: number;
+  droppedRecords: number;
+  incompleteDocuments: number;
+  retiredOverlays: number;
+  adoptMs: number;
 }
 
 export type CacheEngineHydrationResult = WriteResult &
@@ -116,7 +135,10 @@ export type CacheEngineHydrationResult = WriteResult &
     projectionsReread?: true;
   };
 
-export interface CacheEngine {
+export interface CacheEngine extends SyncEngine {
+  /** Keeps the sync run in progress, if any, from writing these records
+   * back. */
+  syncFence(keys: string[]): Promise<void>;
   currentAuthority(
     identity: string
   ): Promise<import('../authority').CacheAuthority>;

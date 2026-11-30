@@ -1,3 +1,4 @@
+import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
@@ -14,7 +15,6 @@ import {
   type SearchIndexId,
 } from './search-filters';
 import {
-  nameAsTyped,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
   type SearchOperatorCallStatus,
@@ -448,7 +448,8 @@ export function searchFiltersOperatorText(
   const person = (id: string) => {
     if (names.userId && id.toLowerCase() === names.userId.toLowerCase())
       return 'me';
-    return id.startsWith('macro|') ? id.slice('macro|'.length) : id;
+    // A name no one was matched to is written as typed, quoted if spaced.
+    return id.startsWith('macro|') ? id.slice('macro|'.length) : shownValue(id);
   };
   const bindings: SearchOperatorBinding[] = [];
   const written = new Set<string>();

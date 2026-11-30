@@ -201,9 +201,11 @@ export const useSearchChannelQuery = (
     };
   });
 
+  // A sender's messages need no words to search for.
   const validSearch = createMemo(() => {
-    const q = request().query;
-    return !!q && validateSearchServiceText(q);
+    const { query, sender_ids } = request();
+    if (query && validateSearchServiceText(query)) return true;
+    return !query && (sender_ids?.length ?? 0) > 0;
   });
 
   const enabled = createMemo(() => {

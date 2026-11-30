@@ -18,6 +18,7 @@ const graphqlMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@core/constant/featureFlags', () => ({
+  ENABLE_BEARER_TOKEN_AUTH: false,
   ENABLE_GRAPHQL_BACKFILL: true,
 }));
 vi.mock('@core/cross-tab/tab-leader', () => ({

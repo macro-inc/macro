@@ -95,7 +95,9 @@ explicit tab and folder links keep their destination. The drawer holds Sort (hid
 edit order applies, and hidden on the touch folder tree) and, on tab locations only, the same filter groups as the
 desktop **Filter** menu; active selections show a count badge on the trigger
 and a `Clear all` action in the drawer. The single-row desktop list header orders the title, Filter, Sort, New, and an
-expandable Search icon. `Cmd/Ctrl+F` opens the search field. These list-header
+expandable Search icon. A pane too narrow for those actions hides Sort, then
+Filter, before New or Search would leave the pane; each comes back once there
+is room (`f` opens Filter only while it shows). `Cmd/Ctrl+F` opens the search field. These list-header
 controls are desktop-only — search on
 touch uses the global search overlay and creation uses the dock's New button.
 On a touch device whose Drive
@@ -209,7 +211,8 @@ approves the review itself (a `DecideReview` submit, the card's own approve with
 card's choices), and the card's run state adds **Started by the agent at your
 request** ("at the owner's request" for other viewers). A message from anyone
 but the owner never approves, and a plan still being made cannot be approved
-yet. On desktop the run also shows in the corner's
+yet: the agent doesn't offer to start it once it is ready, says to approve it on
+the card, and says the plan is ready (with its numbers) when it is. On desktop the run also shows in the corner's
 [import tray](setup-cards.md#import-tray) from planning to done. Filter
 by tag from the **Filter** menu's Tags submenu; navigating to another tab or folder
 clears tag filters. A folder with no files matching the active tag
