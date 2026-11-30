@@ -850,6 +850,17 @@ it does not replicate their history to Ohio, so these panels depend on Virginia
 remaining available. These are not a replacement for Datadog database query monitoring, RUM, or anomaly
 models.
 
+`nixos/grafana-provisioning/aws/` provisions the `AWS` folder: CloudWatch
+dashboards for prod and dev in place of Datadog's AWS integration views, from
+`AWS overview` (`/d/aws-overview`) down to ECS, load balancers, Lambda, SQS,
+MSK, RDS and RDS Proxy, ElastiCache, DynamoDB, OpenSearch, CloudFront and S3,
+and API Gateway, WAF, SES, SNS, Firehose and NAT. Every panel is a CloudWatch
+`SEARCH`, so a new service, queue, function or table appears without an edit;
+an `Environment` selector and a free-text `Filter` narrow every panel.
+CloudWatch bills each metric a `SEARCH` returns on every load, so detail rows
+start collapsed and the dashboards don't auto-refresh. Stopped-task reasons are
+not CloudWatch metrics and are not shown.
+
 `nixos/grafana-provisioning/agents-dashboard.nix` ("AI and agents") shows model
 calls, agent turns, the prompt cache and tools from the cluster's derived
 metrics (its `modules/derived-metrics/MAPPING.md`), in place of Datadog's LLM

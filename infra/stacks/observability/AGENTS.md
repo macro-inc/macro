@@ -56,6 +56,10 @@ Paths below `grafana-provisioning/` are under `nixos/`.
   `grafana-provisioning/loki-report-panels.nix`.
 - Add a dashboard: a file in `grafana-provisioning/` taking `{ lib }` and
   returning the dashboard JSON, listed in `dashboards` in its `default.nix`.
+- Add or change an AWS (CloudWatch) dashboard: a file in
+  `grafana-provisioning/aws/` taking `{ lib, aws }`, listed in `names` in
+  `aws/default.nix`; build panels with `aws/lib.nix` (`panel`, `search`,
+  `math`) so they stay `SEARCH`-based and take the env and filter variables.
 - Anything Grafana provisions that depends on where Grafana runs (an address, a
   URL) is a parameter of `grafana-provisioning/default.nix`, passed by the
   cluster's Grafana module; never a value written into the data.

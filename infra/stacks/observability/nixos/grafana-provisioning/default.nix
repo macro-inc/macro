@@ -21,6 +21,7 @@
 let
   dashboard = file: import file { inherit lib; };
   dev = dashboard ./dashboards.nix;
+  aws = import ./aws { inherit lib; };
   provider = name: files: {
     inherit name files;
     folder = "Macro";
@@ -98,5 +99,7 @@ in
         dashboard = dev.database;
       }
     ])
+    # CloudWatch views of every AWS service we run (./aws), in their own folder.
+    ((provider "macro-aws" aws.files) // { folder = "AWS"; })
   ];
 }
