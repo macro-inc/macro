@@ -394,11 +394,4 @@ impl SyncStorage for BrowserStorage {
     ) -> Result<Vec<EntityKey<'static>>, Self::Error> {
         self.inner.load_sync_members(lanes).await
     }
-
-    async fn put_batch_forgetting_sync(
-        &mut self,
-        records: Vec<(EntityKey<'static>, Record)>,
-    ) -> Result<(), Self::Error> {
-        self.inner.put_batch_forgetting_sync(records).await
-    }
 }

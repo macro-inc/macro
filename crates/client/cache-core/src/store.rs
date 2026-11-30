@@ -472,14 +472,6 @@ pub trait SyncStorage: Storage {
         &self,
         lanes: &[String],
     ) -> impl Future<Output = Result<Vec<EntityKey<'static>>, Self::Error>> + MaybeSend;
-
-    /// Upserts `records` and forgets every lane's state and members,
-    /// atomically: a permission change is about to retire records the lanes
-    /// say they fetched, so every lane runs whole next time.
-    fn put_batch_forgetting_sync(
-        &mut self,
-        records: Vec<(EntityKey<'static>, Record)>,
-    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
 }
 
 /// Hash-map storage for tests and as the Phase 1 default.
