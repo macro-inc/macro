@@ -1,6 +1,12 @@
+import { useMessageRootsQuery } from '@queries/messages/document-messages';
 import type { Message, MessageListItem } from '@service-storage/messages';
+import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import { videoAnchor, videoThread } from './video-comments';
+import {
+  useVideoCommentSource,
+  videoAnchor,
+  videoThread,
+} from './video-comments';
 
 // These mapping tests do not mount the live comment query/mutation hooks.
 vi.mock('@queries/messages/document-messages', () => ({
@@ -98,5 +104,59 @@ describe('video comment threads', () => {
     expect(
       videoThread(root({ deleted_at: deletedAt, thread: replied }), name)?.text
     ).toBe('');
+  });
+});
+
+/** The source over a roots query in a given state. */
+function sourceOver(state: {
+  data: MessageListItem[];
+  hasData: boolean;
+  isPending: boolean;
+  isError: boolean;
+}) {
+  vi.mocked(useMessageRootsQuery).mockReturnValue({
+    ...state,
+    isSuccess: !state.isPending && !state.isError,
+    refetch: vi.fn(),
+  });
+
+  return createRoot((dispose) => {
+    const source = useVideoCommentSource({
+      documentId: () => 'video',
+      displayName: name,
+    });
+    const read = {
+      loaded: source.loaded(),
+      loading: source.loading(),
+      failed: source.failed(),
+      threads: source.threads().length,
+    };
+    dispose();
+    return read;
+  });
+}
+
+describe('video comment source', () => {
+  it('fails when the comments never loaded', () => {
+    expect(
+      sourceOver({ data: [], hasData: false, isPending: false, isError: true })
+    ).toEqual({ loaded: false, loading: false, failed: true, threads: 0 });
+  });
+
+  it('keeps an empty list through a failed refetch', () => {
+    expect(
+      sourceOver({ data: [], hasData: true, isPending: false, isError: true })
+    ).toEqual({ loaded: true, loading: false, failed: false, threads: 0 });
+  });
+
+  it('keeps loaded comments through a failed refetch', () => {
+    expect(
+      sourceOver({
+        data: [root()],
+        hasData: true,
+        isPending: false,
+        isError: true,
+      })
+    ).toEqual({ loaded: true, loading: false, failed: false, threads: 1 });
   });
 });

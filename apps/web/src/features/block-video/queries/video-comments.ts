@@ -78,10 +78,13 @@ export function useVideoCommentSource(options: {
   return {
     parent,
     /** Whether the roots have loaded (a link resolves against them). */
-    loaded: () => query.isSuccess || roots().length > 0,
+    loaded: () => query.hasData,
     loading: () => query.isPending,
-    /** Failed with nothing to show; loaded comments outlive a failed refetch. */
-    failed: () => query.isError && roots().length === 0,
+    /**
+     * Never loaded and the read failed. Comments that loaded, even none of
+     * them, outlive a failed background refetch.
+     */
+    failed: () => query.isError && !query.hasData,
     retry: () => fireAndForget(query.refetch(), 'video-comments'),
     root: (id: string) => roots().find((item) => item.id === id),
     threads,

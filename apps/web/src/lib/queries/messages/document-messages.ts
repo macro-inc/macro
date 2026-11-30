@@ -41,6 +41,13 @@ export function useMessageRootsQuery(parent: Accessor<MessageParent>) {
         ? query.data.pages.flatMap(timelineMessages)
         : [];
     },
+    /**
+     * Whether the roots have ever loaded, even to none. Stays true through a
+     * failed background refetch, unlike `isSuccess`.
+     */
+    get hasData() {
+      return queryReadyGate(query);
+    },
     get isSuccess() {
       return query.isSuccess;
     },
