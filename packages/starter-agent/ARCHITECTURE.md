@@ -1,8 +1,9 @@
 # How the agent is built
 
 The agent is Claude, woken by events, built on the muppet library
-(`@macro-inc/muppet`, in `node_modules`). `AGENT.md` is its
-charter; this file is how the code is laid out and the rules it keeps.
+(`@macro-inc/muppet`, in `node_modules`). Its charter is
+`behavior/prompt/charter.ts` around the owner's `AGENT.md`; this file is how
+the code is laid out and the rules it keeps.
 
 Never modify muppet. Read it; write only here.
 
