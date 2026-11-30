@@ -24,8 +24,11 @@ export function InboxProjectPreview(props: InboxProjectPreviewProps) {
   const id = () => props.target.blockId;
   const value = () => `initiative:${id()}`;
   const discussionId = (): string | undefined => {
-    const target = props.target.params?.discussionId;
-    return typeof target === 'string' ? target : undefined;
+    const params = props.target.params;
+    if (!params || !('discussionId' in params)) return undefined;
+    return typeof params.discussionId === 'string'
+      ? params.discussionId
+      : undefined;
   };
   const location = () =>
     `${id()}:${discussionId() ?? ''}:${props.navigationRequest}`;

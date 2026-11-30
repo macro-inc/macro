@@ -386,10 +386,8 @@ describe('project rows', () => {
           },
         },
       };
-      await openEntityInSplitFromUnifiedList(
-        { ...entity, notifications: () => [notification] },
-        { openInNewSplit: true }
-      );
+      const row = { ...entity, notifications: () => [notification] };
+      await openEntityInSplitFromUnifiedList(row, { openInNewSplit: true });
       expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           type: 'initiative',
