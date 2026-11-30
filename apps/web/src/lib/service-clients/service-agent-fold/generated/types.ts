@@ -840,7 +840,13 @@ export type FailureNoticeKind =
    *  The runtime accepted the prompt but never handed it to the agent;
    *  the fix is to send it again.
    */
-  | 'prompt_not_delivered';
+  | 'prompt_not_delivered'
+  /**
+   *  Macro's account with the selected model's provider is suspended or
+   *  out of credit, so the model cannot answer until that is fixed; other
+   *  models still can.
+   */
+  | 'model_unavailable';
 
 /**
  *  Every filter, each over one field of one kind of item. Id lists match any

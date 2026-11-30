@@ -52,6 +52,10 @@ pub enum FailureNoticeKind {
     /// The runtime accepted the prompt but never handed it to the agent;
     /// the fix is to send it again.
     PromptNotDelivered,
+    /// Macro's account with the selected model's provider is suspended or
+    /// out of credit, so the model cannot answer until that is fixed; other
+    /// models still can.
+    ModelUnavailable,
 }
 
 /// An external page where the person can act on a [`FailureNotice`].
