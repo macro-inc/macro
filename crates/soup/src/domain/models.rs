@@ -690,7 +690,9 @@ impl SoupRequest<Option<EntityFilterAst>> {
     /// id); the first page has none, and without it every page re-served the
     /// same top records. `None` for every other sort, which CRM records
     /// never join.
-    pub(crate) fn crm_list_order(&self) -> Option<(CrmCompanyListSort, Option<CrmCompanySoupCursor>)> {
+    pub(crate) fn crm_list_order(
+        &self,
+    ) -> Option<(CrmCompanyListSort, Option<CrmCompanySoupCursor>)> {
         match &self.cursor {
             SoupQuery::Simple(SimpleQueryInner(Query::Sort(sort, _))) => {
                 Some((crm_timestamp_sort(*sort), None))

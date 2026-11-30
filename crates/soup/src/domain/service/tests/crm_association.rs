@@ -1080,7 +1080,10 @@ fn companies_tab() -> EntityFilterAst {
     }
 }
 
-fn name_sorted(filters: EntityFilterAst, direction: SoupSortDirection) -> SoupRequest<EntityFilterAst> {
+fn name_sorted(
+    filters: EntityFilterAst,
+    direction: SoupSortDirection,
+) -> SoupRequest<EntityFilterAst> {
     SoupRequest {
         limit: 2,
         cursor: SoupQuery::Property(Query::Sort(DynamicSort::name(direction), filters)),
@@ -1114,7 +1117,10 @@ async fn a_crm_tab_name_sort_pages_through_its_crm_listing_by_the_shown_name() {
     let soup = service_with(repo, ReferencingComms::default(), crm.clone());
 
     let page = soup
-        .get_user_soup(name_sorted(companies_tab(), SoupSortDirection::Desc), Some(crm_team()))
+        .get_user_soup(
+            name_sorted(companies_tab(), SoupSortDirection::Desc),
+            Some(crm_team()),
+        )
         .await
         .unwrap();
     let SoupOutput::Property(page) = page else {
@@ -1136,7 +1142,9 @@ async fn a_crm_tab_name_sort_pages_through_its_crm_listing_by_the_shown_name() {
         })),
         ..name_sorted(companies_tab(), SoupSortDirection::Desc)
     };
-    soup.get_user_soup(follow_up, Some(crm_team())).await.unwrap();
+    soup.get_user_soup(follow_up, Some(crm_team()))
+        .await
+        .unwrap();
 
     let listings = crm.company_listings.lock().unwrap().clone();
     assert_eq!(listings.len(), 2);
@@ -1147,10 +1155,7 @@ async fn a_crm_tab_name_sort_pages_through_its_crm_listing_by_the_shown_name() {
     let cursor = cursor.as_ref().unwrap();
     assert_eq!(cursor.last_id, unnamed);
     assert_eq!(cursor.last_name.as_deref(), Some("bravo.example"));
-    assert_eq!(
-        cursor.last_sort_ts,
-        crm.companies[1].company.updated_at
-    );
+    assert_eq!(cursor.last_sort_ts, crm.companies[1].company.updated_at);
 }
 
 #[tokio::test]
@@ -1171,7 +1176,10 @@ async fn a_name_sort_over_other_sources_leaves_crm_records_out() {
     };
 
     let page = soup
-        .get_user_soup(name_sorted(filters, SoupSortDirection::Asc), Some(crm_team()))
+        .get_user_soup(
+            name_sorted(filters, SoupSortDirection::Asc),
+            Some(crm_team()),
+        )
         .await
         .unwrap();
 

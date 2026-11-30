@@ -2669,7 +2669,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             CrmCompanyListSort::Name { ascending } => {
                 return self
                     .list_companies_by_name(
-                        team_id, user_id, company_ids, hidden, ascending, cursor, limit,
+                        team_id,
+                        user_id,
+                        company_ids,
+                        hidden,
+                        ascending,
+                        cursor,
+                        limit,
                     )
                     .await;
             }

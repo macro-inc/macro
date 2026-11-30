@@ -913,9 +913,7 @@ async fn set_custom_name(pool: &PgPool, company_id: Uuid, name: &str) -> sqlx::R
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn name_sort_orders_companies_by_the_name_the_list_shows(
-    pool: PgPool,
-) -> anyhow::Result<()> {
+async fn name_sort_orders_companies_by_the_name_the_list_shows(pool: PgPool) -> anyhow::Result<()> {
     let team = Uuid::now_v7();
     seed_team(&pool, team, VIEWER).await?;
 
@@ -961,12 +959,24 @@ async fn name_sort_orders_companies_by_the_name_the_list_shows(
         let sort = CrmCompanyListSort::Name { ascending };
         // Every page size walks the same order, none repeated or skipped.
         for limit in [1, 2, 3, 100] {
-            assert_eq!(walk(&repo, &team, sort, limit).await?, want, "{sort:?} limit {limit}");
+            assert_eq!(
+                walk(&repo, &team, sort, limit).await?,
+                want,
+                "{sort:?} limit {limit}"
+            );
         }
 
         // An explicit id list keeps the order.
         let page = repo
-            .list_companies_for_soup(&team, VIEWER, &[unnamed, beta, alpha], None, sort, None, 100)
+            .list_companies_for_soup(
+                &team,
+                VIEWER,
+                &[unnamed, beta, alpha],
+                None,
+                sort,
+                None,
+                100,
+            )
             .await?;
         let subset: Vec<Uuid> = want
             .into_iter()

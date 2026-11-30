@@ -1981,31 +1981,34 @@ where
                 // A CRM tab's name sort reads its one CRM listing, which pages in
                 // the same name order the dynamic query keeps. Any other
                 // property or name sort leaves CRM records out.
-                let items: Vec<SoupCandidate> =
-                    match (name_sort_reads_crm, crm_company_request, crm_contact_request) {
-                        (true, Some(companies), None) => self
-                            .handle_crm_company_request(Some(companies))
-                            .await?
-                            .collect(),
-                        (true, None, Some(contacts)) => self
-                            .handle_crm_contact_request(Some(contacts))
-                            .await?
-                            .collect(),
-                        _ => self
-                            .soup_storage
-                            .expanded_generic_cursor_soup_with_projection(SimpleSortRequest {
-                                user_id: req.user,
-                                limit: limit.saturating_add(1),
-                                cursor: SimpleSortQuery::Property(
-                                    cursor.map_filter(Option::unwrap_or_default),
-                                ),
-                            })
-                            .await
-                            .map_err(anyhow::Error::from)?
-                            .into_iter()
-                            .map(SoupCandidate::from_projection_hydration)
-                            .collect(),
-                    };
+                let items: Vec<SoupCandidate> = match (
+                    name_sort_reads_crm,
+                    crm_company_request,
+                    crm_contact_request,
+                ) {
+                    (true, Some(companies), None) => self
+                        .handle_crm_company_request(Some(companies))
+                        .await?
+                        .collect(),
+                    (true, None, Some(contacts)) => self
+                        .handle_crm_contact_request(Some(contacts))
+                        .await?
+                        .collect(),
+                    _ => self
+                        .soup_storage
+                        .expanded_generic_cursor_soup_with_projection(SimpleSortRequest {
+                            user_id: req.user,
+                            limit: limit.saturating_add(1),
+                            cursor: SimpleSortQuery::Property(
+                                cursor.map_filter(Option::unwrap_or_default),
+                            ),
+                        })
+                        .await
+                        .map_err(anyhow::Error::from)?
+                        .into_iter()
+                        .map(SoupCandidate::from_projection_hydration)
+                        .collect(),
+                };
                 let page = items
                     .into_iter()
                     .paginate(limit.into(), |item: &SoupCandidate| CursorVal {
