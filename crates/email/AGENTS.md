@@ -137,11 +137,11 @@ tools — hexagonal, heavily feature-gated.
   `inbox_sync/upsert_message/notifications.rs` (`filter_notifiable_message`),
   Outlook in `mailbox/projection.rs` (`should_notify`). Both ask
   `mailbox/new_mail.rs` (`notifies_as_new_mail`) whether a stored message is
-  new mail: unread when stored, and dated no more than 7 days before it was
-  stored. Mail that fails it was read in another app first, or was imported
-  or moved into the mailbox, so a provider-side import, or mail a first sync
-  or an import round reaches through the live path, raises no notification
-  per message. Change the rule there, not in either caller.
+  new mail: still unread when they decide, and dated no more than 7 days
+  before Macro stored it. Read mail was read in another app first; older
+  mail was imported or moved into the mailbox, or reached the live path
+  during a first sync or an import round. Neither notifies. Change the rule
+  in `new_mail.rs`, never in one caller.
 - Personal data stays off spans and logs (`.agents/rules/observability.md`);
   here that also means a `MacroUserIdStr` parse error, which quotes the
   address. `draft_save_and_delete_spans_record_no_personal_data` reads the
@@ -673,8 +673,9 @@ tools — hexagonal, heavily feature-gated.
   next message turn reads it instead of waiting for its folder's claim. A row
   already queued for the message takes the newer revision: one row per
   message. Nothing is queued while a folder of the mailbox is in its import
-  round (its pages queue import work, and a live read of an unstored old
-  message would notify as new mail), or while the mailbox has
+  round (its pages queue import work, and a live read of an unstored
+  message would notify as new mail unless it is read or a week old), or
+  while the mailbox has
   `NOTIFIED_READS_AHEAD` live rows due. The checks read
   `email_sync_streams_link_import_rounds` and
   `email_message_reconciliation_live_queued`; keep their predicates and the
