@@ -1,4 +1,5 @@
 mod appearance;
+mod nul_characters;
 mod routine_limit;
 mod user_cleanup;
 

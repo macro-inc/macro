@@ -2,6 +2,7 @@ mod admission;
 mod appearance;
 mod check;
 mod inboxes;
+mod nul_characters;
 mod owned_purge;
 mod routine_limit;
 mod stop;

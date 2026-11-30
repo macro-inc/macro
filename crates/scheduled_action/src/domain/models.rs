@@ -333,6 +333,13 @@ pub enum ActionPolicyError {
          change one to"
     )]
     OwnerIdentityNeedsPerson,
+    /// A NUL character in the routine, at the place named for its author:
+    /// the store can't hold one (`nul_characters`).
+    #[error(
+        "{0} contains a NUL character (U+0000), which a routine can't store: remove it, \
+         or in code write the escape \\u0000 instead"
+    )]
+    NulCharacter(String),
 }
 
 /// Most active sub-routines one routine can have; finished one-time ones
@@ -355,6 +362,7 @@ impl SubRoutineKey {
         if key.is_empty() || key.chars().count() > MAX_KEY_CHARS {
             return Err(ActionPolicyError::InvalidKey);
         }
+        super::nul_characters::refuse_nul_in_key(key)?;
         Ok(Self(key.to_owned()))
     }
 

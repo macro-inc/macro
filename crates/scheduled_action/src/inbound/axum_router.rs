@@ -1012,7 +1012,8 @@ impl IntoResponse for ScheduledActionApiError {
                 | ActionPolicyError::DescriptionTooLong
                 | ActionPolicyError::KeyOutsideRun
                 | ActionPolicyError::InvalidKey
-                | ActionPolicyError::NotSubRoutine => StatusCode::BAD_REQUEST,
+                | ActionPolicyError::NotSubRoutine
+                | ActionPolicyError::NulCharacter(_) => StatusCode::BAD_REQUEST,
             };
             return (status, policy.to_string()).into_response();
         }
