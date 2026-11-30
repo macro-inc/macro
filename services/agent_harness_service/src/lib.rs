@@ -1550,35 +1550,12 @@ pub async fn run() -> anyhow::Result<()> {
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
     };
-    // No CapSolver key turns CAPTCHA solving off: every solve answers
-    // `notConfigured`; no Fireworks key makes every model call a 503. Either
-    // missing, a solver run answers `notConfigured`.
-    // The service starts either way: without them, CAPTCHA runs answer
-    // `notConfigured` (and, without the Fireworks key, `/brain/fireworks`
-    // 503s) and the agent hands the check to a person.
-    let captcha_readiness = config.captcha_readiness();
-    if captcha_readiness.available() {
-        tracing::info!(
-            captcha.available = true,
-            "agent teammates' CAPTCHA solving is available"
-        );
-    } else {
-        tracing::warn!(
-            captcha.available = false,
-            captcha.solver_configured = captcha_readiness.solver,
-            captcha.model_configured = captcha_readiness.model,
-            captcha.missing_keys = ?captcha_readiness.missing(),
-            "agent teammates' CAPTCHA solving is unavailable: runs answer notConfigured and agents hand checks to a person",
-        );
-    }
-    let capsolver = match config.capsolver_key() {
-        Some(key) => Some(captcha_gateway::Capsolver::new(
-            key,
-            macro_service_urls::CapsolverApiUrl::new()?.as_str(),
-        )?),
-        None => None,
-    };
-    let firework_api_key = config.firework_key();
+    // Both keys are required and non-blank: solving is never off.
+    config.validate_captcha_keys()?;
+    let capsolver = captcha_gateway::Capsolver::new(
+        config.capsolver_api_key.as_ref(),
+        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+    )?;
     // CAPTCHA solves and Fireworks slot releases outlive their requests;
     // shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
@@ -1587,7 +1564,6 @@ pub async fn run() -> anyhow::Result<()> {
     let captcha = captcha_gateway::CaptchaGateway::new(
         brain_access.clone(),
         capsolver,
-        firework_api_key.is_some(),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: solver_runs.clone(),
@@ -1602,7 +1578,7 @@ pub async fn run() -> anyhow::Result<()> {
         recorder.clone(),
         solver_runs,
         fireworks_gateway::FIREWORKS_API_URL,
-        firework_api_key,
+        config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
     let anthropic_gateway = anthropic_gateway::router(

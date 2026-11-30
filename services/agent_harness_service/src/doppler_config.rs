@@ -33,7 +33,7 @@ async fn main() -> anyhow::Result<()> {
             .expect("able to grab doppler project")
     };
 
-    validate_config(&dev, "dev").await?;
+    validate_config(&dev).await?;
     dev.load::<preview_config::Config>().await?;
     dev.load::<scheduling_config::Config>().await?;
     dev.load::<agent_harness_service::cognition::config::Config>()
@@ -51,7 +51,7 @@ async fn main() -> anyhow::Result<()> {
         .build()
         .expect("able to grab doppler project");
 
-    validate_config(&prd, "prd").await?;
+    validate_config(&prd).await?;
     prd.load::<preview_config::Config>().await?;
     prd.load::<scheduling_config::Config>().await?;
     prd.load::<agent_harness_service::cognition::config::Config>()
@@ -60,13 +60,10 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn validate_config(
-    loader: &doppler_config::DopplerConfig,
-    doppler_config_name: &str,
-) -> anyhow::Result<()> {
+async fn validate_config(loader: &doppler_config::DopplerConfig) -> anyhow::Result<()> {
     let config = loader.load::<config::Config>().await?;
     config.validate_fleet_selection()?;
-    warn_unavailable_captcha(config.captcha_readiness(), doppler_config_name);
+    config.validate_captcha_keys()?;
     match config.computers_fleet {
         Some(config::ComputerFleetKind::Firecracker) => {
             loader
@@ -85,16 +82,4 @@ async fn validate_config(
         None => {}
     }
     Ok(())
-}
-
-/// An optional capability's missing keys are a warning on the CI run, not a
-/// failure: the service is healthy without them. Names only, never values.
-fn warn_unavailable_captcha(readiness: config::CaptchaReadiness, doppler_config_name: &str) {
-    if readiness.available() {
-        return;
-    }
-    println!(
-        "::warning title=agent-harness-service {doppler_config_name}: CAPTCHA solving unavailable::{} unset or empty in Doppler {DOPPLER_PROJECT}/{doppler_config_name}; agent teammates' solveCaptcha answers notConfigured and hands every check to a person",
-        readiness.missing().join(" and "),
-    );
 }

@@ -135,17 +135,14 @@ const streamed = (model: string, turn: ReturnType<ChatTurn>): Response => {
 /**
  * One server for both: the fixture pages, and the brain routes the relay
  * would forward to (`/brain/captcha/solve` answers `solve`, the chat route
- * answers `chat`, `/brain/captcha/runs` answers `run`).
+ * answers `chat`).
  */
 export const startFixture = ({
   solve,
   chat,
-  run,
 }: {
   readonly solve: (body: unknown) => unknown | Promise<unknown>;
   readonly chat?: ChatTurn;
-  /** What `/brain/captcha/runs` answers; a started run by default. */
-  readonly run?: () => unknown;
 }) => {
   const seen: BrainSeen[] = [];
   const server = Bun.serve({
@@ -163,8 +160,6 @@ export const startFixture = ({
       });
       if (/^\/brain\/captcha\/runs\/[^/]+\/end$/.test(pathname))
         return Response.json({ outcome: 'ended' });
-      if (pathname === '/brain/captcha/runs' && run !== undefined)
-        return Response.json(run());
       if (pathname === '/brain/captcha/runs')
         return Response.json({
           outcome: 'started',

@@ -42,6 +42,13 @@ macro_env_var::env_vars!(
     pub struct LivekitApiKey;
     /// LiveKit project secret; never leaves the speech gateway.
     pub struct LivekitApiSecret;
+    /// CapSolver account key `/brain/captcha` solves with; never leaves the
+    /// gateway. Required and non-blank: agent teammates can always solve.
+    pub struct CapsolverApiKey;
+    /// Fireworks key `/brain/fireworks` forwards agent teammates' Kimi K3
+    /// calls with (Doppler `shared_ai`); never leaves the gateway. Required
+    /// and non-blank: the CAPTCHA run's model.
+    pub struct FireworkApiKey;
 );
 
 macro_env_var::maybe_env_vars!(
@@ -56,14 +63,6 @@ macro_env_var::maybe_env_vars!(
     pub struct CodexOauthKmsKeyId;
     /// Rollout gate for sessions owned by a bot.
     pub struct EnableNonUserOwners;
-    /// CapSolver account key `/brain/captcha` solves with. Unset or empty:
-    /// CAPTCHA solving is off and every solve answers `notConfigured`.
-    pub struct CapsolverApiKey;
-    /// Fireworks key `/brain/fireworks` forwards agent teammates' Kimi K3
-    /// calls with (Doppler `shared_ai`); never leaves the gateway. Unset or
-    /// empty: every call is a 503 `not_configured` and every solver run
-    /// `notConfigured`.
-    pub struct FireworkApiKey;
 );
 
 impl std::fmt::Debug for MacrodTelemetrySigningKey {
@@ -205,9 +204,9 @@ pub struct Config {
     pub livekit_api_key: LivekitApiKey,
     /// LiveKit project secret for agent call speech.
     pub livekit_api_secret: LivekitApiSecret,
-    /// Fireworks key for agent teammates' CAPTCHA model calls; optional.
+    /// Fireworks key for agent teammates' CAPTCHA model calls.
     pub firework_api_key: FireworkApiKey,
-    /// CapSolver key for agent teammates' CAPTCHA solves; optional.
+    /// CapSolver key for agent teammates' CAPTCHA solves.
     pub capsolver_api_key: CapsolverApiKey,
     /// Run sandboxes on the local Docker daemon instead of Daytona.
     ///
@@ -314,25 +313,6 @@ impl Config {
             },
             self.ai_usage_overage_markup_percent,
         )
-    }
-
-    /// The CapSolver key, when set to something other than blanks.
-    pub fn capsolver_key(&self) -> Option<&str> {
-        non_blank(self.capsolver_api_key.value())
-    }
-
-    /// The Fireworks key, when set to something other than blanks.
-    pub fn firework_key(&self) -> Option<&str> {
-        non_blank(self.firework_api_key.value())
-    }
-
-    /// Whether agent teammates can solve CAPTCHAs: both keys only as
-    /// presence booleans, never their values.
-    pub fn captcha_readiness(&self) -> CaptchaReadiness {
-        CaptchaReadiness {
-            solver: self.capsolver_key().is_some(),
-            model: self.firework_key().is_some(),
-        }
     }
 
     /// Resolve the optional key from Doppler or the deployment-injected environment.
@@ -486,41 +466,25 @@ impl FirecrackerFleetSettings {
     }
 }
 
-fn non_blank(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|value| !value.is_empty())
-}
-
-/// Which of agent teammates' CAPTCHA solving dependencies have a key. A
-/// missing one leaves the rest of the service healthy: every solver run
-/// answers `notConfigured` and the agent hands the check to a person.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CaptchaReadiness {
-    /// `CAPSOLVER_API_KEY` is set.
-    pub solver: bool,
-    /// `FIREWORK_API_KEY` (the run's model) is set.
-    pub model: bool,
-}
-
-impl CaptchaReadiness {
-    /// Solving needs both.
-    pub fn available(self) -> bool {
-        self.solver && self.model
-    }
-
-    /// The env vars still to set, for an operator; empty when available.
-    pub fn missing(self) -> Vec<&'static str> {
-        let mut missing = Vec::new();
-        if !self.solver {
-            missing.push("CAPSOLVER_API_KEY");
-        }
-        if !self.model {
-            missing.push("FIREWORK_API_KEY");
-        }
-        missing
-    }
-}
-
 impl Config {
+    /// Agent teammates' CAPTCHA solving needs both keys. The env var check
+    /// only asks that they are present; a blank one fails startup and the
+    /// Doppler check here, so solving can never be off.
+    pub fn validate_captcha_keys(&self) -> macro_config::MacroConfigResult<()> {
+        let keys = [
+            ("CAPSOLVER_API_KEY", self.capsolver_api_key.as_ref()),
+            ("FIREWORK_API_KEY", self.firework_api_key.as_ref()),
+        ];
+        for (name, key) in keys {
+            if key.trim().is_empty() {
+                return Err(macro_config::MacroConfigError::Deserialize(format!(
+                    "{name} is blank; agent teammates' CAPTCHA solving needs it"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Docker fleets are local infrastructure, never a deployed fallback.
     pub fn validate_fleet_selection(&self) -> macro_config::MacroConfigResult<()> {
         if matches!(self.computers_fleet, Some(ComputerFleetKind::Docker))

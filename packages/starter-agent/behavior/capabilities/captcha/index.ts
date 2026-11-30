@@ -73,8 +73,6 @@ const nextStep = (result: SolveCaptchaResult): string => {
     return 'Your browser has no window or tab open: open the page in it, then try again.';
   if (outcome === 'pageChanged')
     return 'The tab moved on during the solve. Look at the page and try again if the check is still there.';
-  if (outcome === 'notConfigured')
-    return handOff('Automatic solving of human checks is not available here.');
   if (outcome === 'unsupported')
     return handOff('This kind of human check is one a person has to complete.');
   if (result.outcome === 'budgetExceeded')
@@ -165,8 +163,8 @@ const runSolver = (needs: Needs, runId: string): Promise<SolveCaptchaResult> =>
  * v2 or v3, or Cloudflare Turnstile. A solver solves it and puts the answer
  * in the page; the outcome is what the page did after, so read `next`.
  * Anything else (a Cloudflare "Just a moment…" page, hCaptcha, DataDome,
- * picture puzzles) comes back `unsupported`; that, any failure, and solving
- * being unavailable say to stop and hand the check to a person, with the
+ * picture puzzles) comes back `unsupported`; that and any failure say to
+ * stop and hand the check to a person, with the
  * `screen` link when there is one. `reason` says what you were doing, for
  * the log. Your browser is the solver's until it returns, up to five
  * minutes.
@@ -236,7 +234,7 @@ export const captchaModule = module({
 
 Use it only for what your owner asked of you. Never to make accounts in bulk, buy tickets automatically, or collect data that isn't public.
 
-Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupported, unsolvable, timeout, vendorError, budgetExceeded, notConfigured, refused, solverFailed, stillChallenged (stop and don't retry: tell your owner a person has to complete the check in your browser, by Take over and then Hand back; send them \`screen\` when it is there); ownerDriving and busy (wait); browserUnavailable (open the page first). None of these means anyone's Macro sign-in or access failed: the check is the website's.`,
+Outcomes: solved (carry on); injected (submit the form); noChallenge; unsupported, unsolvable, timeout, vendorError, budgetExceeded, refused, solverFailed, stillChallenged (stop and don't retry: tell your owner a person has to complete the check in your browser, by Take over and then Hand back; send them \`screen\` when it is there); ownerDriving and busy (wait); browserUnavailable (open the page first). None of these means anyone's Macro sign-in or access failed: the check is the website's.`,
   file: import.meta.path,
   functions: { solveCaptcha },
 });
