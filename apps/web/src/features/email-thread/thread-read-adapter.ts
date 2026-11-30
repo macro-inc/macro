@@ -33,21 +33,29 @@ export function createThreadReadAdapter(
   // with the toggle offering Mark Unread. With "Mark as read when opened" off,
   // the thread's own read state decides: a toggle shows at once and gives way
   // when that state next changes, as the write lands or rolls back, or a new
-  // message arrives.
-  const [unreadToggle, setUnreadToggle] = createSignal<boolean>();
+  // message arrives. `sourceChanges` counts those changes, and a toggle holds
+  // only while the count it was made at still stands.
   const sourceUnread = createMemo(() => threadSource()?.is_read === false);
-  const threadMarkedUnread = () =>
-    unreadToggle() ?? (!readOnOpen() && sourceUnread());
+  const sourceChanges = createMemo<number>((count) => {
+    sourceUnread();
+    return count + 1;
+  }, 0);
+  const [unreadToggle, setUnreadToggle] = createSignal<{
+    unread: boolean;
+    sourceChanges: number;
+  }>();
+  const toggleUnread = (unread: boolean) =>
+    setUnreadToggle({ unread, sourceChanges: sourceChanges() });
+  const threadMarkedUnread = () => {
+    const toggle = unreadToggle();
+    if (readOnOpen()) return toggle?.unread ?? false;
+
+    if (toggle && toggle.sourceChanges === sourceChanges()) {
+      return toggle.unread;
+    }
+    return sourceUnread();
+  };
   const [threadMarkedRead, setThreadMarkedRead] = createSignal(false);
-  createEffect(
-    on(
-      sourceUnread,
-      () => {
-        if (!readOnOpen()) setUnreadToggle(undefined);
-      },
-      { defer: true }
-    )
-  );
 
   // A queued refusal can arrive after a later toggle.
   let readToggleVersion = 0;
@@ -69,7 +77,7 @@ export function createThreadReadAdapter(
   };
   const showUnreadFailure = (unreadThreadId: string, version: number) => {
     if (threadId() === unreadThreadId && readToggleVersion === version) {
-      setUnreadToggle(false);
+      toggleUnread(false);
     }
     toast.failure('Failed to mark as unread');
     fireAndForget(
@@ -117,7 +125,7 @@ export function createThreadReadAdapter(
 
     readToggleVersion += 1;
     unreadWriteVersion = readToggleVersion;
-    setUnreadToggle(true);
+    toggleUnread(true);
     setThreadMarkedRead(false);
     markUnreadMutation.mutate({ threadId: thread.db_id });
     return true;
@@ -135,7 +143,7 @@ export function createThreadReadAdapter(
     const readThreadId = thread.db_id;
     readToggleVersion += 1;
     const version = readToggleVersion;
-    setUnreadToggle(false);
+    toggleUnread(false);
     setThreadMarkedRead(true);
     markSeenMutation.mutate(
       { threadId: readThreadId },
@@ -149,7 +157,7 @@ export function createThreadReadAdapter(
         },
         onError: () => {
           if (threadId() === readThreadId && readToggleVersion === version) {
-            setUnreadToggle(true);
+            toggleUnread(true);
             setThreadMarkedRead(false);
           }
           toast.failure('Failed to mark as read');

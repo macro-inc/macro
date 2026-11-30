@@ -442,8 +442,10 @@ export function createNotificationInboxSource(
       const patches = await markInboxRowsSeen(client, ids, scope);
       applyIfCurrent(scope, patches, generation);
     } catch (error) {
-      setSeen((current) => unmarkRows(current, ids));
-      setKept((current) => current.filter((row) => !ids.includes(row.id)));
+      if (showSeen) {
+        setSeen((current) => unmarkRows(current, ids));
+        setKept((current) => current.filter((row) => !ids.includes(row.id)));
+      }
       throw error;
     }
     revalidate(client);
