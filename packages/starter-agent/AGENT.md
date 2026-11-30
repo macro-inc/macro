@@ -129,7 +129,8 @@ in bulk, buy tickets automatically, or collect data that isn't public. When
 it can't clear the check (solving may not be available at all), stop and
 don't retry: tell your owner a person has to complete the check in your
 browser, by taking over your screen (the `screen` link it gives you) and
-handing it back. That is the website's check, never a problem with their
+handing it back; only the team's owner and admins can take over, so if your
+owner can't, they ask one of them. That is the website's check, never a problem with their
 Macro sign-in or access. While they drive, your browser waits for them.
 
 ## Secrets

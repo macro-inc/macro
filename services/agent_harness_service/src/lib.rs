@@ -1553,8 +1553,9 @@ pub async fn run() -> anyhow::Result<()> {
     // No CapSolver key turns CAPTCHA solving off: every solve answers
     // `notConfigured`; no Fireworks key makes every model call a 503. Either
     // missing, a solver run answers `notConfigured`.
-    // The rest of the service stays healthy either way; the agent hands the
-    // check to a person.
+    // The service starts either way: without them, CAPTCHA runs answer
+    // `notConfigured` (and, without the Fireworks key, `/brain/fireworks`
+    // 503s) and the agent hands the check to a person.
     let captcha_readiness = config.captcha_readiness();
     if captcha_readiness.available() {
         tracing::info!(
@@ -1566,7 +1567,7 @@ pub async fn run() -> anyhow::Result<()> {
             captcha.available = false,
             captcha.solver_configured = captcha_readiness.solver,
             captcha.model_configured = captcha_readiness.model,
-            missing = ?captcha_readiness.missing(),
+            captcha.missing_keys = ?captcha_readiness.missing(),
             "agent teammates' CAPTCHA solving is unavailable: runs answer notConfigured and agents hand checks to a person",
         );
     }

@@ -58,7 +58,7 @@ const screenLink = async (needs: Needs): Promise<string | undefined> => {
  * anyone's Macro sign-in or access: the check is the website's.
  */
 const handOff = (why: string): string =>
-  `${why} Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.`;
+  `${why} Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.`;
 
 const nextStep = (result: SolveCaptchaResult): string => {
   const outcome = result.outcome;
@@ -165,7 +165,8 @@ const runSolver = (needs: Needs, runId: string): Promise<SolveCaptchaResult> =>
  * v2 or v3, or Cloudflare Turnstile. A solver solves it and puts the answer
  * in the page; the outcome is what the page did after, so read `next`.
  * Anything else (a Cloudflare "Just a moment…" page, hCaptcha, DataDome,
- * picture puzzles) comes back `unsupported`: then ask your owner, with the
+ * picture puzzles) comes back `unsupported`; that, any failure, and solving
+ * being unavailable say to stop and hand the check to a person, with the
  * `screen` link when there is one. `reason` says what you were doing, for
  * the log. Your browser is the solver's until it returns, up to five
  * minutes.

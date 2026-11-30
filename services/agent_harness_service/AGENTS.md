@@ -160,7 +160,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   which of the two keys is present (booleans only): startup logs it (a
   warning when unavailable), a `notConfigured` run records it on its span,
   and `doppler_config` prints a CI `::warning::` naming the missing keys per
-  config without failing. Only `solved` costs anything: a
+  config without failing (only on runs where CI validates this bin, i.e. a
+  PR touching the harness). Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
   `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at

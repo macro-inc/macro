@@ -80,7 +80,7 @@ test('unavailable solving hands the check to a person, with no solver started an
 
   expect(answer).toEqual({
     outcome: 'notConfigured',
-    next: "Automatic solving of human checks is not available here. Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
+    next: "Automatic solving of human checks is not available here. Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
   });
   expect(answer.next).not.toMatch(/sign.?in|log.?in|access|permission/i);
   expect(fixture.seen.map(({ path }) => path)).toEqual(['/brain/captcha/runs']);

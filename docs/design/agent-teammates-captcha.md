@@ -40,12 +40,12 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/sta
   (`/app/screen/<harness id>?mode=drive`, once the harness writes `$HOME/state/harness-id`), then
   **Hand back**. Only the team's owner and admins get a drive ticket; anyone else can at most
   watch. The message never puts it as a problem with anyone's Macro sign-in or access.
-- **Readiness.** Solving needs `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY`; either missing leaves
-  the service healthy and every run `notConfigured`. The harness logs which at startup
+- **Readiness.** Solving needs `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY`; either missing, the
+  service still starts and every run answers `notConfigured`. The harness logs which at startup
   (`captcha.solver_configured`, `captcha.model_configured`; a warning when unavailable), records
   them on a `notConfigured` `captcha_gateway.start_run` span, and its `doppler_config` check prints
-  a CI warning (not a failure) naming the missing keys for each Doppler config. Booleans and key
-  names only, never values.
+  a CI warning (not a failure, and only when CI validates that bin) naming the missing keys for each
+  Doppler config. Booleans and key names only, never values.
 
 ## Limits
 
