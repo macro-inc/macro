@@ -84,6 +84,7 @@ import {
 } from 'wonka';
 import { supportsStoreReconciliation } from '../../urql-solid/reactive-selection';
 import { mutationTraceParentOf } from '../../urql-solid/trace-parent-exchange';
+import { CacheWriteSupersededError } from '../host/errors';
 import type { CacheHost } from '../host/types';
 import {
   type CacheReadPriority,
@@ -758,6 +759,13 @@ export function normalizedCacheExchange(
             ) {
               return;
             }
+            if (error instanceof CacheWriteSupersededError) {
+              // A mutation changed its records since: ask again.
+              retained.invalidated = true;
+              state.retainedReplacementFallback = undefined;
+              refetchAfterOutage(key);
+              return;
+            }
             const active = activeOps.get(key);
             if (active) options.onCacheError?.(error, active);
             // Preserve the successful payload for a later replacement-ready
@@ -1423,6 +1431,7 @@ export function normalizedCacheExchange(
           replaced: enqueue.upsertKind.kind === 'replaced-pending',
           claimed: enqueue.initialClaim.kind === 'claimed',
           linkPatchesDegraded,
+          engine: enqueue.engine,
         });
         return await mutationQueue.admit(op, enqueue, epoch);
       }
@@ -1539,6 +1548,9 @@ export function normalizedCacheExchange(
             data: result.data,
             identity: options.extractIdentity?.(result.data),
             registerDependencies: isActive(),
+            // Nobody awaits it; a native host refuses it once a newer commit
+            // changed its records.
+            background: true,
           };
           const retained: RetainedReplacementFallback | undefined =
             result.error === undefined && result.hasNext !== true && isActive()
@@ -1592,6 +1604,14 @@ export function normalizedCacheExchange(
             }
             return deletion?.revision ?? write.revision;
           } catch (error) {
+            if (error instanceof CacheWriteSupersededError) {
+              // A mutation committed after this response was sent changed its
+              // records: the same as predating it, found natively.
+              if (state.retainedReplacementFallback === retained)
+                state.retainedReplacementFallback = undefined;
+              refreshObsoleteQuery(op);
+              return undefined;
+            }
             reportError(error);
             if (
               error instanceof StaleCacheAuthorityError &&
