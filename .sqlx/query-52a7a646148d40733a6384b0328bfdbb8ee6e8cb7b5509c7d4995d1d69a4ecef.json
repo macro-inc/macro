@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id AS \"id!\", i.kind AS \"kind!\", i.dedup_key AS \"dedup_key!\",\n                              i.title AS \"title!\", i.summary AS \"summary!\",\n                              i.importance AS \"importance!\", i.categories AS \"categories!\",\n                              i.state AS \"state!\", i.state_reason,\n                              i.created_at AS \"created_at!\", i.updated_at AS \"updated_at!\",\n                              i.state_changed_at AS \"state_changed_at!\",\n                              p.prompt AS \"prompt?\", p.run_mode AS \"run_mode?\", p.sends AS \"sends?\",\n                              e.action AS \"action?\", e.waiting_since AS \"waiting_since?\",\n                              e.waiting_from AS \"waiting_from?\", e.draft_preview AS \"draft_preview?\",\n                              r.routine_suggestion_id AS \"routine_suggestion_id?\",\n                              i.topic_key,\n                              i.appearance AS \"appearance: sqlx::types::Json<EntityAppearance>\"\n                       FROM (\n                           SELECT * FROM suggestion\n                           WHERE user_id = $1 AND state IN ('proposed', 'accepted')\n                           UNION ALL\n                           (SELECT * FROM suggestion\n                            WHERE user_id = $1 AND state NOT IN ('proposed', 'accepted')\n                            ORDER BY state_changed_at DESC\n                            LIMIT $2)\n                       ) i\n                       LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id\n                       LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id\n                       LEFT JOIN suggestion_routine r ON r.suggestion_id = i.id",
+  "query": "SELECT i.id AS \"id!\", i.kind AS \"kind!\", i.dedup_key AS \"dedup_key!\",\n                              i.title AS \"title!\", i.summary AS \"summary!\",\n                              i.importance AS \"importance!\", i.categories AS \"categories!\",\n                              i.state AS \"state!\", i.state_reason,\n                              i.created_at AS \"created_at!\", i.updated_at AS \"updated_at!\",\n                              i.state_changed_at AS \"state_changed_at!\",\n                              p.prompt AS \"prompt?\", p.run_mode AS \"run_mode?\", p.sends AS \"sends?\",\n                              e.action AS \"action?\", e.waiting_since AS \"waiting_since?\",\n                              e.waiting_from AS \"waiting_from?\", e.draft_preview AS \"draft_preview?\",\n                              r.routine_suggestion_id AS \"routine_suggestion_id?\",\n                              i.topic_key,\n                              i.appearance\n                       FROM (\n                           SELECT * FROM suggestion\n                           WHERE user_id = $1 AND state IN ('proposed', 'accepted')\n                           UNION ALL\n                           (SELECT * FROM suggestion\n                            WHERE user_id = $1 AND state NOT IN ('proposed', 'accepted')\n                            ORDER BY state_changed_at DESC\n                            LIMIT $2)\n                       ) i\n                       LEFT JOIN suggestion_prompt p ON p.suggestion_id = i.id\n                       LEFT JOIN suggestion_entity e ON e.suggestion_id = i.id\n                       LEFT JOIN suggestion_routine r ON r.suggestion_id = i.id",
   "describe": {
     "columns": [
       {
@@ -110,7 +110,7 @@
       },
       {
         "ordinal": 21,
-        "name": "appearance: sqlx::types::Json<EntityAppearance>",
+        "name": "appearance",
         "type_info": "Jsonb"
       }
     ],
@@ -121,18 +121,6 @@
       ]
     },
     "nullable": [
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
       true,
       true,
       true,
@@ -141,9 +129,21 @@
       true,
       true,
       true,
-      null,
-      null
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "002750b642e687ee7e6b0835a8b7101cc48ddb80e539c5ff8aeb1b8b452e273f"
+  "hash": "52a7a646148d40733a6384b0328bfdbb8ee6e8cb7b5509c7d4995d1d69a4ecef"
 }
