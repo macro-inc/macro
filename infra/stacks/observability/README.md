@@ -857,9 +857,10 @@ MSK, RDS and RDS Proxy, ElastiCache, DynamoDB, OpenSearch, CloudFront and S3,
 and API Gateway, WAF, SES, SNS, Firehose and NAT. Every panel is a CloudWatch
 `SEARCH`, so a new service, queue, function or table appears without an edit.
 A free-text `Filter` narrows every panel, and an `Environment` selector picks
-prod or dev wherever the resources' names carry it. CloudFront, S3 and the
-edge and messaging dashboard have none (distribution and API ids are opaque):
-their legends name prod and dev.
+prod or dev from the resources' names. CloudFront distribution and websocket
+API ids are opaque, so `aws/edge.nix` and `aws/messaging.nix` list them by
+environment; a new one shows only under `all` until it is added there. WAF,
+SES, SNS, Firehose and NAT panels are account-wide.
 CloudWatch bills each metric a `SEARCH` returns on every load, so detail rows
 start collapsed and the dashboards don't auto-refresh. Stopped-task reasons are
 not CloudWatch metrics and are not shown.

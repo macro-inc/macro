@@ -1,27 +1,79 @@
-# CloudFront distributions and S3 buckets. Neither carries an environment in
-# its CloudWatch dimensions, so this dashboard has no env selector.
+# CloudFront distributions and S3 buckets. Distribution ids are opaque, so
+# this dashboard's Environment selector names them; S3 bucket names and
+# CloudFront function names carry the environment themselves.
 { lib, aws }:
 let
   inherit (aws) panel dim;
-  # Distribution ids are opaque; name the ones we know by their hostname.
-  # A new distribution shows its id until it is added here.
+  # Distribution ids by hostname and environment. A new distribution shows
+  # its id, and only under "all", until it is added here.
   distributions = {
-    E16SFEC07E2FR2 = "api.macro.com";
-    E2PUX1FQMHEZWM = "api-dev.macro.com";
-    E246Y4MLJMKG2E = "static-file-service.macro.com";
-    E3O2KGFCOC2F4D = "static-file-service-dev.macro.com";
-    E28YWJ01N8J46K = "location.macro.com";
-    ESY5H9AWJVIJE = "location-dev.macro.com";
-    E11ZHKP825UBP7 = "email attachments (prod)";
-    E3A72Z7M62WAQK = "*.preview.macro.com";
-    EM756NYE9FGYC = "dashboard.macro.com";
-    E6W68YOTVMBZB = "dashboarddev.macro.com";
-    E17BXLF369UBEG = "www.macro.com";
-    E1YKU2ZF1GN77R = "dev.macro.com";
-    E38ZCQD668KBCC = "link.macro.com";
-    ESKFZMUI7ODD7 = "www.macro.new";
+    E16SFEC07E2FR2 = {
+      name = "api.macro.com";
+      env = "prod";
+    };
+    E2PUX1FQMHEZWM = {
+      name = "api-dev.macro.com";
+      env = "dev";
+    };
+    E246Y4MLJMKG2E = {
+      name = "static-file-service.macro.com";
+      env = "prod";
+    };
+    E3O2KGFCOC2F4D = {
+      name = "static-file-service-dev.macro.com";
+      env = "dev";
+    };
+    E28YWJ01N8J46K = {
+      name = "location.macro.com";
+      env = "prod";
+    };
+    ESY5H9AWJVIJE = {
+      name = "location-dev.macro.com";
+      env = "dev";
+    };
+    E11ZHKP825UBP7 = {
+      name = "email attachments (prod)";
+      env = "prod";
+    };
+    E3A72Z7M62WAQK = {
+      name = "*.preview.macro.com";
+      env = "dev";
+    };
+    EM756NYE9FGYC = {
+      name = "dashboard.macro.com";
+      env = "prod";
+    };
+    E6W68YOTVMBZB = {
+      name = "dashboarddev.macro.com";
+      env = "dev";
+    };
+    E17BXLF369UBEG = {
+      name = "www.macro.com";
+      env = "prod";
+    };
+    E1YKU2ZF1GN77R = {
+      name = "dev.macro.com";
+      env = "dev";
+    };
+    E38ZCQD668KBCC = {
+      name = "link.macro.com";
+      env = "prod";
+    };
+    ESKFZMUI7ODD7 = {
+      name = "www.macro.new";
+      env = "prod";
+    };
   };
-  distributionNames = lib.mapAttrsToList (id: name: {
+  idsIn =
+    env:
+    lib.concatStringsSep " OR " (lib.attrNames (lib.filterAttrs (_: d: d.env == env) distributions));
+  edgeEnv = aws.idEnvVariable {
+    name = "edgeenv";
+    all = "(DistributionId OR BucketName OR FunctionName)";
+    prod = "(${idsIn "prod"} OR ${aws.envTerms.prod})";
+    dev = "(${idsIn "dev"} OR ${aws.envTerms.dev})";
+  };
+  distributionNames = lib.mapAttrsToList (id: d: {
     matcher = {
       id = "byName";
       options = id;
@@ -29,7 +81,7 @@ let
     properties = [
       {
         id = "displayName";
-        value = name;
+        value = d.name;
       }
     ];
   }) distributions;
@@ -39,7 +91,7 @@ let
       {
         schema = "AWS/CloudFront,DistributionId,Region";
         label = dim "DistributionId";
-        env = false;
+        env = "$edgeenv";
         overrides = distributionNames;
       }
       // args
@@ -50,7 +102,7 @@ let
       {
         schema = "AWS/S3,BucketName,StorageType";
         label = dim "BucketName";
-        env = false;
+        env = "$edgeenv";
         # S3 publishes storage once a day.
         period = 86400;
         timeFrom = "30d";
@@ -63,8 +115,8 @@ in
 aws.dashboard {
   uid = "aws-edge";
   title = "AWS CloudFront and S3";
-  description = "CloudFront distributions (requests, errors, origin latency) and S3 bucket storage, from CloudWatch. S3 storage is daily, so its panels always show 30 days.";
-  env = false;
+  description = "CloudFront distributions (requests, errors, origin latency) and S3 bucket storage, from CloudWatch. S3 storage is daily, so its panels always show 30 days. Environment picks distributions by id (a new one appears under all until it is named in edge.nix) and buckets and functions by name.";
+  env = edgeEnv;
   rows = [
     {
       title = "CloudFront";
@@ -133,7 +185,7 @@ aws.dashboard {
           stat = "Sum";
           per = "minute";
           label = dim "FunctionName";
-          env = false;
+          env = "$edgeenv";
         })
         (panel {
           title = "CloudFront function errors";
@@ -143,7 +195,7 @@ aws.dashboard {
           stat = "Sum";
           per = "minute";
           label = dim "FunctionName";
-          env = false;
+          env = "$edgeenv";
         })
         (panel {
           title = "CloudFront function compute";
@@ -152,7 +204,7 @@ aws.dashboard {
           metric = "FunctionComputeUtilization";
           stat = "Maximum";
           label = dim "FunctionName";
-          env = false;
+          env = "$edgeenv";
           unit = "percent";
         })
       ];

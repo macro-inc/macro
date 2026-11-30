@@ -114,8 +114,8 @@ rec {
 
   # One SEARCH: every metric named `metric` in `schema` ("AWS/SQS,QueueName")
   # whose dimensions match the dashboard's env and filter and `terms`.
-  # `env = false` for resources that carry no environment in their names
-  # (CloudFront distributions, S3 buckets, API ids).
+  # `env = false` for resources that carry no environment in their names, or
+  # the term of a dashboard's own `idEnvVariable` for opaque ids.
   search =
     {
       schema,
@@ -123,6 +123,8 @@ rec {
       stat,
       label,
       terms ? "",
+      # true for the shared `$env` selector, false for none, or a string: the
+      # term of a dashboard's own selector (`idEnvVariable`).
       env ? true,
       period ? null,
       # "second" or "minute": divide a Sum by the period, for a rate that
@@ -137,8 +139,17 @@ rec {
       all = lib.concatStringsSep " " (
         lib.filter (t: t != "") [
           "MetricName=\"${metric}\""
-          (if env then "$env" else "")
-          "$filter"
+          (
+            if builtins.isString env then
+              env
+            else if env then
+              "$env"
+            else
+              ""
+          )
+          # In its own group, so an OR typed into it can't escape the
+          # environment; the metric name keeps the group from being empty.
+          "(MetricName=\"${metric}\" $filter)"
           terms
         ]
       );
@@ -273,6 +284,8 @@ rec {
       stat,
       label,
       terms ? "",
+      # true for the shared `$env` selector, false for none, or a string: the
+      # term of a dashboard's own selector (`idEnvVariable`).
       env ? true,
       period ? null,
       per ? null,
@@ -429,6 +442,48 @@ rec {
     multi = false;
   };
 
+  # An Environment selector for resources whose dimensions carry no
+  # environment (opaque ids): `prod` and `dev` are SEARCH terms naming them,
+  # and `all`, the default, a term every series matches (a dimension name).
+  # Its own variable name keeps the shared `env` value out when a dashboard
+  # link carries the variables across.
+  idEnvVariable =
+    {
+      name,
+      all,
+      prod,
+      dev,
+    }:
+    let
+      options = [
+        {
+          text = "all";
+          value = all;
+        }
+        {
+          text = "prod";
+          value = prod;
+        }
+        {
+          text = "dev";
+          value = dev;
+        }
+      ];
+    in
+    {
+      inherit name;
+      label = "Environment";
+      type = "custom";
+      query = lib.concatMapStringsSep ", " (o: "${o.text} : ${o.value}") options;
+      current = {
+        text = "all";
+        value = all;
+      };
+      options = map (o: o // { selected = o.text == "all"; }) options;
+      includeAll = false;
+      multi = false;
+    };
+
   filterVariable = {
     name = "filter";
     label = "Filter";
@@ -484,7 +539,12 @@ rec {
           keepTime = true;
         }
       ];
-      templating.list = (lib.optional env envVariable) ++ [ filterVariable ] ++ extraVariables;
+      # `env`: true for the shared selector, false for none, or an
+      # `idEnvVariable`.
+      templating.list =
+        (if builtins.isAttrs env then [ env ] else lib.optional env envVariable)
+        ++ [ filterVariable ]
+        ++ extraVariables;
       panels = layout rows;
     };
 }

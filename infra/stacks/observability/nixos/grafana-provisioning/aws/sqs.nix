@@ -94,7 +94,7 @@ aws.dashboard {
         # doesn't.
         (aws.timeseries {
           title = "Dead-letter backlog change";
-          description = "Change in ApproximateNumberOfMessagesVisible per minute on *-dlq queues: above zero, messages are failing their retries; below, they are being redriven or purged. Datadog's DLQ monitor warns on any arrival and alerts above 50 in 30 minutes.";
+          description = "Net change in ApproximateNumberOfMessagesVisible per minute on *-dlq queues: above zero, messages arrive faster than they are redriven or purged. Arrivals and removals in the same period cancel, so it can't count arrivals. Datadog's DLQ monitor warns on any arrival and alerts above 50 in 30 minutes.";
           w = 12;
           unit = "cpm";
           legendCalcs = [

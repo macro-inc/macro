@@ -1,12 +1,24 @@
 # The account's edge and messaging services: API Gateway (the websocket
-# APIs), WAF, SES, SNS, Firehose and the NAT gateway. Their dimensions mostly
-# carry no environment, so this dashboard has no env selector.
+# APIs), WAF, SES, SNS, Firehose and the NAT gateway. Only the API Gateway
+# panels take the Environment selector: websocket API ids are opaque, so it
+# names them. The rest are account-wide or carry the environment in names.
 { lib, aws }:
 let
   inherit (aws) panel dim;
   websocketApis = {
     lns8mrx9lf = "websocket-api-gateway-prod";
     scvqawzo8b = "websocket-api-gateway-dev";
+  };
+  idsIn =
+    env:
+    lib.concatStringsSep " OR " (
+      lib.attrNames (lib.filterAttrs (_: name: lib.hasSuffix "-${env}" name) websocketApis)
+    );
+  apiEnv = aws.idEnvVariable {
+    name = "apienv";
+    all = "(ApiId OR ApiName)";
+    prod = "(${idsIn "prod"} OR ${aws.envTerms.prod})";
+    dev = "(${idsIn "dev"} OR ${aws.envTerms.dev})";
   };
   apiNames = lib.mapAttrsToList (id: name: {
     matcher = {
@@ -26,7 +38,7 @@ let
       {
         schema = "AWS/ApiGateway,ApiId,Stage";
         label = dim "ApiId";
-        env = false;
+        env = "$apienv";
         overrides = apiNames;
       }
       // args
@@ -37,7 +49,7 @@ let
       {
         schema = "AWS/ApiGateway,ApiName";
         label = dim "ApiName";
-        env = false;
+        env = "$apienv";
       }
       // args
     );
@@ -107,8 +119,8 @@ in
 aws.dashboard {
   uid = "aws-messaging";
   title = "AWS edge and messaging";
-  description = "API Gateway websockets, WAF, SES, SNS, Firehose and NAT from CloudWatch. These carry no environment in their dimensions; use Filter (\"prod\", \"dev\") where the names do.";
-  env = false;
+  description = "API Gateway websockets, WAF, SES, SNS, Firehose and NAT from CloudWatch. Environment applies to the API Gateway panels; the rest are account-wide or name their environment, and Filter (\"prod\", \"dev\") narrows them.";
+  env = apiEnv;
   rows = [
     {
       title = "API Gateway";
@@ -235,9 +247,9 @@ aws.dashboard {
           per = "second";
         })
         (byStream {
-          title = "Firehose HTTP deliveries succeeded";
-          description = "DeliveryToHttpEndpoint.Success per minute: delivery requests the HTTP endpoint accepted. A drop to zero with records still coming in means the endpoint refuses them.";
-          metric = "DeliveryToHttpEndpoint.Success";
+          title = "Firehose records delivered";
+          description = "DeliveryToHttpEndpoint.Records per minute: records the HTTP endpoint accepted. A drop to zero while records still come in means the endpoint refuses them.";
+          metric = "DeliveryToHttpEndpoint.Records";
           stat = "Sum";
           per = "minute";
         })

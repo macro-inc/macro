@@ -50,9 +50,7 @@ aws.dashboard {
           title = "Connections";
           description = "DatabaseConnections Maximum. The macro-db-prod alert warns at 1700 and fires at 2200; the replica at 550 and 700.";
           metric = "DatabaseConnections";
-          stat = "Sum";
-          per = "minute";
-          unit = "short";
+          stat = "Maximum";
         })
         (byDb {
           title = "Active sessions, CPU";
