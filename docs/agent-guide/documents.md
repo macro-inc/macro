@@ -2176,12 +2176,14 @@ here" in place of the player; Download stays in the header.
   Post with Enter.
 - **Regions.** On desktop, pause and drag on the frame to mark the part a
   comment is about; on touch, press **Mark a region** (`video-draft-region`)
-  first, then drag (`video-region-hint` shows until then, with Cancel; Escape
-  also cancels). The chip turns into **Region marked**; pressing it removes
+  first, then drag (`video-region-hint` shows until then, with Cancel).
+  Choosing the tool moves focus to the player, where Escape also cancels; once
+  focus is elsewhere, use Cancel. The chip turns into **Region marked**; pressing it removes
   the region. The region stays on the frame it was drawn on even if playback
   moves before posting. Regions (`video-region`) show on the frame while
-  playback is at their thread and while the thread is open; clicking one
-  opens its thread.
+  playback is at their thread and while the thread is open; clicking one (or
+  Enter on it) opens its thread. Opening a thread from the timeline or the
+  frame shows the comments again if they were hidden.
 - A copied comment link (`?comment_id=`) or a comment notification pauses on
   the comment's moment and opens its thread, switching to **Resolved** when
   it is resolved.
@@ -2191,7 +2193,9 @@ here" in place of the player; Download stays in the header.
 In the app, a thread at a moment is a document discussion whose root carries a
 `video` thread anchor (`timeMs`, and `region` as fractions of the frame); a
 root with no anchor is a comment on the whole video. Verify a comment was
-saved by reloading: its mark is back on the timeline.
+saved by reloading: a comment at a moment has its mark back on the timeline,
+and a comment on the whole video is back in the panel under **Whole video**
+(it has no mark).
 
 To verify the player without a backend, use the browser fixture (the real
 player over a bundled clip, with comments kept in memory):

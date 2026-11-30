@@ -156,6 +156,60 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('video-region')).toHaveCount(0);
   });
 
+  test('stepping a frame while playing starts from the frame on screen', async ({
+    page,
+  }) => {
+    await page.goto('/?seed');
+    await expect
+      .poll(async () => (await playbackState(page)).time)
+      .toBeGreaterThan(1);
+
+    await page.getByRole('button', { name: 'Next frame' }).click();
+
+    // Paused within a frame of where it was, never back at an older tick.
+    const stopped = await playbackState(page);
+    expect(stopped.paused).toBe(true);
+    const settled = await video(page).evaluate(
+      (element: HTMLVideoElement) => element.currentTime
+    );
+    expect(settled).toBeGreaterThanOrEqual(stopped.time - 0.001);
+  });
+
+  test('opening a thread from the timeline shows hidden comments again', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+    await page.getByTestId('video-comments-toggle').click();
+    await expect(page.getByTestId('video-comments-panel')).toBeHidden();
+
+    await page.getByTestId('video-timeline-marker').first().click();
+
+    await expect(page.getByTestId('video-comments-panel')).toBeVisible();
+    await expect(
+      page.locator('[data-testid="video-comment"][data-open="true"]')
+    ).toContainText('The logo is cut off');
+  });
+
+  test('a region on the frame opens its thread from the keyboard', async ({
+    page,
+  }) => {
+    await openPaused(page, 'seed');
+    await video(page).evaluate((element: HTMLVideoElement) => {
+      element.currentTime = 4.5;
+    });
+    const region = page.getByRole('button', {
+      name: 'Open the comment on this region',
+    });
+    await expect(region).toBeVisible();
+
+    await region.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(
+      page.locator('[data-testid="video-comment"][data-open="true"]')
+    ).toContainText('The logo is cut off');
+  });
+
   test('a comment on the whole video carries no moment', async ({ page }) => {
     await openPaused(page);
 

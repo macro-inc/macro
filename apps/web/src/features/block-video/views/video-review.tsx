@@ -17,8 +17,12 @@ export function DesktopVideoReview(props: {
   videoUrl: string;
   comments: VideoCommentStore;
 }) {
-  const session = createVideoSession(props.comments);
   const [commentsShown, setCommentsShown] = createSignal(true);
+  // A thread opened from the timeline or the frame is shown, even after the
+  // comments were hidden.
+  const session = createVideoSession(props.comments, {
+    onReveal: () => setCommentsShown(true),
+  });
   const toggleLabel = () =>
     commentsShown() ? t('video.hideComments') : t('video.showComments');
 

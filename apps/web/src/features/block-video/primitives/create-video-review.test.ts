@@ -77,6 +77,39 @@ describe('createVideoReview', () => {
       expect(paused()).toBe(true);
     }));
 
+  it('tells the host when a thread is revealed and when the region tool is chosen', () =>
+    inRoot(() => {
+      const [threads] = createSignal([thread('a', 1000)]);
+      const calls: string[] = [];
+      const review = createVideoReview({
+        store: {
+          threads,
+          loading: () => false,
+          failed: () => false,
+          retry: () => {},
+          canComment: () => true,
+          setResolved: async () => {},
+          Thread: () => null,
+          Composer: () => null,
+        },
+        playback: {
+          time: () => 0,
+          duration: () => 100,
+          seek: () => {},
+          pause: () => {},
+        },
+        onReveal: () => calls.push('reveal'),
+        onArmRegion: () => calls.push('arm'),
+      });
+      const [first] = review.listed();
+      if (!first) throw new Error('no thread');
+
+      review.reveal(first);
+      review.startRegion();
+
+      expect(calls).toEqual(['reveal', 'arm']);
+    }));
+
   it('opens a whole-video thread without moving playback', () =>
     inRoot(() => {
       const { review, time, paused } = setup([thread('whole', null)]);

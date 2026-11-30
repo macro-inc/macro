@@ -3,13 +3,14 @@
  * detail pane: Macro comments on the document.
  */
 
+import { t } from '@app/lib/i18n';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { VideoReview } from './video-review';
 import { useMacroComments } from './views/macro-comments';
 
 const displayName = (userId: string) =>
   getDisplayName(tryMacroId(userId), { emailFallback: 'local-part' }) ||
-  'Someone';
+  t('video.someone');
 
 export function MacroVideoReview(props: {
   documentId: string;

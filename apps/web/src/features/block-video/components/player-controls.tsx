@@ -3,7 +3,7 @@
  * and full screen, with the host's own actions after the clock.
  */
 
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { formatVideoTimestamp } from '@core/util/duration';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
@@ -29,6 +29,10 @@ export interface PlayerControlsPlayback {
   setRate: (rate: number) => void;
   fullscreen: () => void;
 }
+
+/** A playback rate as the interface language writes it: "1.25×", "1,25×". */
+const rateLabel = (rate: number) =>
+  t('video.rate', { rate: new Intl.NumberFormat(formatLocale()).format(rate) });
 
 export function PlayerControls(props: {
   playback: PlayerControlsPlayback;
@@ -94,7 +98,7 @@ export function PlayerControls(props: {
           aria-label={t('video.speed')}
           tooltip={t('video.speed')}
         >
-          {playback().rate()}×
+          {rateLabel(playback().rate())}
         </Dropdown.Trigger>
         <Dropdown.Content mount={props.menuMount} class="min-w-32">
           <Dropdown.Group>
@@ -105,7 +109,7 @@ export function PlayerControls(props: {
               <For each={props.rates}>
                 {(rate) => (
                   <Dropdown.RadioItem value={String(rate)} closeOnSelect>
-                    <span class="flex-1">{rate}×</span>
+                    <span class="flex-1">{rateLabel(rate)}</span>
                     <Dropdown.ItemIndicator>
                       <CheckIcon class="size-3.5 text-accent" />
                     </Dropdown.ItemIndicator>

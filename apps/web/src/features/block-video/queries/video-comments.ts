@@ -69,7 +69,8 @@ export function useVideoCommentSource(options: {
   const query = useMessageRootsQuery(parent);
   const patchThread = usePatchThreadMutation();
 
-  const roots = () => (query.isSuccess ? query.data : []);
+  // The adapter keeps loaded roots through a failed background refetch.
+  const roots = () => query.data;
   const threads = createMemo(() =>
     roots().flatMap((item) => videoThread(item, options.displayName) ?? [])
   );
@@ -77,9 +78,10 @@ export function useVideoCommentSource(options: {
   return {
     parent,
     /** Whether the roots have loaded (a link resolves against them). */
-    loaded: () => query.isSuccess,
+    loaded: () => query.isSuccess || roots().length > 0,
     loading: () => query.isPending,
-    failed: () => query.isError,
+    /** Failed with nothing to show; loaded comments outlive a failed refetch. */
+    failed: () => query.isError && roots().length === 0,
     retry: () => fireAndForget(query.refetch(), 'video-comments'),
     root: (id: string) => roots().find((item) => item.id === id),
     threads,

@@ -6,6 +6,7 @@
  * are kept differs. `follow` opens a thread as a comment link does.
  */
 
+import { t } from '@app/lib/i18n';
 import { ChannelInput } from '@channel/Input';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { MessageThread } from '@core/messages/MessageThread';
@@ -125,7 +126,10 @@ export function createMemoryComments(options: { canComment: boolean }) {
     Composer: (props) => (
       <StaticMarkdownContext>
         <ChannelInput
-          input={{ mode: 'channel', placeholder: 'Add a comment…' }}
+          input={{
+            mode: 'channel',
+            placeholder: t('video.commentPlaceholder'),
+          }}
           autofocus={false}
           participants={() => []}
           bots={() => []}

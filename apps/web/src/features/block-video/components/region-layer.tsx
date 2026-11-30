@@ -4,6 +4,7 @@
  * fractions place it the same at any size.
  */
 
+import { t } from '@app/lib/i18n';
 import { createSignal, For, Show } from 'solid-js';
 import {
   type Point,
@@ -23,31 +24,52 @@ export interface FrameRegion {
 function RegionBox(props: {
   region: VideoRegion;
   emphasized: boolean;
+  /** Opens the region's thread; absent for a region being drawn. */
   onClick?: () => void;
 }) {
+  const place = () => ({
+    left: `${props.region.x * 100}%`,
+    top: `${props.region.y * 100}%`,
+    width: `${props.region.width * 100}%`,
+    height: `${props.region.height * 100}%`,
+  });
+
   return (
-    <div
-      class="absolute rounded-sm border-2 border-accent"
-      classList={{
-        'bg-accent/15': props.emphasized,
-        'bg-accent/5': !props.emphasized,
-        'pointer-events-auto': !!props.onClick,
-      }}
-      style={{
-        left: `${props.region.x * 100}%`,
-        top: `${props.region.y * 100}%`,
-        width: `${props.region.width * 100}%`,
-        height: `${props.region.height * 100}%`,
-      }}
-      data-testid="video-region"
-      onPointerDown={(event) => {
-        if (props.onClick) event.stopPropagation();
-      }}
-      onClick={(event) => {
-        event.stopPropagation();
-        props.onClick?.();
-      }}
-    />
+    <Show
+      when={props.onClick}
+      fallback={
+        <div
+          class="absolute rounded-sm border-2 border-accent"
+          classList={{
+            'bg-accent/15': props.emphasized,
+            'bg-accent/5': !props.emphasized,
+          }}
+          style={place()}
+          data-testid="video-region"
+        />
+      }
+    >
+      {(onClick) => (
+        <button
+          type="button"
+          class="pointer-events-auto absolute rounded-sm border-2 border-accent outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+          classList={{
+            'bg-accent/15': props.emphasized,
+            'bg-accent/5': !props.emphasized,
+          }}
+          style={place()}
+          aria-label={t('video.regionComment')}
+          data-testid="video-region"
+          // A press on a region opens its thread; it never starts a drag on
+          // the frame or toggles playback.
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClick()();
+          }}
+        />
+      )}
+    </Show>
   );
 }
 

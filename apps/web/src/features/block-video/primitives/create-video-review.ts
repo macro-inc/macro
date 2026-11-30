@@ -65,6 +65,10 @@ const SAME_FRAME_MS = 50;
 export function createVideoReview(options: {
   store: VideoCommentStore;
   playback: VideoReviewPlayback;
+  /** A thread was shown at its moment; the host brings its list into view. */
+  onReveal?: () => void;
+  /** The region tool was chosen; the host readies the frame for the drag. */
+  onArmRegion?: () => void;
 }) {
   const { store, playback } = options;
   const [state, setState] = createStore<ReviewState>({
@@ -143,6 +147,7 @@ export function createVideoReview(options: {
       filter: thread.resolved ? 'resolved' : 'open',
       openThread: thread.id,
     });
+    options.onReveal?.();
     if (!thread.anchor) return;
 
     playback.pause();
@@ -207,6 +212,7 @@ export function createVideoReview(options: {
 
       playback.pause();
       setState({ drawing: true, timed: true });
+      options.onArmRegion?.();
     },
     cancelRegion: () => setState({ drawing: false, region: null }),
     /** A region was drawn on the frame playback is paused at. */
