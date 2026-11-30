@@ -1,8 +1,10 @@
 # Tempo: the tempo-distributed chart on the classic ingester write path
 # (Tempo 2.x, no Kafka). Three ingesters, one per zone, every span on all
 # three (replication 3, quorum 2), each with its WAL on a gp3 volume; blocks
-# in S3. Two of each stateless part, so a rollout or a lost node keeps
-# ingest and queries up; one compactor, which only works in the background.
+# in S3. Two of each stateless part (three distributors, one per zone), so a
+# rollout or a lost node keeps ingest and queries up; one compactor, which
+# only works in the background. Distributors already send to the ingesters and
+# generators with snappy, Tempo's default.
 #
 # The compactor and queriers hold whole traces, so a few large ones set their
 # memory: at 1Gi both ran out on dev traffic alone, and at 2.5Gi the
@@ -137,7 +139,10 @@ in
           extraEnv = goMemLimit 4096;
           resources = resources "2Gi" "4Gi";
         };
-        distributor = stateless "distributor" 2 "128Mi" "512Mi";
+        # One per zone, so each sampler sends to the one in its own zone (the
+        # Service below). Its gRPC connection is long-lived: with two, all
+        # three samplers had ended up on one.
+        distributor = stateless "distributor" 3 "128Mi" "512Mi";
         # Each search job can read a block's largest traces, so a querier runs
         # few at once (the chart's 20 ran out of memory on one wide search).
         querier = stateless "querier" 2 "1Gi" "3Gi" // {
@@ -167,6 +172,8 @@ in
         };
       };
     };
+
+    resources.services.tempo-distributor.spec = shared.sameZone;
 
     resources.networkPolicies = {
       tempo.spec = shared.policy {

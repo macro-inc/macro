@@ -67,6 +67,12 @@ let
     compactor.data_dir = "${data}/compactor";
     activity_tracker.filepath = "${data}/metrics-activity.log";
 
+    # Each sample goes to all three ingesters, two of them in other zones, and
+    # Mimir sends them uncompressed by default: about 10 times the bytes the
+    # senders' snappy remote write took in, most of the cluster's cross-zone
+    # traffic.
+    ingester_client.grpc_client_config.grpc_compression = "snappy";
+
     ingester.ring = {
       replication_factor = 3;
       tokens_file_path = "${data}/ingester-tokens";
@@ -227,7 +233,9 @@ in
       };
 
       services = {
-        ${name}.spec = {
+        # Writers and readers go to the replica in their own zone, which
+        # replicates to the others (`shared.sameZone`).
+        ${name}.spec = shared.sameZone // {
           inherit selector;
           ports = [
             {

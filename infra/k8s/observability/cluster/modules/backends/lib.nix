@@ -40,6 +40,11 @@ rec {
     }
   ];
 
+  # For a Service in front of one replica per zone: clients connect to the one
+  # in their own zone, and to any while their zone has none. Cross-zone bytes
+  # cost money; a write is replicated to the other zones anyway.
+  sameZone.trafficDistribution = "PreferSameZone";
+
   # Restricted Pod Security (the namespace warns below it).
   podSecurityContext = uid: {
     runAsNonRoot = true;

@@ -22,6 +22,9 @@ data:
       ring:
         replication_factor: 3
         tokens_file_path: "/data/ingester-tokens"
+    ingester_client:
+      grpc_client_config:
+        grpc_compression: "snappy"
     limits:
       compactor_blocks_retention_period: "30d"
       ingestion_burst_size: 500000
