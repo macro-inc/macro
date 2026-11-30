@@ -282,7 +282,7 @@ syncMonitor('soup-sync-stream-client-fallback', {
   query:
     'sum(last_30m):sum:macro.soup_sync.client.passes{env:prod,outcome:fallback} by {fallback_reason}.as_count() > 20',
   description:
-    '{{value}} client sync passes handed over to the paged backfill in 30 minutes because of `{{fallback_reason.name}}`. `server_refused` is expected while `disable-soup-sync-stream` is on (403); otherwise the server refused with a 4xx (`@cache.sync_refused_status`: 426 protocol, 400 bad request). `host_unsupported` is a native build without the stream, `repeated_stops` a sync stopped after its retries again and again, `busy_too_long` a server that stayed busy past the wait, `defect` an unexpected error in the app's sync code (its `Telemetry.error` log has the cause). `macro.soup_sync.client.paged_runs` by `mode` and `fallback_reason` shows the paged runs that follow.',
+    '{{value}} client sync passes handed over to the paged backfill in 30 minutes because of `{{fallback_reason.name}}`. `server_refused` is expected while `disable-soup-sync-stream` is on (403); otherwise the server refused with a 4xx (`@cache.sync_refused_status`: 426 protocol, 400 bad request). `host_unsupported` is a native build without the stream, `repeated_stops` a sync stopped after its retries again and again, `busy_too_long` a server that stayed busy past the wait, `defect` an unexpected error in the sync code of the web app (its `Telemetry.error` log has the cause). `macro.soup_sync.client.paged_runs` by `mode` and `fallback_reason` shows the paged runs that follow.',
   critical: '20',
   warning: '10',
 });

@@ -194,8 +194,10 @@ Pages run like this:
     unserved row with fields is over 30 seconds old is read again from the
     page's cursor with half the ceiling. Soup still returns an ID-only lane's
     items expanded, and each statement reads every item the user can access
-    before it sorts, so its cost grows with the account, not the chunk (see
-    the PR's database review; a key-only listing is planned separately). A page that selects
+    before it sorts, so its cost grows with the account, not the chunk: a
+    statement for a 250,000-document account reads about 1.2M rows whatever
+    its size, and a key-only listing that applies the lane's filters without
+    expanding items is what removes it. A page that selects
     `frecencyScore` runs like any other.
   - Only the `email-content` lane's pages get a larger email-content budget,
     sized to its page: 200 threads and 4,000 requested messages per batch
@@ -456,7 +458,7 @@ Rules:
 - One run at a time per database: the native host and the browser driver
   answer a second start with `busy`; the browser engine replaces a run left
   over from a driver that went away.
-- A run stops on `syncStop`, when the browser engine parks or is disposed, or
+- A run stops on the host's `sync.stop` (the worker's `sync-stop`, the native `graphql_cache_sync_stop`), when the browser engine parks or is disposed, or
   when the native app is suspended. Progress up to the last written page is
   kept; the next run resumes from `resume`.
 - A failed lane fails alone. The server sends `laneError` instead of a page
