@@ -369,7 +369,7 @@ where
         Self {
             inner: Arc::new(AgentHarnessInner {
                 sessions,
-                funding: agent_api_keys::domain::SessionFunding::default(),
+                funding: agent_api_keys::domain::SessionFunding::unconfigured(),
                 containers,
                 announcer,
                 runtimes,
@@ -667,8 +667,9 @@ where
     }
 
     /// Fund session work with `funding`: an agent's own usable key, else the
-    /// owner's allowance, whenever a session opens or accepts a turn.
-    /// Configure before sharing the harness.
+    /// owner's allowance, whenever a session opens or accepts a turn. Until
+    /// it is set, Macro-funded work is unavailable. Configure before sharing
+    /// the harness.
     pub fn with_session_funding(mut self, funding: agent_api_keys::domain::SessionFunding) -> Self {
         Arc::get_mut(&mut self.inner)
             .expect("configure session funding before sharing the harness")

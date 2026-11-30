@@ -24,10 +24,18 @@ impl TestAdmission {
     }
 }
 
+/// Funding that admits every turn and knows no keys.
+pub(crate) fn admitting_funding() -> agent_api_keys::domain::SessionFunding {
+    agent_api_keys::domain::SessionFunding::new(
+        std::sync::Arc::new(agent_api_keys::domain::NoAgentKeys),
+        std::sync::Arc::new(ai_billing::domain::DisabledAiAdmissionService),
+    )
+}
+
 /// What tests' turns run on: Macro usage, admitted by disabled admission.
 pub(crate) fn macro_funding() -> agent_api_keys::domain::TurnFunding {
     let owner = MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id");
-    futures::executor::block_on(agent_api_keys::domain::SessionFunding::default().fund_turn(
+    futures::executor::block_on(admitting_funding().fund_turn(
         None,
         &owner,
         AiFeature::AgentSession,

@@ -82,6 +82,14 @@ use agent_session::domain::ports::{
     OpenExternalAgentSession, OpenManagedSession, SessionOpener as _,
 };
 
+/// Funding that admits all session work and knows no keys.
+fn admitting_funding() -> agent_api_keys::domain::SessionFunding {
+    agent_api_keys::domain::SessionFunding::new(
+        Arc::new(agent_api_keys::domain::NoAgentKeys),
+        Arc::new(ai_billing::DisabledAiAdmissionService),
+    )
+}
+
 fn sender() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("asker@example.com").expect("a valid user id")
 }
@@ -606,7 +614,8 @@ fn harness_with_journal_and_policy(
         lifecycle.clone(),
         crate::domain::pending::PendingCommands::new(),
         notifier.clone(),
-    );
+    )
+    .with_session_funding(admitting_funding());
     let service = match journal {
         Some(journal) => service.with_conversation_turns(journal),
         None => service,
@@ -690,7 +699,8 @@ fn harness_sharing_repo_with_bindings(
         RecordingLifecyclePublisher::new(),
         crate::domain::pending::PendingCommands::new(),
         NotifierMock::new(),
-    );
+    )
+    .with_session_funding(admitting_funding());
     turn_observer.bind(NoOpTurnObserver);
     service
 }
@@ -3368,7 +3378,8 @@ async fn a_managed_session_opens_as_the_managed_default_bot() {
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
         crate::domain::ports::NoopAgentSessionNotifier,
-    );
+    )
+    .with_session_funding(admitting_funding());
 
     let session = service
         .open_managed_session(agent_session::domain::ports::OpenManagedSession {
@@ -3948,7 +3959,8 @@ async fn commands_for_a_peer_managed_session_forward_through_redis() {
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
         crate::domain::ports::NoopAgentSessionNotifier,
-    );
+    )
+    .with_session_funding(admitting_funding());
 
     service
         .execute(id, HarnessCommand::Delete)
@@ -4001,7 +4013,8 @@ async fn unmanaged_external_session_forwards_to_its_remote_harness() {
         NoopLifecyclePublisher,
         crate::domain::pending::PendingCommands::new(),
         crate::domain::ports::NoopAgentSessionNotifier,
-    );
+    )
+    .with_session_funding(admitting_funding());
     let session = service
         .open_external_session(open_external_request("/srv/agent"))
         .await

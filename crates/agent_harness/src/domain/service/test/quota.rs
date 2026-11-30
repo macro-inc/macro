@@ -850,7 +850,8 @@ async fn rejection_persistence_failure_keeps_work_and_defers_reply_resolution() 
             RecordingLifecyclePublisher::new(),
             crate::domain::pending::PendingCommands::new(),
             NotifierMock::new(),
-        );
+        )
+        .with_session_funding(admitting_funding());
         service.inner.queues.enqueue(id, entry.clone()).unwrap();
         service.inner.busy.admit(id);
         for _ in 0..2 {

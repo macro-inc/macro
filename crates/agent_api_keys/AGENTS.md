@@ -45,7 +45,8 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 ## Gotchas
 
 - Never cache a decrypted key or a plan answer across turns: `usable_key` is
-  called per turn.
+  called per turn. A turn's background summaries run on that turn's
+  `TurnFunding`, so they may finish on its key shortly after it ends.
 - A key counts only while the agent is in-memory, its model's provider is the
   key's, and its owner's plan includes keys. Otherwise the agent runs on Macro
   usage and the key stays stored (shown and removable).
@@ -53,7 +54,11 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
   `rust-agent-session-funding-admits` refuses `admit(user,
   AiFeature::AgentSession | NonBillableAgentSession)` anywhere else, and
   `rust-agent-session-runtimes-hold-no-admission` refuses an
-  `AiAdmissionService` in the harness's session service or `agent_inmem`.
+  `AiAdmissionService` in the harness's domain (bar mode and repository
+  choice) or `agent_inmem`. `rust-session-funding-built-by-hosts` lets only
+  `agent_harness_service`'s composition root and tests call
+  `SessionFunding::new`; the harness and runtime start from
+  `SessionFunding::unconfigured()`, which funds nothing.
   A key that can't be read is a retryable failure at both gates, never a
   fallback to the allowance.
 - Prefixes are enforced twice: `ProviderApiKey::parse` and the

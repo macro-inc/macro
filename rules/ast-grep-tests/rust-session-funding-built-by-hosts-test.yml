@@ -1,0 +1,11 @@
+id: rust-session-funding-built-by-hosts
+valid:
+  - |
+    fn new() -> Self { Self { funding: SessionFunding::unconfigured() } }
+  - |
+    fn turn(&self) -> SessionFunding { self.funding.clone() }
+invalid:
+  - |
+    fn new() -> Self { Self { funding: SessionFunding::new(Arc::new(NoAgentKeys), Arc::new(DisabledAiAdmissionService)) } }
+  - |
+    fn new() -> Self { Self { funding: agent_api_keys::domain::SessionFunding::new(keys, admission) } }

@@ -12,7 +12,7 @@ mod test;
 
 use std::sync::Arc;
 
-use ai_billing::{AiAdmissionError, AiAdmissionService, AiFeature, DisabledAiAdmissionService};
+use ai_billing::{AiAdmissionError, AiAdmissionService, AiFeature};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use tracing::Instrument as _;
@@ -25,7 +25,10 @@ use super::ports::{AgentKeys, NoAgentKeys};
 ///
 /// Holds the session features' only admission service: hosts hand it the
 /// billing admission and the agent keys together, so neither can be wired
-/// without the other.
+/// without the other. Only a host's composition root builds one with
+/// [`Self::new`] (ast-grep `rust-session-funding-built-by-hosts`); everything
+/// else clones that one, or starts from [`Self::unconfigured`], which funds
+/// nothing.
 #[derive(Clone)]
 pub struct SessionFunding {
     keys: Arc<dyn AgentKeys>,
@@ -40,11 +43,16 @@ impl std::fmt::Debug for SessionFunding {
     }
 }
 
-impl Default for SessionFunding {
-    /// No agent has a key and nothing is refused: tests and hosts without
-    /// billing.
-    fn default() -> Self {
-        Self::new(Arc::new(NoAgentKeys), Arc::new(DisabledAiAdmissionService))
+/// Admission for a host that wired none: every request is unavailable.
+struct Unconfigured;
+
+impl AiAdmissionService for Unconfigured {
+    fn admit<'a>(
+        &'a self,
+        _user: &'a MacroUserIdStr<'_>,
+        _feature: AiFeature,
+    ) -> ai_billing::AdmissionFuture<'a> {
+        Box::pin(async { Err(AiAdmissionError::Unavailable) })
     }
 }
 
@@ -112,10 +120,19 @@ pub enum TurnFundingError {
 }
 
 impl SessionFunding {
-    /// Decide with `keys` and admit Macro usage with `admission`.
+    /// Decide with `keys` and admit Macro usage with `admission`. For a
+    /// host's composition root and tests only.
     #[must_use]
     pub fn new(keys: Arc<dyn AgentKeys>, admission: Arc<dyn AiAdmissionService>) -> Self {
         Self { keys, admission }
+    }
+
+    /// Funding for a host that hasn't configured any: no agent has a key and
+    /// every admission is unavailable, so nothing runs until the host passes
+    /// its own. Fails closed: never charges or skips the allowance.
+    #[must_use]
+    pub fn unconfigured() -> Self {
+        Self::new(Arc::new(NoAgentKeys), Arc::new(Unconfigured))
     }
 
     /// Admit new work for a session of `agent` (none for a session with no

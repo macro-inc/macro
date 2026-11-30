@@ -39,7 +39,7 @@ async fn turns_use_the_trusted_owner_and_agent_session_feature() {
     }
     assert!(
         fund_turn(
-            &SessionFunding::default(),
+            &crate::testing::admitting_funding(),
             &owner,
             None,
             AiFeature::AgentSession,

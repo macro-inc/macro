@@ -65,7 +65,8 @@ async fn a_failed_history_read_never_creates_an_empty_conversation() {
         Arc::new(RecoverableFrames(failed.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     assert!(
         manager
@@ -180,6 +181,7 @@ fn manager(repo: &InMemoryAgentSessionRepo, engine: Arc<ScriptedEngine>) -> InMe
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
     )
+    .with_session_funding(crate::testing::admitting_funding())
 }
 
 fn facts(id: AgentSessionId) -> SessionFacts {
@@ -964,7 +966,8 @@ async fn teardown_releases_pooled_mcp_sessions_for_the_egress_token() {
         Arc::new(LogFrameSource::new(repo.clone())),
         mcp.clone(),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     let _spawned = manager
         .attach(facts(id), Some("session-token".to_owned()))
@@ -993,7 +996,8 @@ async fn attaching_with_a_new_token_releases_the_replaced_one() {
         Arc::new(LogFrameSource::new(repo.clone())),
         mcp.clone(),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let id = AgentSessionId::new();
     let _spawned = manager
         .attach(facts(id), Some("spawned".to_owned()))
@@ -1716,7 +1720,8 @@ async fn failed_turn_rebuilds_identically(engine: Arc<dyn TurnEngine>) {
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = manager
         .attach(facts(id), None)
         .await
@@ -1856,7 +1861,8 @@ async fn a_view_presented_mid_turn_rebuilds_identically() {
         Arc::new(LogFrameSource::new(repo.clone())),
         Arc::new(crate::domain::mcp::NoMcpServers),
         Arc::new(crate::testing::TestModelAccess::paid()),
-    );
+    )
+    .with_session_funding(crate::testing::admitting_funding());
     let transport = manager
         .attach(facts(id), None)
         .await

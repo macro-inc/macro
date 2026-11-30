@@ -101,7 +101,7 @@ impl InMemAgentManager {
         Self {
             engine,
             model_access,
-            funding: SessionFunding::default(),
+            funding: SessionFunding::unconfigured(),
             frames,
             mcp,
             enable_dev_commands: false,
@@ -113,8 +113,7 @@ impl InMemAgentManager {
 
     /// Fund every new turn with the host's `funding`: an agent's own usable
     /// key, else Macro usage admitted against the owner's allowance.
-    /// Production hosts must set this; the constructor admits everything and
-    /// knows no keys.
+    /// Hosts must set this; until they do, no turn is funded.
     #[must_use]
     pub fn with_session_funding(mut self, funding: SessionFunding) -> Self {
         self.funding = funding;
