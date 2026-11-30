@@ -960,6 +960,8 @@ impl BootStubEnv {
         // Empty turns the harness's CAPTCHA solving off (`notConfigured`): a
         // placeholder key would send real tasks to CapSolver and fail them.
         env.insert("CAPSOLVER_API_KEY".into(), String::new());
+        env.insert("MACROD_TELEMETRY_SIGNING_KEY".into(), String::new());
+        env.insert("MACROD_TELEMETRY_SIGNING_KEY_ID".into(), String::new());
         env.insert("CEREBRAS_API_KEY".into(), "local-cerebras-key".into());
         env.insert(
             super::model_emulator::API_KEY_VAR.into(),

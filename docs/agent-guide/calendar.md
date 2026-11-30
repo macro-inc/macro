@@ -788,10 +788,14 @@ The sidebar's `Calendars` section folds each connected account into a collapsibl
 group: a caret plus the account address header with a checkbox that shows or hides all of
 that account's calendars at once, and the account's calendars listed beneath it (color dot,
 name, per-calendar checkbox). Accounts start expanded.
-(Google holidays, birthdays) carry a small RSS icon. A calendar whose sync has been failing persistently carries a small
+Subscription calendars (Google holidays and birthdays, calendars added by URL, Outlook
+web subscriptions) carry a small RSS icon named `Subscription calendar` after their name:
+here, in Settings → Calendar, and on the phone navigation drawer's calendar rows and
+Busy calendars page. A calendar whose sync has been failing persistently carries a small
 warning icon whose tooltip shows `Sync failed: <provider error>`, Settings → Calendar's
-wording; touch has no hover, so on phones and tablets that line is written under the
-calendar's name instead (the row grows to fit), as a menu item's disabled reason is. The
+wording. Phones and tablets use the phone navigation drawer instead of this sidebar;
+touch has no hover, so its calendar rows show the same warning icon with
+`Sync failed: <provider error>` written under the name (the row grows to fit). The
 account keeps syncing its other calendars and the badge clears on its own once that
 calendar syncs again.
 The phone navigation drawer uses plain account captions and calendar rows rather
@@ -923,8 +927,8 @@ invitation on save (other edits are saved first); a guest who may not invite kee
 read-only pill that explains why. A guest on an event whose organizer hides the guest list
 may not invite either (`viewerCan.inviteGuests` is false; the route answers 403
 `guest_list_hidden`), since that guest's copy lists only themselves and perhaps the organizer:
-the guests row reads `Guest list hidden` instead of a count (so does the editor's read-only
-guests pill), and when the organizer does let guests invite, the explanation reads `Guests
+the guests row reads `Guest list hidden` instead of a count (the editor names the guests the
+copy lists and notes `Guest list hidden` under its guests field), and when the organizer does let guests invite, the explanation reads `Guests
 cannot be added while the organizer hides the guest list.` instead. To check the refusal
 states without a Google account, answer `POST /events/{id}/guests` with HTTP 403 and code
 `guests_cannot_invite` or `guest_list_hidden`; each switches the guest list to its own
@@ -1812,12 +1816,13 @@ cancelled, declined, and free events do not count as conflicts. Calendar 12/24-h
 already-open invitation cards as well as the calendar view.
 
 Outlook cannot remove Teams from an existing event. In the editor of a writable
-Outlook event you organize, turning Teams off (the pill reads `No meeting link`)
-disables Save and shows a notice with `Replace event…` and `Undo`; `Undo` turns
-Teams back on. `Replace event…` previews a replacement that carries the editor's
-unsaved changes (title, time, description, location, guests, reminders, repeat
-rule) without Teams; nothing is saved to the old event. For recurring events,
-`Replace without meeting` asks for Apply to this event or Apply to all events before its preview.
+Outlook event you organize, the conferencing choice offers only the event's
+meeting and `No meeting link`. Turning Teams off disables Save (Enter and the
+recurring Save menu too) and shows a notice with `Undo`, which turns Teams back
+on. `Replace without meeting`, after the notice at the end of the fields,
+previews a replacement that carries the editor's unsaved changes (title, time, description, location, guests,
+reminders, repeat rule) without Teams; nothing is saved to the old event. For
+recurring events, it asks for Apply to this event or Apply to all events before its preview.
 A time or repeat change on the whole series drops its changed and cancelled occurrences, as Outlook does;
 otherwise occurrences still showing the series' value take the edit, and guests
 added or removed on the series are added to or removed from every occurrence. Check the

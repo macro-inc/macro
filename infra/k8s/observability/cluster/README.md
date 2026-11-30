@@ -29,7 +29,7 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `reloader` | `observability` | Restarts a Deployment when a Secret it names in `secret.reloader.stakater.com/reload` changes (Grafana's rotated database password). |
 | `grafana` | `observability` | Grafana, two replicas on RDS Postgres with HA alerting between them, provisioned from the host's `nixos/grafana-provisioning`. Sends no notification until the switch, except the watchdog heartbeat (below). |
 | `edge` | `observability` | nginx, the only target of the ALB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
-| `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass. |
+| `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass, and Grafana's alert state history push. |
 | `alloy-ingest` | `observability` | Two Alloys running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
 | `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
 | `alloy-sampler` | `observability` | Three Alloys that each see whole traces: count span metrics and service graphs, keep or drop each trace, send the kept ones to Tempo ("Trace sampling" below). |
@@ -42,10 +42,10 @@ Run from this directory.
 
 | Command | What it does |
 | --- | --- |
-| `nix run .#render` | Renders the modules into `manifests/prod/` and the derived metrics' `MAPPING.md`. Commit the result with the change. |
+| `nix run .#render` | Renders the modules into `manifests/prod/`, the derived metrics' `MAPPING.md` and the Datadog monitors' `MAPPING.md` (host stack, `grafana-provisioning/datadog/`). Commit the result with the change. |
 | `nix run .#check` | Fails when either differs from a fresh render, then validates. CI runs this (`observability_cluster.yml`). |
 | `nix run .#validate` | Validates the manifests strictly with kubeconform: core kinds against the Kubernetes schemas for the cluster's version, custom resources against the CRDs being installed. |
-| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge` and `alloy-ingest` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
+| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
 | `nix run .#bootstrap -- --context <ctx>` | The one-time bootstrap below. |
 
 ## Bootstrap (once, after the cluster exists)
@@ -247,12 +247,34 @@ its group (`service.name` is the group's name without `/aws/lambda/`,
 `-prod` or `-dev` suffix, which becomes `deployment.environment`) and hands it
 to the OTLP log path, so emails are hashed as in every other log. The group,
 stream and function name are structured metadata (`aws_log_group_names`,
-`aws_log_stream_names`, `faas_name`). Firehose has its answer once the events
-are handed on: a batch the memory limiter then refuses is lost, not retried
-(the limiter's `otelcol_processor_incoming_items_total` minus
-`outgoing_items_total`, and the error "failed to consume log entries"). Events
-from Firehose's own log groups are dropped, so its delivery errors can't loop
-back through it.
+`aws_log_stream_names`, `faas_name`). An AWS WAF event (`aws-waf-logs-*`, the
+requests WAF blocked or challenged) also gets the trace and span ID of its first
+`traceparent` header, lower-cased as Datadog's WAF pipeline does: the caller's
+trace, so the block shows in the browser's or the calling service's trace. A
+first header that can't name a trace (a value that isn't a string, version
+`ff`, an all-zero ID, anything after the flags in version `00`) gives none; a
+later one isn't read. The event loses its client address:
+`clientIp` and a rate-based rule's `limitValue` read `redacted`, and so does
+every value of a header, custom key or rule match (`matchedData`) unless it is
+a header kept as is (`host`, `user-agent`, `accept-*`, `content-type`,
+`origin`, `x-forwarded-proto`, `x-forwarded-host`, `x-forwarded-port`, the
+trace headers, `sec-fetch-*`, `sec-ch-ua-*`, ...; the full list is in the
+module). Then any IPv4 or IPv6 address standing on its own is redacted (an IPv6 one
+with an IPv4 tail as a whole), and so
+is a run of digits, dots and colons that ends the body, so a record cut off
+mid-value loses its addresses too; a version such as `Chrome/131.0.0.0` or
+`312.1.0.34.111`, a time, WAF's own ARNs and account IDs stay. WAF's
+logging config redacts credential headers, and the path and query string only
+where AWS applies that to the event (see the cloud-storage-service
+`WAF_RUNBOOK.md`), so `uri` and `args` can still show them. The patterns are
+regular expressions over WAF's JSON, whose entries are flat: they allow whitespace, either field order and
+other fields within an entry.
+
+Firehose has its answer once the events are handed on: a batch the memory
+limiter then refuses is lost, not retried (the limiter's
+`otelcol_processor_incoming_items_total` minus `outgoing_items_total`, and the
+error "failed to consume log entries"). Events from Firehose's own log groups
+are dropped, so its delivery errors can't loop back through it.
 
 ### Trace sampling
 
@@ -320,7 +342,14 @@ rule that pings a GoAlert heartbeat monitor every two minutes, so GoAlert pages 
 this Grafana, its alerting or its path to GoAlert stops. The switch sets
 `notify = true`. The cluster's own rules are the "Observability cluster"
 group in `modules/grafana.nix` (today: Tempo compaction stalled), routed to
-GoAlert notify. Muting covers notification policies only: a contact point's
+GoAlert notify. Datadog's monitors run beside Datadog as shadow rules (folder
+`Datadog shadow`, label `shadow=datadog`, the host stack's
+`grafana-provisioning/datadog/MAPPING.md`): they route to GoAlert notify and
+never page, even critical ones, until the paging moves over group by group.
+Every rule's state changes also go to Loki (`{from="state-history"}`), through
+the query gateway's one write path (basic auth, user `state-history`, password
+`otlp_token`, which only Grafana's historian sends), so they can be compared
+with Datadog's without the Grafana API. Muting covers notification policies only: a contact point's
 **Test** button in the UI sends for real even while muted; don't press it
 before the switch.
 
@@ -328,7 +357,7 @@ before the switch.
 
 | Key | Used by | Missing means |
 | --- | --- | --- |
-| `otlp_token` | `alloy-ingest` (bearer token), `edge` (basic-auth password of user `metrics`) | neither starts: no ingest, and no Grafana either, since it is behind the edge |
+| `otlp_token` | `alloy-ingest` (bearer token), `edge` (basic-auth password of user `metrics`), `grafana` and `query-gateway` (state history's basic auth, user `state-history`) | none of them starts: no ingest and no Grafana |
 | `google_client_id`, `google_client_secret`, `grafana_secret_key` | `grafana` | Grafana doesn't start |
 | `goalert_grafana_integration_key`, `goalert_grafana_notify_integration_key` | `grafana` contact points | they fail once unmuted |
 | `goalert_cluster_heartbeat_id` | the watchdog | it pings a URL that doesn't exist, and GoAlert never pages for it |
