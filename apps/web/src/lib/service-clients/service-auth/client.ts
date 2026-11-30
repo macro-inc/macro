@@ -381,9 +381,14 @@ export const authServiceClient = {
       organizationId: data.organization_id ?? undefined,
     }));
   },
-  /** A one-time code for the caller's session, redeemable only with the verifier behind `challenge`. */
+  /**
+   * A one-time code for the caller's session, redeemable only with the
+   * verifier behind `challenge`. It needs a live session access token: an
+   * expired one answers 401, and this refreshes the session cookies and asks
+   * again.
+   */
   async sessionCreation(args: SessionCreationRequest) {
-    return authApiFetch<SessionCreationResponse>(`/session`, {
+    return fetchWithToken<SessionCreationResponse>(`${authHost}/session`, {
       method: 'POST',
       body: JSON.stringify(args),
     });

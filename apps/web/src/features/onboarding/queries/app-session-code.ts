@@ -5,7 +5,8 @@ import type { AppHandoff } from '../core/app-handoff';
 /**
  * Mints the session code that signs the native app in. The span records the
  * handoff id, which the app's own spans carry too, and never the code or the
- * challenge.
+ * challenge. An answer without a code (an auth service that predates bound
+ * codes answers `{}`) is a failure, not a mint.
  */
 export function mintAppSessionCode(
   handoff: AppHandoff
@@ -15,14 +16,16 @@ export function mintAppSessionCode(
     const result = await authServiceClient.sessionCreation({
       challenge: handoff.challenge,
     });
+    const code = result.isOk() ? result.value.sessionCode : undefined;
+    const minted = typeof code === 'string' && code.length > 0;
     span.setAttr(
       'auth.app_handoff.outcome',
-      result.isOk() ? 'minted' : 'failed'
+      minted ? 'minted' : result.isOk() ? 'no_code' : 'failed'
     );
-    if (result.isErr()) {
+    if (result.isErr())
       console.error('Failed to mint the app session code', result.error);
-      return undefined;
-    }
-    return result.value.sessionCode;
+    else if (!minted)
+      console.error('The auth service answered without a session code');
+    return minted ? code : undefined;
   });
 }

@@ -226,3 +226,21 @@ describe('GitHub outages', () => {
     });
   });
 });
+
+describe('app session codes', () => {
+  test('mint through the session cookies, which refresh on a 401', async () => {
+    fetchCheckout.mockResolvedValueOnce(ok({ sessionCode: 'code' }));
+    const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+
+    const result = await authServiceClient.sessionCreation({ challenge });
+
+    expect(result._unsafeUnwrap()).toEqual({ sessionCode: 'code' });
+    const [url, init] = fetchCheckout.mock.calls[0] as [
+      string,
+      FetchWithTokenInit,
+    ];
+    expect(url).toMatch(/\/session$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ challenge });
+  });
+});
