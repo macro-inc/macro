@@ -25,13 +25,23 @@ export function createThreadReadAdapter(
 
   // Viewing a thread marks it read (EmailReadMarker), so each thread starts
   // with the toggle offering Mark Unread. With "Mark as read when opened" off,
-  // an unread thread stays unread and starts offering Mark Read; a toggle
-  // overrides it.
+  // the thread's own read state decides: a toggle shows at once and gives way
+  // when that state next changes, as the write lands or rolls back, or a new
+  // message arrives.
   const [unreadToggle, setUnreadToggle] = createSignal<boolean>();
+  const sourceUnread = createMemo(() => threadSource()?.is_read === false);
   const threadMarkedUnread = () =>
-    unreadToggle() ??
-    (!markEmailReadOnOpen() && threadSource()?.is_read === false);
+    unreadToggle() ?? (!markEmailReadOnOpen() && sourceUnread());
   const [threadMarkedRead, setThreadMarkedRead] = createSignal(false);
+  createEffect(
+    on(
+      sourceUnread,
+      () => {
+        if (!markEmailReadOnOpen()) setUnreadToggle(undefined);
+      },
+      { defer: true }
+    )
+  );
 
   // A queued refusal can arrive after a later toggle.
   let readToggleVersion = 0;

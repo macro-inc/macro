@@ -38,7 +38,10 @@ function createAdapter() {
       setThreadId(id);
       setThread(unreadThread(id));
     };
-    return { adapter, open, dispose };
+    const setRead = (isRead: boolean) => {
+      setThread({ db_id: threadId(), is_read: isRead } as EmailThread);
+    };
+    return { adapter, open, setRead, dispose };
   });
 }
 
@@ -61,6 +64,37 @@ describe('createThreadReadAdapter', () => {
       expect(adapter.isThreadMarkedUnread()).toBe(false);
 
       open('thread-2');
+      expect(adapter.isThreadMarkedUnread()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('offers Mark as read again when the thread turns unread after a read', () => {
+    mocks.markReadOnOpen = false;
+    const { adapter, setRead, dispose } = createAdapter();
+    try {
+      expect(adapter.markThreadRead()).toBe(true);
+      setRead(true);
+      expect(adapter.isThreadMarkedUnread()).toBe(false);
+
+      // The cache rolls a refused read back, or a new message arrives.
+      setRead(false);
+      expect(adapter.isThreadMarkedUnread()).toBe(true);
+      expect(adapter.markThreadRead()).toBe(true);
+      expect(mocks.markSeen).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keeps Mark unread after the unread write lands with the setting on', () => {
+    const { adapter, setRead, dispose } = createAdapter();
+    try {
+      setRead(true);
+      expect(adapter.isThreadMarkedUnread()).toBe(false);
+      expect(adapter.markThreadUnread()).toBe(true);
+      setRead(false);
       expect(adapter.isThreadMarkedUnread()).toBe(true);
     } finally {
       dispose();
