@@ -89,20 +89,42 @@ function toStorageGithubPullRequest(
   pullRequest: EnrichedGithubPullRequest,
   fallbackPullRequest: GithubPullRequestWithDetails | undefined
 ): GithubPullRequestWithDetails {
+  // Only a confirmed live reopen clears stored attribution. A shallow response
+  // says nothing about closing details or the stored aggregate review decision.
+  const isOpen = pullRequest.status === 'open';
+
   return {
     additions: pullRequest.additions ?? fallbackPullRequest?.additions,
     authorLogin: pullRequest.authorLogin ?? fallbackPullRequest?.authorLogin,
     description: pullRequest.description ?? fallbackPullRequest?.description,
     checks: pullRequest.checks ?? fallbackPullRequest?.checks,
+    closedAt: isOpen
+      ? undefined
+      : (pullRequest.closedAt ?? fallbackPullRequest?.closedAt),
+    closedBy: isOpen
+      ? undefined
+      : (pullRequest.closedBy ?? fallbackPullRequest?.closedBy),
     comments: pullRequest.comments ?? fallbackPullRequest?.comments,
     deletions: pullRequest.deletions ?? fallbackPullRequest?.deletions,
     displayName: pullRequest.displayName,
+    draft: pullRequest.draft ?? fallbackPullRequest?.draft,
     foreignEntityId: fallbackPullRequest?.foreignEntityId,
     githubKey: pullRequest.githubKey,
+    mergedAt: isOpen
+      ? undefined
+      : (pullRequest.mergedAt ?? fallbackPullRequest?.mergedAt),
+    mergedBy: isOpen
+      ? undefined
+      : (pullRequest.mergedBy ?? fallbackPullRequest?.mergedBy),
     name: pullRequest.name ?? fallbackPullRequest?.name,
     number: pullRequest.number,
     owner: pullRequest.owner,
     repo: pullRequest.repo,
+    requestedReviewerGithubUserIds:
+      pullRequest.requestedReviewerGithubUserIds ??
+      fallbackPullRequest?.requestedReviewerGithubUserIds,
+    reviewDecision: fallbackPullRequest?.reviewDecision,
+    reviews: pullRequest.reviews ?? fallbackPullRequest?.reviews,
     status: pullRequest.status ?? fallbackPullRequest?.status,
     url: pullRequest.url,
   };
