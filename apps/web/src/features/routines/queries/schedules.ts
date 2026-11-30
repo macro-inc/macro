@@ -455,7 +455,9 @@ export function useRunScheduleNowMutation(
   // websocket sync (features/routines/queries/sync.ts). Invalidating on
   // HTTP success would race the synthetic pending row from the `started`
   // event and wipe it before the server persists the real record — so the
-  // success path is intentionally a no-op here.
+  // success path is intentionally a no-op here. A run refused before it
+  // started sends no `stopped` event but can leave a failed row in history,
+  // so an error refetches it.
   return useMutation(() => ({
     mutationFn: async ({ scheduleId }: { scheduleId: string }) =>
       throwOnErr(
@@ -479,6 +481,14 @@ export function useRunScheduleNowMutation(
             routineId: scheduleId,
             trigger: 'manual',
             targetKind: schedule && routineTargetKind(schedule),
+          });
+        },
+        onError: (_error, { scheduleId }) => {
+          queryClient.invalidateQueries({
+            queryKey: scheduledActionKeys.history({ scheduleId }).queryKey,
+          });
+          queryClient.invalidateQueries({
+            queryKey: scheduledActionKeys.detail({ scheduleId }).queryKey,
           });
         },
       },

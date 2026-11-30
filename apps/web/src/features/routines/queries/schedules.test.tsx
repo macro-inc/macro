@@ -284,4 +284,29 @@ describe('routine analytics', () => {
       targetKind: 'agent',
     });
   });
+
+  it('refetches history after a refused run, which sends no stopped update', async () => {
+    const history = scheduledActionKeys.history({ scheduleId: 'routine' });
+    const detail = scheduledActionKeys.detail({ scheduleId: 'routine' });
+    queryClient.setQueryData(history.queryKey, []);
+    queryClient.setQueryData(detail.queryKey, agentRoutine);
+    const mutations = mountRoutineMutations();
+
+    runNow.mockResolvedValueOnce(ok({}));
+    await mutations.run.mutateAsync({ scheduleId: 'routine' });
+    expect(queryClient.getQueryState(history.queryKey)?.isInvalidated).toBe(
+      false
+    );
+
+    runNow.mockResolvedValueOnce(err([{ message: 'Refused' }]));
+    await expect(
+      mutations.run.mutateAsync({ scheduleId: 'routine' })
+    ).rejects.toBeDefined();
+    expect(queryClient.getQueryState(history.queryKey)?.isInvalidated).toBe(
+      true
+    );
+    expect(queryClient.getQueryState(detail.queryKey)?.isInvalidated).toBe(
+      true
+    );
+  });
 });
