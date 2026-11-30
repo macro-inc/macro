@@ -72,8 +72,9 @@ impl RateLimitHeaders {
                 .filter_map(|name| header(name))
                 .filter_map(|millis| until(Duration::from_millis(millis)))
                 .max(),
-            Self::UnixSeconds => header("x-ratelimit-reset")
-                .and_then(|seconds| until(Duration::from_secs(seconds))),
+            Self::UnixSeconds => {
+                header("x-ratelimit-reset").and_then(|seconds| until(Duration::from_secs(seconds)))
+            }
         }
     }
 

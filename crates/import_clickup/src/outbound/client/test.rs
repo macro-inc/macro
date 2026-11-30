@@ -22,7 +22,9 @@ fn urls(fake: &FakeConnectors) -> Vec<String> {
     fake.api_calls().into_iter().map(|call| call.url).collect()
 }
 
-async fn inventory(responses: Vec<ApiResponse>) -> (FakeConnectors, Result<Inventory, TrackerError>) {
+async fn inventory(
+    responses: Vec<ApiResponse>,
+) -> (FakeConnectors, Result<Inventory, TrackerError>) {
     let (fake, service) = support::connected("clickup", responses);
     let found = ClickupConnections::new(service)
         .inventory(&support::user(), &|_, _| {})
@@ -356,7 +358,10 @@ async fn a_rate_limit_waits_for_the_reset_and_retries() {
         .unwrap()
         .as_secs()
         + 30;
-    let mut limited = support::answer(StatusCode::TOO_MANY_REQUESTS, json!({"err": "Rate limit reached"}));
+    let mut limited = support::answer(
+        StatusCode::TOO_MANY_REQUESTS,
+        json!({"err": "Rate limit reached"}),
+    );
     limited
         .headers
         .insert("x-ratelimit-remaining", "0".parse().unwrap());
@@ -403,7 +408,9 @@ async fn refusals_are_classified_by_documented_code() {
 async fn unreadable_items_are_skipped_with_a_warning() {
     let mut responses = one_list();
     responses.extend([
-        support::ok(json!({"tasks": [{"id": "x", "name": "Secret plans"}, task("a")], "last_page": true})),
+        support::ok(
+            json!({"tasks": [{"id": "x", "name": "Secret plans"}, task("a")], "last_page": true}),
+        ),
         support::ok(json!({"comments": []})),
     ]);
     let (_, found) = inventory(responses).await;

@@ -21,8 +21,8 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility,
-    ImportedTaskProperties, NotionPlanRepo, NotionRunRepo, PlanRow, Result, SharedEntity, SourceDates,
-    SlackWorkspaceSource, TrackerTaskRelations, WorkspaceWriter, WrittenObjects,
+    ImportedTaskProperties, NotionPlanRepo, NotionRunRepo, PlanRow, Result, SharedEntity,
+    SlackWorkspaceSource, SourceDates, TrackerTaskRelations, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod claim;

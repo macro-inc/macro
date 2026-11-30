@@ -180,8 +180,7 @@ impl<S: ApiConnectionsService> TrackerConnections for ClickupConnections<S> {
         span.record("workspaces", workspaces.teams.len());
         let mut inventory = Inventory::default();
         for raw in workspaces.teams {
-            let Some(workspace) =
-                decode::<Workspace>(raw, "a Workspace", &mut inventory.warnings)
+            let Some(workspace) = decode::<Workspace>(raw, "a Workspace", &mut inventory.warnings)
             else {
                 continue;
             };
@@ -473,10 +472,13 @@ fn issue(task: WireTask, list: &ObjectId, comments: Vec<Comment>) -> Issue {
         priority: task.priority.map(|priority| priority.priority),
         // A Macro task has one assignee: the first one whose email ClickUp
         // shows, matched against the team.
-        assignee_email: task.assignees.into_iter().find_map(|assignee| match assignee {
-            Assignee::User(user) => user.email,
-            Assignee::Id(_) => None,
-        }),
+        assignee_email: task
+            .assignees
+            .into_iter()
+            .find_map(|assignee| match assignee {
+                Assignee::User(user) => user.email,
+                Assignee::Id(_) => None,
+            }),
         due_date: task
             .due_date
             .as_deref()
@@ -511,7 +513,9 @@ fn decode<T: DeserializeOwned>(raw: Value, what: &str, warnings: &mut Vec<String
     match serde_json::from_value(raw) {
         Ok(item) => Some(item),
         Err(_) => {
-            warnings.push(format!("Skipped {what} ClickUp sent in an unreadable shape."));
+            warnings.push(format!(
+                "Skipped {what} ClickUp sent in an unreadable shape."
+            ));
             None
         }
     }

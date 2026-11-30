@@ -139,10 +139,7 @@ pub(super) struct WirePriority {
 #[serde(untagged)]
 pub(super) enum Assignee {
     User(WireUser),
-    Id(
-        #[expect(dead_code, reason = "a bare id carries no email to match")]
-        String,
-    ),
+    Id(#[expect(dead_code, reason = "a bare id carries no email to match")] String),
 }
 
 /// A tag: an object with a name (Get Task) or a bare name (Get Tasks'

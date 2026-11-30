@@ -3,7 +3,11 @@ use crate::domain::models::RunErrorKind;
 
 #[test]
 fn each_source_presents_its_own_review_before_writing() {
-    for source in [ImportSource::Linear, ImportSource::Jira, ImportSource::Clickup] {
+    for source in [
+        ImportSource::Linear,
+        ImportSource::Jira,
+        ImportSource::Clickup,
+    ] {
         let report = NotionImportReport {
             status: Some(RunStatus::Ready),
             issues: 7,
@@ -59,7 +63,13 @@ fn a_failed_tracker_plan_is_explained_and_not_planned_again() {
 #[test]
 fn an_import_not_rolled_out_is_explained_without_a_retry() {
     let text = super::super::not_rolled_out_message(ImportSource::Clickup);
-    assert!(text.contains("The ClickUp import is in early access"), "{text}");
+    assert!(
+        text.contains("The ClickUp import is in early access"),
+        "{text}"
+    );
     assert!(text.contains("do not retry"), "{text}");
-    assert!(text.contains("do not recreate their ClickUp items"), "{text}");
+    assert!(
+        text.contains("do not recreate their ClickUp items"),
+        "{text}"
+    );
 }

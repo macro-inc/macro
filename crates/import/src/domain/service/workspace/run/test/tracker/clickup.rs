@@ -97,7 +97,10 @@ async fn a_clickup_plan_waits_on_its_rollout(pool: PgPool) {
         )
         .await;
     assert!(
-        matches!(refused, Err(ImportError::NotRolledOut(ImportSource::Clickup))),
+        matches!(
+            refused,
+            Err(ImportError::NotRolledOut(ImportSource::Clickup))
+        ),
         "{refused:?}"
     );
     assert!(
@@ -117,7 +120,10 @@ async fn a_clickup_plan_waits_on_its_rollout(pool: PgPool) {
         )
         .await;
     assert!(
-        matches!(adopted, Err(ImportError::NotRolledOut(ImportSource::Clickup))),
+        matches!(
+            adopted,
+            Err(ImportError::NotRolledOut(ImportSource::Clickup))
+        ),
         "{adopted:?}"
     );
     assert_eq!(reads.0.load(Ordering::SeqCst), 0);
@@ -152,9 +158,13 @@ async fn a_rolled_out_clickup_plan_reads_the_workspace(pool: PgPool) {
     );
     assert_eq!(reads.0.load(Ordering::SeqCst), 1);
 
-    let rows =
-        tracker_plan::rows(ImportSource::Clickup, &workspace(), NotionSharing::Personal, false)
-            .unwrap();
+    let rows = tracker_plan::rows(
+        ImportSource::Clickup,
+        &workspace(),
+        NotionSharing::Personal,
+        false,
+    )
+    .unwrap();
     assert_eq!(
         rows.iter()
             .map(|row| (row.foreign_id.as_str(), row.kind))
@@ -190,11 +200,14 @@ async fn a_clickup_write_dates_tasks_from_clickup(pool: PgPool) {
         tracker.clone(),
     )
     .scoped(ImportSource::Clickup);
-    let rows =
-        tracker_plan::rows(ImportSource::Clickup, &workspace(), NotionSharing::Personal, true)
-            .unwrap();
-    let rows =
-        tracker_plan::decide(&rows, &HashMap::new(), NotionSharing::Personal, true).unwrap();
+    let rows = tracker_plan::rows(
+        ImportSource::Clickup,
+        &workspace(),
+        NotionSharing::Personal,
+        true,
+    )
+    .unwrap();
+    let rows = tracker_plan::decide(&rows, &HashMap::new(), NotionSharing::Personal, true).unwrap();
     let (review, _) = approved_source(&pool, &owner, &rows, ImportSource::Clickup).await;
     PgImportRepo::new(pool.clone())
         .finish_run(&owner, ImportSource::Clickup, RunStatus::Ready, None)
