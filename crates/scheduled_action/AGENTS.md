@@ -386,8 +386,9 @@ each run.
   optional `match` on the body as JSON and the usual AI `condition`); it
   needs no event rollout when it watches nothing else
   (`EventFilters::needs_rollout`), but adding it needs the owner's
-  `enable-routine-webhooks` (`check_webhook_saving`, 400 `WebhooksDisabled`
-  on create, check and update), so code from before webhooks, which can't
+  `enable-routine-webhooks` (`check_webhook_saving`, `WebhooksDisabled`:
+  400 on create and update, a problem in `/check`'s 200), so code from
+  before webhooks, which can't
   decode the filter, reads every routine until the flag is on; a routine
   that already watches its webhook keeps it through edits when the flag is
   off. Its owner mints the URL, signed in as
