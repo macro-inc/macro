@@ -56,8 +56,6 @@ vi.mock('@app/observability/ui-operation', () => ({
     };
   },
 }));
-/** The request spans the module starts, and whether each was marked failed. */
-const requests: { name: string; failed: boolean }[] = [];
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {
@@ -83,25 +81,44 @@ function mount() {
   ));
 }
 
-type SpanOperation = (span: Span) => unknown;
+/** A span that records its name and whether it was marked failed. */
+class RecordedSpan implements Span {
+  failed = false;
+
+  constructor(readonly name: string) {}
+  span<T>(name: string, operation: (span: Span) => Promise<T>): Promise<T>;
+  span(name: string): Span;
+  span<T>(
+    name: string,
+    operation?: (span: Span) => Promise<T>
+  ): Span | Promise<T> {
+    const child = new RecordedSpan(name);
+    if (name.startsWith('routine.webhook.')) requests.push(child);
+    return operation ? operation(child) : child;
+  }
+  run<T>(operation: () => T): T {
+    return operation();
+  }
+  setAttr() {}
+  event() {}
+  error() {
+    this.failed = true;
+  }
+  traceparent() {
+    return undefined;
+  }
+  injectTraceHeaders() {}
+  end() {}
+}
+
+/** The request spans the module starts. */
+const requests: RecordedSpan[] = [];
+const ROOT_SPAN = new RecordedSpan('test');
 
 beforeEach(() => {
-  vi.spyOn(Telemetry, 'span').mockImplementation(((
-    name: string,
-    first?: unknown,
-    second?: SpanOperation
-  ) => {
-    const record = { name, failed: false };
-    if (name.startsWith('routine.webhook.')) requests.push(record);
-    const span = {
-      setAttr: () => {},
-      error: () => {
-        record.failed = true;
-      },
-    } as unknown as Span;
-    const operation = typeof first === 'function' ? first : second;
-    return operation ? (operation as SpanOperation)(span) : span;
-  }) as unknown as typeof Telemetry.span);
+  vi.spyOn(Telemetry, 'span').mockImplementation(
+    ROOT_SPAN.span.bind(ROOT_SPAN)
+  );
 });
 
 afterEach(() => {
