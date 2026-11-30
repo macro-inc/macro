@@ -5,7 +5,13 @@ import { queryClient } from '@queries/client';
 import { handlePullRequestUpdated } from '@queries/storage/pr-mention-sync';
 import { storageServiceClient } from '@service-storage/client';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err } from 'neverthrow';
 import { Suspense } from 'solid-js';
@@ -203,6 +209,8 @@ it('keeps an already mounted chip current through late sync and merge', async ()
     'https://github.com/macro-inc/macro/pull/6369'
   );
   expect(chip.getAttribute('rel')).toBe('noopener noreferrer');
+  fireEvent.click(chip, { metaKey: true });
+  expect(openExternalUrl).not.toHaveBeenCalled();
   chip.click();
   expect(openExternalUrl).toHaveBeenCalledWith(
     'https://github.com/macro-inc/macro/pull/6369'
