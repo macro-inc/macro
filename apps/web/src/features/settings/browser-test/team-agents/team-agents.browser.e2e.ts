@@ -180,6 +180,12 @@ async function scriptAuthService(
     removedMembers: [] as string[],
     /** While set, seat moves wait for it before the server answers. */
     planGate: undefined as Promise<void> | undefined,
+    /**
+     * While set, an invite makes its account (listed, with no computer) and
+     * waits for it before buying the computer and answering, as a slow
+     * repository creation does.
+     */
+    inviteGate: undefined as Promise<void> | undefined,
   };
   const viewerOwnsRuntimes = options.viewerOwnsRuntimes ?? true;
   // Roles the owner changed take effect on the next read.
@@ -268,6 +274,7 @@ async function scriptAuthService(
           agent.status = 'running';
         if (
           agent.status === 'provisioning' &&
+          agent.computerId &&
           backend.reads > provisioningReads
         ) {
           agent.status = 'starting';
@@ -294,12 +301,15 @@ async function scriptAuthService(
         jobDescription: body.jobDescription,
         personality: body.personality,
         createdBy: OWNER,
-        // The invite answers once its computer is bought.
-        computerId: `computer-${body.name.toLowerCase()}`,
+        computerId: null,
         status: 'provisioning',
-        createdAt: '2026-11-11T09:00:00Z',
+        createdAt: new Date().toISOString(),
       };
       backend.agents.push(agent);
+      if (backend.inviteGate) await backend.inviteGate;
+      // The invite answers once its computer is bought.
+      agent.computerId = `computer-${body.name.toLowerCase()}`;
+      backend.reads = 0;
       return json(201, agent);
     }
 
@@ -679,26 +689,84 @@ test("an agent's row draws one letter however many words its name has", async ({
   await expect(row.locator('[data-slot="avatar"]').first()).toHaveText('A');
 });
 
-test('an agent still starting after five seconds closes the dialog, and its row shows the setup step', async ({
+test('the dialog shows each stage of the create, and Close leaves the agent setting up in its row', async ({
   page,
 }, testInfo) => {
-  await scriptAuthService(page, 40);
+  const backend = await scriptAuthService(page, 4);
+  let release = () => {};
+  backend.inviteGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.goto('/');
   const dialog = await openInviteAgent(page);
   await fillAda(page);
   await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-  await expect(
-    dialog.getByRole('button', { name: 'Add agent', exact: true })
-  ).toHaveAttribute('aria-busy', 'true');
-  await expect(dialog).toBeVisible();
 
+  // Acknowledged at once, before the invite answers.
+  const stages = dialog.getByRole('list', { name: 'Adding the agent' });
+  const current = stages.locator('[aria-current="step"]');
+  await expect(current).toHaveText(
+    'Creating its account and buying its computer'
+  );
+  await expect(dialog).toContainText('You can close this');
+  await screenshot(page, testInfo, 'add-agent-stage-purchase');
+  release();
+  await expect(current).toHaveText('Starting its computer');
+  await screenshot(page, testInfo, 'add-agent-stage-computer');
+  // Its computer is up; Ready waits on the agent reporting online.
+  await expect(current).toHaveText('Starting Ada', { timeout: 10_000 });
+  await screenshot(page, testInfo, 'add-agent-stage-agent');
   await expect(dialog).toBeHidden({ timeout: 10_000 });
+  expect(backend.created).toHaveLength(1);
+});
+
+test('closed while the invite is pending, Invite Agent opens on the same create, which buys once', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 40);
+  let release = () => {};
+  backend.inviteGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.goto('/');
+  let dialog = await openInviteAgent(page);
+  await fillAda(page);
+  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
+  await expect(dialog.locator('[aria-current="step"]')).toHaveText(
+    'Creating its account and buying its computer'
+  );
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+
+  // Its row is there while the invite still runs.
   const agentRow = page.locator('[data-member-kind="agent"]');
-  await expect(agentRow.getByRole('status')).toHaveText('Setting up');
+  await expect(agentRow.getByRole('status')).toHaveText('Setting up', {
+    timeout: 10_000,
+  });
+  dialog = await openInviteAgent(page);
+  await expect(dialog.getByRole('textbox', { name: 'Name it' })).toHaveValue(
+    'Ada'
+  );
+  await expect(dialog.locator('[aria-current="step"]')).toHaveText(
+    'Creating its account and buying its computer'
+  );
+  release();
+  await expect(dialog.locator('[aria-current="step"]')).toHaveText(
+    'Starting its computer'
+  );
+  await screenshot(page, testInfo, 'add-agent-reopened');
+
+  // After a reload, the list still finds it: no second invite.
+  await page.reload();
+  dialog = await openInviteAgent(page);
+  await expect(dialog.locator('[aria-current="step"]')).toHaveText(
+    'Starting its computer'
+  );
+  expect(backend.created).toHaveLength(1);
+  await expect(agentRow).toHaveCount(1);
   await expect(agentRow.locator('[data-agent-setup-step]')).toHaveText(
     'Creating the computer'
   );
-  await screenshot(page, testInfo, 'members-slow-path');
 });
 
 test('a declined card keeps the dialog, nothing behind, and Add agent buys anew', async ({

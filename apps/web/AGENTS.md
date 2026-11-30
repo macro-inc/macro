@@ -475,7 +475,9 @@ Discussion link scrolling has a backend-free browser regression:
 Adding an agent teammate from Team → Members (its Invite Agent button,
 behind `enable-agent-teammates`; members see only Invite Human): the dialog waiting until the agent is
 online, the fixed Add agent label and live price beside Cancel with a long
-name, falling back to the row after five seconds, a declined card and a size
+name, the create's stages, Close while the invite is pending and Invite
+Agent picking the same create up (also after a reload) without a second
+purchase, a declined card and a size
 with no room in place, its row's Setting up step and failed Retry, the ready and failed notifications (Message, Connect Claude plan for
 admins only, Retry), Connect Claude plan's one-screen sign-in with its
 expired, rejected and unreachable states, its row's Claude sign-in and switch
@@ -1190,8 +1192,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   team membership and exposes `canPurchase` separately. Members read; admins
   buy and manage. Show the exact price before buying, send one `purchaseKey`
   per Buy dialog on every retry and a new one only after a declined card,
-  wait in the dialog up to five seconds for the computer (or agent) to come
-  up (`computers/primitives/wait-for-progress.ts`), offer no power,
+  wait in the dialog up to five seconds for the computer to come up
+  (`computers/primitives/wait-for-progress.ts`; Add agent instead shows its
+  stages until the agent reports online, and its create survives the dialog
+  closing: `primitives/pending-agent-invite.ts`), offer no power,
   billing or release while `purchasing`, confirm Restore before billing again,
   and release only after the computer's name is typed. A row's usage line
   (`computers/components/computer-usage.tsx`, `useComputerUsageQuery`) never

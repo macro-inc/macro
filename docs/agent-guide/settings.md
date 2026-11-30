@@ -279,12 +279,23 @@ changes. The agent name stays in the name field.
 Pressing **Add agent** with no name marks the name field invalid, says
 "Give your agent a name to continue.", and moves the caret there; a name too
 long is marked the same way; either sends nothing. Adding calls
-`POST /team_agents` with `jobDescription` and `personality` empty, then waits
-in the dialog (**Add agent** with a spinner) reading
-`GET /team_agents` every 500 ms until the agent reports itself online, and
-closes into the agent's DM, where it has said hi; no toast. Past five seconds
-it closes into the DM anyway, where the banner says it is still being set up
-and its Members row shows the setup step. Every failure stays in the dialog
+`POST /team_agents` with `jobDescription` and `personality` empty. The
+dialog acknowledges it at once (**Add agent** with a spinner) and lists the
+create's stages: *Creating its account and buying its computer* while the
+invite runs, then *Starting its computer* and *Starting <name>* from
+`GET /team_agents`, read every second. Ready is only the agent's own online
+report (`running`): a 201 or an up computer (`starting`) still shows a stage.
+Once online it closes into the agent's DM, where it has said hi; no toast.
+**Close** (Cancel while adding) leaves the create running and Members lists
+the agent setting up; the ready notice follows. Invite Agent opened again in
+that tab shows the same create under its name and size: it follows the invite
+still in flight, or after a reload finds the agent in the list (by user id, or
+by name and time when the invite never answered), and never sends it again.
+When no agent from it is listed it says the create didn't finish, and **Add
+agent** sends it again under the same purchase key. A refusal that arrived
+while the dialog was closed shows when it opens. Past a minute the dialog
+says it is taking longer than usual; past five minutes it says the agent is
+still starting and offers **Message <name>**, its DM. Every failure stays in the dialog
 with the name and size kept: a declined card (402 `payment_declined`;
 nothing was bought) with **Update card** (Settings → Billing; the name and size are kept in
 the tab's sessionStorage, so the next Invite an agent for that team starts

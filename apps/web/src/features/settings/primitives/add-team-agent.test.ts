@@ -1,11 +1,12 @@
 import type { TeamAgent } from '@service-auth/team-agents';
 import { createRoot } from 'solid-js';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   attributes: new Map<string, unknown>(),
   mutateAsync: vi.fn(),
   fetchTeamAgents: vi.fn(),
+  inFlight: new Map<string, Promise<unknown>>(),
 }));
 
 vi.mock('@macro-inc/observability', () => {
@@ -22,7 +23,16 @@ vi.mock('@macro-inc/observability', () => {
 });
 vi.mock('@queries/team-agents/team-agents', () => ({
   fetchTeamAgents: mocks.fetchTeamAgents,
-  useCreateTeamAgentMutation: () => ({ mutateAsync: mocks.mutateAsync }),
+  inviteInFlight: (key: string) => mocks.inFlight.get(key),
+  refreshInvitingTeam: vi.fn(async () => {}),
+  useCreateTeamAgentMutation: () => ({
+    // Like the real mutation, the request outlives the dialog that sent it.
+    mutateAsync: (vars: { request: { purchaseKey: string } }) => {
+      const answer = mocks.mutateAsync(vars);
+      mocks.inFlight.set(vars.request.purchaseKey, answer);
+      return answer;
+    },
+  }),
 }));
 vi.mock('./team-agent-status', () => ({ retryTeamAgentComputer: vi.fn() }));
 
@@ -42,7 +52,13 @@ const AGENT: TeamAgent = {
 
 beforeEach(() => {
   mocks.attributes.clear();
+  mocks.inFlight.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it('records a dialog closed while the invite is pending as disposed, never shown', async () => {
@@ -128,4 +144,176 @@ it('finishes Add even when the agent id cannot be hashed', async () => {
   expect(onAdded).toHaveBeenCalledWith({ agent: AGENT, online: true });
   expect(mocks.attributes.get('add.outcome')).toBe('online');
   expect(mocks.attributes.has('agent.user_id')).toBe(false);
+});
+
+const REQUEST = {
+  name: 'Sam Rivera',
+  jobDescription: '',
+  personality: '',
+  purchaseKey: 'invite-1',
+  size: 'standard' as const,
+};
+
+/** Opens the Add dialog's hook, as the panel does: picking up any create. */
+function openDialog(onAdded = vi.fn()) {
+  return createRoot((dispose) => {
+    const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded });
+    const resumed = hook.resume();
+    return { hook, resumed, dispose, onAdded };
+  });
+}
+
+it('picks up a create still in flight after the dialog closed and opened again, without sending it twice', async () => {
+  let answer: (agent: TeamAgent) => void = () => {};
+  mocks.mutateAsync.mockReturnValue(
+    new Promise<TeamAgent>((resolve) => {
+      answer = resolve;
+    })
+  );
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...AGENT, status: 'running' }],
+  });
+
+  const first = openDialog();
+  const adding = first.hook.add(REQUEST, 'standard');
+  expect(first.hook.state()).toEqual({
+    kind: 'adding',
+    stage: 'purchase',
+    slow: false,
+  });
+  first.dispose();
+
+  const second = openDialog();
+  // The same create, under its name and size, still buying.
+  expect(second.hook.restored).toEqual({
+    name: 'Sam Rivera',
+    size: 'standard',
+  });
+  expect(second.hook.purchaseKey()).toBe('invite-1');
+  expect(second.hook.state()).toMatchObject({
+    kind: 'adding',
+    stage: 'purchase',
+  });
+
+  answer(AGENT);
+  await Promise.all([adding, second.resumed]);
+  expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+  expect(first.onAdded).not.toHaveBeenCalled();
+  expect(second.onAdded).toHaveBeenCalledWith({ agent: AGENT, online: true });
+  // Seen to the end, the create is forgotten.
+  expect(openDialog().hook.restored).toBeUndefined();
+});
+
+it('after a reload finds the agent the create made by reading the list, and shows its stage', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  let answer: (agent: TeamAgent) => void = () => {};
+  mocks.mutateAsync.mockReturnValue(
+    new Promise<TeamAgent>((resolve) => {
+      answer = resolve;
+    })
+  );
+  const first = openDialog();
+  const adding = first.hook.add(REQUEST, 'standard');
+  first.dispose();
+  // The page reloads: the request is gone from this tab.
+  mocks.inFlight.clear();
+
+  const listed = {
+    ...AGENT,
+    createdAt: new Date().toISOString(),
+    computerId: undefined,
+  };
+  mocks.fetchTeamAgents.mockResolvedValue({ agents: [listed] });
+  const second = openDialog();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(second.hook.state()).toMatchObject({
+    kind: 'adding',
+    stage: 'purchase',
+  });
+
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...listed, computerId: AGENT.computerId, status: 'starting' }],
+  });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(second.hook.state()).toMatchObject({ kind: 'adding', stage: 'agent' });
+
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...listed, computerId: AGENT.computerId, status: 'running' }],
+  });
+  await vi.advanceTimersByTimeAsync(1_000);
+  await second.resumed;
+  expect(second.onAdded).toHaveBeenCalledWith(
+    expect.objectContaining({ online: true })
+  );
+  expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+  answer(AGENT);
+  await adding;
+});
+
+it("after a reload says a create that left no agent didn't finish, and Add sends it again under the same key", async () => {
+  mocks.mutateAsync.mockReturnValue(new Promise<TeamAgent>(() => {}));
+  const first = openDialog();
+  // It never answers: the page reloads first.
+  expect(first.hook.add(REQUEST, 'standard')).toBeInstanceOf(Promise);
+  first.dispose();
+  mocks.inFlight.clear();
+
+  mocks.fetchTeamAgents.mockResolvedValue({ agents: [] });
+  const second = openDialog();
+  await second.resumed;
+  expect(second.hook.state()).toEqual({ kind: 'unfinished' });
+  // Nothing was sent again on its own.
+  expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+  expect(second.hook.purchaseKey()).toBe('invite-1');
+  second.dispose();
+});
+
+it('shows a refusal that came while the dialog was closed when it opens again', async () => {
+  let refuse: (error: unknown) => void = () => {};
+  mocks.mutateAsync.mockReturnValue(
+    new Promise<TeamAgent>((_resolve, reject) => {
+      refuse = reject;
+    })
+  );
+  const first = openDialog();
+  const adding = first.hook.add(REQUEST, 'standard');
+  first.dispose();
+  const { ThrownResultError } = await import('@core/util/result');
+  refuse(new ThrownResultError([{ code: 'NO_ROOM', message: 'No room' }]));
+  await adding;
+  mocks.inFlight.clear();
+
+  const second = openDialog();
+  await second.resumed;
+  expect(second.hook.state()).toEqual({ kind: 'no_room', size: 'standard' });
+  expect(mocks.fetchTeamAgents).not.toHaveBeenCalled();
+});
+
+it('says it is slow past the usual time, and still starting once the wait runs out', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  mocks.mutateAsync.mockResolvedValue(AGENT);
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [{ ...AGENT, status: 'starting' }],
+  });
+  const dialog = openDialog();
+  const adding = dialog.hook.add(REQUEST, 'standard');
+
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(dialog.hook.state()).toEqual({
+    kind: 'adding',
+    stage: 'agent',
+    slow: false,
+  });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(dialog.hook.state()).toMatchObject({ kind: 'adding', slow: true });
+
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  await adding;
+  expect(dialog.hook.state()).toMatchObject({ kind: 'timed_out' });
+  expect(dialog.onAdded).not.toHaveBeenCalled();
+  expect(mocks.attributes.get('add.outcome')).toBe('slow');
+
+  dialog.hook.openStarting(AGENT);
+  expect(dialog.onAdded).toHaveBeenCalledWith({ agent: AGENT, online: false });
+  dialog.dispose();
 });

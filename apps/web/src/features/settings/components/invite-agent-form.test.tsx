@@ -48,6 +48,7 @@ it('shows the first letter of the name as the picture, and adds the agent with t
       onCancel={noop}
       onSubmit={onSubmit}
       onRetryStart={noop}
+      onOpenStarting={noop}
       onEdit={noop}
       onBilling={noop}
     />
@@ -125,6 +126,7 @@ it('adds Macronaught when the name is left as it starts', () => {
       onCancel={noop}
       onSubmit={onSubmit}
       onRetryStart={noop}
+      onOpenStarting={noop}
       onEdit={noop}
       onBilling={noop}
     />
@@ -173,6 +175,7 @@ it('starts from the name a retry passes in, such as after Update card', () => {
       onCancel={noop}
       onSubmit={noop}
       onRetryStart={noop}
+      onOpenStarting={noop}
       onEdit={noop}
       onBilling={noop}
     />
@@ -213,6 +216,7 @@ it('marks the name instead of adding when it is cleared', () => {
       onCancel={noop}
       onSubmit={onSubmit}
       onRetryStart={noop}
+      onOpenStarting={noop}
       onEdit={noop}
       onBilling={noop}
     />
@@ -258,6 +262,7 @@ it('says every size is sold out when Add is pressed with none for sale', () => {
       onCancel={noop}
       onSubmit={onSubmit}
       onRetryStart={noop}
+      onOpenStarting={noop}
       onEdit={noop}
       onBilling={noop}
     />
@@ -312,6 +317,7 @@ it('shows the live price alongside the fixed label when a quote is paid', () => 
       onCancel={noop}
       onSubmit={noop}
       onRetryStart={noop}
+      onOpenStarting={noop}
       onEdit={noop}
       onBilling={noop}
     />

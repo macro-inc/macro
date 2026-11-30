@@ -1,6 +1,11 @@
 import { ThrownResultError } from '@core/util/result';
 import { describe, expect, it } from 'vitest';
-import { addedAgentProgress, addRefusal } from './team-agent-add';
+import {
+  addAgentStage,
+  addedAgentProgress,
+  addRefusal,
+  findCreatedAgent,
+} from './team-agent-add';
 
 describe('addedAgentProgress', () => {
   const ada = { userId: 'ada', status: 'provisioning' as const };
@@ -72,5 +77,54 @@ describe('a status this build does not know', () => {
   it('keeps waiting, so the dialog falls back to the slow path', () => {
     const unknown = JSON.parse('{"userId":"ada","status":"hibernating"}');
     expect(addedAgentProgress([unknown], 'ada')).toBe('waiting');
+  });
+});
+
+describe('addAgentStage', () => {
+  it('is the purchase until a computer is bought', () => {
+    expect(addAgentStage(undefined)).toBe('purchase');
+    expect(addAgentStage({ status: 'provisioning' })).toBe('purchase');
+  });
+
+  it('starts the computer, then the agent, which is Ready only once it reports online', () => {
+    const bought = { computerId: 'computer-1' };
+    expect(addAgentStage({ ...bought, status: 'provisioning' })).toBe(
+      'computer'
+    );
+    expect(addAgentStage({ ...bought, status: 'starting' })).toBe('agent');
+    expect(addAgentStage({ ...bought, status: 'unhealthy' })).toBe('agent');
+  });
+});
+
+describe('findCreatedAgent', () => {
+  const startedAt = Date.parse('2026-11-30T16:22:03Z');
+  const agent = (name: string, createdAt: string) => ({ name, createdAt });
+
+  it('finds the newest agent with the name made since the create started', () => {
+    expect(
+      findCreatedAgent(
+        [
+          agent('Ada', '2026-11-29T10:00:00Z'),
+          agent('Ada', '2026-11-30T16:22:04Z'),
+          agent('Grace', '2026-11-30T16:22:05Z'),
+        ],
+        { name: 'Ada', startedAt }
+      )
+    ).toEqual(agent('Ada', '2026-11-30T16:22:04Z'));
+  });
+
+  it('allows for a server clock a little behind, and finds nothing when the create made no agent', () => {
+    expect(
+      findCreatedAgent([agent('Ada', '2026-11-30T16:21:30Z')], {
+        name: 'Ada',
+        startedAt,
+      })
+    ).toBeDefined();
+    expect(
+      findCreatedAgent([agent('Ada', '2026-11-30T16:00:00Z')], {
+        name: 'Ada',
+        startedAt,
+      })
+    ).toBeUndefined();
   });
 });

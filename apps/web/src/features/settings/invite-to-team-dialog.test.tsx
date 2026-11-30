@@ -85,6 +85,8 @@ vi.mock('@queries/team-agents/team-agents', () => ({
     mutateAsync: mocks.createAgent,
   }),
   fetchTeamAgents: mocks.fetchAgents,
+  inviteInFlight: () => undefined,
+  refreshInvitingTeam: vi.fn(async () => {}),
   useTeamAgentsQuery: () => ({
     isSuccess: true,
     get data() {
@@ -180,6 +182,7 @@ afterEach(() => {
   mocks.fetchAgents.mockReset();
   mocks.retryComputer.mockReset();
   mocks.openDm.mockReset();
+  sessionStorage.clear();
   vi.useRealTimers();
 });
 
@@ -333,7 +336,10 @@ describe('InviteToTeamDialog agent teammates', () => {
     expect(addButton().textContent).toBe('Add agent');
     expect(addButton().getAttribute('aria-busy')).toBe('true');
 
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    // Reads once a second: starting, then online.
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), {
+      timeout: 5_000,
+    });
     expect(mocks.openDm).toHaveBeenCalledWith(ada.userId);
     expect(mocks.createAgent.mock.calls[0][0]).toMatchObject({
       teamId: 'team-1',
@@ -350,8 +356,8 @@ describe('InviteToTeamDialog agent teammates', () => {
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
-  it('closes into the DM with the agent still starting after five seconds', async () => {
-    vi.useFakeTimers();
+  it('shows each stage while the agent starts, says when it is slow, and offers its DM once the wait runs out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
     setFlag({ enabled: true, loading: false });
     setComputersFlag({ enabled: true, loading: false });
     const onClose = vi.fn();
@@ -361,11 +367,75 @@ describe('InviteToTeamDialog agent teammates', () => {
     startAdding();
     fireEvent.click(addButton());
 
-    await vi.advanceTimersByTimeAsync(4_000);
+    const stages = () => screen.getByRole('list', { name: 'Adding the agent' });
+    const current = () =>
+      stages().querySelector('[aria-current="step"]')?.textContent;
+    expect(current()).toBe('Creating its account and buying its computer');
+    // Close leaves it carrying on.
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(current()).toBe('Starting its computer');
+
+    mocks.fetchAgents.mockResolvedValue({
+      agents: [{ ...ada, status: 'starting' }],
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    // A computer that is up isn't Ready: the agent hasn't reported online.
+    expect(current()).toBe('Starting Ada');
     expect(onClose).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1_500);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(screen.getByRole('status').textContent).toContain(
+      'taking longer than usual'
+    );
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(screen.getByRole('alert').textContent).toContain(
+      "Ada still isn't online"
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Message Ada' }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mocks.openDm).toHaveBeenCalledWith(ada.userId);
+  });
+
+  it('closed while the invite is pending, opens again on the same create, never sending a second one', async () => {
+    setFlag({ enabled: true, loading: false });
+    setComputersFlag({ enabled: true, loading: false });
+    mocks.createAgent.mockReturnValue(new Promise(() => {}));
+    openAsAdmin();
+    startAdding();
+    fireEvent.click(screen.getByRole('radio', { name: 'Large' }));
+    fireEvent.click(addButton());
+    const [sent] = mocks.createAgent.mock.calls.map(
+      (call) => call[0].request.purchaseKey
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    cleanup();
+
+    // Reopened after a reload: nothing in flight, and no agent listed.
+    mocks.fetchAgents.mockResolvedValue({ agents: [] });
+    openAsAdmin();
+    expect(
+      (screen.getByRole('textbox', { name: 'Name it' }) as HTMLInputElement)
+        .value
+    ).toBe('Ada');
+    await vi.waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        "Adding Ada didn't finish"
+      )
+    );
+    expect(mocks.createAgent).toHaveBeenCalledTimes(1);
+
+    // Add agent tries again, under the same purchase key.
+    mocks.createAgent.mockResolvedValue(ada);
+    mocks.fetchAgents.mockResolvedValue({
+      agents: [{ ...ada, status: 'running' }],
+    });
+    expect(addButton().textContent).toBe('Add agent · $80.00/month');
+    fireEvent.click(addButton());
+    await vi.waitFor(() => expect(mocks.openDm).toHaveBeenCalled());
+    expect(mocks.createAgent.mock.calls[1][0].request.purchaseKey).toBe(sent);
   });
 
   it('keeps the dialog on a declined card, and tries again with a new purchase', async () => {
