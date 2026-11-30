@@ -1,6 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use ::email::domain::events::ThreadReadMetadata;
+use ::email::domain::events::{
+    ThreadReadMetadata, ThreadsReindexReason, ThreadsReindexRequestedMetadata,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use opensearch_client::OpensearchClient;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -131,14 +133,33 @@ fn thread_read() -> EmailMacroEvent {
     })
 }
 
+fn one_thread_reindex_request() -> EmailMacroEvent {
+    EmailMacroEvent::threads_reindex_requested(ThreadsReindexRequestedMetadata {
+        link_id: LINK,
+        owner: MacroUserIdStr::try_from(OWNER.to_string()).unwrap(),
+        thread_ids: vec![THREAD],
+        reason: ThreadsReindexReason::ContactsChanged,
+    })
+}
+
 /// A thread reindex whose first attempt fails partway goes on in its next
 /// attempt from the page that failed: the attempts of one event share where
 /// it got to, and the pages already written are not sent again.
 #[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
 async fn a_thread_reindex_retry_goes_on_from_the_page_that_failed(pool: sqlx::PgPool) {
-    seed_thread(&pool, 250).await;
+    retry_goes_on_from_the_page_that_failed(&pool, thread_read()).await;
+}
+
+/// A reindex request naming one thread resumes the same way.
+#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+async fn a_one_thread_reindex_request_retry_goes_on_from_the_page_that_failed(pool: sqlx::PgPool) {
+    retry_goes_on_from_the_page_that_failed(&pool, one_thread_reindex_request()).await;
+}
+
+async fn retry_goes_on_from_the_page_that_failed(pool: &sqlx::PgPool, event: EmailMacroEvent) {
+    seed_thread(pool, 250).await;
     let (opensearch, bulks) = fake_opensearch(&[2]).await;
-    let indexer = email_indexer(&pool, &opensearch);
+    let indexer = email_indexer(pool, &opensearch);
     let deletes = MailboxDeletes::new(
         opensearch.clone(),
         TaskTracker::new(),
@@ -148,7 +169,7 @@ async fn a_thread_reindex_retry_goes_on_from_the_page_that_failed(pool: sqlx::Pg
     let attempted = process_email_event(
         &indexer,
         &deletes,
-        &thread_read(),
+        &event,
         0,
         0,
         &Attempts::Retry {

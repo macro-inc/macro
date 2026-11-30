@@ -358,9 +358,11 @@ async fn process_email_index_action(
                 .reconcile_threads_resuming(&[thread_id], None, writer, LeasePool::Live, resume)
                 .await?
         }
+        // A request naming one thread pages it and resumes like a thread
+        // event; several threads are read whole, and the resume is unused.
         EmailIndexAction::ReindexThreads { thread_ids } => {
             email_indexer
-                .reconcile_threads(&thread_ids, None, writer, LeasePool::Live)
+                .reconcile_threads_resuming(&thread_ids, None, writer, LeasePool::Live, resume)
                 .await?
         }
         EmailIndexAction::RemoveLink { link_id } => {

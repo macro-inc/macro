@@ -798,11 +798,51 @@ async fn a_retry_writes_again_a_page_whose_items_failed() {
         .await
         .unwrap();
 
+    // The first attempt's full first page, then the failed page and the one
+    // after it written again: 350 had the retry started over, 150 had it
+    // skipped the failed page.
     assert_eq!(
-        retry.writes.indexed, 150,
+        retry.writes.indexed, 250,
         "the retry did not start at the failed page"
     );
     assert_eq!(index.live().len(), 250);
+}
+
+/// A retry that finds nothing left to read still reports the pages the
+/// attempts before it wrote, so the event's outcome covers all its attempts.
+#[tokio::test]
+async fn a_resumed_reindex_reports_the_writes_of_the_attempts_before_it() {
+    let (service, source, _, index) = service(true);
+    for n in 0..100 {
+        source.put(message(Uuid::from_u128(0x1000 + n), THREAD, Some("body")));
+    }
+    *source.fail_every_page_read.lock().unwrap() = Some(2);
+    let resume = ThreadResume::default();
+    let failed = service
+        .reconcile_threads_resuming(
+            &[THREAD],
+            None,
+            EmailWriter::Property,
+            LeasePool::Live,
+            &resume,
+        )
+        .await;
+    assert!(failed.is_err(), "the read after the full page failed");
+    *source.fail_every_page_read.lock().unwrap() = None;
+
+    let retried = service
+        .reconcile_threads_resuming(
+            &[THREAD],
+            None,
+            EmailWriter::Property,
+            LeasePool::Live,
+            &resume,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(retried.writes.indexed, 100);
+    assert_eq!(index.live().len(), 100);
 }
 
 /// A reindex without a resume point, as a new event's is, reads the thread

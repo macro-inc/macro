@@ -160,15 +160,25 @@ pub struct ThreadPage {
 /// Going on is safe under the fence, because every change to a page already
 /// written has a writer of its own after it.
 #[derive(Debug, Default)]
-pub struct ThreadResume(Mutex<Option<ThreadCursor>>);
+pub struct ThreadResume(Mutex<Resumed>);
+
+/// The pages earlier attempts wrote in full: up to and including the one
+/// whose last message is `after`, and what writing them did.
+#[derive(Debug, Default, Clone, Copy)]
+struct Resumed {
+    after: Option<ThreadCursor>,
+    writes: EmailWrites,
+}
 
 impl ThreadResume {
-    fn after(&self) -> Option<ThreadCursor> {
+    fn resumed(&self) -> Resumed {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn written_through(&self, cursor: Option<ThreadCursor>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = cursor;
+    fn written_through(&self, after: Option<ThreadCursor>, page: EmailWrites) {
+        let mut resumed = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        resumed.after = after;
+        resumed.writes += page;
     }
 }
 
@@ -524,20 +534,6 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
     /// thread. One thread is read and written a page at a time, renewing its
     /// lease between pages when the reindex runs long; several are read and
     /// written together.
-    #[tracing::instrument(
-        name = "search.email.reconcile_threads",
-        err,
-        skip_all,
-        fields(
-            threads = thread_ids.len(),
-            thread_id = tracing::field::Empty,
-            writer = <&'static str>::from(writer),
-            leases = tracing::field::Empty,
-            indexed = tracing::field::Empty,
-            deleted = tracing::field::Empty,
-            refused_stale = tracing::field::Empty,
-        )
-    )]
     pub async fn reconcile_threads(
         &self,
         thread_ids: &[Uuid],
@@ -559,7 +555,23 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
     /// attempted again: a one-thread reindex starts after the last page an
     /// earlier attempt with the same `resume` wrote in full, and records each
     /// page it writes in full there. A batch of threads is read whole and
-    /// always starts over.
+    /// always starts over. The span's write counts are this attempt's; the
+    /// result's add the pages earlier attempts wrote in full, so the event's
+    /// outcome covers all of its attempts.
+    #[tracing::instrument(
+        name = "search.email.reconcile_threads",
+        err,
+        skip_all,
+        fields(
+            threads = thread_ids.len(),
+            thread_id = tracing::field::Empty,
+            writer = <&'static str>::from(writer),
+            leases = tracing::field::Empty,
+            indexed = tracing::field::Empty,
+            deleted = tracing::field::Empty,
+            refused_stale = tracing::field::Empty,
+        )
+    )]
     pub async fn reconcile_threads_resuming(
         &self,
         thread_ids: &[Uuid],
@@ -581,7 +593,8 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
         let mut leased = reindexed.clone();
         let mut reconciled = EmailReconciled::default();
         let mut items_failed = None;
-        let mut after = resume.after();
+        let resumed = resume.resumed();
+        let mut after = resumed.after;
         let mut leases = 0_u32;
         let mut widenings = 0;
         loop {
@@ -631,6 +644,7 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
 
         tracing::Span::current().record("leases", leases);
         record_writes(reconciled.writes);
+        reconciled.writes += resumed.writes;
         items_failed.map_or(Ok(reconciled), Err)
     }
 
@@ -691,6 +705,7 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
             if read == 0 {
                 return Ok(LeaseStep::Done(progress));
             }
+            let mut written = EmailWrites::default();
             match self
                 .write_messages(
                     version,
@@ -702,7 +717,7 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
                 )
                 .await
             {
-                Ok(LeaseStep::Done(page)) => progress.writes += page,
+                Ok(LeaseStep::Done(page)) => written = page,
                 // Pages before this one stay written; the wider lease redoes
                 // this one.
                 Ok(LeaseStep::Widen { extra, .. }) => {
@@ -716,11 +731,12 @@ impl<S: EmailIndexSource, L: EmailThreadLeases, I: EmailSearchIndex> EmailIndexS
                 }
                 Err(IndexWriteError::Failed(report)) => return Err(report),
             }
+            progress.writes += written;
             progress.after = page.last;
             if progress.items_failed.is_none()
                 && let Some(resume) = resume
             {
-                resume.written_through(progress.after);
+                resume.written_through(progress.after, written);
             }
             // A short page is the thread's last.
             if i64::try_from(read).is_ok_and(|read| read < THREAD_PAGE_MESSAGES) {
