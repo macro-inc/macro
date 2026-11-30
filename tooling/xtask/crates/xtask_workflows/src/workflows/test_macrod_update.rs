@@ -10,14 +10,15 @@
 use gh_workflow::{Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowCall};
 use xtask_paths::RepoGlob;
 
+use crate::workflows::actions::ActionsSetupNode;
 use crate::workflows::{runners, steps, vars};
 
 #[cfg(test)]
 mod test;
 
 const E2E: &str = "crates/coding_agent_worker/e2e";
-const V1: &str = "v2000.1.1.1";
-const V2: &str = "v2000.1.1.2";
+const V1: &str = "v2020.1.1.1";
+const V2: &str = "v2020.1.1.2";
 
 /// Files whose change makes `PR CI` call this workflow.
 pub const PATHS: &[RepoGlob<'static>] = &[
@@ -122,9 +123,9 @@ fn windows_job() -> Job {
                 ))
                 .shell("pwsh"),
         )        .add_step(
-            Step::new("Setup Node")
-                .uses("actions", "setup-node", "v4")
-                .add_with(("node-version", "24")),
+            ActionsSetupNode::new("Setup Node")
+                .node_version("24")
+                .step(),
         )
         .add_step(
             Step::new("Claude Code from npm")

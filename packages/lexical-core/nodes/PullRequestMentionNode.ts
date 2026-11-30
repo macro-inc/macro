@@ -7,12 +7,14 @@ import {
   type EditorThemeClasses,
   type LexicalEditor,
   type LexicalNode,
+  type LexicalUpdateJSON,
   type NodeKey,
   type SerializedLexicalNode,
   type Spread,
 } from 'lexical';
 import { type DecoratorComponent, getDecorator } from '../decoratorRegistry';
 import { $applyIdFromSerialized } from '../plugins/nodeIdPlugin';
+import { isAllowedLinkUrl } from '../utils/link-url';
 
 const VERSION = 1;
 
@@ -90,18 +92,42 @@ export class PullRequestMentionNode extends DecoratorNode<
     this.__id = idIsUrl ? '' : id;
     this.__label = label;
     this.__mentionUuid = mentionUuid;
-    this.__url = url || (idIsUrl ? id : undefined);
+    // Saved state can hold any URL; one a link may not open is dropped.
+    const linkUrl = url && isAllowedLinkUrl(url) ? url : undefined;
+    this.__url = linkUrl || (idIsUrl ? id : undefined);
   }
 
   static importJSON(serializedNode: SerializedPullRequestMentionNode) {
     const node = $createPullRequestMentionNode({
       id: serializedNode.id,
       label: serializedNode.label,
-      mentionUuid: serializedNode.mentionUuid,
+      // Loro stores an absent uuid as null.
+      mentionUuid: serializedNode.mentionUuid ?? undefined,
       url: serializedNode.url,
     });
     $applyIdFromSerialized(node, serializedNode);
     return node;
+  }
+
+  updateFromJSON(
+    serializedNode: LexicalUpdateJSON<SerializedPullRequestMentionNode>
+  ): this {
+    const self = super.updateFromJSON(serializedNode);
+    const { id, url } = serializedNode;
+    const idIsUrl = isGithubPullRequestUrl(id);
+    const nextId = idIsUrl ? '' : id;
+    // The decorator resolves the label and fills a missing URL for an
+    // ID-backed reference. For a URL-only reference the URL is its target.
+    if (!nextId) {
+      self.__url =
+        (url && isAllowedLinkUrl(url) ? url : undefined) ||
+        (idIsUrl ? id : undefined);
+    } else if (nextId !== self.__id) {
+      self.__url = undefined;
+    }
+    self.__id = nextId;
+    self.__mentionUuid = serializedNode.mentionUuid ?? undefined;
+    return self;
   }
 
   exportJSON(): SerializedPullRequestMentionNode {

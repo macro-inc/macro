@@ -283,6 +283,55 @@ describe('universal draft lifecycle', () => {
     await state.submit();
     expect(capabilities.submit).toHaveBeenCalledOnce();
   });
+  it('submits a search whose words and filters are typed at once, asking no prediction for it', async () => {
+    const extract = vi.fn(
+      async (_text: string, intent: Intent, revision: number) => ({
+        intent,
+        revision,
+        suggestions: {
+          query: 'budget',
+          recipients: [],
+          guests: [],
+          searchFilters: searchFiltersSchema.parse({
+            type: 'channels',
+            channels: { from: ['Julia'], in: [] },
+          }),
+        },
+      })
+    );
+    const capabilities = source({
+      classify: vi.fn(async (_text, revision) => ({
+        revision,
+        scores: scored('search'),
+      })),
+      extract,
+    });
+    const state = mount(capabilities);
+    state.setText('search messages from Julia about budget');
+    await tick();
+    expect(state.pending()).toBe(false);
+    expect(extract).toHaveBeenCalledOnce();
+    extract.mockImplementation(() => new Promise(() => {}));
+    // Typed words alone still wait: the next prediction can bring filters.
+    state.edit('query', 'budget plan');
+    expect(state.pending()).toBe(true);
+    state.edit('searchFilters', '');
+    expect(state.pending()).toBe(false);
+    state.setText('search messages from Julia about the budget plan');
+    await tick();
+    expect(state.pending()).toBe(false);
+    expect(extract).toHaveBeenCalledOnce();
+    await state.submit();
+    expect(capabilities.submit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        intent: 'search',
+        fields: expect.objectContaining({
+          query: 'budget plan',
+          searchFilters: '',
+        }),
+      })
+    );
+  });
   it('reveals the classified form and preserves edits while model fields arrive', async () => {
     const capabilities = source({
       classify: vi.fn(async (_text, revision) => ({

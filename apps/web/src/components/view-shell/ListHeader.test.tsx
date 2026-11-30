@@ -14,7 +14,7 @@ import { HOTKEY_PRIORITY_HIGH } from '@core/hotkey/types';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ListHeaderSearch } from './ListHeader';
+import { ListHeader, ListHeaderSearch } from './ListHeader';
 import { clearListSearch, hasListSearch } from './list-search-escape';
 
 afterEach(() => setActiveScope('global'));
@@ -31,12 +31,23 @@ function type(field: HTMLElement, key: string, init: KeyboardEventInit = {}) {
 }
 
 function setup(
-  options: { search?: string; selected?: number; overridden?: boolean } = {}
+  options: {
+    search?: string;
+    selected?: number;
+    overridden?: boolean;
+    /** The search found nothing, so the list has no first row. */
+    empty?: boolean;
+    recent?: string[];
+    /** The view keeps the field's open state, as Email does. */
+    controlled?: boolean;
+  } = {}
 ) {
   const [search, setSearch] = createSignal(options.search ?? '');
+  const [open, setOpen] = createSignal(false);
   const [selected, setSelected] = createSignal(options.selected ?? 0);
+  const [active, setActive] = createSignal(-1);
   const focusResults = vi.fn();
-  const goToFirst = vi.fn(() => true);
+  const goToFirst = vi.fn(() => !options.empty);
   const backToDefaultTab = vi.fn(() => true);
   let list!: HTMLDivElement;
 
@@ -59,6 +70,18 @@ function setup(
             list.focus();
           }}
           registerFocus={() => {}}
+          open={options.controlled ? open() : undefined}
+          onOpenChange={setOpen}
+          suggestions={
+            options.recent
+              ? {
+                  count: () => options.recent?.length ?? 0,
+                  active,
+                  setActive,
+                  pick: (index) => setSearch(options.recent?.[index] ?? ''),
+                }
+              : undefined
+          }
         />
       </SplitPanelContext.Provider>
     );
@@ -103,7 +126,8 @@ function setup(
       hotkey: 'escape',
       scopeId: splitScope,
       description: 'Leave the tab',
-      condition: () => selected() === 0 && !search().trim(),
+      condition: () =>
+        selected() === 0 && !search().trim() && !(options.controlled && open()),
       keyDownHandler: backToDefaultTab,
       registrationType: 'add',
     });
@@ -144,6 +168,7 @@ function setup(
     field,
     search,
     selected,
+    open,
     focusResults,
     goToFirst,
     backToDefaultTab,
@@ -164,6 +189,48 @@ it('moves from the field to the first result on ArrowDown and on Enter', () => {
   expect(document.activeElement).toBe(list());
   expect(goToFirst).toHaveBeenCalledTimes(2);
   expect(search()).toBe('budget');
+});
+
+it('keeps ArrowDown and Enter in the field when the search found nothing', () => {
+  const { field, search, focusResults, goToFirst } = setup({
+    search: 'zzz',
+    empty: true,
+  });
+
+  field().focus();
+  type(field(), 'ArrowDown');
+  expect(document.activeElement).toBe(field());
+
+  type(field(), 'Enter');
+  expect(document.activeElement).toBe(field());
+  expect(goToFirst).toHaveBeenCalledTimes(2);
+  expect(focusResults).not.toHaveBeenCalled();
+  expect(search()).toBe('zzz');
+});
+
+it('stays in the field past the last suggestion when the search found nothing', () => {
+  const { field } = setup({ search: 'bu', empty: true, recent: ['budget'] });
+
+  field().focus();
+  type(field(), 'ArrowDown');
+  type(field(), 'ArrowDown');
+
+  expect(document.activeElement).toBe(field());
+});
+
+it('moves to the list for a picked suggestion before its rows arrive', () => {
+  const { field, search, list } = setup({
+    search: 'bu',
+    empty: true,
+    recent: ['budget'],
+  });
+
+  field().focus();
+  type(field(), 'ArrowDown');
+  type(field(), 'Enter');
+
+  expect(search()).toBe('budget');
+  expect(document.activeElement).toBe(list());
 });
 
 it('turns off the browser history popup that would take the arrow keys', () => {
@@ -210,6 +277,21 @@ it('clears the search on Escape in the list, after a selection', () => {
 
   press('Escape');
   expect(search()).toBe('');
+  expect(view.queryByRole('searchbox')).toBeNull();
+  expect(backToDefaultTab).not.toHaveBeenCalled();
+
+  press('Escape');
+  expect(backToDefaultTab).toHaveBeenCalledOnce();
+});
+
+it('closes a field its view keeps open on Escape in the list, before leaving the tab', () => {
+  const { view, open, backToDefaultTab, list } = setup({ controlled: true });
+  fireEvent.click(view.getByRole('button', { name: 'Search tasks' }));
+  list().focus();
+  expect(open()).toBe(true);
+
+  press('Escape');
+  expect(open()).toBe(false);
   expect(view.queryByRole('searchbox')).toBeNull();
   expect(backToDefaultTab).not.toHaveBeenCalled();
 
@@ -362,6 +444,7 @@ function setupSuggestions(initial: string[]) {
   const [active, setActive] = createSignal(-1);
   const [open, setOpen] = createSignal(false);
   const picked: number[] = [];
+  const commit = vi.fn();
   let list!: HTMLDivElement;
 
   const view = render(() => (
@@ -382,6 +465,7 @@ function setupSuggestions(initial: string[]) {
             picked.push(index);
             setSearch(initial[index] ?? '');
           },
+          commit,
         }}
       />
       <div ref={list} tabIndex={0} />
@@ -397,6 +481,7 @@ function setupSuggestions(initial: string[]) {
     active,
     open,
     picked,
+    commit,
     list: () => list,
   };
 }
@@ -430,6 +515,19 @@ it('runs the active suggestion on Enter and moves to its results', () => {
   expect(document.activeElement).toBe(list());
 });
 
+it('runs the typed search on Enter, and not on a suggestion picked with it', () => {
+  const { field, commit, list } = setupSuggestions(['budget']);
+
+  type(field, 'Enter');
+  expect(commit).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(list());
+
+  field.focus();
+  type(field, 'ArrowDown');
+  type(field, 'Enter');
+  expect(commit).toHaveBeenCalledOnce();
+});
+
 it('reports a wide field open, and closed once it is left empty', () => {
   const { view, field, setSearch, open } = setupSuggestions([]);
   expect(open()).toBe(true);
@@ -439,6 +537,50 @@ it('reports a wide field open, and closed once it is left empty', () => {
 
   expect(open()).toBe(false);
   expect(view.queryByRole('searchbox')).toBeNull();
+});
+
+it('keeps an empty wide field open while focus moves to another header control', async () => {
+  const [search, setSearch] = createSignal('');
+  // As Email does: the view keeps the open state and shows its tips only then.
+  const [open, setOpen] = createSignal(false);
+  const view = render(() => (
+    <div>
+      <ListHeader
+        title={
+          <div>
+            <h2>Search</h2>
+            <Show when={open()}>
+              <button type="button">Search tips</button>
+            </Show>
+          </div>
+        }
+      >
+        <ListHeaderSearch
+          label="Search email"
+          value={search()}
+          onValueChange={setSearch}
+          registerFocus={() => {}}
+          wide
+          open={open()}
+          onOpenChange={setOpen}
+        />
+      </ListHeader>
+      <button type="button">Outside</button>
+    </div>
+  ));
+  fireEvent.click(view.getByRole('button', { name: 'Search email' }));
+  await Promise.resolve();
+  const field = view.getByRole('searchbox', { name: 'Search email' });
+  expect(document.activeElement).toBe(field);
+
+  view.getByRole('button', { name: 'Search tips' }).focus();
+  expect(open()).toBe(true);
+  expect(view.queryByRole('searchbox')).not.toBeNull();
+
+  view.getByRole('button', { name: 'Outside' }).focus();
+  expect(open()).toBe(false);
+  expect(view.queryByRole('searchbox')).toBeNull();
+  expect(view.queryByRole('button', { name: 'Search tips' })).toBeNull();
 });
 
 it('closes a wide field when the view clears its search from outside', () => {
@@ -453,7 +595,7 @@ it('closes a wide field when the view clears its search from outside', () => {
   expect(view.queryByRole('searchbox')).toBeNull();
 });
 
-it('reports closed and unfocused when it unmounts while open', () => {
+it('reports closed and unfocused once it has unmounted while open', async () => {
   const [shown, setShown] = createSignal(true);
   const [open, setOpen] = createSignal(false);
   const [focused, setFocused] = createSignal(false);
@@ -475,7 +617,36 @@ it('reports closed and unfocused when it unmounts while open', () => {
   expect(focused()).toBe(true);
 
   setShown(false);
+  await Promise.resolve();
 
   expect(open()).toBe(false);
   expect(focused()).toBe(false);
+});
+
+it('closes for a view that keeps its open state, and reports it unfocused', () => {
+  const [open, setOpen] = createSignal(false);
+  const [focused, setFocused] = createSignal(false);
+  const view = render(() => (
+    <ListHeaderSearch
+      label="Search email"
+      value=""
+      onValueChange={() => {}}
+      registerFocus={() => {}}
+      open={open()}
+      onOpenChange={setOpen}
+      onFocusChange={setFocused}
+    />
+  ));
+  fireEvent.click(view.getByRole('button', { name: 'Search email' }));
+  view.getByRole('searchbox', { name: 'Search email' }).focus();
+  expect(open()).toBe(true);
+  expect(focused()).toBe(true);
+
+  setOpen(false);
+
+  expect(view.queryByRole('searchbox')).toBeNull();
+  expect(focused()).toBe(false);
+
+  fireEvent.click(view.getByRole('button', { name: 'Search email' }));
+  expect(open()).toBe(true);
 });

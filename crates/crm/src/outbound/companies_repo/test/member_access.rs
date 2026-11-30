@@ -65,6 +65,7 @@ impl JwtValidator for Credentials {
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
+                routine_id: None,
                 user_id: user.into(),
                 fusion_user_id: "fixture".into(),
                 organization_id: None,
@@ -233,7 +234,7 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
         );
         assert_eq!(
             search
-                .search_company_names(&receipt, "company", &[], None, 50, None)
+                .search_company_names(&receipt, "company", &[], &[], None, 50, None)
                 .await?
                 .is_empty(),
             !enabled

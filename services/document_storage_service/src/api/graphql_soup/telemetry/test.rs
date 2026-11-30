@@ -191,6 +191,18 @@ fn resource_name_follows_the_executed_operation() {
 }
 
 #[test]
+fn stream_pages_are_measured_apart_from_app_requests() {
+    let operation = GraphqlOperation {
+        stream_page: true,
+        ..operation("query SoupBackfill { ok }", None, true)
+    };
+    assert_eq!(
+        operation.resource_name(),
+        "graphql.sync_stream.SoupBackfill"
+    );
+}
+
+#[test]
 fn unauthenticated_operations_share_one_resource() {
     let operation = operation("query AttackerChosenName { ok }", None, false);
     assert_eq!(operation.resource_name(), "graphql.query.unauthenticated");

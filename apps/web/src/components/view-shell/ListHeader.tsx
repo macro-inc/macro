@@ -1,7 +1,4 @@
-import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
-import { registerHotkey } from '@core/hotkey/hotkeys';
-import { TOKENS } from '@core/hotkey/tokens';
-import { getActiveCommandByToken } from '@core/hotkey/utils';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import { Button, cn } from '@ui';
 import {
@@ -14,23 +11,28 @@ import {
   Show,
 } from 'solid-js';
 import {
-  clearListSearch,
-  hasListSearch,
-  registerListSearch,
-} from './list-search-escape';
+  type ListSearchSuggestions,
+  useListSearchKeys,
+} from './list-search-keys';
 import { SearchBar } from './SearchBar';
+import type { SearchTextPart } from './search-operator-text';
 import { ViewShell } from './ViewShell';
 
 export function ListHeader(props: {
   title: JSX.Element;
   /** Islands and controls after the title; omit for a title-only header. */
   children?: JSX.Element;
+  /** The row the actions sit in, for a view that makes room when they overflow it. */
+  actionsRef?: (element: HTMLDivElement) => void;
 }) {
   return (
     <ViewShell.TopBar class="gap-2 pr-4">
       {/* Reserve title width before actions; padding keeps focus rings unclipped. */}
       <div class="-m-1 min-w-0 flex-initial truncate p-1">{props.title}</div>
-      <div class="-m-1 flex min-w-0 max-w-full flex-1 items-center justify-end-safe gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
+      <div
+        ref={props.actionsRef}
+        class="-m-1 flex min-w-0 max-w-full flex-1 items-center justify-end-safe gap-2 overflow-x-auto p-1 [scrollbar-width:none]"
+      >
         {props.children}
       </div>
     </ViewShell.TopBar>
@@ -38,22 +40,8 @@ export function ListHeader(props: {
 }
 
 /**
- * Rows a view lists under the field, such as recent searches. ArrowDown walks
- * them before it reaches the results, and Enter picks the active one.
- */
-export type ListSearchSuggestions = {
-  count: () => number;
-  /** The active row's index, or -1 while the field itself is active. */
-  active: () => number;
-  setActive: (index: number) => void;
-  pick: (index: number) => void;
-  /** The list's element id and its active row's, announced from the field. */
-  listId?: string;
-  activeId?: () => string | undefined;
-};
-
-/**
- * The query belongs to the view; only the expanded presentation is local.
+ * The query belongs to the view. Whether the field is open is local, unless
+ * the view keeps it (`open`) to count an open, empty field as a search.
  *
  * The field hands the keyboard to the results instead of trapping it:
  * ArrowDown or Enter moves to the first result, and Escape leaves the field
@@ -70,16 +58,25 @@ export function ListHeaderSearch(props: {
   registerFocus: (focus: () => void) => void;
   /**
    * The open field takes the rest of the header, and closes again when it is
-   * left empty. The view hides its other header actions while it is open.
+   * left empty: once focus leaves the header, so a control beside the title
+   * (Email's search tips) can take focus. The view hides its other header
+   * actions while it is open.
    */
   wide?: boolean;
+  /**
+   * Set by a view that keeps the field's open state, to close it itself. An
+   * open field is then a search, which Escape in the list closes.
+   */
+  open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onFocusChange?: (focused: boolean) => void;
   suggestions?: ListSearchSuggestions;
+  /** Marks operators (`in:sent`) in the text, drawn as tokens. */
+  operators?: (value: string) => readonly SearchTextPart[];
   ref?: (element: HTMLDivElement) => void;
 }) {
-  const panel = useSplitPanel();
-  const [expanded, setExpandedState] = createSignal(Boolean(props.value));
+  const [expandedState, setExpandedState] = createSignal(Boolean(props.value));
+  const expanded = () => props.open ?? expandedState();
   const setExpanded = (open: boolean) => {
     if (open === expanded()) return;
 
@@ -88,6 +85,9 @@ export function ListHeaderSearch(props: {
   };
   let input: HTMLInputElement | undefined;
   let trigger: HTMLButtonElement | undefined;
+  // Set while an empty wide field waits for focus to leave its header.
+  let stopWatchingHeader: (() => void) | undefined;
+  onCleanup(() => stopWatchingHeader?.());
   const focus = () => {
     setExpanded(true);
     queueMicrotask(() => {
@@ -103,53 +103,43 @@ export function ListHeaderSearch(props: {
     clear();
     trigger?.focus();
   };
-  // Escape leaves the list where it was; ArrowDown and Enter start at the top.
-  const leave = (row: 'first' | 'current') => {
-    // An empty field has no search to keep on screen.
-    const collapses = !props.value.trim();
-    // Without a list to move to, a collapsed field hands focus to its button.
-    const collapseToButton = () => {
-      clear();
-      queueMicrotask(() => trigger?.focus());
-    };
-
-    if (!props.focusResults) {
-      input?.blur();
-      if (collapses) collapseToButton();
-      return;
-    }
-
-    props.focusResults();
-    // A view whose results are not on screen (a tab without a list) has
-    // nowhere to send the keyboard: ArrowDown and Enter stay with the field,
-    // and Escape leaves it as it would without a list. Escape has already
-    // blurred the field, so focus left on the page counts as not moved.
-    const focused = document.activeElement;
-    if (focused === input || focused === document.body) {
-      if (row === 'first') return;
-
-      input?.blur();
-      if (collapses) collapseToButton();
-      return;
-    }
-
-    if (collapses) clear();
-    // The list's own "go to first item" also scrolls that row into view.
-    if (row !== 'first') return;
-    const goToFirst = getActiveCommandByToken(TOKENS.entity.jump.home);
-    if (goToFirst?.condition?.() ?? true) goToFirst?.keyDownHandler?.();
-  };
+  const keys = useListSearchKeys({
+    value: () => props.value,
+    open: () => props.open ?? false,
+    clear,
+    focusResults: () => props.focusResults,
+    input: () => input,
+    trigger: () => trigger,
+    suggestions: () => props.suggestions,
+  });
   onMount(() => {
     props.registerFocus(focus);
     // A view restored with a search starts with its field open.
-    if (expanded()) props.onOpenChange?.(true);
+    if (expandedState()) props.onOpenChange?.(true);
   });
   // The view keeps its own copy of these; a field that unmounts while open
   // (a tab that cannot search, a thread over the list) must not leave it set.
+  // Told after the teardown that unmounts the field: written during it, the
+  // view's state makes memos stale while their owner is still being cleaned,
+  // and a cleanup that reads one disposes that owner twice and fails the
+  // navigation that unmounted the field.
   onCleanup(() => {
-    props.onOpenChange?.(false);
-    props.onFocusChange?.(false);
+    const { onOpenChange, onFocusChange } = props;
+    queueMicrotask(() => {
+      onOpenChange?.(false);
+      onFocusChange?.(false);
+    });
   });
+  // A field its view closes can go with focus still in it, without a blur.
+  createEffect(
+    on(
+      expanded,
+      (open) => {
+        if (!open) props.onFocusChange?.(false);
+      },
+      { defer: true }
+    )
+  );
   // A wide field hides the header's other actions, so it closes as soon as
   // the view clears its search from outside (a tab change) and nobody is
   // typing in it.
@@ -164,58 +154,12 @@ export function ListHeaderSearch(props: {
     )
   );
 
-  // Returns whether a suggestion took the key instead of the results.
-  const moveInSuggestions = (event: KeyboardEvent) => {
-    const suggestions = props.suggestions;
-    if (!suggestions) return false;
-
-    const active = suggestions.active();
-    if (event.key === 'ArrowDown' && active < suggestions.count() - 1) {
-      suggestions.setActive(active + 1);
-      return true;
-    }
-    if (event.key === 'ArrowUp' && active >= 0) {
-      suggestions.setActive(active - 1);
-      return true;
-    }
-    if (event.key === 'Enter' && active >= 0) {
-      suggestions.pick(active);
-      leave('first');
-      return true;
-    }
-
-    return false;
-  };
-
-  // Escape in the list steps back out of the search. The field has left the
-  // header whenever a thread or other detail has replaced the list, so that
-  // view's own Escape runs instead.
-  if (panel) {
-    const scopeId = panel.splitHotkeyScope;
-    // A list that overrides the split's Escape clears the search through the
-    // same registration, so the step exists whichever handler runs.
-    onCleanup(
-      registerListSearch(scopeId, {
-        isActive: () => props.value.trim().length > 0,
-        clear,
-      })
-    );
-    registerHotkey({
-      hotkey: 'escape',
-      scopeId,
-      description: 'Clear search',
-      condition: () => panel.isPanelActive() && hasListSearch(scopeId),
-      keyDownHandler: () => clearListSearch(scopeId),
-      registrationType: 'add',
-    });
-  }
-
   return (
     <div
       ref={props.ref}
       class={cn(
-        !expanded() && 'w-8 shrink-0',
-        expanded() && !props.wide && 'w-56 max-w-[40cqw] min-w-24 shrink-0',
+        !expanded() && 'w-8 shrink-0 touch:w-10',
+        expanded() && !props.wide && 'w-56 max-w-[40cqw] min-w-24',
         expanded() && props.wide && 'min-w-24 flex-1'
       )}
     >
@@ -226,18 +170,20 @@ export function ListHeaderSearch(props: {
             aria-label={props.label}
             tooltip={props.label}
             ref={trigger}
-            variant="secondary"
-            size="icon-md"
+            variant={isTouchDevice() ? 'ghost' : 'secondary'}
+            size={isTouchDevice() ? 'icon-lg' : 'icon-md'}
+            class="touch:island"
             aria-expanded="false"
             onClick={focus}
           >
-            <SearchIcon class="size-4" />
+            <SearchIcon class="size-4 touch:size-6" />
           </Button>
         }
       >
         <SearchBar
           ref={input}
           size="sm"
+          class="touch:island touch:h-10"
           label={props.label}
           placeholder={props.placeholder ?? props.label}
           value={props.value}
@@ -246,38 +192,44 @@ export function ListHeaderSearch(props: {
           autocomplete="off"
           aria-controls={props.suggestions?.listId}
           aria-activedescendant={props.suggestions?.activeId?.()}
+          operators={props.operators}
           onClose={close}
-          onKeyDown={(event) => {
-            // A view without a keyboard list keeps the keys for the field.
-            if (!props.focusResults) return;
-            if (isComposing(event) || hasModifier(event)) return;
-            if (moveInSuggestions(event)) {
-              event.preventDefault();
+          onKeyDown={keys.onKeyDown}
+          onFocus={() => props.onFocusChange?.(true)}
+          onBlur={(event) => {
+            props.onFocusChange?.(false);
+            if (!props.wide || props.value.trim()) return;
+            // Focus moving to another control in the header (Email's search
+            // tips) keeps the empty field open until it leaves the header.
+            const header = input?.closest<HTMLElement>(
+              '[data-view-shell-top-bar]'
+            );
+            const next = event.relatedTarget;
+            if (!(header && next instanceof Node && header.contains(next))) {
+              setExpanded(false);
               return;
             }
-            if (event.key !== 'ArrowDown' && event.key !== 'Enter') return;
-
-            event.preventDefault();
-            leave('first');
+            stopWatchingHeader?.();
+            const closeOnLeave = (leave: FocusEvent) => {
+              const target = leave.relatedTarget;
+              if (
+                target !== input &&
+                target instanceof Node &&
+                header.contains(target)
+              )
+                return;
+              stopWatchingHeader?.();
+              if (target !== input && !props.value.trim()) setExpanded(false);
+            };
+            header.addEventListener('focusout', closeOnLeave);
+            stopWatchingHeader = () => {
+              header.removeEventListener('focusout', closeOnLeave);
+              stopWatchingHeader = undefined;
+            };
           }}
-          onFocus={() => props.onFocusChange?.(true)}
-          onBlur={() => {
-            props.onFocusChange?.(false);
-            if (props.wide && !props.value.trim()) setExpanded(false);
-          }}
-          onEscape={() => leave('current')}
+          onEscape={keys.onEscape}
         />
       </Show>
     </div>
   );
-}
-
-// Safari reports the Enter that commits a composition as not composing; its
-// key code still marks it.
-function isComposing(event: KeyboardEvent) {
-  return event.isComposing || event.keyCode === 229;
-}
-
-function hasModifier(event: KeyboardEvent) {
-  return event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
 }

@@ -1,3 +1,7 @@
+import {
+  DmScreenButton,
+  useDmScreenHarnessId,
+} from '@app/features/agent-screen/dm-screen-button';
 import { channelsSearch } from '@app/features/channels-view/channels-route';
 import {
   ChatWithAgentIcon,
@@ -35,6 +39,10 @@ import {
   useChannelTab,
 } from '@channel/Channel/ChannelTabContext';
 import { ChannelTopBarLiveIndicators } from '@channel/Channel/ChannelTopBarLiveIndicators';
+import {
+  ChannelAskMacroButton,
+  useChannelAskMacroEntity,
+} from '@channel/Channel/channel-ask-macro';
 import { CHANNEL_TAB_ICONS } from '@channel/Channel/channel-tab-icons';
 import {
   type ChannelTabId,
@@ -47,7 +55,6 @@ import {
   toChannelTargetRequest,
 } from '@channel/Channel/link';
 import {
-  CallTabLabel,
   canUseInlineCallTab,
   normalizeChannelTab,
   useChannelTabItems,
@@ -130,6 +137,7 @@ export type BlockChannelProps = ChannelTargetMessageParams;
 
 type ChannelEntryStateSnapshot = {
   activeTab?: ChannelTabId;
+  prejoinCallId?: string;
   messages?: MessageTimelineStateSnapshot;
 };
 
@@ -137,11 +145,13 @@ const initialChannelTab = (options: {
   wantsJoinCall: boolean;
   hasActiveCallHere: boolean;
   persistedTab?: ChannelTabId;
+  prejoinCallId?: string;
 }) => {
   return normalizeChannelTab(
     options.wantsJoinCall || options.hasActiveCallHere
       ? 'call'
-      : (options.persistedTab ?? DEFAULT_CHANNEL_TAB)
+      : (options.persistedTab ?? DEFAULT_CHANNEL_TAB),
+    !!options.prejoinCallId
   );
 };
 
@@ -151,6 +161,7 @@ function NewTop(props: { channelId: string }) {
   const channelName = useChannelName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const channel = useChannel(props.channelId);
+  const screenHarnessId = useDmScreenHarnessId(props.channelId);
   const userId = useUserId();
   const renameAction = makeRenameAction({ userId });
   const participantsQuery = useChannelParticipantsQuery(() => props.channelId);
@@ -168,9 +179,9 @@ function NewTop(props: { channelId: string }) {
       id: props.channelId,
       name: ch.name ?? 'New Channel',
       blockName: 'channel',
-      channelType: ch.channel_type,
-      teamId: ch.team_id ?? undefined,
-      ownerId: ch.owner_id,
+      channelType: ch.channelType,
+      teamId: ch.teamId ?? undefined,
+      ownerId: ch.ownerId,
       isParticipant: participantsQuery.isSuccess
         ? (participantsQuery.data ?? []).some(
             (participant) => participant.user_id === userId()
@@ -187,32 +198,14 @@ function NewTop(props: { channelId: string }) {
     },
   });
 
-  // Seed for "Ask Macro": a new chat with this channel @mentioned, so the
-  // user does not have to create an agent and mention the channel by hand.
-  const askMacroEntity = () => {
-    const type = channelType();
-    if (!type) return undefined;
-    return {
-      type: 'channel' as const,
-      id: props.channelId,
-      name: channelName() ?? 'New Channel',
-      channelType: type,
-    };
-  };
+  const askMacroEntity = useChannelAskMacroEntity(() => props.channelId);
 
-  // Mobile has no room for inline tabs; the title file-menu drawer leads with
-  // them instead, as a titled radio group mirroring the active tab. Built
-  // from tabs() so the call tab keeps its live-call label.
+  // The drawer owns the icon column, just as desktop tabs own their icon slot.
   const mobileViews = () => ({
     title: 'View',
     options: tabs().map((tab) => ({
       value: tab.value,
-      label:
-        tab.value === 'call' ? (
-          <CallTabLabel channelId={props.channelId} />
-        ) : (
-          tab.label
-        ),
+      label: tab.label,
       icon:
         tab.value === 'call' && tab.icon
           ? tab.icon
@@ -300,9 +293,16 @@ function NewTop(props: { channelId: string }) {
           ]}
         />
       </SplitTitleFileMenu>
-      <AgentDmRuntimeStatus botId={channel()?.agent_dm?.bot_id} />
+      <AgentDmRuntimeStatus botId={channel()?.agentDm?.botId} />
       <Show when={!isActivePhoneCall()}>
         <SplitHeaderRight>
+          {/* Desktop only: phones keep Ask Macro in the title drawer. Shares
+              Invite's contribution so it always lands before Invite. */}
+          <Show when={!isMobile() && askMacroEntity()}>
+            <HeaderIsland class="px-1">
+              <ChannelAskMacroButton channelId={props.channelId} />
+            </HeaderIsland>
+          </Show>
           {/* Only header islands receive taps on touch screens. */}
           <HeaderIsland class="px-1">
             <ChannelInviteButton
@@ -313,9 +313,21 @@ function NewTop(props: { channelId: string }) {
           </HeaderIsland>
         </SplitHeaderRight>
       </Show>
+      <Show when={!isActivePhoneCall()}>
+        <SplitHeaderRight>
+          {/* An agent teammate's DM: Screen opens its computer. */}
+          <Show when={screenHarnessId()}>
+            {(harnessId) => (
+              <HeaderIsland class="px-1">
+                <DmScreenButton harnessId={harnessId()} />
+              </HeaderIsland>
+            )}
+          </Show>
+        </SplitHeaderRight>
+      </Show>
       {/* Hidden once the user has joined — the call surface owns the UI. */}
       <Show
-        when={ENABLE_CALLS && !channel()?.agent_dm && !call.isInThisChannel()}
+        when={ENABLE_CALLS && !channel()?.agentDm && !call.isInThisChannel()}
       >
         <SplitHeaderRight>
           <HeaderIsland class="px-1">
@@ -406,9 +418,9 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
         id: channelId,
         name: channel.name ?? 'New Channel',
         blockName: 'channel',
-        ownerId: channel.owner_id,
-        channelType: channel.channel_type,
-        teamId: channel.team_id ?? undefined,
+        ownerId: channel.ownerId,
+        channelType: channel.channelType,
+        teamId: channel.teamId ?? undefined,
       });
     },
   });
@@ -483,10 +495,16 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
     !isOpenCallTabRequested(searchParams[CHANNEL_URL_PARAMS.openCallTab]) &&
     !hasInitialTargetRequest();
 
+  const [prejoinCallId, setPrejoinCallId] = createSignal(
+    shouldHydratePersistedChannelState
+      ? persistedChannelState?.prejoinCallId
+      : undefined
+  );
   const [activeTab, setActiveTabInternal] = createSignal<ChannelTabId>(
     initialChannelTab({
       wantsJoinCall,
       hasActiveCallHere,
+      prejoinCallId: prejoinCallId(),
       persistedTab: shouldHydratePersistedChannelState
         ? persistedChannelState?.activeTab
         : undefined,
@@ -494,7 +512,7 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   );
   createComputed(() => {
     if (
-      conversationChannel()?.agent_dm &&
+      conversationChannel()?.agentDm &&
       ['call', 'calls', 'participants'].includes(activeTab())
     )
       setActiveTabInternal(DEFAULT_CHANNEL_TAB);
@@ -511,10 +529,10 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
 
   const setActiveTab = (tab: ChannelTabId) => {
     setActiveTabInternal(
-      conversationChannel()?.agent_dm &&
+      conversationChannel()?.agentDm &&
         ['call', 'calls', 'participants'].includes(tab)
         ? DEFAULT_CHANNEL_TAB
-        : normalizeChannelTab(tab)
+        : normalizeChannelTab(tab, !!prejoinCallId())
     );
   };
 
@@ -591,12 +609,17 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
       }
 
       if (isOpenCallTabRequested(params[CHANNEL_URL_PARAMS.openCallTab])) {
-        setActiveTab(getCallJoinTab());
+        const target = parseCallJoinIntent(
+          params[CHANNEL_URL_PARAMS.openCallTab]
+        );
+        setPrejoinCallId(target?.kind === 'join' ? target.callId : undefined);
+        setActiveTab(prejoinCallId() ? 'call' : getCallJoinTab());
         return;
       }
 
       const intent = parseCallJoinIntent(params[CHANNEL_URL_PARAMS.joinCall]);
       if (intent) {
+        setPrejoinCallId(undefined);
         setActiveTab(getCallJoinTab());
         setPendingJoinCall(intent);
       }
@@ -612,6 +635,7 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
     CHANNEL_STATE_ENTRY_KEY,
     (): ChannelEntryStateSnapshot => ({
       activeTab: activeTab(),
+      prejoinCallId: prejoinCallId(),
       messages: surfaceApi?.getMessagesStateSnapshot(),
     })
   );
@@ -679,17 +703,22 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
                 <TraceFlow name="channel.participants.view">
                   <ChannelParticipantsTab
                     channelId={channelId}
-                    botManagementEnabled={botManagement.enabled()}
                     onCreateBot={botManagement.openCreateBot}
                     inviteBotFocusRequest={botManagement.inviteFocusRequest()}
                     onOpenBot={botManagement.openBot}
                   />
                 </TraceFlow>
               </Match>
-              <Match when={activeTab() === 'call' && canUseInlineCallTab()}>
+              <Match
+                when={
+                  activeTab() === 'call' &&
+                  canUseInlineCallTab(!!prejoinCallId())
+                }
+              >
                 <TraceFlow name="channel.call.view">
                   <ChannelCallTab
                     channelId={channelId}
+                    callId={prejoinCallId()}
                     pendingJoin={() => !!pendingJoinCall()}
                   />
                 </TraceFlow>

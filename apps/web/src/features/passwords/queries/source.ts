@@ -1,6 +1,6 @@
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { fetchWithToken } from '@core/util/fetchWithToken';
-import { throwOnErr } from '@core/util/result';
+import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { statusError } from '@core/util/safeFetch';
 import { sleep } from '@core/util/sleep';
 import { Telemetry } from '@macro-inc/observability';
@@ -47,6 +47,15 @@ function metadata(item: PasswordItemMetadata): PasswordItem {
   };
 }
 
+/**
+ * List and folder reads: an unreachable gateway reads as offline, and a
+ * service that answered 503 as unavailable.
+ */
+const readError = async (response: Response) =>
+  gatewayError(response.status) ??
+  unavailableError(response.status) ??
+  statusError(response.status);
+
 /** A read that finished after the viewer's account or session changed. */
 class PasswordScopeChangedError extends Error {
   constructor() {
@@ -71,7 +80,44 @@ export function busyDelay(retries: number): number {
 
 function failure(codes: readonly string[]): PasswordFailure {
   if (codes.includes(PasswordErrorCode.folder_missing)) return 'folderMissing';
+  if (codes.includes(PasswordErrorCode.vault_not_provisioned))
+    return 'notProvisioned';
+  if (codes.includes('NETWORK_ERROR')) return 'unreachable';
+  if (
+    codes.includes(PasswordErrorCode.vault_unavailable) ||
+    codes.includes(SERVICE_UNAVAILABLE)
+  )
+    return 'serviceUnavailable';
   return 'failed';
+}
+
+/** A gateway that could not reach the service (502, 504): no answer, as offline. */
+function gatewayError(status: number) {
+  return [502, 504].includes(status)
+    ? { code: 'NETWORK_ERROR' as const, message: 'Unreachable' }
+    : undefined;
+}
+
+/**
+ * A 503 the app could read came from the service, not the gateway: the
+ * gateway's own 503 carries no CORS headers, so the browser rejects it and
+ * the fetch fails as no answer.
+ */
+const SERVICE_UNAVAILABLE = 'SERVICE_UNAVAILABLE';
+function unavailableError(status: number) {
+  return status === 503
+    ? ({ code: SERVICE_UNAVAILABLE, message: 'Service unavailable' } as const)
+    : undefined;
+}
+
+/** A thrown list or folder read that got no answer from Macro. */
+export function isUnreachable(error: unknown): boolean {
+  return thrownResultErrorHasCode(error, 'NETWORK_ERROR');
+}
+
+/** A thrown list or folder read the service answered with 503. */
+export function isServiceUnavailable(error: unknown): boolean {
+  return thrownResultErrorHasCode(error, SERVICE_UNAVAILABLE);
 }
 
 /** The viewer changed: the request was dropped and must not be retried. */
@@ -87,10 +133,16 @@ function importFailure(codes: readonly string[]): ImportRequestFailure {
   if (has('NETWORK_ERROR')) return { retryable: true, reason: 'unreachable' };
   if (has(PasswordErrorCode.vault_busy))
     return { retryable: true, reason: 'busy' };
-  if (has('SERVER_ERROR') || has(PasswordErrorCode.vault_unavailable))
+  if (
+    has('SERVER_ERROR') ||
+    has(SERVICE_UNAVAILABLE) ||
+    has(PasswordErrorCode.vault_unavailable)
+  )
     return { retryable: true, reason: 'server_error' };
   if (has(SCOPE_CHANGED))
     return { retryable: false, reason: 'account_changed' };
+  if (has(PasswordErrorCode.vault_not_provisioned))
+    return { retryable: false, reason: 'not_provisioned' };
   if (has(PasswordErrorCode.invalid_request))
     return { retryable: false, reason: 'invalid' };
   return { retryable: false, reason: 'refused' };
@@ -119,7 +171,11 @@ export function createPasswordSource(
   ): PasswordResult<T> {
     return (await requestCodes<T>(path, method, body)).mapErr(failure);
   }
-  /** `request`, keeping the error codes: `NETWORK_ERROR` (no answer, or a gateway's 502-504), `SERVER_ERROR` (other 5xx), or the vault's. */
+  /**
+   * `request`, keeping the error codes: `NETWORK_ERROR` (no answer, or a
+   * gateway's 502 or 504), the vault's code, `SERVICE_UNAVAILABLE` (a 503
+   * without one), or `SERVER_ERROR` (other 5xx).
+   */
   async function requestCodes<T extends object>(
     path: string,
     method: string,
@@ -131,43 +187,39 @@ export function createPasswordSource(
         // Never send or finish a request for a viewer that has since changed.
         if (!isCurrent()) return err([SCOPE_CHANGED]);
         span.setAttr('retry.count', retries);
-        const response = await fetchWithToken<T, PasswordErrorCode>(
-          `${root}${path}`,
-          {
-            method,
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Macro-Passwords': '1',
-            },
-            body: payload,
-            signal: scope.signal,
-            retry: { maxTries: 1 },
-            trace: { parentSpan: span },
-            errorResponseHandler: async (response) => {
-              // A gateway that could not reach the service: no answer, as offline.
-              if ([502, 503, 504].includes(response.status))
-                return { code: 'NETWORK_ERROR', message: 'Unreachable' };
-              if (response.status >= 500)
-                return { code: 'SERVER_ERROR', message: 'Server error' };
-              const fallback = statusError(response.status);
-              if (response.status !== 403 && response.status !== 409)
-                return fallback;
-              const failure: unknown = await response
-                .json()
-                .catch(() => undefined);
-              if (
-                !failure ||
-                typeof failure !== 'object' ||
-                !('code' in failure)
-              )
-                return fallback;
-              const code = Object.values(PasswordErrorCode).find(
-                (code) => code === failure.code
-              );
-              return code ? { code, message: code } : fallback;
-            },
-          }
-        );
+        const response = await fetchWithToken<
+          T,
+          PasswordErrorCode | typeof SERVICE_UNAVAILABLE
+        >(`${root}${path}`, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Macro-Passwords': '1',
+          },
+          body: payload,
+          signal: scope.signal,
+          retry: { maxTries: 1 },
+          trace: { parentSpan: span },
+          errorResponseHandler: async (response) => {
+            const gateway = gatewayError(response.status);
+            if (gateway) return gateway;
+            const fallback =
+              unavailableError(response.status) ??
+              (response.status >= 500
+                ? ({ code: 'SERVER_ERROR', message: 'Server error' } as const)
+                : statusError(response.status));
+            if (![403, 409, 503].includes(response.status)) return fallback;
+            const failure: unknown = await response
+              .json()
+              .catch(() => undefined);
+            if (!failure || typeof failure !== 'object' || !('code' in failure))
+              return fallback;
+            const code = Object.values(PasswordErrorCode).find(
+              (code) => code === failure.code
+            );
+            return code ? { code, message: code } : fallback;
+          },
+        });
         // A response for a viewer that has since changed is dropped, busy or not.
         if (!isCurrent()) return err([SCOPE_CHANGED]);
         if (
@@ -180,7 +232,13 @@ export function createPasswordSource(
           await sleep(busyDelay(retries));
           continue;
         }
-        return response.mapErr((errors) => errors.map((error) => error.code));
+        const codes = response.mapErr((errors) =>
+          errors.map((error) => error.code)
+        );
+        // Fixed codes only, never request values.
+        if (codes.isErr())
+          span.setAttr('passwords.error_code', codes.error.join(','));
+        return codes;
       }
     });
   }
@@ -226,9 +284,13 @@ export function createPasswordSource(
     async list() {
       if (!isCurrent()) throw new PasswordScopeChangedError();
       const items = await throwOnErr(() =>
-        fetchWithToken<PasswordItemMetadata[]>(`${root}/items`, {
-          signal: scope.signal,
-        })
+        fetchWithToken<PasswordItemMetadata[], typeof SERVICE_UNAVAILABLE>(
+          `${root}/items`,
+          {
+            signal: scope.signal,
+            errorResponseHandler: readError,
+          }
+        )
       );
       if (!isCurrent()) throw new PasswordScopeChangedError();
       return items.map(metadata);
@@ -244,9 +306,13 @@ export function createPasswordSource(
     async folders() {
       if (!isCurrent()) throw new PasswordScopeChangedError();
       const folders = await throwOnErr(() =>
-        fetchWithToken<FolderDto[]>(`${root}/folders`, {
-          signal: scope.signal,
-        })
+        fetchWithToken<FolderDto[], typeof SERVICE_UNAVAILABLE>(
+          `${root}/folders`,
+          {
+            signal: scope.signal,
+            errorResponseHandler: readError,
+          }
+        )
       );
       if (!isCurrent()) throw new PasswordScopeChangedError();
       return folders.map(folder);
@@ -283,6 +349,15 @@ export function createPasswordSource(
           expectedVersion: item.version,
         } satisfies PasswordPatchItem)
       ).map(metadata);
+    },
+    async setFavorite(id, favorite) {
+      return (
+        await action(
+          'passwords.favorite',
+          `/items/${id}/favorite`,
+          favorite ? 'PUT' : 'DELETE'
+        )
+      ).map(() => undefined);
     },
     async grants(id) {
       return (await request<GrantDto[]>(`/items/${id}/share`, 'GET')).map(
