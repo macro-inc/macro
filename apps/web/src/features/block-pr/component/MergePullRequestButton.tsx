@@ -76,6 +76,13 @@ export function MergePullRequestButton(props: {
   const action = createMergePullRequestAction({
     onMerged: props.onMerged,
     confirm: (target) => confirmMergePullRequest(target, owner),
+    canMerge: () =>
+      pullRequestReadyToMerge({
+        status: props.status,
+        draft: props.draft,
+        checks: props.checks,
+        mergeability: props.mergeability,
+      }),
   });
   const label = () => (action.pending() ? 'Merging…' : 'Merge');
   const Control = props.grouped ? ButtonGroup.Button : Button;

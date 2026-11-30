@@ -107,7 +107,7 @@ export function createPrActions(
       return confirmed && revision === otherWriteRevision;
     },
     onMerged: (target) => refresh(target.foreignEntityId),
-    canMerge: () => !otherWritePending(),
+    canMerge: () => !otherWritePending() && mergeability() !== 'conflicting',
   });
   const pending = () => merge.pending() || otherWritePending();
 

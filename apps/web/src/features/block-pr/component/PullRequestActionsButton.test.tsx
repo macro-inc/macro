@@ -173,6 +173,39 @@ describe('PullRequestActionsButton', () => {
       }
     }
   );
+  it('rejects a conflict discovered while merge confirmation is open', async () => {
+    let confirm: ((value: boolean) => void) | undefined;
+    const confirmation = new Promise<boolean>((resolve) => {
+      confirm = resolve;
+    });
+    const [mergeability, setMergeability] = createSignal<
+      'mergeable' | 'conflicting'
+    >('mergeable');
+    let actions: ReturnType<typeof createPrActions> | undefined;
+    const { unmount } = render(() => (
+      <QueryClientProvider client={queryClient}>
+        {(() => {
+          actions = createPrActions(
+            () => pullRequest({}),
+            () => confirmation,
+            mergeability
+          );
+          return null;
+        })()}
+      </QueryClientProvider>
+    ));
+    if (!actions) throw new Error('PR actions did not initialize');
+    try {
+      const merging = actions.mergeWithMethod('squash');
+      setMergeability('conflicting');
+      confirm?.(true);
+      await merging;
+      expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+    }
+  });
+
   it('marks a draft ready for review, with Close behind the chevron', async () => {
     vi.mocked(authServiceClient.setGithubPullRequestDraft).mockResolvedValue(
       ok({ draft: false })

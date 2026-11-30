@@ -249,6 +249,37 @@ describe('MergePullRequestButton', () => {
     ).toBe(false);
   });
 
+  it('rechecks a new conflict before completing a merge confirmation', async () => {
+    let confirm: ((value: boolean) => void) | undefined;
+    const confirmation = new Promise<boolean>((resolve) => {
+      confirm = resolve;
+    });
+    vi.mocked(confirmDialog).mockReturnValue(confirmation);
+    const [mergeability, setMergeability] = createSignal<
+      'mergeable' | 'conflicting'
+    >('mergeable');
+    render(() => (
+      <QueryClientProvider client={queryClient}>
+        <MergePullRequestButton
+          target={target}
+          status="open"
+          draft={false}
+          checks={passingChecks}
+          mergeability={mergeability()}
+        />
+      </QueryClientProvider>
+    ));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Merge pull request #${target.number}`,
+      })
+    );
+    setMergeability('conflicting');
+    confirm?.(true);
+    await confirmation;
+    expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+  });
+
   it('retries unknown mergeability three times and resets the budget on invalidation', async () => {
     vi.useFakeTimers();
     vi.mocked(
@@ -755,17 +786,30 @@ describe('MergePullRequestButton', () => {
     const oldGate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let releaseFresh: (() => void) | undefined;
+    let announceFresh: (() => void) | undefined;
+    const freshGate = new Promise<void>((resolve) => {
+      releaseFresh = resolve;
+    });
+    const freshStarted = new Promise<void>((resolve) => {
+      announceFresh = resolve;
+    });
     vi.mocked(authServiceClient.getGithubPullRequestMergeOptions)
       .mockImplementationOnce(async () => {
         await oldGate;
         return ok(disabled);
       })
-      .mockResolvedValue(ok(enabled));
+      .mockImplementation(async () => {
+        announceFresh?.();
+        await freshGate;
+        return ok(enabled);
+      });
     vi.mocked(
       authServiceClient.setGithubPullRequestAutoMerge
     ).mockResolvedValue(ok(enabled));
     const options = prMergeOptionsQueryOptions('mutated-options', target);
     let originalWork: Promise<GithubPullRequestMergeOptions> | undefined;
+    let freshWork: Promise<GithubPullRequestMergeOptions> | undefined;
     const observed: boolean[] = [];
     const observer = new QueryObserver(queryClient, {
       ...options,
@@ -773,7 +817,8 @@ describe('MergePullRequestButton', () => {
       staleTime: Infinity,
       queryFn: () => {
         const work = fetchGithubPullRequestMergeOptions(target);
-        originalWork ??= work;
+        if (!originalWork) originalWork = work;
+        else freshWork = work;
         return work;
       },
     });
@@ -791,6 +836,8 @@ describe('MergePullRequestButton', () => {
         request: { ...target, enabled: true, mergeMethod: 'squash' },
         traceContext: Telemetry.captureContext(),
       });
+      await freshStarted;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
       release?.();
       await originalWork;
       await earlier;
@@ -798,6 +845,8 @@ describe('MergePullRequestButton', () => {
       expect(confirmed).toBeGreaterThanOrEqual(0);
       expect(observed.slice(confirmed)).not.toContain(false);
       expect(queryClient.getQueryData(options.queryKey)).toEqual(enabled);
+      releaseFresh?.();
+      await freshWork;
       expect(
         authServiceClient.setGithubPullRequestAutoMerge
       ).toHaveBeenCalledWith(
@@ -805,6 +854,8 @@ describe('MergePullRequestButton', () => {
       );
     } finally {
       release?.();
+      releaseFresh?.();
+      await freshWork;
       unsubscribe();
       observer.destroy();
       dispose();
