@@ -334,7 +334,8 @@ in
   # labels of the events less `instance` and `job`:
   #
   # - `sum5m`: each issue's events per 5 minutes (one sample per 5 minutes),
-  #   which the dashboard and the spike alert sum over their ranges.
+  #   which the dashboard and the spike alert sum over their ranges. Each
+  #   sample counts the 5 minutes ending a minute before it.
   # - `first_seen` and `last_seen`: when the issue was first and last counted,
   #   in seconds. Each reads its own last value back, so it carries on while
   #   the issue is quiet; an issue quiet for 30 days is forgotten (and is new
@@ -369,8 +370,8 @@ in
       ];
       # Each issue in a partition's set and when it was last seen: the issues
       # seen in the last 30 days, then this round's new ones while there's
-      # room. Every rule evaluates it, so all three keep the same issues
-      # without reading each other's round.
+      # room. `last_seen` and `first_seen` both evaluate it, so they keep the
+      # same issues without reading each other's round.
       remembered =
         { env, size }:
         let
@@ -387,7 +388,9 @@ in
         interval = "5m";
         rules = forEach (p: {
           record = sum5m;
-          expr = "sum without (instance, job) (sum_over_time(${events}{${p.env}}[5m])) and ${on} ${remembered p}";
+          # Counted a minute late, for the issues `last_seen` has recorded by
+          # then, so a count never outruns the set.
+          expr = "sum without (instance, job) (sum_over_time(${events}{${p.env}}[5m] offset 1m)) and ${on} max_over_time(${lastSeen}{${p.env}}[6m])";
         });
       }
       {
