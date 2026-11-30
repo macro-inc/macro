@@ -9,6 +9,8 @@ members = [
   "crates/passwords",
   "crates/password_events",
   "crates/agent_mail_events",
+  "crates/integration_events",
+  "crates/integration_realtime",
   "crates/password_import",
   "crates/password_import_wasm",
   "crates/stripe_inbox",

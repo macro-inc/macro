@@ -759,6 +759,7 @@ dependencies = [
  "import_linear",
  "import_notion",
  "initiative",
+ "integration_events",
  "jev",
  "jsonwebtoken 10.3.0",
  "kafka_util",
@@ -12219,6 +12220,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "integration_events"
+version = "0.1.0"
+dependencies = [
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "workspace-hack",
+]
+
+[[package]]
+name = "integration_realtime"
+version = "0.1.0"
+dependencies = [
+ "integration_events",
+ "macro_user_id",
+ "workspace-hack",
 ]
 
 [[package]]

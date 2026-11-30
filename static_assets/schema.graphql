@@ -850,6 +850,49 @@ type CompleteSubscriptionRoot {
 	and refetches.
 	"""
 	registeredWorkUpdates(accountIds: [ID!]!): [GraphqlRegisteredWorkPatch!]!
+	"""
+	How the authenticated user's connects of apps and servers finish, from
+	now on: one result per finished connect. Start it before opening a
+	connect page; a client that was disconnected may have missed a result
+	and reads the connection itself.
+	"""
+	integrationConnectResults: IntegrationConnectResult!
+}
+
+"""
+How one of the user's connects finished.
+"""
+type IntegrationConnectResult {
+	"""
+	The app or server, as the connectors key string (`app/slack`).
+	"""
+	connectorKey: String!
+	"""
+	How it finished.
+	"""
+	outcome: IntegrationConnectOutcome!
+	"""
+	A short machine code for a failure or rejection, never vendor text.
+	"""
+	reason: String
+}
+
+"""
+How a connect finished.
+"""
+enum IntegrationConnectOutcome {
+	"""
+	The connection is recorded and counts for the user.
+	"""
+	CONNECTED
+	"""
+	The flow ended without a usable connection.
+	"""
+	FAILED
+	"""
+	The user or the vendor declined the authorization.
+	"""
+	REJECTED
 }
 
 """

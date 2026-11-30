@@ -1,0 +1,10 @@
+[package]
+edition = "2024"
+name = "integration_realtime"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+integration_events = { path = "../integration_events" }
+macro_user_id = { path = "../macro_user_id" }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
