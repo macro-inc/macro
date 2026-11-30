@@ -1055,8 +1055,9 @@ export const runSoupBackfills = Effect.fn('runSoupBackfills')(function* (
   lanes: readonly SoupBackfillParams[] = DEFAULT_SOUP_BACKFILL_LANES,
   finished: Set<SoupBackfillParams> = new Set()
 ) {
-  // Only a pass this run completed counts: a lane that failed before it
-  // started still holds the completed pass of an earlier page load.
+  // Only a checkpoint completed since this run started counts (by this run
+  // or another tab's): a lane that failed before its pass began still holds
+  // the completed pass of an earlier page load.
   const noteIfCompleted = (lane: SoupBackfillParams, saved: string | null) =>
     Effect.sync(() => {
       if (
@@ -1154,7 +1155,11 @@ export function useSoupBackfills(
     const host = cacheHost();
     if (!host) return;
 
-    const unsubscribe = host.onCacheGenerationChanged(() => {
+    const unsubscribe = host.onCacheGenerationChanged((change) => {
+      // A told reset runs every lane again, even when the storage kept its
+      // generation: a page back from the back-forward cache or a freeze can't
+      // know what changed while it was away, and missed the socket's pushes.
+      if (change.storage === 'reset') finished.lanes.clear();
       setCacheGeneration((generation) => generation + 1);
     });
     onCleanup(unsubscribe);

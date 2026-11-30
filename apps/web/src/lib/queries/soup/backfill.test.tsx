@@ -1260,6 +1260,33 @@ describe('runSoupBackfills', () => {
     }
   );
 
+  it('runs completed lanes again when a reset is told in the same storage generation', async () => {
+    vi.useFakeTimers();
+    graphqlMocks.hydrateGraphqlSoup.mockResolvedValue({ nextCursor: null });
+    const calls = () => graphqlMocks.hydrateGraphqlSoup.mock.calls.length;
+    // What a page load sends once every lane completed in this storage.
+    const first = render(() => <BackfillRunner userId="user-1" />);
+    await vi.advanceTimersByTimeAsync(60_000);
+    first.unmount();
+    const beforeReload = calls();
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+      const reload = calls() - beforeReload;
+      expect(reload).toBeGreaterThan(0);
+      const before = calls();
+      // A page back from the back-forward cache or a freeze is told of a
+      // reset though its storage kept its generation: what happened while it
+      // was away is unknown, and the socket pushes it missed are lost.
+      for (const callback of cacheGenerationCallbacks)
+        callback({ storage: 'reset', queue: 'reset' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls() - before).toBe(reload);
+    } finally {
+      rendered.unmount();
+    }
+  });
+
   it('runs the lanes another user completed when the tab signs in as them', async () => {
     vi.useFakeTimers();
     graphqlMocks.hydrateGraphqlSoup.mockResolvedValue({ nextCursor: null });
