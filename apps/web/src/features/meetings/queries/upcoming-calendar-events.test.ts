@@ -1,6 +1,6 @@
 import type { CacheHost } from '@graphql-cache/index';
+import { CACHE_READ_DEADLINE_MS } from '@queries/cache-read';
 import { mapCalendarOccurrence as restItem } from '@queries/calendar/graphql/map';
-import { CALENDAR_CACHE_READ_DEADLINE_MS } from '@queries/calendar/graphql/readiness';
 import { setActiveCalendarSyncController } from '@queries/calendar/graphql/sync-controller';
 import { fakeCalendarCache } from '@queries/calendar/graphql/tests/fake-calendar-cache';
 import {
@@ -576,7 +576,7 @@ describe('upcoming calendar events from the calendar cache', () => {
 
     cache.delta.mode = 'hold';
     const poke = cancelBooking();
-    await vi.advanceTimersByTimeAsync(2 * CALENDAR_CACHE_READ_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(2 * CACHE_READ_DEADLINE_MS);
 
     await vi.waitFor(() => expect(titles()).toEqual(['Standup']));
     cache.release();

@@ -1,5 +1,24 @@
-import { expect, it, vi } from 'vitest';
-import { createCacheReadSummary } from './cache-read';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  CACHE_READ_DEADLINE_MS,
+  cacheReadSummary,
+  createCacheReadSummary,
+  recordCacheRead,
+  withinReadDeadline,
+} from './cache-read';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => state,
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
 
 it('counts every read by surface, source, reason and wait, and reports them together', () => {
   let time = 0;
@@ -30,6 +49,13 @@ it('counts every read by surface, source, reason and wait, and reports them toge
     waitedMs: 12_000,
     elapsedMs: 12_000,
   });
+  summary.record('calendar', {
+    kind: 'ready',
+    source: 'direct',
+    reason: 'not-ready',
+    waitedMs: 1_050,
+    elapsedMs: 4_200,
+  });
   expect(report).not.toHaveBeenCalled();
 
   time = 300_000;
@@ -41,6 +67,7 @@ it('counts every read by surface, source, reason and wait, and reports them toge
     'cache_read.soup_by_id.direct.cache_won': 1,
     'cache_read.soup_list.next_page_skipped.no_next_page': 1,
     'cache_read.soup_list.ready.no_cache.ge_10s': 1,
+    'cache_read.calendar.ready.direct.not_ready.lt_3s': 1,
     'cache_read.soup_by_id.next_page_skipped.waiting': 1,
   });
 
@@ -119,4 +146,49 @@ it('sends its counts when the page is hidden, and only when it has some', () => 
     'cache_read.soup_by_id.direct.failed': 3,
   });
   expect(whenHidden).toHaveBeenCalledOnce();
+});
+
+it('puts a ready read on its span, and a direct read outcome as an event', () => {
+  const recorded = vi.spyOn(cacheReadSummary, 'record');
+  const span = { setAttr: vi.fn(), event: vi.fn() };
+
+  recordCacheRead(span, 'calendar', {
+    kind: 'ready',
+    source: 'cache-error',
+    reason: 'fetch-error',
+    waitedMs: 12.6,
+    elapsedMs: 40.2,
+  });
+  recordCacheRead(span, 'calendar', { kind: 'direct', event: 'cache-won' });
+
+  expect(span.setAttr.mock.calls).toEqual([
+    ['cache_read.surface', 'calendar'],
+    ['cache_read.source', 'cache-error'],
+    ['cache_read.waited_ms', 13],
+    ['cache_read.elapsed_ms', 40],
+    ['cache_read.reason', 'fetch-error'],
+  ]);
+  expect(span.event).toHaveBeenCalledExactlyOnceWith(
+    'cache_read.direct.cache-won',
+    { 'cache_read.surface': 'calendar' }
+  );
+  expect(recorded).toHaveBeenCalledTimes(2);
+});
+
+it('gives a read the deadline in visible time only', async () => {
+  vi.useFakeTimers();
+  const late = withinReadDeadline(new Promise<string>(() => {}));
+  const settled = () => Promise.race([late, Promise.resolve('pending')]);
+
+  await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS / 2);
+  setVisibility('hidden');
+  await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS * 5);
+  await expect(settled()).resolves.toBe('pending');
+  setVisibility('visible');
+  await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS / 2);
+  await expect(settled()).resolves.toBe('deadline');
+
+  await expect(withinReadDeadline(Promise.resolve('cached'))).resolves.toBe(
+    'cached'
+  );
 });

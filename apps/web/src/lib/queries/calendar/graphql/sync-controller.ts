@@ -134,6 +134,11 @@ export class CalendarSyncController {
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
   }
 
+  /** Whether this controller keeps `host`'s calendar cache in sync. */
+  syncs(host: object): boolean {
+    return this.host === host;
+  }
+
   /** Whether the cache has answered a calendar read, so a run cannot stall on cache startup. */
   answering(): boolean {
     return calendarCacheAnswered(this.host);
@@ -172,17 +177,17 @@ export class CalendarSyncController {
   }
 
   /**
-   * Whether a read now could answer from the cache: it is caught up, a delta
-   * is running, or one may start. False while a failed delta backs off or has
-   * used its retries, when the read would go to REST.
+   * Whether the cache is caught up, or will be once the running pass ends
+   * unless it fails: that pass reads the server after every REST answer and
+   * notice so far, or runs again to. A read now waits at most for that pass
+   * and starts no other.
    */
-  canCatchUp(): boolean {
-    return (
-      this.caughtUp() ||
-      this.running !== undefined ||
-      this.failures === 0 ||
-      this.retryDue()
-    );
+  willBeCaughtUp(): boolean {
+    if (this.caughtUp()) return true;
+    // A disposed controller reads no further page and runs no queued pass.
+    if (this.disposed || !this.running) return false;
+    const pass = this.passNotices;
+    return this.rerun || pass === undefined || pass >= this.notices();
   }
 
   /**
@@ -423,6 +428,31 @@ export function setActiveCalendarSyncController(
   controller: CalendarSyncController | undefined
 ): void {
   activeController = controller;
+}
+
+/**
+ * Brings `host`'s cache forward for a read on it, through the controller
+ * mounted for that host when the read asks. A read can start before the
+ * controller of a host that just arrived is installed, or while the
+ * retiring host's still is. Without `host`'s controller the cache is caught
+ * up only while REST has answered no viewport on this page, as a new
+ * controller would find it, and a read cannot bring it forward: `behind`.
+ */
+export function calendarSyncSource(
+  host: object
+): Pick<CalendarSyncController, 'caughtUp' | 'willBeCaughtUp' | 'catchUp'> {
+  const controller = () =>
+    activeController?.syncs(host) ? activeController : undefined;
+  return {
+    caughtUp: () => controller()?.caughtUp() ?? calendarRestAnswers() === 0,
+    willBeCaughtUp: () =>
+      controller()?.willBeCaughtUp() ?? calendarRestAnswers() === 0,
+    catchUp: async () => {
+      const synced = controller();
+      if (synced) return synced.catchUp();
+      return calendarRestAnswers() === 0 ? 'current' : 'behind';
+    },
+  };
 }
 
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
