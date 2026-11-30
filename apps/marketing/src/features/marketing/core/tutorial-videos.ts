@@ -7,7 +7,7 @@ export const TUTORIAL_VIDEOS = {
   home: {
     feature: 'Home',
     title: 'Learn how to use Macro Home',
-    length: '1:06',
+    length: '1:00',
   },
   forms: {
     feature: 'Forms',
@@ -17,68 +17,68 @@ export const TUTORIAL_VIDEOS = {
   calendar: {
     feature: 'Calendar',
     title: 'Learn how to use Macro Calendar',
-    length: '1:03',
+    length: '0:57',
   },
   scheduling: {
     feature: 'Booking Links',
     title: 'Learn how to use Macro Booking Links',
-    length: '1:17',
+    length: '1:10',
   },
   drive: {
     feature: 'Drive',
     title: 'Learn how to use Macro Drive',
-    length: '1:04',
+    length: '0:59',
   },
   mail: {
     feature: 'Email',
     title: 'Learn how to use Macro Mail',
-    length: '1:53',
+    length: '1:43',
   },
   tasks: {
     feature: 'Tasks',
     title: 'Learn how to use Macro Tasks',
-    length: '1:25',
+    length: '1:17',
   },
   chat: {
     feature: 'Chat',
     title: 'Learn how to use Macro Chat',
-    length: '1:12',
+    length: '1:05',
   },
   docs: {
     feature: 'Docs',
     title: 'Learn how to use Macro Docs',
-    length: '1:09',
+    length: '1:03',
   },
   spreadsheets: {
     feature: 'Spreadsheets',
     title: 'Learn how to use Macro Spreadsheets',
-    length: '1:07',
+    length: '1:01',
   },
   databases: {
     feature: 'Databases',
     title: 'Learn how to use Macro Databases',
-    length: '1:22',
+    length: '1:14',
   },
   canvas: {
     feature: 'Canvas',
     title: 'Learn how to use Macro Canvas',
-    length: '1:03',
+    length: '0:57',
   },
   calls: {
     feature: 'Calls',
     title: 'Learn how to use Macro Calls',
-    length: '0:58',
+    length: '0:53',
   },
-  crm: { feature: 'CRM', title: 'Learn how to use Macro CRM', length: '1:46' },
+  crm: { feature: 'CRM', title: 'Learn how to use Macro CRM', length: '1:36' },
   agents: {
     feature: 'Agents',
     title: 'Learn how to use Macro Agents',
-    length: '1:18',
+    length: '1:11',
   },
   macrod: {
     feature: 'MacroD',
     title: 'Learn how to use MacroD',
-    length: '1:47',
+    length: '1:37',
   },
   'teams-admin': {
     feature: 'Teams & Admin',
@@ -89,12 +89,12 @@ export const TUTORIAL_VIDEOS = {
   github: {
     feature: 'GitHub',
     title: 'Learn how to use Macro with GitHub',
-    length: '0:51',
+    length: '0:46',
   },
   routines: {
     feature: 'Routines',
     title: 'Learn how to use Macro Routines',
-    length: '1:22',
+    length: '1:14',
   },
   skills: {
     feature: 'Skills',
