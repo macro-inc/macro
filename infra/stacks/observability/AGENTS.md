@@ -45,6 +45,12 @@ Paths below `grafana-provisioning/` are under `nixos/`.
   Their series come from Alloy on each Firecracker host
   (`nix/hosts/_nixos/firecracker-host.alloy`); rename a label there and in both
   together.
+- Change a service level objective, or add a service: edit
+  `grafana-provisioning/slo/objectives.nix`; the burn-rate rules (folder
+  `SLOs`), the `SLOs` dashboard, the `On call` home dashboard and `slo/SLO.md`
+  (written by the cluster render) all read it. Switch a service's `alertSource`
+  to `"spans"` once its prod traces arrive. The response steps are in
+  `docs/runbooks/slo.md`.
 - Change an Email Focus rollout check: edit `grafana-provisioning/email-focus.nix`;
   its rules and the `Email Focus rollout` dashboard both read it. No Datadog copy.
 - Change a CI percentile, queue or CI hours query: edit

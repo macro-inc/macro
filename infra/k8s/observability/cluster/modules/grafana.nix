@@ -237,7 +237,9 @@ let
     }) provisioning.dashboards;
   };
 
-  # ConfigMaps the pods mount: name -> { mountPath, data }.
+  # ConfigMaps the pods mount: name -> { mountPath, data }. One with `alsoFrom`
+  # is mounted as a projected volume with those ConfigMaps' files beside its
+  # own; theirs have no `mountPath`. A ConfigMap holds at most 1 MiB.
   toYaml = builtins.mapAttrs (_: builtins.toJSON);
   configMaps = {
     grafana-datasources = {
@@ -247,7 +249,9 @@ let
     grafana-alerting = {
       mountPath = "/etc/grafana/provisioning/alerting";
       data = toYaml alerting;
+      alsoFrom = [ "grafana-alerting-slo" ];
     };
+    grafana-alerting-slo.data."slo-rules.yaml" = builtins.toJSON provisioning.alerting.sloRules;
     grafana-dashboard-providers = {
       mountPath = "/etc/grafana/provisioning/dashboards";
       data."providers.yaml" = builtins.toJSON dashboardProviders;
@@ -277,6 +281,8 @@ let
       }
     ) provisioning.dashboards
   );
+
+  projectedConfigMaps = lib.filterAttrs (_: map: map ? alsoFrom) configMaps;
 
   # Secrets: name -> mount path (null: environment only).
   secrets = {
@@ -317,6 +323,9 @@ let
       http_addr = "0.0.0.0";
     };
     security.secret_key = secretFile "grafana" "grafana_secret_key";
+    # The on-call page (grafana-provisioning/slo/dashboards.nix) for everyone
+    # who hasn't picked a home of their own.
+    dashboards.default_home_dashboard_path = "${dashboardDir "macro-home"}/home.json";
     "auth.google" = {
       client_id = secretFile "grafana" "google_client_id";
       client_secret = secretFile "grafana" "google_client_secret";
@@ -483,7 +492,16 @@ in
           inherit (map) mountPath;
           configMap = name;
           readOnly = true;
-        }) configMaps;
+        }) (lib.filterAttrs (_: map: map ? mountPath && !(map ? alsoFrom)) configMaps);
+        extraContainerVolumes = lib.mapAttrsToList (name: configMap: {
+          inherit name;
+          projected.sources = map (from: { configMap.name = from; }) ([ name ] ++ configMap.alsoFrom);
+        }) projectedConfigMaps;
+        extraVolumeMounts = lib.mapAttrsToList (name: map: {
+          inherit name;
+          inherit (map) mountPath;
+          readOnly = true;
+        }) projectedConfigMaps;
 
         # Restart on changes the chart's own checksums don't cover:
         # provisioning (read at startup) and rotated secrets (Reloader).

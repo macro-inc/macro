@@ -18,4 +18,9 @@ if ! diff --unified "$datadog" "$(git rev-parse --show-toplevel)/infra/stacks/ob
   echo "::error::infra/stacks/observability/nixos/grafana-provisioning/datadog/MAPPING.md is out of date. Run \`nix run .#render\` in infra/k8s/observability/cluster and commit the result." >&2
   exit 1
 fi
+slo=$(nix build --no-link --print-out-paths "$dir#slo-table")
+if ! diff --unified "$slo" "$(git rev-parse --show-toplevel)/infra/stacks/observability/nixos/grafana-provisioning/slo/SLO.md"; then
+  echo "::error::infra/stacks/observability/nixos/grafana-provisioning/slo/SLO.md is out of date. Run \`nix run .#render\` in infra/k8s/observability/cluster and commit the result." >&2
+  exit 1
+fi
 nix run "$dir#validate"

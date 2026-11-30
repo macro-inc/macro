@@ -1,6 +1,6 @@
 # Grafana alerting provisioning: contact points, the notification policy, the
-# rule groups and the mute timings, as the provisioning documents Grafana
-# reads.
+# rule groups (`rules`, and the SLO ones in `sloRules`) and the mute timings,
+# as the provisioning documents Grafana reads.
 #
 # `goalertUrl` is where Grafana reaches GoAlert's API, without a trailing slash.
 # The contact points read `$GRAFANA_ALERT_TOPIC_ARN`, `$GOALERT_GRAFANA_KEY`
@@ -9,6 +9,8 @@
 let
   # Datadog's monitors, ported in shadow (datadog/default.nix).
   datadog = import ./datadog { inherit lib; };
+  # Service level objectives' burn-rate rules (slo/default.nix).
+  slo = import ./slo { inherit lib; };
   # A mute timing that covers all time: a route with it sends nothing.
   muteAlways = "always";
   lokiQuery = expr: {
@@ -399,6 +401,25 @@ in
               }
             ];
           }
+          # SLO burn-rate rules (slo/) are in shadow too: one notification per
+          # service, objective and tier, however many of its windows burn.
+          {
+            receiver = "GoAlert notify";
+            object_matchers = [
+              [
+                "shadow"
+                "="
+                "slo"
+              ]
+            ];
+            group_by = [
+              "grafana_folder"
+              "service"
+              "slo"
+              "severity"
+            ];
+            repeat_interval = "4h";
+          }
           {
             receiver = "Macro team email";
             object_matchers = [
@@ -487,6 +508,14 @@ in
     ]
     ++ datadog.groups;
   };
+  # The SLO rules, as a document of their own: they are nearly half a
+  # megabyte, so the cluster keeps them out of the ConfigMap that holds the
+  # rest.
+  sloRules = {
+    apiVersion = 1;
+    inherit (slo) groups;
+  }
+  // lib.optionalAttrs (slo.deleteRules != [ ]) { inherit (slo) deleteRules; };
   inherit muteAlways;
   muteTimings = {
     apiVersion = 1;

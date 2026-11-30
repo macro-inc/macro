@@ -61,6 +61,11 @@
               inherit (pkgs) lib;
             }
           );
+          # Committed as grafana-provisioning/slo/SLO.md in the host stack:
+          # the objectives table.
+          slo-table =
+            pkgs.writeText "SLO.md"
+              (import ../../../stacks/observability/nixos/grafana-provisioning/slo { inherit (pkgs) lib; }).table;
           inherit (tools)
             render
             check

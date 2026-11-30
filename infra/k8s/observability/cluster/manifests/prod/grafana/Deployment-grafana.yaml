@@ -25,8 +25,8 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 79c552afd75a6c133898c41c2a6754fcfb80dcbb68d4a30603825d236b229342
-        checksum/provisioning: 4911921f4dc1971f917f648b2f1a3fdb222b24930662ef7c6673d560241ba399
+        checksum/config: f297f608061f5c0974dad743f6ccf17a4655525ce288088c552b1782d7d8cd1b
+        checksum/provisioning: 7c13d22d5a80d8ee2e5cffbad5f87cb4b186e3545e6fd3f73392259d10744bc0
         checksum/sc-dashboard-provider-config: e70bf6a851099d385178a76de9757bb0bef8299da6d8443602590e44f05fdf24
         kubectl.kubernetes.io/default-container: grafana
       labels:
@@ -138,9 +138,6 @@ spec:
             - mountPath: /etc/grafana/grafana.ini
               name: config
               subPath: grafana.ini
-            - mountPath: /etc/grafana/provisioning/alerting
-              name: grafana-alerting
-              readOnly: true
             - mountPath: /etc/grafana/provisioning/dashboards
               name: grafana-dashboard-providers
               readOnly: true
@@ -162,6 +159,9 @@ spec:
             - mountPath: /etc/grafana/dashboards/macro-email-focus
               name: grafana-dashboards-macro-email-focus
               readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-home
+              name: grafana-dashboards-macro-home
+              readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-postgres
               name: grafana-dashboards-macro-postgres
               readOnly: true
@@ -173,6 +173,9 @@ spec:
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-run-local
               name: grafana-dashboards-macro-run-local
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-slo
+              name: grafana-dashboards-macro-slo
               readOnly: true
             - mountPath: /etc/grafana/provisioning/datasources
               name: grafana-datasources
@@ -189,6 +192,9 @@ spec:
               readOnly: true
             - mountPath: /etc/grafana/database
               name: grafana-db
+              readOnly: true
+            - mountPath: /etc/grafana/provisioning/alerting
+              name: grafana-alerting
               readOnly: true
       enableServiceLinks: false
       securityContext:
@@ -222,9 +228,6 @@ spec:
             name: grafana
           name: config
         - configMap:
-            name: grafana-alerting
-          name: grafana-alerting
-        - configMap:
             name: grafana-dashboard-providers
           name: grafana-dashboard-providers
         - configMap:
@@ -246,6 +249,9 @@ spec:
             name: grafana-dashboards-macro-email-focus
           name: grafana-dashboards-macro-email-focus
         - configMap:
+            name: grafana-dashboards-macro-home
+          name: grafana-dashboards-macro-home
+        - configMap:
             name: grafana-dashboards-macro-postgres
           name: grafana-dashboards-macro-postgres
         - configMap:
@@ -257,6 +263,9 @@ spec:
         - configMap:
             name: grafana-dashboards-macro-run-local
           name: grafana-dashboards-macro-run-local
+        - configMap:
+            name: grafana-dashboards-macro-slo
+          name: grafana-dashboards-macro-slo
         - configMap:
             name: grafana-datasources
           name: grafana-datasources
@@ -273,3 +282,10 @@ spec:
         - name: grafana-db
           secret:
             secretName: grafana-db
+        - name: grafana-alerting
+          projected:
+            sources:
+              - configMap:
+                  name: grafana-alerting
+              - configMap:
+                  name: grafana-alerting-slo
