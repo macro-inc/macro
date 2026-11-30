@@ -214,6 +214,29 @@ it.each([
     },
     undefined,
   ],
+  [
+    'an invite to an unnamed group chat',
+    {
+      tag: 'channel_invite',
+      content: {
+        invitedBy: 'macro|sender@example.com',
+        channelName: 'Ada, Grace, Viewer',
+      },
+    },
+    undefined,
+  ],
+  [
+    'a message in a team channel named with a comma',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Sales, EMEA',
+        channelType: 'team',
+      },
+    },
+    'Sales, EMEA',
+  ],
 ] as const)(
   'keeps the name %s gives its channel for the phone split it opens',
   async (_, metadata, name) => {
