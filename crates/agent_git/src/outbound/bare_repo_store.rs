@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::io::AsyncWriteExt;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
 use crate::domain::ports::RepoStore;
@@ -17,6 +18,9 @@ const INITIAL_BRANCH: &str = "main";
 const INITIAL_AUTHOR_NAME: &str = "Macro";
 const INITIAL_AUTHOR_EMAIL: &str = "agents@macro.com";
 const INITIAL_COMMIT_MESSAGE: &str = "Initial workspace";
+
+#[cfg(test)]
+mod test;
 
 /// Errors from [`BareRepoStore`].
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +73,25 @@ impl BareRepoStore {
     }
 }
 
+/// One git subprocess, by subcommand, so a slow repo operation shows which
+/// git call (or the filesystem under it) took the time.
+fn git_span(command: &'static str) -> tracing::Span {
+    tracing::info_span!(
+        "agent_git.git",
+        git.command = command,
+        git.exit_code = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+    )
+}
+
+/// Mark `span` failed with git's exit code (absent when a signal killed it).
+fn record_git_failure(span: &tracing::Span, status: std::process::ExitStatus) {
+    if let Some(code) = status.code() {
+        span.record("git.exit_code", i64::from(code));
+    }
+    span.record("otel.status_code", "ERROR");
+}
+
 async fn run_git(
     command: &'static str,
     build: impl FnOnce(&mut tokio::process::Command),
@@ -76,8 +99,10 @@ async fn run_git(
     let mut git = git_command();
     build(&mut git);
 
+    let span = git_span(command);
     let output = git
         .output()
+        .instrument(span.clone())
         .await
         .map_err(|source| BareRepoStoreError::Io {
             action: "run git",
@@ -86,6 +111,7 @@ async fn run_git(
         })?;
 
     if !output.status.success() {
+        record_git_failure(&span, output.status);
         return Err(BareRepoStoreError::Git {
             command,
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
@@ -116,13 +142,19 @@ async fn git_stdout(
         path: PathBuf::from(command),
         source,
     };
-    let mut child = git.spawn().map_err(io)?;
-    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(input).await.map_err(io)?;
+    let span = git_span(command);
+    let output = async {
+        let mut child = git.spawn().map_err(io)?;
+        if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            pipe.write_all(input).await.map_err(io)?;
+        }
+        child.wait_with_output().await.map_err(io)
     }
-    let output = child.wait_with_output().await.map_err(io)?;
+    .instrument(span.clone())
+    .await?;
 
     if !output.status.success() {
+        record_git_failure(&span, output.status);
         return Err(BareRepoStoreError::Git {
             command,
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
@@ -148,12 +180,8 @@ const COMMIT_ATTEMPTS: usize = 3;
 /// Mode of a template file git records as executable.
 const EXECUTABLE_MODE: u32 = 0o755;
 
-/// Write `files` into `work_tree` and commit them into `git_dir`.
-async fn commit_template(
-    git_dir: &Path,
-    work_tree: &Path,
-    files: &[RenderedFile],
-) -> Result<(), BareRepoStoreError> {
+/// Write the template's files into the scratch work tree.
+async fn write_files(work_tree: &Path, files: &[RenderedFile]) -> Result<(), BareRepoStoreError> {
     for file in files {
         let path = work_tree.join(file.path);
 
@@ -172,6 +200,23 @@ async fn commit_template(
                 .map_err(io_error("mark template file executable", &path))?;
         }
     }
+
+    Ok(())
+}
+
+/// Write `files` into `work_tree` and commit them into `git_dir`.
+async fn commit_template(
+    git_dir: &Path,
+    work_tree: &Path,
+    files: &[RenderedFile],
+) -> Result<(), BareRepoStoreError> {
+    let bytes: usize = files.iter().map(|file| file.contents.len()).sum();
+    let write_span = tracing::info_span!(
+        "agent_git.repo.write_files",
+        files = i64::try_from(files.len()).unwrap_or(i64::MAX),
+        bytes = i64::try_from(bytes).unwrap_or(i64::MAX),
+    );
+    write_files(work_tree, files).instrument(write_span).await?;
 
     run_git("add", |git| {
         git.arg("--git-dir")
@@ -214,7 +259,10 @@ fn directory_size_bytes(path: &Path) -> std::io::Result<u64> {
 impl RepoStore for BareRepoStore {
     type Err = BareRepoStoreError;
 
-    #[tracing::instrument(skip_all, err)]
+    /// Each phase is a child span (`agent_git.repo.staging`, `.init`,
+    /// `.template`, `.publish`, `.cleanup`), each git call under it an `agent_git.git`, so
+    /// a slow create shows which step, and which git call, took the time.
+    #[tracing::instrument(name = "agent_git.repo.create", skip_all, fields(created = tracing::field::Empty), err)]
     async fn create_repo(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -226,6 +274,7 @@ impl RepoStore for BareRepoStore {
             .await
             .map_err(io_error("check repo", &repo_path))?
         {
+            tracing::Span::current().record("created", false);
             return Ok(false);
         }
 
@@ -239,6 +288,7 @@ impl RepoStore for BareRepoStore {
         let work_tree = staging.join("work");
 
         tokio::fs::create_dir_all(&work_tree)
+            .instrument(tracing::info_span!("agent_git.repo.staging"))
             .await
             .map_err(io_error("create staging directory", &work_tree))?;
 
@@ -253,29 +303,38 @@ impl RepoStore for BareRepoStore {
                 ])
                 .arg(&git_dir);
             })
+            .instrument(tracing::info_span!("agent_git.repo.init"))
             .await?;
 
-            commit_template(&git_dir, &work_tree, files).await?;
+            commit_template(&git_dir, &work_tree, files)
+                .instrument(tracing::info_span!("agent_git.repo.template"))
+                .await?;
 
-            match tokio::fs::rename(&git_dir, &repo_path).await {
-                Ok(()) => Ok(true),
-                // A concurrent create won the rename; its repo stands.
-                Err(_) if tokio::fs::try_exists(&repo_path).await.unwrap_or(false) => Ok(false),
-                Err(source) => Err(BareRepoStoreError::Io {
-                    action: "move repo into place",
-                    path: repo_path.clone(),
-                    source,
-                }),
+            async {
+                match tokio::fs::rename(&git_dir, &repo_path).await {
+                    Ok(()) => Ok(true),
+                    // A concurrent create won the rename; its repo stands.
+                    Err(_) if tokio::fs::try_exists(&repo_path).await.unwrap_or(false) => Ok(false),
+                    Err(source) => Err(BareRepoStoreError::Io {
+                        action: "move repo into place",
+                        path: repo_path.clone(),
+                        source,
+                    }),
+                }
             }
+            .instrument(tracing::info_span!("agent_git.repo.publish"))
+            .await
         }
         .await;
 
         let cleaned = tokio::fs::remove_dir_all(&staging)
+            .instrument(tracing::info_span!("agent_git.repo.cleanup"))
             .await
             .map_err(io_error("remove staging directory", &staging));
 
         let created = built?;
         cleaned?;
+        tracing::Span::current().record("created", created);
         Ok(created)
     }
 
