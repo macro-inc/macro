@@ -576,6 +576,7 @@ object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;
 only a company the owner left out leaves its contacts without one
-(`ContactWithoutCompany`, counted for this review only). Left open: a crash between creating a name-only company, an
+(`ContactWithoutCompany`, counted for this review only, and withdrawn once
+written for a contact matched to an existing one, which keeps its company). Left open: a crash between creating a name-only company, an
 address-less contact or a pipeline and recording its marker duplicates that
 one record. Deleted CRM copies are not re-imported (their targets read as live).
