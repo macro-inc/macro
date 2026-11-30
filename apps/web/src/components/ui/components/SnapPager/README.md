@@ -41,8 +41,11 @@ Keep static page content inert throughout movement; enable only settled controls
 - Buttons and keyboard use `next`, `previous`, or relative `goTo`. The first
   command scrolls smoothly; rapid commands advance immediately. Commands during
   native scrolling wait until native motion ends. `targetPosition` includes them.
-- Native motion never writes `scrollLeft`; idle track-boundary recentering,
-  programmatic navigation, resize, and reset own physical offset changes.
+- Native motion never writes `scrollLeft` while a gesture is held or moving.
+  After desktop wheel or mouse motion is quiet, a fractional resting offset
+  realigns to the nearest page. Touch keeps mandatory native snapping, and
+  queued commands take priority over that correction. Idle track-boundary
+  recentering, programmatic navigation, resize, and reset also own offset changes.
 - `onSettle` reports the distance since the last settled position. A
   fresh contact or rising wheel impulse calls `onNavigationCancel`, including
   when only the caller has a deferred date request. Settlement callbacks can

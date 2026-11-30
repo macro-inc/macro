@@ -121,6 +121,8 @@ export function createSnapPager(
   let lockedPosition = 0;
   let lastWheelMagnitude = 0;
   let navigationVersion = 0;
+  // Keep the last native input source through late, event-only momentum tails.
+  let desktopGesture = false;
 
   const held = () => touchHeld || pointerHeld;
   const targetPosition = () => queuedTarget ?? commandTarget ?? position();
@@ -248,7 +250,17 @@ export function createSnapPager(
         writeTarget(commandTarget, false);
       }
       commandTarget = undefined;
+    } else if (
+      desktopGesture &&
+      !locked() &&
+      fractionalPosition() !== position()
+    ) {
+      // Desktop proximity snapping can stop mid-page. Correct only after
+      // native movement is quiet; touch keeps its mandatory native snap.
+      writeTarget(position(), false);
     }
+    clearFrame();
+    clearNoScroll();
     setPhase('idle');
     lastWheelMagnitude = 0;
     report();
@@ -314,6 +326,7 @@ export function createSnapPager(
     // A fresh rising impulse supersedes a queued command, not its decaying tail.
     if (magnitude > lastWheelMagnitude * 1.5) cancelRequests();
     lastWheelMagnitude = magnitude;
+    desktopGesture = true;
     beginNative();
     lastMoveAt = Date.now();
     startFrame();
@@ -323,6 +336,7 @@ export function createSnapPager(
     if (!held() && phase() !== 'idle') startFrame();
   };
   const touchStart = () => {
+    desktopGesture = false;
     if (!touchHeld) cancelRequests();
     touchHeld = true;
     clearNoScroll();
@@ -335,6 +349,7 @@ export function createSnapPager(
   };
   const pointerStart = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
+    desktopGesture = true;
     if (!pointerHeld) cancelRequests();
     pointerHeld = true;
     clearNoScroll();
@@ -407,6 +422,7 @@ export function createSnapPager(
     commandTarget = undefined;
     queuedTarget = undefined;
     setNativeScrolling(false);
+    desktopGesture = false;
     setPhase('idle');
   };
 
@@ -453,6 +469,7 @@ export function createSnapPager(
       commandTarget = undefined;
       queuedTarget = undefined;
       lastCommandAt = undefined;
+      desktopGesture = false;
       reportedPosition = 0;
       needsAlignment = false;
       batch(() => {
