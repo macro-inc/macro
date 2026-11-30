@@ -1275,7 +1275,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   failed download and retried once from bytes.
 - Drain browser cache engines once their last visible consumer has been hidden
   for a second while another tab is visible, or for `HIDDEN_OWNER_IDLE_MS` (3 min)
-  while none is, except in WebKit, which may freeze a hidden page unannounced;
+  while none is, except in WebKit and Gecko on Android, which may freeze a hidden
+  page unannounced;
   an owner page that hears `freeze` leaves as for the back-forward cache. Then
   park without retiring clients, unless a queue head one of
   their pages claimed is still out: an engine of this build, hidden if need be,

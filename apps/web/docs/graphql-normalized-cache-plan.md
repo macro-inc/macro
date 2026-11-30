@@ -295,11 +295,11 @@ brings the drain forward to the end of the owner's first second, and a drain
 once due stays due. Three minutes is below the five after which Chromium may
 freeze a background page. The owner is kept only where a page is frozen after
 being told (Chromium's `freeze` event, detected by `navigator.userAgentData`)
-or is not frozen while hidden (Gecko). A page that hears `freeze` while it runs
+or is not frozen while hidden (desktop Gecko). A page that hears `freeze` while it runs
 the engine leaves as for the back-forward cache (the database is kept) and
 joins again on `resume`. WebKit can suspend a hidden page without a word, and a
-suspended owner keeps the database from every tab, so there a hidden owner
-still drains after a second. An engine
+suspended owner keeps the database from every tab, so there, and in Gecko on
+Android, a hidden owner still drains after a second. An engine
 already loading/opening first finishes startup before draining, and the time its
 page was hidden meanwhile counts. The runtime waits
 for admitted work and closes OPFS before acknowledging. Only then may another
