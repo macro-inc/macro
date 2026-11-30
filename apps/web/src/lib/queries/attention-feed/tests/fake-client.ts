@@ -30,9 +30,10 @@ export type FakeQuery = {
   fail(message: string): void;
   /**
    * Shows `data` the way the normalized cache shows a network read, before
-   * it is stored; the cache keeps the previous page until `store` is called.
+   * it is stored; the cache keeps the previous page until `store` is called,
+   * or for good after `lose`, as when the write fails.
    */
-  resolveUnstored(data: unknown): { store(): void };
+  resolveUnstored(data: unknown): { store(): void; lose(): void };
 };
 
 export type FakeSubscription = {
@@ -53,6 +54,14 @@ export type FakeCacheWrite = {
 };
 
 const variablesKey = (variables: unknown) => JSON.stringify(variables ?? {});
+
+/** A stand-in for urql's operation key: one number per set of variables. */
+const operationKey = (variables: unknown) => {
+  let hash = 0;
+  for (const char of variablesKey(variables))
+    hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  return hash;
+};
 
 /**
  * A urql client for an attention feed: queries stay pending until answered,
@@ -77,8 +86,12 @@ export function createFakeAttentionFeedClient(
     context: Partial<OperationContext> = {}
   ) => {
     const subject = makeSubject<OperationResult<D, V>>();
-    const operation = { kind: 'query', context } as Operation<D, V>;
     const variables = (request.variables ?? {}) as Record<string, unknown>;
+    const operation = {
+      kind: 'query',
+      context,
+      key: operationKey(variables),
+    } as Operation<D, V>;
     queries.push({
       variables,
       context,
@@ -94,11 +107,13 @@ export function createFakeAttentionFeedClient(
       },
       resolveUnstored: (data) => {
         let store = () => {};
-        const persistence = new Promise<undefined>((resolve) => {
+        let lose = () => {};
+        const persistence = new Promise<string | undefined>((resolve) => {
           store = () => {
             cached.set(variablesKey(variables), data);
-            resolve(undefined);
+            resolve('revision');
           };
+          lose = () => resolve(undefined);
         });
         subject.next({
           operation,
@@ -108,7 +123,7 @@ export function createFakeAttentionFeedClient(
             __macroNormalizedCache: { source: 'live-network', persistence },
           },
         } as unknown as OperationResult<D, V>);
-        return { store };
+        return { store, lose };
       },
     });
     return subject.source;

@@ -886,6 +886,36 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).toContain('document:doc-a#task');
   });
 
+  it('keeps hiding a row the read after a clear still lists when a change of filter cuts the next read short', async () => {
+    vi.useFakeTimers();
+    const [scope, setScope] = createSignal<InboxScope>({
+      rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
+    });
+    const { fake, feed, rowIds } = setup(
+      {
+        ClearNotificationInbox: {
+          clearNotificationInbox: { clear: wireClear('DONE') },
+        },
+        NotificationInboxClears: clearReads([]),
+      },
+      scope
+    );
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB]));
+    await flush();
+    await feed.clear({ rowTypes: ['task'], unreadOnly: false });
+    fake.queries.at(-1)?.resolve(inboxPage([docA, docB]));
+    await flush();
+
+    // The next read starts, then the filter changes before it lands.
+    await vi.advanceTimersByTimeAsync(2_000);
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES });
+    await flush();
+
+    expect(rowIds()).not.toContain('document:doc-a#task');
+  });
+
   it('shows what an undo restored when its reply and hint are lost and the first read of the clear fails', async () => {
     vi.useFakeTimers();
     let reads = 0;
@@ -1246,6 +1276,55 @@ describe('createNotificationInboxSource', () => {
       'document:doc-c#top_level',
       'document:doc-b#top_level',
     ]);
+  });
+
+  it('reads the inbox again instead of placing a live change when the read before it is not stored in time', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = await loaded();
+
+    const refreshing = feed.refresh();
+    await flush();
+    // doc-a has left the inbox. The cache never gets to store the read.
+    fake.queries.at(-1)?.resolveUnstored(inboxPage([docB]));
+    await refreshing;
+    await flush();
+    const reads = fake.queries.length;
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(docC)],
+    });
+    await flush();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(fake.queries.length).toBe(reads + 1);
+    expect(rowIds()).toEqual(['document:doc-b#top_level']);
+    fake.queries.at(-1)?.resolve(inboxPage([docC, docB]));
+    await flush();
+    expect(rowIds()).toEqual([
+      'document:doc-c#top_level',
+      'document:doc-b#top_level',
+    ]);
+  });
+
+  it('reads the inbox again instead of placing a live change when the read before it could not be stored', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, rowIds } = await loaded();
+
+    const refreshing = feed.refresh();
+    await flush();
+    // doc-a has left the inbox. Storing the read fails.
+    const read = fake.queries.at(-1)?.resolveUnstored(inboxPage([docB]));
+    await refreshing;
+    await flush();
+    const reads = fake.queries.length;
+    fake.subscriptions[0].next({
+      notificationInboxUpdates: [upsertedPatch(docC)],
+    });
+    await flush();
+    read?.lose();
+    await flush();
+
+    expect(fake.queries.length).toBe(reads + 1);
+    expect(rowIds()).not.toContain('document:doc-a#top_level');
   });
 
   it('hides the rows of a clear another device started, as soon as it hears of it', async () => {

@@ -19,40 +19,97 @@ export const ATTENTION_FEED_RESUBSCRIBE_DELAY_MS = 3_000;
 /** Longest delay between attempts while the live stream keeps failing. */
 export const ATTENTION_FEED_MAX_RESUBSCRIBE_DELAY_MS = 60_000;
 
-/** Forgets a page read's cache write once it has settled. */
-async function forgetWhenStored(
-  writing: Set<Promise<unknown>>,
+/**
+ * Longest a live change waits for the feed's page reads to be stored. After
+ * that it is not placed: the feed is read again, which brings it too.
+ */
+export const ATTENTION_FEED_PAGE_WRITE_WAIT_MS = 10_000;
+
+type PageWritesState = {
+  writing: Set<Promise<unknown>>;
+  /** Pages whose latest read was shown but not stored, by operation key. */
+  unstored: Set<number>;
+};
+
+/** Records how a page read's cache write ended, once it has. */
+async function settlePageWrite(
+  state: PageWritesState,
+  page: number,
   write: Promise<unknown>
 ) {
   try {
-    await write;
+    // A write that failed, was refused, or was superseded ends without a
+    // revision; the cache then still holds what the read replaced.
+    if ((await write) === undefined) state.unstored.add(page);
+    else state.unstored.delete(page);
   } finally {
-    writing.delete(write);
+    state.writing.delete(write);
   }
+}
+
+async function settled(work: Promise<unknown>) {
+  await work;
+  return true;
+}
+
+/** Whether `work` settles within `ms`. */
+async function settlesWithin(work: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      settled(work),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Waits for every page write, also those that start meanwhile. */
+async function drainPageWrites(state: PageWritesState) {
+  const deadline = Date.now() + ATTENTION_FEED_PAGE_WRITE_WAIT_MS;
+  while (state.writing.size > 0) {
+    const all = Promise.all([...state.writing]);
+    if (!(await settlesWithin(all, deadline - Date.now()))) return false;
+  }
+  return state.unstored.size === 0;
 }
 
 /**
  * The cache writes of a feed's page reads. The cache shows a read before it
- * has stored it, so a change placed in that gap would read the page the
- * read replaced and write it back over the read. Give `observe` to the paged
- * query's `onResult` and `stored` to the live feed's `pagesStored`.
+ * has stored it, so a change placed in that gap, or after the write failed,
+ * would read the page the read replaced and write it back over the read.
+ * Give `observe` to the paged query's `onResult` and `stored` to the live
+ * feed's `pagesStored`.
  */
 export function createPageWrites() {
-  const writing = new Set<Promise<unknown>>();
+  const state: PageWritesState = { writing: new Set(), unstored: new Set() };
   return {
-    observe(result: Pick<OperationResult, 'extensions'>) {
+    observe(
+      result: Pick<OperationResult, 'extensions' | 'operation' | 'data'> & {
+        error?: unknown;
+      }
+    ) {
+      // A failed read shows nothing new, so the cache still matches it.
+      if (result.data == null || result.error) return;
       const metadata = normalizedCacheResultMetadata(result);
       if (metadata?.source !== 'live-network' || !metadata.persistence) return;
-      // It never rejects, and ends: the cache refuses a write that waits
-      // 30 s for its owner while a page is visible.
+      // It never rejects.
       const write = metadata.persistence;
-      writing.add(write);
-      fireAndForget(forgetWhenStored(writing, write), 'attention-feed');
+      state.writing.add(write);
+      fireAndForget(
+        settlePageWrite(state, result.operation.key, write),
+        'attention-feed'
+      );
     },
-    /** Resolves once every page read seen so far is stored. */
-    stored: async () => {
-      await Promise.all([...writing]);
-    },
+    /**
+     * Whether every page read seen so far, and while waiting, is stored;
+     * false when one is not, or they take longer than
+     * `ATTENTION_FEED_PAGE_WRITE_WAIT_MS`.
+     */
+    stored: () => drainPageWrites(state),
   };
 }
 
@@ -80,8 +137,8 @@ export type LiveAttentionFeedOptions<
   enabled: Accessor<boolean>;
   shape: AttentionFeedShape<Page, Entry, Patch>;
   query: LiveAttentionFeedQuery;
-  /** Resolves once the page reads shown so far are stored (`createPageWrites`). */
-  pagesStored?: () => Promise<void>;
+  /** Whether the page reads shown so far are stored (`createPageWrites`). */
+  pagesStored?: () => Promise<boolean>;
   /** The cached page query and the variables of the page read at `cursor`. */
   pages: {
     cachedQuery: AttentionFeedCachedQuery;
@@ -144,7 +201,8 @@ export function createLiveAttentionFeed<
         await query.refetch({ requestPolicy: 'network-only' });
         options.onRefetched?.();
       } while (readAgain);
-      landed = query.error == null;
+      // A read cut short by a change of filter left the old pages up.
+      landed = query.error == null && !query.isFetching;
     } catch (error) {
       console.warn('Attention feed refresh failed', error);
     } finally {
@@ -193,10 +251,14 @@ export function createLiveAttentionFeed<
       // A page read that just landed is registered by the query's `onResult`,
       // which runs right after the read is shown, and so after this started.
       await Promise.resolve();
-      // Unbounded here, so a read is never written over with what it
-      // replaced; the cache bounds its own writes (`createPageWrites`).
-      await options.pagesStored?.();
+      const stored = (await options.pagesStored?.()) ?? true;
       if (resets !== started) return;
+      // Placing it now could write a page over a read the cache has not
+      // stored; a fresh read brings the change.
+      if (!stored) {
+        fireAndForget(refetch(), surface);
+        return;
+      }
       const pages = loadedPages();
       const placed = await writeAttentionFeedPatches(
         options.shape,
