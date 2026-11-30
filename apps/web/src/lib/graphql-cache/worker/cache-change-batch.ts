@@ -64,7 +64,14 @@ export class CacheChangeBatch {
     }
     const previous = this.pending.get(push.kind);
     if (previous) {
+      // Hints are honoured only from the current authority, so a batch keeps
+      // its generation when every push shares it, and drops it otherwise.
+      const authorityGeneration =
+        previous.push.authorityGeneration === push.authorityGeneration
+          ? push.authorityGeneration
+          : undefined;
       push = {
+        ...(authorityGeneration === undefined ? {} : { authorityGeneration }),
         kind: push.kind,
         revision: push.revision,
         ...mergeRefreshHints(previous.push, push),
