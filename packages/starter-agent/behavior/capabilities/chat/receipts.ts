@@ -33,6 +33,8 @@ export type Receipts = {
   readonly of: (wakeId: string) => Promise<readonly Receipt[]>;
   /** Forgets a wake's receipts, once whoever needed them has read them. */
   readonly clear: (wakeId: string) => Promise<void>;
+  /** Forgets every wake whose latest receipt is older than `before`: wakes nobody reads back (a task's, a schedule's). */
+  readonly sweep: (before: Temporal.Instant) => Promise<void>;
 };
 
 /** What a wake's receipts in one channel amount to. */
@@ -96,5 +98,22 @@ export const receipts = ({
   },
   clear: async (wake) => {
     if (safe(wake)) await disk.remove(join(directory, wake));
+  },
+  sweep: async (before) => {
+    for (const wake of await disk.list(directory)) {
+      if (!safe(wake)) continue;
+      const folder = join(directory, wake);
+      const times = (
+        await Promise.all(
+          (
+            await disk.list(folder)
+          ).map((name) => readJson(disk, join(folder, name), Receipt))
+        )
+      ).flatMap((receipt) =>
+        receipt === undefined ? [] : [Temporal.Instant.from(receipt.at)]
+      );
+      if (times.every((at) => Temporal.Instant.compare(at, before) < 0))
+        await disk.remove(folder);
+    }
   },
 });

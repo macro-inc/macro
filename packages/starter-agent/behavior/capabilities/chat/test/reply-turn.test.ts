@@ -153,3 +153,23 @@ test('outside a wake, a send leaves no receipt', async () => {
   await store.record({ kind: 'post', channelId: 'dm1', messageId: 'p1' });
   expect(disk.files.size).toBe(0);
 });
+
+test("a wake's receipts nobody read back are swept once a day old; newer ones stay", async () => {
+  const disk = memoryDisk();
+  const clock = fixedClock('2026-11-30T20:00:00Z');
+  const store = (wakeId: string | undefined) =>
+    receipts({
+      disk,
+      join,
+      directory: 'run/chat/receipts',
+      clock,
+      wakeId,
+      id: () => crypto.randomUUID(),
+    });
+  await store('old').record({ kind: 'post', channelId: 'c', messageId: '1' });
+  clock.advance(25 * 3_600_000);
+  await store('new').record({ kind: 'post', channelId: 'c', messageId: '2' });
+  await store(undefined).sweep(clock.now().subtract({ hours: 24 }));
+  expect(await store(undefined).of('old')).toEqual([]);
+  expect(await store(undefined).of('new')).toHaveLength(1);
+});

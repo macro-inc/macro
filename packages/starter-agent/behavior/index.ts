@@ -77,7 +77,8 @@ export const assistant = (
   const later = laterContext(
     base,
     scheduled.decorations.schedules,
-    chat.decorations.chat
+    chat.decorations.chat,
+    chat.decorations.receipts
   );
   const people = peopleContext(base, chat.decorations, claude);
   const calls = callsContext(base, {

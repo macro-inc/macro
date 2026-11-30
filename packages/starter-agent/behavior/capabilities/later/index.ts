@@ -41,6 +41,8 @@ export type LaterContext = {
   readonly work: Work;
   /** The tasks whose runs are going in this process. */
   readonly running: Set<string>;
+  /** What the agent's process is doing for each task (`forTask`). */
+  readonly locks: Map<string, Promise<unknown>>;
   readonly tasks: Tasks;
   readonly post: Post;
   readonly clock: Clock;

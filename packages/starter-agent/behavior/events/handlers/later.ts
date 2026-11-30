@@ -50,6 +50,39 @@ export type Running = Pick<LaterContext, 'tasks' | 'post' | 'clock'> & {
   readonly log: Pick<Log, 'event'>;
   /** The tasks whose runs are going in this process. A run on record as running, but not here, was lost to a restart. */
   readonly running: Set<string>;
+  /** What the agent's process is doing for each task, so it does one thing at a time per task. */
+  readonly locks: Map<string, Promise<unknown>>;
+};
+
+/**
+ * Runs `work` for a task once whatever the agent's process is already doing
+ * for it has finished: the end of its run and a quiet check never
+ * interleave, so neither writes back a record the other has moved on from.
+ */
+export const forTask = async <Value>(
+  locks: Map<string, Promise<unknown>>,
+  taskId: string,
+  work: () => Promise<Value>
+): Promise<Value> => {
+  // What is kept in `locks` never rejects, so awaiting it only waits.
+  const before = locks.get(taskId);
+  const mine = (async () => {
+    await before;
+    return work();
+  })();
+  const settled = (async () => {
+    try {
+      await mine;
+    } catch {
+      // The caller hears of it; the next one only waits.
+    }
+  })();
+  locks.set(taskId, settled);
+  try {
+    return await mine;
+  } finally {
+    if (locks.get(taskId) === settled) locks.delete(taskId);
+  }
 };
 
 /** How a run ended, from what the agent reported. */
@@ -112,13 +145,15 @@ export const settle = async (
   }
   const final = finalOf(record);
   const reported = final?.delivery.status === 'posted';
+  // A final word that didn't get through is tried once more as it was
+  // written; a run that gave none has one said for it.
   const fallback =
     reported || record.task.channelId === undefined
       ? undefined
       : await deliver(
           post,
           record.task,
-          fallbackText(record.task.label, ending)
+          final?.text ?? fallbackText(record.task.label, ending)
         );
   const run: Run = {
     status: 'finished',
@@ -176,7 +211,9 @@ export const runTask = async (
             (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
           );
         recordOutcome(span, 'agent.schedule', woke);
-        const { final } = await settle(context, taskId, endingOf(woke));
+        const { final } = await forTask(context.locks, taskId, () =>
+          settle(context, taskId, endingOf(woke))
+        );
         span.set('agent.task.final', final);
         if (final === 'fallback_failed') span.fail?.('final_not_delivered');
       },
@@ -198,48 +235,50 @@ export const checkQuiet = async (
 ): Promise<'gone' | 'lost' | 'quiet' | 'active'> => {
   const { tasks, post, clock, schedules, trace } = context;
   const taskId = taskOfQuiet(name);
-  return trace(quietSpan, async (span) => {
-    span.set('agent.task_id', taskId);
-    const record = await tasks.read(taskId);
-    const verdict = await (async () => {
-      if (record?.run === undefined || record.run.status === 'finished') {
-        await schedules.remove(name);
-        return 'gone' as const;
-      }
-      if (!context.running.has(taskId)) {
-        await settle(context, taskId, 'lost');
-        return 'lost' as const;
-      }
-      const now = clock.now();
-      const since = lastActivity(record);
-      const quietFor = since === undefined ? undefined : now.since(since);
-      if (
-        quietFor === undefined ||
-        Temporal.Duration.compare(quietFor, quietAfter) < 0
-      ) {
-        await scheduleQuietCheck(
-          context,
-          taskId,
-          quietFor === undefined ? quietAfter : quietAfter.subtract(quietFor)
+  return trace(quietSpan, (span) =>
+    forTask(context.locks, taskId, async () => {
+      span.set('agent.task_id', taskId);
+      const record = await tasks.read(taskId);
+      const verdict = await (async () => {
+        if (record?.run === undefined || record.run.status === 'finished') {
+          await schedules.remove(name);
+          return 'gone' as const;
+        }
+        if (!context.running.has(taskId)) {
+          await settle(context, taskId, 'lost');
+          return 'lost' as const;
+        }
+        const now = clock.now();
+        const since = lastActivity(record);
+        const quietFor = since === undefined ? undefined : now.since(since);
+        if (
+          quietFor === undefined ||
+          Temporal.Duration.compare(quietFor, quietAfter) < 0
+        ) {
+          await scheduleQuietCheck(
+            context,
+            taskId,
+            quietFor === undefined ? quietAfter : quietAfter.subtract(quietFor)
+          );
+          return 'active' as const;
+        }
+        const notice = await deliver(
+          post,
+          record.task,
+          quietText(record.task.label, Math.round(quietFor.total('minutes')))
         );
-        return 'active' as const;
-      }
-      const notice = await deliver(
-        post,
-        record.task,
-        quietText(record.task.label, Math.round(quietFor.total('minutes')))
-      );
-      span.set('agent.task.quiet_notice', notice.status);
-      await tasks.saveRun(taskId, {
-        ...record.run,
-        quietNoticeAt: isoText(now),
-      });
-      await scheduleQuietCheck(context, taskId, quietAgain);
-      return 'quiet' as const;
-    })();
-    span.set('agent.task.quiet_verdict', verdict);
-    return verdict;
-  });
+        span.set('agent.task.quiet_notice', notice.status);
+        await tasks.saveRun(taskId, {
+          ...record.run,
+          quietNoticeAt: isoText(now),
+        });
+        await scheduleQuietCheck(context, taskId, quietAgain);
+        return 'quiet' as const;
+      })();
+      span.set('agent.task.quiet_verdict', verdict);
+      return verdict;
+    })
+  );
 };
 
 export const laterHandlers = (
@@ -248,7 +287,6 @@ export const laterHandlers = (
 ) =>
   behavior<
     LaterContext & {
-      readonly running: Set<string>;
       readonly schedules: Pick<Schedules, 'set' | 'remove'>;
       readonly trace: Trace;
       readonly log: Log;

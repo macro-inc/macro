@@ -4,7 +4,14 @@ import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/claude.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
-import { checkQuiet, runTask, settle } from '../../../events/handlers/later.ts';
+import {
+  checkQuiet,
+  forTask,
+  runTask,
+  settle,
+} from '../../../events/handlers/later.ts';
+import { receipts } from '../../chat/receipts.ts';
+import { laterContext } from '../context.ts';
 import {
   finishTask,
   later,
@@ -105,6 +112,7 @@ const area = (options: { readonly failPosts?: boolean } = {}) => {
     work,
     spans: traced,
     running: new Set<string>(),
+    locks: new Map<string, Promise<unknown>>(),
     log: {
       event: async (_stream: string, entry: object) => {
         logged.push(entry);
@@ -463,4 +471,80 @@ test('a final word that cannot be posted is recorded as undelivered, never as de
   expect((await context.tasks.read(id))?.run?.fallback).toEqual({
     status: 'failed',
   });
+});
+
+test('the acknowledgement leaves a receipt under the wake that handed the task over, so its reply run counts as answered', async () => {
+  const disk = memoryDisk();
+  const clock = fixedClock(start);
+  const wakeReceipts = receipts({
+    disk,
+    join,
+    directory: 'run/chat/receipts',
+    clock,
+    wakeId: 'w1',
+    id: () => crypto.randomUUID(),
+  });
+  const schedules = scheduler({ store: memoryStore(), clock, tz: 'UTC' });
+  const { work } = laterContext(
+    {
+      clock,
+      disk,
+      join,
+      trace: (_name, run) =>
+        run({ set: () => undefined, traceparent: () => undefined }),
+      state: { run: (owner: string) => `run/${owner}` },
+    },
+    schedules,
+    {
+      send: async (channelId) => ({ channelId, messageId: 'ack1' }),
+      reply: async (channelId) => ({ channelId, messageId: 'ack2' }),
+    },
+    wakeReceipts
+  ).decorations;
+  await work.start({ task: 'x', label: 'y', channelId: 'dm1', ack: 'On it.' });
+  expect(await wakeReceipts.of('w1')).toEqual([
+    { kind: 'post', channelId: 'dm1', messageId: 'ack1', at: start },
+  ]);
+});
+
+test('a quiet check waiting on the end of a run never brings it back to life', async () => {
+  const context = area();
+  const { id } = await context.work.start({
+    task: 'x',
+    label: 'sign up',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.tasks.saveRun(id, { status: 'running', startedAt: start });
+  context.running.add(id);
+  context.clock.advance(11 * 60_000);
+  const ending = forTask(context.locks, id, () => settle(context, id, 'done'));
+  const checked = checkQuiet(context, `${quietPrefix}1`);
+  await ending;
+  expect(await checked).toBe('gone');
+  expect((await context.tasks.read(id))?.run?.status).toBe('finished');
+  expect(context.posted.map(({ text }) => text)).not.toContain(
+    expect.stringContaining('Still on')
+  );
+  expect(await context.schedules.list()).toEqual([]);
+});
+
+test('a final word that did not get through is tried again as it was written', async () => {
+  const context = area();
+  const { id } = await context.work.start({
+    task: 'x',
+    label: 'y',
+    channelId: 'dm1',
+    ack: 'On it.',
+  });
+  await context.tasks.addReport(id, {
+    kind: 'final',
+    text: 'Signed up as asked.',
+    outcome: 'done',
+    delivery: { status: 'failed' },
+  });
+  expect(await settle(context, id, 'done')).toEqual({
+    final: 'fallback_posted',
+  });
+  expect(context.posted.at(-1)?.text).toBe('Signed up as asked.');
 });

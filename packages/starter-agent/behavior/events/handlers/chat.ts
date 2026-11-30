@@ -105,7 +105,7 @@ export type Replying = {
   readonly typing: Pick<ChatContext['typing'], 'stop'>;
   readonly history: Pick<ChatContext['history'], 'answered'>;
   readonly unanswered: Pick<ChatContext['unanswered'], 'push'>;
-  readonly receipts: Pick<ChatContext['receipts'], 'of' | 'clear'>;
+  readonly receipts: Pick<ChatContext['receipts'], 'of' | 'clear' | 'sweep'>;
   readonly wakes: Pick<Wakes, 'of'>;
   readonly log: Pick<ChatContext['log'], 'event'>;
   readonly clock: ChatContext['clock'];
@@ -220,6 +220,8 @@ export const replyTurn = (
         messages.map(({ id }) => id)
       );
       if (wakeId !== undefined) await receipts.clear(wakeId);
+      // Other wakes' receipts nobody reads back go once they are a day old.
+      await receipts.sweep(clock.now().subtract({ hours: 24 }));
     },
     last?.traceparent
   );

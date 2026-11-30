@@ -132,9 +132,13 @@ export const react = async (
  * mustn't be empty or a flag.
  */
 export const dmOwner = async (
-  { chat, config }: ChatContext,
+  context: ChatContext,
   { text }: { readonly text: string }
-): Promise<Posted> => chat.dm(config.owner, message(text));
+): Promise<Posted> => {
+  const posted = await context.chat.dm(context.config.owner, message(text));
+  await context.receipts.record({ kind: 'post', ...posted });
+  return posted;
+};
 
 /**
  * DM someone in Macro, by their Macro id.
@@ -143,12 +147,14 @@ export const dmOwner = async (
  * flag.
  */
 export const dmPerson = async (
-  { chat }: ChatContext,
+  context: ChatContext,
   { userId, text }: { readonly userId: string; readonly text: string }
 ): Promise<Posted> => {
   if (!userId.startsWith('macro|'))
     throw new Error('userId: must start with "macro|"');
-  return chat.dm(userId, message(text));
+  const posted = await context.chat.dm(userId, message(text));
+  await context.receipts.record({ kind: 'post', ...posted });
+  return posted;
 };
 
 /**
