@@ -1,8 +1,12 @@
 import type { FeedEntry } from './lists';
 import type { Topic } from './suggestion';
 
-/** A section groups rows only from this many: a heading over one row says nothing the row doesn't. */
-const MIN_ROWS = 2;
+/**
+ * The keys a section has: an area of the person's work (`area:security`).
+ * Earlier generations sorted by sender or event (`customer:acme`); their
+ * topics stay in the feed until it is generated again, and group nothing.
+ */
+const AREA = 'area:';
 
 /** A topic's colour on the page, told apart from the topics it is shown with. */
 export type TopicHue =
@@ -63,9 +67,10 @@ function huesOf(keys: readonly string[]): Map<string, TopicHue> {
 }
 
 /**
- * The topics that group `entries`, in the order of their first rows. A row
- * that settled during the visit still counts towards its topic's two, so a
- * topic doesn't come apart while the person works through it.
+ * The topics that group `entries`, in the order of their first rows: every
+ * topic with a row, since a topic is an area of the person's work that keeps
+ * its place night to night. Only areas group rows. A row that settled during the visit still
+ * counts, so a topic doesn't come apart while the person works through it.
  */
 export function shownTopics(
   entries: readonly FeedEntry[],
@@ -74,9 +79,10 @@ export function shownTopics(
   const byKey = new Map<string, FeedEntry[]>();
   for (const entry of entries) {
     const key = entry.suggestion.topic?.key;
-    if (key) byKey.set(key, [...(byKey.get(key) ?? []), entry]);
+    if (key?.startsWith(AREA))
+      byKey.set(key, [...(byKey.get(key) ?? []), entry]);
   }
-  const shown = [...byKey].filter(([, rows]) => rows.length >= MIN_ROWS);
+  const shown = [...byKey];
   const hues = huesOf(shown.map(([key]) => key));
 
   return shown.map(([key, rows]) => {
