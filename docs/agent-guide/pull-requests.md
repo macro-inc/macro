@@ -119,16 +119,20 @@ agent-session PR status through the Soup GraphQL subscription, without refetchin
 all lists. This includes check runs, submitted reviews, head pushes
 (`pull_request.synchronize`), merge, close, and reopen. When Reviews uses REST,
 the existing `github_pull_request_updated` gateway message patches only cached
-matching rows. The same message refreshes only matching open PR details and
-mergeability batches; unrelated lists and details stay untouched.
+matching rows and removes rows that leave the list's status filter, such as a
+closed PR in the Open list. Pending grouped reads cannot overwrite a newer push.
+The same message refreshes only matching open PR details and mergeability
+batches; unrelated lists and details stay untouched.
 
 Reviews items include the latest review per reviewer, the aggregate review
 decision, and requested reviewers' stable GitHub IDs (compare with the linked
 viewer's GitHub ID). Visible list rows share the board's batched live
-mergeability lookup. `hasConflicts` is unknown until GitHub answers; it has no
+mergeability lookup. A known conflict appears as a **Conflicts** pill on the
+list row. `hasConflicts` stays unknown until GitHub answers and has no
 conflicting-file list. Merge/close actors and times live in existing PR metadata;
-older PRs have no actor name until one is received, and reopening clears all
-four closing fields. There is no historical backfill.
+older PRs have no actor name until one is received. Only a confirmed reopen
+clears the four closing fields; sparse comment updates retain the last known
+status and attribution. There is no historical backfill.
 
 To verify, keep a list row, board card, and PR detail open and change the PR in
 GitHub. Include a team-owned PR and a PR also stored for your personal account.
