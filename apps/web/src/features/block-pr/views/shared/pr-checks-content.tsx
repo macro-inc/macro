@@ -131,7 +131,8 @@ export function PrChecksGroups(
           return (
             <Layer offset={props.sheet ? 1 : 0}>
               <section
-                data-check-group={outcome}
+                role="group"
+                aria-label={groupLabel(outcome)}
                 class={cn(
                   'min-w-0 shrink-0',
                   props.sheet && 'rounded-3xl bg-surface p-1'

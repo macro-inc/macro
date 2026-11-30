@@ -2,8 +2,6 @@ import { MobileDrawer } from '@app/components/app/mobile/MobileDrawer';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
-import FileDashed from '@icon/system/regular/file-dashed.svg';
-import XCircle from '@icon/system/regular/x-circle.svg';
 import { Button } from '@ui';
 import { Match, Show, Switch } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
@@ -12,7 +10,7 @@ import type { PrActionKey } from '../../primitives/create-pr-actions';
 import { prLifecycleStatus } from '../../primitives/pr-page-state';
 import { PrMergeButton } from './pr-merge-box';
 
-/** The first Details group owns lifecycle writes; generic entity actions stay separate. */
+/** Details keeps only the state-appropriate primary control. */
 export function PrDetailsActions(props: {
   page: PrPageReadModel;
   onAction: () => void;
@@ -21,9 +19,12 @@ export function PrDetailsActions(props: {
   const flow = useFlow();
   const status = () => prLifecycleStatus(props.page.pullRequest);
   const available = () =>
-    status() !== 'merged' &&
-    actions.changeState.run &&
-    actions.changeState.available();
+    !!actions.changeState.run &&
+    actions.changeState.available() &&
+    (status() === 'open' ||
+      (status() === 'draft' &&
+        actions.changeState.availableFor('ready-for-review')) ||
+      (status() === 'closed' && actions.changeState.availableFor('reopen')));
   const run = (key: PrActionKey) => {
     if (
       !available() ||
@@ -31,7 +32,7 @@ export function PrDetailsActions(props: {
       !actions.changeState.availableFor(key)
     )
       return;
-    props.onAction();
+    props.onAction?.();
     fireAndForget(
       flow.task('pr.change-state', async () => {
         await actions.changeState.run?.(key);
@@ -47,17 +48,11 @@ export function PrDetailsActions(props: {
           <Match when={status() === 'open'}>
             <PrMergeButton
               page={props.page}
-              size="sheet"
               fullWidth
               onAction={props.onAction}
             />
           </Match>
-          <Match
-            when={
-              status() === 'draft' &&
-              actions.changeState.availableFor('ready-for-review')
-            }
-          >
+          <Match when={status() === 'draft'}>
             <Button
               size="sheet"
               fullWidth
@@ -67,12 +62,7 @@ export function PrDetailsActions(props: {
               {t('prPage.readyForReview')}
             </Button>
           </Match>
-          <Match
-            when={
-              status() === 'closed' &&
-              actions.changeState.availableFor('reopen')
-            }
-          >
+          <Match when={status() === 'closed'}>
             <Button
               size="sheet"
               fullWidth
@@ -83,24 +73,6 @@ export function PrDetailsActions(props: {
             </Button>
           </Match>
         </Switch>
-        <Show when={actions.changeState.availableFor('convert-to-draft')}>
-          <MobileDrawer.Item
-            disabled={actions.pending()}
-            onClick={() => run('convert-to-draft')}
-          >
-            <FileDashed class="size-5" />
-            {t('prPage.convertToDraft')}
-          </MobileDrawer.Item>
-        </Show>
-        <Show when={actions.changeState.availableFor('close')}>
-          <MobileDrawer.Item
-            disabled={actions.pending()}
-            onClick={() => run('close')}
-          >
-            <XCircle class="size-5" />
-            {t('prPage.close')}
-          </MobileDrawer.Item>
-        </Show>
       </MobileDrawer.Section>
     </Show>
   );

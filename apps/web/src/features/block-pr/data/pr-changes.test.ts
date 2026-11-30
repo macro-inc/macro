@@ -3,18 +3,22 @@ import { ChangesProvider, useChanges } from '@app/features/changes/changes';
 import { changesState } from '@app/features/changes/core/changeset';
 import { mockChangeset } from '@app/features/changes/tests/mock-context';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { getAllowedHttpUrl } from '@core/util/url';
 import { fireEvent, within } from '@solidjs/testing-library';
 import { Tabs } from '@ui';
-import { createComponent, createRoot, createSignal } from 'solid-js';
+import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrPageProvider } from '../context/pr-page-context';
-import { createPrStickyToolbar } from '../primitives/create-pr-sticky-toolbar';
 import { prDiffFileUrl, prDiffTooLarge } from '../primitives/pr-diff-state';
+import { prPageTimeline } from '../primitives/pr-page-timeline';
 import { PrChangesView } from '../views/shared/pr-changes';
 import { PrChangesSkeleton } from '../views/shared/pr-changes-skeleton';
+import { PrCheckRunRow } from '../views/shared/pr-check-run-row';
+import { PrDiffUnavailable } from '../views/shared/pr-diff-unavailable';
+import { PrPhoneReviewIslandContent } from '../views/shared/pr-file-navigation';
+import { PrGithubLinkPill } from '../views/shared/pr-header';
 import {
-  canStartPrPageSwipe,
   createPrMobilePager,
   type PrMobilePager,
   PrPagePager,
@@ -71,49 +75,360 @@ describe('decodePrChanges', () => {
   });
 });
 
-it('paints the toolbar only at its measured sticky top, not the page strip threshold', () => {
-  const scroller = document.createElement('div');
-  const toolbar = document.createElement('div');
-  scroller.dataset.prPinned = 'true';
-  toolbar.style.position = 'sticky';
-  toolbar.style.top = '48px';
-  scroller.append(toolbar);
-  document.body.append(scroller);
-  let top = 300;
-  Object.defineProperty(scroller, 'clientTop', { value: 2 });
-  scroller.getBoundingClientRect = () => new DOMRect(0, 100, 400, 600);
-  toolbar.getBoundingClientRect = () => new DOMRect(0, top, 400, 48);
-  const root = createRoot((dispose) => ({
-    dispose,
-    stuck: createPrStickyToolbar(
-      () => toolbar,
-      () => scroller
-    ),
-  }));
-  try {
-    expect(root.stuck()).toBe(false);
-    scroller.scrollTop = 9999;
-    scroller.dispatchEvent(new Event('scroll'));
-    expect(root.stuck()).toBe(false);
-    top = 150;
-    scroller.dispatchEvent(new Event('scroll'));
-    expect(root.stuck()).toBe(true);
-    toolbar.style.top = '104px';
-    window.dispatchEvent(new Event('resize'));
-    expect(root.stuck()).toBe(false);
-    top = 206;
-    window.dispatchEvent(new Event('resize'));
-    expect(root.stuck()).toBe(true);
-    root.dispose();
-    top = 300;
-    scroller.dispatchEvent(new Event('scroll'));
-    expect(root.stuck()).toBe(true);
-  } finally {
-    root.dispose();
-    scroller.remove();
-  }
+describe('phone Changes accessory', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('moves collapse and refresh into one accessible More menu without a toolbar', async () => {
+    const sample = createSamplePrPage();
+    const refresh = vi.fn(async () => {
+      throw new Error('Refresh failed');
+    });
+    const source = { ...sample.changesSource, refresh };
+    const container = document.createElement('div');
+    document.body.append(container);
+    let changes!: ReturnType<typeof useChanges>;
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: { ...sample, changesSource: source },
+          get children() {
+            return createComponent(ChangesProvider, {
+              context: {
+                source,
+                host: {
+                  scopeKey: () => undefined,
+                  pullRequestUrl: () => undefined,
+                  copyText: async () => true,
+                  openExternal: () => {},
+                  notify: () => {},
+                },
+              },
+              get children() {
+                changes = useChanges();
+                changes.layout.open();
+                return [
+                  createComponent(PrChangesView, {
+                    showControls: false,
+                    showTree: false,
+                    showDiffStyle: false,
+                  }),
+                  createComponent(PrPhoneReviewIslandContent, {
+                    onFiles: () => {},
+                    onReview: () => {},
+                  }),
+                ];
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      expect(changes.model.files().length).toBeGreaterThan(0);
+      expect(changes.model.patch()).toBeDefined();
+      const header = await vi.waitFor(() => {
+        const element = container.querySelector('[data-path] header');
+        expect(element).toBeTruthy();
+        return element;
+      });
+      expect(header?.getAttribute('style')).toContain(
+        'top: var(--pr-tabs-offset, var(--pr-tabs-height, 0px))'
+      );
+      expect(
+        container.querySelector('[data-path]')?.getAttribute('style')
+      ).toContain(
+        'scroll-margin-top: calc(var(--pr-tabs-offset, var(--pr-tabs-height, 0px)) + 0.75rem)'
+      );
+      const menu = within(container).getByRole('button', {
+        name: 'Diff controls',
+      });
+      fireEvent.keyDown(menu, { key: 'Enter' });
+      const collapse = within(document.body).getByRole('menuitem', {
+        name: 'Collapse all files',
+      });
+      collapse.focus();
+      fireEvent.keyDown(collapse, { key: 'Enter' });
+      expect(changes.review.anyExpanded()).toBe(false);
+      fireEvent.keyDown(menu, { key: 'Enter' });
+      const expand = within(document.body).getByRole('menuitem', {
+        name: 'Expand all files',
+      });
+      expand.focus();
+      fireEvent.keyDown(expand, { key: 'Enter' });
+      expect(changes.review.anyExpanded()).toBe(true);
+      fireEvent.keyDown(menu, { key: 'Enter' });
+      const refreshItem = within(document.body).getByRole('menuitem', {
+        name: 'Refresh changes',
+      });
+      refreshItem.focus();
+      fireEvent.keyDown(refreshItem, { key: 'Enter' });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => {
+        expect(within(container).getByRole('status').textContent).toContain(
+          'could not be refreshed'
+        );
+      });
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
+
+  it('retains the wide-touch toolbar and its 48px file-header inset', async () => {
+    const sample = createSamplePrPage();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: sample,
+          get children() {
+            return createComponent(ChangesProvider, {
+              context: {
+                source: sample.changesSource,
+                host: {
+                  scopeKey: () => undefined,
+                  pullRequestUrl: () => undefined,
+                  copyText: async () => true,
+                  openExternal: () => {},
+                  notify: () => {},
+                },
+              },
+              get children() {
+                useChanges().layout.open();
+                return createComponent(PrChangesView, { showControls: true });
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      expect(
+        within(container)
+          .getByRole('button', { name: 'Refresh changes' })
+          .closest('.sticky')
+      ).toBeTruthy();
+      await vi.waitFor(() =>
+        expect(container.querySelector('[data-path]')).toBeTruthy()
+      );
+      expect(
+        container.querySelector('[data-path] header')?.getAttribute('style')
+      ).toContain(
+        'calc(var(--pr-tabs-offset, var(--pr-tabs-height, 0px)) + 3rem)'
+      );
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
 });
 
+describe('PR diff thread placement', () => {
+  it('renders a missing-row thread once in the file footer while retaining inline threads', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const sample = createSamplePrPage();
+    const page = sample.page();
+    if (!page) throw new Error('Missing sample page');
+    const missing = {
+      ...page.comments.find((comment) => comment.source === 'review_comment'),
+      id: 987654,
+      source: 'review_comment' as const,
+      path: 'src/example.ts',
+      diffSide: 'additions' as const,
+      line: 1000,
+      body: 'Missing endpoint row',
+      createdAt: '2026-01-02T00:00:00Z',
+    };
+    const comments = [...page.comments, missing];
+    const container = document.createElement('div');
+    document.body.append(container);
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: {
+            ...sample,
+            page: () => ({
+              ...page,
+              comments,
+              timeline: prPageTimeline(comments),
+            }),
+          },
+          get children() {
+            return createComponent(ChangesProvider, {
+              context: {
+                source: sample.changesSource,
+                host: {
+                  scopeKey: () => undefined,
+                  pullRequestUrl: () => undefined,
+                  copyText: async () => true,
+                  openExternal: () => {},
+                  notify: () => {},
+                },
+              },
+              get children() {
+                useChanges().layout.open();
+                return createComponent(PrChangesView, { showTree: false });
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      await vi.waitFor(() =>
+        expect(
+          container.querySelector('[data-path="src/example.ts"]')
+        ).toBeTruthy()
+      );
+      expect(
+        container.textContent?.split('Missing endpoint row').length - 1
+      ).toBe(1);
+      expect(
+        container.querySelector('[data-path="src/example.ts"]')?.textContent
+      ).toContain('Missing endpoint row');
+    } finally {
+      dispose();
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+describe('saved PR destinations and check clock', () => {
+  it('keeps only absolute HTTP(S) saved links and the generated PR fallback', () => {
+    expect(getAllowedHttpUrl('https://example.com/check')).toBe(
+      'https://example.com/check'
+    );
+    expect(getAllowedHttpUrl('http://example.com/check')).toBe(
+      'http://example.com/check'
+    );
+    for (const unsafe of [
+      'javascript:alert(1)',
+      'data:text/html,hi',
+      '/relative',
+      'mailto:one@example.com',
+    ]) {
+      expect(getAllowedHttpUrl(unsafe)).toBeUndefined();
+    }
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const page = createSamplePrPage().page();
+    if (!page) throw new Error('Missing sample page');
+    const container = document.createElement('div');
+    const dispose = render(
+      () =>
+        createComponent(PrGithubLinkPill, {
+          page: {
+            ...page,
+            pullRequest: { ...page.pullRequest, url: 'javascript:alert(1)' },
+          },
+          row: () => container,
+        }),
+      container
+    );
+    try {
+      expect(container.querySelector('a')?.getAttribute('href')).toBe(
+        `https://github.com/${page.prRef.owner}/${page.prRef.repo}/pull/${page.prRef.number}`
+      );
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('hides invalid diff links and leaves unsafe check rows noninteractive', () => {
+    const container = document.createElement('div');
+    const dispose = render(
+      () => [
+        createComponent(PrDiffUnavailable, {
+          reason: 'Unavailable',
+          url: 'data:text/html,hi',
+        }),
+        createComponent(PrCheckRunRow, {
+          check: {
+            id: 1,
+            name: 'build',
+            status: 'completed',
+            url: 'javascript:alert(1)',
+          },
+          density: 'merge',
+        }),
+      ],
+      container
+    );
+    try {
+      expect(container.querySelector('a')).toBeNull();
+      expect(
+        container.querySelector('[tabindex]')?.getAttribute('tabindex')
+      ).toBe('-1');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('ticks only while a check runs and clears its clock when it completes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:10Z'));
+    const [check, setCheck] = createSignal({
+      id: 1,
+      name: 'build',
+      status: 'in_progress',
+      startedAt: '2026-01-01T00:00:00Z',
+      completedAt: undefined as string | undefined,
+    });
+    const container = document.createElement('div');
+    const dispose = render(
+      () =>
+        createComponent(PrCheckRunRow, {
+          get check() {
+            return check();
+          },
+          density: 'merge',
+        }),
+      container
+    );
+    try {
+      expect(container.textContent).toContain('10s');
+      vi.advanceTimersByTime(1000);
+      expect(container.textContent).toContain('11s');
+      setCheck({
+        ...check(),
+        status: 'completed',
+        completedAt: '2026-01-01T00:00:05Z',
+      });
+      expect(container.textContent).toContain('5s');
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(1000);
+      expect(container.textContent).toContain('5s');
+    } finally {
+      dispose();
+      vi.useRealTimers();
+    }
+  });
+});
 describe('PR size-budget omissions', () => {
   it('uses explicit omission metadata rather than byte size, a missing patch, or binary content', () => {
     const capture = mockChangeset();
@@ -481,9 +796,18 @@ describe('PR page samples', () => {
   });
 });
 
-function phonePagerFixture(enabled: () => boolean = () => true) {
+function phonePagerFixture(
+  enabled: () => boolean = () => true,
+  overviewInsetInside = false
+) {
   const container = document.createElement('div');
   document.body.append(container);
+  const overview = document.createElement('div');
+  overview.className = 'flex flex-1 flex-col';
+  const merge = document.createElement('button');
+  merge.textContent = 'Merge';
+  merge.className = 'mt-auto';
+  overview.append('Overview body', merge);
   const header = document.createElement('button');
   header.textContent = 'Shared header action';
   const commits: Array<{ tab: PrPageTab; source: PrTabSelectionSource }> = [];
@@ -503,6 +827,7 @@ function phonePagerFixture(enabled: () => boolean = () => true) {
     return createComponent(PrPagePager, {
       controller: phone,
       blocked: () => false,
+      overviewInsetInside: () => overviewInsetInside,
       header,
       tabs: () =>
         createComponent(Tabs<PrPageTab>, {
@@ -516,7 +841,7 @@ function phonePagerFixture(enabled: () => boolean = () => true) {
           },
           onChange: (tab) => fireAndForget(phone.select(tab), 'pr-test-pager'),
         }),
-      overview: 'Overview body',
+      overview: overviewInsetInside ? overview : 'Overview body',
       changes: createComponent(PrChangesSkeleton, { contentClass: 'pb-6' }),
     });
   }, container);
@@ -664,15 +989,12 @@ describe('phone PR paging', () => {
       const bounds = scroller.firstElementChild;
       expect(bounds?.firstElementChild).toBe(tint);
       expect(tint.parentElement).toBe(bounds);
-      expect(bounds?.classList.contains('overflow-clip')).toBe(true);
+      expect(bounds?.classList.contains('overflow-clip')).toBe(false);
       expect(
         fixture.container.querySelectorAll('[data-pr-status-fade]')
       ).toHaveLength(1);
-      expect(tint.style.height).toBe('var(--pr-tint-length)');
-      expect(scroller.style.getPropertyValue('--pr-tint-length')).toBe('450px');
-      expect(scroller.style.getPropertyValue('--pr-tint-image')).toContain(
-        'radial-gradient'
-      );
+      expect(scroller.dataset.prStatus).toBe('draft');
+      expect(scroller.classList.contains('pr-status-tint--phone')).toBe(true);
       mutations.observe(tint, { attributes: true });
       fixture.scroll(420);
       expect(fixture.phone.collapse()).toBe(120);
@@ -693,7 +1015,7 @@ describe('phone PR paging', () => {
       expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
         '120px'
       );
-      expect(scroller.dataset.prPinned).toBe('true');
+      expect(fixture.phone.contentScrolled()).toBe(true);
       expect(fixture.phone.depth('changes')).toBe(600);
       const returning = fixture.phone.select('overview');
       await vi.advanceTimersByTimeAsync(200);
@@ -712,7 +1034,7 @@ describe('phone PR paging', () => {
         '160px'
       );
       fixture.scroll(0);
-      expect(scroller.dataset.prPinned).toBe('false');
+      expect(fixture.phone.contentScrolled()).toBe(false);
       expect(scroller.querySelector('[data-pr-status-fade="page"]')).toBe(tint);
       expect(
         fixture.container.querySelectorAll('[data-pr-status-fade]')
@@ -720,6 +1042,34 @@ describe('phone PR paging', () => {
       expect(mutations.takeRecords()).toHaveLength(0);
     } finally {
       mutations.disconnect();
+      fixture.dispose();
+    }
+  });
+
+  it('attaches a short in-flow Overview Card at the bottom through header collapse', () => {
+    const fixture = phonePagerFixture(() => true, true);
+    try {
+      const merge = within(fixture.container).getByRole('button', {
+        name: 'Merge',
+      });
+      const body = merge.closest<HTMLElement>('[style*="min-height"]');
+      if (!body) throw new Error('Missing Overview flex body');
+      fixture.phone.measureBody('overview', 0);
+
+      for (const top of [0, 60, 120]) {
+        fixture.scroll(top);
+        const height = Number.parseFloat(body.style.minHeight);
+        expect(height).toBe(
+          fixture.phone.geometry.viewport - fixture.phone.visibleHeaderHeight()
+        );
+        expect(fixture.phone.geometry.band + height - top).toBe(
+          fixture.phone.geometry.viewport
+        );
+        expect(fixture.phone.pagerHeight()).toBe(680);
+        expect(fixture.phone.depth('overview')).toBe(0);
+        expect(merge.parentElement?.classList.contains('flex')).toBe(true);
+      }
+    } finally {
       fixture.dispose();
     }
   });
@@ -741,7 +1091,7 @@ describe('phone PR paging', () => {
       expect(fixture.phone.depth('overview')).toBe(300);
       expect(fixture.phone.visibleHeaderHeight()).toBe(240);
       const scroller = fixture.phone.scroller()!;
-      expect(scroller.dataset.prPinned).toBe('true');
+      expect(fixture.phone.contentScrolled()).toBe(true);
       expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
         '120px'
       );
@@ -842,74 +1192,5 @@ describe('phone PR paging', () => {
     fixture.dispose();
     expect(await pending).toBe(false);
     expect(fixture.commits).toEqual([]);
-  });
-
-  it.each(['pre', 'code', 'table', 'div'])(
-    'refuses horizontal scrolling inside a %s, including at its scroll edge',
-    (tag) => {
-      const scroller = document.createElement(tag);
-      scroller.style.overflowX = 'auto';
-      Object.defineProperties(scroller, {
-        scrollWidth: { value: 800 },
-        clientWidth: { value: 300 },
-      });
-      const child = document.createElement('span');
-      scroller.append(child);
-      let allowed: boolean | undefined;
-      scroller.addEventListener('touchstart', (event) => {
-        allowed = canStartPrPageSwipe(event);
-      });
-      child.dispatchEvent(new Event('touchstart', { bubbles: true }));
-      expect(allowed).toBe(false);
-    }
-  );
-  it('refuses a horizontal code scroller inside a shadow-root event path', () => {
-    const host = document.createElement('div');
-    const root = host.attachShadow({ mode: 'open' });
-    const code = document.createElement('pre');
-    code.style.overflowX = 'auto';
-    Object.defineProperties(code, {
-      scrollWidth: { value: 800 },
-      clientWidth: { value: 300 },
-    });
-    root.append(code);
-    let allowed: boolean | undefined;
-    host.addEventListener('touchstart', (event) => {
-      allowed = canStartPrPageSwipe(event);
-    });
-    code.dispatchEvent(
-      new Event('touchstart', { bubbles: true, composed: true })
-    );
-    expect(allowed).toBe(false);
-  });
-
-  it.each([
-    'dialog',
-    'editing',
-    'data-corvu-drawer-content',
-    'data-corvu-drawer-overlay',
-    'data-drawer-scroll-body',
-    'vertical',
-  ])('handles %s admission without a second gesture tracker', (kind) => {
-    const parent = document.createElement('div');
-    const child = document.createElement(
-      kind === 'editing' ? 'textarea' : 'span'
-    );
-    parent.append(child);
-    if (kind === 'dialog') parent.setAttribute('role', 'dialog');
-    if (kind.startsWith('data-')) parent.setAttribute(kind, '');
-    if (kind === 'vertical') {
-      parent.style.overflowY = 'auto';
-      Object.defineProperties(parent, {
-        scrollHeight: { value: 1200 },
-        clientHeight: { value: 300 },
-      });
-    }
-    let allowed: boolean | undefined;
-    parent.addEventListener('touchstart', (event) => {
-      allowed = canStartPrPageSwipe(event);
-    });
-    child.dispatchEvent(new Event('touchstart', { bubbles: true }));
-    expect(allowed).toBe(kind === 'vertical');
   });
 });

@@ -27,6 +27,7 @@ import { adaptPrPage } from '../queries/pr-page-source';
 import { PrReviewIsland } from '../views/pr-review-island';
 import { PrPhoneReviewIslandContent } from '../views/shared/pr-file-navigation';
 import { PrChecksStatusIcon } from '../views/shared/pr-header';
+import { PrMergeBox } from '../views/shared/pr-merge-box';
 import { groupChecks, orderChecks, summarizeChecks } from './checks';
 import { createSamplePrPage, samplePrPage } from './pr-page-samples';
 
@@ -389,6 +390,35 @@ describe('PR page state', () => {
     expect(Object.getOwnPropertyDescriptor(counts, '__proto__')?.value).toBe(2);
     expect(counts.constructor).toBe(1);
   });
+
+  it('returns no count for absent inherited keys while counting literal names', () => {
+    const counts = prFileCommentCounts([
+      { id: 1, source: 'review_comment', path: 'constructor', body: '' },
+      { id: 2, source: 'review_comment', path: 'toString', body: '' },
+    ]);
+    expect(counts.constructor).toBe(1);
+    expect(counts.toString).toBe(1);
+    expect(counts['hasOwnProperty']).toBeUndefined();
+    expect(counts['valueOf']).toBeUndefined();
+  });
+
+  it('parses empty deletion suggestions with surrounding text', () => {
+    expect(parsePrSuggestion('Before\n```suggestion\n\n```\nAfter')).toEqual({
+      before: 'Before',
+      suggestion: '',
+      after: 'After',
+    });
+    expect(parsePrSuggestion('Before\n```suggestion\n```\nAfter')).toEqual({
+      before: 'Before',
+      suggestion: '',
+      after: 'After',
+    });
+    expect(parsePrSuggestion('```suggestion\n```')).toEqual({
+      before: '',
+      suggestion: '',
+      after: '',
+    });
+  });
   it('uses compact and touch row sizes and gates samples before browser reads', () => {
     expect(prRowHeight('compact')).toBe(30);
     expect(prRowHeight('touch')).toBe(44);
@@ -454,8 +484,14 @@ describe('grouped checks', () => {
 
 function assertPhoneCheckGroups(dialog: HTMLElement) {
   for (const outcome of ['failed', 'pending', 'passed', 'other']) {
-    const group = dialog.querySelector(`[data-check-group="${outcome}"]`);
-    const control = group?.querySelector('button');
+    const label = {
+      failed: 'Failing',
+      pending: 'Running',
+      passed: 'Passed',
+      other: 'Other',
+    }[outcome];
+    const group = within(dialog).getByRole('group', { name: label });
+    const control = within(group).getByRole('button');
     if (!(control instanceof HTMLButtonElement))
       throw new Error('Missing phone check group control');
     expect(control.classList.contains('min-h-11')).toBe(true);
@@ -465,14 +501,14 @@ function assertPhoneCheckGroups(dialog: HTMLElement) {
     expect(control.getAttribute('aria-expanded')).toBe(
       outcome === 'passed' ? 'false' : 'true'
     );
-    expect(group?.querySelector('[data-check-id]') !== null).toBe(
+    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(
       outcome !== 'passed'
     );
     control.click();
     expect(control.getAttribute('aria-expanded')).toBe(
       outcome === 'passed' ? 'true' : 'false'
     );
-    expect(group?.querySelector('[data-check-id]') !== null).toBe(
+    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(
       outcome === 'passed'
     );
     control.click();
@@ -565,9 +601,9 @@ describe('C1 grouped checks', () => {
           ).toBeNull();
         }
         expect(
-          dialog.querySelector(
-            '[data-check-id="502"] .motion-safe\\:animate-spin'
-          )
+          within(dialog)
+            .getByText('Queued run')
+            .parentElement?.querySelector('.motion-safe\\:animate-spin')
         ).not.toBeNull();
         const select = (value: string) => {
           const input = dialog.querySelector(`input[value="${value}"]`);
@@ -579,45 +615,51 @@ describe('C1 grouped checks', () => {
           expect(dialog.querySelector('.overflow-y-auto')).toBe(list);
         };
         expect(
-          [...dialog.querySelectorAll('[data-check-group]')].map((group) =>
-            group.getAttribute('data-check-group')
-          )
-        ).toEqual(['failed', 'pending', 'passed', 'other']);
+          within(dialog)
+            .getAllByRole('group')
+            .map((group) => group.getAttribute('aria-label'))
+            .filter((label) => label !== null)
+        ).toEqual(['Failing', 'Running', 'Passed', 'Other']);
         if (touch) assertPhoneCheckGroups(dialog);
-        expect(dialog.querySelector('[data-check-id="503"]')).toBeNull();
+        expect(within(dialog).queryByText('Passed run')).toBeNull();
         select('passed');
-        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
-        expect(dialog.querySelectorAll('[data-check-id]')).toHaveLength(1);
-        const passed = dialog.querySelector(
-          '[data-check-group="passed"] > button'
-        );
+        expect(within(dialog).queryByText('Passed run')).not.toBeNull();
+        expect(within(dialog).getAllByText('Passed run')).toHaveLength(1);
+        const passed = within(
+          within(dialog).getByRole('group', { name: 'Passed' })
+        ).getByRole('button');
         if (!(passed instanceof HTMLButtonElement))
           throw new Error('Missing group control');
         passed.click();
-        expect(dialog.querySelector('[data-check-id="503"]')).toBeNull();
+        expect(within(dialog).queryByText('Passed run')).toBeNull();
         select('failed');
-        expect(dialog.querySelectorAll('[data-check-id]')).toHaveLength(1);
         expect(
-          dialog.querySelector('[data-check-id="501"] a')?.getAttribute('href')
+          within(dialog).queryByRole('group', { name: 'Failing' })
+        ).not.toBeNull();
+        expect(
+          within(dialog).queryByRole('group', { name: 'Passed' })
+        ).toBeNull();
+        expect(
+          within(dialog)
+            .getByRole('link', { name: /Failed run/ })
+            .getAttribute('href')
         ).toBe(checks[0].url);
-        const failedLink = dialog.querySelector<HTMLAnchorElement>(
-          '[data-check-id="501"] a'
-        );
+        const failedLink = within(dialog).getByRole<HTMLAnchorElement>('link', {
+          name: /Failed run/,
+        });
         expect(failedLink?.textContent).toContain('Failed run');
         expect(failedLink?.target).toBe('_blank');
         expect(failedLink?.querySelector('button')).toBeNull();
-        expect(
-          dialog.querySelector('[data-check-id="501"]')?.textContent
-        ).toContain('1m 0s');
+        expect(failedLink.parentElement?.textContent).toContain('1m 0s');
         select('pending');
-        const queued = dialog.querySelector('[data-check-id="502"]');
+        const queued = within(dialog).getByText('Queued run').parentElement;
         expect(queued?.querySelector('a')).toBeNull();
         expect(queued?.textContent).toBe('Queued run');
         select('passed');
-        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
+        expect(within(dialog).queryByText('Passed run')).not.toBeNull();
         select('all');
-        expect(dialog.querySelector('[data-check-id="503"]')).not.toBeNull();
-        expect(dialog.querySelector('[data-check-id="504"]')).not.toBeNull();
+        expect(within(dialog).queryByText('Passed run')).not.toBeNull();
+        expect(within(dialog).queryByText('Skipped run')).not.toBeNull();
       } finally {
         dispose();
         container.remove();
@@ -668,7 +710,7 @@ describe('C1 grouped checks', () => {
         const dialog = document.querySelector('[role="dialog"]');
         if (!(dialog instanceof HTMLElement))
           throw new Error('Missing checks overlay');
-        expect(dialog.querySelector('[data-check-id="505"]')).not.toBeNull();
+        expect(within(dialog).queryByText('Passed run')).not.toBeNull();
         for (const [filter, text] of [
           ['failed', 'No failed checks'],
           ['pending', 'No running checks'],
@@ -678,7 +720,11 @@ describe('C1 grouped checks', () => {
           );
           if (!input) throw new Error('Missing filter');
           input.click();
-          expect(dialog.querySelector('[data-check-group]')).toBeNull();
+          expect(
+            ['Failing', 'Running', 'Passed', 'Other'].every(
+              (name) => within(dialog).queryByRole('group', { name }) === null
+            )
+          ).toBe(true);
           expect(dialog.textContent).toContain(text);
         }
         setChecks([]);
@@ -694,7 +740,11 @@ describe('C1 grouped checks', () => {
           if (!input) throw new Error('Missing filter');
           input.click();
           expect(document.querySelector('[role="dialog"]')).toBe(dialog);
-          expect(dialog.querySelector('[data-check-group]')).toBeNull();
+          expect(
+            ['Failing', 'Running', 'Passed', 'Other'].every(
+              (name) => within(dialog).queryByRole('group', { name }) === null
+            )
+          ).toBe(true);
           expect(dialog.textContent).toContain(text);
         }
       } finally {
@@ -821,6 +871,123 @@ describe('M2 merge policy', () => {
   });
 });
 
+describe('merge-box conflict status', () => {
+  it('shows known, missing-base, and unknown mergeability without changing blocker priority or checks', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const source = createSamplePrPage('author-ready');
+    const sample = source.page();
+    if (!sample) throw new Error('Missing sample');
+    const [page, setPage] = createSignal(sample);
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(ChangesProvider, {
+              context: {
+                source: source.changesSource,
+                host: {
+                  scopeKey: () => undefined,
+                  pullRequestUrl: () => undefined,
+                  openExternal: () => undefined,
+                  copyText: async () => true,
+                  notify: () => undefined,
+                },
+              },
+              storage: {
+                getItem: () => null,
+                setItem: () => undefined,
+                removeItem: () => undefined,
+              },
+              get children() {
+                return createComponent(PrMergeBox, {
+                  get page() {
+                    return page();
+                  },
+                });
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      const conflictRow = (text: string) => {
+        const label = within(container).getByText(text);
+        const row = label.parentElement;
+        if (!row) throw new Error('Missing conflict status row');
+        expect(row.classList.contains('min-h-8')).toBe(true);
+        expect(row.classList.contains('touch:min-h-11')).toBe(true);
+        return row;
+      };
+      expect(
+        conflictRow('No conflicts with main').querySelector('.text-success')
+      ).not.toBeNull();
+      expect(
+        container.querySelector('[data-slot="card-header"]')?.textContent
+      ).toContain('Ready to merge');
+      expect(
+        container.querySelector('button[aria-haspopup="dialog"]')
+      ).not.toBeNull();
+      setPage({ ...sample, baseBranch: undefined });
+      expect(
+        conflictRow('No conflicts').querySelector('.text-success')
+      ).not.toBeNull();
+      setPage({ ...sample, mergeState: 'unknown' });
+      const unknown = conflictRow('Checking for conflicts');
+      expect(unknown.querySelector('.bg-alert-ink')).not.toBeNull();
+      expect(unknown.querySelector('.animate-spin')).toBeNull();
+      expect(
+        container.querySelector<HTMLButtonElement>('[aria-label="Merge"]')
+          ?.disabled
+      ).toBe(false);
+      expect(
+        container.querySelector('[data-slot="card-header"]')?.textContent
+      ).toContain('Ready to merge');
+      setPage({ ...sample, mergeState: undefined });
+      expect(conflictRow('Checking for conflicts')).not.toBeNull();
+      setPage({
+        ...sample,
+        mergeState: 'conflicting',
+        conflictingFiles: ['src/example.ts'],
+      });
+      expect(container.textContent).toContain('Conflicts with main');
+      expect(container.textContent).toContain('src/example.ts');
+      expect(container.textContent).not.toContain('Checking for conflicts');
+      expect(container.textContent).not.toContain('No conflicts');
+      expect(
+        container.querySelector<HTMLButtonElement>('[aria-label="Merge"]')
+          ?.disabled
+      ).toBe(true);
+      setPage({
+        ...sample,
+        pullRequest: {
+          ...sample.pullRequest,
+          checks: [check('Failure', 'completed', 'failure')],
+        },
+      });
+      expect(conflictRow('No conflicts with main')).not.toBeNull();
+      expect(
+        container.querySelector('[data-slot="card-header"]')?.textContent
+      ).toContain('1 check failed');
+      expect(container.textContent).toContain('Failure');
+      expect(
+        container.querySelector<HTMLButtonElement>('[aria-label="Merge"]')
+          ?.disabled
+      ).toBe(true);
+      for (const status of ['merged', 'closed'] as const) {
+        setPage({ ...sample, pullRequest: { ...sample.pullRequest, status } });
+        expect(container.querySelector('[data-slot="card"]')).toBeNull();
+        expect(container.textContent).not.toContain('No conflicts');
+      }
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
+});
+
 describe('Trial D reviewer ordering', () => {
   it('orders by review state then name without mutating received records', () => {
     const reviewers = [
@@ -883,7 +1050,7 @@ describe('empty check triggers', () => {
         'No checks'
       );
       setChecks([check('Completed', 'completed', 'success')]);
-      expect(document.querySelector('[data-check-id]')).not.toBeNull();
+      expect(within(document.body).queryByText('Completed')).not.toBeNull();
     } finally {
       dispose();
       container.remove();
@@ -956,11 +1123,13 @@ it.each([
     }, container);
     try {
       changes.layout.close();
-      expect(container.querySelectorAll('button')).toHaveLength(0);
+      expect(within(container).queryAllByRole('button')).toHaveLength(0);
       changes.layout.open();
       const paths = changes.model.files().map((file) => file.path);
       expect(paths.length).toBeGreaterThanOrEqual(3);
-      expect(container.querySelectorAll('button')).toHaveLength(3);
+      expect(within(container).getAllByRole('button')).toHaveLength(
+        surface === 'phone' ? 4 : 3
+      );
       const trigger = within(container).getByRole('button', {
         name: t('prPage.filePositionLabel', { count: 1, total: paths.length }),
       });
@@ -991,7 +1160,9 @@ it.each([
       setViewed([paths[1]]);
       setCanMark(true);
       changes.review.activate(paths[0]);
-      expect(container.querySelectorAll('button')).toHaveLength(3);
+      expect(within(container).getAllByRole('button')).toHaveLength(
+        surface === 'phone' ? 4 : 3
+      );
       fireEvent.click(
         within(container).getByRole('button', { name: t('prPage.nextFile') })
       );
@@ -1003,7 +1174,9 @@ it.each([
       );
       expect(changes.review.active()).toBe(paths[1]);
       setCanSubmit(true);
-      expect(container.querySelectorAll('button')).toHaveLength(4);
+      expect(within(container).getAllByRole('button')).toHaveLength(
+        surface === 'phone' ? 5 : 4
+      );
       if (surface === 'phone') {
         fireEvent.click(
           within(container).getByRole('button', { name: t('prPage.review') })
@@ -1011,7 +1184,7 @@ it.each([
         expect(onReview).toHaveBeenCalledOnce();
       }
       changes.layout.close();
-      expect(container.querySelectorAll('button')).toHaveLength(0);
+      expect(within(container).queryAllByRole('button')).toHaveLength(0);
     } finally {
       dispose();
       container.remove();

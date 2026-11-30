@@ -1,5 +1,4 @@
 import { MobileDrawer } from '@app/components/app/mobile/MobileDrawer';
-import { ChatWithAgentIcon } from '@app/features/chat/ChatWithAgentButton';
 import { t } from '@app/lib/i18n';
 import { Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -16,7 +15,10 @@ import type { PrPageViewProps } from '../shared/pr-page-view-props';
 import { PrReviewerList } from '../shared/pr-reviewers';
 import { PrChecksSheetBody } from './pr-checks-sheet';
 
-type PrDetailsDrawerProps = Pick<PrPageViewProps, 'onAskMacro' | 'onTask'> & {
+type PrDetailsDrawerProps = Pick<
+  PrPageViewProps,
+  'onAskMacro' | 'onTask' | 'agentSessions'
+> & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   page?: PrPageReadModel;
@@ -109,6 +111,18 @@ function PrDetailsDrawerSession(
                     </MobileDrawer.Section>
                   </div>
                 </Show>
+                <Show when={props.agentSessions}>
+                  {(renderSessions) => (
+                    <div>
+                      <MobileDrawer.Label>
+                        {t('prPage.sessions')}
+                      </MobileDrawer.Label>
+                      <MobileDrawer.Section class="px-3">
+                        {renderSessions()(() => props.onOpenChange(false))}
+                      </MobileDrawer.Section>
+                    </div>
+                  )}
+                </Show>
                 <Show when={props.page.links?.tasks.length}>
                   <div>
                     <MobileDrawer.Label>
@@ -122,21 +136,6 @@ function PrDetailsDrawerSession(
                       />
                     </MobileDrawer.Section>
                   </div>
-                </Show>
-                <Show when={props.onAskMacro}>
-                  {(askMacro) => (
-                    <MobileDrawer.Section>
-                      <MobileDrawer.Item
-                        onClick={() => {
-                          props.onOpenChange(false);
-                          askMacro()();
-                        }}
-                      >
-                        <ChatWithAgentIcon class="size-5" />
-                        {t('entityActions.askMacro')}
-                      </MobileDrawer.Item>
-                    </MobileDrawer.Section>
-                  )}
                 </Show>
               </MobileDrawer.ScrollBody>
             </MobileDrawer.Content>

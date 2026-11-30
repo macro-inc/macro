@@ -95,6 +95,7 @@ export function PrReviewIsland(props: { insetRight?: number }) {
                         {(current) => (
                           <PrFileList
                             page={current()}
+                            showDuplicatePaths
                             filter={(path) =>
                               path
                                 .toLowerCase()

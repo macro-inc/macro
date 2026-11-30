@@ -12,7 +12,7 @@ import {
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
-import { PrStatusFade, prStatusFadeStyle } from './pr-header';
+import { PrStatusFade, prStatusFadeState } from './pr-header';
 
 export type PrPageTab = 'overview' | 'changes';
 export type PrTabSelectionSource = 'tap' | 'gesture';
@@ -27,36 +27,6 @@ type PagerGeometry = {
   collapse: number;
   depths: Record<PrPageTab, number>;
 };
-
-/** Keep native horizontal scrollers, editable controls and overlays out of paging. */
-export function canStartPrPageSwipe(event: TouchEvent) {
-  const path = event.composedPath();
-  if (path.length === 0 && event.target instanceof Element) {
-    let element: Element | null = event.target;
-    while (element) {
-      path.push(element);
-      element = element.parentElement;
-    }
-  }
-  for (const target of path) {
-    if (!(target instanceof Element)) continue;
-    if (
-      target.matches(
-        '[role="dialog"], [data-corvu-drawer-content], [data-corvu-drawer-overlay], [data-drawer-scroll-body], input, textarea, select, [contenteditable="true"]'
-      )
-    ) {
-      return false;
-    }
-    const overflow = getComputedStyle(target).overflowX;
-    if (
-      target.scrollWidth > target.clientWidth + 1 &&
-      (overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay')
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 /** One native scroller, a shared collapsing band, and independent body depths.
  * Pager owns horizontal input/motion; this controller only coordinates geometry.
@@ -281,7 +251,10 @@ export function PrPagePager(props: {
   tabs: (collapsed: Accessor<boolean>) => JSX.Element;
   overview: JSX.Element;
   changes: JSX.Element;
+  /** The phone Overview Card owns bottom clearance while it is mounted. */
+  overviewInsetInside?: Accessor<boolean>;
   blocked: Accessor<boolean>;
+  bandRef?: (element: HTMLDivElement) => void;
 }) {
   const phone = props.controller;
   const [header, setHeader] = createSignal<HTMLDivElement>();
@@ -329,11 +302,17 @@ export function PrPagePager(props: {
   const pinned = () => collapsed() || phone.contentScrolled();
   const bodyStyle = (tab: 'overview' | 'changes'): JSX.CSSProperties => {
     const offset = phone.bodyOffset(tab);
+    // Keep collapse travel in the Pager, not in a short Overview whose Card
+    // already owns the bottom inset and must reach the visible viewport edge.
+    const minimumHeight =
+      tab === 'overview' && props.overviewInsetInside?.()
+        ? Math.max(0, phone.geometry.viewport - phone.visibleHeaderHeight())
+        : phone.minimumBodyHeight();
     return {
       transform: offset === 0 ? undefined : `translate3d(0, ${offset}px, 0)`,
-      'min-height': `${phone.minimumBodyHeight()}px`,
-      // Sticky top must compensate the incoming body's vertical translation.
-      // Minimum-height calculations instead use the actual visible header.
+      'min-height': `${minimumHeight}px`,
+      // Sticky top compensates the incoming body's vertical translation;
+      // the inset-owning Overview measures against the visible header.
       '--pr-tabs-offset': `${phone.visibleHeaderHeight() - offset}px`,
       '--pr-body-header-offset': `${phone.visibleHeaderHeight()}px`,
     };
@@ -342,11 +321,10 @@ export function PrPagePager(props: {
     <Pager.Root controller={phone.pager}>
       <div
         ref={phone.setScroller}
-        data-pr-phone-scroller
-        class="group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel [overflow-anchor:none] [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
-        data-pr-pinned={pinned()}
+        class="pr-status-tint group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel [overflow-anchor:none]"
+        classList={{ 'pr-status-tint--phone': phone.enabled() }}
+        data-pr-status={prStatusFadeState(props.page)}
         style={{
-          ...prStatusFadeStyle(props.page, phone.enabled()),
           '--pr-tint-pin-offset': `${phone.geometry.header ?? 0}px`,
           'overflow-y': phone.moving() ? 'hidden' : 'auto',
           '--pr-page-height': `${phone.geometry.viewport}px`,
@@ -354,12 +332,14 @@ export function PrPagePager(props: {
         }}
         onScroll={phone.onScroll}
       >
-        {/* Keep the fixed-length paint out of the page's scroll-range measurement. */}
-        <div class="relative min-h-full overflow-clip">
+        {/* Cap page paint within short panes without clipping its negative-top extension. */}
+        <div class="relative min-h-full">
           <PrStatusFade />
           <div
-            ref={setBand}
-            data-pr-phone-band
+            ref={(element) => {
+              setBand(element);
+              props.bandRef?.(element);
+            }}
             class="pointer-events-none sticky top-0 z-20"
             style={{
               height:
@@ -406,7 +386,12 @@ export function PrPagePager(props: {
               <Pager.Page id="overview">
                 <div
                   ref={setOverview}
-                  class="relative [--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
+                  class="relative [--mobile-content-inset-top:0px]"
+                  classList={{
+                    'flex flex-col': phone.enabled(),
+                    'pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]':
+                      !props.overviewInsetInside?.(),
+                  }}
                   style={bodyStyle('overview')}
                 >
                   {props.overview}
@@ -427,9 +412,7 @@ export function PrPagePager(props: {
       </div>
       <PagerSwipeGestures
         edgeInset={24}
-        canStart={(event) =>
-          phone.enabled() && !props.blocked() && canStartPrPageSwipe(event)
-        }
+        canStart={() => phone.enabled() && !props.blocked()}
       />
     </Pager.Root>
   );

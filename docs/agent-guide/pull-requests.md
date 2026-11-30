@@ -31,13 +31,16 @@ links use `/app/reviews/pr/<foreignEntityId>`.
 ## Header and Details
 
 The lifecycle icon shows open, draft, merged, or closed and never shrinks beside
-truncated top-bar text. Status tint reflects requested changes and failing checks
-without replacing the lifecycle icon. Desktop uses a 450px bright-top-edge B
-page gradient; phone uses D's radial glow, 102.56% across by 450px. Both start
-at the scrolling content's top and keep the selected step-2 peaks. Pinned
-strips/tabs sample the exact same image at activation threshold plus cover top,
-not live scrollTop, so fast-scroll overshoot cannot change the frozen slice.
-The sticky diff toolbar instead uses a plain solid page-depth surface, never tint.
+truncated top-bar text. Checks failures and requested changes tint the page without
+replacing the lifecycle icon. CSS owns the tint: the scroller's `data-pr-status`
+selects open, merged, draft, changes-requested, checks-failing, or closed;
+the nearest `data-theme-light` boundary supplies the light/dark peak, including
+nested gallery themes. Desktop uses a 450px bright-top-edge B page gradient;
+phone uses D's radial glow, 102.56% across by 450px. Both start at the scrolling
+content's top. A 200px extension above the page image paints negative overscroll.
+Pinned strips/tabs freeze a CSS image at the measured title/pill activation slice,
+not live scrollTop. The sticky diff toolbar instead uses a plain solid page-depth
+surface when shared sticky displacement detects that it left its natural position.
 All shapes mix semantic tokens in oklab and interpolate in oklch. Draft uses
 muted ink. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
@@ -89,10 +92,17 @@ instantly. Dock space remains reserved through a toggle exit so content does not
 The transient floating state remains independent of the remembered docked choice. On phones, the Info island
 opens Details in a drawer. The drawer reuses the same checks, reviewer, stack,
 label, and linked-work lists with touch-size rows. Missing sections stay hidden.
+Desktop and phone Details also retain linked agent sessions: open accessible sessions,
+link another session, and unlink user-created associations. Private/deleted sessions
+remain non-openable, agent-created associations remain protected, and loading/error
+states retain the existing retry behavior.
 Details headings use sidebar carets/insets with plain muted progress at the
 right and +/- totals for Files, without badges. Section gaps are 20px.
 Phone Details uses MobileDrawer labels/sections, 16px group gaps and a roomy
-handle, without hairlines. View all checks transitions the same Details drawer
+handle, without hairlines. It contains only the guarded, state-appropriate primary
+Merge, Ready for review, or Reopen control; blocked Merge stays disabled, while
+merged and unavailable controls stay hidden. Convert to draft and Close remain in
+the title drawer, not Details. View all checks transitions the same Details drawer
 to checks, with Back to Details instead of stacking a second drawer.
 Reviewer sections use Trial D: observed approved/total progress, compact or touch
 rows, and a state icon immediately after each truncated name. Rows sort by changes
@@ -127,8 +137,14 @@ A human reply from
 a bot-rooted thread shows a reply arrow, 16px avatar, bot name, and truncated
 root excerpt on one line. Clicking reveals an indented root quote above the reply;
 clicking again collapses it, without extra nesting lines. Submitted reviews show their available state, including compact
-body-free events. Stored review comments retain their thread grouping and file
-reference. Suggested-change fences render as display-only suggestion blocks.
+body-free events. Stored review comments retain thread grouping and file
+references. PR-specific anchor matching uses the captured patch's current line,
+then original line, and respects a known diff side. An unknown side with matches
+in different hunks is ambiguous and gets no excerpt. Shared captured-diff-excerpt
+crops and rebases one hunk; DiffExcerpt renders it without a new patch request.
+A missing captured anchor leaves a file pill. File pills and code windows appear
+below author headers and above comment bodies. Suggested-change fences render
+as display-only blocks.
 
 The M2 merge box uses the standard raised Card slots without an outline or
 internal divider lines, retaining the canonical ambient shadow. Its main
@@ -154,9 +170,12 @@ rows stay noninteractive, and failed checks have no special row background.
 View all checks opens C1 from a shared Button row with the system caret-right;
 the successful summary keeps the same geometry and its success icon.
 The lead icon/avatar aligns to the heading's first line while action pills center
-against the text. The controls-only footer is identical on phone, using the
-same M2 component/tokens with touch sizing. Merge uses the existing
-success Button when eligible, or secondary with the app's normal disabled treatment.
+against the text. The phone uses the same M2 component and tokens, in normal
+Overview flow, full-width and square to the viewport edges rather than floating
+above the dock. Its Card owns the internal bottom safe-area/chrome inset. Short
+Overview content attaches M2 to the visible bottom; long content scrolls normally.
+Merge uses the existing success Button when eligible, or secondary with the app's
+normal disabled treatment.
 The page's menu and Merge buttons share readiness. Confirmation rechecks requirements,
 PR identity, and account before allowing the existing merge operation. Existing
 merge, draft, close, and reopen actions keep GitHub's permission and branch-protection
@@ -180,10 +199,12 @@ One page scroller serves Overview and Changes over an opaque panel frame. One
 absolute gradient layer starts at its scrolling content's top and spans the full
 pane, beyond the max-width container and across both desktop columns. It scrolls
 naturally with the page, never the viewport. Desktop B and phone D use a fixed
-`--pr-tint-length:450px`, independent of title wrapping. Transparent header, body,
-Details and Changes wrappers expose the tail behind the start of the content;
-real merge/file Cards and pills retain their own fill. The layer uses only a
-background image, without fixed attachment, filters or scroll-driven style writes.
+`--pr-tint-length:450px`, independent of title wrapping. CSS selects the tint by
+status and nearest theme boundary. A 200px extension above the page layer paints
+overscroll without changing the scrolling gradient's origin. Transparent header,
+body, Details and Changes wrappers expose the tail behind the start of the content;
+real merge/file Cards and pills retain their own fill. No fixed attachment,
+filters, or scroll-driven style writes control this image.
 Page content remains panel Layer depth 1. Each file has one rounded, borderless container
 two Layer depths above the page, with spacing between files; its header and diff
 share that depth's solid surface. The sticky header stays inside the file
@@ -206,9 +227,11 @@ radii as loaded diffs. App ListSkeleton parts preview icon/name/count header
 slots and varied diff lines on desktop, phone and unloaded swipe destinations.
 Sticky file headers retain their file container's own solid surface. The tree
 header stays transparent. The toolbar is transparent at rest and takes only the
-page Layer's plain solid surface when its measured top equals the computed
-sticky inset in its real scrollport, independent of slim-strip state. It never
-uses a status gradient. Changes does not add a back button.
+page Layer's plain solid surface when shared sticky displacement measures it
+past its normal-flow marker at the computed sticky inset in its real scrollport.
+The PR passes explicit scroller, marker, and resize-target refs, not DOM queries
+for feature selectors or the slim-strip threshold. It never uses a status gradient.
+Changes does not add a back button.
 New captures expand files with at most 40 changed lines; explicit collapse
 choices for that capture take precedence.
 A file whose capture explicitly marks patchOmitted shows the translated Diff too large to show notice inside its card, with Open on GitHub when a destination exists. A truncated capture with every file explicitly text-omitted, or an empty capture with an explicit global truncation flag, replaces the list with the same notice and omits file-jump controls. Mixed binary/text captures keep their file cards, and patch errors retain Retry before any omission notice. Partial captures keep their available file diffs. Byte counts and an unloaded/missing patch alone never imply this state; binary, rename-only, loading and request failures keep their distinct behavior. Server-provided not-ready explanations remain visible without guessing a size classification. File links use captured head SHA, or base SHA for deleted files, and fall back only to a known PR URL.
@@ -222,7 +245,7 @@ show **Ready for review**, and closed PRs show **Reopen**, only when their actio
 is available. Merged PRs have no right-end action. The strip has no lifecycle
 icon, PR number, title, checks trigger, or stack pill.
 
-The row remains 48px tall on its opaque status tint, without a bottom divider. The transparent-strip experiment retains this frozen slice: JavaScript-driven external gradients cannot guarantee native asynchronous-scroll synchronization on the supported browser baseline. Phone pinned tabs retain their current slice too.
+The row remains 48px tall on its opaque CSS-owned status tint, without a bottom divider. Pinned desktop and phone slices freeze at the measured activation threshold, not scrollTop; the page image remains in the native scroller.
 It switches instantly without moving, resizing or dimming its controls. Scroll
 to top targets the same page scroller smoothly, or instantly with reduced motion.
 Details and the file tree start below the strip. Under the persistent top bar,
@@ -252,17 +275,19 @@ The standard Back control uses that owning-list action even without a page
 callback or split history, preserving the parent's Reviews scope. The phone's
 Reviews list return replaces its detail entry so later Back does not reopen the
 PR; ordinary desktop breadcrumb navigation keeps its existing history policy.
-Phone Details starts with its own lifecycle group: the same guarded Merge button as desktop, green when ready and neutral/disabled while blocked, or available Ready for review/Reopen by PR state. Available convert-to-draft and close rows follow. Merged or unavailable actions stay hidden. Ask Macro has its own group, Share is omitted, and drawer groups retain 16px gaps without dividers. Every phone checks disclosure uses the shared mobile row pattern, with a trailing caret and the same 44px collapsed row.
-Phone swipes use the app Pager with system-edge clearance and native axis
-locking. Horizontal scrollports, editable controls and sheets refuse paging.
-Phone tab taps animate the pager; taps and gestures share the traced selection
-path without adding Back steps. Non-phone touch selection stays instant, and
-leaving phone mode cancels pending motion. One native scroller keeps a shared header collapse
-and each tab's independent content depth, so switching does not jump the band.
-Inactive pages remain rendered for motion but are inert and hidden from assistive
-technology. Reduced motion skips settling animation. The phone diff content
-retains bottom clearance. The GitHub pill uses the filled-circle mark; Tabs
-retain only their shared keyboard focus-visible treatment.
+Every phone checks disclosure uses the shared mobile row pattern, with a trailing caret and the same 44px collapsed row.
+Phone swipes use the app Pager with 24px system-edge clearance and native axis
+locking. Shared admission rejects nested horizontal scrollports, editable controls,
+sheets, and the interactive diff excerpt's `data-pager-swipe-ignore` surface;
+the PR adds only phone and sheet gating. Phone tab taps animate the pager; taps and
+gestures share the traced selection path without adding Back steps. Non-phone
+touch selection stays instant, and leaving phone mode cancels pending motion.
+One native scroller keeps shared header collapse and each tab's independent
+content depth, so switching does not jump the band. Inactive pages remain
+rendered for motion but are inert and hidden from assistive technology. Reduced
+motion skips settling animation. The phone diff content retains bottom clearance.
+The GitHub pill uses the filled-circle mark. Shared Button and Tabs indicators
+appear on keyboard focus only and retain outlines in forced-colors mode.
 
 The PR phone view alone opts into shared scroll-intent dock hiding. Real downward
 scrolling hides the dock after a small threshold; upward scrolling reveals it.
@@ -273,7 +298,10 @@ header islands or pinned tabs.
 
 The review island appears only on Changes when files exist. Its position trigger
 starts with the system File icon and includes a translated accessible position/total
-label. The desktop picker reuses the standard popover search row; the phone Files sheet uses the tall filled PickerSheet search with its normal horizontal inset, not the thin dropdown search. Phone omits both diff mode UI and the toolbar's tree control, leaving file selection in that sheet. One Previous/
+label. The desktop picker reuses the standard popover search row; the phone Files
+sheet uses tall filled PickerSheet search. Phone omits diff mode and the toolbar's
+tree control, leaving file selection in that sheet. The accessory island's More
+menu contains Collapse all/Expand all and Refresh, never Unified/Split. One Previous/
 Next pair traverses all files, disabled at the ends. When viewed state and its
 write exist, that same pair skips viewed files, and progress/Unviewed filtering
 return. Finish review/Review remains gated on submission availability.
@@ -328,6 +356,8 @@ account. In the network panel, confirm the update arrives on the Soup GraphQL
 subscription without triggering a refetch of every Soup list. Replaying an
 unchanged webhook should not produce another Soup update. The PR detail's
 separate diff and discussion requests are outside this subscription behavior.
+
+Browser, device, GPU, touch, and connected-trace verification remain user-owned and unverified for this documentation update.
 
 Opening a pull request from Home clears its loaded unread notifications immediately,
 including desktop previews, keyboard activation, j/k navigation, and phone taps.

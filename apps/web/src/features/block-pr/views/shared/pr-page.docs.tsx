@@ -1,14 +1,13 @@
-import { createBrowserChangesActions } from '@app/features/changes/browser-host';
-import { ChangesProvider, useChanges } from '@app/features/changes/changes';
+import { useChanges } from '@app/features/changes/changes';
 import { defineDoc } from '@app/features/ui-gallery/types';
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Button, Layer, Tabs } from '@ui';
-import { createMemo, createSignal, For, type JSX } from 'solid-js';
-import { PrPageProvider } from '../../context/pr-page-context';
+import { Button, Tabs } from '@ui';
+import { createSignal, For } from 'solid-js';
+import { usePrPage } from '../../context/pr-page-context';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
 import { summarizeChecks } from '../../data/checks';
 import {
-  createSamplePrPage,
   type PrSampleScenario,
   samplePrPage,
 } from '../../data/pr-page-samples';
@@ -18,115 +17,29 @@ import { PrReviewIsland } from '../pr-review-island';
 import { PrSlimBar } from '../pr-slim-bar';
 import { PrBranchPopover } from './pr-branch';
 import { PrChangesView } from './pr-changes';
-import { PrChangesSkeleton } from './pr-changes-skeleton';
+import { PrCommentContextPreview } from './pr-comment-context-preview';
 import { PrChecksList, PrDetailsColumn } from './pr-details';
-import { PrDetailsActions } from './pr-details-actions';
 import { PrPhoneReviewIslandContent } from './pr-file-navigation';
 import {
   PrMetadataPills,
   PrStackPill,
   PrStatusFade,
   PrTitleRow,
-  prStatusFadeStyle,
+  prStatusFadeState,
 } from './pr-header';
-import { PrMergeBox } from './pr-merge-box';
+import {
+  PrChangesLoadingPreview,
+  PrOverviewLoadingPreview,
+  PrPhoneLoadingPreview,
+} from './pr-loading-preview';
+import { PrMergeBox, PrMergeButton } from './pr-merge-box';
 import { PrPageContent } from './pr-page-content';
 import { createPrMobilePager, PrPagePager } from './pr-page-pager';
+import { type PageChange, SamplePreview } from './pr-page-preview';
+import { PrPhoneOverviewPreview } from './pr-phone-overview-preview';
 import { PrReviewerSection } from './pr-reviewers';
 import { PrTabs, usePrTabSelection } from './pr-tabs';
 import { PrDescription, PrTimeline } from './pr-timeline';
-
-type PageChange = (page: PrPageReadModel) => PrPageReadModel;
-
-/** Each preview owns a development-only source and an inert Changes host. */
-function SamplePreview(props: {
-  scenario?: PrSampleScenario;
-  change?: PageChange;
-  reviewWrites?: boolean;
-  omittedPatches?: 'none' | 'partial' | 'all';
-  children: (page: () => PrPageReadModel) => JSX.Element;
-}) {
-  const source = createSamplePrPage(props.scenario ?? 'open');
-  const { copyText } = createBrowserChangesActions();
-  const changesSource = {
-    ...source.changesSource,
-    summary: () => {
-      const summary = source.changesSource.summary();
-      if (
-        !summary?.changeset ||
-        !props.omittedPatches ||
-        props.omittedPatches === 'none'
-      )
-        return summary;
-      return {
-        ...summary,
-        changeset: {
-          ...summary.changeset,
-          truncated: true,
-          files: summary.changeset.files.map((file, index) => ({
-            ...file,
-            patchOmitted: props.omittedPatches === 'all' || index === 0,
-          })),
-        },
-      };
-    },
-  };
-  const page = createMemo(() => {
-    const current = source.page();
-    if (!current) throw new Error('PR gallery requires a sample page');
-    const modified = {
-      ...(props.change ? props.change(current) : current),
-      changes: changesSource,
-    };
-    return props.reviewWrites === false
-      ? { ...modified, viewedFiles: undefined }
-      : modified;
-  });
-  const storage = {
-    getItem: (_key: string) => null,
-    setItem: (_key: string, _value: string) => undefined,
-    removeItem: (_key: string) => undefined,
-  };
-  return (
-    <PrPageProvider
-      value={{
-        ...source,
-        page,
-        changesSource,
-        actions:
-          props.reviewWrites === false
-            ? {
-                ...source.actions,
-                markViewed: {
-                  ...source.actions.markViewed,
-                  available: () => false,
-                },
-                submitReview: {
-                  ...source.actions.submitReview,
-                  available: () => false,
-                },
-              }
-            : source.actions,
-      }}
-    >
-      <ChangesProvider
-        context={{
-          source: changesSource,
-          host: {
-            scopeKey: () => undefined,
-            pullRequestUrl: () => undefined,
-            openExternal: () => undefined,
-            copyText,
-            notify: () => undefined,
-          },
-        }}
-        storage={storage}
-      >
-        <Layer depth={1}>{props.children(page)}</Layer>
-      </ChangesProvider>
-    </PrPageProvider>
-  );
-}
 
 const SAMPLE_CHECKS = samplePrPage().pullRequest.checks ?? [];
 const CHECKS_CASES = [
@@ -286,6 +199,11 @@ const MERGE_CASES: {
   change?: PageChange;
 }[] = [
   {
+    title: 'Mergeable / unknown base',
+    scenario: 'author-ready',
+    change: (page) => ({ ...page, baseBranch: undefined }),
+  },
+  {
     title: 'Author: ready / all checks passed summary',
     scenario: 'author-ready',
   },
@@ -300,6 +218,11 @@ const MERGE_CASES: {
   {
     title: 'Reviewer: requested changes',
     scenario: 'reviewer-changes-requested',
+  },
+  {
+    title: 'Conflicting / unknown base',
+    scenario: 'author-conflicts',
+    change: (page) => ({ ...page, baseBranch: undefined }),
   },
   { title: 'Author: conflicts', scenario: 'author-conflicts' },
   { title: 'Reviewer: conflicts', scenario: 'reviewer-conflicts' },
@@ -345,9 +268,18 @@ const MERGE_CASES: {
     }),
   },
   {
-    title: 'Unknown mergeability',
+    title: 'Unknown mergeability / known base',
     scenario: 'author-ready',
     change: (page) => ({ ...page, mergeState: 'unknown' }),
+  },
+  {
+    title: 'Unknown mergeability / unknown base',
+    scenario: 'author-ready',
+    change: (page) => ({
+      ...page,
+      mergeState: 'unknown',
+      baseBranch: undefined,
+    }),
   },
   { title: 'Draft', scenario: 'draft' },
   { title: 'Merged', scenario: 'merged' },
@@ -622,10 +554,9 @@ function DetailsDemo() {
           each={
             [
               'author-ready',
-              'failing-checks',
-              'draft',
-              'closed',
-              'merged',
+              'author-failing',
+              'author-conflicts',
+              'author-waiting',
             ] as const
           }
         >
@@ -634,15 +565,69 @@ function DetailsDemo() {
               {(page) => (
                 <div class="flex max-w-sm flex-col gap-4">
                   <h3 class="text-sm text-ink-muted">
-                    Phone lifecycle: {scenario}
+                    Details primary merge: {scenario}
                   </h3>
-                  <PrDetailsActions page={page()} onAction={() => undefined} />
+                  <PrMergeButton page={page()} fullWidth />
                 </div>
               )}
             </SamplePreview>
           )}
         </For>
       </div>
+    </div>
+  );
+}
+// #endregion
+
+// #region demo:title-drawer-groups
+function TitleDrawerDemo() {
+  return (
+    <div class="grid w-full gap-4 md:grid-cols-2">
+      <For each={['author-ready', 'author-draft', 'closed'] as const}>
+        {(scenario) => (
+          <SamplePreview scenario={scenario}>
+            {() => {
+              const { actions } = usePrPage();
+              const lifecycle = [
+                { key: 'merge', label: t('prPage.merge') },
+                { key: 'ready-for-review', label: t('prPage.readyForReview') },
+                { key: 'convert-to-draft', label: t('prPage.convertToDraft') },
+                { key: 'close', label: t('prPage.close') },
+                { key: 'reopen', label: t('prPage.reopen') },
+              ] as const;
+              return (
+                <div
+                  class="flex min-w-0 flex-col gap-4 rounded-lg bg-panel p-4"
+                  inert
+                >
+                  <h3 class="text-sm font-medium">Title drawer: {scenario}</h3>
+                  <section
+                    aria-label={t('prPage.stateActions')}
+                    class="flex flex-col gap-2"
+                  >
+                    <For
+                      each={lifecycle.filter((item) =>
+                        actions.changeState.availableFor(item.key)
+                      )}
+                    >
+                      {(item) => (
+                        <Button size="sheet" fullWidth>
+                          {item.label}
+                        </Button>
+                      )}
+                    </For>
+                  </section>
+                  <section aria-label="Ask Macro" class="flex flex-col gap-2">
+                    <Button size="sheet" fullWidth>
+                      Ask Macro
+                    </Button>
+                  </section>
+                </div>
+              );
+            }}
+          </SamplePreview>
+        )}
+      </For>
     </div>
   );
 }
@@ -785,6 +770,7 @@ function PhonePagerDemo() {
               controller={phone}
               page={page()}
               blocked={() => false}
+              overviewInsetInside={() => true}
               header={
                 <div class="flex flex-col gap-4 px-(--mobile-chrome-gutter) pt-6 pb-3">
                   <PrTitleRow page={page()} onChecks={() => undefined} />
@@ -803,16 +789,22 @@ function PhonePagerDemo() {
                 </div>
               )}
               overview={
-                <div class="px-(--mobile-chrome-gutter) pb-6">
-                  <PrDescription page={page()} />
-                  <PrTimeline page={page()} onFile={() => undefined} />
-                  <PrMergeBox page={page()} />
+                <div class="flex min-h-0 w-full flex-1 flex-col">
+                  <div class="px-(--mobile-chrome-gutter)">
+                    <PrDescription page={page()} />
+                    <PrTimeline page={page()} onFile={() => undefined} />
+                  </div>
+                  <div class="mt-auto w-full">
+                    <PrMergeBox page={page()} phone />
+                  </div>
                 </div>
               }
               changes={
                 <PrChangesView
                   scroller={phone.scroller()}
                   showTree={false}
+                  showControls={false}
+                  showDiffStyle={false}
                   contentClass="px-(--mobile-chrome-gutter) pb-6"
                 />
               }
@@ -821,18 +813,6 @@ function PhonePagerDemo() {
         );
       }}
     </SamplePreview>
-  );
-}
-// #endregion
-
-// #region demo:changes-skeleton
-function ChangesSkeletonDemo() {
-  return (
-    <Layer depth={1}>
-      <div class="w-full bg-panel px-3 [--pr-page-height:40rem]">
-        <PrChangesSkeleton contentClass="pb-6" />
-      </div>
-    </Layer>
   );
 }
 // #endregion
@@ -846,8 +826,8 @@ function PhoneGlowDemo() {
           <SamplePreview scenario={scenario} reviewWrites={false}>
             {(page) => (
               <div
-                class="relative h-[500px] overflow-hidden rounded-xl bg-panel [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
-                style={prStatusFadeStyle(page(), true)}
+                class="pr-status-tint pr-status-tint--phone relative h-[500px] overflow-hidden rounded-xl bg-panel"
+                data-pr-status={prStatusFadeState(page())}
               >
                 <PrStatusFade />
                 <div class="relative flex flex-col gap-4 px-(--mobile-chrome-gutter) pt-16">
@@ -880,18 +860,48 @@ export default defineDoc({
     dont: ['Connect gallery previews to stored GitHub data or live mutations.'],
   },
   demos: [
+    // #region demo:overview-skeleton
+    {
+      id: 'overview-skeleton',
+      title: 'Overview loading: header, conversation, merge card and Details',
+      render: () => (
+        <SamplePreview>{() => <PrOverviewLoadingPreview />}</SamplePreview>
+      ),
+      fill: true,
+    },
+    // #endregion
+    // #region demo:phone-overview-skeleton
+    {
+      id: 'phone-overview-skeleton',
+      title: 'Phone loading: shared header, tabs, conversation and bottom Card',
+      render: () => (
+        <SamplePreview>{() => <PrPhoneLoadingPreview />}</SamplePreview>
+      ),
+      fill: true,
+    },
+    // #endregion
+    // #region demo:phone-overview-m2
+    {
+      id: 'phone-overview-m2',
+      title: 'Phone Overview: bottom-attached full-width M2 Card',
+      render: PrPhoneOverviewPreview,
+      fill: true,
+    },
+    // #endregion
     {
       id: 'phone-pager',
       title: 'Phone: shared header, swipe tabs and independent content depths',
       render: PhonePagerDemo,
       fill: true,
     },
+    // #region demo:changes-skeleton
     {
       id: 'changes-skeleton',
       title: 'Changes loading: matching file cards, headers and diff rows',
-      render: ChangesSkeletonDemo,
+      render: PrChangesLoadingPreview,
       fill: true,
     },
+    // #endregion
     {
       id: 'phone-glow',
       title: 'D top glow: selected step-2 peaks, fixed 450px tail',
@@ -926,7 +936,7 @@ export default defineDoc({
     },
     {
       id: 'merge',
-      title: 'No-lines M2: author and reviewer merge states',
+      title: 'No-lines M2: author/reviewer and all conflict states',
       render: MergeDemo,
       fill: true,
     },
@@ -955,10 +965,24 @@ export default defineDoc({
       render: TimelineDemo,
       fill: true,
     },
+    // #region demo:comment-code-context
+    {
+      id: 'comment-code-context',
+      title: 'Captured review comment: short, absent and long code references',
+      render: PrCommentContextPreview,
+      fill: true,
+    },
+    // #endregion
     {
       id: 'details',
       title: 'Plain Details progress and compact section spacing',
       render: DetailsDemo,
+      fill: true,
+    },
+    {
+      id: 'title-drawer-groups',
+      title: 'Title drawer: lifecycle and Ask Macro in separate inert groups',
+      render: TitleDrawerDemo,
       fill: true,
     },
     {

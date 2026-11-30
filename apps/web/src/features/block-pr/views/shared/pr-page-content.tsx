@@ -13,7 +13,7 @@ import {
   PR_HEADER_FALLBACK_HEIGHT,
   prSlimBarVisible,
 } from '../../primitives/pr-page-state';
-import { PrStatusFade, prStatusFadeStyle } from './pr-header';
+import { PrStatusFade, prStatusFadeState } from './pr-header';
 
 /** One background and vertical scroll owner for both PR tabs. */
 export function PrPageContent(props: {
@@ -24,6 +24,7 @@ export function PrPageContent(props: {
   children: JSX.Element;
   contentClass?: string;
   scrollerRef: (element: HTMLDivElement) => void;
+  bandRef?: (element: HTMLDivElement) => void;
 }) {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   const [header, setHeader] = createSignal<HTMLDivElement>();
@@ -69,10 +70,9 @@ export function PrPageContent(props: {
         setScroller(element);
         props.scrollerRef(element);
       }}
-      class="group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
-      data-pr-pinned={scrolled()}
+      class="pr-status-tint group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel"
+      data-pr-status={prStatusFadeState(props.page)}
       style={{
-        ...prStatusFadeStyle(props.page),
         '--pr-tint-pin-offset': `${size.header > 0 ? size.header : PR_HEADER_FALLBACK_HEIGHT}px`,
         '--pr-page-height': `${size.page}px`,
         '--pr-tabs-height': `${size.tabs}px`,
@@ -85,11 +85,11 @@ export function PrPageContent(props: {
         setSize('scrollTop', event.currentTarget.scrollTop);
       }}
     >
-      {/* Clip only at the page end so the paint cannot extend a short pane's scroll range. */}
-      <div class="relative min-h-full overflow-clip">
+      {/* Cap page paint within short panes without clipping its negative-top extension. */}
+      <div class="relative min-h-full">
         <PrStatusFade />
         <div
-          data-pr-band
+          ref={(element) => props.bandRef?.(element)}
           class="relative w-full pt-[var(--pr-header-inset,0px)]"
         >
           <div

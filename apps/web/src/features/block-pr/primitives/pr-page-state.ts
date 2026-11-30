@@ -51,36 +51,6 @@ export function prSlimBarVisible(
   return scrollTop >= threshold;
 }
 
-/** Step-2 semantic peaks shared by desktop B and phone D gradients. */
-export function prStatusTint(state: PrStatusBand) {
-  if (state === 'open') {
-    return {
-      '--tint': 'var(--color-success)',
-      '--peak-dark': '22%',
-      '--peak-light': '24%',
-    };
-  }
-  if (state === 'merged') {
-    return {
-      '--tint': 'var(--color-note)',
-      '--peak-dark': '23%',
-      '--peak-light': '21%',
-    };
-  }
-  if (state === 'draft') {
-    return {
-      '--tint': 'var(--color-ink-muted)',
-      '--peak-dark': '17%',
-      '--peak-light': '15%',
-    };
-  }
-  return {
-    '--tint': 'var(--color-failure)',
-    '--peak-dark': '24%',
-    '--peak-light': '21%',
-  };
-}
-
 /** Unknown mergeability does not block; known requirements and action permissions still do. */
 export function prPageReadyToMerge(input: {
   status?: string | null;
@@ -118,20 +88,21 @@ export function prFileCommentCounts(
     if (comment.source !== 'review_comment' || !comment.path) continue;
     counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1);
   }
-  return Object.fromEntries(counts);
+  const result = Object.fromEntries(counts);
+  Object.setPrototypeOf(result, null);
+  return result;
 }
 
 /** Extract one fenced GitHub suggestion while preserving text outside the fence. */
 export function parsePrSuggestion(
   body: string
 ): { before: string; suggestion: string; after: string } | undefined {
-  const match = /(?:^|\n)```suggestion[^\n]*\n([\s\S]*?)\n```(?=\n|$)/.exec(
-    body
-  );
+  const match =
+    /(?:^|\n)```suggestion[^\n]*\n(?:([\s\S]*?)\n)?```(?=\n|$)/.exec(body);
   if (!match || match.index === undefined) return undefined;
   return {
     before: body.slice(0, match.index).trim(),
-    suggestion: match[1],
+    suggestion: match[1] ?? '',
     after: body.slice(match.index + match[0].length).trim(),
   };
 }

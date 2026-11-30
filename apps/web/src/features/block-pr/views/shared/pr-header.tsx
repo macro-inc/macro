@@ -1,4 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import { getAllowedHttpUrl } from '@core/util/url';
 import { GithubLabelPills } from '@entity/components/GithubLabelPill';
 import { CheckStateIcon } from '@entity/composed/list-entity/foreign';
 import GithubLogo from '@icon/mcp-github.svg';
@@ -22,41 +23,16 @@ import type { PrPageReadModel } from '../../context/pr-page-read-model';
 import {
   prLifecycleStatus,
   prStatusBand,
-  prStatusTint,
 } from '../../primitives/pr-page-state';
 import { githubAvatarUrl } from '../../util/githubMarkdown';
 import { prHtmlUrl } from '../../util/prKey';
+import './pr-status-tint.css';
 
-const PAGE_GRADIENT = `linear-gradient(in oklch 180deg,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.70), transparent) 12%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.46), transparent) 25%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.25), transparent) 40%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.11), transparent) 55%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.04), transparent) 70%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 85%)`;
-const PHONE_GLOW = `radial-gradient(ellipse 102.56% var(--pr-tint-length) at 50% 0 in oklch,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.72), transparent) 20%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.42), transparent) 40%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.18), transparent) 60%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.05), transparent) 80%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 100%)`;
-
-/** Define the shared page paint once; every pinned cover samples these same coordinates. */
-export function prStatusFadeStyle(
-  page?: PrPageReadModel,
-  glow = false
-): JSX.CSSProperties {
-  return {
-    ...prStatusTint(
-      page
-        ? prStatusBand({ ...page.pullRequest, reviewers: page.reviewers })
-        : 'draft'
-    ),
-    '--pr-tint-length': '450px',
-    '--pr-tint-image': glow ? PHONE_GLOW : PAGE_GRADIENT,
-  };
+/** Page and strip share the same status, including the draft loading fallback. */
+export function prStatusFadeState(page?: PrPageReadModel) {
+  return page
+    ? prStatusBand({ ...page.pullRequest, reviewers: page.reviewers })
+    : 'draft';
 }
 
 /** Pinned slices freeze at the activation threshold, never the live scroll position. */
@@ -69,19 +45,8 @@ export function PrStatusFade(props: {
     <div
       data-pr-status-fade={props.strip ? 'strip' : 'page'}
       aria-hidden="true"
-      class={cn(
-        'pointer-events-none absolute inset-x-0 top-0 h-full',
-        props.class
-      )}
-      style={{
-        height: props.strip ? undefined : 'var(--pr-tint-length)',
-        'background-image': 'var(--pr-tint-image)',
-        'background-size': '100% var(--pr-tint-length)',
-        'background-repeat': 'no-repeat',
-        'background-position': props.strip
-          ? `0 calc(-1 * (var(--pr-tint-pin-offset, 0px) + ${props.top ?? '0px'}))`
-          : '0 0',
-      }}
+      class={cn('pointer-events-none absolute inset-x-0 top-0', props.class)}
+      style={{ '--pr-tint-top': props.top }}
     />
   );
 }
@@ -276,8 +241,12 @@ export function PrMetadataPills(props: {
   stack?: JSX.Element;
   onTask: (id: string, event: MouseEvent) => void;
 }) {
+  const [row, setRow] = createSignal<HTMLDivElement>();
   return (
-    <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-muted touch:text-sm">
+    <div
+      ref={setRow}
+      class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-muted touch:text-sm"
+    >
       <Show when={props.page.pullRequest.authorLogin}>
         {(login) => (
           <Layer depth={2}>
@@ -299,7 +268,7 @@ export function PrMetadataPills(props: {
           </Layer>
         )}
       </Show>
-      <PrGithubLinkPill page={props.page} />
+      <PrGithubLinkPill page={props.page} row={row} />
       <span class="contents touch:[&:has(button)]:flex touch:[&:has(button)]:w-full">
         {props.branch}
       </span>
@@ -331,21 +300,20 @@ export function PrMetadataPills(props: {
 }
 
 /** Drop complete GitHub path segments only when the full link cannot fit its row. */
-export function PrGithubLinkPill(props: { page: PrPageReadModel }) {
-  const [anchor, setAnchor] = createSignal<HTMLAnchorElement>();
+export function PrGithubLinkPill(props: {
+  page: PrPageReadModel;
+  row: () => HTMLElement | undefined;
+}) {
   const [full, setFull] = createSignal<HTMLSpanElement>();
   const [repo, setRepo] = createSignal<HTMLSpanElement>();
   const [mode, setMode] = createSignal<'full' | 'repo' | 'number'>('full');
-  // Layer's display-contents wrapper has no box; measure the actual pill row.
-  const parent = () =>
-    anchor()?.parentElement?.closest<HTMLElement>(':not([data-layer])');
   createResizeObserver(
     () =>
-      [parent(), full(), repo()].filter(
+      [props.row(), full(), repo()].filter(
         (element): element is HTMLElement => element != null
       ),
     () => {
-      const row = parent();
+      const row = props.row();
       const whole = full();
       const repository = repo();
       if (!row || !whole || !repository) return;
@@ -359,8 +327,10 @@ export function PrGithubLinkPill(props: { page: PrPageReadModel }) {
   return (
     <Layer depth={2}>
       <a
-        ref={setAnchor}
-        href={props.page.pullRequest.url ?? prHtmlUrl(props.page.prRef)}
+        href={
+          getAllowedHttpUrl(props.page.pullRequest.url) ??
+          prHtmlUrl(props.page.prRef)
+        }
         target="_blank"
         rel="noreferrer"
         aria-label={`${props.page.prRef.owner}/${props.page.prRef.repo}#${props.page.prRef.number}`}

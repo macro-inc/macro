@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
@@ -12,7 +11,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Info from '@icon/system/regular/info.svg';
 import { Button } from '@ui';
-import { Match, onCleanup, Show, Switch } from 'solid-js';
+import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
 import { usePrPage } from '../../context/pr-page-context';
@@ -33,6 +32,10 @@ import {
   PrTitleRow,
 } from '../shared/pr-header';
 import { PrMergeBox } from '../shared/pr-merge-box';
+import {
+  PrHeaderSkeleton,
+  PrOverviewSkeleton,
+} from '../shared/pr-overview-skeleton';
 import { createPrMobilePager, PrPagePager } from '../shared/pr-page-pager';
 import type { PrPageViewProps } from '../shared/pr-page-view-props';
 import { PrCommentForm, PrReviewForm } from '../shared/pr-review';
@@ -64,6 +67,7 @@ export function PrPageMobile(props: PrPageViewProps) {
   onCleanup(() => {
     disposed = true;
   });
+  const [band, setBand] = createSignal<HTMLDivElement>();
   const phone = createPrMobilePager({
     enabled: isMobile,
     active: () => (layout.changesVisible() ? 'changes' : 'overview'),
@@ -131,16 +135,14 @@ export function PrPageMobile(props: PrPageViewProps) {
           controller={phone}
           page={page()}
           blocked={() => state.sheet !== undefined || state.checksDialog}
+          overviewInsetInside={() =>
+            isMobile() &&
+            (page()?.pullRequest.status === 'open' ||
+              (!page() && status?.() !== 'error'))
+          }
           header={
             <div class="flex flex-col gap-4 px-(--mobile-chrome-gutter) pt-6 pb-3">
-              <Show
-                when={page()}
-                fallback={
-                  <ListSkeleton.Root label={t('prPage.loading')}>
-                    <ListSkeleton.Bar class="h-6 w-4/5" />
-                  </ListSkeleton.Root>
-                }
-              >
+              <Show when={page()} fallback={<PrHeaderSkeleton />}>
                 {(current) => (
                   <>
                     <PrTitleRow page={current()} onChecks={openChecks} />
@@ -184,20 +186,29 @@ export function PrPageMobile(props: PrPageViewProps) {
             </div>
           )}
           overview={
-            <div class="px-(--mobile-chrome-gutter) pb-6">
+            <div class="flex min-h-0 flex-1 flex-col">
               <Switch>
                 <Match when={page()}>
                   {(current) => (
                     <>
-                      <PrDescription page={current()} />
-                      <PrTimeline page={current()} onFile={openFile} />
-                      <PrCommentForm />
-                      <PrMergeBox page={current()} />
+                      <div class="px-(--mobile-chrome-gutter)">
+                        <PrDescription page={current()} />
+                        <PrTimeline page={current()} onFile={openFile} />
+                        <PrCommentForm />
+                      </div>
+                      <div
+                        class="mt-auto"
+                        classList={{
+                          'px-(--mobile-chrome-gutter) pb-6': !isMobile(),
+                        }}
+                      >
+                        <PrMergeBox page={current()} phone={isMobile()} />
+                      </div>
                     </>
                   )}
                 </Match>
                 <Match when={status?.() === 'error'}>
-                  <div class="flex flex-col items-start gap-3 py-8 text-sm text-ink-muted">
+                  <div class="flex flex-col items-start gap-3 px-(--mobile-chrome-gutter) py-8 text-sm text-ink-muted">
                     <span>{t('prPage.loadError')}</span>
                     <Button size="sm" variant="secondary" onClick={retry}>
                       {t('prPage.retry')}
@@ -205,24 +216,20 @@ export function PrPageMobile(props: PrPageViewProps) {
                   </div>
                 </Match>
                 <Match when={true}>
-                  <ListSkeleton.Root
-                    label={t('prPage.loading')}
-                    class="flex flex-col gap-4 py-8"
-                  >
-                    <ListSkeleton.Bar class="w-full" />
-                    <ListSkeleton.Bar class="w-4/5" />
-                    <ListSkeleton.Bar class="w-3/4" />
-                  </ListSkeleton.Root>
+                  <PrOverviewSkeleton phone={isMobile()} />
                 </Match>
               </Switch>
             </div>
           }
+          bandRef={setBand}
           changes={
             <PrChangesView
               scroller={phone.scroller()}
+              resizeTarget={band()}
               onFile={openFile}
               showTree={!isMobile()}
               showDiffStyle={!isMobile()}
+              showControls={!isMobile()}
               contentClass="px-(--mobile-chrome-gutter) pb-6"
             />
           }
@@ -252,6 +259,7 @@ export function PrPageMobile(props: PrPageViewProps) {
         page={page()}
         onAskMacro={props.onAskMacro}
         onTask={props.onTask}
+        agentSessions={props.agentSessions}
       />
       <MobileDrawer
         open={state.sheet === 'review'}
@@ -299,6 +307,7 @@ export function PrPageMobile(props: PrPageViewProps) {
                   <PrFileList
                     page={current()}
                     density="touch"
+                    showDuplicatePaths
                     onFile={openFile}
                     filter={(path) =>
                       path

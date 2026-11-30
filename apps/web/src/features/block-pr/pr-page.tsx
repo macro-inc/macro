@@ -20,17 +20,19 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { NotificationReadMarker } from '@notifications';
 import { type Accessor, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from './component/MergePullRequestButton';
+import { PrAgentSessionsContent } from './component/sidepanel/PrAgentSessionsSection';
 import { PrPageProvider } from './context/pr-page-context';
 import type { PrForeignEntityData } from './data/queries';
 import { usePrShare } from './hooks/usePrShare';
 import type { PrActions } from './primitives/create-pr-actions';
 import { usePrFileOperations } from './primitives/pr-file-operations';
+import { prSamplesEnabled } from './primitives/pr-page-state';
 import { usePrPageContext } from './queries/pr-page-source';
 import { PrPageMobile } from './views/mobile/pr-page-mobile';
 import { PrPageView } from './views/pr-page-view';
 import { PrStateMenu } from './views/shared/pr-state-menu';
 
-function PrFileMenu(props: {
+export function PrFileMenu(props: {
   detail: Accessor<PrForeignEntityData | undefined>;
   actions: PrActions;
   onAskMacro: () => void;
@@ -47,12 +49,31 @@ function PrFileMenu(props: {
           permissions={Permissions.CAN_VIEW}
           ops={[
             {
+              id: 'pr-ask-macro',
               label: t('entityActions.askMacro'),
               icon: ChatWithAgentIcon,
               action: props.onAskMacro,
             },
             ...operations(),
           ]}
+          mobileActionGroups={(groups) => {
+            const lifecycle = groups.entity.filter((action) =>
+              action.id?.startsWith('pr-lifecycle-')
+            );
+            const askMacro = groups.entity.filter(
+              (action) => action.id === 'pr-ask-macro'
+            );
+            const other = groups.entity.filter(
+              (action) =>
+                !action.id?.startsWith('pr-lifecycle-') &&
+                action.id !== 'pr-ask-macro'
+            );
+            return {
+              ...groups,
+              entity: [...lifecycle, ...askMacro, ...other],
+              entitySections: [lifecycle, askMacro, other],
+            };
+          }}
         />
       )}
     </Show>
@@ -116,6 +137,16 @@ function PrPageSource(props: {
     },
     share: () => {
       if (source.detail?.()) openShare();
+    },
+    get agentSessions() {
+      if (prSamplesEnabled()) return undefined;
+      return (onOpen?: () => void) => (
+        <PrAgentSessionsContent
+          url={source.page()?.pullRequest.url}
+          prStatus={source.status?.() ?? 'pending'}
+          onOpen={onOpen}
+        />
+      );
     },
     get shareEnabled() {
       return source.detail?.() !== undefined;

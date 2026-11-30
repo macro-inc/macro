@@ -6,6 +6,8 @@ export type PrPageViewProps = {
   onBack?: () => void;
   onAskMacro?: () => void;
   fileMenu?: JSX.Element;
+  /** Production-owned linked sessions; absent in samples and gallery views. */
+  agentSessions?: (onOpen?: () => void) => JSX.Element;
   share: () => void;
   shareEnabled?: boolean;
   shareModal?: JSX.Element;

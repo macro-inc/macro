@@ -1,3 +1,6 @@
+import { DiffExcerpt } from '@app/components/diff-view/DiffExcerpt';
+import { parsePatch } from '@app/components/diff-view/model/patch';
+import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
 import {
@@ -11,6 +14,7 @@ import CheckCircle from '@icon/system/regular/check-circle.svg';
 import File from '@icon/system/regular/file.svg';
 import GitCommit from '@icon/system/regular/git-commit.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
+import type { FileDiffMetadata } from '@pierre/diffs';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn, Layer, ToggleSwitch } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
@@ -21,6 +25,7 @@ import type {
   PrPageComment,
   PrPageReadModel,
 } from '../../context/pr-page-read-model';
+import { prCommentDiffContext } from '../../primitives/pr-comment-diff';
 import { parsePrSuggestion } from '../../primitives/pr-page-state';
 import {
   type PrPageTimelineItem,
@@ -109,11 +114,15 @@ export function PrTimelineComment(props: {
   comment: PrPageComment;
   replies?: PrPageComment[];
   onFile?: (path: string) => void;
+  diffs?: ReadonlyMap<string, FileDiffMetadata>;
   pending?: boolean;
   isReply?: boolean;
 }) {
   const { actions } = usePrPage();
   const flow = useFlow();
+  const diffContext = createMemo(() =>
+    props.diffs ? prCommentDiffContext(props.comment, props.diffs) : undefined
+  );
   const [reply, setReply] = createStore({
     open: false,
     body: '',
@@ -185,11 +194,13 @@ export function PrTimelineComment(props: {
             </Match>
           </Switch>
           <PrOpenedDate value={props.comment.createdAt} />
-          <Show when={props.comment.path}>
-            {(path) => (
+        </div>
+        <Show when={!diffContext() ? props.comment.path : undefined}>
+          {(path) => (
+            <div class="flex min-w-0">
               <button
                 type="button"
-                class="inline-flex min-w-0 items-center gap-1 rounded bg-hover px-2 py-0.5 font-mono not-touch:hover:bg-active"
+                class="inline-flex min-w-0 items-center gap-1 rounded bg-hover px-2 py-0.5 font-mono text-xs not-touch:hover:bg-active"
                 onClick={() => props.onFile?.(path())}
               >
                 <File class="size-3 shrink-0" />
@@ -198,15 +209,26 @@ export function PrTimelineComment(props: {
                   {props.comment.line ? `:${props.comment.line}` : ''}
                 </span>
               </button>
-            )}
-          </Show>
-        </div>
+            </div>
+          )}
+        </Show>
+        <Show when={diffContext()}>
+          {(context) => (
+            <DiffExcerpt
+              showMore={t('prPage.showMore')}
+              showLess={t('prPage.showLess')}
+              context={context()}
+              onFile={props.onFile}
+            />
+          )}
+        </Show>
         <PrCommentBody comment={props.comment} pending={props.pending} />
         <Key each={props.replies ?? []} by="id">
           {(comment) => (
             <PrTimelineComment
               comment={comment()}
               onFile={props.onFile}
+              diffs={props.diffs}
               isReply
             />
           )}
@@ -327,6 +349,12 @@ export function PrTimeline(props: {
   page: PrPageReadModel;
   onFile: (path: string) => void;
 }) {
+  const { model } = useChanges();
+  // The Changes owner keeps the patch gated; share one parse across this feed.
+  const diffs = createMemo(() => {
+    const patch = model?.patch?.();
+    return patch === undefined ? undefined : parsePatch(patch);
+  });
   const [hideBots, setHideBots] = createSignal(false);
   const [open, setOpen] = createSignal(true);
   const comments = createMemo(() => props.page.comments);
@@ -390,7 +418,11 @@ export function PrTimeline(props: {
           >
             <Key each={entries()} by="key">
               {(entry) => (
-                <PrTimelineItemView item={entry()} onFile={props.onFile} />
+                <PrTimelineItemView
+                  item={entry()}
+                  onFile={props.onFile}
+                  diffs={diffs()}
+                />
               )}
             </Key>
           </Show>
@@ -403,6 +435,7 @@ export function PrTimeline(props: {
 function PrTimelineItemView(props: {
   item: PrPageTimelineItem;
   onFile: (path: string) => void;
+  diffs?: ReadonlyMap<string, FileDiffMetadata>;
 }) {
   const [contextOpen, setContextOpen] = createSignal(false);
   return (
@@ -453,6 +486,7 @@ function PrTimelineItemView(props: {
               comment={entry().comment}
               replies={entry().replies}
               onFile={props.onFile}
+              diffs={props.diffs}
             />
           </div>
         )}

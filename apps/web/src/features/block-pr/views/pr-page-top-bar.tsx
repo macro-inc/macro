@@ -10,7 +10,7 @@ import {
 } from '@components/app/split-layout/components/SplitHeader';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import * as Popover from '@kobalte/core/popover';
-import { children, type JSX, Match, Show, Switch } from 'solid-js';
+import { children, type JSX, Match, onCleanup, Show, Switch } from 'solid-js';
 import { Transition } from 'solid-transition-group';
 import { PrStatusIcon } from '../component/PrStatus';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
@@ -34,6 +34,7 @@ export function PrPageTopBar(
 ) {
   const name = () => props.page?.pullRequest.name ?? t('prPage.loading');
   const inlineHeader = useSplitHeaderScope();
+  const detailsTooltip = { tooltip: t('prPage.details') };
   return (
     <>
       <SidePanel.HeaderActions>
@@ -93,56 +94,70 @@ export function PrPageTopBar(
                 />
               )}
             </Show>
-            <Show when={props.floatingDetails} fallback={<SidePanel.Toggle />}>
-              <Popover.Root
-                forceMount
-                open={props.detailsOpen}
-                onOpenChange={(open) => props.onDetailsOpenChange(open)}
-                placement="bottom-end"
-                gutter={8}
-              >
-                <Popover.Trigger
-                  as={SidePanel.Toggle}
-                  open={props.detailsOpen}
-                />
-                <Popover.Portal>
-                  <Transition
-                    enterActiveClass="transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0"
-                    enterClass="opacity-0 translate-x-1"
-                    enterToClass="opacity-100 translate-x-0"
-                    exitActiveClass="transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0"
-                    exitClass="opacity-100 translate-x-0"
-                    exitToClass="opacity-0 translate-x-1"
-                  >
-                    <Show when={props.detailsOpen}>
-                      <Popover.Content
-                        class="menu-surface z-modal w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-xl"
-                        aria-label={t('prPage.details')}
-                        inert={!props.detailsOpen}
-                      >
-                        <Show when={props.page}>
-                          {(current) => (
-                            <PrDetailsColumn
-                              page={current()}
-                              onFile={props.onFile}
-                              onTask={props.onTask}
-                              checksOpen={props.checksOpen}
-                              onChecksOpenChange={(open) =>
-                                props.onChecksOpenChange(open)
-                              }
-                            />
-                          )}
-                        </Show>
-                      </Popover.Content>
-                    </Show>
-                  </Transition>
-                </Popover.Portal>
-              </Popover.Root>
+            <Show
+              when={props.floatingDetails}
+              fallback={
+                <SidePanel.Toggle open={undefined} {...detailsTooltip} />
+              }
+            >
+              <FloatingDetailsToggle {...props} />
             </Show>
           </div>
         }
       />
     </>
+  );
+}
+
+function FloatingDetailsToggle(props: Parameters<typeof PrPageTopBar>[0]) {
+  onCleanup(() => props.onDetailsOpenChange(false));
+  return (
+    <Popover.Root
+      forceMount
+      open={props.detailsOpen}
+      onOpenChange={(open) => props.onDetailsOpenChange(open)}
+      placement="bottom-end"
+      gutter={8}
+    >
+      <Popover.Trigger
+        as={SidePanel.Toggle}
+        open={props.detailsOpen}
+        tooltip={t('prPage.details')}
+      />
+      <Popover.Portal>
+        <Transition
+          enterActiveClass="transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0"
+          enterClass="opacity-0 translate-x-1"
+          enterToClass="opacity-100 translate-x-0"
+          exitActiveClass="transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0"
+          exitClass="opacity-100 translate-x-0"
+          exitToClass="opacity-0 translate-x-1"
+        >
+          <Show when={props.detailsOpen}>
+            <Popover.Content
+              class="menu-surface z-modal w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-xl"
+              aria-label={t('prPage.details')}
+              inert={!props.detailsOpen}
+            >
+              <Show when={props.page}>
+                {(current) => (
+                  <PrDetailsColumn
+                    page={current()}
+                    onFile={props.onFile}
+                    onTask={props.onTask}
+                    checksOpen={props.checksOpen}
+                    agentSessions={props.agentSessions}
+                    onChecksOpenChange={(open) =>
+                      props.onChecksOpenChange(open)
+                    }
+                  />
+                )}
+              </Show>
+            </Popover.Content>
+          </Show>
+        </Transition>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

@@ -1,5 +1,4 @@
 import { ViewBreadcrumbs } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
@@ -23,6 +22,11 @@ import { PrChangesView } from './shared/pr-changes';
 import { PrDetailsColumn, PrStackList } from './shared/pr-details';
 import { PrMetadataPills, PrStackPill, PrTitleRow } from './shared/pr-header';
 import { PrMergeBox } from './shared/pr-merge-box';
+import {
+  PrDetailsSkeleton,
+  PrHeaderSkeleton,
+  PrOverviewSkeleton,
+} from './shared/pr-overview-skeleton';
 import { PrPageContent } from './shared/pr-page-content';
 import type { PrPageViewProps } from './shared/pr-page-view-props';
 import { PrCommentForm } from './shared/pr-review';
@@ -42,6 +46,7 @@ export function PrPageView(props: PrPageViewProps) {
     finishDockedExit,
   } = createPrPageLayout(layout.changesVisible, sidePanel);
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
+  const [band, setBand] = createSignal<HTMLDivElement>();
   const [panels, setPanels] = createStore<{
     sectionOpen: boolean;
     dialogOpen: boolean;
@@ -56,13 +61,21 @@ export function PrPageView(props: PrPageViewProps) {
     review.activate(path);
   };
   const Details = () => (
-    <Show when={page()}>
+    <Show
+      when={page()}
+      fallback={
+        <Show when={status?.() !== 'error'}>
+          <PrDetailsSkeleton />
+        </Show>
+      }
+    >
       {(current) => (
         <PrDetailsColumn
           page={current()}
           onFile={openFile}
           onTask={props.onTask}
           checksOpen={panels.sectionOpen}
+          agentSessions={props.agentSessions}
           onChecksOpenChange={(open) => setPanels('sectionOpen', open)}
         />
       )}
@@ -124,24 +137,18 @@ export function PrPageView(props: PrPageViewProps) {
         checksOpen={panels.sectionOpen}
         onChecksOpenChange={(open) => setPanels('sectionOpen', open)}
         onFile={openFile}
+        agentSessions={props.agentSessions}
       />
       <PrPageContent
         tab={layout.changesVisible() ? 'changes' : 'overview'}
         scrollerRef={setScroller}
+        bandRef={setBand}
         page={page()}
         header={
           <div class="relative flex flex-col gap-4 px-6 pb-3 pt-5 @max-[719px]/pr-page:px-4 @min-[720px]/pr-page:pt-6 @min-[1224px]/pr-page:pt-7 @min-[1441px]/pr-page:pt-8">
             <Show
               when={page()}
-              fallback={
-                <ListSkeleton.Root label={t('prPage.loading')}>
-                  <ListSkeleton.Bar class="h-6 w-3/4" />
-                  <div class="flex gap-2 py-4">
-                    <ListSkeleton.Bar class="w-28" />
-                    <ListSkeleton.Bar class="w-40" />
-                  </div>
-                </ListSkeleton.Root>
-              }
+              fallback={<PrHeaderSkeleton metadataClass="pl-[34px]" />}
             >
               {(current) => (
                 <>
@@ -172,7 +179,7 @@ export function PrPageView(props: PrPageViewProps) {
         )}
       >
         <div classList={{ hidden: !layout.changesVisible() }}>
-          <PrChangesView scroller={scroller()} />
+          <PrChangesView scroller={scroller()} resizeTarget={band()} />
         </div>
         <div
           class="flex min-w-0"
@@ -200,15 +207,7 @@ export function PrPageView(props: PrPageViewProps) {
                   </div>
                 </Match>
                 <Match when={true}>
-                  <ListSkeleton.Root
-                    label={t('prPage.loading')}
-                    class="flex flex-col gap-5 py-8"
-                  >
-                    <ListSkeleton.Bar class="w-1/3" />
-                    <ListSkeleton.Bar class="w-full" />
-                    <ListSkeleton.Bar class="w-4/5" />
-                    <ListSkeleton.Bar class="w-2/3" />
-                  </ListSkeleton.Root>
+                  <PrOverviewSkeleton />
                 </Match>
               </Switch>
             </div>

@@ -1,4 +1,6 @@
 import { ListFilterDropdown } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
 import { SidePanel } from '@components/app/side-panel';
 import { AgentSessionMentionLabel } from '@core/component/LexicalMarkdown/component/decorator/AgentSessionMentionLabel';
 import { toast } from '@core/component/Toast/Toast';
@@ -29,14 +31,19 @@ export function useAgentSessionLabel(sessionId: () => string) {
   };
   const label = () => {
     const current = preview.isSuccess ? preview.data : undefined;
-    if (current?.access === 'no_access') return 'Private agent session';
-    if (current?.access === 'does_not_exist') return 'Deleted agent session';
-    return session()?.name || 'Agent session';
+    if (current?.access === 'no_access') return t('prPage.privateAgentSession');
+    if (current?.access === 'does_not_exist')
+      return t('prPage.deletedAgentSession');
+    return session()?.name || t('prPage.agentSession');
   };
   return { session, label };
 }
 
-function LinkedSessionRow(props: { sessionId: string; url: string }) {
+function LinkedSessionRow(props: {
+  sessionId: string;
+  url: string;
+  onOpen?: () => void;
+}) {
   const open = useOpenFromSidePanel();
   const { session, label } = useAgentSessionLabel(() => props.sessionId);
   const links = useAgentSessionPullRequestsQuery(() => props.sessionId);
@@ -51,15 +58,16 @@ function LinkedSessionRow(props: { sessionId: string; url: string }) {
     );
 
   return (
-    <div class="flex h-6 min-w-0 items-center gap-2">
+    <div class="flex min-h-[30px] touch:min-h-11 min-w-0 items-center gap-2">
       <Tooltip label={label()} class="min-w-0 flex-1">
         <button
           type="button"
           class="w-full min-w-0 truncate text-left disabled:text-ink-placeholder"
           disabled={!session()}
-          onClick={(event) =>
-            open({ type: 'agent', id: props.sessionId }, event.shiftKey)
-          }
+          onClick={(event) => {
+            props.onOpen?.();
+            open({ type: 'agent', id: props.sessionId }, event.shiftKey);
+          }}
         >
           <AgentSessionMentionLabel
             label={label()}
@@ -70,8 +78,8 @@ function LinkedSessionRow(props: { sessionId: string; url: string }) {
       </Tooltip>
       <Show when={linkedByPerson()}>
         <Button
-          aria-label={`Unlink ${label()}`}
-          tooltip={`Unlink ${label()}`}
+          aria-label={t('prPage.unlinkAgentSession', { name: label() })}
+          tooltip={t('prPage.unlinkAgentSession', { name: label() })}
           variant="ghost"
           size="icon-xs"
           class="ml-auto"
@@ -81,7 +89,7 @@ function LinkedSessionRow(props: { sessionId: string; url: string }) {
               { sessionId: props.sessionId, url: props.url },
               {
                 onError: () =>
-                  toast.failure('Couldn’t unlink the agent session.'),
+                  toast.failure(t('prPage.unlinkAgentSessionError')),
               }
             )
           }
@@ -105,38 +113,39 @@ function LinkSessionPicker(props: {
       .filter((session) => !props.linkedSessionIds.includes(session.id))
       .map((session) => ({
         id: session.id,
-        label: session.name || 'Agent session',
+        label: session.name || t('prPage.agentSession'),
       }));
 
   return (
     <ListFilterDropdown
-      label="Link agent session"
+      label={t('prPage.linkAgentSession')}
       customTrigger={
         <Dropdown.Trigger
-          aria-label="Link agent session"
-          tooltip="Link agent session"
+          aria-label={t('prPage.linkAgentSession')}
+          tooltip={t('prPage.linkAgentSession')}
           variant="ghost"
           size="xs"
+          disabled={link.isPending}
         >
           <PlusIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-          Link session
+          {t('prPage.linkSession')}
         </Dropdown.Trigger>
       }
       groups={[
         {
           id: 'session',
-          label: 'Agent sessions',
+          label: t('prPage.sessions'),
           options: options(),
-          searchPlaceholder: 'Search agent sessions',
+          searchPlaceholder: t('prPage.searchAgentSessions'),
         },
       ]}
       isSelected={(_group, id) => props.linkedSessionIds.includes(id)}
       onSelectionChange={(_group, sessionId, selected) => {
-        if (!selected) return;
+        if (!selected || link.isPending) return;
         link.mutate(
           { sessionId, url: props.url },
           {
-            onError: () => toast.failure('Couldn’t link the agent session.'),
+            onError: () => toast.failure(t('prPage.linkAgentSessionError')),
           }
         );
       }}
@@ -144,71 +153,88 @@ function LinkSessionPicker(props: {
   );
 }
 
-/** Agent sessions linked to a pull request, from either side of the link. */
+/** Heading-free live content for both legacy and redesigned Details surfaces. */
+export function PrAgentSessionsContent(props: {
+  url?: string;
+  prStatus: 'pending' | 'error' | 'success';
+  onOpen?: () => void;
+}) {
+  const sessions = usePullRequestAgentSessionsQuery(() => props.url);
+  usePending('pr.linked-sessions', () => !!props.url && sessions.isPending);
+  const sessionIds = () => (sessions.isSuccess ? sessions.data : []);
+
+  return (
+    <Switch>
+      <Match when={props.prStatus === 'error'}>
+        <div class="text-ink-placeholder">{t('prPage.prDetailsLoadError')}</div>
+      </Match>
+      <Match when={!props.url}>
+        <div class="text-ink-placeholder" role="status">
+          {props.prStatus === 'pending'
+            ? t('prPage.loadingPrDetails')
+            : t('prPage.prUrlUnavailable')}
+        </div>
+      </Match>
+      <Match when={sessions.isPending}>
+        <div class="text-ink-placeholder" role="status">
+          {t('prPage.loadingAgentSessions')}
+        </div>
+      </Match>
+      <Match when={sessions.isError}>
+        <div class="text-ink-placeholder">
+          {t('prPage.agentSessionsLoadError')}
+        </div>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => fireAndForget(sessions.refetch(), 'pr-side-panel')}
+        >
+          {t('prPage.retry')}
+        </Button>
+      </Match>
+      <Match when={sessions.isSuccess && props.url}>
+        {(url) => (
+          <div class="flex flex-col gap-1 text-xs">
+            <Show
+              when={sessionIds().length > 0}
+              fallback={
+                <div class="text-ink-placeholder">
+                  {t('prPage.noAgentSessions')}
+                </div>
+              }
+            >
+              <For each={sessionIds()}>
+                {(sessionId) => (
+                  <LinkedSessionRow
+                    sessionId={sessionId}
+                    url={url()}
+                    onOpen={props.onOpen}
+                  />
+                )}
+              </For>
+            </Show>
+            <div>
+              <LinkSessionPicker url={url()} linkedSessionIds={sessionIds()} />
+            </div>
+          </div>
+        )}
+      </Match>
+    </Switch>
+  );
+}
+
+/** Legacy side panel keeps its section chrome and the original content. */
 export function PrAgentSessionsSection(props: {
   url?: string;
   prStatus: 'pending' | 'error' | 'success';
 }) {
-  const sessions = usePullRequestAgentSessionsQuery(() => props.url);
-  const sessionIds = () => (sessions.isSuccess ? sessions.data : []);
-
   return (
-    <SidePanel.Section id="pr-agent-sessions" title="Agent sessions" order={30}>
-      <Switch>
-        <Match when={props.prStatus === 'error'}>
-          <div class="text-ink-placeholder">
-            Pull request details couldn’t be loaded
-          </div>
-        </Match>
-        <Match when={!props.url}>
-          <div class="text-ink-placeholder" role="status">
-            {props.prStatus === 'pending'
-              ? 'Loading pull request details…'
-              : 'Pull request URL isn’t available'}
-          </div>
-        </Match>
-        <Match when={sessions.isPending}>
-          <div class="text-ink-placeholder" role="status">
-            Loading agent sessions…
-          </div>
-        </Match>
-        <Match when={sessions.isError}>
-          <div class="text-ink-placeholder">
-            Agent sessions couldn’t be loaded
-          </div>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => fireAndForget(sessions.refetch(), 'pr-side-panel')}
-          >
-            Retry
-          </Button>
-        </Match>
-        <Match when={sessions.isSuccess && props.url}>
-          {(url) => (
-            <div class="flex flex-col gap-1 text-xs">
-              <Show
-                when={sessionIds().length > 0}
-                fallback={
-                  <div class="text-ink-placeholder">No agent sessions</div>
-                }
-              >
-                <For each={sessionIds()}>
-                  {(sessionId) => (
-                    <LinkedSessionRow sessionId={sessionId} url={url()} />
-                  )}
-                </For>
-              </Show>
-              <div>
-                <LinkSessionPicker
-                  url={url()}
-                  linkedSessionIds={sessionIds()}
-                />
-              </div>
-            </div>
-          )}
-        </Match>
-      </Switch>
+    <SidePanel.Section
+      id="pr-agent-sessions"
+      title={t('prPage.sessions')}
+      order={30}
+    >
+      <PrAgentSessionsContent {...props} />
     </SidePanel.Section>
   );
 }

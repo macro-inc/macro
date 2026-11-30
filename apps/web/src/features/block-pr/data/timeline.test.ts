@@ -1,10 +1,14 @@
+import { parsePatch } from '@app/components/diff-view/model/patch';
 import type {
   DiscussionComment,
   DiscussionThread,
 } from '@core/comments/discussion';
 import type { GithubPullRequestComment } from '@service-storage/generated/schemas';
 import { describe, expect, it } from 'vitest';
+import type { PrPageComment } from '../context/pr-page-read-model';
+import { prCommentDiffContext } from '../primitives/pr-comment-diff';
 import {
+  prPageThreadHasRenderedRow,
   prPageTimeline,
   prPageTimelineFeed,
 } from '../primitives/pr-page-timeline';
@@ -32,13 +36,14 @@ function comment(
 function reviewComment(
   id: number,
   minute: number,
-  overrides: Partial<GithubPullRequestComment> = {}
-): GithubPullRequestComment {
-  return comment(id, {
+  overrides: Partial<PrPageComment> = {}
+): PrPageComment {
+  return {
+    ...comment(id),
     source: 'review_comment',
     createdAt: at(minute),
     ...overrides,
-  });
+  };
 }
 
 function macroThread(id: string, createdAt: string): DiscussionThread {
@@ -450,4 +455,220 @@ it('orders visible human replies by their own time instead of their hidden bot r
     Date.parse(at(1)),
     Date.parse(at(2)),
   ]);
+});
+
+const CAPTURED_PATCH = `diff --git a/src/example.ts b/src/example.ts
+--- a/src/example.ts
++++ b/src/example.ts
+@@ -1,3 +1,4 @@
+ old
+-removed
++inserted
++extra
+ unchanged
+@@ -30,2 +31,2 @@
+-before
++after
+ rest
+`;
+
+describe('rendered diff thread anchors', () => {
+  const diff = parsePatch(CAPTURED_PATCH).get('src/example.ts');
+
+  it('keeps endpoint rows inline on the captured side only', () => {
+    expect(
+      prPageThreadHasRenderedRow(
+        reviewComment(1, 1, {
+          path: 'src/example.ts',
+          line: 4,
+          diffSide: 'additions',
+        }),
+        diff
+      )
+    ).toBe(true);
+    expect(
+      prPageThreadHasRenderedRow(
+        reviewComment(2, 1, {
+          path: 'src/example.ts',
+          line: 4,
+          diffSide: 'deletions',
+        }),
+        diff
+      )
+    ).toBe(false);
+  });
+
+  it('leaves missing rows and absent hunks out of inline annotations', () => {
+    const missing = reviewComment(3, 1, {
+      path: 'src/example.ts',
+      line: 16,
+      diffSide: 'additions',
+    });
+    expect(prPageThreadHasRenderedRow(missing, diff)).toBe(false);
+    expect(prPageThreadHasRenderedRow(missing)).toBe(false);
+  });
+});
+describe('captured review comment context', () => {
+  const diffs = parsePatch(CAPTURED_PATCH);
+
+  it('selects the captured hunk and keeps current and original anchors separate', () => {
+    const current = prCommentDiffContext(
+      reviewComment(10, 1, {
+        path: 'src/example.ts',
+        line: 3,
+        originalLine: 2,
+        diffSide: 'additions',
+      }),
+      diffs
+    );
+    expect(current).toMatchObject({
+      path: 'src/example.ts',
+      line: 3,
+      side: 'additions',
+      long: false,
+    });
+    expect(current?.diff.hunks).toHaveLength(1);
+    expect(current?.diff.additionLines).toContain('inserted\n');
+    expect(current?.diff.additionLines).not.toContain('after\n');
+
+    const original = prCommentDiffContext(
+      reviewComment(11, 1, {
+        path: 'src/example.ts',
+        originalLine: 30,
+      }),
+      diffs
+    );
+    expect(original).toMatchObject({ line: 30, side: 'deletions' });
+    expect(original?.diff.hunks[0]?.hunkContent[0]?.deletionLineIndex).toBe(0);
+    expect(original?.diff.hunks[0]?.hunkContent[0]?.additionLineIndex).toBe(0);
+    expect(original?.diff.deletionLines).toContain('before\n');
+    expect(original?.diff.deletionLines).not.toContain('removed\n');
+  });
+
+  it('uses the captured original line with an explicit additions side', () => {
+    const context = prCommentDiffContext(
+      reviewComment(17, 1, {
+        path: 'src/example.ts',
+        line: 99,
+        originalLine: 31,
+        diffSide: 'additions',
+      }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 31, side: 'additions' });
+    expect(context?.diff.additionLines).toContain('after\n');
+    expect(context?.diff.additionLines).not.toContain('inserted\n');
+  });
+
+  it('matches an original line on additions when no side was captured', () => {
+    const context = prCommentDiffContext(
+      reviewComment(21, 1, { path: 'src/example.ts', originalLine: 32 }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 32, side: 'additions' });
+    expect(context?.diff.additionLines).toContain('after\n');
+  });
+
+  it('prefers a captured current line over an original line in another hunk', () => {
+    const context = prCommentDiffContext(
+      reviewComment(18, 1, {
+        path: 'src/example.ts',
+        line: 3,
+        originalLine: 30,
+      }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 3 });
+    expect(context?.side).toBeUndefined();
+    expect(context?.diff.additionLines).toContain('inserted\n');
+    expect(context?.diff.additionLines).not.toContain('after\n');
+  });
+
+  it('previews one replacement hunk without guessing the missing side', () => {
+    const context = prCommentDiffContext(
+      reviewComment(19, 1, { path: 'src/example.ts', originalLine: 1 }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 1, path: 'src/example.ts' });
+    expect(context?.side).toBeUndefined();
+    expect(context?.diff.hunks).toHaveLength(1);
+    expect(context?.diff.deletionLines).toContain('removed\n');
+    expect(context?.diff.additionLines).toContain('inserted\n');
+    expect(context?.diff.additionLines).not.toContain('after\n');
+  });
+
+  it('leaves a plain pill when an unknown-side line spans different hunks', () => {
+    const patch = parsePatch(`diff --git a/src/overlap.ts b/src/overlap.ts
+--- a/src/overlap.ts
++++ b/src/overlap.ts
+@@ -1 +10 @@
+-old
++new
+@@ -10 +20 @@
+-before
++after
+`);
+    expect(
+      prCommentDiffContext(
+        reviewComment(20, 1, { path: 'src/overlap.ts', originalLine: 10 }),
+        patch
+      )
+    ).toBeUndefined();
+  });
+
+  it('leaves a plain pill without a matching file or captured line', () => {
+    expect(
+      prCommentDiffContext(
+        reviewComment(12, 1, { path: 'src/other.ts', line: 3 }),
+        diffs
+      )
+    ).toBeUndefined();
+    expect(
+      prCommentDiffContext(
+        reviewComment(13, 1, { path: 'src/example.ts', line: 16 }),
+        diffs
+      )
+    ).toBeUndefined();
+    expect(
+      prCommentDiffContext(
+        reviewComment(14, 1, { path: 'src/example.ts', line: 3 }),
+        new Map()
+      )
+    ).toBeUndefined();
+  });
+
+  it('opens a renamed captured file by its current identity', () => {
+    const renamed = parsePatch(`diff --git a/src/old.ts b/src/new.ts
+similarity index 80%
+rename from src/old.ts
+rename to src/new.ts
+--- a/src/old.ts
++++ b/src/new.ts
+@@ -1 +1 @@
+-old
++new
+`);
+    const context = prCommentDiffContext(
+      reviewComment(16, 1, { path: 'src/old.ts', originalLine: 1 }),
+      renamed
+    );
+    expect(context?.path).toBe('src/new.ts');
+    expect(context?.diff.prevName).toBe('src/old.ts');
+  });
+
+  it('marks long captured hunks for expansion without dropping their lines', () => {
+    const patch = `diff --git a/src/long.ts b/src/long.ts
+--- a/src/long.ts
++++ b/src/long.ts
+@@ -1,14 +1,14 @@
+${Array.from({ length: 14 }, (_, index) => ` line ${index + 1}`).join('\n')}
+`;
+    const context = prCommentDiffContext(
+      reviewComment(15, 1, { path: 'src/long.ts', line: 13 }),
+      parsePatch(patch)
+    );
+    expect(context?.long).toBe(true);
+    expect(context?.diff.unifiedLineCount).toBeGreaterThan(12);
+    expect(context?.diff.additionLines).toHaveLength(14);
+  });
 });

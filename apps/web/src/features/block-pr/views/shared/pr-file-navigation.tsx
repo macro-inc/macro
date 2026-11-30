@@ -15,6 +15,7 @@ import {
   prAdjacentUnviewedFile,
   prReviewIslandVisible,
 } from '../../primitives/pr-page-state';
+import { PrChangesActions } from './pr-changes-actions';
 
 export function usePrFileSelection() {
   const { page } = usePrPage();
@@ -140,6 +141,7 @@ export function PrPhoneReviewIslandContent(props: {
           </Button>
         }
       />
+      <PrChangesActions />
       <Show when={actions.submitReview.available()}>
         <Button size="sm" variant="ghost" onClick={props.onReview}>
           <Chat class="size-5" />

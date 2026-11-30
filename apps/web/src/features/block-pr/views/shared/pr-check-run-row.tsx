@@ -1,3 +1,4 @@
+import { getAllowedHttpUrl } from '@core/util/url';
 import {
   CheckStateIcon,
   checkDurationText,
@@ -5,7 +6,15 @@ import {
 import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
 import { mergeRefs } from '@solid-primitives/refs';
 import { cn, Tooltip } from '@ui';
-import { type JSX, Show, splitProps } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  type JSX,
+  on,
+  onCleanup,
+  Show,
+  splitProps,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { checkOutcome } from '../../data/checks';
 
@@ -41,11 +50,23 @@ export function PrCheckRunRow(props: {
     if (outcome === 'passed') return 'success';
     return 'skipped';
   };
-  const duration = () => checkDurationText(props.check, Date.now());
+  const [now, setNow] = createSignal(Date.now());
+  createEffect(
+    on(
+      () => props.check.status !== 'completed' && !!props.check.startedAt,
+      (running) => {
+        if (!running) return;
+        setNow(Date.now());
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        onCleanup(() => clearInterval(timer));
+      }
+    )
+  );
+  const duration = () => checkDurationText(props.check, now());
+  const url = () => getAllowedHttpUrl(props.check.url);
   let name: HTMLSpanElement | undefined;
   return (
     <div
-      data-check-id={props.check.id}
       class={cn(
         'flex min-w-0 shrink-0 items-center',
         props.density === 'compact' && 'h-7.5 touch:h-11',
@@ -58,16 +79,16 @@ export function PrCheckRunRow(props: {
       <Tooltip.Root measureTarget={() => name}>
         <Tooltip.Trigger
           as={PrCheckTarget}
-          href={props.check.url || undefined}
-          target={props.check.url ? '_blank' : undefined}
-          rel={props.check.url ? 'noreferrer' : undefined}
-          tabIndex={props.check.url ? undefined : -1}
-          data-press-surface={props.check.url ? '' : undefined}
+          href={url()}
+          target={url() ? '_blank' : undefined}
+          rel={url() ? 'noreferrer' : undefined}
+          tabIndex={url() ? undefined : -1}
+          data-press-surface={url() ? '' : undefined}
           class={cn(
             'flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left',
             props.density === 'dialog' && 'gap-2.5',
             props.density === 'touch' && 'gap-3 rounded-[1.25rem] px-3',
-            props.check.url &&
+            url() &&
               'not-touch:hover:overlay-hover not-touch:active:overlay-active focus-visible:outline-2 focus-visible:outline-edge-focus'
           )}
         >

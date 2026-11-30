@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { getAllowedHttpUrl } from '@core/util/url';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import { Button } from '@ui';
 import { Show } from 'solid-js';
@@ -11,7 +12,7 @@ export function PrDiffUnavailable(props: {
   return (
     <div class="flex flex-col items-center justify-center gap-3 px-3 py-8 text-sm text-ink-muted">
       <p>{props.reason}</p>
-      <Show when={props.url}>
+      <Show when={getAllowedHttpUrl(props.url)}>
         {(url) => (
           <Button
             as="a"

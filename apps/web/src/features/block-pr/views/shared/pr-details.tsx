@@ -22,6 +22,7 @@ import {
   prVisibleChecks,
 } from '../../primitives/pr-page-state';
 import { PrCheckRunRow } from './pr-check-run-row';
+import type { PrPageViewProps } from './pr-page-view-props';
 import { PrReviewerSection } from './pr-reviewers';
 
 type PrChecksDialogState = { open: boolean; trigger?: HTMLButtonElement };
@@ -216,8 +217,19 @@ export function PrFileList(props: {
   density?: PrListDensity;
   onFile: (path: string) => void;
   filter?: (path: string) => boolean;
+  showDuplicatePaths?: boolean;
 }) {
   const { model } = useChanges();
+  const duplicateNames = createMemo(() => {
+    const names = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const file of model.files()) {
+      const name = file.path.split('/').at(-1) ?? file.path;
+      if (names.has(name)) duplicates.add(name);
+      names.add(name);
+    }
+    return duplicates;
+  });
   const { actions } = usePrPage();
   const comments = createMemo(() => props.page.comments);
   const counts = createMemo(() => prFileCommentCounts(comments()));
@@ -236,6 +248,19 @@ export function PrFileList(props: {
               onClick={() => props.onFile(file.path)}
             >
               {file.path.split('/').at(-1)}
+              <Show
+                when={
+                  props.showDuplicatePaths &&
+                  duplicateNames().has(file.path.split('/').at(-1) ?? file.path)
+                }
+              >
+                <span class="text-ink-muted">
+                  {' '}
+                  {file.path.includes('/')
+                    ? file.path.slice(0, file.path.lastIndexOf('/'))
+                    : '.'}
+                </span>
+              </Show>
             </button>
             <Show when={counts()[file.path]}>
               <span class="inline-flex items-center gap-1 text-xs text-ink-muted">
@@ -301,6 +326,7 @@ export function PrDetailsColumn(props: {
   checksOpen?: boolean;
   onChecksOpenChange?: (open: boolean) => void;
   checksRef?: (element: HTMLElement) => void;
+  agentSessions?: PrPageViewProps['agentSessions'];
 }) {
   const { model } = useChanges();
   return (
@@ -341,6 +367,13 @@ export function PrDetailsColumn(props: {
         >
           <PrLabelList page={props.page} />
         </PrDetailsSection>
+      </Show>
+      <Show when={props.agentSessions}>
+        {(renderSessions) => (
+          <PrDetailsSection title={t('prPage.sessions')}>
+            {renderSessions()()}
+          </PrDetailsSection>
+        )}
       </Show>
       <Show when={model.files().length}>
         <PrDetailsSection

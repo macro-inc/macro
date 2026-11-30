@@ -1,7 +1,8 @@
 import type * as NavigationModule from '@app/components/view-shell/ViewNavigationControls';
+import type { SplitFileMenuProps } from '@components/app/split-layout/components/SplitFileMenu';
 import type { JSX } from 'solid-js';
 import { createComponent, createRoot, createSignal, Show } from 'solid-js';
-import { render } from 'solid-js/web';
+import { Dynamic, render } from 'solid-js/web';
 import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -12,8 +13,65 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   resizes: [] as (() => void)[],
   touch: false,
+  files: [] as {
+    path: string;
+    kind: 'added';
+    additions: number;
+    deletions: number;
+  }[],
+  fileMenu: vi.fn((props: SplitFileMenuProps) => props),
+  sessionUrl: vi.fn(),
+  sessionOpen: vi.fn(),
+  linkSession: vi.fn(),
+  unlinkSession: vi.fn(),
+  sessionQuery: {
+    isPending: false,
+    isSuccess: true,
+    isError: false,
+    data: ['session-1'],
+    refetch: vi.fn(),
+  },
+  sessionLinks: {
+    isSuccess: true,
+    data: [{ source: 'user', githubKey: 'org/repo/pull/7' }],
+  },
 }));
 
+vi.mock('@queries/agent-session/pull-requests', () => ({
+  usePullRequestAgentSessionsQuery: (url: () => string | undefined) => {
+    mocks.sessionUrl(url());
+    return mocks.sessionQuery;
+  },
+  useAgentSessionPullRequestsQuery: () => mocks.sessionLinks,
+  useLinkAgentSessionPullRequestMutation: () => ({
+    isPending: false,
+    mutate: mocks.linkSession,
+  }),
+  useUnlinkAgentSessionPullRequestMutation: () => ({
+    isPending: false,
+    mutate: mocks.unlinkSession,
+  }),
+}));
+vi.mock('@queries/agent-session/mentions', () => ({
+  useAgentSessionMentionPreview: () => ({
+    isSuccess: true,
+    data: { access: 'access', data: { name: 'Session one' } },
+  }),
+}));
+vi.mock('@queries/soup/quick-access-agent-sessions', () => ({
+  useQuickAccessAgentSessionsQuery: () => ({
+    sessions: () => [{ id: 'session-2', name: 'Session two' }],
+  }),
+}));
+vi.mock('../component/sidepanel/open-from-side-panel', () => ({
+  useOpenFromSidePanel: () => mocks.sessionOpen,
+}));
+vi.mock('@components/app/split-layout/components/SplitFileMenu', () => ({
+  SplitFileMenu: (props: SplitFileMenuProps) => {
+    mocks.fileMenu(props);
+    return null;
+  },
+}));
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
 }));
@@ -93,6 +151,7 @@ vi.mock('@app/features/changes/changes', () => ({
       close: () => {},
     },
     context: { host: { copyText: mocks.copyText, notify: mocks.notify } },
+    model: { files: () => mocks.files },
   }),
 }));
 vi.mock('../component/PrChanges', () => ({ PrChangesProvider: () => null }));
@@ -116,24 +175,22 @@ import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { PreviewFrame } from '@components/app/PreviewPanel';
 import { SidePanel } from '@components/app/side-panel';
 import {
+  getSplitFileMenuActionSections,
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
+import { PrAgentSessionsContent } from '../component/sidepanel/PrAgentSessionsSection';
 import { PrPageProvider } from '../context/pr-page-context';
 import { createSamplePrPage } from '../data/pr-page-samples';
+import { PrFileMenu } from '../pr-page';
 import type { PrActionKey } from '../primitives/create-pr-actions';
 import { createPrPageLayout } from '../primitives/create-pr-page-layout';
-import {
-  createScrollHideReveal,
-  scrollChromeCompensation,
-} from '../primitives/create-scroll-hide-reveal';
 import {
   parsePrSuggestion,
   prRowHeight,
   prSlimBarVisible,
   prStatusBand,
-  prStatusTint,
 } from '../primitives/pr-page-state';
 import { PrBranchSheetContent } from './mobile/pr-branch-sheet-content';
 import { PrDetailsDrawer } from './mobile/pr-details-drawer';
@@ -142,11 +199,17 @@ import { usePrDetail } from './PrDetail';
 import { PrPageTopBar } from './pr-page-top-bar';
 import { PrSlimBar } from './pr-slim-bar';
 import { PrBranchCopyPill } from './shared/pr-branch';
-import { PrChecksList, PrDetailsSection } from './shared/pr-details';
+import {
+  PrChecksList,
+  PrDetailsSection,
+  PrFileList,
+} from './shared/pr-details';
 import { PrDetailsActions } from './shared/pr-details-actions';
 import { PrGithubLinkPill, PrStatusFade } from './shared/pr-header';
 import { PrMergeBox } from './shared/pr-merge-box';
+import { PrOverviewSkeleton } from './shared/pr-overview-skeleton';
 import { PrPageContent } from './shared/pr-page-content';
+import { createPrMobilePager, PrPagePager } from './shared/pr-page-pager';
 import { PrReviewerSection } from './shared/pr-reviewers';
 import { PrTabs } from './shared/pr-tabs';
 import { PrTimeline } from './shared/pr-timeline';
@@ -236,14 +299,15 @@ describe('phone PR header ownership', () => {
       title.textContent = 'Pull request';
       let inset = initialInset;
       let scroller: HTMLDivElement | undefined;
+      let band: HTMLDivElement | undefined;
       mocks.resizes.length = 0;
       const geometry = vi
         .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
         .mockImplementation(function (this: HTMLElement) {
-          if (this.hasAttribute('data-pr-band')) {
+          if (this === band) {
             return new DOMRect(0, 0, 390, 160 + inset);
           }
-          if (this.parentElement?.hasAttribute('data-pr-band')) {
+          if (this.parentElement === band) {
             return new DOMRect(0, 0, 390, 160);
           }
           return new DOMRect(0, 0, 390, 48);
@@ -256,6 +320,9 @@ describe('phone PR header ownership', () => {
                 tab: 'overview',
                 header: title,
                 children: null,
+                bandRef: (element) => {
+                  band = element;
+                },
                 scrollerRef: (element) => {
                   scroller = element;
                 },
@@ -274,7 +341,6 @@ describe('phone PR header ownership', () => {
         container
       );
       try {
-        const band = container.querySelector<HTMLElement>('[data-pr-band]');
         if (!band || !scroller) throw new Error('Missing PR scroller or band');
         // jsdom has no layout engine; supply the measured CSS padding and boxes.
         band.style.paddingTop = `${inset}px`;
@@ -341,90 +407,6 @@ describe('PR page presentation state', () => {
     ).toEqual({ before: 'Before', suggestion: 'new code', after: 'After' });
     expect(prRowHeight('compact')).toBe(30);
     expect(prRowHeight('touch')).toBe(44);
-  });
-});
-
-describe('PR scroll chrome', () => {
-  it('reserves the measured removed chrome for short content and follows top-bar restoration', () => {
-    expect(scrollChromeCompensation(180, 48, 44, 44, false)).toBe(0);
-    expect(scrollChromeCompensation(180, 48, 44, 44, true)).toBe(132);
-    expect(scrollChromeCompensation(180, 48, 44, 0, true)).toBe(176);
-    expect(scrollChromeCompensation(180, 48, 44, 22, true)).toBe(154);
-    expect(scrollChromeCompensation(180, 48, 44, 44, false)).toBe(0);
-    expect(scrollChromeCompensation(180, 0, 0, 0, true)).toBe(180);
-  });
-
-  it('ignores programmatic clamping and keeps separate position baselines', () => {
-    createRoot((dispose) => {
-      const scroll = createScrollHideReveal(() => 'overview');
-      scroll.onScroll('overview', 160);
-      expect(scroll.scrolled()).toBe(false);
-      scroll.intent('overview').markUserIntent('down');
-      scroll.onScroll('overview', 168);
-      expect(scroll.scrolled()).toBe(true);
-      expect(scroll.topBarVisible()).toBe(false);
-      // A short document clamps when chrome leaves; this is not a new gesture.
-      scroll.onScroll('overview', 130);
-      expect(scroll.scrolled()).toBe(true);
-      expect(scroll.topBarVisible()).toBe(false);
-      scroll.onScroll('changes', 900);
-      scroll.intent('overview').markUserIntent('up');
-      scroll.onScroll('overview', 122);
-      expect(scroll.scrolled()).toBe(false);
-      expect(scroll.topBarVisible()).toBe(true);
-      dispose();
-    });
-  });
-
-  it('restores each pane at its own scroll state without animating the pane switch', () => {
-    createRoot((dispose) => {
-      const [pane, setPane] = createSignal<'overview' | 'changes'>('overview');
-      const scroll = createScrollHideReveal(pane);
-      scroll.intent('overview').markUserIntent('down');
-      scroll.onScroll('overview', 160);
-      expect(scroll.scrolled()).toBe(true);
-      expect(scroll.animate()).toBe(true);
-      setPane('changes');
-      expect(scroll.scrolled()).toBe(false);
-      expect(scroll.topBarVisible()).toBe(true);
-      expect(scroll.animate()).toBe(false);
-      scroll.intent('changes').markUserIntent('down');
-      scroll.onScroll('changes', 200);
-      expect(scroll.scrolled()).toBe(true);
-      expect(scroll.animate()).toBe(true);
-      setPane('overview');
-      expect(scroll.scrolled()).toBe(true);
-      expect(scroll.animate()).toBe(false);
-      dispose();
-    });
-  });
-
-  it('restores the full header on upward intent when a short pane is already at zero', () => {
-    createRoot((dispose) => {
-      const scroll = createScrollHideReveal(() => 'changes');
-      scroll.intent('changes').markUserIntent('down');
-      scroll.onScroll('changes', 160);
-      scroll.onScroll('changes', 0);
-      expect(scroll.scrolled()).toBe(true);
-      scroll.intent('changes').markUserIntent('up');
-      expect(scroll.scrolled()).toBe(false);
-      expect(scroll.topBarVisible()).toBe(true);
-      dispose();
-    });
-  });
-
-  it('uses scrollbar movement rather than the preceding wheel direction', () => {
-    createRoot((dispose) => {
-      const scroll = createScrollHideReveal(() => 'changes');
-      scroll.onScroll('changes', 160);
-      scroll.intent('changes').markUserIntent('down');
-      scroll.onScroll('changes', 168);
-      expect(scroll.topBarVisible()).toBe(false);
-      scroll.intent('changes').markUserIntent('down');
-      scroll.onScroll('changes', 160);
-      expect(scroll.topBarVisible()).toBe(true);
-      dispose();
-    });
   });
 });
 
@@ -570,6 +552,128 @@ describe('PR page scroll ownership and top-bar placement', () => {
     }
   );
 
+  it('closes transient Details when the floating toggle unmounts', () => {
+    const container = document.createElement('div');
+    const [floating, setFloating] = createSignal(true);
+    const [open, setOpen] = createSignal(true);
+    const dispose = render(
+      () =>
+        createComponent(SidePanel.Root, {
+          get children() {
+            return createComponent(PrPageTopBar, {
+              changesVisible: false,
+              get floatingDetails() {
+                return floating();
+              },
+              get detailsOpen() {
+                return open();
+              },
+              checksOpen: true,
+              onDetailsOpenChange: setOpen,
+              onChecksOpenChange: () => {},
+              onFile: () => {},
+              onTask: () => {},
+              share: () => {},
+            });
+          },
+        }),
+      container
+    );
+    try {
+      expect(open()).toBe(true);
+      setFloating(false);
+      expect(open()).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each([false, true])(
+    'distinguishes picker duplicates at touch density %s',
+    (touch) => {
+      const container = document.createElement('div');
+      document.body.append(container);
+      const onFile = vi.fn();
+      mocks.files = [
+        { path: 'src/one/index.ts', kind: 'added', additions: 1, deletions: 0 },
+        { path: 'src/two/index.ts', kind: 'added', additions: 1, deletions: 0 },
+        { path: 'index.ts', kind: 'added', additions: 1, deletions: 0 },
+        {
+          path: 'src/two/unique.ts',
+          kind: 'added',
+          additions: 1,
+          deletions: 0,
+        },
+      ];
+      const source = createSamplePrPage();
+      const page = source.page();
+      if (!page) throw new Error('Missing sample page');
+      const dispose = render(
+        () =>
+          createComponent(PrPageProvider, {
+            value: source,
+            get children() {
+              return createComponent(PrFileList, {
+                page,
+                density: touch ? 'touch' : 'compact',
+                showDuplicatePaths: true,
+                onFile,
+              });
+            },
+          }),
+        container
+      );
+      try {
+        const buttons = [
+          ...container.querySelectorAll<HTMLButtonElement>('button[title]'),
+        ];
+        expect(buttons.map((button) => button.textContent)).toEqual([
+          'index.ts src/one',
+          'index.ts src/two',
+          'index.ts .',
+          'unique.ts',
+        ]);
+        buttons[1].click();
+        expect(onFile).toHaveBeenCalledWith('src/two/index.ts');
+      } finally {
+        dispose();
+        container.remove();
+        mocks.files = [];
+      }
+    }
+  );
+
+  it('keeps Details rows compact without picker path hints', () => {
+    const container = document.createElement('div');
+    mocks.files = [
+      { path: 'src/one/index.ts', kind: 'added', additions: 1, deletions: 0 },
+      { path: 'src/two/index.ts', kind: 'added', additions: 1, deletions: 0 },
+    ];
+    const source = createSamplePrPage();
+    const page = source.page();
+    if (!page) throw new Error('Missing sample page');
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            return createComponent(PrFileList, { page, onFile: () => {} });
+          },
+        }),
+      container
+    );
+    try {
+      expect(
+        [...container.querySelectorAll('button[title]')].map(
+          (button) => button.textContent
+        )
+      ).toEqual(['index.ts', 'index.ts']);
+    } finally {
+      dispose();
+      mocks.files = [];
+    }
+  });
+
   it('restores each tab on the same page scroller and ignores nested scrolls', () => {
     const container = document.createElement('div');
     const [tab, setTab] = createSignal<'overview' | 'changes'>('overview');
@@ -623,20 +727,34 @@ describe('PR status strip D', () => {
   });
 
   it.each([
-    ['open', 'var(--color-success)', '24%', '22%'],
-    ['changes-requested', 'var(--color-failure)', '21%', '24%'],
-    ['checks-failing', 'var(--color-failure)', '21%', '24%'],
-    ['closed', 'var(--color-failure)', '21%', '24%'],
-    ['merged', 'var(--color-note)', '21%', '23%'],
-    ['draft', 'var(--color-ink-muted)', '15%', '17%'],
+    ['open', 'open'],
+    ['changes-requested', 'changes-requested'],
+    ['failing-checks', 'checks-failing'],
+    ['closed', 'closed'],
+    ['merged', 'merged'],
+    ['draft', 'draft'],
   ] as const)(
-    'shares the %s step-2 peaks across page, strip and glow in both themes',
-    (state, tint, lightPeak, darkPeak) => {
-      expect(prStatusTint(state)).toEqual({
-        '--tint': tint,
-        '--peak-light': lightPeak,
-        '--peak-dark': darkPeak,
-      });
+    'sets the %s page status on the tint scope',
+    (scenario, status) => {
+      const container = document.createElement('div');
+      const dispose = render(() => {
+        const source = createSamplePrPage(scenario);
+        return createComponent(PrPageContent, {
+          tab: 'overview',
+          header: document.createElement('h1'),
+          page: source.page(),
+          tabs: () => null,
+          children: null,
+          scrollerRef: () => {},
+        });
+      }, container);
+      try {
+        expect(
+          container.firstElementChild?.getAttribute('data-pr-status')
+        ).toBe(status);
+      } finally {
+        dispose();
+      }
     }
   );
 
@@ -861,11 +979,8 @@ describe('PR band to strip switch', () => {
         const bounds = scroller.firstElementChild;
         expect(fade.parentElement).toBe(bounds);
         expect(bounds?.firstElementChild).toBe(fade);
-        expect(bounds?.classList.contains('overflow-clip')).toBe(true);
-        expect(fade.style.height).toBe('var(--pr-tint-length)');
-        expect(scroller.style.getPropertyValue('--pr-tint-length')).toBe(
-          '450px'
-        );
+        expect(bounds?.classList.contains('min-h-full')).toBe(true);
+        expect(scroller.dataset.prStatus).toBe('open');
         const mutations = new MutationObserver(() => {});
         mutations.observe(fade, { attributes: true });
         const header = title.parentElement;
@@ -898,7 +1013,9 @@ describe('PR band to strip switch', () => {
         expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
           '160px'
         );
-        expect(scroller.dataset.prPinned).toBe('true');
+        expect(
+          container.querySelectorAll('[data-pr-status-fade="strip"]')
+        ).toHaveLength(1);
         setTab('overview');
         scroller.scrollTop = 0;
         scroller.dispatchEvent(new Event('scroll'));
@@ -1132,7 +1249,7 @@ describe('PR semantic pill layout', () => {
         );
       });
     const dispose = render(
-      () => createComponent(PrGithubLinkPill, { page }),
+      () => createComponent(PrGithubLinkPill, { page, row: () => container }),
       container
     );
     try {
@@ -1158,6 +1275,133 @@ describe('PR semantic pill layout', () => {
 });
 
 describe('PR lifecycle actions', () => {
+  it.each(['author-ready', 'draft', 'closed'] as const)(
+    'routes available %s lifecycle actions and Ask Macro through the title drawer',
+    async (scenario) => {
+      const page = createSamplePrPage(scenario).page();
+      if (!page) throw new Error('Missing sample page');
+      const onAskMacro = vi.fn();
+      const onAction = vi.fn();
+      const actions = {
+        all: () =>
+          scenario === 'closed'
+            ? [
+                {
+                  key: 'reopen' as const,
+                  label: 'Reopen',
+                  icon: () => null,
+                  run: onAction,
+                },
+              ]
+            : scenario === 'draft'
+              ? [
+                  {
+                    key: 'ready-for-review' as const,
+                    label: 'Ready',
+                    icon: () => null,
+                    run: onAction,
+                  },
+                  {
+                    key: 'close' as const,
+                    label: 'Close',
+                    icon: () => null,
+                    run: onAction,
+                  },
+                ]
+              : [
+                  {
+                    key: 'merge' as const,
+                    label: 'Merge',
+                    icon: () => null,
+                    run: onAction,
+                    disabledReason: 'Blocked',
+                  },
+                  {
+                    key: 'convert-to-draft' as const,
+                    label: 'Convert',
+                    icon: () => null,
+                    run: onAction,
+                  },
+                  {
+                    key: 'close' as const,
+                    label: 'Close',
+                    icon: () => null,
+                    run: onAction,
+                  },
+                ],
+        primary: () => undefined,
+        secondary: () => [],
+        pending: () => false,
+      };
+      mocks.fileMenu.mockClear();
+      const dispose = createRoot((dispose) => {
+        createComponent(PrFileMenu, {
+          detail: () => ({
+            id: page.id,
+            prRef: page.prRef,
+            pullRequest: page.pullRequest,
+            headBranch: page.headBranch,
+          }),
+          actions,
+          onAskMacro,
+        });
+        return dispose;
+      });
+      try {
+        const menu = mocks.fileMenu.mock.lastCall?.[0];
+        if (!menu) throw new Error('Missing title menu');
+        const ops = menu.ops.filter((op) => 'label' in op);
+        expect(ops[0].id).toBe('pr-ask-macro');
+        const original = {
+          entity: [
+            ...ops
+              .filter(
+                (op) =>
+                  op.id === 'pr-ask-macro' || op.id?.startsWith('pr-lifecycle-')
+              )
+              .map((op) => ({ ...op, id: op.id ?? '' })),
+            { id: 'unrelated', label: 'Other entity' },
+          ],
+          sender: [{ id: 'sender', label: 'Sender' }],
+          sharing: [{ id: 'sharing', label: 'Sharing' }],
+          macro: [{ id: 'favorite', label: 'Favorite' }],
+          notifications: [],
+          file: [],
+          delete: [],
+        };
+        const groups = menu.mobileActionGroups?.(original);
+        if (!groups) throw new Error('Missing mobile groups');
+        const sections = getSplitFileMenuActionSections(groups);
+        expect(
+          sections.map(({ key, actions }) => [key, actions.map((op) => op.id)])
+        ).toEqual([
+          [
+            'entity-0',
+            scenario === 'closed'
+              ? ['pr-lifecycle-reopen']
+              : scenario === 'draft'
+                ? ['pr-lifecycle-ready-for-review', 'pr-lifecycle-close']
+                : ['pr-lifecycle-convert-to-draft', 'pr-lifecycle-close'],
+          ],
+          ['entity-1', ['pr-ask-macro']],
+          ['entity-2', ['unrelated']],
+          ['sender', ['sender']],
+          ['sharing', ['sharing']],
+          ['macro', ['favorite']],
+        ]);
+        expect(groups.sender).toBe(original.sender);
+        expect(groups.sharing).toBe(original.sharing);
+        expect(groups.macro).toBe(original.macro);
+        await sections[0].actions[0]?.action?.();
+        expect(onAction).toHaveBeenCalledTimes(1);
+        await sections[1].actions[0]?.action?.();
+        expect(onAskMacro).toHaveBeenCalledTimes(1);
+      } finally {
+        dispose();
+      }
+    }
+  );
+
   it.each([
     ['draft', 'strip'],
     ['closed', 'strip'],
@@ -1325,6 +1569,77 @@ describe('PR strip scroll to top', () => {
 });
 
 describe('phone PR drawer navigation', () => {
+  it('restores the linked-session list, open, link picker, and guarded unlink through the live content', () => {
+    mocks.sessionUrl.mockClear();
+    mocks.sessionOpen.mockClear();
+    mocks.linkSession.mockClear();
+    mocks.unlinkSession.mockClear();
+    const container = document.createElement('div');
+    document.body.append(container);
+    const onOpen = vi.fn();
+    const url = 'https://github.com/org/repo/pull/7';
+    const dispose = render(
+      () =>
+        createComponent(PrAgentSessionsContent, {
+          url,
+          prStatus: 'success',
+          onOpen,
+        }),
+      container
+    );
+    try {
+      expect(mocks.sessionUrl).toHaveBeenCalledExactlyOnceWith(url);
+      const open = [...container.querySelectorAll('button')].find((button) =>
+        button.textContent?.includes('Session one')
+      );
+      if (!open) throw new Error('Missing linked session');
+      open.click();
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      expect(mocks.sessionOpen).toHaveBeenCalledWith(
+        { type: 'agent', id: 'session-1' },
+        false
+      );
+      const unlink = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Unlink Session one"]'
+      );
+      if (!unlink) throw new Error('Missing guarded unlink');
+      unlink.click();
+      expect(mocks.unlinkSession).toHaveBeenCalledWith(
+        { sessionId: 'session-1', url },
+        expect.any(Object)
+      );
+      const picker = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Link agent session"]'
+      );
+      if (!picker) throw new Error('Missing link picker');
+      expect(picker.disabled).toBe(false);
+    } finally {
+      dispose();
+      container.remove();
+    }
+  });
+
+  it('does not offer unlink for an agent-owned PR link', () => {
+    const previous = mocks.sessionLinks.data[0].source;
+    mocks.sessionLinks.data[0].source = 'agent';
+    const container = document.createElement('div');
+    const dispose = render(
+      () =>
+        createComponent(PrAgentSessionsContent, {
+          url: 'https://github.com/org/repo/pull/7',
+          prStatus: 'success',
+        }),
+      container
+    );
+    try {
+      expect(
+        container.querySelector('button[aria-label^="Unlink"]')
+      ).toBeNull();
+    } finally {
+      dispose();
+      mocks.sessionLinks.data[0].source = previous;
+    }
+  });
   it.each([false, true])(
     'navigates Details to checks and back without stacking a second drawer (empty: %s)',
     (empty) => {
@@ -1359,6 +1674,12 @@ describe('phone PR drawer navigation', () => {
                 page,
                 onOpenChange,
                 onTask: () => {},
+                agentSessions: (onOpen) =>
+                  createComponent(PrAgentSessionsContent, {
+                    url: 'https://github.com/org/repo/pull/7',
+                    prStatus: 'success',
+                    onOpen,
+                  }),
               });
             },
           }),
@@ -1366,10 +1687,16 @@ describe('phone PR drawer navigation', () => {
       );
       try {
         const first = document.querySelector('[role="dialog"]');
+        expect(first?.textContent).toContain('Agent sessions');
+        expect(first?.textContent).toContain('Session one');
         const scrim = document.querySelector(
           '[data-corvu-drawer-overlay], [data-corvu-dialog-overlay]'
         );
         expect(scrim).toBeInstanceOf(HTMLElement);
+        expect(first?.querySelector('[aria-label="Merge"]')).not.toBeNull();
+        expect(first?.textContent).not.toContain('Convert to draft');
+        expect(first?.textContent).not.toContain('Close');
+        expect(first?.textContent).not.toContain('Ask Macro');
         const viewAll = [...(first?.querySelectorAll('button') ?? [])].find(
           (button) => button.textContent?.trim() === 'View all checks'
         );
@@ -1381,9 +1708,13 @@ describe('phone PR drawer navigation', () => {
             '[data-corvu-drawer-overlay], [data-corvu-dialog-overlay]'
           )
         ).toBe(scrim);
-        expect(document.querySelectorAll('[data-check-id]').length).toBe(
-          empty ? 0 : (sample.pullRequest.checks?.length ?? 0)
-        );
+        expect(
+          document
+            .querySelector('[role="dialog"]')
+            ?.querySelectorAll(
+              'section[role="group"] a, section[role="group"] [tabindex="-1"]'
+            ).length
+        ).toBe(empty ? 0 : (sample.pullRequest.checks?.length ?? 0));
         const back = document.querySelector<HTMLButtonElement>(
           'button[aria-label="Back to Details"]'
         );
@@ -1397,6 +1728,14 @@ describe('phone PR drawer navigation', () => {
           )
         ).toBe(true);
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        const session = [
+          ...(document
+            .querySelector('[role="dialog"]')
+            ?.querySelectorAll('button') ?? []),
+        ].find((button) => button.textContent?.includes('Session one'));
+        if (!session) throw new Error('Missing phone session action');
+        session.click();
+        expect(onOpenChange).toHaveBeenCalledWith(false);
       } finally {
         dispose();
         container.remove();
@@ -1605,10 +1944,14 @@ describe('M2 actions and Trial D accessibility', () => {
       expect(
         document
           .querySelector('[role="dialog"]')
-          ?.querySelectorAll('[data-check-id]')
+          ?.querySelectorAll(
+            'section[role="group"] a, section[role="group"] [tabindex="-1"]'
+          )
       ).toHaveLength(passed.length + 2);
       expect(
-        document.querySelectorAll('[data-check-group="other"] [data-check-id]')
+        document
+          .querySelector('[role="group"][aria-label="Other"]')
+          ?.querySelectorAll('a, [tabindex="-1"]')
       ).toHaveLength(2);
     } finally {
       dispose();
@@ -1705,6 +2048,157 @@ describe('M2 actions and Trial D accessibility', () => {
     } finally {
       dispose();
       container.remove();
+    }
+  });
+});
+
+describe('phone Overview in-flow merge Card', () => {
+  it('attaches the full Card after content and transfers bottom inset ownership after merging', async () => {
+    const source = createSamplePrPage('author-ready');
+    const container = document.createElement('div');
+    const dispose = render(
+      () =>
+        createComponent(PrPageProvider, {
+          value: source,
+          get children() {
+            const controller = createPrMobilePager({
+              active: () => 'overview',
+              enabled: () => true,
+              select: () => {},
+            });
+            return createComponent(PrPagePager, {
+              controller,
+              blocked: () => false,
+              header: document.createElement('header'),
+              tabs: () => document.createElement('nav'),
+              get page() {
+                return source.page();
+              },
+              overviewInsetInside: () =>
+                source.page()?.pullRequest.status === 'open',
+              get overview() {
+                return createComponent(Dynamic, {
+                  component: 'div',
+                  class: 'flex flex-1 flex-col',
+                  get children() {
+                    const page = source.page();
+                    return [
+                      createComponent(Dynamic, {
+                        component: 'div',
+                        class: 'px-(--mobile-chrome-gutter)',
+                        get children() {
+                          return document.createTextNode('Discussion');
+                        },
+                      }),
+                      createComponent(Dynamic, {
+                        component: 'div',
+                        class: 'mt-auto',
+                        get children() {
+                          return page
+                            ? createComponent(PrMergeBox, { page, phone: true })
+                            : null;
+                        },
+                      }),
+                    ];
+                  },
+                });
+              },
+              changes: document.createElement('div'),
+            });
+          },
+        }),
+      container
+    );
+    try {
+      const body = container.querySelector(
+        '[style*="--pr-page-height"] [style*="min-height"]'
+      );
+      const card = body?.querySelector('[data-slot="card"]');
+      expect(body?.classList.contains('flex')).toBe(true);
+      expect(body?.className).not.toContain(
+        'pb-[var(--mobile-content-inset-bottom'
+      );
+      expect(card?.closest('.mt-auto')).not.toBeNull();
+      expect(card?.className).toContain('rounded-none');
+      expect(card?.className).toContain(
+        'pb-[var(--mobile-content-inset-bottom'
+      );
+      expect(
+        card?.querySelector(
+          '[data-slot="card-footer"] button[aria-label="Merge"]'
+        )
+      ).not.toBeNull();
+      expect(card?.querySelector('.bg-inset')).not.toBeNull();
+      const merge = card?.querySelector<HTMLButtonElement>(
+        'button[aria-label="Merge"]'
+      );
+      if (!merge) throw new Error('Missing merge control');
+      expect(merge.disabled).toBe(false);
+      await source.actions.changeState.run?.('merge');
+      expect(source.page()?.pullRequest.status).toBe('merged');
+      expect(body?.querySelector('[data-slot="card"]')).toBeNull();
+      expect(body?.className).toContain(
+        'pb-[var(--mobile-content-inset-bottom'
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each(['closed', 'error'] as const)(
+    'keeps the native bottom inset outside the Card in %s',
+    (scenario) => {
+      const container = document.createElement('div');
+      const controller = createPrMobilePager({
+        active: () => 'overview',
+        enabled: () => true,
+        select: () => {},
+      });
+      const dispose = render(
+        () =>
+          createComponent(PrPagePager, {
+            controller,
+            blocked: () => false,
+            header: document.createElement('header'),
+            tabs: () => document.createElement('nav'),
+            overviewInsetInside: () => false,
+            overview: document.createTextNode(scenario),
+            changes: document.createElement('div'),
+          }),
+        container
+      );
+      try {
+        const overview = container.querySelector(
+          '[style*="--pr-page-height"] [style*="min-height"]'
+        );
+        expect(overview?.textContent).toContain(scenario);
+        expect(overview?.className).toContain(
+          'pb-[var(--mobile-content-inset-bottom'
+        );
+        expect(overview?.querySelector('[data-slot="card"]')).toBeNull();
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it('puts the loading Card at the flex column end and reserves the inset inside it', () => {
+    const container = document.createElement('div');
+    const dispose = render(
+      () => createComponent(PrOverviewSkeleton, { phone: true }),
+      container
+    );
+    try {
+      const root = container.querySelector('[role="status"]');
+      const card = root?.querySelector('[data-slot="card"]');
+      expect(root?.classList.contains('flex')).toBe(true);
+      expect(card?.closest('.mt-auto')).not.toBeNull();
+      expect(card?.className).toContain('rounded-none');
+      expect(card?.className).toContain(
+        'pb-[var(--mobile-content-inset-bottom'
+      );
+    } finally {
+      dispose();
     }
   });
 });

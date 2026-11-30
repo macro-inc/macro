@@ -5,16 +5,15 @@ import {
   StatusLetter,
 } from '@app/components/diff-view';
 import type { LineRange } from '@app/components/diff-view/model/lines';
+import { parsePatch } from '@app/components/diff-view/model/patch';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import ArrowsIn from '@icon/system/regular/arrows-in.svg';
-import ArrowsOut from '@icon/system/regular/arrows-out.svg';
 import Chat from '@icon/system/regular/chat.svg';
 import Copy from '@icon/system/regular/copy.svg';
-import DotsThree from '@icon/system/regular/dots-three.svg';
 import File from '@icon/system/regular/file.svg';
 import Funnel from '@icon/system/regular/funnel.svg';
 import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
@@ -24,17 +23,21 @@ import { Key } from '@solid-primitives/keyed';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, Card, Checkbox, CopyButton, cn, Dropdown, Input } from '@ui';
 import { FileTree } from '@ui/components/FileTree';
+import { createStickyDisplacement } from '@ui/utils/create-sticky-displacement';
 import { buildFileTree, visibleNodes } from '@ui/utils/file-tree';
 import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { usePrPage } from '../../context/pr-page-context';
-import { createPrStickyToolbar } from '../../primitives/create-pr-sticky-toolbar';
 import { prDiffFileUrl, prDiffTooLarge } from '../../primitives/pr-diff-state';
 import {
   prCommentHasInlineAnchor,
   prFileCommentCounts,
 } from '../../primitives/pr-page-state';
-import { prPageDiffThreads } from '../../primitives/pr-page-timeline';
+import {
+  prPageDiffThreads,
+  prPageThreadHasRenderedRow,
+} from '../../primitives/pr-page-timeline';
+import { PrChangesActions } from './pr-changes-actions';
 import { PrChangesSkeleton } from './pr-changes-skeleton';
 import { PrDiffUnavailable } from './pr-diff-unavailable';
 import { PrTimelineComment } from './pr-timeline';
@@ -48,10 +51,12 @@ type PrTreeState = {
 };
 export function PrChangesView(props: {
   scroller?: HTMLDivElement;
+  resizeTarget?: HTMLElement;
   contentClass?: string;
   onFile?: (path: string) => void;
   showTree?: boolean;
   showDiffStyle?: boolean;
+  showControls?: boolean;
 }) {
   const { page, actions } = usePrPage();
   const flow = useFlow();
@@ -62,7 +67,13 @@ export function PrChangesView(props: {
     else review.activate(path);
   };
   const [toolbar, setToolbar] = createSignal<HTMLDivElement>();
-  const toolbarStuck = createPrStickyToolbar(toolbar, () => props.scroller);
+  const [toolbarOrigin, setToolbarOrigin] = createSignal<HTMLDivElement>();
+  const toolbarStuck = createStickyDisplacement(
+    toolbar,
+    () => props.scroller,
+    toolbarOrigin,
+    () => [props.resizeTarget]
+  );
   const [root, setRoot] = createSignal<HTMLDivElement>();
   const [width, setWidth] = createSignal(0);
   createResizeObserver(root, (entries) => setWidth(entries.width));
@@ -92,6 +103,19 @@ export function PrChangesView(props: {
   const threads = createMemo(() =>
     prPageDiffThreads(timeline(), pendingComments())
   );
+  const diffs = createMemo(() => parsePatch(model.patch() ?? ''));
+  const inlineThreads = createMemo(() =>
+    threads().filter((thread) => {
+      const file = model
+        .files()
+        .find((file) => file.path === thread.comment.path);
+      if (!file || file.binary || file.patchOmitted) return false;
+      const diff =
+        diffs().get(file.path) ??
+        (file.previousPath ? diffs().get(file.previousPath) : undefined);
+      return prPageThreadHasRenderedRow(thread.comment, diff);
+    })
+  );
   const counts = createMemo(() => prFileCommentCounts(storedComments()));
   const viewed = () => page()?.viewedFiles;
   const viewedCount = () =>
@@ -106,7 +130,7 @@ export function PrChangesView(props: {
     });
   const [draft, setDraft] = createSignal<{ range: LineRange; text: string }>();
   const comments = createDiffComments({
-    items: threads,
+    items: inlineThreads,
     rangeOf: (thread): LineRange => ({
       path: thread.comment.path,
       side: thread.comment.diffSide,
@@ -382,123 +406,96 @@ export function PrChangesView(props: {
           anyExpanded: review.anyExpanded,
         }}
       >
-        <div data-pr-diff class="flex min-w-0 flex-1 flex-col">
-          <div
-            ref={setToolbar}
-            data-pr-toolbar-stuck={toolbarStuck()}
-            class={cn(
-              'sticky z-10 flex h-12 shrink-0 items-center gap-2 px-4 touch:px-(--mobile-chrome-gutter) not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6',
-              toolbarStuck() && 'bg-surface'
-            )}
-            style={{
-              top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
-            }}
-          >
-            <Show when={props.showDiffStyle ?? true}>
-              <Show
-                when={canSplit()}
-                fallback={
-                  <span class="text-sm text-ink-muted">
-                    {t('prPage.unified')}
-                  </span>
-                }
-              >
-                <DiffView.StyleToggle
-                  value={effectiveDiffStyle()}
-                  onChange={selectDiffStyle}
-                  splitDisabled={!canSplit()}
-                />
+        <div class="flex min-w-0 flex-1 flex-col">
+          <Show when={props.showControls ?? true}>
+            <div
+              ref={setToolbarOrigin}
+              aria-hidden="true"
+              class="h-0 shrink-0"
+            />
+            <div
+              ref={setToolbar}
+              class={cn(
+                'sticky z-10 flex h-12 shrink-0 items-center gap-2 px-4 touch:px-(--mobile-chrome-gutter) not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6',
+                toolbarStuck() && 'bg-surface'
+              )}
+              style={{
+                top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
+              }}
+            >
+              <Show when={props.showDiffStyle ?? true}>
+                <Show
+                  when={canSplit()}
+                  fallback={
+                    <span class="text-sm text-ink-muted">
+                      {t('prPage.unified')}
+                    </span>
+                  }
+                >
+                  <DiffView.StyleToggle
+                    value={effectiveDiffStyle()}
+                    onChange={selectDiffStyle}
+                    splitDisabled={!canSplit()}
+                  />
+                </Show>
               </Show>
-            </Show>
-            <span class="flex-1" />
-            <div class="hidden items-center gap-1 @min-[401px]/pr-changes:flex">
-              <DiffView.CollapseAll iconOnly />
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t('prPage.refresh')}
-                disabled={model.refreshing()}
-                onClick={refresh}
-              >
-                <ArrowsClockwise class="size-4" />
-              </Button>
-            </div>
-            <div class="@min-[401px]/pr-changes:hidden">
-              <Dropdown>
-                <Dropdown.Trigger
-                  as={Button}
+              <span class="flex-1" />
+              <div class="hidden items-center gap-1 @min-[401px]/pr-changes:flex">
+                <DiffView.CollapseAll iconOnly />
+                <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={t('prPage.diffControls')}
+                  aria-label={t('prPage.refresh')}
+                  disabled={model.refreshing()}
+                  onClick={refresh}
                 >
-                  <DotsThree class="size-4" />
-                </Dropdown.Trigger>
-                <Dropdown.Content>
-                  <Dropdown.Group>
-                    <Dropdown.Item onSelect={review.toggleAllCollapsed}>
-                      <Switch>
-                        <Match when={review.anyExpanded()}>
-                          <ArrowsIn class="size-4" />
-                        </Match>
-                        <Match when={!review.anyExpanded()}>
-                          <ArrowsOut class="size-4" />
-                        </Match>
-                      </Switch>
-                      {review.anyExpanded()
-                        ? t('prPage.collapseAll')
-                        : t('prPage.expandAll')}
-                    </Dropdown.Item>
-                    <Dropdown.Item
-                      disabled={model.refreshing()}
-                      onSelect={refresh}
+                  <ArrowsClockwise class="size-4" />
+                </Button>
+              </div>
+              <div class="@min-[401px]/pr-changes:hidden">
+                <PrChangesActions />
+              </div>
+              <Show when={treeAvailable()}>
+                <Popover.Root
+                  open={!docked() && tree.popover}
+                  onOpenChange={(open) => setTree('popover', open)}
+                  placement="bottom-end"
+                >
+                  <Switch>
+                    <Match when={docked()}>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('prPage.tree')}
+                        aria-expanded={layout.treeOpen()}
+                        onClick={layout.toggleTree}
+                      >
+                        <Sidebar class="size-4" />
+                      </Button>
+                    </Match>
+                    <Match when={!docked()}>
+                      <Popover.Trigger
+                        as={Button}
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('prPage.tree')}
+                      >
+                        <Sidebar class="size-4" />
+                      </Popover.Trigger>
+                    </Match>
+                  </Switch>
+                  <Popover.Portal>
+                    <Popover.Content
+                      class="menu-surface z-modal flex h-[min(560px,75vh)] w-80 max-w-[90vw] flex-col overflow-hidden rounded-xl"
+                      aria-label={t('prPage.files')}
                     >
-                      <ArrowsClockwise class="size-4" />
-                      {t('prPage.refresh')}
-                    </Dropdown.Item>
-                  </Dropdown.Group>
-                </Dropdown.Content>
-              </Dropdown>
+                      <TreeBody />
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              </Show>
             </div>
-            <Show when={treeAvailable()}>
-              <Popover.Root
-                open={!docked() && tree.popover}
-                onOpenChange={(open) => setTree('popover', open)}
-                placement="bottom-end"
-              >
-                <Switch>
-                  <Match when={docked()}>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('prPage.tree')}
-                      aria-pressed={layout.treeOpen()}
-                      onClick={layout.toggleTree}
-                    >
-                      <Sidebar class="size-4" />
-                    </Button>
-                  </Match>
-                  <Match when={!docked()}>
-                    <Popover.Trigger
-                      as={Button}
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('prPage.tree')}
-                    >
-                      <Sidebar class="size-4" />
-                    </Popover.Trigger>
-                  </Match>
-                </Switch>
-                <Popover.Portal>
-                  <Popover.Content
-                    class="menu-surface z-modal flex h-[min(560px,75vh)] w-80 max-w-[90vw] flex-col overflow-hidden rounded-xl"
-                    aria-label={t('prPage.files')}
-                  >
-                    <TreeBody />
-                  </Popover.Content>
-                </Popover.Portal>
-              </Popover.Root>
-            </Show>
-          </div>
+          </Show>
           <Show when={model.refreshError()}>
             {(error) => (
               <p role="status" class="px-4 py-2 text-sm text-failure">
@@ -536,7 +533,11 @@ export function PrChangesView(props: {
             >
               <DiffView.Stack
                 scrollElement={props.scroller}
-                stickyOffset="calc(var(--pr-tabs-offset, var(--pr-tabs-height, 0px)) + 3rem)"
+                stickyOffset={
+                  props.showControls === false
+                    ? 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))'
+                    : 'calc(var(--pr-tabs-offset, var(--pr-tabs-height, 0px)) + 3rem)'
+                }
                 contentClass={cn('px-0', props.contentClass)}
                 headerClass="h-12 border-0"
                 fileClass="border-0"
@@ -560,21 +561,40 @@ export function PrChangesView(props: {
                 footer={(entry) => (
                   <div class="px-3">
                     <Key
-                      each={page()?.timeline.flatMap((item) =>
-                        item.kind === 'github-comment' &&
-                        item.item.path === entry.file.path &&
-                        (!entry.diff || !prCommentHasInlineAnchor(item.item))
-                          ? [item]
-                          : []
-                      )}
-                      by={(item) => `${item.item.source}:${item.item.id}`}
+                      each={[
+                        ...(page()?.timeline.flatMap((item) =>
+                          item.kind === 'github-comment' &&
+                          item.item.path === entry.file.path &&
+                          !prCommentHasInlineAnchor(item.item)
+                            ? [
+                                {
+                                  comment: item.item,
+                                  replies: item.replies,
+                                  pending: false,
+                                },
+                              ]
+                            : []
+                        ) ?? []),
+                        ...threads().filter(
+                          (thread) =>
+                            thread.comment.path === entry.file.path &&
+                            !prPageThreadHasRenderedRow(
+                              thread.comment,
+                              entry.diff
+                            )
+                        ),
+                      ]}
+                      by={(thread) =>
+                        `${thread.comment.source}:${thread.comment.id}`
+                      }
                     >
-                      {(item) => (
+                      {(thread) => (
                         <Card variant="filled" offset={1} class="border-0">
                           <Card.Body class="px-3 py-0">
                             <PrTimelineComment
-                              comment={item().item}
-                              replies={item().replies}
+                              comment={thread().comment}
+                              replies={thread().replies}
+                              pending={thread().pending}
                               onFile={activateFile}
                             />
                           </Card.Body>

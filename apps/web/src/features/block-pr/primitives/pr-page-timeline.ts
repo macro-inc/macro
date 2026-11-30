@@ -1,4 +1,5 @@
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
+import type { FileDiffMetadata } from '@pierre/diffs';
 import type {
   PrPageComment,
   PrPageLineAnchor,
@@ -165,4 +166,23 @@ export function prPageDiffThreads(
       threads.push({ comment, replies: [], pending: true });
   }
   return threads;
+}
+
+/** An inline thread needs its endpoint row on the captured side of a rendered hunk. */
+export function prPageThreadHasRenderedRow(
+  comment: PrPageComment,
+  diff?: FileDiffMetadata
+): boolean {
+  if (!diff || !prCommentHasInlineAnchor(comment)) return false;
+  return diff.hunks.some((hunk) => {
+    const start =
+      comment.diffSide === 'additions'
+        ? hunk.additionStart
+        : hunk.deletionStart;
+    const count =
+      comment.diffSide === 'additions'
+        ? hunk.additionCount
+        : hunk.deletionCount;
+    return comment.line >= start && comment.line < start + count;
+  });
 }
