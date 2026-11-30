@@ -124,7 +124,10 @@ export function ChannelCallTab(props: {
   // overlay (or disconnect) switches back to Messages — not only when
   // the join was initiated from the header button.
   const call = useCall(() => props.channelId, {
-    onJoin: () => setActiveTab(getCallJoinTab()),
+    onJoin: () => {
+      // A targeted waiting room owns failure and retry, including on native.
+      if (!props.callId) setActiveTab(getCallJoinTab());
+    },
     onLeave: () => setActiveTab(getCallLeaveTab()),
   });
 
@@ -142,6 +145,9 @@ export function ChannelCallTab(props: {
         'user',
         callId ? { kind: 'join', callId } : undefined
       );
+      if (callId === props.callId && call.isInThisChannel()) {
+        setActiveTab(getCallJoinTab());
+      }
     } catch (error) {
       console.error('Failed to join call', error);
     }

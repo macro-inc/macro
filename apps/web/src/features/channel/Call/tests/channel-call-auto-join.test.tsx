@@ -9,20 +9,26 @@ import type { CallJoinIntent } from '../call-lifecycle';
 const call = vi.hoisted(() => ({
   isJoining: (): boolean => false,
   joinCall: vi.fn(),
+  setActiveTab: vi.fn(),
+  joinError: (): string | null => null,
 }));
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
   ENABLE_CALLS: true,
 }));
 vi.mock('@channel/Channel/ChannelTabContext', () => ({
-  useChannelTab: () => ({ setActiveTab: vi.fn() }),
+  useChannelTab: () => ({ setActiveTab: call.setActiveTab }),
 }));
 vi.mock('../use-call', () => ({
-  useCall: () => ({
+  useCall: (_channelId: () => string, options?: { onJoin?: () => void }) => ({
     ...call,
+    joinCall: (source: string, intent: CallJoinIntent) => {
+      options?.onJoin?.();
+      return call.joinCall(source, intent);
+    },
     isLeaving: () => false,
     isInThisChannel: () => false,
-    joinError: () => null,
+    joinError: () => call.joinError(),
     callCtx: { activeCallId: () => null },
   }),
 }));
@@ -93,6 +99,28 @@ it('joins only the selected waiting-room session after an explicit Join', async 
 
   await userEvent.click(screen.getByRole('button', { name: 'Join call' }));
   expect(call.joinCall).toHaveBeenCalledExactlyOnceWith('user', {
+    kind: 'join',
+    callId: 'selected-call',
+  });
+});
+
+it('retains the selected waiting room and retry when Join fails', async () => {
+  const [error, setError] = createSignal<string | null>(null);
+  call.isJoining = () => false;
+  call.joinError = error;
+  call.setActiveTab.mockClear();
+  call.joinCall.mockReset();
+  call.joinCall.mockImplementationOnce(async () => {
+    setError('Selected call ended');
+    throw new Error('Selected call ended');
+  });
+  render(() => (
+    <ChannelCallTab channelId="channel-id" callId="selected-call" />
+  ));
+  await userEvent.click(screen.getByRole('button', { name: 'Join call' }));
+  expect(call.setActiveTab).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(call.joinCall).toHaveBeenLastCalledWith('user', {
     kind: 'join',
     callId: 'selected-call',
   });
