@@ -14,8 +14,8 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MarkdownDocumentProvider } from '../context/markdown-document-context';
 import { createMarkdownDocumentState } from '../context/markdown-document-state';
-import { desktopBodyFormatPopup } from '../views/body-format-popup';
 import type { MarkdownDocumentSource } from '../types';
+import { desktopBodyFormatPopup } from '../views/body-format-popup';
 import { MarkdownNameProvider, useMarkdownName } from './MarkdownNameProvider';
 import { TitleEditor } from './TitleEditor';
 

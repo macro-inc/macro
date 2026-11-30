@@ -464,9 +464,7 @@ for (const scenario of scenarios) {
             while (node && node !== root) {
               const parent = node.parentNode;
               if (!parent) return null;
-              result.unshift(
-                [...parent.childNodes].findIndex((child) => child === node)
-              );
+              result.unshift(Array.from<Node>(parent.childNodes).indexOf(node));
               node = parent;
             }
             return node === root ? result : null;
