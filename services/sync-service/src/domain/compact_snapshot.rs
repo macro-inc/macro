@@ -230,7 +230,8 @@ impl PartialEq for ChangeRun {
 
 impl Eq for ChangeRun {}
 
-/// Pending runs, latest first. Like Loro's heap, it holds a run at most once.
+/// Pending runs, latest first. Like Loro's heap, it holds a run at most once,
+/// which keeps the walk from repeating work.
 #[derive(Default)]
 struct RunQueue {
     heap: BinaryHeap<ChangeRun>,
@@ -255,18 +256,32 @@ impl RunQueue {
     }
 }
 
-/// Whether `id` is in the history of any of `deps`.
+/// Whether `id` is in the history of any of `deps`. Like Loro, it searches
+/// down from `deps` and stops at changes older than `id`, so a document loaded
+/// from a snapshot does not build version vectors for its whole history.
 fn covered_by_any(doc: &LoroDoc, deps: &Frontiers, id: ID) -> Result<bool, WalkFailed> {
-    for dep in deps.iter() {
-        let covered = if dep.peer == id.peer {
-            dep.counter >= id.counter
-        } else {
-            doc.try_frontiers_to_vv(&Frontiers::from_id(dep))
-                .map_err(|_| WalkFailed)?
-                .is_some_and(|version| version.includes_id(id))
+    let Some(target) = ChangeRun::through(doc, id)? else {
+        return Ok(false);
+    };
+    let target_lamport = target.lamport_last();
+    let mut pending: Vec<ID> = deps.iter().collect();
+    let mut seen = HashSet::new();
+    while let Some(dep) = pending.pop() {
+        if dep.peer == id.peer {
+            if dep.counter >= id.counter {
+                return Ok(true);
+            }
+            continue;
+        }
+        let Some(run) = ChangeRun::through(doc, dep)? else {
+            continue;
         };
-        if covered {
-            return Ok(true);
+        if run.lamport_last() <= target_lamport || !seen.insert(run.start_id()) {
+            continue;
+        }
+        pending.extend(run.deps.iter());
+        if run.start > 0 {
+            pending.push(ID::new(run.peer, run.start - 1));
         }
     }
     Ok(false)

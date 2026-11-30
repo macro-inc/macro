@@ -193,7 +193,12 @@ fn the_walk_counts_the_history_loro_keeps() {
         edit(&base, step);
     }
     docs.extend([(2, 30), (3, 7)].map(|(heads, edits)| branches_on(&base, heads, edits)));
-    for doc in docs {
+    // Durable Objects load documents from snapshots, which Loro reads lazily.
+    let loaded: Vec<LoroDoc> = docs
+        .iter()
+        .map(|doc| LoroDoc::from_snapshot(&doc.export(ExportMode::Snapshot).unwrap()).unwrap())
+        .collect();
+    for doc in docs.into_iter().chain(loaded) {
         let Search::Root { retained_ops } = walk(&doc, u32::MAX) else {
             panic!("no root for {:?}", doc.oplog_frontiers());
         };
