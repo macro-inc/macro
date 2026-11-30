@@ -34,6 +34,8 @@ in
       pkgs.kubeconform
       pkgs.yq-go
       pkgs.jq
+      # promtool
+      pkgs.prometheus.cli
     ]
   );
   bootstrap = script "bootstrap" (

@@ -1,6 +1,7 @@
 # Validate manifests/prod (or the directory given) with kubeconform, strictly:
 # core kinds against the Kubernetes JSON schemas for the cluster's version,
-# custom resources against the CRDs the manifests themselves install.
+# custom resources against the CRDs the manifests themselves install. Then
+# Mimir's recording rules with promtool.
 # CustomResourceDefinitions have no published JSON schema; the API server
 # checks them (`nix run .#kind-smoke` applies them all).
 dir="$(git rev-parse --show-toplevel)/infra/k8s/observability/cluster"
@@ -51,3 +52,18 @@ kubeconform -strict -summary \
   -schema-location "$schemas/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
   -schema-location "$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
   "$manifests"
+
+# Mimir's recording rules (macro.backends.mimir.ruleNamespaces): one file per
+# key of the ConfigMap.
+rules="$manifests/mimir/ConfigMap-mimir-rules.yaml"
+if [ -f "$rules" ]; then
+  files=$(mktemp -d)
+  trap 'rm -rf "$crds" "$files"' EXIT
+  for key in $(yq -r '.data // {} | keys | .[]' "$rules"); do
+    yq -r ".data[\"$key\"]" "$rules" >"$files/$key"
+  done
+  set -- "$files"/*
+  if [ -e "$1" ]; then
+    promtool check rules "$@"
+  fi
+fi
