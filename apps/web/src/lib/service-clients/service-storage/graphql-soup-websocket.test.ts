@@ -294,12 +294,12 @@ describe('GraphQL Soup subscription lifecycle', () => {
     const receive = new Map<unknown, (result: { hasNext: boolean }) => void>();
     const client = {
       query: vi.fn(),
-      subscription: vi.fn((document) => ({
-        subscribe: (next: (result: { hasNext: boolean }) => void) => {
+      subscription: vi.fn((document) =>
+        resultSource((next: (result: { hasNext: boolean }) => void) => {
           receive.set(document, next);
           return { unsubscribe: vi.fn() };
-        },
-      })),
+        })
+      ),
     };
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(
