@@ -18,6 +18,7 @@ import {
   mapApiSoupItemToEntity,
   mapSoupPageToEntityList,
 } from '../transform-utils';
+import type { GraphqlSoupRefreshOutcome } from './active-queries';
 import { makeGraphqlSoupInput } from './ast';
 import type { GroupedSoupPaging } from './create-grouped-soup-live-query';
 import type { PredicateQueryStatus } from './create-predicate-query';
@@ -69,8 +70,11 @@ export type GraphqlSoupAstItemsQuery = {
   fetchNextPage: () => Promise<void>;
   /** Discards loaded continuation pages while retaining the initial page. */
   resetToInitialPage: () => void;
-  /** Refetches the currently loaded page chain from the network. */
-  refresh: (trace?: TraceContext) => Promise<void>;
+  /**
+   * Refetches the currently loaded page chain from the network. A read that
+   * says it went `unanswered` stopped reading before the server answered.
+   */
+  refresh: (trace?: TraceContext) => Promise<GraphqlSoupRefreshOutcome | void>;
 };
 
 /** Translate the legacy REST-shaped request and project reactive Soup records. */

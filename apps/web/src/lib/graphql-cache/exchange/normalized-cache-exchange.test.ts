@@ -66,7 +66,7 @@ import {
 import { cacheSessionGeneration } from '../session-generation';
 import { entityFromArgument } from './entity-resolvers';
 import { recordExternalWrite } from './external-writes';
-import { liveQueryData } from './live-query';
+import { keepsLiveQueryView, liveQueryData } from './live-query';
 import { NOOP_MUTATION_QUEUE_TELEMETRY } from './mutation-queue-telemetry';
 import {
   HYDRATE_ONLY_CONTEXT_KEY,
@@ -1199,6 +1199,7 @@ describe('normalizedCacheExchange', () => {
         .toPromise();
 
       expect(refresh.error?.message).toContain('pool timed out');
+      expect(keepsLiveQueryView(refresh)).toBe(true);
       expect(page.user.soup?.items.map((item) => item.id)).toEqual(['1']);
     } finally {
       dispose();

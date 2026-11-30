@@ -5,12 +5,18 @@ import {
 import type { TraceContext } from '@macro-inc/observability';
 import type { Client } from '@urql/core';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
+import { lastSendOrder } from './send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from './trace-parent-exchange';
 import type { UrqlInfiniteQueryRefetchOptions } from './types';
 
 type PagedQuery = {
   refetch(options: UrqlInfiniteQueryRefetchOptions): Promise<unknown>;
+  /** `UrqlInfiniteQueryResult.readSince`. */
+  readSince(order: number, signal?: AbortSignal): Promise<'read' | 'unread'>;
 };
+
+/** Reads a write starts, the first included, before it gives up on the list. */
+const READ_ATTEMPTS = 3;
 
 type PagedNetworkRevalidationOptions = {
   /** The client the list reads through. */
@@ -31,6 +37,15 @@ type PagedNetworkRevalidationOptions = {
  * still holds is re-sent for that reader. The owner is also registered with
  * the client, which reaches it when urql joined the list's operations onto
  * another list's.
+ *
+ * A write is read once every page shows the network's answer to a request
+ * sent after it committed. A pagination reset can cancel the owner's read,
+ * before it went out or after, and a cache that comes back can answer the
+ * list with rows from before the write; the owner then reads again, up to
+ * `READ_ATTEMPTS` reads, and no longer once the exchange stops waiting. A
+ * list that stops reading (paused or disabled) resolves 'stopped': the
+ * exchange then reports the write unread, though the list reads again as it
+ * resumes.
  */
 export function createPagedNetworkRevalidation(
   query: () => PagedQuery,
@@ -47,20 +62,33 @@ export function createPagedNetworkRevalidation(
     const self: NetworkRevalidation = {
       gone: () => disposed || owner() !== self,
       active: () => !self.gone() && options.reads(),
-      revalidate: async (trace) => {
-        if (!self.active()) return;
+      revalidate: async (trace, signal) => {
+        if (!self.active()) return 'stopped';
         options.before?.();
         const reread = whileReading(trace);
         try {
-          // A refetch already running may have read before the write
-          // committed. A failed read rejects, so the write is not reported as
-          // read again.
-          await query().refetch({
-            requestPolicy: 'network-only',
-            fresh: true,
-            throwOnError: true,
-            context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context },
-          });
+          // Only an answer to a later send follows the write: a refetch
+          // already running may have read before it committed.
+          const asked = lastSendOrder();
+          for (let attempt = 1; ; attempt += 1) {
+            if (signal?.aborted) return;
+            // A stopped list keeps its pages and reads as it resumes, which
+            // may be after the write settles.
+            if (!self.active()) return 'stopped';
+            // A failed read rejects, so the write is not reported as read
+            // again.
+            await query().refetch({
+              requestPolicy: 'network-only',
+              fresh: true,
+              throwOnError: true,
+              signal,
+              context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context },
+            });
+            if ((await query().readSince(asked, signal)) === 'read') return;
+            if (attempt === READ_ATTEMPTS) {
+              throw new Error('the list was reset before it read again');
+            }
+          }
         } finally {
           reread.end();
         }

@@ -35,8 +35,11 @@ import { optimisticMutationDispositionOf } from './optimistic';
 export type NetworkRevalidation = {
   /** Reads the list again, starting after the write committed. Its requests
    * join `trace`, the span of the exchange's reread, while the exchange waits
-   * for it. */
-  revalidate: (trace: TraceContext) => Promise<unknown>;
+   * for it; `signal` aborts once it stops waiting, and no read may start for
+   * the write after that. It resolves `'stopped'` when the list stopped
+   * reading before it read the write (the write is then unread), and rejects
+   * when a read failed. */
+  revalidate: (trace: TraceContext, signal?: AbortSignal) => Promise<unknown>;
   /** The list reads the network now. One that doesn't (paused) is skipped,
    * and keeps its pages. */
   active: () => boolean;
@@ -59,8 +62,9 @@ export function networkRevalidated(result: OperationResult): boolean {
 
 /**
  * Whether the exchange read the mounted queries again for this committed
- * result and a read failed or timed out. The lists it was to read may be stale
- * even when a durable queue committed the write.
+ * result and a read failed or timed out, or a list stopped reading before it
+ * read the write. The lists it was to read may be stale even when a durable
+ * queue committed the write.
  */
 export function networkRevalidationIncomplete(
   result: OperationResult
@@ -95,11 +99,20 @@ declare module '@urql/core' {
     networkRevalidation?: NetworkRevalidation;
     /** A batch caller will refresh its affected readers once after the batch. */
     deferNetworkRevalidation?: boolean;
+    /**
+     * Leaves the query out of mutation revalidation: a read whose answers the
+     * cache reconciles itself (a by-ID read gone direct), which a mutation
+     * would otherwise send again and wait for.
+     */
+    skipNetworkRevalidation?: boolean;
   }
 }
 
 const REQUEST_CONTEXT_KEY = '__macroNetworkRevalidationRequest';
 const REVALIDATION_WAIT_MS = 15_000;
+
+/** What an owner's re-read for one write came to. */
+type OwnerOutcome = 'read' | 'stopped' | 'failed' | 'timed_out';
 
 /** Waits for an owner's own re-read, at most as long as for one query, though
  * the owner reads its pages one after another. A failed read is the reader's
@@ -107,28 +120,32 @@ const REVALIDATION_WAIT_MS = 15_000;
 async function revalidateOwner(
   owner: NetworkRevalidation,
   trace: TraceContext
-): Promise<'read' | 'failed' | 'timed_out'> {
+): Promise<OwnerOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<'timed_out'>((resolve) => {
     timer = setTimeout(() => resolve('timed_out'), REVALIDATION_WAIT_MS);
   });
-  const read = async () => {
-    await owner.revalidate(trace);
-    return 'read' as const;
-  };
+  const waiting = new AbortController();
+  const read = async () =>
+    (await owner.revalidate(trace, waiting.signal)) === 'stopped'
+      ? ('stopped' as const)
+      : ('read' as const);
   const outcome = await ResultAsync.fromPromise(
     Promise.race([read(), expired]),
     () => 'failed' as const
   );
   clearTimeout(timer);
+  // An owner still reading past the wait starts no further read for it.
+  waiting.abort();
   return outcome.isOk() ? outcome.value : outcome.error;
 }
 
-function recordOutcomes(
-  span: Span,
-  outcomes: readonly ('read' | 'failed' | 'timed_out')[]
-): void {
+function recordOutcomes(span: Span, outcomes: readonly OwnerOutcome[]): void {
   span.setAttr('revalidation.lists', outcomes.length);
+  span.setAttr(
+    'revalidation.lists_stopped',
+    outcomes.filter((outcome) => outcome === 'stopped').length
+  );
   span.setAttr(
     'revalidation.lists_failed',
     outcomes.filter((outcome) => outcome === 'failed').length
@@ -154,6 +171,10 @@ export function networkRevalidationExchange(
       number,
       { operation: Operation; requestId: number }
     >();
+    // The latest tracked send of each key, kept through a skipped send of it:
+    // a write waiting for that send settles on its answer, which the skipped
+    // send's reader no longer shows.
+    const latestTracked = new Map<number, number>();
     const waiters = new Map<number, Set<(read: boolean) => void>>();
     // The lists reading each query key. A key with one never gets its old
     // operation re-sent: its lists read it again in cursor order.
@@ -165,11 +186,18 @@ export function networkRevalidationExchange(
     function track(operation: Operation): Operation {
       if (operation.kind === 'teardown') {
         queries.delete(operation.key);
+        latestTracked.delete(operation.key);
         owners.delete(operation.key);
         // No reader is left to show a stale result.
         finish(operation.key, true);
       }
       if (operation.kind !== 'query') return operation;
+      if (operation.context.skipNetworkRevalidation) {
+        // An earlier send of the key is no longer the one its reader shows.
+        queries.delete(operation.key);
+        owners.delete(operation.key);
+        return operation;
+      }
       inFlight.add(operation.key);
       const owner = operation.context.networkRevalidation;
       if (owner) {
@@ -192,6 +220,7 @@ export function networkRevalidationExchange(
           : {}),
       });
       queries.set(operation.key, { operation: tagged, requestId: id });
+      latestTracked.set(operation.key, id);
       return tagged;
     }
 
@@ -288,15 +317,20 @@ export function networkRevalidationExchange(
         mergeMap((result) => {
           const { operation } = result;
           if (operation.kind === 'query') {
-            if (
-              enabled() &&
-              queries.get(operation.key)?.requestId !==
-                operation.context[REQUEST_CONTEXT_KEY]
-            ) {
-              return empty;
-            }
-            if (!result.stale && !result.hasNext)
+            // A skipped query's answer always reaches its reader, and is no
+            // answer to a tracked send of its key that a write waits for.
+            if (operation.context.skipNetworkRevalidation)
+              return fromValue(result);
+            const answered = !result.stale && !result.hasNext;
+            const id = operation.context[REQUEST_CONTEXT_KEY];
+            // A write waits for the key's latest tracked send, in fallback or
+            // not: the cache can come back while it waits, and a skipped
+            // send can have taken the key's reader since.
+            if (answered && latestTracked.get(operation.key) === id)
               finish(operation.key, !result.error);
+            // In fallback, only the key's latest send reaches its reader.
+            if (enabled() && queries.get(operation.key)?.requestId !== id)
+              return empty;
           }
           if (
             operation.kind !== 'mutation' ||

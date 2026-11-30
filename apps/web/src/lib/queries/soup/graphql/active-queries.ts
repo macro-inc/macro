@@ -5,9 +5,17 @@ import { hashKey } from '@tanstack/solid-query';
 import { type Client, createRequest } from '@urql/core';
 import { forgetSoupNetworkAnswers } from './network-freshness';
 
+/**
+ * How a reader's refresh ended. A reader that stopped reading before the
+ * server answered it (disabled, paused) has not read again: a caller that
+ * must see the server's answer counts it as not refreshed while it reads.
+ * A reader that reports nothing answered.
+ */
+export type GraphqlSoupRefreshOutcome = 'answered' | 'unanswered';
+
 export type ActiveGraphqlSoupQuery = {
   isEnabled: () => boolean;
-  refresh: (trace?: TraceContext) => Promise<void>;
+  refresh: (trace?: TraceContext) => Promise<GraphqlSoupRefreshOutcome | void>;
   /** REST-shaped filters with optional sort/group inputs for scoped list refreshes. */
   body?: () => unknown;
   /** The normalized cache keeps this list's rows and membership current. */
@@ -15,11 +23,16 @@ export type ActiveGraphqlSoupQuery = {
 };
 
 const activeQueries = new Set<ActiveGraphqlSoupQuery>();
+/** How a reader's refresh ended, and the scope it read when the caller tracks scopes. */
+type RefreshResult = Promise<{
+  outcome: GraphqlSoupRefreshOutcome | void;
+  scope: string | undefined;
+}>;
 type ReaderRefresh = {
   generation: number;
   session: string;
-  inFlight: Promise<string | undefined>;
-  followUp?: Promise<string | undefined>;
+  inFlight: RefreshResult;
+  followUp?: RefreshResult;
   followUpTrace?: TraceContext;
 };
 const readerRefreshes = new Map<ActiveGraphqlSoupQuery, ReaderRefresh>();
@@ -30,11 +43,13 @@ async function runReaderRefresh(
   generation: number,
   trackScope: boolean,
   trace?: TraceContext
-): Promise<string | undefined> {
+): RefreshResult {
   try {
     const scope = trackScope ? queryScope(query) : undefined;
-    await (trace ? trace.run(() => query.refresh(trace)) : query.refresh());
-    return scope;
+    const outcome = await (trace
+      ? trace.run(() => query.refresh(trace))
+      : query.refresh());
+    return { outcome, scope };
   } finally {
     if (readerRefreshes.get(query)?.generation === generation)
       readerRefreshes.delete(query);
@@ -48,7 +63,7 @@ async function refreshReader(
   query: ActiveGraphqlSoupQuery,
   trackScope: boolean,
   trace?: TraceContext
-): Promise<string | undefined> {
+): RefreshResult {
   const session = cacheSessionGeneration.capture();
   const current = readerRefreshes.get(query);
   if (current?.session === session) {
@@ -66,7 +81,7 @@ async function refreshAfter(
   previous: ReaderRefresh,
   query: ActiveGraphqlSoupQuery,
   session: string
-): Promise<string | undefined> {
+): RefreshResult {
   try {
     await previous.inFlight;
   } catch {
@@ -131,7 +146,8 @@ export function registerActiveGraphqlSoupQuery(
 
 /** Refresh enabled list readers.
  * Strict callers may only release optimistic state after every applicable reader
- * succeeded. Other callers retain the existing best-effort behavior.
+ * succeeded: a reader that stopped before its answer and reads again has not.
+ * Other callers retain the existing best-effort behavior.
  */
 export async function refreshActiveGraphqlSoupQueries(
   options: {
@@ -161,11 +177,12 @@ export async function refreshActiveGraphqlSoupQueries(
       const scope = scopeOf(query);
       if (refreshed.get(query) === scope) return;
       try {
-        const dispatchedScope = await refreshReader(
+        const { outcome, scope: dispatchedScope } = await refreshReader(
           query,
           options.refreshed !== undefined,
           options.trace
         );
+        if (outcome === 'unanswered') return;
         if (!options.refreshed) refreshed.set(query, '');
         else if (dispatchedScope !== undefined)
           refreshed.set(query, dispatchedScope);

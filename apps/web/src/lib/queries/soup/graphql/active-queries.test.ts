@@ -8,6 +8,7 @@ import { soupKeys } from '../keys';
 import { refreshPropertyQueries } from '../property-queries';
 
 import {
+  type GraphqlSoupRefreshOutcome,
   getActiveGraphqlSoupRevalidations,
   refreshActiveGraphqlSoupQueries,
   registerActiveGraphqlSoupQuery,
@@ -289,6 +290,41 @@ describe('active GraphQL Soup queries', () => {
       refreshActiveGraphqlSoupQueries({ throwOnError: true })
     ).resolves.toBeUndefined();
     expect(disabled).not.toHaveBeenCalled();
+  });
+
+  it('strict revalidation fails while a reader that went unanswered reads again', async () => {
+    let enabled = true;
+    const stopped = vi.fn(async (): Promise<GraphqlSoupRefreshOutcome> => {
+      // It stopped before the server answered, and resumed.
+      enabled = false;
+      enabled = true;
+      return 'unanswered';
+    });
+    const answered = vi.fn(async () => 'answered' as const);
+    register({ isEnabled: () => enabled, refresh: stopped });
+    register({ isEnabled: () => true, refresh: answered });
+    await expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).rejects.toThrow('every active query');
+    expect(answered).toHaveBeenCalledOnce();
+    stopped.mockResolvedValueOnce('answered');
+    await expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).resolves.toBeUndefined();
+  });
+
+  it('strict revalidation does not wait for a reader still stopped', async () => {
+    let enabled = true;
+    register({
+      isEnabled: () => enabled,
+      refresh: async () => {
+        enabled = false;
+        return 'unanswered';
+      },
+    });
+    await expect(
+      refreshActiveGraphqlSoupQueries({ throwOnError: true })
+    ).resolves.toBeUndefined();
   });
 
   it('does not claim success for a reader registered during a refresh', async () => {
