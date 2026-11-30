@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
+import standing from '../../../AGENT.md' with { type: 'text' };
+import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
   systemAppend,
   uninvitedNote,
 } from '../../capabilities/calls/brain.ts';
-import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
 import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
@@ -22,6 +23,8 @@ import {
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import { charter } from '../charter.ts';
+import { fill } from '../fill.ts';
 
 // Every prompt the agent and its side models are given, whole, for fixed
 // inputs: a wording or order change shows up as a snapshot diff in review.
@@ -228,4 +231,20 @@ test('side models', () => {
       telemetry: { agentId: 'agent-1', environment: {} },
     }).agent
   ).toMatchSnapshot('captcha solver');
+});
+
+test('charter', () => {
+  expect(charter(standing)).toMatchSnapshot('new teammate');
+  expect(charter('')).toBe(charter('\n'));
+  expect(
+    charter('## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n')
+  ).toContain('{{this}}');
+});
+
+test('fill', () => {
+  expect(fill('Hi {{name}}, {{name}}.\n', { name: '{{other}}' })).toBe(
+    'Hi {{other}}, {{other}}.'
+  );
+  expect(() => fill('Hi {{name}}.')).toThrow('no value for {{name}}');
+  expect(() => fill('Hi.', { name: 'Ada' })).toThrow('no place for name');
 });

@@ -15,7 +15,7 @@ TypeScript, state is data, and the two never mix.
 index.ts                       builds the real context, the agent and the behavior
 cli.ts, bin/agent              run the agent, or call any function from a shell
 agent.json                     who it is in Macro, who owns it, the name it commits under
-AGENT.md                       the charter: every run's system prompt
+AGENT.md                       the owner's standing instructions, part of the charter
 secrets.enc.json, .sops.yaml   a self-hosted agent's credentials (SOPS, age); hosted ones come from enrollment
 behavior/
   index.ts                     the whole behavior, composed from the areas
@@ -23,7 +23,8 @@ behavior/
   agent/                       the agent as Claude Code (Agent SDK), its limits per event, its guards
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
-  capabilities/<area>/     what the agent can do, and all of the area's logic
+  prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
+  capabilities/<area>/     what the agent can do, its prompts (`*.md`), and all of the area's logic
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
