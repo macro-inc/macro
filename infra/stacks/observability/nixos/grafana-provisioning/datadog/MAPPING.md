@@ -66,7 +66,7 @@ Of 111 monitors, 82 are ported, 15 were Grafana rules already and 14 are not por
 | `whatsapp-session-drain-duration-dev` | [23404563](https://us5.datadoghq.com/monitors/23404563) | silent | ported, 2 rules |
 | `notification-consumer-backlog-prod` | [23404564](https://us5.datadoghq.com/monitors/23404564) | notify | ported, 2 rules |
 | `notification-consumer-health-prod` | [23404553](https://us5.datadoghq.com/monitors/23404553) | notify | ported, 1 rule |
-| `notification-consumer-heartbeat-prod` | [23404567](https://us5.datadoghq.com/monitors/23404567) | notify | ported, 1 rule |
+| `notification-consumer-heartbeat-prod` | [23404567](https://us5.datadoghq.com/monitors/23404567) | silent | ported, 1 rule |
 | `notification-delete-publication-prod` | [23404554](https://us5.datadoghq.com/monitors/23404554) | notify | ported, 1 rule |
 | `notification-consumer-backlog-dev` | [23404566](https://us5.datadoghq.com/monitors/23404566) | silent | ported, 2 rules |
 | `notification-consumer-health-dev` | [23404568](https://us5.datadoghq.com/monitors/23404568) | silent | ported, 1 rule |
@@ -500,7 +500,7 @@ Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog 
 
 ### `notification-consumer-heartbeat-prod`
 
-[PROD] Notification consumer: no telemetry · Datadog [23404567](https://us5.datadoghq.com/monitors/23404567) · notifies in Datadog
+[PROD] Notification consumer: no telemetry · Datadog [23404567](https://us5.datadoghq.com/monitors/23404567) · sends nothing in Datadog
 
 Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog has been in Alert throughout in its last 15 days.
 

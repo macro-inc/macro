@@ -101,6 +101,10 @@ let
       }
       {
         monitor = "notification-consumer-heartbeat-${environment}";
+        # Datadog mutes prod's with an open-ended downtime
+        # (`notification-consumer-heartbeat-prod-downtime`) until the
+        # consumer's health records reach prod, so it sends nothing there.
+        route = if environment == "prod" then "silent" else route;
         datadogId = ids.${environment}.heartbeat;
         comparison = compared.${environment}.heartbeat;
         name = "${label} consumer: no telemetry";
