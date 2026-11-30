@@ -273,7 +273,7 @@ impl<
                 .and_then(|pr| pr.get("title"))
                 .and_then(|value| value.as_str())
                 .map(str::to_string),
-            status: Some(Self::pull_request_status_from_event(event)),
+            status: Self::pull_request_status_from_event(event),
             additions: pull_request
                 .and_then(|pr| pr.get("additions"))
                 .and_then(|value| value.as_u64()),
@@ -524,10 +524,10 @@ impl<
         }
     }
 
-    /// Derive a normalized pull request status from the webhook payload.
+    /// Read only confirmed pull request state; sparse comment events carry none.
     fn pull_request_status_from_event(
         event: &ValidatedGithubWebhookEvent,
-    ) -> GithubPullRequestStatus {
+    ) -> Option<GithubPullRequestStatus> {
         let pull_request = event.payload.get("pull_request");
         let has_merged_at = pull_request
             .and_then(|pr| pr.get("merged_at"))
@@ -535,18 +535,27 @@ impl<
             .is_some_and(|merged_at| !merged_at.is_empty());
 
         if event.is_merged() || has_merged_at {
-            return GithubPullRequestStatus::Merged;
+            return Some(GithubPullRequestStatus::Merged);
         }
 
         let state = pull_request
             .and_then(|pr| pr.get("state"))
             .and_then(|value| value.as_str());
-
-        if state == Some("closed") || event.action() == Some("closed") {
-            return GithubPullRequestStatus::Closed;
+        if state == Some("closed") {
+            return Some(GithubPullRequestStatus::Closed);
+        }
+        if state == Some("open") {
+            return Some(GithubPullRequestStatus::Open);
         }
 
-        GithubPullRequestStatus::Open
+        if event.parsed_event_type() == GithubWebhookEventType::PullRequest {
+            return match event.action() {
+                Some("closed") => Some(GithubPullRequestStatus::Closed),
+                Some("opened" | "reopened") => Some(GithubPullRequestStatus::Open),
+                _ => None,
+            };
+        }
+        None
     }
 
     /// Backfill foreign entity rows for open pull requests visible to a GitHub App installation.

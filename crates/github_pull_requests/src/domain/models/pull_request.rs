@@ -584,7 +584,7 @@ impl EnrichedGithubPullRequest {
     ///
     /// Partial refreshes may omit `comments` or `checks`. When an omitted field exists as an array in
     /// `existing_metadata`, the existing array is copied forward so richer metadata is not discarded.
-    /// The same applies to `authorLogin`, `authorId`, `description`, `repositoryId`, `draft`,
+    /// The same applies to `status`, `authorLogin`, `authorId`, `description`, `repositoryId`, `draft`,
     /// `requestedReviewerGithubUserIds`, `githubUpdatedAt`, `assignees`, `labels`, `base`, and
     /// `head`, which fallback write paths (such as comment webhooks without a `pull_request`
     /// payload) omit.
@@ -613,6 +613,14 @@ impl EnrichedGithubPullRequest {
         let Some(metadata_object) = metadata.as_object_mut() else {
             return Ok(metadata);
         };
+
+        // Status serializes as null on sparse events. Null is unknown, not a
+        // state transition, so retain the last confirmed status.
+        if self.status.is_none()
+            && let Some(status) = existing_object.get("status")
+        {
+            metadata_object.insert("status".to_string(), status.clone());
+        }
 
         for field in ["comments", "checks"] {
             if metadata_object.contains_key(field) {
