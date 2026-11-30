@@ -471,6 +471,11 @@ pub enum GraphqlSimpleSortMethod {
     /// Only entities the caller holds a live notification for, most recently
     /// notified first. Descending `soup` only; not supported by `groupSoup`.
     NotifiedAt,
+    /// Only entities the caller has changed, most recently changed first, from
+    /// the caller's own activity log. Descending `soup` only; not supported by
+    /// `groupSoup`. Email and channel filters are rejected: the touched
+    /// candidate query cannot apply them.
+    TouchedByMe,
     /// Sort by the selected property key, missing last, then newest update and ID.
     /// Missing definitions and unsupported types use update-time ordering.
     /// Email, channels, calls, companies, and agent sessions never appear.
