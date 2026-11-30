@@ -14,6 +14,7 @@ import {
   encodeInboxScope,
   toInboxClear,
   toInboxGroup,
+  toRowType,
 } from './decode';
 
 // Row mapping imports allBlocks, which loads every block module; one of them
@@ -378,6 +379,15 @@ describe('encodeInboxScope', () => {
       ],
       unreadOnly: true,
     });
+  });
+
+  it('reads and asks for the CRM email sharing row by its own kind', () => {
+    expect(toRowType('CRM_EMAIL_SHARING_CHANGED')).toBe(
+      'email_sharing_changed'
+    );
+    expect(
+      encodeInboxScope({ rowTypes: ['email', 'email_sharing_changed'] })
+    ).toEqual({ rowTypes: ['EMAIL', 'CRM_EMAIL_SHARING_CHANGED'] });
   });
 
   it('reads every row, new types included, only with no category selection', () => {

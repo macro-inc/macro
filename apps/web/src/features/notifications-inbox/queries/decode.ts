@@ -47,6 +47,7 @@ export const toRowType = (
     )
     .with('ACCESS_GRANTED', () => 'access_granted' as const)
     .with('ACCESS_REMOVED', () => 'access_removed' as const)
+    .with('CRM_EMAIL_SHARING_CHANGED', () => 'email_sharing_changed' as const)
     .exhaustive(() => 'other' as const);
 
 /** The row types this build knows among `types`; newer ones are dropped. */
@@ -111,6 +112,7 @@ const toGraphqlRowTypes = (type: InboxRowType): NotificationInboxRowType[] => {
       .with('calendar_join_request', () => 'CALENDAR_JOIN_REQUEST' as const)
       .with('access_granted', () => 'ACCESS_GRANTED' as const)
       .with('access_removed', () => 'ACCESS_REMOVED' as const)
+      .with('email_sharing_changed', () => 'CRM_EMAIL_SHARING_CHANGED' as const)
       .exhaustive(() => {
         throw new Error(`Unknown inbox row type: ${type}`);
       }),

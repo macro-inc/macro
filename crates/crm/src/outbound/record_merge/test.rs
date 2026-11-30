@@ -1,8 +1,16 @@
+use std::sync::{Arc, Mutex};
+
 use models_databases::EntityKind;
+use notification::domain::models::request::NotificationResult;
+use notification::domain::models::{Notification, SendNotificationRequest};
+use notification::domain::service::{NotificationIngress, SendNotificationError};
+use rootcause::Report;
+use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{names_any, retargeted};
+use super::{SharingNotices, names_any, retargeted};
+use crate::domain::record_merge::service::MergeNotices;
 
 #[test]
 fn a_cell_names_the_survivor_once_and_keeps_other_references() {
@@ -27,5 +35,47 @@ fn a_cell_names_the_survivor_once_and_keeps_other_references() {
             (EntityKind::Company, survivor.to_string()),
             (EntityKind::Contact, first.to_string()),
         ]
+    );
+}
+
+#[derive(Default)]
+struct CapturingIngress(Mutex<Vec<serde_json::Value>>);
+
+impl NotificationIngress for CapturingIngress {
+    async fn send_notification<
+        'a,
+        T: Notification + Clone + 'static,
+        U: Serialize + Send + Sync + 'static,
+    >(
+        &'a self,
+        req: SendNotificationRequest<'a, T, U>,
+    ) -> Result<Option<NotificationResult<'a>>, Report<SendNotificationError>> {
+        self.0
+            .lock()
+            .unwrap()
+            .push(serde_json::to_value(&req).expect("request serializes"));
+        Ok(None)
+    }
+}
+
+#[tokio::test]
+async fn a_sharing_notice_is_filed_under_the_team_for_its_member_alone() {
+    let ingress = Arc::new(CapturingIngress::default());
+    let [team, merge] = [0x7Eu128, 0x3E].map(Uuid::from_u128);
+    SharingNotices(ingress.clone())
+        .sharing_rules_changed(team, merge, &["macro|member@example.com".to_string()])
+        .await;
+
+    let sent = ingress.0.lock().unwrap();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0]["req"]["notification_entity"],
+        json!({ "entity_type": "team", "entity_id": team.to_string() }),
+        "the inbox lists team notices; a user-filed one never shows"
+    );
+    assert_eq!(sent[0]["req"]["recipient_ids"], json!(["macro|member@example.com"]));
+    assert_eq!(
+        sent[0]["req"]["notification"]["content"],
+        json!({ "teamId": team.to_string(), "reason": "companies_merged" })
     );
 }

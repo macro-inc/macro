@@ -1614,6 +1614,8 @@ where
 
 /// Notices through the notification service, one per member, from no one:
 /// what changed is the member's own rules, not something the admin shares.
+/// Each is filed under the team, the entity the inbox lists team notices
+/// under while the member belongs to it.
 pub struct SharingNotices<I>(pub Arc<I>);
 
 #[async_trait::async_trait]
@@ -1631,8 +1633,8 @@ impl<I: notification::domain::service::NotificationIngress>
                 continue;
             };
             let request = notification::domain::models::SendNotificationRequestBuilder {
-                notification_entity: model_entity::EntityType::User
-                    .with_entity_string(owner.clone()),
+                notification_entity: model_entity::EntityType::Team
+                    .with_entity_string(team_id.to_string()),
                 secondary_notification_entity: None,
                 sender_id: None,
                 recipient_ids: std::collections::HashSet::from([recipient]),

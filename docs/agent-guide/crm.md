@@ -160,7 +160,9 @@ name or domain, which reaches past the recent companies; tick them). Then choose
 it, pipelines where it ends up with several entries (kept separate), values
 that differ (the kept company's win), what email sync does, and, when a
 teammate's email sharing names a merged company, Keep sharing the same mail or
-Stop sharing it (Keep is unavailable when it wouldn't fit). People under
+Stop sharing it (Keep is unavailable when it wouldn't fit); that teammate then
+gets one "Your CRM email sharing changed" row in Notifications, under Email,
+naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
 notice. After the merge a toast offers Open, the merged companies' old links and

@@ -2629,6 +2629,11 @@ export type NotificationInboxRowType =
   /** A channel thread's replies, mentions and reactions. */
   | 'CHANNEL_THREAD'
   /**
+   * The viewer's CRM email sharing rules changed through a teammate's
+   * action, such as a merge of companies they named.
+   */
+  | 'CRM_EMAIL_SHARING_CHANGED'
+  /**
    * A top-level discussion comment that mentions the viewer, with its
    * thread.
    */
