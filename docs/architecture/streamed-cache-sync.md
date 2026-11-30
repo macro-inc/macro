@@ -117,8 +117,9 @@ Pages run like this:
 
 - `soup` paging: items are `data.user.soup.items`, the next cursor
   `data.user.soup.nextCursor`; the next page's input is
-  `{ continuation: { cursor, expand, emailView, sortDirection } }`, with
-  `expand`, `emailView` and `sortDirection` copied from the lane's first input.
+  `{ continuation: { cursor, expand, emailView } }`, with `expand` and
+  `emailView` copied from the lane's first input when it sets them
+  (`LaneInput::carried`); the cursor carries the sort.
 - `calendar` paging: items are `data.user.calendarOccurrences.nodes`; the next
   cursor is `endCursor` while `hasNextPage`; the next page's input is the first
   one with `after: endCursor`. A repeated cursor fails the lane.
@@ -161,7 +162,8 @@ Pages run like this:
   stream whose user's pages took the least time in the last 5 minutes (summed
   across that user's streams). Every user gets the same share of the slots'
   time, so a small sync, and the first pages of any sync, finish ahead of a
-  long one. A stream that waits for its turn sends `waiting` every 10 seconds.
+  long one. A stream that waits for its turn sends `waiting` every 10 seconds
+  and keeps its place in line while it does.
 - Each page runs through the same schema and request context as
   `POST /soup/graphql` (auth, mail cache profile, replica reads), with four
   stream-only differences:
@@ -182,7 +184,11 @@ Pages run like this:
     to 16,384 items for an ID-only lane (`items` selects only `__typename` and
     `id`) and 5,000 for any other (500 when the email or CRM-contact leg is
     active, as those legs cap their pages), so a lane whose statements are
-    slow keeps making progress a page at a time. No statement fetches more
+    slow keeps making progress a page at a time. The ID cap is a trade-off:
+    against a higher cap it takes about half the DSS memory and keeps each
+    statement's sort in memory, but a 250,000-document ID lane needs about
+    16 statements instead of 4 (16.3 to 17.3 s against 13.8 to 14.0 s per
+    lane on the local MIX benchmark snapshot). No statement fetches more
     than the lane's `maxItems` and the stream's `maxPages` leave room for.
     Rows are stamped with their own statement's time; a list whose oldest
     unserved row with fields is over 30 seconds old is read again from the
@@ -213,7 +219,8 @@ Pages run like this:
   request's `client` fields as `sync.session`, `sync.stream_index` and
   `sync.client`, `sync.replica_position` and `sync.replica_lag_ms`,
   `sync.budget_unavailable`, and the last failed lane, recorded once at the
-  end) with a `soup.sync_stream.page` child per page (lane, page, time waited
+  end; an error span when a lane failed or the stream ended `error`) with a
+  `soup.sync_stream.page` child per page (lane, page, time waited
   for its turn, items, `sync.page_outcome`: `ok`, `timeout`, `execution`,
   `response_errors`, `missing_field` or `cursor`, and `sync.listed` when it
   was served from a lane list), under the request's span, which adopts the

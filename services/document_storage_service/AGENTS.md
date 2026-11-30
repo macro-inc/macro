@@ -34,8 +34,9 @@ threads, pins, recents, notifications, folders, activity.
   their paged Soup and calendar queries with the `/soup/graphql` request
   context and writes NDJSON; 403 for every stream while the PostHog service
   flag `disable-soup-sync-stream` is on (`stream/switch.rs`: the operator's
-  kill switch, read about every 30 s per task, on when PostHog cannot answer,
-  never off in a local stack); 426 for a body whose sync protocol it does not
+  kill switch, read about every 30 s per task; when PostHog cannot answer it
+  fails open and streams stay on; never read in a local stack, where streams
+  are always on); 426 for a body whose sync protocol it does not
   speak; one open stream per user per task (409)
   and at most `MAX_STREAMS_PER_TASK` open per task (429 with `Retry-After`);
   a per-user budget across tasks in Redis (`stream/budget.rs`: stream starts
