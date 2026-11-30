@@ -16,6 +16,7 @@ import {
 } from 'solid-js';
 import { keepsLiveQueryView } from '../../../graphql-cache/exchange/live-query';
 import { normalizedCacheResultMetadata } from '../../../graphql-cache/exchange/normalized-cache-exchange';
+import { whileReading } from '../../../urql-solid/paged-network-revalidation';
 import { lastSendOrder, sendOrderOf } from '../../../urql-solid/send-order';
 import { firstRequestIn } from '../../../urql-solid/trace-parent-exchange';
 import type { ReadSurface } from '../../cache-read';
@@ -298,7 +299,8 @@ export function createByIdRead({
   /**
    * A fully cached lookup still participates in explicit refreshes: it reads
    * its records through the cache, in a chain whose first request is the
-   * refresh's own and joins its trace, and the wait ends with that request.
+   * refresh's own, and the wait ends with that request. That request joins the
+   * refresh's trace if it is sent before the refresh settles.
    */
   const refreshCached = async (
     input: FirstPageInput,
@@ -307,6 +309,7 @@ export function createByIdRead({
   ): Promise<RefreshStep> => {
     const reread: Reread = { since: lastSendOrder(), answered: new Map() };
     rereading.add(reread);
+    const reading = trace && whileReading(trace);
     try {
       setEntityHydration({
         scope: input,
@@ -314,7 +317,7 @@ export function createByIdRead({
         entities: entities() ?? [],
         chain: { input, direct: false, generation: generation() },
         via: hydrated()?.via ?? 'no-cache',
-        trace: trace ? firstRequestIn(trace) : undefined,
+        trace: reading ? firstRequestIn(reading.context) : undefined,
       });
       // Starting the read can end the reader at once (a consumer that drops
       // it while it fetches); nothing would then end the wait.
@@ -330,6 +333,7 @@ export function createByIdRead({
         ? 'answered'
         : 'unanswered';
     } finally {
+      reading?.end();
       rereading.delete(reread);
     }
   };

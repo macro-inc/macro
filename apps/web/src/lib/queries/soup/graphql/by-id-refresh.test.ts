@@ -56,6 +56,7 @@ vi.mock('@queries/client', async () => {
   return { queryClient: new QueryClient() };
 });
 
+import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
 import { CACHE_READ_DEADLINE_MS } from '../../cache-read';
 import { registerActiveGraphqlSoupQuery } from './active-queries';
 import {
@@ -650,6 +651,41 @@ describe('a refresh read through the cache', () => {
         graphqlSoupPage({ items: [directOnly], next_cursor: null })
       );
       await expect(refresh).resolves.toBe('answered');
+    } finally {
+      read.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('joins a traced refresh only while it waits', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const [enabled, setEnabled] = createSignal(true);
+    const read = mountById(async () => holding([cacheKey, directKey]), {
+      enabled,
+    });
+    const entered = vi.fn();
+    const trace = {
+      run<T>(work: () => T): T {
+        entered();
+        return work();
+      },
+    };
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(0);
+      // A stopped reader's refresh settles before its request goes out.
+      setEnabled(false);
+      await expect(read.query.refresh(trace)).resolves.toBe('unanswered');
+      expect(read.wrapped.executions).toHaveLength(0);
+      setEnabled(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read.wrapped.executions).toHaveLength(1);
+      const parent =
+        read.wrapped.executions[0].context[TRACE_PARENT_CONTEXT_KEY];
+      // The chain's first request still names the refresh's trace, which ended.
+      expect(parent).toBeDefined();
+      parent?.run(() => {});
+      expect(entered).not.toHaveBeenCalled();
     } finally {
       read.dispose();
       vi.useRealTimers();
