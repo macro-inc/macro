@@ -59,6 +59,7 @@ The host composes the rest:
   retain shared agent-session defaults.
 - File-level `footer` content when stored comments do not include a reliable diff
   side. Do not invent line anchors from incomplete comment metadata.
+- Optional `renderNote` replaces missing-diff notes for host-owned states such as PR size-budget omissions. Return undefined to keep the existing shared note; loading, binary and agent-session defaults remain unchanged.
 - Optional `scrollElement` uses a host page as the vertical scroll owner. Viewport
   gating, file/line anchoring, and user-input release bind to that element;
   `stickyOffset` accounts for host tabs/toolbars in headers and file jumps.

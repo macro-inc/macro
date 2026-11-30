@@ -142,6 +142,8 @@ type DiffListProps = {
   hunkSeparators?: FileDiffOptions<string>['hunkSeparators'];
   /** Host content below a file's diff, without inventing missing line anchors. */
   footer?: (entry: DiffEntry) => JSX.Element;
+  /** Optional host rendering for absent diff text; undefined keeps the default note. */
+  renderNote?: (entry: DiffEntry) => JSX.Element;
   contentClass?: string;
   headerClass?: string;
   /** Optional file-card surface; the stack around cards remains host-owned. */
@@ -432,7 +434,11 @@ function Stack(props: DiffListProps) {
                     >
                       <Show
                         when={!entry.note}
-                        fallback={<DiffNote>{entry.note}</DiffNote>}
+                        fallback={
+                          props.renderNote?.(entry) ?? (
+                            <DiffNote>{entry.note}</DiffNote>
+                          )
+                        }
                       >
                         <Show when={entry.diff}>
                           {(diff) => (
