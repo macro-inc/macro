@@ -176,6 +176,18 @@ function shareUrl(type: ShareBlockType, id: string): string {
 }
 
 /**
+ * The levels an item's link can grant. An artifact's page runs as whoever
+ * opens it, so nobody arriving by its link may change anything.
+ */
+function linkShareLevelsFor(
+  itemType: ShareItemType,
+  blockAlias?: ShareBlockType
+): readonly AccessLevel[] | undefined {
+  if (blockAlias === 'artifact') return ['view'];
+  return shareLevelsFor(itemType, blockAlias);
+}
+
+/**
  * The levels a recipient can hold on an item: forms have no comments, and a
  * external chat is read-only in Macro (sending follows provider membership).
  */
@@ -290,6 +302,11 @@ const accessLevelText = (accessLevel?: AccessLevel | null) => {
       if (blockName === 'md' && !ENABLE_MARKDOWN_COMMENTS) {
         return 'View';
       }
+      // An artifact stores "Can use" (change data through the page) as the
+      // Comment level.
+      if (blockName === 'artifact') {
+        return 'Use';
+      }
       return 'Comment';
     case 'view':
       return 'View';
@@ -399,6 +416,8 @@ function GroupChannelLabel(props: { channelId: string; fallbackName: string }) {
 interface LinkSharingControlsProps {
   editPermissionEnabled?: boolean;
   allowedAccessLevels?: readonly AccessLevel[];
+  /** Whether anyone with the link may be offered; artifacts allow team links only. */
+  allowPublicLink?: boolean;
   linkShare: LinkShare | null | undefined;
   linkShareAccessLevel: AccessLevel | null | undefined;
   hasExplicitShares: boolean;
@@ -509,7 +528,13 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
             aria-label="Link sharing scope"
             size="sm"
             value={scope()}
-            options={LINK_SHARE_SCOPE_OPTIONS}
+            options={
+              props.allowPublicLink === false
+                ? LINK_SHARE_SCOPE_OPTIONS.filter(
+                    (option) => option.value !== 'PUBLIC'
+                  )
+                : LINK_SHARE_SCOPE_OPTIONS
+            }
             onChange={props.setLinkShareScope}
           />
         </div>
@@ -911,10 +936,11 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
               when={props.linkSharing}
               fallback={
                 <LinkSharingControls
-                  allowedAccessLevels={shareLevelsFor(
+                  allowedAccessLevels={linkShareLevelsFor(
                     props.itemType,
                     props.blockAlias
                   )}
+                  allowPublicLink={props.blockAlias !== 'artifact'}
                   loading={props.permissionsLoading}
                   editPermissionEnabled={props.editPermissionEnabled}
                   linkShare={props.linkShare}

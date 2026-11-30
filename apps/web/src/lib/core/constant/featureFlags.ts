@@ -981,6 +981,18 @@ export const enableFigViewer = defineFlag({
 });
 
 /**
+ * Artifacts (`block-artifact`): HTML pages agents publish as Macro items,
+ * shown in Macro's frame. Off shows an artifact as unavailable. The backend
+ * reads the same key before creating or saving one. On in dev; deployed
+ * environments follow PostHog.
+ */
+export const enableArtifacts = defineFlag({
+  key: 'enable-artifacts',
+  env: 'ENABLE_ARTIFACTS',
+  default: onInDev,
+});
+
+/**
  * The in-browser Illustrator editor (`block-ai`) and creating `.ai`
  * documents. Off shows uploaded `.ai` files as before: download only. On in
  * dev; deployed environments follow PostHog.

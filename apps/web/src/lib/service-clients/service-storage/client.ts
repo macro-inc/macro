@@ -29,6 +29,7 @@ import { type SafeFetchInit, statusError } from '@core/util/safeFetch';
 import type { IDocumentStorageServiceFile } from '@filesystem/file';
 import type { SerializedEditorState } from 'lexical';
 import { err, ok, type Result } from 'neverthrow';
+import { createArtifactsClient } from './artifacts';
 import { createChannelLabelsClient } from './channel-labels';
 import { crmValidationError } from './crm-errors';
 import { fetchDatabaseOps } from './databases';
@@ -2804,6 +2805,7 @@ export const storageServiceClient = {
     },
   },
 
+  artifacts: createArtifactsClient(dssFetch),
   channelLabels: createChannelLabelsClient(dssFetch, '/channel-labels'),
   channelSections: createChannelLabelsClient(dssFetch, '/channel-sections'),
   reminders: {

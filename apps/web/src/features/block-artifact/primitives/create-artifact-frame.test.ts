@@ -1,0 +1,83 @@
+import type { ArtifactViewResponse } from '@service-storage/generated/schemas/artifactViewResponse';
+import { createRoot, createSignal } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createArtifactFrame } from './create-artifact-frame';
+
+const DOCUMENT = '0190f5a0-0000-7000-8000-000000000001';
+const FRAME = `https://frame.artifacts.example.com/${DOCUMENT}?v=3#page`;
+
+function view(token: string, expiresAt: string): ArtifactViewResponse {
+  return {
+    frameUrl: FRAME,
+    pageUrl: `https://${DOCUMENT}.artifacts.example.com/t/${token}/index.html`,
+    token,
+    expiresAt,
+    version: 3,
+  };
+}
+
+describe('createArtifactFrame', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('renews the token in place, for the version it shows', async () => {
+    const fetchView = vi
+      .fn()
+      .mockResolvedValueOnce(view('first', '2026-11-30T12:05:00Z'))
+      .mockResolvedValueOnce(view('second', '2026-11-30T12:08:00Z'));
+    const posted: unknown[] = [];
+    const frameWindow = {
+      postMessage: (message: unknown) => posted.push(message),
+    } as unknown as Window;
+
+    await createRoot(async (dispose) => {
+      const [theme] = createSignal<'light' | 'dark'>('dark');
+      const frame = createArtifactFrame({
+        documentId: () => DOCUMENT,
+        version: () => undefined,
+        scene: () => undefined,
+        theme,
+        fetchView,
+      });
+      await vi.waitFor(() => expect(frame.src()).toBeDefined());
+      const src = frame.src();
+      expect(new URL(src ?? '').searchParams.get('theme')).toBe('dark');
+
+      frame.attach(frameWindow);
+      expect(posted).toEqual([{ type: 'macro:frame:theme', theme: 'dark' }]);
+
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(fetchView).toHaveBeenLastCalledWith(DOCUMENT, 3, undefined);
+      expect(posted).toContainEqual({
+        type: 'macro:frame:token',
+        token: 'second',
+      });
+      expect(frame.src()).toBe(src);
+      dispose();
+    });
+  });
+
+  it('ends the frame when a renewal is refused', async () => {
+    const fetchView = vi
+      .fn()
+      .mockResolvedValueOnce(view('first', '2026-11-30T12:05:00Z'))
+      .mockRejectedValueOnce(new Error('not found'));
+
+    await createRoot(async (dispose) => {
+      const frame = createArtifactFrame({
+        documentId: () => DOCUMENT,
+        version: () => undefined,
+        scene: () => undefined,
+        theme: () => 'light',
+        fetchView,
+      });
+      await vi.waitFor(() => expect(frame.src()).toBeDefined());
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(frame.error()).toBeInstanceOf(Error);
+      dispose();
+    });
+  });
+});
