@@ -65,6 +65,8 @@ test fixtures. Describe the code change and nothing else.
   meetings, emails, or links into support tools or Macro workspace items
   (task and agent-session links are fine). Don't say who asked or where it was reported.
 - Never mention places tied to a person or customer (cities, offices, regions).
+- Write in professional language: no slurs, profanity, or insults, including
+  about the code itself. Say what changed ("simplify the integrations").
 - When the reason matters, say it in general terms: "Users with long read
   histories saw channels load slowly", not "<customer> reported in
   <channel> that…". "A user request" is enough; omit the requester.
@@ -74,9 +76,10 @@ test fixtures. Describe the code change and nothing else.
   stays in the conversation; restate it as the general problem before writing.
 
 CI's `PR Privacy Check` fails a PR whose title, body, or commits contain
-emails, phone numbers, @mentions, chat-channel names, or support-tool and Macro
-workspace links (Dependabot PRs are exempt). It cannot see names, so passing it
-is not enough: reread every title, body, and message against the list above.
+emails, phone numbers, @mentions, chat-channel names, support-tool and Macro
+workspace links, or slurs and profanity (Dependabot PRs are exempt). It cannot
+see names, so passing it is not enough: reread every title, body, and message
+against the list above.
 Run it locally before pushing or opening a PR:
 
 ```sh

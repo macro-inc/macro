@@ -27,11 +27,11 @@ jobs:
       - name: Scan PR title, body, and commit messages
         run: |
           # Fail when a PR title, PR body, or commit message carries personal or
-          # support-channel details. The rule lives in the git skill
-          # (.agents/skills/git/SKILL.md, "Privacy"); this catches the patterns a
-          # regex can see: emails, phone numbers, @mentions, chat-channel names, and
-          # links into support tools or Macro workspace content. Names of people and
-          # customers can't be matched mechanically; reviewers own those.
+          # support-channel details, or slurs and profanity. The rule lives in the git
+          # skill (.agents/skills/git/SKILL.md, "Privacy"); this catches the patterns a
+          # regex can see: emails, phone numbers, @mentions, chat-channel names, links
+          # into support tools or Macro workspace content, and offensive words. Names of
+          # people and customers can't be matched mechanically; reviewers own those.
           #
           # CI: PR_TITLE, PR_BODY, PR_NUMBER, GH_REPO, GH_TOKEN; commits come from the
           # PR API. Locally (`just pr-privacy [body-file]`): commits are
@@ -77,6 +77,10 @@ jobs:
             report "$source" "chat channel" "$(grep -oE '(^|[[:space:]])#[a-z][a-z0-9_-]*' <<<"$prose" \
               | sed -E 's/^[[:space:]]*//' \
               | grep -vE '^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$' || true)"
+            # The repository is public and commit messages show on its front page.
+            # Print the whole word, so a prefixed or suffixed form shows in the error.
+            report "$source" "offensive language" "$(grep -oiE '[A-Za-z]*(retard|fuck|shit|cunt|faggot|bitch)[A-Za-z]*' <<<"$text" \
+              | grep -viE '^retardants?$' || true)"
           }
 
           if [[ -n "${PR_TITLE:-}" ]]; then
@@ -105,10 +109,11 @@ jobs:
           done <<<"$commits"
 
           if [[ "$found" -ne 0 ]]; then
-            echo "Pull request text must describe only the code change. Remove the details above"
-            echo "(edit the PR title or body; reword commits on your own branch) and describe any"
-            echo "reason in general terms. See the Privacy section of .agents/skills/git/SKILL.md."
+            echo "Pull request text must describe only the code change, in professional language."
+            echo "Remove the details above (edit the PR title or body; reword commits on your own"
+            echo "branch) and describe any reason in general terms. See the Privacy section of"
+            echo ".agents/skills/git/SKILL.md."
             exit 1
           fi
-          echo "No personal or support-channel details found."
+          echo "No personal or support-channel details or offensive language found."
         shell: bash

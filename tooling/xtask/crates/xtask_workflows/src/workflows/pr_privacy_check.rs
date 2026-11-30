@@ -1,8 +1,9 @@
 //! `PR Privacy Check` — fails a PR whose title, body, or commit messages carry
 //! personal or support-channel details (emails, phone numbers, @mentions,
-//! chat-channel names, support-tool or Macro workspace links). The rule is the
-//! Privacy section of `.agents/skills/git/SKILL.md`; `just pr-privacy` runs the
-//! same script locally.
+//! chat-channel names, support-tool or Macro workspace links) or offensive
+//! language (slurs, profanity). The rule is the Privacy section of
+//! `.agents/skills/git/SKILL.md`; `just pr-privacy` runs the same script
+//! locally.
 //!
 //! It runs on `edited` too, so fixing the description re-runs the check. Title
 //! and body reach the script through env vars, never interpolated into shell
