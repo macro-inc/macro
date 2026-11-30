@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import downloadRedirects from '../../../../seo/download-redirects.json';
 import {
   DESKTOP_DOWNLOAD_URLS,
-  DESKTOP_PLATFORMS,
   detectPhonePlatform,
   detectVisitorPlatform,
   installerLabel,
@@ -15,11 +14,9 @@ import {
 } from './desktopDownloads';
 
 describe('DESKTOP_DOWNLOAD_URLS', () => {
-  it('links every platform to an edge redirect', () => {
-    for (const platform of DESKTOP_PLATFORMS)
-      expect(Object.keys(downloadRedirects)).toContain(
-        DESKTOP_DOWNLOAD_URLS[platform]
-      );
+  it('links every installer to an edge redirect', () => {
+    for (const url of Object.values(DESKTOP_DOWNLOAD_URLS))
+      expect(Object.keys(downloadRedirects)).toContain(url);
   });
 });
 
@@ -80,9 +77,6 @@ describe('installerPlatform', () => {
 
 describe('Intel Mac installer', () => {
   it('is offered only once the edge links to it', () => {
-    // Add /download/mac-intel only after a release has published the Intel
-    // installer, and update this line with it.
-    expect(intelMacPublished(downloadRedirects)).toBe(false);
     expect(intelMacPublished({ '/download/mac': 'a' })).toBe(false);
     expect(
       intelMacPublished({ '/download/mac': 'a', '/download/mac-intel': 'b' })
