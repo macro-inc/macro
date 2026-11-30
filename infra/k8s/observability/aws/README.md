@@ -55,8 +55,10 @@ removed first.
   `external-secrets/external-secrets`, `kube-system/aws-load-balancer-controller`,
   `kube-system/ebs-csi-controller-sa` (bound by the EBS CSI add-on). Each role
   trusts only its own namespace and service account in this cluster.
-- Grafana may read CloudWatch metrics and run CloudWatch Logs Insights queries
-  (read-only) in us-east-1 and us-east-2, and publish to the alarm topic.
+- Grafana may read CloudWatch metrics in us-east-1 and us-east-2, run
+  CloudWatch Logs Insights queries (read-only) on the log groups in
+  `settings.grafanaLogGroups` (us-east-1), and publish to the alarm topic. A
+  rule on another log group adds it there first.
 - External Secrets may read `observability/prod`, the RDS-managed Grafana
   database secret (`grafana_db_secret_arn` output) and any secret under
   `observability/k8s/` (for cluster-only secrets such as Argo CD's deploy key).

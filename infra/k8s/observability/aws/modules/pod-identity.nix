@@ -47,35 +47,56 @@ let
 
     # As the host's Grafana: CloudWatch reads for the prod alert rules and
     # dashboards (prod is us-east-1), and the team email contact point. Plus
-    # CloudWatch Logs Insights, read-only, for rules on logs that reach only
-    # CloudWatch Logs (Lambdas'): what Grafana's CloudWatch datasource needs
-    # to list log groups and fields, and run, read and stop queries.
-    grafana = [
-      {
-        Effect = "Allow";
-        Action = [
-          "cloudwatch:ListMetrics"
-          "cloudwatch:GetMetricData"
-          "cloudwatch:GetMetricStatistics"
-          "logs:DescribeLogGroups"
-          "logs:GetLogGroupFields"
-          "logs:StartQuery"
-          "logs:StopQuery"
-          "logs:GetQueryResults"
-          "logs:GetLogEvents"
-        ];
-        Resource = "*";
-        Condition.StringEquals."aws:RequestedRegion" = [
-          "us-east-1"
-          "us-east-2"
-        ];
-      }
-      {
-        Effect = "Allow";
-        Action = [ "sns:Publish" ];
-        Resource = ref "data.aws_sns_topic.alarms.arn";
-      }
-    ];
+    # CloudWatch Logs Insights, read-only, on `settings.grafanaLogGroups` in
+    # production's region (logs that reach only CloudWatch Logs): list log
+    # groups, start queries on those groups and read their fields, and read
+    # and stop queries (by query ID, which takes no resource).
+    grafana =
+      let
+        logs = settings.grafanaLogGroups;
+        logGroupArn = name: "arn:aws:logs:${logs.region}:${settings.accountId}:log-group:${name}";
+      in
+      [
+        {
+          Effect = "Allow";
+          Action = [
+            "cloudwatch:ListMetrics"
+            "cloudwatch:GetMetricData"
+            "cloudwatch:GetMetricStatistics"
+          ];
+          Resource = "*";
+          Condition.StringEquals."aws:RequestedRegion" = [
+            "us-east-1"
+            "us-east-2"
+          ];
+        }
+        {
+          Effect = "Allow";
+          Action = [
+            "logs:DescribeLogGroups"
+            "logs:StopQuery"
+            "logs:GetQueryResults"
+          ];
+          Resource = "*";
+          Condition.StringEquals."aws:RequestedRegion" = logs.region;
+        }
+        {
+          Effect = "Allow";
+          Action = [
+            "logs:StartQuery"
+            "logs:GetLogGroupFields"
+          ];
+          Resource = lib.concatMap (name: [
+            (logGroupArn name)
+            "${logGroupArn name}:*"
+          ]) logs.names;
+        }
+        {
+          Effect = "Allow";
+          Action = [ "sns:Publish" ];
+          Resource = ref "data.aws_sns_topic.alarms.arn";
+        }
+      ];
 
     externalSecrets = [
       {
