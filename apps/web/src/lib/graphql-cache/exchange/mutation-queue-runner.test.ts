@@ -1,3 +1,4 @@
+import type { TraceContext } from '@macro-inc/observability';
 import {
   MoveEntitiesDocument,
   SaveEmailDraftDocument,
@@ -428,14 +429,15 @@ it('preserves a pump claim when its unclaimed enqueue acknowledgement arrives af
 function recordingTelemetry() {
   const attempts: Array<{ sent: string[]; finished: unknown[][] }> = [];
   const attemptTrace = { run: <T>(work: () => T) => work() };
-  const run = vi.fn((send: () => unknown) => send());
+  const run = vi.fn((work: () => unknown, _parent?: TraceContext) => work());
   const telemetry = {
     ...NOOP_MUTATION_QUEUE_TELEMETRY,
     attempt: () => {
       const record = { sent: [] as string[], finished: [] as unknown[][] };
       attempts.push(record);
       return {
-        run: <T>(send: () => T) => run(send) as T,
+        run: <T>(work: () => T, parent?: TraceContext) =>
+          run(work, parent) as T,
         sent: (mode) => {
           record.sent.push(mode);
         },
@@ -1089,7 +1091,10 @@ it('leaves a live write with nothing to render to its caller', async () => {
 });
 
 it('reads every list again when a kept response without its rows commits later', async () => {
-  const { runner, forwarded, commit, host, revalidate } = fixture();
+  const { telemetry, run, attemptTrace } = recordingTelemetry();
+  const { runner, forwarded, commit, host, revalidate } = fixture({
+    mutationQueueTelemetry: telemetry,
+  });
   commit.mockRejectedValueOnce(new Error('native commit lost'));
   const op = moveOperation();
   const queued = enqueue(op, '1');
@@ -1109,10 +1114,20 @@ it('reads every list again when a kept response without its rows commits later',
   vi.spyOn(host, 'claimNextMutation').mockResolvedValue({
     ...queued.initialClaim.mutation,
     leaseGeneration: '2',
+    clientMetadata: {
+      admissionTraceparent:
+        '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+    },
   });
   runner.start();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(commit).toHaveBeenCalledTimes(2);
   expect(forwarded).toHaveLength(1);
+  expect(run).toHaveBeenCalledWith(
+    expect.any(Function),
+    expect.objectContaining({ run: expect.any(Function) })
+  );
   expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], true);
+  const [, reread] = revalidate.mock.lastCall ?? [];
+  expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
 });

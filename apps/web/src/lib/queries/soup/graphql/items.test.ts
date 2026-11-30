@@ -1,3 +1,4 @@
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import type { NetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
 import type {
   Client,
@@ -441,8 +442,19 @@ describe('createGraphqlSoupAstItemsQuery', () => {
         expect(query.isEnabled()).toBe(true);
         expect(fake.executions).toHaveLength(0);
         expect(getActiveGraphqlSoupRevalidations(fake.client)).toHaveLength(1);
-        const refresh = query.refresh();
+        const entered = vi.fn();
+        const trace = {
+          run<T>(work: () => T): T {
+            entered();
+            return work();
+          },
+        };
+        const refresh = query.refresh(trace);
         await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
+        const parent = fake.executions[0].context[TRACE_PARENT_CONTEXT_KEY];
+        expect(parent).toBeDefined();
+        parent?.run(() => {});
+        expect(entered).toHaveBeenCalledOnce();
         fake.executions[0].next(
           graphqlSoupPage({
             items: [{ __typename: typename, id: 'cached' }],

@@ -1,15 +1,23 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { queryAccountSession } from '@queries/auth/account-scope';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { UpdateSharePermissionRequestV2 } from '@service-storage/generated/schemas/updateSharePermissionRequestV2';
 import type {
+  DuplicateEntityInput,
+  EntityMutationResultFieldsFragment,
   EntityRefInput,
   EntitySharePolicyInput,
   GraphqlEntityAccessLevel,
   GraphqlSharePolicyOperation,
+  MoveEntityInput,
 } from '@service-storage/graphql/generated/graphql';
 import {
+  duplicateGraphqlEntities,
   duplicateGraphqlEntity,
+  moveGraphqlEntities,
   moveGraphqlEntity,
   permanentlyDeleteGraphqlEntity,
   restoreGraphqlEntity,
@@ -25,6 +33,10 @@ import {
 import { soupEntityKey } from '../soup/graphql/entity-input';
 import { prepareGraphqlSoupRestore } from '../soup/graphql/optimistic-deletions';
 import { soupItemKey } from '../soup/graphql/reconciliation';
+import {
+  publishGraphqlFolderEffects,
+  refreshActiveGraphqlFoldersQueries,
+} from './graphql-folders';
 
 /** Reads again the lists a committed write left stale. Without a live cache
  * the client's exchange reads every mounted list before the write settles;
@@ -34,15 +46,18 @@ import { soupItemKey } from '../soup/graphql/reconciliation';
  * the others are read. A write whose rows never came back leaves every list
  * stale. A failed read must not turn a committed write into a retryable
  * failure. */
-function refreshAfterWrite(result: {
-  effectsResolved: boolean;
-  listsReadAgain: boolean;
-}) {
+function refreshAfterWrite(
+  result: { effectsResolved: boolean; listsReadAgain: boolean },
+  trace?: TraceContext
+) {
   if (result.listsReadAgain) return;
   const unmaintainedOnly =
     result.effectsResolved && getGraphqlCacheHost() !== undefined;
   fireAndForget(
-    refreshActiveGraphqlSoupQueries({ unmaintainedOnly }),
+    refreshActiveGraphqlSoupQueries({
+      unmaintainedOnly,
+      ...(trace ? { trace } : {}),
+    }),
     'entity-mutation'
   );
 }
@@ -60,6 +75,64 @@ export async function moveEntity(
   );
   if (result.queued && result.effectsResolved) return;
   refreshAfterWrite(result);
+}
+
+export async function moveEntities(
+  inputs: MoveEntityInput[],
+  admissionTraceparent?: string,
+  queueable = true
+) {
+  // Database and form metadata lives outside Soup. The GraphQL resolver
+  // applies their moves directly, so there is no queue to revalidate readers.
+  const soupCount = inputs.filter(({ entity }) => soupEntityKey(entity)).length;
+  const session = queryAccountSession();
+  const generation = cacheSessionGeneration.capture();
+  const trace = Telemetry.captureContext();
+  const result = await moveGraphqlEntities(
+    inputs,
+    queueable && soupCount === inputs.length
+      ? getUnmaintainedGraphqlSoupRevalidations()
+      : [],
+    admissionTraceparent,
+    queueable
+  );
+  if (
+    soupCount > 0 &&
+    session === queryAccountSession() &&
+    cacheSessionGeneration.isCurrent(generation)
+  ) {
+    const missing = result.results.flatMap((outcome, index) => {
+      const { entity } = inputs[index];
+      return soupEntityKey(entity) &&
+        outcome.__typename === 'GraphqlMutationSuccess' &&
+        (!result.effectsResolved ||
+          !outcome.effects.some(
+            (effect) =>
+              effect.__typename === 'SoupUpdated' &&
+              effect.item.id === entity.id &&
+              effect.item.entityType === entity.type
+          ))
+        ? [entity]
+        : [];
+    });
+    if (!result.queued || !result.effectsResolved)
+      refreshAfterWrite(
+        {
+          effectsResolved: result.effectsResolved && missing.length === 0,
+          listsReadAgain: result.listsReadAgain,
+        },
+        trace
+      );
+    if (!result.queued) {
+      publishFolderEffects(result.results, generation);
+      if (
+        missing.some(({ type }) => type === 'PROJECT') &&
+        !result.listsReadAgain
+      )
+        fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-move');
+    }
+  }
+  return result.results;
 }
 
 export async function trashEntity(entity: EntityRefInput) {
@@ -89,7 +162,30 @@ export async function duplicateEntity(
 ): Promise<string> {
   const result = await duplicateGraphqlEntity({ entity, displayName });
   refreshAfterWrite(result);
-  for (const effect of result.effects) {
+  const copyId = duplicatedEntityId(
+    entity,
+    result.effects,
+    result.effectsIncomplete
+  );
+  if (copyId) return copyId;
+  throw new Error(
+    'Duplication succeeded but returned no copy identity; do not retry automatically'
+  );
+}
+
+type EntityMutationEffects = Extract<
+  EntityMutationResultFieldsFragment,
+  { __typename?: 'GraphqlMutationSuccess' }
+>['effects'];
+
+function duplicatedEntityId(
+  entity: EntityRefInput,
+  effects: EntityMutationEffects,
+  effectsIncomplete: boolean | undefined
+) {
+  // When a folder effect failed, the first returned folder can be a descendant.
+  if (entity.type === 'PROJECT' && effectsIncomplete) return;
+  for (const effect of effects) {
     if (effect.__typename !== 'SoupUpdated' || effect.item.id === entity.id)
       continue;
     if (
@@ -102,8 +198,75 @@ export async function duplicateEntity(
     )
       return effect.item.id;
   }
-  throw new Error(
-    'Duplication succeeded but returned no copy identity; do not retry automatically'
+}
+
+export async function duplicateEntities(inputs: DuplicateEntityInput[]) {
+  const session = queryAccountSession();
+  const generation = cacheSessionGeneration.capture();
+  const trace = Telemetry.captureContext();
+  const result = await duplicateGraphqlEntities(inputs);
+  let effectsResolved = result.effectsResolved;
+  let copied = false;
+  let missingFolder = false;
+  const copies = result.results.map((outcome, index) => {
+    if (outcome.__typename === 'GraphqlMutationError') return outcome;
+    copied = true;
+    const { entity } = inputs[index];
+    // The batch UI only needs the outcome; a database has no Soup identity.
+    const copyId = duplicatedEntityId(
+      entity,
+      outcome.effects,
+      result.effectsIncomplete
+    );
+    if (entity.type !== 'DATABASE' && copyId === undefined)
+      effectsResolved = false;
+    // Older servers return just the root, the same shape as an empty folder.
+    if (
+      entity.type === 'PROJECT' &&
+      (!result.effectsResolved ||
+        copyId === undefined ||
+        outcome.effects.length < 2)
+    )
+      missingFolder = true;
+    return { ...outcome, copyId };
+  });
+  if (
+    copied &&
+    session === queryAccountSession() &&
+    cacheSessionGeneration.isCurrent(generation)
+  ) {
+    refreshAfterWrite(
+      {
+        effectsResolved: effectsResolved && !missingFolder,
+        listsReadAgain: result.listsReadAgain,
+      },
+      trace
+    );
+    if (!result.listsReadAgain) {
+      publishFolderEffects(result.results, generation);
+      if (missingFolder)
+        fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-copy');
+    }
+  }
+  return { copies, listsReadAgain: result.listsReadAgain };
+}
+
+function publishFolderEffects(
+  results: readonly EntityMutationResultFieldsFragment[],
+  generation: string
+) {
+  publishGraphqlFolderEffects(
+    results.flatMap((result) =>
+      result.__typename === 'GraphqlMutationSuccess'
+        ? result.effects.flatMap((effect) =>
+            effect.__typename === 'SoupUpdated' &&
+            effect.item.__typename === 'GraphqlSoupProject'
+              ? [effect.item]
+              : []
+          )
+        : []
+    ),
+    generation
   );
 }
 

@@ -1,5 +1,6 @@
+import { Telemetry } from '@macro-inc/observability';
 import { err, ok } from 'neverthrow';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSaveDraftMutation } from './draft';
 import { emailKeys } from './keys';
 import { mountEmailMutation } from './tests/mutation';
@@ -44,18 +45,18 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ track: mocks.track }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({ useFeatureFlag: vi.fn() }));
-vi.mock('@macro-inc/observability', () => ({
-  Telemetry: { error: mocks.report },
-}));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.failure },
 }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(Telemetry, 'error').mockImplementation(mocks.report);
   mocks.invalidate.mockResolvedValue(undefined);
   mocks.refetch.mockResolvedValue(undefined);
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 it('returns the saved identity when a subsequent cache refresh rejects', async () => {
   const response = {

@@ -43,6 +43,7 @@
 
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   type Client,
   CombinedError,
@@ -172,11 +173,13 @@ export function queueAttemptOf(op: Operation): QueueAttemptContext | undefined {
 
 function withQueueAttempt(
   op: Operation,
-  attempt: QueueAttemptContext
+  attempt: QueueAttemptContext,
+  trace?: TraceContext
 ): Operation {
   return makeOperation(op.kind, op, {
     ...op.context,
     [QUEUE_ATTEMPT_CONTEXT_KEY]: attempt,
+    ...(trace && { [TRACE_PARENT_CONTEXT_KEY]: trace }),
   });
 }
 
@@ -566,6 +569,11 @@ export function createMutationQueueRunner(
     attemptTelemetry: MutationAttemptTelemetry,
     markSent: () => void
   ): Promise<void> {
+    const admissionTraceparent = claimed.clientMetadata?.admissionTraceparent;
+    const admissionTrace =
+      typeof admissionTraceparent === 'string'
+        ? Telemetry.remoteContext(admissionTraceparent)
+        : undefined;
     const confirmed = confirmedOf(head);
     if (confirmed?.transactionId === claimed.transactionId) {
       // claim → settling: re-apply the server's response before admission
@@ -573,10 +581,18 @@ export function createMutationQueueRunner(
       if (!transition(attempt, { kind: 'settling', confirmed })) return;
       deferredUntil = undefined;
       attempt.rowsMissing = confirmed.rowsMissing;
-      await writeThrough({
-        ...confirmed.result,
-        operation: withQueueAttempt(confirmed.result.operation, attempt),
-      });
+      const settle = () =>
+        writeThrough({
+          ...confirmed.result,
+          operation: withQueueAttempt(
+            confirmed.result.operation,
+            attempt,
+            attemptTelemetry.traceContext()
+          ),
+        });
+      await (admissionTrace
+        ? attemptTelemetry.run(settle, admissionTrace)
+        : settle());
       resolveLiveOperationsAsQueued();
       return;
     }
@@ -679,7 +695,7 @@ export function createMutationQueueRunner(
       );
     } else {
       let replayOperation: Operation | undefined;
-      attemptTelemetry.sent('replay');
+      attemptTelemetry.sent('replay', admissionTrace);
       // No caller is left to name a trace, so the reads the reply starts
       // join this attempt's.
       const parent = attemptTelemetry.traceContext();

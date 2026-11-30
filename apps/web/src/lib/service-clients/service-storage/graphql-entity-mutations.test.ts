@@ -157,6 +157,7 @@ describe('moveGraphqlEntity', () => {
     await expect(moveGraphqlEntity(input, [])).resolves.toEqual({
       __typename: 'GraphqlMutationSuccess',
       effects: [rendered],
+      effectsIncomplete: true,
       effectsResolved: false,
       queued: false,
       listsReadAgain: false,

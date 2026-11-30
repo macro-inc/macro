@@ -175,11 +175,12 @@ impl QueryRoot {
             effects: vec![EntityMutationEffect::deleted(
                 EntityType::User.with_entity_string("user-1".to_string()),
             )],
+            require_effect_rows: false,
             edges: std::marker::PhantomData,
         }
     }
 
-    /// Return two committed outcomes, one with a broken cache effect.
+    /// Return committed outcomes with broken, empty, and partly readable effects.
     async fn committed_copies(&self) -> Vec<super::GraphqlEntityMutationResult<TestSoupEdges>> {
         vec![
             super::GraphqlEntityMutationResult::from_updated_entity(
@@ -187,6 +188,19 @@ impl QueryRoot {
             ),
             super::GraphqlEntityMutationResult::Success(super::GraphqlMutationSuccess {
                 effects: Vec::new(),
+                require_effect_rows: true,
+                edges: std::marker::PhantomData,
+            }),
+            super::GraphqlEntityMutationResult::Success(super::GraphqlMutationSuccess {
+                effects: vec![
+                    EntityMutationEffect::updated(
+                        EntityType::User.with_entity_string("missing".into()),
+                    ),
+                    EntityMutationEffect::deleted(
+                        EntityType::Document.with_entity_string("readable-effect".into()),
+                    ),
+                ],
+                require_effect_rows: true,
                 edges: std::marker::PhantomData,
             }),
         ]
@@ -213,6 +227,7 @@ impl QueryRoot {
                     EntityType::Form.with_entity_string("form-1".to_string()),
                 ),
             ],
+            require_effect_rows: true,
             edges: std::marker::PhantomData,
         }
     }
@@ -313,7 +328,7 @@ async fn an_effect_error_preserves_committed_batch_outcomes() {
         )
         .await;
 
-    assert_eq!(response.errors.len(), 1);
+    assert_eq!(response.errors.len(), 2);
     assert_eq!(
         response.errors[0].path,
         [
@@ -323,12 +338,83 @@ async fn an_effect_error_preserves_committed_batch_outcomes() {
         ],
     );
     assert_eq!(
+        response.errors[1].path,
+        [
+            async_graphql::PathSegment::Field("committedCopies".into()),
+            async_graphql::PathSegment::Index(2),
+            async_graphql::PathSegment::Field("effects".into()),
+        ],
+    );
+    assert_eq!(
         response.data,
         value!({
             "committedCopies": [
                 { "__typename": "GraphqlMutationSuccess", "effects": [] },
                 { "__typename": "GraphqlMutationSuccess", "effects": [] },
+                { "__typename": "GraphqlMutationSuccess", "effects": [{"__typename": "GraphqlCacheDeletion"}] },
             ],
+        }),
+    );
+}
+
+#[tokio::test]
+async fn duplicate_rejects_two_folder_roots_before_dispatched_writes() {
+    let response = Schema::build(
+        QueryRoot,
+        super::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .finish()
+    .execute(
+        r#"mutation {
+            duplicateEntities(inputs: [
+                { entity: { type: PROJECT, id: "a" } }
+                { entity: { type: PROJECT, id: "b" } }
+            ]) { results { __typename } }
+        }"#,
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({"duplicateEntities": {"results": [
+            {"__typename": "GraphqlMutationError"}, {"__typename": "GraphqlMutationError"},
+        ]}})
+    );
+}
+
+#[tokio::test]
+async fn duplicate_caps_folder_roots_across_aliases() {
+    let actor = EntityMutationActor {
+        user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+        organization_id: None,
+    };
+    let response = Schema::build(
+        QueryRoot,
+        super::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .extension(super::FolderCopyRequestLimit)
+    .data(Arc::new(UnavailableEntityMutationService))
+    .data(actor)
+    .finish()
+    .execute(
+        r#"mutation {
+            a: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "a" } }])
+                { results { ... on GraphqlMutationError { errorCode } } }
+            b: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "b" } }])
+                { results { ... on GraphqlMutationError { errorCode } } }
+        }"#,
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({
+            "a": { "results": [{"errorCode": "UNSUPPORTED_OPERATION"}] },
+            "b": { "results": [{"errorCode": "INVALID_INPUT"}] },
         }),
     );
 }

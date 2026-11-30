@@ -1,3 +1,4 @@
+import type { TraceContext } from '@macro-inc/observability';
 import type { CombinedError } from '@urql/core';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
@@ -69,7 +70,7 @@ export type GraphqlSoupAstItemsQuery = {
   /** Discards loaded continuation pages while retaining the initial page. */
   resetToInitialPage: () => void;
   /** Refetches the currently loaded page chain from the network. */
-  refresh: () => Promise<void>;
+  refresh: (trace?: TraceContext) => Promise<void>;
 };
 
 /** Translate the legacy REST-shaped request and project reactive Soup records. */

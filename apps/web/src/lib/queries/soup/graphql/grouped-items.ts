@@ -246,9 +246,9 @@ export function createGraphqlGroupedSoupAstItemsQuery(
       if (cachedMail()) await local.fetchNextPage();
     },
     resetToInitialPage: grouped.paging.resetToInitialPage,
-    refresh: async () => {
+    refresh: async (trace) => {
       if (input() === undefined) return;
-      await grouped.refresh();
+      await grouped.refresh(trace);
     },
   };
 }

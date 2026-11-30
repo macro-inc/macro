@@ -99,6 +99,31 @@ describe('active GraphQL Soup queries', () => {
     await fourth;
   });
 
+  it('keeps the action trace when a refresh waits behind another read', async () => {
+    const settle: Array<() => void> = [];
+    const refresh = vi.fn(
+      (_trace?: unknown) => new Promise<void>((resolve) => settle.push(resolve))
+    );
+    const run = vi.fn();
+    const trace = {
+      run<T>(operation: () => T): T {
+        run();
+        return operation();
+      },
+    };
+    register({ isEnabled: () => true, refresh });
+    const first = refreshActiveGraphqlSoupQueries();
+    const untracedFollowUp = refreshActiveGraphqlSoupQueries();
+    const recovery = refreshActiveGraphqlSoupQueries({ trace });
+    expect(run).not.toHaveBeenCalled();
+    settle[0]!();
+    await first;
+    await vi.waitFor(() => expect(refresh).toHaveBeenLastCalledWith(trace));
+    expect(run).toHaveBeenCalledOnce();
+    settle[1]!();
+    await Promise.all([untracedFollowUp, recovery]);
+  });
+
   it('strict revalidation fails until every enabled reader succeeds', async () => {
     const consoleError = vi
       .spyOn(console, 'error')
