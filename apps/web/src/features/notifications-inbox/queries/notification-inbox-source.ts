@@ -421,13 +421,16 @@ export function createNotificationInboxSource(
     };
   };
 
-  const markSeen = async (targets: readonly NotificationInboxRow[]) => {
+  const markSeen = async (
+    targets: readonly NotificationInboxRow[],
+    { showSeen = true }: { showSeen?: boolean } = {}
+  ) => {
     const unseen = targets.filter((row) => row.unseen);
     if (unseen.length === 0) return;
     const client = options.client();
     const ids = unseen.map((row) => row.id);
-    setSeen((current) => markRows(current, unseen));
-    if (options.scope().unreadOnly) {
+    if (showSeen) setSeen((current) => markRows(current, unseen));
+    if (showSeen && options.scope().unreadOnly) {
       setKept((current) => [
         ...current.filter((row) => !ids.includes(row.id)),
         ...unseen.map((row) => ({ ...row, unseen: false })),
