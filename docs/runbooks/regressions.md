@@ -8,8 +8,10 @@ fires on a change, not on a fixed count.
 Grafana runs a shadow rule for each of them
 ([`regressions.nix`](../../infra/stacks/observability/nixos/grafana-provisioning/datadog/regressions.nix),
 listed in its `MAPPING.md`): a band of 3 standard deviations around the
-service's mean over the day before the alert window, from the span metrics and
-`macro_logs_errors`. It notifies and never pages, and has no prod data until
+service's mean over the 24 hours before the alert window, from the span metrics
+and `macro_logs_errors`. The standard deviation counts as at least one event
+for counts and one millisecond for latency, so on a flat day the rule needs a
+rise of 3 events or 3 ms. It notifies and never pages, and has no prod data until
 the services' prod spans and logs reach the cluster; until then the steps
 below use Datadog.
 
