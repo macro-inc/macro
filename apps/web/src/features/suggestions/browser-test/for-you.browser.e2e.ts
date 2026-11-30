@@ -987,6 +987,15 @@ test('marking done or dismissing from the keyboard leaves focus on Undo', async 
   const reply = row(page, 'suggestion-drafted-reply');
   await reply.locator('[data-suggestion-press]').press('Enter');
   const dialog = page.getByRole('dialog');
+  // A dialog closed while it is still animating open stays mounted (shared
+  // Dialog), so press once it has finished opening, as a person would.
+  await dialog.evaluate((element) =>
+    Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished)
+    )
+  );
   await button(dialog, 'Dismiss').press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(reply).toHaveAttribute('data-suggestion-state', 'dismissed');
