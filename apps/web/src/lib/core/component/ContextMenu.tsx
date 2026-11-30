@@ -146,14 +146,21 @@ function MenuItemIcon(props: Pick<BaseMenuItemProps, 'icon' | 'iconClass'>) {
   return (
     <Show when={props.icon}>
       {typeof props.icon === 'function' ? (
-        <Dynamic
-          component={props.icon}
-          class={cn(
-            'shrink-0',
-            isMobile() ? 'size-5' : 'size-4',
-            props.iconClass
-          )}
-        />
+        isMobile() ? (
+          <Dynamic
+            component={props.icon}
+            class={cn('shrink-0 size-5', props.iconClass)}
+          />
+        ) : (
+          // A 14px icon in a 16px slot keeps labels aligned with checkbox
+          // and radio items while the icon stays lighter than the text.
+          <span class="flex size-4 shrink-0 items-center justify-center">
+            <Dynamic
+              component={props.icon}
+              class={cn('shrink-0 size-3.5', props.iconClass)}
+            />
+          </span>
+        )
       ) : (
         props.icon
       )}
