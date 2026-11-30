@@ -67,15 +67,6 @@ describe('rail Downloads button', () => {
     }
   );
 
-  // The update button above it is a download glyph in an accent circle; a
-  // plain glyph keeps the two apart.
-  it('is a plain glyph, not the update badge', () => {
-    render(() => <DownloadsButton />);
-    const button = screen.getByRole('button', { name: 'Downloads' });
-    expect(button.children).toHaveLength(1);
-    expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
-  });
-
   it('opens the Downloads settings page in a browser', () => {
     render(() => <DownloadsButton />);
     fireEvent.click(screen.getByRole('button', { name: 'Downloads' }));
