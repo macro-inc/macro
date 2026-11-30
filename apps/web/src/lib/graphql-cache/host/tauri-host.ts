@@ -57,6 +57,8 @@ import {
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
 } from '../protocol';
+import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
+import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
   AffectedOperationsListener,
   CacheChangeListener,
@@ -319,10 +321,13 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       span.setAttr('graphql_cache.ipc.outcome', 'ok');
       return value;
     } catch (error) {
+      const superseded = isNativeWriteSuperseded(error);
       span.setAttr(
         'graphql_cache.ipc.outcome',
-        deadline.timedOut ? 'timeout' : 'error'
+        deadline.timedOut ? 'timeout' : superseded ? 'superseded' : 'error'
       );
+      // Refused before writing anything; the caller fetches the query again.
+      if (superseded) throw new CacheWriteSupersededError();
       // A marked read skips reading natively unless it had already started;
       // a native read span, where the command has one, records the skip;
       // this one records only the mark. Older binaries lack the command,
@@ -525,18 +530,25 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     // An app from before runtime SDL loading has no such command. Its own
     // `graphql_cache_init` would run its compiled-in schema, which can lack
     // fields this bundle reads, so the bundle stays uncached instead.
+    let opened: NativeSchemaInit | null | undefined;
     try {
-      await request<void>(INIT_COMMAND, {
-        scope: options.scope,
-        hotCapacity: options.hotCapacity,
-        schemaSdl,
-      });
+      opened = await request<NativeSchemaInit | null | undefined>(
+        INIT_COMMAND,
+        {
+          scope: options.scope,
+          hotCapacity: options.hotCapacity,
+          schemaSdl,
+        }
+      );
     } catch (error) {
       if (isMissingCommand(error, INIT_COMMAND)) {
         throw new NativeCacheUpgradeRequiredError(CACHE_NEEDS_UPDATE);
       }
       throw error;
     }
+    // Null when another webview opened the cache first; binaries from
+    // before the report resolve with nothing.
+    if (opened) emitNativeSchemaInit(opened);
     // Probe before any enqueue/claim. Older binaries silently ignore new
     // metadata arguments, so waiting until a draft fails would lose correlation.
     try {
@@ -549,6 +561,22 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     }
   }
   const ready = initialize();
+  let opened = false;
+  let disposed = false;
+  let stop = () => {};
+  const stopped = new Promise<void>((resolve) => {
+    stop = resolve;
+  });
+  // Settles either way (a failed native init never opens), or on dispose.
+  const settled = Promise.race([
+    ready.then(
+      () => {
+        opened = !disposed;
+      },
+      () => undefined
+    ),
+    stopped,
+  ]);
   fireAndForget(
     (async () => {
       try {
@@ -588,6 +616,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
 
   return {
     clientId,
+    isReady: () => opened && !disposed,
+    whenReady: () => settled,
     authority: {
       current: async () => {
         const context = Telemetry.captureContext();
@@ -952,6 +982,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           data: args.data,
           generation: args.generation,
           identity: args.identity,
+          // An older binary drops the key and keeps today's order.
+          background: args.background,
         })
       );
     },
@@ -1225,6 +1257,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     },
 
     dispose() {
+      disposed = true;
+      stop();
       clearTimeout(affectedTimer);
       pendingAffected.clear();
       pendingReads.clear();
