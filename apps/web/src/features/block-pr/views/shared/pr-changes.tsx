@@ -349,7 +349,7 @@ export function PrChangesView(props: {
   return (
     <div
       ref={setRoot}
-      class="relative flex min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] min-w-0 bg-panel @container/pr-changes"
+      class="relative flex min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset,var(--pr-tabs-height)))] min-w-0 bg-panel @container/pr-changes"
     >
       <DiffView.Root
         files={model.files()}
@@ -367,7 +367,7 @@ export function PrChangesView(props: {
           <div
             class="sticky z-10 flex h-12 shrink-0 items-center gap-2 bg-panel px-4 touch:px-0 not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6"
             style={{
-              top: 'var(--pr-tabs-height, 0px)',
+              top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
             }}
           >
             <Show
@@ -498,7 +498,7 @@ export function PrChangesView(props: {
             >
               <DiffView.Stack
                 scrollElement={props.scroller}
-                stickyOffset="calc(var(--pr-tabs-height, 0px) + 3rem)"
+                stickyOffset="calc(var(--pr-tabs-offset, var(--pr-tabs-height, 0px)) + 3rem)"
                 contentClass={cn('px-0', props.contentClass)}
                 headerClass="h-12 border-0"
                 fileClass="border-0"
@@ -626,8 +626,9 @@ export function PrChangesView(props: {
           <aside
             class="sticky flex w-[360px] shrink-0 flex-col self-start bg-panel"
             style={{
-              top: 'var(--pr-tabs-height, 0px)',
-              height: 'calc(var(--pr-page-height) - var(--pr-tabs-height))',
+              top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
+              height:
+                'calc(var(--pr-page-height) - var(--pr-tabs-offset, var(--pr-tabs-height)))',
             }}
           >
             <TreeBody />

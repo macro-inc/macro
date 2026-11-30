@@ -10,7 +10,7 @@ export function PrPageMobileFrame(props: ParentProps) {
   const header = useSplitHeaderScope();
   const collection = useContext(ViewShellReturnToListContext);
   const Content = () => (
-    <div class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel pt-(--mobile-content-inset-top) @container/pr-page">
+    <div class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel [--pr-header-inset:var(--mobile-content-inset-top,0px)] @container/pr-page">
       {props.children}
     </div>
   );

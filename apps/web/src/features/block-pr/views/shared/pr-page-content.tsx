@@ -36,6 +36,7 @@ export function PrPageContent(props: {
   createResizeObserver(tabs, (_box, element) =>
     setSize('tabs', element.getBoundingClientRect().height)
   );
+  // Measure title/pills without the phone inset, which scrolls behind the islands.
   createResizeObserver(header, (_box, element) =>
     setSize('header', element.getBoundingClientRect().height)
   );
@@ -69,7 +70,9 @@ export function PrPageContent(props: {
       style={{
         '--pr-page-height': `${size.page}px`,
         '--pr-tabs-height': `${size.tabs}px`,
-        '--pr-band-height': `${size.header + size.tabs}px`,
+        '--pr-tabs-offset':
+          'calc(var(--pr-header-inset, 0px) + var(--pr-tabs-height))',
+        '--pr-band-height': `calc(${size.header + size.tabs}px + var(--pr-header-inset, 0px))`,
       }}
       onScroll={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -77,19 +80,22 @@ export function PrPageContent(props: {
         setSize('scrollTop', event.currentTarget.scrollTop);
       }}
     >
-      <div ref={setHeader} data-pr-band class="relative w-full">
+      <div data-pr-band class="relative w-full pt-[var(--pr-header-inset,0px)]">
         <PrStatusFade page={props.page} />
-        <div class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-[1376px]">
+        <div
+          ref={setHeader}
+          class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-[1376px]"
+        >
           {props.header}
         </div>
       </div>
-      <div ref={setTabs} class="sticky top-0 z-20">
+      <div ref={setTabs} class="sticky top-[var(--pr-header-inset,0px)] z-20">
         {props.tabs(scrolled, scrollToTop)}
       </div>
       <Layer depth={1}>
         <div
           class={cn(
-            'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] w-full bg-panel @min-[1441px]/pr-page:max-w-[1376px]',
+            'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset))] w-full bg-panel @min-[1441px]/pr-page:max-w-[1376px]',
             props.contentClass
           )}
         >

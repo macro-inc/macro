@@ -18,8 +18,17 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
 }));
 vi.mock('@solid-primitives/resize-observer', () => ({
-  createResizeObserver: (_target: unknown, callback: () => void) => {
-    mocks.resizes.push(callback);
+  createResizeObserver: (
+    target: HTMLElement | (() => HTMLElement | HTMLElement[] | undefined),
+    callback: (box: DOMRectReadOnly, element: HTMLElement) => void
+  ) => {
+    mocks.resizes.push(() => {
+      const value = typeof target === 'function' ? target() : target;
+      const elements = Array.isArray(value) ? value : [value];
+      for (const element of elements) {
+        if (element) callback(element.getBoundingClientRect(), element);
+      }
+    });
   },
   createElementSize: () => ({
     get width() {
@@ -216,6 +225,81 @@ describe('phone PR header ownership', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it.each([0, 64, 104])(
+    'pins tabs when the title clears a %ipx header inset and keeps the boundary stable after inset changes',
+    (initialInset) => {
+      const container = document.createElement('div');
+      document.body.append(container);
+      const title = document.createElement('h1');
+      title.textContent = 'Pull request';
+      let inset = initialInset;
+      let scroller: HTMLDivElement | undefined;
+      mocks.resizes.length = 0;
+      const geometry = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          if (this.hasAttribute('data-pr-band')) {
+            return new DOMRect(0, 0, 390, 160 + inset);
+          }
+          if (this.parentElement?.hasAttribute('data-pr-band')) {
+            return new DOMRect(0, 0, 390, 160);
+          }
+          return new DOMRect(0, 0, 390, 48);
+        });
+      const dispose = render(
+        () =>
+          createComponent(PrPageMobileFrame, {
+            get children() {
+              return createComponent(PrPageContent, {
+                tab: 'overview',
+                header: title,
+                children: null,
+                scrollerRef: (element) => {
+                  scroller = element;
+                },
+                tabs: (scrolled) =>
+                  createComponent(Show, {
+                    keyed: true,
+                    get when() {
+                      return scrolled();
+                    },
+                    fallback: 'Band tabs',
+                    children: 'Pinned tabs',
+                  }),
+              });
+            },
+          }),
+        container
+      );
+      try {
+        const band = container.querySelector<HTMLElement>('[data-pr-band]');
+        if (!band || !scroller) throw new Error('Missing PR scroller or band');
+        // jsdom has no layout engine; supply the measured CSS padding and boxes.
+        band.style.paddingTop = `${inset}px`;
+        mocks.resizes.forEach((resize) => resize());
+        expect(container.textContent).toContain('Band tabs');
+        scroller.scrollTop = 159;
+        scroller.dispatchEvent(new Event('scroll'));
+        expect(container.textContent).toContain('Band tabs');
+        scroller.scrollTop = 160;
+        scroller.dispatchEvent(new Event('scroll'));
+        expect(container.textContent).toContain('Pinned tabs');
+        inset += 24;
+        band.style.paddingTop = `${inset}px`;
+        mocks.resizes.forEach((resize) => resize());
+        expect(container.textContent).toContain('Pinned tabs');
+        scroller.scrollTop = 159;
+        scroller.dispatchEvent(new Event('scroll'));
+        expect(container.textContent).toContain('Band tabs');
+      } finally {
+        dispose();
+        container.remove();
+        geometry.mockRestore();
+        mocks.resizes.length = 0;
+      }
+    }
+  );
 });
 
 describe('PR refresh wiring', () => {

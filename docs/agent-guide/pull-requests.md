@@ -201,11 +201,15 @@ at 96px. The same strip applies at 900px. In minimum-width panes, the left
 cluster can scroll horizontally rather than shrink or lose counts, keeping the
 right action fixed. At 400px the toolbar menu rules still
 apply. Phones retain their islands and pinned touch tabs without a desktop
-strip. The phone root reserves its measured safe-area/header inset on an opaque
-surface. Collection details register their own measured scoped header, while
-Home previews retain their existing scope. Only the content body resets the
-consumed top inset; both tabs, including loading/error states, clear the measured
-bottom chrome inset. A standard Back control
+strip. The opaque phone scroller reaches the screen's top edge; its tinted band
+reserves the measured safe-area/header inset before the title, so the tint also
+covers the status bar and header islands. Pinned tabs sit below those islands,
+with their opaque strip tint extending back to the top edge; Changes toolbar
+and file headers stay below the tabs. Collection details register their own
+measured scoped header, while Home previews retain their existing scope. Only
+the content body resets the consumed top inset; both tabs, including
+loading/error states, retain their measured bottom chrome clearance. Drawers
+keep their existing safe-area bounds. A standard Back control
 returns directly to the owning list, Details is circular, and pills/tabs/content
 use the normal page gutter rather than desktop's title-text inset. An empty accessory contribution suppresses the floating New action.
 Phone tabs replace route search without adding Back steps; desktop and agent

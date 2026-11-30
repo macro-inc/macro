@@ -17,7 +17,7 @@ for reference; the routed page uses the redesigned composition.
 - `views/pr-slim-bar.tsx`: desktop Slim bar D and the shared band tab row.
 - `primitives/create-pr-page-layout.ts`: measured docking mode and saved Details preference.
 - `views/shared/pr-page.docs.tsx`: isolated component-state examples in the UI gallery.
-- `views/mobile/pr-page-frame.tsx`: measured collection-detail header ownership and opaque inset reservation.
+- `views/mobile/pr-page-frame.tsx`: measured collection-detail header ownership and edge-to-edge phone scroll insets.
 - `views/mobile/pr-details-drawer.tsx` and `pr-branch-sheet-content.tsx`: canonical phone sheets and nested checks navigation.
 - `pr-checks-dialog.tsx`: checks-overlay state and desktop/touch switch; its views share grouped check rows and filters.
 - `primitives/pr-merge-state.ts`: M2 blocker priority, viewer-role selection, and stored review metadata.
@@ -56,7 +56,7 @@ for reference; the routed page uses the redesigned composition.
 - Prioritize draft, conflicts, failed checks, requested changes, pending reviews, then running checks; let unknown mergeability and zero checks pass when no known requirement blocks.
 - Apply the page readiness guard to the header menu and Merge buttons, and recheck requirements, target, and account after confirmation; retain the legacy checks-only policy for other hosts.
 - Use Trial D's 30px/44px rows, 20px avatars, adjacent fixed icon slot, translated accessible state labels, and right-side tooltip; sort by state then name and show observed approved/total progress.
-- Confine status fades to the measured title/pills/tabs band and its opaque pinned strip; keep the top bar untinted and all content below opaque.
+- Confine status fades to the measured title/pills/tabs band and its opaque pinned strip; keep the desktop top bar untinted and all content below opaque. On phone extend band/strip tint behind the safe area and MobileHeader islands.
 - Group PR sections with spacing, typography and surfaces, not structural borders; retain only control/pill, app panel, overlay and floating review-island outlines. Give each PR file one rounded borderless Layer-relative bg-surface container for its opaque sticky header and diff, using the filled Card at fileOffset={2} and preserving shared agent-session defaults. Raise nested suggestion/comment surfaces relative to their enclosing Layer.
 - Reuse SidePanel.HeaderActionsOutlet, ShareTrigger, and SidePanel.Toggle in the standard right-aligned header group; keep titles/icons single-line and non-shrinking respectively.
 - Keep full-size mounted Tabs with Changes totals at the left of desktop's 48px D strip, followed by an icon-sm scroll-to-top Button; show the available lifecycle action at the right. Hide strip metadata and merged/unavailable lifecycle actions, switch instantly, and respect reduced motion when scrolling.
@@ -67,7 +67,7 @@ for reference; the routed page uses the redesigned composition.
 - In inline previews, contribute PR title/actions through SplitHeaderScope instead of adding a second top-bar row; retain the normal split top bar and pane-owned width rules.
 - Keep running-check tracks on contrasting semantic ink in both motion states; compose View all checks and the successful summary as aligned 32px/44px shared Button rows.
 - Use sidebar CollapsibleSection carets/insets with plain muted right-side progress/totals, not badges; reduce Details section gaps to 20px. Keep shared keyboard focus-visible styling on Tabs.
-- Register a pane-owned measured phone header for collection details without an existing scope. Reserve its mobile header/safe-area inset on an opaque page root, reset only the content body's consumed top inset, and reserve the measured bottom chrome inset around every content state. Keep explicit list Back, circular Details, normal page-gutter content and an always-mounted accessory region to suppress New; use canonical Details/branch drawer groups at 16px gaps with roomy Handle padding.
+- Register a pane-owned measured phone header for collection details without an existing scope. Keep the opaque scroller edge-to-edge; reserve its measured mobile header/safe-area inset inside the tinted band, pin tabs below the islands, and extend pinned tint back to the top edge. Reset only the content body's consumed top inset and retain measured bottom chrome clearance around every content state. Keep explicit list Back, circular Details, normal page-gutter content and an always-mounted accessory region to suppress New; use canonical Details/branch drawer groups at 16px gaps with roomy Handle padding.
 - Keep phone Details-to-checks navigation in the same MobileDrawer Root with Back to Details; use native [0, 0.5, 1] snap points and FixedContent fitSnapPoint, not custom drag code. Use touch-size conversation identities and whole-row branch copying with CopyFeedback.
 - Forward Home's list-return callback through PrPage; use Reviews' CollectionPanes return-to-list context when no callback is supplied. Preserve the parent's Reviews scope; replace phone Changes layout entries and the explicit Reviews list-return entry, retaining desktop and agent-session push defaults.
 - Preserve GitHub Markdown normalization, image handling, thread grouping,
