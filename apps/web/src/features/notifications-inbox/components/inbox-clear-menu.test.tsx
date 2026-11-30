@@ -71,7 +71,7 @@ describe('InboxClearMenu', () => {
 
     expect(groups()).toEqual([
       'Filtered to Mentions and Email',
-      'Clear by kind',
+      'Clear unread by kind',
     ]);
     expect(items()).toEqual([
       'Clear today’s filtered unread',

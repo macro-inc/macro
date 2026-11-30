@@ -11,10 +11,7 @@ import { INBOX_FILTER_GROUPS } from './inbox-filter-groups';
 export type InboxClearMenuProps = {
   /** Under Unread, a clear takes unread notifications only. */
   unreadOnly: boolean;
-  /**
-   * The kinds the type filter selects, the only ones a clear takes; empty
-   * when no type filter is on and a clear takes every kind.
-   */
+  /** The kinds the type filter selects, the only ones a clear takes; empty when no type filter is on. */
   filteredKinds: readonly InboxCategory[];
   onClear: (choice: InboxClearChoice) => void;
 };
@@ -50,6 +47,12 @@ export const clearAllLabel = (props: InboxClearMenuProps) =>
       t('notificationsInbox.clearAllFilteredUnread')
     )
     .exhaustive();
+
+/** The heading over the per-kind choices, which under Unread take unread rows only. */
+export const clearByKindLabel = (props: InboxClearMenuProps) =>
+  props.unreadOnly
+    ? t('notificationsInbox.clearUnreadByKind')
+    : t('notificationsInbox.clearByKind');
 
 const CLEARABLE_KINDS = INBOX_FILTER_GROUPS[0].options;
 
@@ -132,9 +135,7 @@ export function InboxClearMenu(props: InboxClearMenuProps) {
         <Show when={clearByKindOptions(props).length > 0}>
           <Dropdown.Separator class="my-1 border-t border-edge-divider" />
           <Dropdown.Group>
-            <Dropdown.GroupLabel>
-              {t('notificationsInbox.clearByKind')}
-            </Dropdown.GroupLabel>
+            <Dropdown.GroupLabel>{clearByKindLabel(props)}</Dropdown.GroupLabel>
             <For each={clearByKindOptions(props)}>
               {(option) => (
                 <Dropdown.Item

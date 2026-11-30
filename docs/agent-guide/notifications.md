@@ -133,11 +133,12 @@ clear takes, under the filter's funnel: **Filtered to Mentions and Email**,
 naming up to three kinds and counting the rest (**Mentions, Replies, and 5
 more**). Its choices then read **Clear today's filtered** and **Clear all
 filtered** (**Clear today's filtered unread** and **Clear all filtered unread**
-under Unread), and they still take every row of those kinds in the inbox, not
-only the loaded ones. Clear by kind lists the filtered kinds, and is left out
-when one kind is filtered, since Clear all filtered takes it. Clearing marks the rows done, but unlike a row's Mark done it doesn't
-archive email threads; a cleared email row stays gone until new mail arrives.
-The clear belongs to the server: it finishes even if the tab closes, the
+under Unread), and they still reach across the whole inbox for those kinds, not
+only the loaded rows. Under Unread, Clear by kind reads **Clear unread by
+kind**. Clear by kind lists the filtered kinds, and is left out
+when one kind is filtered, since Clear all filtered takes it. Clearing marks the
+rows done, but unlike a row's Mark done it doesn't archive email threads; a
+cleared email row stays gone until new mail arrives. The clear belongs to the server: it finishes even if the tab closes, the
 connection drops or the server restarts, and it takes only what had arrived
 when it started. Its rows leave at once, on the reader's other devices too. A
 toast says how many were cleared and offers **Undo**, as does `⌘Z`/`Ctrl+Z`; a

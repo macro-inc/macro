@@ -6,6 +6,7 @@ import { createSignal, For, type JSX, Show } from 'solid-js';
 import type { InboxClearChoice } from '../core/inbox-filters';
 import {
   clearAllLabel,
+  clearByKindLabel,
   clearByKindOptions,
   clearTodayLabel,
   type InboxClearMenuProps,
@@ -74,7 +75,7 @@ export function InboxClearDrawer(props: InboxClearMenuProps) {
             </DrawerRow>
             <Show when={clearByKindOptions(props).length > 0}>
               <p class="px-6 pt-4 pb-1 text-sm text-ink-muted">
-                {t('notificationsInbox.clearByKind')}
+                {clearByKindLabel(props)}
               </p>
               <For each={clearByKindOptions(props)}>
                 {(option) => (

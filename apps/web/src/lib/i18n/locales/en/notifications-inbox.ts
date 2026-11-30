@@ -76,6 +76,7 @@ export default {
     other: '{{count}} more',
   },
   clearByKind: 'Clear by kind',
+  clearUnreadByKind: 'Clear unread by kind',
   cleared: {
     one: 'Cleared {{count}} notification',
     other: 'Cleared {{count}} notifications',
