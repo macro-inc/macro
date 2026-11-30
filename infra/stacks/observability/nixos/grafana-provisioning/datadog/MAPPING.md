@@ -20,15 +20,19 @@ CloudWatch query on the next whole minute, so each CloudWatch input starts
 a minute later than its window says, to read exactly that window. Rule state history is in Loki,
 `{from="state-history", group=~"Datadog .*"} | json`.
 
-How a comparison reads: a replay evaluates the rule as rendered once a
-minute against CloudWatch's one-minute history and lines it up, group by
-group, with Datadog's alert events, from the state each Datadog group was
-in when the window opened. Episodes (a run of warning or critical minutes)
-match when they overlap within 10 minutes. The replay reads complete data
-on minute boundaries, which Grafana evaluating live doesn't, so a minute of
-lead or lag is within its error. Live is the rule running in Grafana.
+How a comparison reads: a replay evaluates the rule's queries as rendered
+once a minute against their history (CloudWatch's one-minute metrics, or
+Loki's logs as a range query with a one-minute step) and lines it up, group
+by group, with Datadog's alert events, from the state each Datadog group
+was in when the window opened. Episodes (a run of warning or critical
+minutes) match when they overlap within 10 minutes. The replay reads
+complete data on minute boundaries, which Grafana evaluating live doesn't,
+so a minute of lead or lag is within its error; a rule in a group that
+runs every five or fifteen minutes is still replayed every minute, so live
+it can start up to its interval later. Live is the rule running in
+Grafana.
 
-Of 64 monitors, 42 are ported, 15 were Grafana rules already and 7 are not ported.
+Of 111 monitors, 82 are ported, 15 were Grafana rules already and 14 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -36,8 +40,53 @@ Of 64 monitors, 42 are ported, 15 were Grafana rules already and 7 are not porte
 | `computer-purchase-refund-abandoned-prod` | not deployed | page | ported, 1 rule |
 | `computer-purchase-refund-unmatched-prod` | not deployed | page | ported, 1 rule |
 | `computer-needs-operator-prod` | not deployed | page | ported, 1 rule |
+| `computer-agent-invite-undo-abandoned-prod` | not deployed | notify | ported, 1 rule |
+| `computer-billing-removal-abandoned-dev` | not deployed | silent | ported, 1 rule |
+| `computer-purchase-refund-abandoned-dev` | not deployed | silent | ported, 1 rule |
+| `computer-purchase-refund-unmatched-dev` | not deployed | silent | ported, 1 rule |
+| `computer-agent-invite-undo-abandoned-dev` | not deployed | silent | ported, 1 rule |
+| `computer-needs-operator-dev` | not deployed | silent | ported, 1 rule |
 | `stripe-inbox-dead-letter-prod` | not deployed | page | ported, 1 rule |
 | `stripe-inbox-backlog-prod` | not deployed | page | ported, 1 rule |
+| `stripe-inbox-dead-letter-dev` | not deployed | silent | ported, 1 rule |
+| `stripe-inbox-backlog-dev` | not deployed | silent | ported, 1 rule |
+| `stripe-audit-mismatch-prod` | not deployed | notify | ported, 1 rule |
+| `stripe-audit-mismatch-dev` | not deployed | silent | ported, 1 rule |
+| `harness-presence-disagreement-prod` | not deployed | notify | ported, 1 rule |
+| `harness-presence-disagreement-dev` | not deployed | silent | ported, 1 rule |
+| `whatsapp-session-unowned-accounts-prod` | [23404559](https://us5.datadoghq.com/monitors/23404559) | notify | ported, 1 rule |
+| `whatsapp-session-reconnect-churn-prod` | [23404557](https://us5.datadoghq.com/monitors/23404557) | notify | ported, 2 rules |
+| `whatsapp-session-unknown-sends-prod` | [23404570](https://us5.datadoghq.com/monitors/23404570) | notify | ported, 2 rules |
+| `whatsapp-session-inbound-lag-prod` | [23404552](https://us5.datadoghq.com/monitors/23404552) | notify | ported, 2 rules |
+| `whatsapp-session-drain-duration-prod` | [23404558](https://us5.datadoghq.com/monitors/23404558) | notify | ported, 2 rules |
+| `whatsapp-session-unowned-accounts-dev` | [23404555](https://us5.datadoghq.com/monitors/23404555) | silent | ported, 1 rule |
+| `whatsapp-session-reconnect-churn-dev` | [23404561](https://us5.datadoghq.com/monitors/23404561) | silent | ported, 2 rules |
+| `whatsapp-session-unknown-sends-dev` | [23404562](https://us5.datadoghq.com/monitors/23404562) | silent | ported, 2 rules |
+| `whatsapp-session-inbound-lag-dev` | [23404560](https://us5.datadoghq.com/monitors/23404560) | silent | ported, 2 rules |
+| `whatsapp-session-drain-duration-dev` | [23404563](https://us5.datadoghq.com/monitors/23404563) | silent | ported, 2 rules |
+| `notification-consumer-backlog-prod` | [23404564](https://us5.datadoghq.com/monitors/23404564) | notify | ported, 2 rules |
+| `notification-consumer-health-prod` | [23404553](https://us5.datadoghq.com/monitors/23404553) | notify | ported, 1 rule |
+| `notification-consumer-heartbeat-prod` | [23404567](https://us5.datadoghq.com/monitors/23404567) | silent | ported, 1 rule |
+| `notification-delete-publication-prod` | [23404554](https://us5.datadoghq.com/monitors/23404554) | notify | ported, 1 rule |
+| `notification-consumer-backlog-dev` | [23404566](https://us5.datadoghq.com/monitors/23404566) | silent | ported, 2 rules |
+| `notification-consumer-health-dev` | [23404568](https://us5.datadoghq.com/monitors/23404568) | silent | ported, 1 rule |
+| `notification-consumer-heartbeat-dev` | [23404571](https://us5.datadoghq.com/monitors/23404571) | silent | ported, 1 rule |
+| `notification-delete-publication-dev` | [23404565](https://us5.datadoghq.com/monitors/23404565) | silent | ported, 1 rule |
+| `notification-retention-telemetry-export` | [23404556](https://us5.datadoghq.com/monitors/23404556) | notify | not ported |
+| `native-call-push-failing` | [23404575](https://us5.datadoghq.com/monitors/23404575) | notify | ported, 1 rule |
+| `oauth-linked-token-lookup-failing` | not deployed | notify | ported, 1 rule |
+| `oauth-connection-flow-failing` | not deployed | notify | ported, 1 rule |
+| `oauth-client-credentials-rejected` | not deployed | notify | ported, 1 rule |
+| `ai-editing-requests-failing` | [22779855](https://us5.datadoghq.com/monitors/22779855) | notify | ported, 2 rules |
+| `macroai-error-logs` | [440085](https://us5.datadoghq.com/monitors/440085) | notify | not ported |
+| `macroapi-error-logs` | [440088](https://us5.datadoghq.com/monitors/440088) | notify | not ported |
+| `dss-errors-dev` | [1013923](https://us5.datadoghq.com/monitors/1013923) | silent | ported, 2 rules |
+| `dss-errors-prod` | [1062128](https://us5.datadoghq.com/monitors/1062128) | notify | ported, 1 rule |
+| `error-logs-overall` | [1067730](https://us5.datadoghq.com/monitors/1067730) | notify | ported, 2 rules |
+| `graphql-redis-connect` | [1082626](https://us5.datadoghq.com/monitors/1082626) | notify | not ported |
+| `high-channel-invites` | [1333499](https://us5.datadoghq.com/monitors/1333499) | notify | not ported |
+| `channel-invite-spam-dev` | [4876245](https://us5.datadoghq.com/monitors/4876245) | silent | not ported |
+| `channel-invite-spam-prod` | [4876618](https://us5.datadoghq.com/monitors/4876618) | notify | not ported |
 | `rds-proxy-connections` | [1076524](https://us5.datadoghq.com/monitors/1076524) | page | ported, 1 rule |
 | `rds-high-cpu` | [1062630](https://us5.datadoghq.com/monitors/1062630) | page | ported, 2 rules |
 | `rds-connection-anomaly` | [6120237](https://us5.datadoghq.com/monitors/6120237) | notify | ported, 1 rule |
@@ -59,6 +108,8 @@ Of 64 monitors, 42 are ported, 15 were Grafana rules already and 7 are not porte
 | `graphql-soup-db-cpu` | [23404585](https://us5.datadoghq.com/monitors/23404585) | notify | ported, 2 rules |
 | `graphql-soup-alb-bytes` | [23404578](https://us5.datadoghq.com/monitors/23404578) | notify | ported, 2 rules |
 | `graphql-soup-alb-connections` | [23404583](https://us5.datadoghq.com/monitors/23404583) | notify | ported, 2 rules |
+| `graphql-soup-resolver-error-logs` | [23404573](https://us5.datadoghq.com/monitors/23404573) | notify | ported, 2 rules |
+| `graphql-soup-web-cache-logs` | [23404589](https://us5.datadoghq.com/monitors/23404589) | notify | ported, 2 rules |
 | `alb-low-healthy-hosts` | [16891631](https://us5.datadoghq.com/monitors/16891631) | page | ported, 2 rules |
 | `alb-non-200-responses` | [1062605](https://us5.datadoghq.com/monitors/1062605) | page | ported, 4 rules |
 | `alb-high-response-time` | [16891718](https://us5.datadoghq.com/monitors/16891718) | notify | ported, 2 rules |
@@ -108,7 +159,7 @@ Rule group `Datadog computers` (every 1m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-17d988283a01-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\bcomputer billing item removal abandoned\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -119,7 +170,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-e3b51c4b8009-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\bcomputer purchase refund abandoned\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -130,7 +181,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-97f742477089-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\bcomputer purchase refund found no paid purchase\\b" | detected_level="error" [1h]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
@@ -141,13 +192,79 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-50b200295225-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)\\bcomputer needs an operator\\b" | detected_level="error" [15m]))`
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
 
+### `computer-agent-invite-undo-abandoned-prod`
+
+[PROD] Computers: agent not taken back for {{computer_id.name}} · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-85f096e8d2b4-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
+
+### `computer-billing-removal-abandoned-dev`
+
+[DEV] Computers: billing item removal abandoned for {{computer_id.name}} · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-8c6a191970d6-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})billing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})item(?:[^a-z0-9_.]|[^a-z0-9_]{2,})removal(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, on dev's logs.
+
+### `computer-purchase-refund-abandoned-dev`
+
+[DEV] Computers: purchase refund abandoned for {{computer_id.name}} · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-d03642d943ce-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, on dev's logs.
+
+### `computer-purchase-refund-unmatched-dev`
+
+[DEV] Computers: no purchase found to refund for {{computer_id.name}} · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-7c08a86d3892-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase(?:[^a-z0-9_.]|[^a-z0-9_]{2,})refund(?:[^a-z0-9_.]|[^a-z0-9_]{2,})found(?:[^a-z0-9_.]|[^a-z0-9_]{2,})no(?:[^a-z0-9_.]|[^a-z0-9_]{2,})paid(?:[^a-z0-9_.]|[^a-z0-9_]{2,})purchase)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, on dev's logs.
+
+### `computer-agent-invite-undo-abandoned-dev`
+
+[DEV] Computers: agent not taken back for {{computer_id.name}} · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-5c3822f8b830-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:agent(?:[^a-z0-9_.]|[^a-z0-9_]{2,})invite(?:[^a-z0-9_.]|[^a-z0-9_]{2,})undo(?:[^a-z0-9_.]|[^a-z0-9_]{2,})abandoned)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [1h]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, on dev's logs.
+
+### `computer-needs-operator-dev`
+
+[DEV] Computers: {{computer_id.name}} needs an operator · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-8cfebb0bf580-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum by (computer_id) (count_over_time({service_name="agent-harness-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:computer(?:[^a-z0-9_.]|[^a-z0-9_]{2,})needs(?:[^a-z0-9_.]|[^a-z0-9_]{2,})an(?:[^a-z0-9_.]|[^a-z0-9_]{2,})operator)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, on dev's logs.
+
 ## `monitors/stripe-inbox.ts`
 
-Rule group `Datadog stripe-inbox` (every 1m).
+Rule groups `Datadog stripe-inbox` (every 1m), `Datadog stripe-inbox every 15m` (every 15m).
 
 ### `stripe-inbox-dead-letter-prod`
 
@@ -156,7 +273,7 @@ Rule group `Datadog stripe-inbox` (every 1m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-614dae04bc76-crit` (critical, > 0)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(stripe inbox cursor dead-lettered|stripe inbox dead cursors)\\b"| detected_level="error" [30m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered|stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))"| detected_level="error" [30m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`. Validated on dev's logs, where the same query finds `personal_plan` dead cursors and `computers` backlog lines. Prod logs reach Loki when authentication-service's prod sending is turned on; until then this rule has no data.
 
@@ -167,9 +284,431 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
 - Rules: `dd-65ae2dd3f88e-crit` (critical, > 5)
-- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)\\b(stripe inbox backlog)\\b" [15m]))`
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [15m]))`
 - Value: `$lines`.
 - Translation: Datadog's log query in Loki, per `consumer`. Validated on dev's logs, where the same query finds `personal_plan` dead cursors and `computers` backlog lines. Prod logs reach Loki when authentication-service's prod sending is turned on; until then this rule has no data.
+
+### `stripe-inbox-dead-letter-dev`
+
+[DEV] Stripe inbox: {{consumer.name}} dead-lettered an event · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-e2707c286ca3-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursor(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})lettered|stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})dead(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cursors)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))"| detected_level="error" [30m]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, per `consumer`, on dev's logs.
+
+### `stripe-inbox-backlog-dev`
+
+[DEV] Stripe inbox: {{consumer.name}} is applying events late · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-117feab292ec-crit` (critical, > 5)
+- `lines`: instant query. Loki: `sum by (consumer) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})inbox(?:[^a-z0-9_.]|[^a-z0-9_]{2,})backlog)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [15m]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, per `consumer`, on dev's logs.
+
+### `stripe-audit-mismatch-prod`
+
+[PROD] Stripe audit: {{kind.name}} mismatch · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-5b923d77b029-crit` (critical, > 0), in `Datadog stripe-inbox every 15m`
+- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1d]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, per `kind`, once authentication-service's prod logs reach Loki. It evaluates every 15 minutes, not every minute, because each evaluation reads a day of the service's logs.
+
+### `stripe-audit-mismatch-dev`
+
+[DEV] Stripe audit: {{kind.name}} mismatch · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-615c62189261-crit` (critical, > 0), in `Datadog stripe-inbox every 15m`
+- `lines`: instant query. Loki: `sum by (kind) (count_over_time({service_name="authentication-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:stripe(?:[^a-z0-9_.]|[^a-z0-9_]{2,})audit(?:[^a-z0-9_.]|[^a-z0-9_]{2,})mismatch)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1d]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki, per `kind`, on dev's logs. It evaluates every 15 minutes, not every minute, because each evaluation reads a day of the service's logs.
+
+## `monitors/harness-presence.ts`
+
+Rule group `Datadog harness-presence` (every 1m).
+
+### `harness-presence-disagreement-prod`
+
+[PROD] Harness presence: {{harness.name}} online but reported offline · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-0a4461b7c256-crit` (critical, > 5)
+- `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="harness_presence_disagreement" [15m]))`
+- Value: `$events`.
+- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/harnesses' router, and in Datadog's last week). Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+
+### `harness-presence-disagreement-dev`
+
+[DEV] Harness presence: {{harness.name}} online but reported offline · Datadog not deployed · sends nothing in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-ef7f60973a36-crit` (critical, > 5)
+- `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="harness_presence_disagreement" [15m]))`
+- Value: `$events`.
+- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/harnesses' router, and in Datadog's last week).
+
+## `monitors/whatsapp-session.ts`
+
+Rule group `Datadog whatsapp-session` (every 1m).
+
+### `whatsapp-session-unowned-accounts-prod`
+
+[PROD] WhatsApp sessions: accounts without an owner · Datadog [23404559](https://us5.datadoghq.com/monitors/23404559) · notifies in Datadog
+
+Comparison: None yet: prod's whatsapp-session-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-8ba3a3e6e7e9-crit` (critical, > 0)
+- `unowned`: instant query. Loki: `min(min_over_time({service_name="whatsapp-session-service", deployment_environment="prod"} | telemetry_event="whatsapp_session_health" | unwrap accounts_unowned | __error__="" [10m]))`
+- Value: `$unowned`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki when whatsapp-session-service's prod sending is turned on; until then this rule has no data.
+
+### `whatsapp-session-reconnect-churn-prod`
+
+[PROD] WhatsApp sessions: {{account_id.name}} reconnect churn · Datadog [23404557](https://us5.datadoghq.com/monitors/23404557) · notifies in Datadog
+
+Comparison: None yet: prod's whatsapp-session-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-2907cb90587f-crit` (critical, > 10), `dd-2907cb90587f-warn` (warning, > 5)
+- `reconnects`: instant query. Loki: `sum by (account_id) (count_over_time({service_name="whatsapp-session-service", deployment_environment="prod"} | telemetry_event="whatsapp_session_reconnect" [15m]))`
+- Value: `$reconnects`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki when whatsapp-session-service's prod sending is turned on; until then this rule has no data.
+
+### `whatsapp-session-unknown-sends-prod`
+
+[PROD] WhatsApp sessions: sends with unknown outcome · Datadog [23404570](https://us5.datadoghq.com/monitors/23404570) · notifies in Datadog
+
+Comparison: None yet: prod's whatsapp-session-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-fc377bd3ce48-crit` (critical, > 5), `dd-fc377bd3ce48-warn` (warning, > 0)
+- `sends`: instant query. Loki: `sum(count_over_time({service_name="whatsapp-session-service", deployment_environment="prod"} | telemetry_event="whatsapp_send_outcome" | outcome="unknown" [15m]))`
+- Value: `$sends`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki when whatsapp-session-service's prod sending is turned on; until then this rule has no data.
+
+### `whatsapp-session-inbound-lag-prod`
+
+[PROD] WhatsApp sessions: oldest unprocessed inbound event · Datadog [23404552](https://us5.datadoghq.com/monitors/23404552) · notifies in Datadog
+
+Comparison: None yet: prod's whatsapp-session-service logs aren't in Loki. Datadog triggered 5 times and warned 5 times in its last 15 days (2026-11-15 to 11-25).
+
+- Rules: `dd-0ca71c977837-crit` (critical, > 300), `dd-0ca71c977837-warn` (warning, > 60)
+- `seconds`: instant query. Loki: `max(max_over_time({service_name="whatsapp-session-service", deployment_environment="prod"} | telemetry_event="whatsapp_session_health" | unwrap oldest_unprocessed_inbound_seconds | __error__="" [10m]))`
+- Value: `$seconds`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki when whatsapp-session-service's prod sending is turned on; until then this rule has no data.
+
+### `whatsapp-session-drain-duration-prod`
+
+[PROD] WhatsApp sessions: drain close to the stop timeout · Datadog [23404558](https://us5.datadoghq.com/monitors/23404558) · notifies in Datadog
+
+Comparison: None yet: prod's whatsapp-session-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-a4bb9697862b-crit` (critical, > 100000), `dd-a4bb9697862b-warn` (warning, > 80000)
+- `milliseconds`: instant query. Loki: `max(max_over_time({service_name="whatsapp-session-service", deployment_environment="prod"} | telemetry_event="whatsapp_session_drain" | unwrap drain_duration_ms | __error__="" [1h]))`
+- Value: `$milliseconds`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki when whatsapp-session-service's prod sending is turned on; until then this rule has no data.
+
+### `whatsapp-session-unowned-accounts-dev`
+
+[DEV] WhatsApp sessions: accounts without an owner · Datadog [23404555](https://us5.datadoghq.com/monitors/23404555) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-06f86aaf3fc7-crit` (critical, > 0)
+- `unowned`: instant query. Loki: `min(min_over_time({service_name="whatsapp-session-service", deployment_environment="dev"} | telemetry_event="whatsapp_session_health" | unwrap accounts_unowned | __error__="" [10m]))`
+- Value: `$unowned`.
+- Translation: Datadog's log query in Loki. Validated on dev's logs.
+
+### `whatsapp-session-reconnect-churn-dev`
+
+[DEV] WhatsApp sessions: {{account_id.name}} reconnect churn · Datadog [23404561](https://us5.datadoghq.com/monitors/23404561) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-7b406db71f25-crit` (critical, > 10), `dd-7b406db71f25-warn` (warning, > 5)
+- `reconnects`: instant query. Loki: `sum by (account_id) (count_over_time({service_name="whatsapp-session-service", deployment_environment="dev"} | telemetry_event="whatsapp_session_reconnect" [15m]))`
+- Value: `$reconnects`.
+- Translation: Datadog's log query in Loki. Validated on dev's logs.
+
+### `whatsapp-session-unknown-sends-dev`
+
+[DEV] WhatsApp sessions: sends with unknown outcome · Datadog [23404562](https://us5.datadoghq.com/monitors/23404562) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-7007600d8082-crit` (critical, > 5), `dd-7007600d8082-warn` (warning, > 0)
+- `sends`: instant query. Loki: `sum(count_over_time({service_name="whatsapp-session-service", deployment_environment="dev"} | telemetry_event="whatsapp_send_outcome" | outcome="unknown" [15m]))`
+- Value: `$sends`.
+- Translation: Datadog's log query in Loki. Validated on dev's logs.
+
+### `whatsapp-session-inbound-lag-dev`
+
+[DEV] WhatsApp sessions: oldest unprocessed inbound event · Datadog [23404560](https://us5.datadoghq.com/monitors/23404560) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-c8f91b11c6d7-crit` (critical, > 300), `dd-c8f91b11c6d7-warn` (warning, > 60)
+- `seconds`: instant query. Loki: `max(max_over_time({service_name="whatsapp-session-service", deployment_environment="dev"} | telemetry_event="whatsapp_session_health" | unwrap oldest_unprocessed_inbound_seconds | __error__="" [10m]))`
+- Value: `$seconds`.
+- Translation: Datadog's log query in Loki. Validated on dev's logs.
+
+### `whatsapp-session-drain-duration-dev`
+
+[DEV] WhatsApp sessions: drain close to the stop timeout · Datadog [23404563](https://us5.datadoghq.com/monitors/23404563) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-20ba80c56de4-crit` (critical, > 100000), `dd-20ba80c56de4-warn` (warning, > 80000)
+- `milliseconds`: instant query. Loki: `max(max_over_time({service_name="whatsapp-session-service", deployment_environment="dev"} | telemetry_event="whatsapp_session_drain" | unwrap drain_duration_ms | __error__="" [1h]))`
+- Value: `$milliseconds`.
+- Translation: Datadog's log query in Loki. Validated on dev's logs.
+
+## `monitors/notification-retention.ts`
+
+Rule group `Datadog notification-retention` (every 1m).
+
+### `notification-consumer-backlog-prod`
+
+[PROD] Notification consumer: application backlog high · Datadog [23404564](https://us5.datadoghq.com/monitors/23404564) · notifies in Datadog
+
+Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-f7d93c3d7736-crit` (critical, > 1000), `dd-f7d93c3d7736-warn` (warning, > 100)
+- `backlog`: instant query. Loki: `sum by (consumer_instance) (sum_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="notification_consumer_health" | consumer_health="healthy" | max_offset_backlog=~"[-+]?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?" | unwrap max_offset_backlog | __error__="" [5m])) / sum by (consumer_instance) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="notification_consumer_health" | consumer_health="healthy" | max_offset_backlog=~"[-+]?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?" [5m]))`
+- Value: `$backlog`.
+- Translation: Datadog's log query in Loki, per `consumer_instance`. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+
+### `notification-consumer-health-prod`
+
+[PROD] Notification consumer: telemetry stale or unavailable · Datadog [23404553](https://us5.datadoghq.com/monitors/23404553) · notifies in Datadog
+
+Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-122c0b820414-crit` (critical, > 0)
+- `records`: instant query. Loki: `sum by (consumer_instance) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="notification_consumer_health" | consumer_health=~"stale|unavailable|disconnected" [5m]))`
+- Value: `$records`.
+- Translation: Datadog's log query in Loki, per `consumer_instance`. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+
+### `notification-consumer-heartbeat-prod`
+
+[PROD] Notification consumer: no telemetry · Datadog [23404567](https://us5.datadoghq.com/monitors/23404567) · sends nothing in Datadog
+
+Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog has been in Alert throughout in its last 15 days.
+
+- Rules: `dd-da081783cfda-crit` (critical, < 1)
+- `records`: instant query. Loki: `(sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="notification_consumer_health" [5m])) or vector(0)) and on() (sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} [5m])) > 0)`
+- Value: `$records`.
+- Translation: Datadog's log query in Loki, where no record counts as 0 as it does in Datadog, but only while cloud-storage-service's prod logs reach Loki; without them the rule has no data instead of firing. Datadog's monitor has been in Alert throughout: prod's cloud-storage-service logs no consumer health records (none in Datadog's last week), so once its prod logs reach Loki this rule fires too, as Datadog's does.
+
+### `notification-delete-publication-prod`
+
+[PROD] Notification deletion: realtime publication failed · Datadog [23404554](https://us5.datadoghq.com/monitors/23404554) · notifies in Datadog
+
+Comparison: None yet: prod's notification-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-d7872aaaf4fd-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [5m]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki. Datadog searches every service; this reads notification-service, which runs the events listener that logs it (and the only one in Datadog's last week). Prod logs reach Loki when notification-service's prod sending is turned on; until then this rule has no data.
+
+### `notification-consumer-backlog-dev`
+
+[DEV] Notification consumer: application backlog high · Datadog [23404566](https://us5.datadoghq.com/monitors/23404566) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-8ad04059aa4a-crit` (critical, > 1000), `dd-8ad04059aa4a-warn` (warning, > 100)
+- `backlog`: instant query. Loki: `sum by (consumer_instance) (sum_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="notification_consumer_health" | consumer_health="healthy" | max_offset_backlog=~"[-+]?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?" | unwrap max_offset_backlog | __error__="" [5m])) / sum by (consumer_instance) (count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="notification_consumer_health" | consumer_health="healthy" | max_offset_backlog=~"[-+]?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?" [5m]))`
+- Value: `$backlog`.
+- Translation: Datadog's log query in Loki, per `consumer_instance`. Validated on dev's logs.
+
+### `notification-consumer-health-dev`
+
+[DEV] Notification consumer: telemetry stale or unavailable · Datadog [23404568](https://us5.datadoghq.com/monitors/23404568) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-81ed73b190ef-crit` (critical, > 0)
+- `records`: instant query. Loki: `sum by (consumer_instance) (count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="notification_consumer_health" | consumer_health=~"stale|unavailable|disconnected" [5m]))`
+- Value: `$records`.
+- Translation: Datadog's log query in Loki, per `consumer_instance`. Validated on dev's logs.
+
+### `notification-consumer-heartbeat-dev`
+
+[DEV] Notification consumer: no telemetry · Datadog [23404571](https://us5.datadoghq.com/monitors/23404571) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: fired in neither (Datadog has no event for it in its last 15 days).
+
+- Rules: `dd-66616fa2e0ad-crit` (critical, < 1)
+- `records`: instant query. Loki: `(sum(count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="notification_consumer_health" [5m])) or vector(0)) and on() (sum(count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} [5m])) > 0)`
+- Value: `$records`.
+- Translation: Datadog's log query in Loki, where no record counts as 0 as it does in Datadog, but only while cloud-storage-service's dev logs reach Loki; without them the rule has no data instead of firing.
+
+### `notification-delete-publication-dev`
+
+[DEV] Notification deletion: realtime publication failed · Datadog [23404565](https://us5.datadoghq.com/monitors/23404565) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs: both of Datadog's episodes in its last 15 days match to the minute (2026-11-22 08:37 to 08:42 and 11-25 03:38 to 03:43 UTC).
+
+- Rules: `dd-a58d09bd9b96-crit` (critical, > 0)
+- `lines`: instant query. Loki: `sum(count_over_time({service_name="notification-service", deployment_environment="dev"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})publish(?:[^a-z0-9_.]|[^a-z0-9_]{2,})notification(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delete(?:[^a-z0-9_.]|[^a-z0-9_]{2,})realtime(?:[^a-z0-9_.]|[^a-z0-9_]{2,})update)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [5m]))`
+- Value: `$lines`.
+- Translation: Datadog's log query in Loki. Datadog searches every service; this reads notification-service, which runs the events listener that logs it (and the only one in Datadog's last week).
+
+### `notification-retention-telemetry-export`
+
+Notification retention: trace flush failed · Datadog [23404556](https://us5.datadoghq.com/monitors/23404556) · notifies in Datadog
+
+Not ported. notification_retention_handler is a Lambda: its logs go to CloudWatch Logs (and from there to Datadog), not to Loki. Grafana's CloudWatch datasource could query them with Logs Insights, but the role it uses (`infra/k8s/observability/aws/modules/pod-identity.nix`) has no `logs:StartQuery`; adding it is a change to the cluster's AWS stack (OpenTofu), which needs an apply.
+
+## `monitors/calls.ts`
+
+Rule group `Datadog calls` (every 1m).
+
+### `native-call-push-failing`
+
+[PROD] Native call pushes failing · Datadog [23404575](https://us5.datadoghq.com/monitors/23404575) · notifies in Datadog
+
+Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-57f04b8c1095-crit` (critical, >= 1)
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:voip(?:[^a-z0-9_.]|[^a-z0-9_]{2,})push(?:[^a-z0-9_.]|[^a-z0-9_]{2,})SNS(?:[^a-z0-9_.]|[^a-z0-9_]{2,})delivery(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | error!~"(?s).*disabled.or.no.longer.exists.*" [1h]))`
+- Value: `$failures`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data. Datadog found no such line in its last 15 days.
+
+## `monitors/oauth.ts`
+
+Rule groups `Datadog oauth` (every 1m), `Datadog oauth every 5m` (every 5m).
+
+### `oauth-linked-token-lookup-failing`
+
+[PROD] OAuth linked-token lookup failing · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-a73e88e8dd02-crit` (critical, >= 3)
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:failed(?:[^a-z0-9_.]|[^a-z0-9_]{2,})to(?:[^a-z0-9_.]|[^a-z0-9_]{2,})read(?:[^a-z0-9_.]|[^a-z0-9_]{2,})linked(?:[^a-z0-9_.]|[^a-z0-9_]{2,})GitHub(?:[^a-z0-9_.]|[^a-z0-9_]{2,})token)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | target=~"connectors.*" [15m]))`
+- Value: `$failures`.
+- Translation: Datadog's log query in Loki, on agent-harness-service, which runs the connectors crate. Prod logs reach Loki when agent-harness-service's prod sending is turned on; until then this rule has no data.
+
+### `oauth-connection-flow-failing`
+
+[PROD] OAuth connection flows failing · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-b419c45db36a-crit` (critical, >= 3), in `Datadog oauth every 5m`
+- `failures`: instant query. Loki: `sum(count_over_time({service_name="agent-harness-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:exchange_code_for_token(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed|MCP(?:[^a-z0-9_.]|[^a-z0-9_]{2,})OAuth(?:[^a-z0-9_.]|[^a-z0-9_]{2,})provider(?:[^a-z0-9_.]|[^a-z0-9_]{2,})rejected(?:[^a-z0-9_.]|[^a-z0-9_]{2,})authorization|Pipedream(?:[^a-z0-9_.]|[^a-z0-9_]{2,})connect(?:[^a-z0-9_.]|[^a-z0-9_]{2,})flow(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | target=~"connectors.*" | error!~"(?s).*(access_denied|user_cancelled|user_canceled).*" | reason!~"(?s).*(access_denied|user_cancelled|user_canceled).*" [1h]))`
+- Value: `$failures`.
+- Translation: Datadog's log query in Loki, on agent-harness-service, which runs the connectors crate. It evaluates every five minutes, not every minute, because each evaluation reads an hour of the service's logs. Prod logs reach Loki when agent-harness-service's prod sending is turned on; until then this rule has no data.
+
+### `oauth-client-credentials-rejected`
+
+[PROD] OAuth app credentials rejected · Datadog not deployed · notifies in Datadog
+
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
+
+- Rules: `dd-f18b8c489640-crit` (critical, >= 1)
+- `rejections`: instant query. Loki: `sum(count_over_time({service_name=~"agent-harness-service|authentication-service|calendar-service|contacts-service|email-service|email-service-pubsub-workers", deployment_environment="prod"} | detected_level=~"error|warn" | error=~"(?s).*(invalid_client|unauthorized_client|incorrect_client_credentials).*" or reason=~"(?s).*(invalid_client|unauthorized_client|incorrect_client_credentials).*" [15m]))`
+- Value: `$rejections`.
+- Translation: Datadog's log query in Loki, over the services that call OAuth providers with an app's credentials (agent-harness-service's connectors, sign-in, mail, calendar and contacts). Datadog searches every prod service; reading all of them every minute costs more than the alert is worth, and in Datadog's last 15 days only agent-harness-service logged a match. Prod logs reach Loki as each service's prod sending is turned on; until then this rule has no data.
+
+## `monitors/ai-editing.ts`
+
+Rule group `Datadog ai-editing` (every 1m).
+
+### `ai-editing-requests-failing`
+
+[PROD] AI editing requests failing for callers · Datadog [22779855](https://us5.datadoghq.com/monitors/22779855) · notifies in Datadog
+
+Comparison: None yet: the callers' prod logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-7af294ae5122-crit` (critical, > 25), `dd-7af294ae5122-warn` (warning, > 12)
+- `failures`: instant query. Loki: `sum(count_over_time({service_name=~"document-cognition-service|cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})returned|editing(?:[^a-z0-9_.]|[^a-z0-9_]{2,})worker(?:[^a-z0-9_.]|[^a-z0-9_]{2,})request(?:[^a-z0-9_.]|[^a-z0-9_]{2,})failed)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" [1h]))`
+- Value: `$failures`.
+- Translation: Datadog's log query in Loki, over both callers' logs. Prod logs reach Loki as each caller's prod sending is turned on; until then this rule has no data. Datadog found no such line in its last 15 days.
+
+## `monitors/logs.ts`
+
+Rule group `Datadog logs` (every 1m).
+
+### `macroai-error-logs`
+
+[MACROAI] Increase in Error logs · Datadog [440085](https://us5.datadoghq.com/monitors/440085) · notifies in Datadog
+
+Not ported. No stack in this repository deploys macroai-query-service, macroai-store-service or macroai-proxy-service, and none of them logged anything in Datadog's last 15 days: Datadog's monitor counts nothing.
+
+### `macroapi-error-logs`
+
+[MACROAPI] Increase in Error Logs · Datadog [440088](https://us5.datadoghq.com/monitors/440088) · notifies in Datadog
+
+Not ported. macro-gql-service-prod is not deployed from this repository and sends its logs only to Datadog (263 error lines in Datadog's last 15 days, under 20 a day against a threshold of 50 in 5 minutes); none reach Loki. Port it if the service's logs reach the cluster.
+
+### `dss-errors-dev`
+
+[DEV] Increased number of errors for DSS · Datadog [1013923](https://us5.datadoghq.com/monitors/1013923) · sends nothing in Datadog
+
+Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: 29 of Datadog's 32 episodes match, each start and end within a minute but one critical start 5 minutes late (11-24 21:53), and every critical episode is among them. The 3 missed are warning-only episodes of 1 to 4 minutes (11-24 08:25, 11-25 17:36 and 17:38), where Loki counted 98 and 99 lines against Datadog's more than 100.
+
+- Rules: `dd-f46eabd09e5d-crit` (critical, > 200), `dd-f46eabd09e5d-warn` (warning, > 100)
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | detected_level="error" | error!~"(?s).*(JwtExpired|jwt.is.expired|jwt.expired).*" [5m]))`
+- Value: `$errors`.
+- Translation: Datadog's log query in Loki, on dev's logs. It replaces the dev migration rules `dd-1013923-critical` and `dd-1013923-warning`, which matched the word `error` in the message rather than the record's level.
+
+### `dss-errors-prod`
+
+[PROD] Increased number of errors for DSS · Datadog [1062128](https://us5.datadoghq.com/monitors/1062128) · notifies in Datadog
+
+Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 53 times in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-569e5bef48ad-crit` (critical, > 800)
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | detected_level="error" | error!~"(?s).*(JwtExpired|jwt.is.expired|jwt.expired).*" [5m]))`
+- Value: `$errors`.
+- Translation: Datadog's log query in Loki. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+
+### `error-logs-overall`
+
+[PROD] Increase in Error Logs · Datadog [1067730](https://us5.datadoghq.com/monitors/1067730) · notifies in Datadog
+
+Comparison: None yet: prod's email-service-pubsub-workers logs aren't in Loki. Datadog triggered once and warned 6 times in its last 15 days (2026-11-18 to 11-28).
+
+- Rules: `dd-e935feb0c5b6-crit` (critical, > 25000), `dd-e935feb0c5b6-warn` (warning, > 10000)
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="email-service-pubsub-workers", deployment_environment="prod"} |~ "(?i)\\berror\\b" [5m]))`
+- Value: `$errors`.
+- Translation: Datadog counts lines with the word `error` from services whose Datadog name ends in `-prod`, less macroai-proxy-service-prod's. In Datadog's last week those were email-service-pubsub-workers-prod (1.4 million), two Lambdas whose logs stay in CloudWatch Logs (ws-api-gateway-authorizer-lambda-prod, 68 thousand; docx-unzip-lambda-prod, under a thousand) and macro-gql-service-prod (92, Datadog only); macroai-proxy-service-prod logged nothing. Services named without the suffix, as the newer ones are, never counted, except the document processor's (`service:document-processor* @env:prod`), whose services end in `-prod` in prod anyway, logged no line with `error` in Datadog's last 15 days and send no logs to Loki; this rule leaves it out. This reads email-service-pubsub-workers' prod logs, the only one of them that reaches Loki, once its prod sending is turned on; until then this rule has no data.
+
+### `graphql-redis-connect`
+
+[MACROAPI] GraphQL could not connect to Redis · Datadog [1082626](https://us5.datadoghq.com/monitors/1082626) · notifies in Datadog
+
+Not ported. macro-gql-service-prod is not deployed from this repository and sends its logs only to Datadog, which has no such line in its last 15 days; none reach Loki. Port it if the service's logs reach the cluster.
+
+### `high-channel-invites`
+
+High Channel Invites · Datadog [1333499](https://us5.datadoghq.com/monitors/1333499) · notifies in Datadog
+
+Not ported. notification-service no longer logs `processing message` with a `notification_event_type` or `sender_id` field: nothing in the code writes that line, and Datadog has none in its last 15 days, so Datadog's monitor counts nothing and stays OK. A Grafana rule would read nothing too. Counting invites per sender needs the code that sends them to log or count them with the sender, and a rule on that.
+
+### `channel-invite-spam-dev`
+
+[Channel Invites] [DEV] Potential Email Spam on Channel Invites · Datadog [4876245](https://us5.datadoghq.com/monitors/4876245) · sends nothing in Datadog
+
+Not ported. notification-service no longer logs `processing message` with a `notification_event_type` or `sender_id` field: nothing in the code writes that line, and Datadog has none in its last 15 days, so Datadog's monitor counts nothing and stays OK. A Grafana rule would read nothing too. Counting invites per sender needs the code that sends them to log or count them with the sender, and a rule on that. The dev migration rules `dd-4876245-critical` and `dd-4876245-warning`, which read the same line in Loki, are deleted.
+
+### `channel-invite-spam-prod`
+
+[Channel Invites] [PROD] Potential Email Spam on Channel Invites · Datadog [4876618](https://us5.datadoghq.com/monitors/4876618) · notifies in Datadog
+
+Not ported. notification-service no longer logs `processing message` with a `notification_event_type` or `sender_id` field: nothing in the code writes that line, and Datadog has none in its last 15 days, so Datadog's monitor counts nothing and stays OK. A Grafana rule would read nothing too. Counting invites per sender needs the code that sends them to log or count them with the sender, and a rule on that.
 
 ## `monitors/rds.ts`
 
@@ -221,27 +760,27 @@ Not ported. macro-db-prod has no `BurstBalance` in CloudWatch (its storage type 
 
 Low freeable memory for {{database_instance.name}} · Datadog [16918778](https://us5.datadoghq.com/monitors/16918778) · notifies in Datadog
 
-Comparison: Not compared yet.
+Comparison: Live from 2026-11-30 08:03 UTC, the rule's first hour: observability-grafana critical in both (174 MB free). Datadog is also in Alert for macro-connect-prod-db (1.1 GB free), under its older 2 GB threshold only, and this rule isn't.
 
 #### us-east-1
 
 - Rules: `dd-0032d8593878-crit` (critical, < 250000000), `dd-0032d8593878-warn` (warning, < 500000000)
 - `freeable`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeableMemory {DBInstanceIdentifier=fusionauthdb-prod|macro-connect-prod-db|macro-db-prod|macro-db-prod-read-replica} Average` per minute
 - Value: `$freeable`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before https://github.com/macro-inc/macro/pull/9608 (2 GB, warning 3 GB), which the small instances are always under: it is in Alert for macro-connect-prod-db and observability-grafana, and this rule isn't.
+- Translation: Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before https://github.com/macro-inc/macro/pull/9608 (2 GB, warning 3 GB), which the small instances are always under.
 
 #### us-east-2
 
 - Rules: `dd-c81519497ae6-crit` (critical, < 250000000), `dd-c81519497ae6-warn` (warning, < 500000000)
 - `freeable`: mean over 1h, 15m late. CloudWatch us-east-2: `AWS/RDS FreeableMemory {DBInstanceIdentifier=observability-grafana} Average` per minute
 - Value: `$freeable`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before https://github.com/macro-inc/macro/pull/9608 (2 GB, warning 3 GB), which the small instances are always under: it is in Alert for macro-connect-prod-db and observability-grafana, and this rule isn't.
+- Translation: Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before https://github.com/macro-inc/macro/pull/9608 (2 GB, warning 3 GB), which the small instances are always under.
 
 ### `rds-high-iops`
 
 Database high iops for {{database_instance.name}} · Datadog [16918920](https://us5.datadoghq.com/monitors/16918920) · notifies in Datadog
 
-Comparison: Not compared yet.
+Comparison: Live from 2026-11-30 08:03 UTC, the rule's first hour: macro-db-prod critical (13 thousand IOPS) and its read replica warning (9.4 thousand), as in Datadog (Alert since 06:38, Warn since 07:47).
 
 #### us-east-1
 
@@ -484,6 +1023,28 @@ Comparison: Not compared yet.
 - Value: `$connections`; no data keeps the last state, and a missing series keeps its state for a day.
 - Translation: Active connections per minute (CloudWatch's Sum), averaged over 15 minutes. Datadog sums the load balancer's per-zone series, which add up to CloudWatch's load balancer series (6284 = 2168 + 2115 + 2001 when compared).
 
+### `graphql-soup-resolver-error-logs`
+
+[PROD] GraphQL soup: {{[@graphql.resource].name}} resolver error logs high · Datadog [23404573](https://us5.datadoghq.com/monitors/23404573) · notifies in Datadog
+
+Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 57 times and warned 172 times in its last 15 days (2026-11-15 to 11-30).
+
+- Rules: `dd-82fa3bf33c03-crit` (critical, > 50), `dd-82fa3bf33c03-warn` (warning, > 20)
+- `errors`: instant query. Loki: `sum by (graphql_resource) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})resolver(?:[^a-z0-9_.]|[^a-z0-9_]{2,})error)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
+- Value: `$errors`.
+- Translation: Datadog's log query in Loki, per `graphql_resource` (Datadog's `@graphql.resource`). Validated on dev's logs, where the same query finds resolver errors by operation. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+
+### `graphql-soup-web-cache-logs`
+
+[PROD] GraphQL soup: web-app graphql-cache error logs · Datadog [23404589](https://us5.datadoghq.com/monitors/23404589) · notifies in Datadog
+
+Comparison: None yet: prod browsers' logs aren't in Loki. Datadog has no event for it in its last 15 days.
+
+- Rules: `dd-2caa6f9b1f85-crit` (critical, > 150), `dd-2caa6f9b1f85-warn` (warning, > 75)
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="web-app"} |~ "(?i)(?:^|[^a-z0-9_.]|(?:^|[^a-z0-9_])\\.)(?:graphql(?:[^a-z0-9_.]|[^a-z0-9_]{2,})cache)(?:$|[^a-z0-9_.]|\\.(?:$|[^a-z0-9_]))" | detected_level="error" [15m]))`
+- Value: `$errors`.
+- Translation: Datadog's log query in Loki: the browser's logs in every environment, as Datadog's query has no `env`. Browsers send their logs to Loki only from development builds so far; prod browsers send to Datadog (330 matching lines in its last week). The rule reads `graphql-cache` as the two words in sequence with any separators between them but a lone dot (`graphql.cache` is one word to Datadog's tokenizer); whether Datadog also matches the words apart its last 15 days can't tell: no error line had them apart.
+
 ## `monitors/load-balancer.ts`
 
 Rule groups `Datadog load-balancer` (every 1m), `Datadog load-balancer every 5m` (every 5m).
@@ -649,7 +1210,7 @@ Rule group `Datadog macrodb every 5m` (every 5m).
 
 [PROD] macro-db-prod free storage forecast to run low within a week · Datadog [23404619](https://us5.datadoghq.com/monitors/23404619) · notifies in Datadog
 
-Comparison: Not compared yet.
+Comparison: Live from 2026-11-30 08:06 UTC, its first evaluations: both instances critical (the band's low edge within the week: 37 GB for macro-db-prod, 118 GB for its replica), as in Datadog, which has been in Alert on both since 11-27 07:16 UTC.
 
 - Rules: `dd-b9093b523f81-crit` (critical, <= 500000000000), in `Datadog macrodb every 5m`
 - `points`: count over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)`

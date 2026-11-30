@@ -87,7 +87,8 @@ let
     noData = "KeepLast";
     critical = 250000000;
     warning = 500000000;
-    translation = "Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before https://github.com/macro-inc/macro/pull/9608 (2 GB, warning 3 GB), which the small instances are always under: it is in Alert for macro-connect-prod-db and observability-grafana, and this rule isn't.";
+    translation = "Per instance, a rule per region, with the thresholds in `monitors/rds.ts` (250 MB, warning 500 MB). Datadog still runs the ones before https://github.com/macro-inc/macro/pull/9608 (2 GB, warning 3 GB), which the small instances are always under.";
+    comparison = "Live from 2026-11-30 08:03 UTC, the rule's first hour: observability-grafana critical in both (174 MB free). Datadog is also in Alert for macro-connect-prod-db (1.1 GB free), under its older 2 GB threshold only, and this rule isn't.";
   };
   iops = region: {
     monitor = "rds-high-iops";
@@ -110,6 +111,7 @@ let
     critical = 10000;
     warning = 9000;
     translation = "Read and write IOPS per instance, each averaged over the hour, a rule per region. Datadog's `.as_rate()` changes nothing on a per-second gauge.";
+    comparison = "Live from 2026-11-30 08:03 UTC, the rule's first hour: macro-db-prod critical (13 thousand IOPS) and its read replica warning (9.4 thousand), as in Datadog (Alert since 06:38, Warn since 07:47).";
   };
   # Every five minutes of the prod instances' connections, each a series
   # labelled with its instance.
