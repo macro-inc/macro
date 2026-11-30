@@ -155,8 +155,13 @@ agent) is `hidden`. The harness calls `add_follower` beside `set_turn_prompter`
 for a prompt typed into the session itself (`QueuedEntry::direct_prompter`: a
 human prompt with no `announce` origin and no trigger `context`), recording an
 `agent_session_follower` row; Soup lists hidden sessions for their followers.
-Thread mentions, runtime-forwarded triggers, system and bot turns record
-nothing. Following never grants access.
+A session a task assignment opens (origin `task_assigned`, or
+`project_inherited` when a task takes a Project's agents) is followed by its
+owner in the transaction that creates it (`SessionPurpose::owner_follows`),
+managed or opened by an external runtime: the owner is the person behind the
+assignment, or the runtime's acting user. Thread mentions stay unfollowed, as
+do runtime-forwarded triggers, system and bot turns. Following never grants
+access.
 
 Session names: the first prompt names a session (`set_name_if_default`), and
 after each turn that ends with a reply, `domain/retitle.rs` hands the
@@ -210,8 +215,9 @@ skips the turn before any model call; unset or unreadable, summaries run.
   (`outbound/postgres/source.rs`). It holds references only, as
   `trigger_context::TriggerOrigin`. Null means unknown: a session older than this,
   an unclaimed warm session, or an older runtime. It describes a session; `source`
-  and `visibility` decide what happens to it (only `is_background` also reads the
-  origin), and a runtime's claim never sets them.
+  and `visibility` decide what happens to it (only `is_background` and the
+  owner's follow at creation also read the origin), and a runtime's claim never
+  sets them.
   Whoever can view a session reads its origin: `AgentSessionResponse`, the SDK's
   `AgentSession.origin()`, and `ReadAgentSession`.
 - Where a session is shown is `agent_session.visibility` (`listed`,

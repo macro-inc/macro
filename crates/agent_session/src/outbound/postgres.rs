@@ -154,6 +154,28 @@ impl<B: BotFacts> PgAgentSessionRepo<B> {
         self.list_policy = policy;
         self
     }
+
+    /// Record `user` as following session `id`, on its own or inside the
+    /// transaction that creates the session. Following again changes nothing.
+    async fn insert_follower<'e>(
+        executor: impl sqlx::PgExecutor<'e>,
+        id: AgentSessionId,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<()> {
+        sqlx::query!(
+            r#"
+            INSERT INTO agent_session_follower (agent_session_id, user_id)
+            VALUES ($1, $2)
+            ON CONFLICT DO NOTHING
+            "#,
+            id.as_uuid(),
+            user.as_ref(),
+        )
+        .execute(executor)
+        .await
+        .context("failed to record the session's follower")?;
+        Ok(())
+    }
 }
 
 /// The wire name for a [`SessionStatus`] and, for `SessionStatus::Event`, the
@@ -585,6 +607,12 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
             .context("failed to grant the originating channel access to the agent session")?;
         }
 
+        // A session opened by an assignment is its owner's to follow from the
+        // start; recording it with the row means no read ever sees it unlisted.
+        if purpose.owner_follows(&origin) {
+            Self::insert_follower(&mut *transaction, id, &owner_user).await?;
+        }
+
         // Creating a session counts as viewing it, as it does for chats: the
         // row is what Soup's `viewed_at` and the frecency ranking read, so
         // without it a brand-new session would rank below everything the
@@ -990,19 +1018,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
     }
 
     async fn add_follower(&self, id: AgentSessionId, user: &MacroUserIdStr<'static>) -> Result<()> {
-        sqlx::query!(
-            r#"
-            INSERT INTO agent_session_follower (agent_session_id, user_id)
-            VALUES ($1, $2)
-            ON CONFLICT DO NOTHING
-            "#,
-            id.as_uuid(),
-            user.as_ref(),
-        )
-        .execute(&self.pool)
-        .await
-        .context("failed to record the session's follower")?;
-        Ok(())
+        Self::insert_follower(&self.pool, id, user).await
     }
 
     async fn turn_prompter(&self, id: AgentSessionId) -> Result<Option<TurnPrompter>> {

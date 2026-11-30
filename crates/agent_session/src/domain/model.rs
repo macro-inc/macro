@@ -256,8 +256,9 @@ impl SessionPurpose {
     /// DM-backing and thread sessions (any agent started by a mention or an
     /// assignment in a thread) are reached through what they back, so they
     /// are hidden until someone prompts them directly (see
-    /// [`AgentSessionRepo::add_follower`](super::ports::AgentSessionRepo::add_follower));
-    /// a routine's run follows its routine.
+    /// [`AgentSessionRepo::add_follower`](super::ports::AgentSessionRepo::add_follower))
+    /// or, for an assignment, its owner follows it from creation (see
+    /// [`Self::owner_follows`]); a routine's run follows its routine.
     pub fn visibility(self, thread_id: Option<Uuid>, hide_agent_dms: bool) -> SessionVisibility {
         let hidden = match self {
             Self::Warm => true,
@@ -272,6 +273,25 @@ impl SessionPurpose {
         } else {
             SessionVisibility::Listed
         }
+    }
+
+    /// Whether the owner follows a session created for this purpose from the
+    /// moment it exists, which lists it for them though it is hidden.
+    ///
+    /// A task assignment, or a task inheriting a Project's agents, opens the
+    /// session for the person behind the change, who owns it: the session is
+    /// theirs to follow, in their Agents list and feeds and as something a
+    /// ping can link to. A mention stays hidden until someone prompts it from
+    /// the session itself; its thread is where it is read. Only the owner, who
+    /// can already open the session, is ever followed here.
+    #[must_use]
+    pub fn owner_follows(self, origin: &trigger_context::TriggerOrigin) -> bool {
+        self == Self::Standalone
+            && matches!(
+                origin,
+                trigger_context::TriggerOrigin::TaskAssigned { .. }
+                    | trigger_context::TriggerOrigin::ProjectInherited { .. }
+            )
     }
 
     /// Who starts a session created for this purpose.

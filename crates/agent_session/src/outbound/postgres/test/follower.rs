@@ -55,3 +55,101 @@ async fn following_records_each_person_once_and_grants_nothing(pool: PgPool) {
     assert_eq!(access().await, access_before);
     assert_eq!(history().await, history_before);
 }
+
+async fn followers(pool: &PgPool, session: AgentSessionId) -> Vec<String> {
+    sqlx::query_scalar!(
+        "SELECT user_id FROM agent_session_follower WHERE agent_session_id = $1 ORDER BY user_id",
+        session.as_uuid(),
+    )
+    .fetch_all(pool)
+    .await
+    .expect("read the session's followers")
+}
+
+/// A session a task assignment opens, by a person, by an agent for a person,
+/// or by a task inheriting a Project's agents, is hidden like any thread
+/// session but followed by its owner from creation, which lists it for them.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_assignment_session_is_followed_by_its_owner_from_creation(pool: PgPool) {
+    use trigger_context::TriggerOrigin;
+    use trigger_context::origin::{AgentActor, Caller, Lineage};
+
+    let repo = test_repo(&pool);
+    let bot_id = create_test_bot(&pool).await;
+    let person = Caller::Person {
+        user: user_id(OWNER),
+    };
+    let agent = Caller::Agent(AgentActor {
+        bot: bot_id,
+        on_behalf_of: user_id(OWNER),
+        lineage: Lineage::Unattributed,
+    });
+    let task = macro_uuid::generate_uuid_v7().to_string();
+    let cases = [
+        (
+            "assigned by a person",
+            TriggerOrigin::TaskAssigned {
+                by: person.clone(),
+                task: task.clone(),
+            },
+        ),
+        (
+            "assigned by an agent for a person",
+            TriggerOrigin::TaskAssigned {
+                by: agent.clone(),
+                task: task.clone(),
+            },
+        ),
+        (
+            "inherited from a project",
+            TriggerOrigin::ProjectInherited {
+                by: person,
+                task,
+                project: macro_uuid::generate_uuid_v7(),
+            },
+        ),
+    ];
+    for (name, origin) in cases {
+        let (_channel, thread, message) = insert_originating_thread_fixture(&pool).await;
+        let session = create_session(
+            &repo,
+            CreateAgentSessionParams {
+                origin,
+                ..new_session(bot_id, Some(thread), Some(message))
+            },
+        )
+        .await;
+
+        assert_eq!(session.visibility, SessionVisibility::Hidden, "{name}");
+        assert_eq!(
+            followers(&pool, session.id).await,
+            vec![OWNER.to_string()],
+            "{name}"
+        );
+    }
+}
+
+/// A session a mention in a thread opens stays hidden and unfollowed: its
+/// thread is where it is read, until someone prompts it from the session.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mention_session_is_followed_by_nobody(pool: PgPool) {
+    let repo = test_repo(&pool);
+    let bot_id = create_test_bot(&pool).await;
+    let (_channel, thread, message) = insert_originating_thread_fixture(&pool).await;
+    let session = create_session(
+        &repo,
+        CreateAgentSessionParams {
+            origin: trigger_context::TriggerOrigin::Mentioned {
+                by: trigger_context::origin::Caller::Person {
+                    user: user_id(OWNER),
+                },
+                message_id: message,
+            },
+            ..new_session(bot_id, Some(thread), Some(message))
+        },
+    )
+    .await;
+
+    assert_eq!(session.visibility, SessionVisibility::Hidden);
+    assert!(followers(&pool, session.id).await.is_empty());
+}
