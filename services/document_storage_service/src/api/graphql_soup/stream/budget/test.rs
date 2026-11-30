@@ -53,10 +53,19 @@ impl RateBudgetPort for Counters {
 impl Counters {
     /// The page time `user` spent, in milliseconds.
     fn page_ms(&self, user: &str) -> u64 {
+        self.count(&page_time_key(user))
+    }
+
+    /// The starts `user` spent this minute.
+    fn starts(&self, user: &str) -> u64 {
+        self.count(&starts_key(user))
+    }
+
+    fn count(&self, key: &RateLimitKey) -> u64 {
         self.counts
             .lock()
             .unwrap()
-            .get(page_time_key(user).as_bytes())
+            .get(key.as_bytes())
             .copied()
             .unwrap_or(0)
     }
@@ -109,6 +118,31 @@ async fn a_page_past_the_hours_page_time_ends_the_stream_and_refuses_the_next() 
             retry_after: Duration::from_secs(60 * 60)
         }
     );
+}
+
+#[tokio::test]
+async fn a_start_refused_for_page_time_spends_no_start() {
+    let counters = Counters::default();
+    let budget = SyncStreamBudget::new(counters.clone());
+    assert_eq!(budget.admit(USER).await, Admission::Admitted);
+    assert_eq!(
+        budget
+            .charge(USER, Duration::from_millis(PAGE_MS_PER_HOUR))
+            .await,
+        Charge::Spent
+    );
+
+    for _ in 0..=STARTS_PER_MINUTE {
+        assert_eq!(
+            budget.admit(USER).await,
+            Admission::Refused {
+                retry_after: Duration::from_secs(60 * 60)
+            }
+        );
+    }
+
+    // Only the stream that ran counted a start.
+    assert_eq!(counters.starts(USER), 1);
 }
 
 #[tokio::test]

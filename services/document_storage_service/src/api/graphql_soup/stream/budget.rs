@@ -103,8 +103,10 @@ impl<B: RateBudgetPort> SyncStreamBudget<B> {
             .unwrap_or_else(|_| Err(rootcause::report!("the budget store timed out")))
     }
 
-    /// Counts a stream start. Refused when the user started too many this
-    /// minute or has spent the hour's page time.
+    /// Counts a stream start. Refused when the user has spent the hour's
+    /// page time or started too many this minute. Page time is asked first,
+    /// so a start refused for it spends no start: only a stream that can run
+    /// counts one.
     #[tracing::instrument(
         name = "soup.sync_stream.budget_admit",
         skip_all,
@@ -117,13 +119,13 @@ impl<B: RateBudgetPort> SyncStreamBudget<B> {
     pub(super) async fn admit(&self, user: &str) -> Admission {
         let span = tracing::Span::current();
         for (key, config, cost, budget) in [
-            (starts_key(user), starts(), 1, "starts"),
             (
                 page_time_key(user),
                 page_time(),
                 PAGE_MS_TO_START,
                 "page_time",
             ),
+            (starts_key(user), starts(), 1, "starts"),
         ] {
             match self.spend(key, config, cost).await {
                 Ok(Ok(_)) => {}
