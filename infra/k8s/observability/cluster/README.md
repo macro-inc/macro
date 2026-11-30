@@ -307,12 +307,18 @@ its trace ID, over the headless Service's DNS. Each replica:
   before anything is dropped. Series carry the replica's name in `sampler`, so
   sum across it. Span metrics break each service down by `endpoint` (a route
   with its method, a call's URL template, a topic, else the span's name),
-  `peer` (who a call or message goes to) and `http_response_status_code`;
+  `peer` (who a call or message goes to: a host outside macro.com is cut to its
+  last two labels) and `http_response_status_code`;
   `modules/sampler/dimensions.nix` says how, and local and CI stacks get none
-  of the three. Their latency, `traces_spanmetrics_latency`, is a native
+  of the three. Internal spans count there by service only; their names go to
+  `traces_operations_*`, with `endpoint` set to the name. Their latency,
+  `traces_spanmetrics_latency` (and `traces_operations_latency`), is a native
   histogram (`histogram_quantile(0.95, sum(rate(traces_spanmetrics_latency[5m])))`,
   no `_bucket`). `traces_versions_calls_total` counts calls by `service_version`
-  for the services that set it;
+  for the services that set it, outside CI and local stacks. Each family keeps
+  1,000 label sets per service on each replica (100 for versions); past that, a
+  service's spans count in one series with only `service` and
+  `otel_metric_overflow="true"`;
 - holds a trace 30 seconds, then keeps it if a policy in
   `modules/sampler/policies.nix` matches: from prod, every trace with an error,
   every served request of 1 s or more, and a tenth of the rest; from any

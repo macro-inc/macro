@@ -26,6 +26,7 @@ let
 
   sampling = import ./policies.nix { inherit lib; } { inherit replicas; };
   apm = import ./dimensions.nix { inherit lib; };
+  dimensionList = lib.concatMapStringsSep "\n" (a: ''dimension { name = "${a}" }'');
   statementList = indent: lines: lib.concatMapStringsSep "\n" (s: "${indent}`${s}`,") lines;
 
   # Spans wait this long for the rest of their trace. Sized with the load
@@ -45,12 +46,11 @@ let
     POLICIES = sampling.policies;
     ROOT_STATEMENTS = sampling.rootStatements;
     APM_STATEMENTS = statementList "      " apm.statements;
-    APM_DIMENSIONS = lib.concatMapStringsSep "\n" (a: ''dimension { name = "${a}" }'') (
-      lib.attrValues apm.labels
-    );
+    APM_DIMENSIONS = dimensionList apm.dimensions.all;
+    OPERATION_DIMENSIONS = dimensionList apm.dimensions.operations;
     APM_LABELS = statementList "      " (
       lib.mapAttrsToList (
-        label: from:
+        from: label:
         ''set(attributes["${label}"], attributes["${from}"]) where attributes["${from}"] != nil''
       ) apm.labels
     );

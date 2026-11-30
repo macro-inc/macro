@@ -98,7 +98,9 @@ The [README](README.md) has the application list, bootstrap and contract with
   `nixos/ingest.alloy` changes this render; re-render with it.
 - Span metric latency is a native histogram: query `traces_spanmetrics_latency`, not
   `_bucket`. A new span metric label costs series in every service; measure it first
-  (Mimir allows 20,000 series per metric).
+  (Mimir allows 20,000 series per metric). A connector's
+  `aggregation_cardinality_limit` caps each service on each replica, not the metric.
+  Never use a URL path, a full host or an id as a label value (`dimensions.nix`).
 - Derived metrics are delta samples: query them with `sum_over_time`, never `rate` or
   `increase` (`modules/derived-metrics/MAPPING.md`).
 - Grafana's contact point **Test** button sends even while `notify` is false.
