@@ -209,6 +209,29 @@ test('someone who joined a team is welcomed to it, never to workspace creation',
   ).toBeVisible();
 });
 
+test('a long team name wraps inside a phone screen', async ({ page }) => {
+  const name = 'Northwindtradingcompanyinternational';
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFixture(page, '/?view=flow', {
+    teams: [{ name, ownerId: 'macro|owner@example.com' }],
+  });
+  const welcome = heading(page, `Welcome to ${name}`);
+  await expect(welcome).toBeVisible();
+  const fit = await welcome.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      overflows: element.scrollWidth > element.clientWidth,
+      left: box.left,
+      right: box.right,
+      viewport: window.innerWidth,
+    };
+  });
+  expect(fit.overflows).toBe(false);
+  expect(fit.left).toBeGreaterThanOrEqual(0);
+  expect(fit.right).toBeLessThanOrEqual(fit.viewport);
+  await proofShot(page, 'teammate-long-name-phone');
+});
+
 test('a new user without a team still creates a workspace', async ({
   page,
 }) => {

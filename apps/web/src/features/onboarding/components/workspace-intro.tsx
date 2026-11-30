@@ -80,7 +80,7 @@ export function WorkspaceIntro(props: {
     >
       <h1
         tabindex="-1"
-        class="font-[Roboto_Slab_Variable] text-[30px] font-[315] leading-[1.2] tracking-[-.025em] outline-none [text-wrap:balance] sm:text-[36px]"
+        class="w-full font-[Roboto_Slab_Variable] text-[30px] font-[315] leading-[1.2] tracking-[-.025em] outline-none wrap-anywhere [text-wrap:balance] sm:text-[36px]"
       >
         <Show when={props.teamName} fallback="Create your workspace">
           {(name) => `Welcome to ${name()}`}
