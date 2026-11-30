@@ -17,7 +17,7 @@ import type { PatchTeamRequestUserRoleUpdates } from './patchTeamRequestUserRole
  */
 export interface PatchTeamRequest {
   default_link_share?: PatchTeamRequestDefaultLinkShare;
-  /** The `https://` URL of the team's icon. Omit to leave unchanged or
+  /** The http(s) URL of the team's icon. Omit to leave unchanged or
 pass `null` to remove it. */
   icon_url?: PatchTeamRequestIconUrl;
   language?: PatchTeamRequestLanguage;

@@ -4985,7 +4985,7 @@ async fn test_patch_team_empty_role_updates() {
 }
 
 #[tokio::test]
-async fn test_patch_team_rejects_non_https_icon_url() {
+async fn test_patch_team_rejects_non_http_icon_url() {
     let team_id = uuid::Uuid::from_u128(1);
     let owner_id = MacroUserIdStr::parse_from_str("macro|owner@example.com")
         .unwrap()

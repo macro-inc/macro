@@ -6,7 +6,7 @@
  */
 
 /**
- * The `https://` URL of the team's icon. Omit to leave unchanged or
+ * The http(s) URL of the team's icon. Omit to leave unchanged or
 pass `null` to remove it.
  */
 export type PatchTeamRequestIconUrl = string | null;

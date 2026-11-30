@@ -688,7 +688,7 @@ pub struct PatchTeamRequest {
     /// unchanged or pass `null` to let each member's browser decide.
     #[serde(default, deserialize_with = "double_option")]
     pub language: Option<Option<Language>>,
-    /// The `https://` URL of the team's icon. Omit to leave unchanged or
+    /// The http(s) URL of the team's icon. Omit to leave unchanged or
     /// pass `null` to remove it.
     #[serde(default, deserialize_with = "double_option")]
     pub icon_url: Option<Option<String>>,
@@ -788,7 +788,7 @@ pub struct Team {
     /// The interface language for the team's members, unless a member picks
     /// their own. `None` lets each member's browser decide.
     pub(crate) language: Option<Language>,
-    /// The `https://` URL of the team's uploaded icon, or `None` when the
+    /// The http(s) URL of the team's uploaded icon, or `None` when the
     /// team has none.
     pub(crate) icon_url: Option<String>,
 }

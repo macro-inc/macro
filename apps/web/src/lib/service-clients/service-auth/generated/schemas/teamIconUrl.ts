@@ -6,7 +6,7 @@
  */
 
 /**
- * The `https://` URL of the team's uploaded icon, or `None` when the
+ * The http(s) URL of the team's uploaded icon, or `None` when the
 team has none.
  */
 export type TeamIconUrl = string | null;

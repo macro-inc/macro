@@ -2796,11 +2796,13 @@ where
         let team_id =
             macro_uuid::string_to_uuid(&entity_access_receipt.entity().entity_id).unwrap();
 
+        // Local stacks serve static files over plain http.
         if let Some(Some(icon_url)) = &req.icon_url
             && !icon_url.starts_with("https://")
+            && !icon_url.starts_with("http://")
         {
             return Err(TeamError::BadRequest(
-                "team icon must be an https URL".into(),
+                "team icon must be an http(s) URL".into(),
             ));
         }
 

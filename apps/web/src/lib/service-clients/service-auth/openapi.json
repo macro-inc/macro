@@ -9726,7 +9726,7 @@
           },
           "icon_url": {
             "type": ["string", "null"],
-            "description": "The `https://` URL of the team's icon. Omit to leave unchanged or\npass `null` to remove it."
+            "description": "The http(s) URL of the team's icon. Omit to leave unchanged or\npass `null` to remove it."
           },
           "language": {
             "oneOf": [
@@ -10865,7 +10865,7 @@
           },
           "icon_url": {
             "type": ["string", "null"],
-            "description": "The `https://` URL of the team's uploaded icon, or `None` when the\nteam has none."
+            "description": "The http(s) URL of the team's uploaded icon, or `None` when the\nteam has none."
           },
           "id": {
             "type": "string",
