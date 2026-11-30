@@ -134,6 +134,37 @@ const click = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole('button', { name }));
 
 describe('onboarding flow', () => {
+  it('welcomes someone who joined a team to it, never showing workspace creation first', async () => {
+    const { fake } = setup({
+      world: { teams: [{ name: 'Northwind', ownerId: FAKE_INVITER_ID }] },
+      teamsLatencyMs: 20,
+    });
+
+    // The flow is ready but the team list is still being confirmed.
+    expect(screen.getByRole('status', { name: 'Loading setup' })).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Create your workspace' })
+    ).toBeNull();
+
+    await heading('Welcome to Northwind');
+    expect(
+      screen.getByText(
+        'Choose your accent color. You’ll connect your accounts and tools next.'
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/invite teammates/)).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Sky' }));
+    click('Get started');
+    expect(fake.calls()).toContain('applyAccent:#7abde5');
+    await heading('Which features do you want to try first?');
+  });
+
+  it('keeps workspace creation for the owner of their own team', async () => {
+    setup({ world: { teams: [{ name: 'Mine', ownerId: FAKE_VIEWER_ID }] } });
+    await heading('Create your workspace');
+    expect(screen.queryByRole('heading', { name: /Welcome to/ })).toBeNull();
+  });
+
   it('shows workspace creation when the team list cannot load', async () => {
     setup({
       world: {

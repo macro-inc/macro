@@ -65,3 +65,15 @@ export function validInviteEmails(
     (value) => isPlausibleEmail(value) && value !== ownEmail
   );
 }
+
+/**
+ * The team someone else owns that the viewer already belongs to (an invite,
+ * an invite link or a domain join): onboarding welcomes them to it instead of
+ * asking them to create a workspace. A team the viewer created is their own.
+ */
+export function joinedTeamName(
+  teams: readonly { name: string; ownerId: string }[],
+  viewerId: string
+): string | undefined {
+  return teams.find((team) => team.ownerId !== viewerId)?.name;
+}

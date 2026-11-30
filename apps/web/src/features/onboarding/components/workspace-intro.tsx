@@ -8,6 +8,7 @@ import {
   type JSX,
   onCleanup,
   onMount,
+  Show,
 } from 'solid-js';
 import {
   WORKSPACE_ACCENTS,
@@ -17,9 +18,14 @@ import { ContinueButton } from './controls';
 import { MacroMarkIcon } from './macro-mark-icon';
 import './workspace-intro.css';
 
-/** An onboarding-only introduction; the public homepage keeps its own hero. */
+/**
+ * An onboarding-only introduction; the public homepage keeps its own hero.
+ * Someone who already joined a team (`teamName`) is welcomed to it instead of
+ * being asked to create a workspace, and has no teammates to invite next.
+ */
 export function WorkspaceIntro(props: {
   accent: WorkspaceAccent;
+  teamName?: string;
   onSelectAccent: (name: string) => void;
   onContinue: (color: string) => void;
   action?: JSX.Element;
@@ -76,11 +82,17 @@ export function WorkspaceIntro(props: {
         tabindex="-1"
         class="font-[Roboto_Slab_Variable] text-[30px] font-[315] leading-[1.2] tracking-[-.025em] outline-none [text-wrap:balance] sm:text-[36px]"
       >
-        Create your workspace
+        <Show when={props.teamName} fallback="Create your workspace">
+          {(name) => `Welcome to ${name()}`}
+        </Show>
       </h1>
       <p class="mt-6 max-w-[460px] font-[Inter_Variable] text-sm leading-6 text-ink-muted sm:text-[15px] [text-wrap:balance]">
-        Choose your workspace color. You’ll connect accounts and invite
-        teammates next.
+        <Show
+          when={props.teamName}
+          fallback="Choose your workspace color. You’ll connect accounts and invite teammates next."
+        >
+          Choose your accent color. You’ll connect your accounts and tools next.
+        </Show>
       </p>
       <div
         class="relative mt-6 flex h-32 w-full max-w-[400px] items-center justify-center sm:mt-8 sm:h-44"

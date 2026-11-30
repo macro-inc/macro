@@ -25,6 +25,8 @@ export function StoryStage(props: {
   children: JSX.Element;
   durationMs?: number;
   welcomeAction?: JSX.Element;
+  /** The team the viewer already joined; the welcome slide greets them to it. */
+  teamName?: string;
 }) {
   const [shown, setShown] = createSignal(untrack(() => props.step));
   const [moving, setMoving] = createSignal(false);
@@ -259,6 +261,7 @@ export function StoryStage(props: {
         <Match when={shown() === 'welcome'}>
           <WorkspaceIntro
             accent={props.accent}
+            teamName={props.teamName}
             onSelectAccent={props.onSelectAccent}
             onContinue={props.onWorkspaceContinue}
             action={props.welcomeAction}

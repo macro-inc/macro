@@ -25,6 +25,7 @@ import {
   previousOnboardingStep,
   type StepOutcome,
 } from '../core/steps';
+import { joinedTeamName } from '../core/team';
 import { createFlowFinish } from '../primitives/flow-finish';
 import { createOnboardingFlow } from '../primitives/onboarding-flow';
 import { EmailStep } from './email-step';
@@ -137,6 +138,18 @@ export function OnboardingFlowView(props: {
     const teams = teamDirectory.teams();
     return target === 'team' && teams.t === 'ready' && teams.value.length > 0;
   };
+  // Someone who already joined a team is welcomed to it instead of being asked
+  // to create a workspace. The welcome waits for the confirmed team list so it
+  // never flashes the creation copy first; a failed read keeps that copy
+  // rather than holding up setup.
+  const joinedTeam = () => {
+    const teams = teamDirectory.teams();
+    const viewer = context.viewer();
+    if (teams.t !== 'ready' || viewer.t !== 'signed-in') return undefined;
+    return joinedTeamName(teams.value, viewer.viewer.id);
+  };
+  const welcomeAwaitsTeams = () =>
+    storyStep() === 'welcome' && teamDirectory.teams().t === 'loading';
   const licensed = () => {
     const viewer = context.viewer();
     return viewer.t === 'signed-in' && viewer.viewer.licensed;
@@ -244,10 +257,14 @@ export function OnboardingFlowView(props: {
     >
       <div ref={content} class="flex flex-col gap-8">
         <Switch fallback={<StepFallback />}>
+          <Match when={welcomeAwaitsTeams()}>
+            <StepFallback />
+          </Match>
           <Match when={storyStep()}>
             {(story) => (
               <StoryStageView
                 step={story()}
+                teamName={joinedTeam()}
                 onNext={() => advance()}
                 onWorkspaceContinue={(color) => {
                   const viewer = context.viewer();

@@ -9,6 +9,8 @@ export function StoryStageView(props: {
   step: StoryStep;
   onNext: (features?: string[]) => void;
   onWorkspaceContinue: (color: string) => void;
+  /** The team the viewer already joined, welcomed on the first slide. */
+  teamName?: string;
   children?: JSX.Element;
 }) {
   const context = useOnboardingContext();
@@ -22,6 +24,7 @@ export function StoryStageView(props: {
       onSelectAccent={workspaceAccent.select}
       onNext={props.onNext}
       onWorkspaceContinue={props.onWorkspaceContinue}
+      teamName={props.teamName}
     >
       {props.children}
     </StoryStage>
