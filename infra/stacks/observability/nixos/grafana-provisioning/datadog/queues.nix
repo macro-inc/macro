@@ -44,15 +44,15 @@ in
         }
       ];
       # Datadog's `requireFullWindow: true`: a point in the day's first hour
-      # and at most 3 of its 24 hours without one. A series without a point
-      # in the first hour has no value, so it keeps its state; one with more
-      # than 3 empty hours reads as caught up.
-      value = "($lag + 0 * $first) * ($hours >= 21)";
+      # and at most 3 of its 24 hours without one, or the series keeps its
+      # state. Without a point in the first hour the value has none.
+      value = "$lag + 0 * $first";
+      known = "$hours >= 21";
       window = 86400;
       comparator = ">";
       critical = 100;
       noData = "KeepLast";
-      translation = "The smallest five-minute minimum of each group and topic's offset lag over the day: above 100 means it never got within 100 messages of the head all day. As Datadog's `requireFullWindow: true`, a group and topic is judged only on a full day: with a point in its first hour (so a new group can't fire before it has been behind for a day) and at most 3 hours without one. Datadog keeps the last state when the day isn't full; this rule does so for a day without a point in its first hour, and reads one with more than 3 empty hours as caught up.";
+      translation = "The smallest five-minute minimum of each group and topic's offset lag over the day: above 100 means it never got within 100 messages of the head all day. As Datadog's `requireFullWindow: true`, a group and topic is judged only on a full day: with a point in its first hour (so a new group can't fire before it has been behind for a day) and at most 3 hours without one. On a day that isn't full the rule keeps its state, as Datadog does.";
     }
     {
       monitor = "kafka-consumer-lag-high";

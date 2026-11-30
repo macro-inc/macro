@@ -90,9 +90,10 @@ let
           }
           .${entry.noData or "OK"}
         }${
-          lib.optionalString (
-            entry ? recovery
-          ) "; once firing, it resolves only when `${entry.recovery}` is back too"
+          lib.optionalString (entry ? recovery)
+            "; it fires only while `${entry.recovery}` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back"
+        }${
+          lib.optionalString (entry ? known) "; while `${entry.known}` is false the rule keeps its state"
         }."
         "- Translation: ${entry.translation}"
       ]

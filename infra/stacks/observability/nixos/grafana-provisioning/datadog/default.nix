@@ -20,9 +20,12 @@
 #   holds it. `noData = "KeepLast"` keeps a rule's state while its data is
 #   missing, as Datadog's `onMissingData: 'default'` does on an avg, min or max
 #   window (a sum window reads no data as zero), and keeps a missing series'
-#   state for a day of evaluations. `recovery` is Datadog's recovery window: a
-#   second value, which must also be back past `critical` before a firing rule
-#   resolves.
+#   state for a day of evaluations; there an input reduced by `sum` or `count`
+#   that has no points also leaves the value with none. `recovery` is
+#   Datadog's recovery window: a second value, which must also be back past
+#   `critical` before a firing rule resolves. `known` is 1 when Datadog would
+#   judge the window and 0 when it would skip it (its `requireFullWindow`):
+#   while it is 0 the rule keeps its state.
 # - Already a Grafana rule: `status = "in-grafana"`, the `grafanaRules` uids
 #   and the `reason` (where the rule lives and how it differs).
 # - Not ported: `status = "not-ported"` and the `reason`.
@@ -223,8 +226,10 @@ let
         else
           "$mean + ${slope} * (${now} + ${toString hours} * (${slope} < 0)) - ${deviation}";
       window = 604800;
-      # Datadog keeps a forecast's last state when its data stops.
+      # Datadog keeps a forecast's last state when its data stops, and a line
+      # needs two points.
       noData = "KeepLast";
+      known = "$points >= 2";
     };
 
   files = map (file: import file { inherit lib q linearForecast; }) [
@@ -337,13 +342,44 @@ let
     file: monitor: severity:
     let
       delay = monitor.delay or 0;
-      value = monitor.value or ("$" + (builtins.head monitor.inputs).id);
-      part = lib.optionalString (monitor ? part) " (${monitor.part})";
       keepLast = (monitor.noData or "OK") == "KeepLast";
+      # Grafana sums and counts an empty series to 0 even with dropNN, so a
+      # KeepLast monitor's sum and count inputs each get a mean beside them,
+      # which is no value for an empty window and leaves the value with none.
+      counted = builtins.filter (
+        input:
+        builtins.elem (input.reducer or "last") [
+          "sum"
+          "count"
+        ]
+      ) (lib.optionals keepLast monitor.inputs);
+      value =
+        let
+          given = monitor.value or ("$" + (builtins.head monitor.inputs).id);
+        in
+        if counted == [ ] then
+          given
+        else
+          lib.concatMapStrings (input: "0 * \$${input.id}_present + ") counted + "(${given})";
+      part = lib.optionalString (monitor ? part) " (${monitor.part})";
+      past =
+        value:
+        "(is_number(${value}) && ${value} ${monitor.comparator} ${builtins.toJSON monitor.critical})";
+      # 2 when the rule should fire, 0 when it should resolve, and 1 when it
+      # should keep its state; the condition fires at 2 and resolves at 0.
+      # NaN (a forecast's line through one point) is never past a threshold,
+      # since math on NaN is NaN, which Grafana would read as firing.
+      fired =
+        if monitor ? recovery then "${past "$B"} + ${past "$R"}" else "2 * (${condition monitor severity})";
+      held =
+        if monitor ? known then "(${monitor.known}) * (${fired}) + 1 - (${monitor.known})" else fired;
     in
     assert lib.assertMsg (
       !(monitor ? recovery && monitor ? warning)
     ) "${monitor.monitor}: a recovery value takes a critical threshold only";
+    assert lib.assertMsg (
+      !(monitor ? known) || keepLast
+    ) "${monitor.monitor}: `known` needs `noData = \"KeepLast\"`";
     {
       uid = uid monitor severity;
       title = "[SHADOW] ${templated (tag: "<${tag}>") monitor.name}${part} (${severity})";
@@ -415,6 +451,15 @@ let
             // lib.optionalAttrs keepLast { settings.mode = "dropNN"; }
           )
         ) monitor.inputs
+        ++ map (
+          input:
+          expression "${input.id}_present" {
+            type = "reduce";
+            expression = "${input.id}_query";
+            reducer = "mean";
+            settings.mode = "dropNN";
+          }
+        ) counted
         ++ [
           (expression "B" {
             type = "math";
@@ -422,18 +467,21 @@ let
           })
         ]
         ++ (
-          if monitor ? recovery then
-            [
-              (expression "R" {
+          if monitor ? recovery || monitor ? known then
+            lib.optional (monitor ? recovery) (
+              expression "R" {
                 type = "math";
                 expression = monitor.recovery;
-              })
-              # 2 while the alert value is past the threshold, 0 once the
-              # recovery value is back too: the rule fires at 2 and
-              # resolves only at 0, as Datadog's recovery window does.
+              }
+            )
+            ++ [
+              # With a recovery value: 2 while both values are past the
+              # threshold, 0 once both are back, so the rule resolves only
+              # then, as Datadog's recovery window does. While `known` is 0,
+              # 1 whatever the values.
               (expression "D" {
                 type = "math";
-                expression = "($B ${monitor.comparator} ${builtins.toJSON monitor.critical}) + ($R ${monitor.comparator} ${builtins.toJSON monitor.critical})";
+                expression = held;
               })
               (expression "C" {
                 type = "threshold";
