@@ -12,7 +12,10 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PrForeignEntityData } from '../data/queries';
+import {
+  type PrForeignEntityData,
+  prForeignEntityQueryKey,
+} from '../data/queries';
 import { createPrActions } from '../primitives/create-pr-actions';
 import { PullRequestActionsButton } from './PullRequestActionsButton';
 
@@ -75,7 +78,9 @@ function pullRequest(
 }
 
 function setup(initial: PrForeignEntityData) {
-  const [detail, setDetail] = createSignal(initial);
+  const [detail, setDetail] = createSignal<PrForeignEntityData | undefined>(
+    initial
+  );
   const confirmMerge = vi.fn(async () => true);
   render(() => (
     <QueryClientProvider client={queryClient}>
@@ -162,6 +167,58 @@ describe('PullRequestActionsButton', () => {
     );
     expect(mocks.success).toHaveBeenCalledWith('Closed macro-inc/macro#6369');
   });
+
+  it('invalidates the captured detail after confirmation replaces it', async () => {
+    let confirm: (() => void) | undefined;
+    const confirmation = new Promise<void>((resolve) => {
+      confirm = resolve;
+    });
+    vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
+      ok({ sha: 'abc123', message: 'Pull Request successfully merged' })
+    );
+    const key = prForeignEntityQueryKey('pr-1');
+    queryClient.setQueryData(key, 'old detail');
+    const { setDetail, confirmMerge } = setup(pullRequest({}));
+    confirmMerge.mockImplementation(async () => {
+      await confirmation;
+      return true;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
+    await waitFor(() => expect(confirmMerge).toHaveBeenCalledOnce());
+    setDetail(undefined);
+    confirm?.();
+    await waitFor(() =>
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+    );
+  });
+
+  it.each([
+    { status: 'closed' },
+    { draft: true },
+    {
+      checks: [
+        { id: 2, name: 'ci', status: 'completed', conclusion: 'failure' },
+      ],
+    },
+  ])(
+    'rechecks the captured PR eligibility after confirmation (%j)',
+    async (overrides) => {
+      let confirm: ((confirmed: boolean) => void) | undefined;
+      const confirmation = new Promise<boolean>((resolve) => {
+        confirm = resolve;
+      });
+      const { setDetail, confirmMerge } = setup(pullRequest({}));
+      confirmMerge.mockReturnValue(confirmation);
+      fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
+      expect(confirmMerge).toHaveBeenCalledOnce();
+      setDetail(pullRequest(overrides));
+      confirm?.(true);
+      await confirmation;
+      expect(queryClient.isMutating()).toBe(0);
+      expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
+    }
+  );
 
   it('keeps Merge disabled until every check passes', () => {
     const { setDetail } = setup(

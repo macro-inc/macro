@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import type { GithubPullRequestMergeability } from '@service-auth/generated/schemas';
@@ -8,7 +9,6 @@ import {
   type MergePullRequestTarget,
 } from '../primitives/create-merge-pull-request-action';
 import {
-  PULL_REQUEST_CONFLICT_REASON,
   type PullRequestCheck,
   pullRequestReadyToMerge,
 } from '../primitives/pull-request-ready-to-merge';
@@ -76,6 +76,13 @@ export function MergePullRequestButton(props: {
   const action = createMergePullRequestAction({
     onMerged: props.onMerged,
     confirm: (target) => confirmMergePullRequest(target, owner),
+    canMerge: () =>
+      pullRequestReadyToMerge({
+        status: props.status,
+        draft: props.draft,
+        checks: props.checks,
+        mergeability: props.mergeability,
+      }),
   });
   const label = () => (action.pending() ? 'Merging…' : 'Merge');
   const Control = props.grouped ? ButtonGroup.Button : Button;
@@ -103,12 +110,12 @@ export function MergePullRequestButton(props: {
         }
         tooltip={
           props.mergeability === 'conflicting'
-            ? PULL_REQUEST_CONFLICT_REASON
+            ? t('entityActions.prMergeConflictsTooltip')
             : undefined
         }
         aria-description={
           props.mergeability === 'conflicting'
-            ? PULL_REQUEST_CONFLICT_REASON
+            ? t('entityActions.prMergeConflictsTooltip')
             : undefined
         }
         data-merge-pull-request={props.target.number}

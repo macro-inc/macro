@@ -28,10 +28,7 @@ import {
   type MergePullRequestTarget,
   pullRequestFailureMessage,
 } from './create-merge-pull-request-action';
-import {
-  PULL_REQUEST_CONFLICT_REASON,
-  pullRequestReadyToMerge,
-} from './pull-request-ready-to-merge';
+import { pullRequestReadyToMerge } from './pull-request-ready-to-merge';
 
 export type PrActionKey =
   | 'merge'
@@ -78,14 +75,23 @@ export function createPrActions(
   const owner = getOwner();
   // The routes patch the stored pull request first, so refetches see the
   // change: the detail itself and the lists showing it.
-  const refresh = () => {
-    const id = detail()?.id;
+  const refresh = (id = detail()?.id) => {
     if (id) invalidatePrForeignEntity(id);
     queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
   };
   const merge = createMergePullRequestAction({
     confirm: (target) => confirmMerge(target, owner),
-    onMerged: refresh,
+    onMerged: (target) => refresh(target.foreignEntityId),
+    canMerge: (target) => {
+      const current = detail();
+      if (!current || current.id !== target.foreignEntityId) return true;
+      return pullRequestReadyToMerge({
+        status: current.pullRequest.status,
+        draft: current.pullRequest.draft,
+        checks: current.pullRequest.checks,
+        mergeability: mergeability(),
+      });
+    },
   });
   const setDraft = useSetGithubPullRequestDraftMutation();
   const setState = useSetGithubPullRequestStateMutation();
@@ -148,7 +154,7 @@ export function createPrActions(
     } else {
       let disabledReason: string | undefined;
       if (mergeability() === 'conflicting') {
-        disabledReason = PULL_REQUEST_CONFLICT_REASON;
+        disabledReason = t('entityActions.prMergeConflictsTooltip');
       } else if (
         !pullRequestReadyToMerge({
           status: pullRequest.status,
@@ -162,11 +168,14 @@ export function createPrActions(
         key: 'merge',
         label: t('entityActions.prMerge'),
         icon: GitMerge,
-        run: () =>
-          fireAndForget(
-            merge.merge({ ...prRef, title: pullRequest.name }),
-            'pr-merge'
-          ),
+        run: () => {
+          const mergeTarget = {
+            ...prRef,
+            title: pullRequest.name,
+            foreignEntityId: data.id,
+          };
+          fireAndForget(merge.merge(mergeTarget), 'pr-merge');
+        },
         disabledReason,
       });
     }

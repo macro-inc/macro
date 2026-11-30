@@ -139,7 +139,8 @@ and mergeability queries stale. Active details refetch; inactive details do not.
 Detail and mergeability reads coalesce independently, so slow mergeability never
 holds up live checks. Each running read has at most one pending refresh; pushes
 received during a trailing read queue one more read rather than losing that
-update. The push itself never replaces detail data, since typed columns and
+update. Drain every pre-push read, including replacement reads, before the next
+invalidation. The push itself never replaces detail data, since typed columns and
 current linked people are only returned by the detail read.
 
 Opening a pull request from Home clears its loaded unread notifications immediately,
@@ -152,7 +153,9 @@ view also marks the whole pull request read on mount, without an extra delay.
 The detail data layer also exposes `githubCreatedAt`, `authorGithubUserId`,
 `assignees`, `requestedReviewers`, the combined state-sorted `reviewers` list, `baseBranch`, `defaultBranch`,
 `baseIsDefault`, and `linkedMacroUsers` for later UI composition. These fields do
-not add visible metadata to the current page. Older rows fill opening time,
-reviewer names, and default branch on their next sync. Linked people resolve at
+not add visible metadata to the current page. Requested reviewer IDs determine
+which requested reviewer objects and summaries remain current; names only enrich
+those IDs. Older rows fill opening time, reviewer names, and default branch on
+their next sync. Linked people resolve at
 read time only within the source team, and only for a viewer in that team;
 personal records resolve only their own user. Shared outsiders receive no links.
