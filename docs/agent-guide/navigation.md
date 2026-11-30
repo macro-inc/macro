@@ -1665,8 +1665,14 @@ routine's **Ask AI** step needs, on top of the agent's own. Each picked app
 shows **Connected**, or **Not connected** with a **Connect** button that opens
 Pipedream Connect, for the routine owner. Until every listed app is connected
 the composer names the rest (**Connect Notion, which this routine requires.**)
-and Overview does not save; the server rejects the save too, and a
-run whose app was disconnected later fails before a session opens. A routine
+and Overview does not save; the server rejects the save too. A run whose app
+was disconnected later fails before a session opens: **Run now**, the row
+menu's **Run** and a routine card's **Run now** say **Failed to start run** (a
+card: **Could not run routine**) with the routine's apps named ("This routine
+needs GitHub connected. Connect it under Connections on the routine's page,
+then run it again."), and the failed run in **Runs** carries the same words.
+A routine whose agent can't use apps is refused the same way, naming the apps
+to remove. A routine
 with apps needs an **Ask AI** step ("Apps are for an Ask AI step. Add one, or
 remove the apps."). Agents whose runtime opens its own sessions (macrod, other
 external runtimes) cannot take routine apps.
