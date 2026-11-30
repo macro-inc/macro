@@ -510,7 +510,8 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   from the trash, and deleting what has no trash, such as files,
   initiatives, call records, routines and passwords; the harness test
   `an_artifact_page_deletes_nothing_for_good` holds it to the SDK's
-  catalog). They are separate names so that
+  catalog) and less changes to who is in the team
+  (`TEAM_MEMBERSHIP_CHANGES`). They are separate names so that
   a later change for artifacts, such as letting a page start an agent
   session, does not change background runs. A service that does not know a
   scope's name yet allows it reads only, which is the safe way to fail
