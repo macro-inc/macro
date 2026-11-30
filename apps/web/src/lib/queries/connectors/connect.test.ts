@@ -1,7 +1,11 @@
 import type { openPipedreamConnectUI } from '@core/pipedream/connect-ui';
+import { authKeys } from '@queries/auth/keys';
 import type { Connector } from '@service-cognition/generated/schemas';
+import { hashKey } from '@tanstack/solid-query';
+import { CombinedError } from '@urql/core';
 import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { makeSubject, onEnd, pipe } from 'wonka';
 
 const mocks = vi.hoisted(() => ({
   native: false,
@@ -15,7 +19,14 @@ const mocks = vi.hoisted(() => ({
   reservePopup: vi.fn(),
   assignUrl: vi.fn(),
   setData: vi.fn(),
+  fetchList: vi.fn(),
   invalidate: vi.fn(async () => {}),
+  /** What happened, in order: streams opened and pages assigned. */
+  order: [] as string[],
+  streams: [] as { next: (value: unknown) => void }[],
+  openStreams: 0,
+  reconnectListeners: new Set<() => void>(),
+  cacheListeners: new Set<(event: { query: { queryHash: string } }) => void>(),
 }));
 vi.mock('@core/util/platform', () => ({ isTauri: () => mocks.native }));
 vi.mock('@core/pipedream/connect-native', () => ({
@@ -32,7 +43,16 @@ vi.mock('@queries/client', () => ({
   queryClient: {
     setQueryData: mocks.setData,
     invalidateQueries: mocks.invalidate,
+    fetchQuery: mocks.fetchList,
     getQueryData: () => ({ id: mocks.userId }),
+    getQueryCache: () => ({
+      subscribe: (
+        listener: (event: { query: { queryHash: string } }) => void
+      ) => {
+        mocks.cacheListeners.add(listener);
+        return () => mocks.cacheListeners.delete(listener);
+      },
+    }),
   },
 }));
 vi.mock('@service-cognition/client', () => ({
@@ -41,13 +61,35 @@ vi.mock('@service-cognition/client', () => ({
     completeConnectorConnect: mocks.complete,
   },
 }));
+vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupClient: () => ({
+    subscription: () => {
+      const stream = makeSubject<unknown>();
+      mocks.streams.push(stream);
+      mocks.order.push('subscribe');
+      mocks.openStreams++;
+      return pipe(
+        stream.source,
+        onEnd(() => mocks.openStreams--)
+      );
+    },
+  }),
+  subscribeGraphqlSoupReconnected: (listener: () => void) => {
+    mocks.reconnectListeners.add(listener);
+    return () => mocks.reconnectListeners.delete(listener);
+  },
+}));
 
 import { connectConnector } from './connect';
+import { connectorListKey } from './keys';
 
 const NOT_FOUND = err([{ code: 'NOT_FOUND', message: 'Resource not found' }]);
 
-function connector(key: string, status: Connector['status'] = 'connected') {
-  return ok<Connector>({
+function connectorRow(
+  key: string,
+  status: Connector['status'] = 'connected'
+): Connector {
+  return {
     key,
     target: { type: 'app', slug: key.slice('app/'.length) },
     name: 'Linear',
@@ -56,7 +98,11 @@ function connector(key: string, status: Connector['status'] = 'connected') {
     mcp: true,
     api: true,
     importAvailable: false,
-  });
+  };
+}
+
+function connector(key: string, status: Connector['status'] = 'connected') {
+  return ok<Connector>(connectorRow(key, status));
 }
 
 const DIALOG = {
@@ -86,8 +132,15 @@ beforeEach(() => {
   vi.useRealTimers();
   mocks.native = false;
   mocks.userId = 'user-one';
+  mocks.order = [];
+  mocks.streams = [];
+  mocks.openStreams = 0;
+  mocks.reconnectListeners.clear();
+  mocks.cacheListeners.clear();
   mocks.complete.mockResolvedValue(NOT_FOUND);
+  mocks.fetchList.mockResolvedValue([]);
   mocks.reservePopup.mockReturnValue({ closed: false, close: mocks.closeTab });
+  mocks.assignUrl.mockImplementation(() => mocks.order.push('assign'));
 });
 
 describe('connecting through an embedded dialog', () => {
@@ -157,32 +210,6 @@ describe('connecting through an embedded dialog', () => {
 });
 
 describe('connecting on a page', () => {
-  it('opens the page in the tab reserved in the click and polls until the connection exists', async () => {
-    vi.useFakeTimers();
-    const tab = {
-      closed: false,
-      close: mocks.closeTab,
-      location: { href: '' },
-    };
-    mocks.reservePopup.mockReturnValue(tab);
-    mocks.start.mockResolvedValue(
-      ok({ type: 'openUrl', url: 'https://consent.example/linear' })
-    );
-    mocks.complete
-      .mockResolvedValueOnce(NOT_FOUND)
-      .mockResolvedValueOnce(connector('app/linear'));
-    const pending = connectConnector({ key: 'app/linear' });
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(await pending).toBe('connected');
-    expect(mocks.assignUrl).toHaveBeenCalledWith(
-      tab,
-      'https://consent.example/linear'
-    );
-    expect(mocks.complete).toHaveBeenCalledTimes(2);
-    expect(mocks.reservePopup).toHaveBeenCalledOnce();
-    expect(mocks.closeTab).not.toHaveBeenCalled();
-  });
-
   it.each(['app/linear', 'server/aHR0cHM6Ly94'])(
     'reserves the tab inside the click for %s, before the server answers',
     (key) => {
@@ -208,15 +235,6 @@ describe('connecting on a page', () => {
     }
   );
 
-  it('stops when the user closes the page without connecting', async () => {
-    mocks.reservePopup.mockReturnValue({ closed: true });
-    mocks.start.mockResolvedValue(
-      ok({ type: 'openUrl', url: 'https://consent.example/linear' })
-    );
-    expect(await connectConnector({ key: 'app/linear' })).toBe('closed');
-    expect(mocks.complete).toHaveBeenCalledOnce();
-  });
-
   it.each(['app/linear', 'server/aHR0cHM6Ly94'])(
     'closes the reserved tab when the server refuses %s',
     async (key) => {
@@ -237,72 +255,259 @@ describe('connecting on a page', () => {
     expect(await connectConnector({ key: 'app/linear' })).toBe('closed');
     expect(mocks.closeTab).toHaveBeenCalledOnce();
     expect(mocks.assignUrl).not.toHaveBeenCalled();
+    expect(mocks.streams).toHaveLength(0);
   });
 });
 
-describe('polling a page that cannot report back', () => {
+describe('hearing how a page connect finished', () => {
   const tab = { closed: false, close: vi.fn(), location: { href: '' } };
-  const blip = err([{ code: 'NETWORK_ERROR', message: 'Failed to fetch' }]);
-  const linear = connector('app/linear');
+  const URL = 'https://consent.example/linear';
 
   beforeEach(() => {
     vi.useFakeTimers();
     tab.closed = false;
     tab.location.href = '';
     mocks.reservePopup.mockReturnValue(tab);
-    mocks.start.mockResolvedValue(
-      ok({ type: 'openUrl', url: 'https://consent.example/linear' })
-    );
+    mocks.start.mockResolvedValue(ok({ type: 'openUrl', url: URL }));
   });
 
-  it('sends the tab to the page that closes itself once connected', async () => {
-    mocks.complete.mockResolvedValueOnce(linear);
-    const pending = connectConnector({ key: 'app/linear' });
-    await vi.runAllTimersAsync();
+  /** Start connecting and let the server's step open the page. */
+  async function openPage(key = 'app/linear') {
+    const pending = connectConnector({ key });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.assignUrl).toHaveBeenCalledWith(tab, URL);
+    return { pending };
+  }
+
+  const send = (
+    connectorKey: string,
+    outcome: 'CONNECTED' | 'FAILED' | 'REJECTED',
+    stream = mocks.streams.length - 1
+  ) =>
+    mocks.streams[stream].next({
+      data: {
+        integrationConnectResults: { connectorKey, outcome, reason: null },
+      },
+    });
+
+  /** Everything the wait set up is gone. */
+  function expectCleanedUp() {
+    expect(mocks.openStreams).toBe(0);
+    expect(mocks.reconnectListeners.size).toBe(0);
+    expect(mocks.cacheListeners.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  }
+
+  it('listens for the result before the page opens', async () => {
+    const { pending } = await openPage();
+    expect(mocks.order).toEqual(['subscribe', 'assign']);
+    send('app/linear', 'REJECTED');
+    await pending;
+  });
+
+  it('is connected when the server says so, without asking it on a timer', async () => {
+    mocks.fetchList.mockResolvedValue([connectorRow('app/linear')]);
+    const { pending } = await openPage();
+    // Well past the old 2s poll: nothing asks the server while waiting.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.complete).not.toHaveBeenCalled();
+
+    send('app/linear', 'CONNECTED');
     expect(await pending).toBe('connected');
+    expect(mocks.complete).not.toHaveBeenCalled();
+    // The list is read again, not the connection recorded again.
+    expect(mocks.fetchList).toHaveBeenCalledOnce();
+    expect(mocks.setData).toHaveBeenCalledOnce();
+    // The result settled it; the tab, if still open, is only retired.
     expect(tab.location.href).toContain(
       '/pipedream/mcp/connect/callback?status=connected'
     );
+    expect(tab.close).not.toHaveBeenCalled();
+    expectCleanedUp();
   });
 
-  it('keeps polling through a failed poll', async () => {
-    mocks.complete
-      .mockResolvedValueOnce(NOT_FOUND)
-      .mockResolvedValueOnce(blip)
-      .mockResolvedValueOnce(NOT_FOUND)
-      .mockResolvedValueOnce(linear);
-    const pending = connectConnector({ key: 'app/linear' });
-    await vi.runAllTimersAsync();
-    expect(await pending).toBe('connected');
-    expect(mocks.complete).toHaveBeenCalledTimes(4);
+  it('fails when the reported connection is not usable', async () => {
+    mocks.fetchList.mockResolvedValue([
+      connectorRow('app/linear', 'notConnected'),
+    ]);
+    const { pending } = await openPage();
+    send('app/linear', 'CONNECTED');
+    await expect(pending).rejects.toThrow();
   });
 
-  it('still records the connection when the poll after the tab closes fails', async () => {
-    tab.closed = true;
-    mocks.complete.mockResolvedValueOnce(blip).mockResolvedValueOnce(linear);
-    const pending = connectConnector({ key: 'app/linear' });
-    await vi.runAllTimersAsync();
-    expect(await pending).toBe('connected');
-  });
-
-  it('fails and retires the tab when polls fail until the deadline', async () => {
-    mocks.complete.mockResolvedValue(blip);
-    const pending = connectConnector({ key: 'app/linear' });
-    const outcome = expect(pending).rejects.toBeDefined();
-    await vi.runAllTimersAsync();
-    await outcome;
-    expect(tab.location.href).toContain(
-      '/pipedream/mcp/connect/callback?status=error'
-    );
-    expect(mocks.setData).not.toHaveBeenCalled();
-  });
-
-  it('retires a tab still open at the deadline', async () => {
-    const pending = connectConnector({ key: 'app/linear' });
-    await vi.runAllTimersAsync();
+  it('ends quietly when the user declines, and retires the tab', async () => {
+    const { pending } = await openPage();
+    send('app/linear', 'REJECTED');
     expect(await pending).toBe('closed');
     expect(tab.location.href).toContain(
       '/pipedream/mcp/connect/callback?status=error'
+    );
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expectCleanedUp();
+  });
+
+  it('fails when the connection fails', async () => {
+    const { pending } = await openPage();
+    send('app/linear', 'FAILED');
+    await expect(pending).rejects.toThrow();
+    expectCleanedUp();
+  });
+
+  it('asks the server once when another app reports connected', async () => {
+    // An overlaid app can report under another key than the one started.
+    const answer = Promise.withResolvers<unknown>();
+    mocks.complete.mockReturnValue(answer.promise);
+    const { pending } = await openPage();
+    send('app/slack', 'REJECTED');
+    expect(mocks.complete).not.toHaveBeenCalled();
+
+    send('app/slack', 'CONNECTED');
+    send('app/slack_v2', 'CONNECTED');
+    expect(mocks.complete).toHaveBeenCalledOnce();
+    expect(mocks.complete).toHaveBeenCalledWith({ key: 'app/linear' });
+
+    answer.resolve(connector('app/linear'));
+    expect(await pending).toBe('connected');
+    expect(mocks.complete).toHaveBeenCalledOnce();
+    expectCleanedUp();
+  });
+
+  it('keeps waiting when that check finds nothing', async () => {
+    const { pending } = await openPage();
+    send('app/slack', 'CONNECTED');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.complete).toHaveBeenCalledOnce();
+
+    send('app/linear', 'REJECTED');
+    expect(await pending).toBe('closed');
+  });
+
+  it('asks the server when the window comes back to the front', async () => {
+    // The native apps return from the system browser this way.
+    mocks.complete.mockResolvedValue(connector('app/linear'));
+    const { pending } = await openPage();
+    window.dispatchEvent(new Event('focus'));
+    expect(await pending).toBe('connected');
+    expect(mocks.complete).toHaveBeenCalledOnce();
+    expectCleanedUp();
+  });
+
+  it('asks the server when the page becomes visible again', async () => {
+    mocks.complete.mockResolvedValue(connector('app/linear'));
+    const { pending } = await openPage();
+    const visibility = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await pending).toBe('connected');
+    visibility.mockRestore();
+  });
+
+  it('stops when the consent tab was closed without connecting', async () => {
+    const { pending } = await openPage();
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    // Still open: keep waiting.
+    expect(mocks.complete).toHaveBeenCalledOnce();
+
+    tab.closed = true;
+    window.dispatchEvent(new Event('focus'));
+    expect(await pending).toBe('closed');
+    // A closed tab is left alone.
+    expect(tab.location.href).toBe('');
+    expect(mocks.complete).toHaveBeenCalledTimes(2);
+    expectCleanedUp();
+  });
+
+  it('asks the server when the socket reconnects', async () => {
+    mocks.complete.mockResolvedValue(connector('app/linear'));
+    const { pending } = await openPage();
+    for (const listener of mocks.reconnectListeners) listener();
+    expect(await pending).toBe('connected');
+    expect(mocks.complete).toHaveBeenCalledOnce();
+  });
+
+  it('opens the stream again after it errors, then asks the server once', async () => {
+    const { pending } = await openPage();
+    mocks.streams[0].next({
+      error: new CombinedError({ networkError: new Error('ended') }),
+    });
+    expect(mocks.openStreams).toBe(0);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(mocks.streams).toHaveLength(1);
+    expect(mocks.complete).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.streams).toHaveLength(2);
+    expect(mocks.complete).toHaveBeenCalledOnce();
+
+    send('app/linear', 'REJECTED', 1);
+    expect(await pending).toBe('closed');
+    expectCleanedUp();
+  });
+
+  it('stops quietly at the deadline and retires a tab still open', async () => {
+    const { pending } = await openPage();
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(await pending).toBe('closed');
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(tab.location.href).toContain(
+      '/pipedream/mcp/connect/callback?status=error'
+    );
+    expectCleanedUp();
+    // Nothing is heard once it ends.
+    window.dispatchEvent(new Event('focus'));
+    expect(mocks.complete).not.toHaveBeenCalled();
+  });
+
+  it('fails at the deadline when its last check failed', async () => {
+    mocks.complete.mockResolvedValue(
+      err([{ code: 'NETWORK_ERROR', message: 'Failed to fetch' }])
+    );
+    const { pending } = await openPage();
+    window.dispatchEvent(new Event('focus'));
+    const outcome = expect(pending).rejects.toThrow('Failed to fetch');
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await outcome;
+  });
+
+  it('stops when another user signs in', async () => {
+    const { pending } = await openPage();
+    mocks.userId = 'user-two';
+    for (const listener of mocks.cacheListeners)
+      listener({ query: { queryHash: hashKey(authKeys.userInfo.queryKey) } });
+    expect(await pending).toBe('closed');
+    expectCleanedUp();
+  });
+
+  it('cleans up when the page cannot be opened', async () => {
+    mocks.assignUrl.mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const pending = connectConnector({ key: 'app/linear' });
+    await expect(pending).rejects.toThrow('blocked');
+    expectCleanedUp();
+  });
+
+  it('reads and asks for the managed account it connects for', async () => {
+    mocks.fetchList.mockResolvedValue([connectorRow('app/linear')]);
+    const pending = connectConnector({ key: 'app/linear', account: 'agent' });
+    await vi.advanceTimersByTimeAsync(0);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.complete).toHaveBeenCalledWith({
+      key: 'app/linear',
+      account: 'agent',
+    });
+
+    send('app/linear', 'CONNECTED');
+    expect(await pending).toBe('connected');
+    expect(mocks.fetchList).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: connectorListKey('agent') })
+    );
+    expect(mocks.setData).toHaveBeenCalledWith(
+      connectorListKey('agent'),
+      expect.any(Function)
     );
   });
 
@@ -317,23 +522,24 @@ describe('polling a page that cannot report back', () => {
         },
       },
     };
-    const server = connector('server/aHR0cHM6Ly94');
+    const SERVER = 'server/aHR0cHM6Ly94';
 
     beforeEach(() => {
       mocks.reservePopup.mockReturnValue(refusing);
     });
 
-    it('still records the connection', async () => {
-      mocks.complete.mockResolvedValueOnce(server);
-      const pending = connectConnector({ key: 'server/aHR0cHM6Ly94' });
-      await vi.runAllTimersAsync();
+    it('still connects on the result', async () => {
+      mocks.fetchList.mockResolvedValue([connectorRow(SERVER)]);
+      const pending = connectConnector({ key: SERVER });
+      await vi.advanceTimersByTimeAsync(0);
+      send(SERVER, 'CONNECTED');
       expect(await pending).toBe('connected');
       expect(mocks.setData).toHaveBeenCalled();
     });
 
     it('still ends quietly at the deadline', async () => {
-      const pending = connectConnector({ key: 'server/aHR0cHM6Ly94' });
-      await vi.runAllTimersAsync();
+      const pending = connectConnector({ key: SERVER });
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
       expect(await pending).toBe('closed');
     });
   });
@@ -343,16 +549,30 @@ describe('connecting GitHub', () => {
   it('asks the server like any app and opens the page it answers', async () => {
     // A flagged user's GitHub goes through Connect's consent page, and the
     // account link through the app's own page: the server picks.
-    const tab = { closed: true, close: mocks.closeTab };
+    const tab = { closed: false, close: mocks.closeTab };
     mocks.reservePopup.mockReturnValue(tab);
     mocks.start.mockResolvedValue(
       ok({ type: 'openUrl', url: 'https://app.example/app/connect/github' })
     );
-    expect(await connectConnector({ key: 'app/github' })).toBe('closed');
-    expect(mocks.start).toHaveBeenCalledWith({ key: 'app/github' });
-    expect(mocks.assignUrl).toHaveBeenCalledWith(
-      tab,
-      'https://app.example/app/connect/github'
+    const pending = connectConnector({ key: 'app/github' });
+    await vi.waitFor(() =>
+      expect(mocks.assignUrl).toHaveBeenCalledWith(
+        tab,
+        'https://app.example/app/connect/github'
+      )
     );
+    expect(mocks.start).toHaveBeenCalledWith({ key: 'app/github' });
+    // The page reports the link through the server.
+    mocks.fetchList.mockResolvedValue([connectorRow('app/github')]);
+    mocks.streams[0].next({
+      data: {
+        integrationConnectResults: {
+          connectorKey: 'app/github',
+          outcome: 'CONNECTED',
+          reason: null,
+        },
+      },
+    });
+    expect(await pending).toBe('connected');
   });
 });

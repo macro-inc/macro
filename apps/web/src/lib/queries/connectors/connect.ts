@@ -5,8 +5,13 @@ import {
   type PipedreamConnectUI,
 } from '@core/pipedream/connect-ui';
 import { assignOauthUrl, reserveOauthPopup } from '@core/pipedream/oauth-popup';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
-import { ThrownResultError, throwOnErr } from '@core/util/result';
+import {
+  type ResultError,
+  ThrownResultError,
+  throwOnErr,
+} from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { authKeys } from '@queries/auth/keys';
 import type { UserInfoData } from '@queries/auth/user-info';
@@ -16,9 +21,23 @@ import type {
   Connector,
   ConnectStep,
 } from '@service-cognition/generated/schemas';
+import {
+  getGraphqlSoupClient,
+  subscribeGraphqlSoupReconnected,
+} from '@service-storage/graphql-soup';
+import {
+  type IntegrationConnectResultsSubscription,
+  IntegrationConnectResultsDocument,
+} from '@service-storage/graphql/generated/graphql';
+import { hashKey } from '@tanstack/solid-query';
 import { Result } from 'neverthrow';
 import { match } from 'ts-pattern';
-import { invalidateConnectors, upsertConnector } from './connectors';
+import { pipe, subscribe } from 'wonka';
+import {
+  invalidateConnectors,
+  readConnectors,
+  upsertConnector,
+} from './connectors';
 
 /**
  * `connected` once the connection exists (every reader's list already holds
@@ -43,14 +62,32 @@ type ConnectArgs = {
   container?: HTMLElement;
 };
 
-/** How often a connect page that cannot report back is checked on. */
-const COMPLETE_POLL_MS = 2000;
 // Matches the server's pending-connection lifetime.
 const COMPLETE_TIMEOUT_MS = 10 * 60 * 1000;
+/** How often a dialog that reported success asks for the connection. */
+const CONFIRM_POLL_MS = 2000;
 /** How long a dialog that reported success may take to show the connection. */
 const CONFIRM_ATTEMPTS = 5;
-/** Polls left once the tab has closed, if the one that would see it failed. */
-const CLOSED_RETRIES = 3;
+/** The first wait before a results stream that errored opens again. */
+const RESUBSCRIBE_DELAY_MS = 3000;
+/** The longest wait between attempts to open a results stream that errors. */
+const RESUBSCRIBE_MAX_DELAY_MS = 60 * 1000;
+
+const USER_INFO_HASH = hashKey(authKeys.userInfo.queryKey);
+
+type ConnectResult =
+  IntegrationConnectResultsSubscription['integrationConnectResults'];
+
+/** What ended a wait for the server's result; recorded on the span. */
+type SettledBy =
+  | 'result'
+  | 'check'
+  | 'tab_closed'
+  | 'deadline'
+  | 'user_changed';
+
+/** Where `finishTab` sends a consent tab still open once the connect settles. */
+type TabStatus = 'connected' | 'error';
 
 function currentUserId() {
   return queryClient.getQueryData<UserInfoData>(authKeys.userInfo.queryKey)?.id;
@@ -67,8 +104,9 @@ const sleep = (ms: number) =>
  * do what it answers, then have it record the connection.
  *
  * The server answers with a page to open (consent in a popup on the web, the
- * system browser in the native apps; its completion is polled, because the
- * page cannot message this tab) or an embedded dialog with a short-lived
+ * system browser in the native apps; the server records the connection when
+ * the page's redirect reaches it and pushes the result to this tab, because
+ * the page cannot message it) or an embedded dialog with a short-lived
  * token (Pipedream's Connect UI, in an iframe on the web and the system
  * browser in the native apps). The web never chooses between them, for
  * GitHub either: when GitHub's connection is the account link, the page the
@@ -133,13 +171,13 @@ async function followStep(
   return await match(step)
     .with({ type: 'openUrl' }, async (page) => {
       span.setAttr('connector.step', 'openUrl');
+      // Listen before the page opens, so a result can't arrive unheard.
       // Without a reserved tab (native apps, or a blocked popup) the page
       // opens in the system browser or a new window.
-      assignOauthUrl(popup, page.url);
-      return await span.span(
-        'connector.consent',
-        async () => await pollCompletion(args, popup, userId, span)
+      const outcome = awaitConnectResult(args, popup, userId, span, () =>
+        assignOauthUrl(popup, page.url)
       );
+      return await span.span('connector.consent', async () => await outcome);
     })
     .with({ type: 'embeddedDialog' }, async (dialog) => {
       span.setAttr('connector.step', 'embeddedDialog');
@@ -152,41 +190,206 @@ async function followStep(
 }
 
 /**
- * Ask the server to record the connection until it exists, the consent tab
- * is closed, the session expires, or another user signs in. Setup can take
- * minutes and hundreds of polls, so a failed poll doesn't end it; only the
- * last answer counts. When it ends, `finishTab` retires the tab.
+ * Wait for the server's result of a connect finished on a page: the server
+ * records the connection itself when the page's redirect reaches its callback,
+ * and pushes the result (`integrationConnectResults`) to the user's tabs.
+ * `openPage` runs once the results stream is open.
+ *
+ * Nothing here asks the server on a timer. A result may be missed while the
+ * stream is down, and an app overlaid on another may report under a different
+ * key, so the server is asked once (`checkOnce`) when the stream comes back,
+ * when the window returns to the foreground (the native apps come back from
+ * the system browser that way, as does a tab when its consent tab closes),
+ * and when another key reports connected.
+ *
+ * The consent tab is never read for the outcome: only the server's result or
+ * its answer to a check settles the connect. Once settled, `finishTab` retires
+ * the tab if it is still open (an app's tab keeps its opener for that alone).
  */
-async function pollCompletion(
+async function awaitConnectResult(
   args: ConnectArgs,
   tab: Window | null,
   userId: string | undefined,
-  span: Span
+  span: Span,
+  openPage: () => void
 ): Promise<ConnectOutcome> {
-  const deadline = Date.now() + COMPLETE_TIMEOUT_MS;
-  let closedRetries = CLOSED_RETRIES;
-  let failure: ConstructorParameters<typeof ThrownResultError>[0] | undefined;
-  while (Date.now() < deadline && currentUserId() === userId) {
-    const closed = tab?.closed ?? false;
-    const result = await cognitionApiServiceClient.completeConnectorConnect({
-      key: args.key,
-      account: args.account,
-    });
-    if (result.isOk()) {
-      if (currentUserId() !== userId) return 'closed';
-      finishTab(tab, 'connected', span);
-      return await recordConnected(result.value, args.account);
+  const { key, account } = args;
+  const settled = await new Promise<() => Promise<ConnectOutcome>>(
+    (resolve, reject) => {
+      const cleanups: (() => void)[] = [];
+      let done = false;
+      let checking = false;
+      let checks = 0;
+      // The last failed check, the failure if the deadline passes.
+      let failure: ResultError[] | undefined;
+      let stopStream: (() => void) | undefined;
+      let resubscribeDelay = RESUBSCRIBE_DELAY_MS;
+
+      const stop = () => {
+        done = true;
+        stopStream?.();
+        for (const cleanup of cleanups.splice(0)) cleanup();
+      };
+      // The first event to settle wins; the outcome runs once all is cleaned
+      // up, and the tab is retired whatever it was.
+      const settle = (
+        by: SettledBy,
+        tabStatus: TabStatus,
+        outcome: () => Promise<ConnectOutcome>
+      ) => {
+        if (done) return;
+        stop();
+        span.setAttr('connector.settled_by', by);
+        span.setAttr('connector.checks', checks);
+        finishTab(tab, tabStatus, span);
+        resolve(outcome);
+      };
+      const closeIfSignedOut = () => {
+        if (currentUserId() === userId) return false;
+        settle('user_changed', 'error', async () => 'closed');
+        return true;
+      };
+
+      const checkOnce = async () => {
+        if (done || checking) return;
+        checking = true;
+        checks++;
+        const closed = tab?.closed ?? false;
+        const result = await cognitionApiServiceClient.completeConnectorConnect(
+          { key, account }
+        );
+        checking = false;
+        if (done || closeIfSignedOut()) return;
+        if (result.isOk()) {
+          const connector = result.value;
+          settle(
+            'check',
+            'connected',
+            async () => await recordConnected(connector, account)
+          );
+          return;
+        }
+        if (result.error.some((error) => error.code === 'NOT_FOUND')) {
+          failure = undefined;
+          if (closed) settle('tab_closed', 'error', async () => 'closed');
+          return;
+        }
+        failure = result.error;
+      };
+      const check = () => fireAndForget(checkOnce(), 'connector-connect-check');
+
+      const onResult = (result: ConnectResult) => {
+        if (closeIfSignedOut()) return;
+        if (result.connectorKey !== key) {
+          if (result.outcome === 'CONNECTED') check();
+          return;
+        }
+        match(result.outcome)
+          .with('CONNECTED', () =>
+            settle(
+              'result',
+              'connected',
+              async () => await readConnected(key, account)
+            )
+          )
+          .with('REJECTED', () =>
+            settle('result', 'error', async () => 'closed')
+          )
+          .with('FAILED', () =>
+            settle('result', 'error', async () => {
+              throw new Error('The connection failed');
+            })
+          )
+          .exhaustive(() => {});
+      };
+
+      const openStream = () => {
+        stopStream?.();
+        const { unsubscribe } = pipe(
+          getGraphqlSoupClient().subscription(
+            IntegrationConnectResultsDocument,
+            {}
+          ),
+          subscribe((result) => {
+            if (done) return;
+            if (result.error) {
+              unsubscribe();
+              const retry = setTimeout(() => {
+                if (done) return;
+                openStream();
+                // A result may have come while the stream was down.
+                check();
+              }, resubscribeDelay);
+              cleanups.push(() => clearTimeout(retry));
+              resubscribeDelay = Math.min(
+                resubscribeDelay * 2,
+                RESUBSCRIBE_MAX_DELAY_MS
+              );
+              return;
+            }
+            const payload = result.data?.integrationConnectResults;
+            if (payload) onResult(payload);
+          })
+        );
+        stopStream = unsubscribe;
+      };
+
+      const onVisibility = () => {
+        if (document.visibilityState === 'visible') check();
+      };
+
+      openStream();
+      cleanups.push(
+        // The socket came back: a result may have been missed meanwhile.
+        subscribeGraphqlSoupReconnected(check),
+        queryClient.getQueryCache().subscribe((event) => {
+          if (event.query.queryHash === USER_INFO_HASH) closeIfSignedOut();
+        })
+      );
+      window.addEventListener('focus', check);
+      document.addEventListener('visibilitychange', onVisibility);
+      cleanups.push(() => {
+        window.removeEventListener('focus', check);
+        document.removeEventListener('visibilitychange', onVisibility);
+      });
+      const deadline = setTimeout(() => {
+        const failed = failure;
+        settle('deadline', 'error', async () => {
+          if (failed) throw new ThrownResultError(failed);
+          return 'closed';
+        });
+      }, COMPLETE_TIMEOUT_MS);
+      cleanups.push(() => clearTimeout(deadline));
+
+      try {
+        openPage();
+      } catch (error) {
+        stop();
+        reject(error);
+      }
     }
-    failure = result.error.some((error) => error.code === 'NOT_FOUND')
-      ? undefined
-      : result.error;
-    if (closed && (!failure || closedRetries-- <= 0)) break;
-    await sleep(COMPLETE_POLL_MS);
-  }
-  finishTab(tab, 'error', span);
-  if (failure && currentUserId() === userId)
-    throw new ThrownResultError(failure);
-  return 'closed';
+  );
+  return await settled();
+}
+
+/**
+ * The connector the server reported connected, read from the list (the
+ * viewer's, or the managed `account`'s) without recording it again: the
+ * server already did.
+ */
+async function readConnected(
+  key: string,
+  account: string | undefined
+): Promise<ConnectOutcome> {
+  const connector = (await readConnectors(account)).find(
+    (row) => row.key === key
+  );
+  if (!connector)
+    throw new Error('The connection was reported but is not listed');
+  upsertConnector(connector, account);
+  if (connector.status !== 'connected')
+    throw new Error('The connection was recorded but is not usable');
+  return 'connected';
 }
 
 /**
@@ -197,7 +400,7 @@ async function pollCompletion(
  */
 function finishTab(
   tab: Window | null,
-  status: 'connected' | 'error',
+  status: TabStatus,
   span: Span
 ) {
   if (!tab || tab.closed) return;
@@ -306,7 +509,7 @@ async function confirmConnection(
   for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
     const connector = await completeOnce(args);
     if (connector) return connector;
-    await sleep(COMPLETE_POLL_MS);
+    await sleep(CONFIRM_POLL_MS);
   }
   return undefined;
 }

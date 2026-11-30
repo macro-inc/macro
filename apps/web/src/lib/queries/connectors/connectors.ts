@@ -126,6 +126,19 @@ export function useConnectors(options?: {
 }
 
 /**
+ * Tell the server a connection was just made in this tab, so it records it
+ * and publishes the result to the tab waiting for it (the one that opened
+ * this page, which this page cannot message). Errors are ignored: the waiting
+ * tab asks the server itself when it returns to the front.
+ */
+export function reportConnectorConnected(key: string) {
+  fireAndForget(
+    cognitionApiServiceClient.completeConnectorConnect({ key }),
+    'connector-report'
+  );
+}
+
+/**
  * Put a connector the server just answered with into every reader's list:
  * the viewer's, or the managed `account`'s.
  */
@@ -198,10 +211,13 @@ export function invalidateConnectors(account?: string) {
   });
 }
 
-/** The viewer's connectors, read fresh, for a decision made on a click. */
-export async function readConnectors(): Promise<Connector[]> {
+/**
+ * The viewer's connectors, or the managed `account`'s, read fresh, for a
+ * decision made on a click.
+ */
+export async function readConnectors(account?: string): Promise<Connector[]> {
   return await queryClient.fetchQuery({
-    ...connectorsQueryOptions(),
+    ...connectorsQueryOptions(account),
     staleTime: 0,
   });
 }
