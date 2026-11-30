@@ -38,4 +38,8 @@ export default {
   promptTitle: 'Run agents on this computer',
   promptBody:
     'Use Claude Code, Codex, and other agents you have installed from Macro, in one click.',
+  staleCredential:
+    'This agent’s access to Macro is out of date. It restarts with fresh access before your next message.',
+  staleCredentialHint:
+    'Its Macro tools are refused until then. Work in its terminal keeps going.',
 };

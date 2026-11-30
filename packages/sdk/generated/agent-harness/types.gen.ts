@@ -695,6 +695,13 @@ export type AgentSessionResponse = {
      */
     repoUrl?: string | null;
     /**
+     * The agent the session's runtime is running still holds a Macro
+     * credential the session has since replaced: its Macro calls are
+     * rejected until the runtime relaunches it, which it does before the
+     * next prompt. Omitted while false, so existing payloads are unchanged.
+     */
+    runtimeCredentialStale?: boolean;
+    /**
      * Compute tier of the managed sandbox.
      */
     sandboxSize: SandboxSize;

@@ -5381,6 +5381,10 @@
             "type": ["string", "null"],
             "description": "The repository the session works with, when one was stated."
           },
+          "runtimeCredentialStale": {
+            "type": "boolean",
+            "description": "The agent the session's runtime is running still holds a Macro\ncredential the session has since replaced: its Macro calls are\nrejected until the runtime relaunches it, which it does before the\nnext prompt. Omitted while false, so existing payloads are unchanged."
+          },
           "sandboxSize": {
             "$ref": "#/components/schemas/SandboxSize",
             "description": "Compute tier of the managed sandbox."
