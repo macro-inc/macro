@@ -1,0 +1,28 @@
+crates/folds/agent_fold/src/domain/model/part.rs
+  s_9c7088f64d82ad::t_21684aa1058edf 286-287
+crates/agent_runtime_protocol/src/domain/turn.rs
+  s_9c7088f64d82ad::t_040045300ccf86 74-76,81
+packages/sdk/generated/agent-fold/index.ts
+  s_9c7088f64d82ad::t_4d95aa531a4c3f 2236-2239
+crates/agent_runtime_protocol/src/domain/turn/test.rs
+  s_9c7088f64d82ad::t_4d95aa531a4c3f 80-83
+  s_9c7088f64d82ad::t_040045300ccf86 76-79,84-86
+apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts
+  s_9c7088f64d82ad::t_9b838e278f2638 2957-2960
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4dde0e622baa1814861657c08ca3d5faffc4e8da",
+  "prompts": {},
+  "sessions": {
+    "s_9c7088f64d82ad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55d12a3b-2ce6-4bb4-af30-df056a57d55b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
