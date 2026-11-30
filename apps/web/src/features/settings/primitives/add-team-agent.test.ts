@@ -317,3 +317,51 @@ it('says it is slow past the usual time, and still starting once the wait runs o
   expect(dialog.onAdded).toHaveBeenCalledWith({ agent: AGENT, online: false });
   dialog.dispose();
 });
+
+it('keeps the create and its key when the server says the first request still owns it', async () => {
+  const { ThrownResultError } = await import('@core/util/result');
+  mocks.mutateAsync.mockRejectedValue(
+    new ThrownResultError([{ code: 'INVITE_IN_PROGRESS', message: 'busy' }])
+  );
+  const dialog = openDialog();
+  await dialog.hook.add(REQUEST, 'standard');
+  expect(dialog.hook.state()).toEqual({
+    kind: 'refused',
+    reason: 'in_progress',
+  });
+  dialog.dispose();
+  mocks.inFlight.clear();
+
+  mocks.fetchTeamAgents.mockResolvedValue({ agents: [] });
+  const again = openDialog();
+  expect(again.hook.purchaseKey()).toBe('invite-1');
+  again.dispose();
+});
+
+it("starts a new invite when the create it picks up is already online, and keeps each team's create apart", async () => {
+  mocks.mutateAsync.mockReturnValue(new Promise<TeamAgent>(() => {}));
+  const first = openDialog();
+  expect(first.hook.add(REQUEST, 'standard')).toBeInstanceOf(Promise);
+  first.dispose();
+  mocks.inFlight.clear();
+
+  // Another team's dialog sees none of it.
+  const other = createRoot((dispose) => {
+    const hook = useAddTeamAgent({ teamId: () => 'team-2', onAdded: vi.fn() });
+    return { hook, dispose };
+  });
+  expect(other.hook.restored).toBeUndefined();
+  other.dispose();
+
+  mocks.fetchTeamAgents.mockResolvedValue({
+    agents: [
+      { ...AGENT, createdAt: new Date().toISOString(), status: 'running' },
+    ],
+  });
+  const second = openDialog();
+  await second.resumed;
+  expect(second.hook.state()).toEqual({ kind: 'editing' });
+  expect(second.onAdded).not.toHaveBeenCalled();
+  expect(second.hook.purchaseKey()).not.toBe('invite-1');
+  expect(openDialog().hook.restored).toBeUndefined();
+});

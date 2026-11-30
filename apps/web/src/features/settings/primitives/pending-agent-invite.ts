@@ -1,7 +1,7 @@
 import { ComputerSize } from '@service-auth/generated/schemas';
 import { z } from 'zod';
 
-const STORAGE_KEY = 'macro:pending-agent-invite';
+const storageKey = (teamId: string) => `macro:pending-agent-invite:${teamId}`;
 
 /** A create older than this is past resuming; its agent's row shows it. */
 const PENDING_INVITE_TTL_MS = 30 * 60_000;
@@ -51,7 +51,7 @@ export function readPendingInvite(
   now = Date.now()
 ): PendingAgentInvite | undefined {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(storageKey(teamId));
     if (!raw) return undefined;
     const parsed = pendingInviteSchema.safeParse(JSON.parse(raw));
     if (!parsed.success || parsed.data.teamId !== teamId) return undefined;
@@ -65,7 +65,7 @@ export function readPendingInvite(
 /** Records the create, or what it has learned since. */
 export function writePendingInvite(invite: PendingAgentInvite) {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(invite));
+    sessionStorage.setItem(storageKey(invite.teamId), JSON.stringify(invite));
   } catch {
     // Unavailable storage only loses the create across a reload.
   }
@@ -86,7 +86,7 @@ export function updatePendingInvite(
 export function forgetPendingInvite(teamId: string, purchaseKey: string) {
   if (readPendingInvite(teamId)?.purchaseKey !== purchaseKey) return;
   try {
-    sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(storageKey(teamId));
   } catch {
     // Nothing to forget.
   }

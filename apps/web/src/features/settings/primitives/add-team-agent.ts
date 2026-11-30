@@ -175,15 +175,19 @@ export function useAddTeamAgent(options: {
         settle({ kind: 'editing' });
         options.onAdded({ agent, online: true });
       })
-      // Still starting after the wait: it carries on, and the dialog says so.
-      .with('slow', () => settle({ kind: 'timed_out', agent }))
+      // Still starting after the wait: it carries on, and the dialog says
+      // so. Its row in Members follows it from here.
+      .with('slow', () => {
+        forget(key);
+        settle({ kind: 'timed_out', agent });
+      })
       .with('gone', 'failed', (end) => {
         forget(key);
         // A create picked up after a reload whose invite died before buying
-        // a computer: nothing was charged. A leftover account keeps its key,
-        // so the next Add buys under a new one.
+        // a computer: nothing was charged under its key, and a leftover
+        // account would keep that key taken, so the next Add buys afresh.
         if (!bought) {
-          if (end === 'failed') setPurchaseKey(crypto.randomUUID());
+          setPurchaseKey(crypto.randomUUID());
           settle({ kind: 'unfinished' });
           return;
         }
@@ -208,11 +212,16 @@ export function useAddTeamAgent(options: {
     if (disposedDuring) span.setAttr('add.disposed_during', disposedDuring);
     phase = 'idle';
     const key = purchaseKey();
+    // The first request still owns the create: keep it, and its key, so a
+    // later Add never buys under a new one meanwhile.
+    const inProgress =
+      refused.kind === 'refused' && refused.reason === 'in_progress';
     if (disposed) {
-      updatePendingInvite(options.teamId(), key, { refusal: refused });
+      if (!inProgress)
+        updatePendingInvite(options.teamId(), key, { refusal: refused });
       return;
     }
-    forget(key);
+    if (!inProgress) forget(key);
     showRefusal(refused, size);
   };
   const showRefusal = (refused: Refusal, size: ComputerSize) => {
@@ -315,6 +324,18 @@ export function useAddTeamAgent(options: {
       }
       phase = 'idle';
       if (agent && agent !== 'unreadable') {
+        // Online while no dialog watched: its ready notice already said so,
+        // and this dialog starts a new invite.
+        if (
+          !disposed &&
+          addedAgentProgress([agent], agent.userId) === 'online'
+        ) {
+          span.setAttr('add.outcome', 'online');
+          forget(invite.purchaseKey);
+          setPurchaseKey(crypto.randomUUID());
+          settle({ kind: 'editing' });
+          return;
+        }
         await watch(span, agent, 1);
         return;
       }
@@ -378,13 +399,6 @@ export function useAddTeamAgent(options: {
     openStarting: (agent: TeamAgent) => {
       forget(purchaseKey());
       options.onAdded({ agent, online: false });
-    },
-    /**
-     * The dialog was cancelled: a create that didn't finish is let go. One
-     * under way carries on, and the dialog opened next picks it up.
-     */
-    dismiss: () => {
-      if (state().kind === 'unfinished') forget(purchaseKey());
     },
   };
 }

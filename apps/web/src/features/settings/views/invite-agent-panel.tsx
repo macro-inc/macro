@@ -45,7 +45,6 @@ export function InviteAgentPanel(props: {
       initialSize={add.restored?.size ?? draft.initial?.size}
       onCancel={() => {
         draft.forget();
-        add.dismiss();
         props.onCancel();
       }}
       onSubmit={(request, size) =>
