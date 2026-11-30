@@ -81,7 +81,10 @@ Programmatic clients use `POST /databases/query` or the SDK's
 one statement as the authenticated user, across their visible databases; writes
 require edit access. Pass returned `readVersions` as `baseVersions` to guard a
 follow-up write, check `truncatedTables` before reporting aggregate totals, and
-never automatically retry a write statement.
+never automatically retry a write statement. `POST /databases/query/read` (SDK
+`database.read(sql)` / `macro.databases.read(sql, options)`) runs one `SELECT`
+the same way and refuses any write or schema command, so a reads-only credential
+can query.
 
 `POST /databases/queries` saves a question; the service compiles it against the
 caller's databases, refuses anything but one `SELECT`, and, when the request names

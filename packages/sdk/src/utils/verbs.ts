@@ -273,7 +273,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     `,
     queried: `
       previewCrmEmailRules validateCrmEmailRules previewCrmMerge
-      queryCrmPipelineRows queryDatabases postItemsSoupAst
+      queryCrmPipelineRows queryDatabases readDatabases postItemsSoupAst
       calculateSpreadsheet
     `,
     checked: `
