@@ -70,7 +70,43 @@ pub(in crate::service::s3) async fn delete_document(
     if !to_delete.is_empty() {
         delete_objects(client, bucket, to_delete).await?;
     }
-    Ok(())
+    delete_artifact_files(client, bucket, document_id).await
+}
+
+/// Delete an artifact's version files, kept once per artifact under their
+/// hash. An artifact can hold more than one listing page of them, so this
+/// follows the listing to its end, one delete request per page.
+#[instrument(skip(client))]
+async fn delete_artifact_files(
+    client: &s3::Client,
+    bucket: &str,
+    document_id: &str,
+) -> anyhow::Result<()> {
+    let prefix = artifacts::outbound::s3_objects::document_prefix(document_id);
+    let mut continuation: Option<String> = None;
+    loop {
+        let page = client
+            .list_objects_v2()
+            .bucket(bucket)
+            .prefix(&prefix)
+            .set_continuation_token(continuation.take())
+            .send()
+            .await?;
+        let keys: Vec<String> = page
+            .contents()
+            .iter()
+            .filter_map(|object| object.key().map(str::to_owned))
+            .collect();
+        if !keys.is_empty() {
+            delete_objects(client, bucket, keys).await?;
+        }
+        match page.next_continuation_token() {
+            Some(token) if page.is_truncated() == Some(true) => {
+                continuation = Some(token.to_owned());
+            }
+            _ => return Ok(()),
+        }
+    }
 }
 
 #[cfg(test)]
