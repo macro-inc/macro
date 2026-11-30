@@ -6,7 +6,7 @@ import {
   type TimeOption,
   typedTimeOption,
 } from '@app/components/date-time-range/time-options';
-import { DatePickerUI } from '@core/component/DatePicker/DatePickerUI';
+import { t } from '@app/lib/i18n';
 import { useKeyPressed } from '@core/util/useKeyPressed';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -22,32 +22,34 @@ import {
   Show,
 } from 'solid-js';
 import {
+  changeDay,
   type DateField,
   pickTime,
-  pickTimedDay,
   type StartDue,
 } from '../../utils/start-due';
+import {
+  PickerButton,
+  StartDueCalendar,
+  weekdayAndDay,
+} from './start-due-parts';
 
 type StartDueTimesProps = {
   dates: StartDue;
   field: DateField;
-  onFieldChange: (field: DateField) => void;
   hour12: boolean;
   onChange: (dates: StartDue, changed: DateField[]) => void;
   onClose?: () => void;
   fillHeight?: boolean;
-  header: JSX.Element;
-  footer: JSX.Element;
+  /** Rows after Change day. */
+  actions: JSX.Element;
 };
 
 /**
- * The dates picker once its dates have times: the clock times for the
- * active end, typed or picked, and a calendar to move that end to another
- * day. Due times on the start's day count on from the start with the length
- * they give, as a calendar event's end times do, and a first start time falls
- * on the due date's day. A start time moves on to the due date and a due time
- * closes the picker. Mount it once per active end, so each starts on that
- * end's time with nothing typed.
+ * A Start Date or Due Date picker once its date has a time: clock times,
+ * typed or picked, and Change day to move the date to another day at the
+ * same time. Due times on a timed start's day count on from the start with
+ * the length they give, as a calendar event's end times do. A picked time
+ * closes the picker.
  */
 export function StartDueTimes(props: StartDueTimesProps) {
   const [query, setQuery] = createSignal('');
@@ -126,10 +128,6 @@ export function StartDueTimes(props: StartDueTimesProps) {
       minutes
     );
     props.onChange(picked.dates, picked.changed);
-    if (props.field === 'start') {
-      props.onFieldChange('due');
-      return;
-    }
     props.onClose?.();
   };
 
@@ -148,10 +146,16 @@ export function StartDueTimes(props: StartDueTimesProps) {
       event.preventDefault();
       event.stopPropagation();
       props.onClose?.();
-    } else if (event.key === 'ArrowDown') {
+    } else if (
+      event.key === 'ArrowDown' ||
+      (event.ctrlKey && event.key === 'j')
+    ) {
       event.preventDefault();
       move(1);
-    } else if (event.key === 'ArrowUp') {
+    } else if (
+      event.key === 'ArrowUp' ||
+      (event.ctrlKey && event.key === 'k')
+    ) {
       event.preventDefault();
       move(-1);
     } else if (event.key === 'Enter') {
@@ -168,7 +172,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
   };
 
   const pickDay = (day: Date) => {
-    const picked = pickTimedDay(props.dates, props.field, day);
+    const picked = changeDay(props.dates, props.field, day);
     props.onChange(picked.dates, picked.changed);
     setShowCalendar(false);
   };
@@ -178,9 +182,11 @@ export function StartDueTimes(props: StartDueTimesProps) {
 
   return (
     <div
-      class={cn('relative flex min-h-0 flex-col', props.fillHeight && 'flex-1')}
+      class={cn(
+        'relative flex min-h-0 flex-col not-touch:min-w-70',
+        props.fillHeight && 'flex-1'
+      )}
     >
-      {props.header}
       <div class="flex w-full shrink-0 items-center gap-2 border-b border-edge-muted px-2 py-2">
         <ClockIcon class="size-4 text-ink-muted" />
         <input
@@ -191,7 +197,9 @@ export function StartDueTimes(props: StartDueTimesProps) {
           onInput={(event) => typeQuery(event.currentTarget.value)}
           onKeyDown={onKeyDown}
           placeholder={
-            props.field === 'start' ? 'Set start time...' : 'Set end time...'
+            props.field === 'start'
+              ? t('taskDates.setStartTime')
+              : t('taskDates.setDueTime')
           }
           disabled={showCalendar()}
         />
@@ -204,11 +212,11 @@ export function StartDueTimes(props: StartDueTimesProps) {
         <Show
           when={!showCalendar()}
           fallback={
-            <div class="flex min-h-0 justify-center overflow-y-auto">
-              <DatePickerUI
-                value={value() ?? props.dates.start ?? new Date()}
-                range={{ start: props.dates.start, end: props.dates.due }}
-                onChange={pickDay}
+            <div class="min-h-0 overflow-y-auto pt-1.5">
+              <StartDueCalendar
+                dates={props.dates}
+                field={props.field}
+                onPick={pickDay}
               />
             </div>
           }
@@ -216,7 +224,11 @@ export function StartDueTimes(props: StartDueTimesProps) {
           <div
             ref={list}
             role="listbox"
-            aria-label={props.field === 'start' ? 'Start time' : 'End time'}
+            aria-label={
+              props.field === 'start'
+                ? t('taskDates.startTimes')
+                : t('taskDates.dueTimes')
+            }
             class={cn(
               'min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hidden',
               !props.fillHeight && 'max-h-50'
@@ -246,18 +258,19 @@ export function StartDueTimes(props: StartDueTimesProps) {
             </For>
           </div>
           <div class="mt-1 border-t border-edge-muted pt-1">
-            <button
-              type="button"
-              class="flex w-full items-center gap-2 rounded-lg p-1.5 px-2 text-left text-ink not-touch:hover:bg-hover touch:min-h-12"
-              onClick={() => setShowCalendar(true)}
-            >
-              <CalendarIcon class="size-4 text-ink-muted" />
-              Change day
-            </button>
+            <PickerButton
+              action={{
+                id: 'change-day',
+                label: t('taskDates.changeDay'),
+                detail: weekdayAndDay(anchorDay()),
+                icon: CalendarIcon,
+                run: () => setShowCalendar(true),
+              }}
+            />
+            {props.actions}
           </div>
         </Show>
       </div>
-      {props.footer}
     </div>
   );
 }

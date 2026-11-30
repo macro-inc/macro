@@ -18,9 +18,12 @@ import {
   type PropertySaveHandler,
   usePropertiesContext,
 } from '@property/context/PropertiesContext';
-import { resolvePinnedPropertyIds } from '@property/core/pinned-property-ids';
+import {
+  resolvePinnedPropertyIds,
+  withStartDatePinned,
+} from '@property/core/pinned-property-ids';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
-import { StartDueEditor } from '@property/editors/popover/StartDueEditor';
+import { StartDueDateEditor } from '@property/editors/popover/StartDueEditor';
 import { useEntityProperties, usePropertyEntityDisplay } from '@property/hooks';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { isTaggableEntityType, TagsRow } from '@property/tags';
@@ -95,7 +98,11 @@ export interface EntityPropertiesSectionProps {
    * team has its own stage set.
    */
   hidePropertyDefinitionIds?: string[];
-  /** Start Date and Due Date rows open one picker for both, each on its own end. */
+  /**
+   * Start Date and Due Date rows each open their own date's picker, which
+   * also saves the other date when a rule between them moves it, and they pin
+   * to the title together.
+   */
   pairStartAndDue?: () => boolean;
 }
 
@@ -209,12 +216,16 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
       ])
   );
 
-  const titlePinnedIds = () =>
-    resolvePinnedPropertyIds(
+  const titlePinnedIds = () => {
+    const ids = resolvePinnedPropertyIds(
       mergedProperties(),
       props.pinnedPropertyIds?.(),
       props.defaultTitlePropertyDefinitionIds?.()
     );
+    return props.pairStartAndDue?.()
+      ? withStartDatePinned(ids, mergedProperties())
+      : ids;
+  };
   const pinProperty = (id: string) =>
     props.onPropertyPinned?.(id, mergedProperties());
   const unpinProperty = (id: string, definitionId?: string) =>
@@ -338,6 +349,13 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     );
     return property && isDateProperty(property) ? property : undefined;
   };
+  // An empty start reads like an empty due date while the two are paired.
+  const emptyLabel = (property: Property) =>
+    props.getEmptyLabel?.(property) ??
+    (props.pairStartAndDue?.() &&
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.START_DATE
+      ? 'No start date'
+      : undefined);
   const otherDateEnd = (property: Property) => {
     if (!props.pairStartAndDue?.()) return undefined;
     const field = dateFieldOf(property.propertyDefinitionId);
@@ -389,7 +407,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
               {(property) => (
                 <SidePanelPropertyRow
                   entityId={props.entityId}
-                  getEmptyLabel={props.getEmptyLabel}
+                  getEmptyLabel={emptyLabel}
                   property={property()}
                   otherDateEnd={() => otherDateEnd(property())}
                   saveOtherDateEnd={(end, value) => saveOne(end, value)}
@@ -718,7 +736,7 @@ function SidePanelPropertyRow(props: {
                   }
                 >
                   {(other) => (
-                    <StartDueEditor
+                    <StartDueDateEditor
                       field={
                         dateFieldOf(props.property.propertyDefinitionId) ??
                         'due'

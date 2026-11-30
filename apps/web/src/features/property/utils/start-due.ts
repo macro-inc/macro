@@ -1,4 +1,3 @@
-import { formatDuration } from '@app/components/date-time-range/time-options';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import {
   formatCompactCalendarTime,
@@ -159,41 +158,6 @@ export function formatStartDueCompact(
   return `${day(start)}, ${formatCompactCalendarTimeRange(start, due, clock, '–')}`;
 }
 
-/**
- * The footer's length: `2h` or `1h 30min` for times within a day, else the
- * calendar days from start to due, both counted.
- */
-export function startDueLength(dates: StartDue): string | undefined {
-  const { start, due } = dates;
-  if (!start || !due) return undefined;
-  // A date without a time has no time to count hours from.
-  if (dates.timed && !dates.wholeDay) {
-    const minutes = differenceInMinutes(due, start);
-    if (minutes >= 0 && minutes < 24 * 60) return formatDuration(minutes);
-  }
-  const days = startDueDays(start, due);
-  return `${days} ${days === 1 ? 'day' : 'days'}`;
-}
-
-/**
- * The dates once Add time turns times on, as a new calendar event gets them:
- * the start at the next full hour after `now` on its own day, and the due
- * date an hour after that on its day. A due date alone takes the next full
- * hour, and with neither end set the due date becomes that hour today.
- */
-export function withTimes(dates: StartDue, now = new Date()): StartDue {
-  const hour = (now.getHours() + 1) % 24;
-  const start = dates.start ? atClock(dates.start, hour * 60) : null;
-  if (!dates.due) {
-    return { start, due: start ? null : nextFullHour(now), timed: true };
-  }
-  return {
-    start,
-    due: atClock(dates.due, (start ? hour + 1 : hour) * 60),
-    timed: true,
-  };
-}
-
 /** `day` at the local clock time `minutes` past its midnight, whatever DST does that day. */
 function atClock(day: Date, minutes: number): Date {
   const at = new Date(day);
@@ -201,15 +165,201 @@ function atClock(day: Date, minutes: number): Date {
   return at;
 }
 
-function nextFullHour(now: Date): Date {
-  return addHours(startOfHour(now), 1);
+/** The dates after a pick, and the ends it changed in the order to save them. */
+export type PickedDates = { dates: StartDue; changed: DateField[] };
+
+const ENDS: readonly DateField[] = ['start', 'due'];
+
+// The last time of day the time lists offer.
+const LAST_CLOCK_MINUTES = 23 * 60 + 45;
+
+/** Whether `field` of `dates` holds a time of day. */
+export function hasTimeAt(dates: StartDue, field: DateField): boolean {
+  return !!dates.timed && dates[field] != null && dates.wholeDay !== field;
 }
 
-/** The dates once Remove time makes each end a whole day again. */
-export function withoutTimes(dates: StartDue): StartDue {
+function timedEndsOf(dates: StartDue): DateField[] {
+  return ENDS.filter((end) => hasTimeAt(dates, end));
+}
+
+/** `start` and `due`, with a time of day on each set end in `timedEnds`. */
+function withTimedEnds(
+  start: Date | null,
+  due: Date | null,
+  timedEnds: readonly DateField[]
+): StartDue {
+  const dates = { start, due };
+  const timed = ENDS.filter(
+    (end) => dates[end] != null && timedEnds.includes(end)
+  );
+  if (timed.length === 0) return dates;
+  const wholeDay = ENDS.find(
+    (end) => dates[end] != null && !timed.includes(end)
+  );
+  return { ...dates, timed: true, ...(wholeDay ? { wholeDay } : {}) };
+}
+
+/**
+ * The dates once `field` is set to `value`, by the rules between them. A
+ * start on a day after the due date moves the due date with it, keeping the
+ * days between, as a calendar event's end follows its start. A due date on a
+ * day before the start pulls the start back to that day, as the server does
+ * for every other writer. An end that moves keeps its time of day, and a
+ * start without one stays at the start of its day. On one day, a due date
+ * without a time is held at the end of that day rather than before a start
+ * with one; between two times, the end that was set takes the other with it.
+ */
+function moveTo(
+  dates: StartDue,
+  field: DateField,
+  value: Date,
+  timedEnds: readonly DateField[]
+): PickedDates {
+  const timedAt = (end: DateField) => timedEnds.includes(end);
+  const changed: DateField[] = [field];
+  // A start that moves is saved before a due date, and a due date before a
+  // start that moves past the saved one; the editor reorders the second case.
+  const alsoChanged = (end: DateField) => {
+    if (changed.includes(end)) return;
+    if (field === 'due') changed.unshift(end);
+    else changed.push(end);
+  };
+
+  let { start, due } = dates;
+  if (field === 'start') start = timedAt('start') ? value : startOfDay(value);
+  else due = value;
+
+  if (
+    field === 'start' &&
+    start &&
+    dates.due &&
+    differenceInCalendarDays(start, dates.due) > 0
+  ) {
+    const between = dates.start
+      ? Math.max(0, differenceInCalendarDays(dates.due, dates.start))
+      : 0;
+    due = addDays(
+      dates.due,
+      differenceInCalendarDays(start, dates.due) + between
+    );
+    alsoChanged('due');
+  }
+
+  if (
+    field === 'due' &&
+    due &&
+    dates.start &&
+    differenceInCalendarDays(due, dates.start) < 0
+  ) {
+    const moved = addDays(
+      dates.start,
+      differenceInCalendarDays(due, dates.start)
+    );
+    start = timedAt('start') ? moved : startOfDay(moved);
+    alsoChanged('start');
+  }
+
+  if (start && due && start > due) {
+    if (!timedAt('due')) {
+      due = endOfDay(due);
+      alsoChanged('due');
+    } else if (field === 'due') {
+      start = due;
+      alsoChanged('start');
+    } else {
+      due = start;
+      alsoChanged('due');
+    }
+  }
+
+  return { dates: withTimedEnds(start, due, timedEnds), changed };
+}
+
+/**
+ * A day picked for `field` from its suggestions or calendar: the date stays
+ * without a time, a start at the start of its day and a due date at the
+ * moment the suggestion gives it. The other date follows the rules between
+ * them (`moveTo`).
+ */
+export function pickDay(
+  dates: StartDue,
+  field: DateField,
+  date: Date
+): PickedDates {
+  return moveTo(
+    dates,
+    field,
+    date,
+    timedEndsOf(dates).filter((end) => end !== field)
+  );
+}
+
+/** `field`, which has a time, moved to `day` at the same time of day. */
+export function changeDay(
+  dates: StartDue,
+  field: DateField,
+  day: Date
+): PickedDates {
+  const value = dates[field];
+  const at = value
+    ? addDays(value, differenceInCalendarDays(day, value))
+    : startOfDay(day);
+  return moveTo(dates, field, at, timedEndsOf(dates));
+}
+
+/**
+ * Add time on `field`: the next full hour after `now`, on the date's own day
+ * (or the other date's), or that very hour when neither date is set. A due
+ * date on the day of a start with a time gets the hour after the start
+ * instead, as a calendar event's end does. The other date keeps its own
+ * time, or stays without one.
+ */
+export function addTime(
+  dates: StartDue,
+  field: DateField,
+  now = new Date()
+): PickedDates {
+  const other: DateField = field === 'start' ? 'due' : 'start';
+  const timedEnds = [...timedEndsOf(dates), field];
+  const set = dates[field] ?? dates[other];
+  if (!set) {
+    return moveTo(dates, field, addHours(startOfHour(now), 1), timedEnds);
+  }
+
+  const day = startOfDay(set);
+  const start = dates.start;
+  const afterStart =
+    field === 'due' &&
+    start != null &&
+    hasTimeAt(dates, 'start') &&
+    isSameDay(day, start);
+  const minutes = afterStart
+    ? Math.min(
+        start.getHours() * 60 + start.getMinutes() + 60,
+        LAST_CLOCK_MINUTES
+      )
+    : ((now.getHours() + 1) % 24) * 60;
+  return moveTo(dates, field, atClock(day, minutes), timedEnds);
+}
+
+/** Remove time on `field`: it reads as a whole day again. */
+export function removeTime(dates: StartDue, field: DateField): PickedDates {
+  const value = dates[field];
+  if (!value) return { dates, changed: [] };
+  return moveTo(
+    dates,
+    field,
+    startOfDay(value),
+    timedEndsOf(dates).filter((end) => end !== field)
+  );
+}
+
+/** Clear `field`; the other date keeps its value and time. */
+export function clearDate(dates: StartDue, field: DateField): PickedDates {
+  const next = { ...dates, [field]: null };
   return {
-    start: dates.start && startOfDay(dates.start),
-    due: dates.due && startOfDay(dates.due),
+    dates: withTimedEnds(next.start, next.due, timedEndsOf(dates)),
+    changed: [field],
   };
 }
 
@@ -227,7 +377,7 @@ export function pickTime(
   field: DateField,
   day: Date,
   minutes: number
-): { dates: StartDue; changed: DateField[] } {
+): PickedDates {
   const at = atClock(day, minutes);
   // An end a pick gives a time no longer stands for a whole day.
   const timed = (next: StartDue, changed: DateField[]) => ({
@@ -347,109 +497,6 @@ export function rescheduledStartDue(
     ends.reverse();
   }
   return ends;
-}
-
-/** The calendar days from `start` to `due`, both counted. */
-export function startDueDays(start: Date, due: Date): number {
-  return differenceInCalendarDays(due, start) + 1;
-}
-
-/**
- * The dates after `day` is picked for `field`, so the range never runs
- * backwards. A due day before the start becomes the start. A start day after
- * the due date becomes the start and moves the due date with it, keeping the
- * range's length, as a calendar event's end follows its start; a start on or
- * before the due date never moves it. `changed` names the ends that moved.
- */
-export function pickDay(
-  dates: StartDue,
-  field: DateField,
-  day: Date
-): { dates: StartDue; changed: DateField[] } {
-  if (
-    field === 'due' &&
-    dates.start &&
-    differenceInCalendarDays(day, dates.start) < 0
-  ) {
-    return { dates: { ...dates, start: day }, changed: ['start'] };
-  }
-  if (
-    field === 'start' &&
-    dates.due &&
-    differenceInCalendarDays(day, dates.due) > 0
-  ) {
-    const days = dates.start
-      ? Math.max(0, differenceInCalendarDays(dates.due, dates.start))
-      : 0;
-    return {
-      dates: { ...dates, start: day, due: addDays(startOfDay(day), days) },
-      changed: ['start', 'due'],
-    };
-  }
-  return { dates: { ...dates, [field]: day }, changed: [field] };
-}
-
-/**
- * `pickDay` for dates with times: each end that moves keeps its own time of
- * day on its new day. An end saved without a time (`wholeDay`) stays one,
- * held at the same time of its new day, and gives no length to keep: a start
- * day past the due date takes the due date to the start's day.
- */
-export function pickTimedDay(
-  dates: StartDue,
-  field: DateField,
-  day: Date
-): { dates: StartDue; changed: DateField[] } {
-  const { wholeDay } = dates;
-  const clockOf = (end: DateField) => {
-    const value = dates[end] ?? dates[end === 'start' ? 'due' : 'start'];
-    return value ? value.getHours() * 60 + value.getMinutes() : 0;
-  };
-  const picked = pickDay(
-    {
-      start: dates.start && startOfDay(dates.start),
-      due: dates.due && startOfDay(dates.due),
-    },
-    field,
-    startOfDay(day)
-  );
-  const days =
-    wholeDay && field === 'start' && picked.changed.includes('due')
-      ? { ...picked.dates, due: picked.dates.start }
-      : picked.dates;
-  const next = { ...dates };
-  for (const end of picked.changed) {
-    const before = dates[end];
-    next[end] =
-      end === wholeDay && before
-        ? addDays(before, differenceInCalendarDays(days[end]!, before))
-        : atClock(days[end]!, clockOf(end));
-  }
-  // A due date without a time on the start's day is held at the end of that
-  // day rather than before the start, where the server would pull the start
-  // back to it.
-  if (
-    wholeDay === 'due' &&
-    next.start &&
-    next.due &&
-    next.due < next.start &&
-    isSameDay(next.due, next.start)
-  ) {
-    return {
-      dates: { ...next, due: endOfDay(next.due) },
-      changed: picked.changed.includes('due')
-        ? picked.changed
-        : [...picked.changed, 'due'],
-    };
-  }
-  // Back on one day, the restored times can put the due date before the
-  // start; the end that was picked wins, as a picked time does.
-  if (next.start && next.due && next.due < next.start) {
-    return field === 'due'
-      ? { dates: { ...next, start: next.due }, changed: ['start', 'due'] }
-      : { dates: { ...next, due: next.start }, changed: ['start', 'due'] };
-  }
-  return { dates: next, changed: picked.changed };
 }
 
 function dayOf(property: Property | undefined): Date | null {
