@@ -5,8 +5,8 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
-    RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+    ChannelRoleResult, CrmEntityAccess, EmailThreadsAccess, EntityAccessReceipt, EntityAudience,
+    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -59,19 +59,23 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
 
+    /// The highest access level a signed-in user has on each requested email
+    /// thread; threads without access are left out. Each answer is the one
+    /// [`Self::get_thread_access`] gives. A part of the check that fails
+    /// lists its threads as failed and leaves the others' answers; `Err`
+    /// means no thread was answered.
+    fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<EmailThreadsAccess, AccessError>> + Send;
+
     /// Get owner or explicitly delegated-inbox access to a calendar event.
     fn get_calendar_event_access(
         &self,
         event_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
-
-    /// Return the requested email threads owned by, or inbox-delegated to, a user.
-    fn get_owned_email_thread_ids(
-        &self,
-        thread_ids: &[Uuid],
-        user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> impl Future<Output = Result<Vec<Uuid>, AccessError>> + Send;
 
     /// Get the highest access level a user has for a call.
     fn get_call_access(
