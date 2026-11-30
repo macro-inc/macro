@@ -37,6 +37,9 @@ number, and title, then merges on GitHub as the signed-in user through their
 linked account. GitHub's permissions and branch protections decide every change;
 a refusal appears as a toast with GitHub's reason, and a change refreshes the PR
 status in place. Without a linked GitHub account the toast points to Settings.
+The existing Merge button uses GitHub's preferred allowed merge method, or the
+first allowed method in squash, merge, rebase order. The server rechecks repository
+settings before merging and refuses a disabled method; commit text stays GitHub-owned.
 Merged and closed PRs have no split button. PRs are not tasks and do not appear
 in the Tasks list. PRs cannot be favorited.
 **Ask Macro**, before Share, opens a new agent conversation whose unsent draft
@@ -141,6 +144,12 @@ holds up live checks. Each running read has at most one pending refresh; pushes
 received during a trailing read queue one more read rather than losing that
 update. The push itself never replaces detail data, since typed columns and
 current linked people are only returned by the detail read.
+Auto-merge enabled/disabled deliveries use the same PR update path. The PR-page
+integration reads repository merge options and native auto-merge/queue state as a
+separate viewer-authenticated snapshot, never a Macro preference or a new poll.
+Its action layer enables/disables GitHub auto-merge, or enqueues/dequeues when the
+base branch reports a merge queue. The redesign's adapter owns those controls;
+the legacy detail does not gain a second merge settings UI.
 
 Opening a pull request from Home clears its loaded unread notifications immediately,
 including desktop previews, keyboard activation, j/k navigation, and phone taps.

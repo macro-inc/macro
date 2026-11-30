@@ -1,3 +1,4 @@
+import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { storageServiceClient } from '@service-storage/client';
 import type { StoredGithubPullRequest } from '@service-storage/generated/schemas/storedGithubPullRequest';
@@ -8,6 +9,15 @@ import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   refreshedKeys: undefined as (() => readonly unknown[]) | undefined,
 }));
+
+vi.mock('@queries/client', async () => {
+  const { QueryClient } = await import('@tanstack/solid-query');
+  return {
+    queryClient: new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    }),
+  };
+});
 
 vi.mock('../data/prDiscussionSource', () => ({
   createPrDiscussionSource: () => ({}),
@@ -20,21 +30,40 @@ vi.mock('@components/app/side-panel', () => ({ SidePanel: {} }));
 vi.mock('@components/app/split-panel', () => ({ SplitPanel: {} }));
 vi.mock(
   '@core/component/LexicalMarkdown/component/core/StaticMarkdown',
-  () => ({
-    StaticMarkdown: () => null,
-    StaticMarkdownContext: {},
-  })
+  () => ({ StaticMarkdown: () => null, StaticMarkdownContext: {} })
 );
 vi.mock('@entity/components/GithubLabelPill', () => ({
   GithubLabelPills: () => null,
 }));
-vi.mock('@notifications', () => ({
-  NotificationReadMarker: () => null,
+vi.mock('@notifications', () => ({ NotificationReadMarker: () => null }));
+vi.mock('@app/features/changes/changes', () => ({
+  ChangesSplit: () => null,
+  ChangesToggle: () => null,
 }));
-vi.mock('@queries/storage/github-pull-requests', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@queries/storage/github-pull-requests')
-  >()),
+vi.mock('../component/PrChanges', () => ({ PrChangesProvider: () => null }));
+vi.mock('../component/PrTimeline', () => ({ PrTimeline: () => null }));
+vi.mock('../component/sidepanel/PrSidePanelSections', () => ({
+  PrSidePanelSections: () => null,
+}));
+vi.mock('../hooks/usePrShare', () => ({
+  usePrShare: () => ({
+    openShare: () => undefined,
+    ShareModal: () => null,
+    isOpen: () => false,
+  }),
+}));
+vi.mock('@service-auth/client', () => ({
+  authServiceClient: {
+    getGithubPullRequestMergeability: vi.fn(),
+    getGithubPullRequestMergeOptions: vi.fn(),
+    mergeGithubPullRequest: vi.fn(),
+  },
+}));
+vi.mock('@queries/storage/github-pull-requests', () => ({
+  fetchStoredGithubPullRequest: (id: string) =>
+    throwOnErr(() => storageServiceClient.getGithubPullRequest({ id })),
+  fetchGithubPullRequestMergeability: vi.fn(),
+  fetchGithubPullRequestMergeOptions: vi.fn(),
   useRefreshGithubPullRequest: (
     _reference: unknown,
     refreshedKeys: () => readonly unknown[]
@@ -50,27 +79,10 @@ vi.mock('../data/queries', async (importOriginal) => ({
   usePrForeignEntityQuery: () => ({ isPending: true }),
   prForeignEntityQueryKey: (id: string) => ['pr-foreign-entity', id],
 }));
-vi.mock('@app/features/changes/changes', () => ({
-  ChangesSplit: () => null,
-  ChangesToggle: () => null,
-}));
-vi.mock('../component/PrChanges', () => ({ PrChangesProvider: () => null }));
-vi.mock('../component/PrTimeline', () => ({ PrTimeline: () => null }));
-vi.mock('../component/sidepanel/PrSidePanelSections', () => ({
-  PrSidePanelSections: () => null,
-}));
-// Keeps ForwardToChannel (and its websocket) out of this refresh-wiring unit.
-vi.mock('../hooks/usePrShare', () => ({
-  usePrShare: () => ({
-    openShare: () => undefined,
-    ShareModal: () => null,
-    isOpen: () => false,
-  }),
-}));
 
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
+import { usePrDetail } from '../data/pr-detail';
 import { prForeignEntityQueryOptions } from '../data/queries';
-import { usePrDetail } from './PrDetail';
 
 describe('PR refresh wiring', () => {
   it('passes the PR details and changes summary keys to the refresh', () => {
@@ -79,6 +91,7 @@ describe('PR refresh wiring', () => {
       usePrDetail(() => id);
       expect(mocks.refreshedKeys?.()).toEqual([
         ['pr-foreign-entity', id],
+        ['github-pr', 'merge-options', id],
         githubPullRequestChangesKeys.summary(id).queryKey,
       ]);
       dispose();

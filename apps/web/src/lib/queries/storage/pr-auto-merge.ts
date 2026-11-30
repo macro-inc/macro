@@ -1,0 +1,68 @@
+import { prMergeOptionsQueryKey } from '@app/features/block-pr/data/keys';
+import { prMergeOptionsQueryOptions } from '@app/features/block-pr/data/merge-options';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { throwOnErr } from '@core/util/result';
+import type { Telemetry } from '@macro-inc/observability';
+import { queryClient } from '@queries/client';
+import { authServiceClient } from '@service-auth/client';
+import type {
+  GithubPullRequestMergeOptions,
+  SetGithubPullRequestAutoMergeRequest,
+} from '@service-auth/generated/schemas';
+import { type QueryClient, useMutation } from '@tanstack/solid-query';
+import { invalidateActivePrDetail } from './pr-detail-sync';
+
+export type SetGithubPullRequestAutoMergeInput = {
+  id: string;
+  request: SetGithubPullRequestAutoMergeRequest;
+  traceContext: ReturnType<typeof Telemetry.captureContext>;
+};
+
+function prAutoMergeMutationOptions(client: QueryClient) {
+  return {
+    onMutate: async (input: SetGithubPullRequestAutoMergeInput) => {
+      await client.cancelQueries({
+        queryKey: prMergeOptionsQueryKey(input.id),
+      });
+    },
+    mutationFn: (input: SetGithubPullRequestAutoMergeInput) =>
+      input.traceContext.run(() =>
+        throwOnErr(() =>
+          authServiceClient.setGithubPullRequestAutoMerge(input.request)
+        )
+      ),
+    onSuccess: async (
+      response: GithubPullRequestMergeOptions,
+      input: SetGithubPullRequestAutoMergeInput
+    ) => {
+      // A push can start a read during the write. Cancel that read before publishing
+      // the confirmed mutation result, and retain the captured PR after navigation.
+      await client.cancelQueries({
+        queryKey: prMergeOptionsQueryKey(input.id),
+      });
+      client.setQueryData(
+        prMergeOptionsQueryOptions(input.id, input.request).queryKey,
+        response
+      );
+      fireAndForget(
+        invalidateActivePrDetail(client, input.id),
+        'pr-auto-merge-refresh'
+      );
+    },
+    onError: (_error: unknown, input: SetGithubPullRequestAutoMergeInput) => {
+      fireAndForget(
+        client.invalidateQueries({
+          queryKey: prMergeOptionsQueryKey(input.id),
+        }),
+        'pr-merge-options-refresh'
+      );
+    },
+  };
+}
+
+export function useSetGithubPullRequestAutoMergeMutation() {
+  return useMutation(
+    () => prAutoMergeMutationOptions(queryClient),
+    () => queryClient
+  );
+}

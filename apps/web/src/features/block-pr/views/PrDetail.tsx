@@ -2,7 +2,6 @@ import { useTouchTopBarsFloat, ViewShell } from '@app/components/view-shell';
 import { ChangesSplit, ChangesToggle } from '@app/features/changes/changes';
 import { useOptionalChanges } from '@app/features/changes/context/changes-controller';
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
-import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { HeaderActionButton } from '@components/app/HeaderActionButton';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
@@ -26,11 +25,7 @@ import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import IconLink from '@icon/system/regular/link.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import { NotificationReadMarker } from '@notifications';
-import {
-  type GithubPullRequestWithDetails,
-  useRefreshGithubPullRequest,
-} from '@queries/storage/github-pull-requests';
-import { githubPullRequestChangesKeys } from '@queries/storage/keys';
+import type { GithubPullRequestWithDetails } from '@queries/storage/github-pull-requests';
 import {
   Button,
   ButtonGroup,
@@ -40,7 +35,7 @@ import {
   Scroll,
   Tooltip,
 } from '@ui';
-import { type Accessor, createMemo, Show, Suspense } from 'solid-js';
+import { createMemo, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
 import {
@@ -58,11 +53,10 @@ import {
 import { PrTimeline } from '../component/PrTimeline';
 import { PullRequestActionsButton } from '../component/PullRequestActionsButton';
 import { PrSidePanelSections } from '../component/sidepanel/PrSidePanelSections';
-import { usePrMergeabilityQuery } from '../data/mergeability';
-import { createPrDiscussionSource } from '../data/prDiscussionSource';
-import {
-  type PrForeignEntityData,
-  prForeignEntityQueryKey,
+import { usePrDetail } from '../data/pr-detail';
+import type { createPrDiscussionSource } from '../data/prDiscussionSource';
+import type {
+  PrForeignEntityData,
   usePrForeignEntityQuery,
 } from '../data/queries';
 import { usePrShare } from '../hooks/usePrShare';
@@ -76,49 +70,7 @@ import { PR_HOST_MIN_WIDTH } from '../util/pr-layout';
 import type { PrRef } from '../util/prKey';
 import { prDisplayName, prHtmlUrl } from '../util/prKey';
 
-/** Share PR query state without coupling the host's header to the detail body. */
-export function usePrDetail(foreignEntityId: Accessor<string>) {
-  const query = usePrForeignEntityQuery(foreignEntityId);
-  // Detail-lifetime local Macro discussion (prototype-only, lost on reload).
-  const discussionSource = createPrDiscussionSource();
-  const data = (): PrForeignEntityData | undefined =>
-    query.isPending ? undefined : query.data;
-  const mergeabilityQuery = usePrMergeabilityQuery(foreignEntityId, () => {
-    const detail = data();
-    return detail?.pullRequest.status === 'open' ? detail.prRef : undefined;
-  });
-  usePending('pr.mergeability', () => mergeabilityQuery.isLoading);
-  const mergeability = () =>
-    mergeabilityQuery.isPending ? undefined : mergeabilityQuery.data?.state;
-  const changeCounts = () => {
-    const pullRequest = data()?.pullRequest;
-    return pullRequest?.additions != null && pullRequest.deletions != null
-      ? { additions: pullRequest.additions, deletions: pullRequest.deletions }
-      : undefined;
-  };
-  useRefreshGithubPullRequest(
-    () => {
-      const pullRequest = data()?.pullRequest;
-      if (!pullRequest) return undefined;
-      return {
-        displayName: pullRequest.displayName,
-        githubKey: pullRequest.githubKey,
-        number: pullRequest.number,
-        owner: pullRequest.owner,
-        repo: pullRequest.repo,
-        url: pullRequest.url,
-      };
-    },
-    () => {
-      const id = foreignEntityId();
-      return [
-        prForeignEntityQueryKey(id),
-        githubPullRequestChangesKeys.summary(id).queryKey,
-      ];
-    }
-  );
-  return { query, data, discussionSource, changeCounts, mergeability };
-}
+export { usePrDetail } from '../data/pr-detail';
 
 type PrDetailBodyProps = {
   foreignEntityId: string;

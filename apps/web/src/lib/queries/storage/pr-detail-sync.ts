@@ -1,6 +1,7 @@
 import {
   prForeignEntityQueryKey,
   prMergeabilityQueryKey,
+  prMergeOptionsQueryKey,
 } from '@app/features/block-pr/data/keys';
 import type { QueryClient } from '@tanstack/solid-query';
 
@@ -59,5 +60,6 @@ export async function invalidateActivePrDetail(
   await Promise.all([
     invalidateActivePrQuery(client, prForeignEntityQueryKey(id)),
     invalidateActivePrQuery(client, prMergeabilityQueryKey(id)),
+    invalidateActivePrQuery(client, prMergeOptionsQueryKey(id)),
   ]);
 }

@@ -1,4 +1,5 @@
 import { throwOnErr } from '@core/util/result';
+import type { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -8,7 +9,9 @@ import type {
 import { useMutation } from '@tanstack/solid-query';
 import { documentGithubPullRequestsKeys, pullRequestMentionKeys } from './keys';
 
-export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest;
+export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest & {
+  traceContext?: ReturnType<typeof Telemetry.captureContext>;
+};
 
 type UseMergeGithubPullRequestMutationOptions = {
   /** Runs after the shared caches are refreshed, for feature-owned ones. */
@@ -39,12 +42,19 @@ export function invalidateMergedPullRequestCaches(): void {
 export function useMergeGithubPullRequestMutation(
   options?: UseMergeGithubPullRequestMutationOptions
 ) {
-  return useMutation(() => ({
-    mutationFn: async (input: MergeGithubPullRequestInput) =>
-      await throwOnErr(() => authServiceClient.mergeGithubPullRequest(input)),
-    onSuccess: (response, input) => {
-      invalidateMergedPullRequestCaches();
-      options?.onSuccess?.(response, input);
-    },
-  }));
+  return useMutation(
+    () => ({
+      mutationFn: (input: MergeGithubPullRequestInput) => {
+        const { traceContext, ...request } = input;
+        const send = () =>
+          throwOnErr(() => authServiceClient.mergeGithubPullRequest(request));
+        return traceContext ? traceContext.run(send) : send();
+      },
+      onSuccess: (response, input) => {
+        invalidateMergedPullRequestCaches();
+        options?.onSuccess?.(response, input);
+      },
+    }),
+    () => queryClient
+  );
 }
