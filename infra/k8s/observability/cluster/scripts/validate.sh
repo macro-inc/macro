@@ -59,11 +59,15 @@ rules="$manifests/mimir/ConfigMap-mimir-rules.yaml"
 if [ -f "$rules" ]; then
   files=$(mktemp -d)
   trap 'rm -rf "$crds" "$files"' EXIT
-  for key in $(yq -r '.data // {} | keys | .[]' "$rules"); do
+  # An assignment, so that a failing yq stops the script.
+  keys=$(yq -r '.data // {} | keys | .[]' "$rules")
+  set --
+  for key in $keys; do
     yq -r ".data[\"$key\"]" "$rules" >"$files/$key"
+    set -- "$@" "$files/$key"
   done
-  set -- "$files"/*
-  if [ -e "$1" ]; then
-    promtool check rules "$@"
+  if [ "$#" -gt 0 ]; then
+    # mimir.nix enables these in Mimir too.
+    promtool check rules --enable-feature=promql-experimental-functions "$@"
   fi
 fi

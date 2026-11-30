@@ -183,7 +183,8 @@ two stay the same while both run; CI re-checks the render when it changes.
   Its ruler evaluates recording rules only, from the `mimir-rules` ConfigMap
   (`macro.backends.mimir.ruleNamespaces`, a rule file per attribute, checked
   with promtool by `nix run .#validate`). The replicas share the groups out
-  over the ruler's ring, reread the files every minute, and write the results
+  over the ruler's ring, reread the files every minute (`ruler.poll_interval`;
+  Mimir's default is ten), and write the results
   back as series; rules sent to its API are refused. Alert rules stay
   Grafana's, so they route through GoAlert. `ts_of_first_over_time` and
   `ts_of_last_over_time` are turned on (experimental): when a series was

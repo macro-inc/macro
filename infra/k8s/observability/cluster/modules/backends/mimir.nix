@@ -77,13 +77,16 @@ let
     };
     # The ruler is part of `all`; the replicas share its groups out over its
     # ring. Its rules are the ConfigMap's files, read-only: rules sent to its
-    # API are refused. It rereads them every minute, so a change needs no
-    # restart.
+    # API are refused. It rereads them every minute (Mimir's default is ten),
+    # so a change needs no restart.
     ruler_storage = {
       backend = "local";
       local.directory = rules;
     };
-    ruler.rule_path = "${data}/ruler";
+    ruler = {
+      rule_path = "${data}/ruler";
+      poll_interval = "1m";
+    };
     compactor.data_dir = "${data}/compactor";
     activity_tracker.filepath = "${data}/metrics-activity.log";
 
@@ -142,7 +145,11 @@ let
 in
 {
   options.macro.backends.mimir.ruleNamespaces = lib.mkOption {
-    type = lib.types.attrsOf (lib.types.listOf lib.types.attrs);
+    # A name is a ConfigMap key and a file name: no dots, slashes or colons.
+    type = lib.types.addCheck (lib.types.attrsOf (lib.types.listOf lib.types.attrs)) (
+      namespaces:
+      lib.all (name: builtins.match "[a-z][a-z0-9_-]*" name != null) (lib.attrNames namespaces)
+    );
     default = { };
     example = {
       errors = [

@@ -42,6 +42,7 @@ data:
     query_scheduler:
       max_outstanding_requests_per_tenant: 2000
     ruler:
+      poll_interval: "1m"
       rule_path: "/data/ruler"
     ruler_storage:
       storage_prefix: "ruler"
