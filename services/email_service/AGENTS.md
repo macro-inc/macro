@@ -34,6 +34,10 @@ the gateway `/email` prefix.
   The transport failure observer and shared HTTP status rule live in `src/api/email/init.rs`.
 - `src/outbound/backfill_jobs.rs`: the existing job queries and initialization
   queue send behind the email domain backfill-job service.
+- `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
+  (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
+  `DELETE /internal/agent-mailboxes/user/{user_id}`; without the optional
+  `DEADSIMPLE_API_KEY` they answer `not_configured`.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
   `link_manager` (Gmail re-subscribe, health checks, inbox deletion),

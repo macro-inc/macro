@@ -372,6 +372,9 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   namespace purge before `clear_team` lists or purges ordinary entities. Recheck
   emptiness under the existing team lease and retain its guard in `ClearedTeam`
   through team deletion; drop it before DSS RPC if data appeared.
+- Account deletion and agent removal (team_agents) delete an agent's email
+  mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
+  fails and is retried if that fails; removal goes on and logs it.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each
