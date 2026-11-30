@@ -311,6 +311,7 @@ export function createAppOnboardingContext(): OnboardingContext {
       };
     },
     createTeam: async ({ name, invites, allowDomainJoin, notifyDomain }) => {
+      const adopt = onboardingTeams().adopter();
       const creation = createTeam.mutateAsync({
         name,
         invites: invites.map((email) => ({ email })),
@@ -319,10 +320,7 @@ export function createAppOnboardingContext(): OnboardingContext {
       });
       createdTeam = createdTeamId(creation);
       const team = await creation;
-      await onboardingTeams().adopt({
-        name: team.name,
-        ownerId: team.owner_id,
-      });
+      await adopt({ name: team.name, ownerId: team.owner_id });
     },
     joinTeam: async (inviteId) => {
       await joinTeam.mutateAsync({ teamInviteId: inviteId });

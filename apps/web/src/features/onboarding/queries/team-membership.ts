@@ -83,17 +83,25 @@ export function useOnboardingTeams() {
         exact: true,
       });
     },
-    /** Adds a team the viewer just created, without reading the list again. */
-    adopt: async (team: Team) => {
-      const current = untrack(account);
-      if (!current) return;
-      const queryKey = onboardingTeamKeys.list(owner, current).queryKey;
-      // A read already out may predate the team; it must not replace it.
-      await client.cancelQueries({ queryKey, exact: true });
-      client.setQueryData<TeamList>(queryKey, (list) => ({
-        account: current,
-        teams: [...(list?.teams ?? []), team],
-      }));
+    /**
+     * Binds a team about to be created to the account creating it. The
+     * returned function adds that team to the account's list without reading
+     * it again, and does nothing if another account signed in meanwhile: that
+     * account's list is its own read's.
+     */
+    adopter: () => {
+      const creator = untrack(account);
+      return async (team: Team) => {
+        const current = untrack(account);
+        if (!creator || !current || !sameAccount(creator, current)) return;
+        const queryKey = onboardingTeamKeys.list(owner, current).queryKey;
+        // A read already out may predate the team; it must not replace it.
+        await client.cancelQueries({ queryKey, exact: true });
+        client.setQueryData<TeamList>(queryKey, (list) => ({
+          account: current,
+          teams: [...(list?.teams ?? []), team],
+        }));
+      };
     },
   };
 }

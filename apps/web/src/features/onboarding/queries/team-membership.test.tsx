@@ -197,28 +197,45 @@ it('reports an error while offline and reads once back online', async () => {
 
 it('adds a team created here without reading again', async () => {
   fetchTeams.mockResolvedValueOnce(ok([]));
-  const { teams, adopt } = mountTeams();
+  const { teams, adopter } = mountTeams();
   await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
 
   const mine = { name: 'Mine', ownerId: viewer.joiner.userId };
-  await adopt(mine);
+  await adopter()(mine);
   await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [mine] }));
   expect(fetchTeams).toHaveBeenCalledOnce();
 });
 
 it('keeps a created team over a read that was out before it', async () => {
   fetchTeams.mockResolvedValueOnce(ok([]));
-  const { teams, refetch, adopt } = mountTeams();
+  const { teams, refetch, adopter } = mountTeams();
   await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
 
   const older = heldRead([]);
   const retry = refetch();
   await waitFor(() => expect(fetchTeams).toHaveBeenCalledTimes(2));
   const mine = { name: 'Mine', ownerId: viewer.joiner.userId };
-  await adopt(mine);
+  await adopter()(mine);
   older.answer();
   await retry;
   expect(teams()).toEqual({ t: 'ready', value: [mine] });
+});
+
+it("never adds a team the previous account created to the next account's list", async () => {
+  fetchTeams.mockResolvedValueOnce(ok([]));
+  const { teams, adopter } = mountTeams();
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
+
+  // The joiner starts creating a team, then another account signs in.
+  const adopt = adopter();
+  fetchTeams.mockResolvedValueOnce(ok([]));
+  viewer.setAccount({ userId: 'macro|other@example.com', session: 2 });
+  await waitFor(() => expect(teams()).toEqual({ t: 'ready', value: [] }));
+
+  await adopt({ name: 'Mine', ownerId: viewer.joiner.userId });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(teams()).toEqual({ t: 'ready', value: [] });
+  expect(fetchTeams).toHaveBeenCalledTimes(2);
 });
 
 it('replaces the list after a join, never keeping the one from before it', async () => {
