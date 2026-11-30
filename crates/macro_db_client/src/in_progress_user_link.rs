@@ -128,7 +128,9 @@ pub async fn begin_inbox_link(
             .execute(&mut *tx)
             .await?
         }
-        // The callback claims an attempt before it exchanges the code.
+        // The callback claims an attempt before it exchanges the code. Both
+        // rows are locked without waiting: the day-old cleanups lock the
+        // pending row before its attempt, the opposite order.
         InboxLinkAttempt::Outlook => {
             sqlx::query!(
                 r#"
@@ -138,7 +140,7 @@ pub async fn begin_inbox_link(
                         WHERE p.macro_user_id = $1
                             AND p.email_provider = 'OUTLOOK'
                             AND a.claimed_at IS NULL
-                        FOR UPDATE OF a SKIP LOCKED
+                        FOR UPDATE OF a, p SKIP LOCKED
                     )
                 "#,
                 owner
