@@ -50,6 +50,13 @@ describe('graphqlGroupByInput', () => {
     expect(groupByFieldOf(graphqlGroupByInput(groupBy))).toEqual(groupBy);
   });
 
+  it('sends a grouping this build does not know as entity type', () => {
+    const groupBy = { type: 'some_later_type' } as unknown as GroupByField;
+    expect(JSON.stringify(graphqlGroupByInput(groupBy))).toBe(
+      '{"field":"ENTITY_TYPE"}'
+    );
+  });
+
   it('groups by entity type for a field this build does not know', () => {
     const input = { field: 'SOME_LATER_FIELD' } as unknown as Parameters<
       typeof groupByFieldOf
