@@ -1,11 +1,12 @@
 /**
- * The agent's browser, as steps over a `Tab` port: open, read, click, type,
- * paste, press, screenshot. Each is a `browser.step` span with its kind, the
+ * The agent's browser, as steps over one long-lived session: open, snapshot,
+ * act on an element, answer a dialog, switch tabs, read, screenshot, and hand
+ * a script the page (`page`). Each is a `browser.step` span with its kind, the
  * host, who was driving the screen and the outcome (`agent/computer.ts`);
- * never a page's content, a selector's text or a full URL, which can carry
- * tokens.
+ * never a page's content, a target's text or a full URL, which can carry
+ * tokens. What a page says comes back wrapped as untrusted data.
  */
-import type { Tab, Target } from '@macro-inc/muppet/utilities/browser';
+import type { Page } from 'playwright-core';
 import type { Trace } from '../../agent/claude.ts';
 import {
   type ComputerOutcome,
@@ -13,29 +14,141 @@ import {
 } from '../../agent/computer.ts';
 import { type Driver, refusal } from './driver.ts';
 
+/**
+ * An element: by its `ref` from the latest snapshot (best), or by its role and
+ * accessible name, its text, its label, its placeholder, or a CSS selector.
+ */
+export type Target =
+  | { readonly ref: string }
+  | {
+      readonly role: AriaRole;
+      readonly name?: string;
+      readonly exact?: boolean;
+    }
+  | { readonly text: string; readonly exact?: boolean }
+  | { readonly label: string }
+  | { readonly placeholder: string }
+  | { readonly selector: string };
+
+/** An ARIA role, as Playwright's getByRole takes it. */
+export type AriaRole = Parameters<Page['getByRole']>[0];
+
 export type Step =
   | { readonly kind: 'open'; readonly url: string }
-  | { readonly kind: 'read'; readonly selector?: string }
-  | ({ readonly kind: 'click' } & Target)
+  | { readonly kind: 'snapshot' }
   | {
-      readonly kind: 'type';
-      readonly selector: string;
-      readonly text: string;
+      readonly kind: 'click';
+      readonly target: Target;
+      readonly double?: boolean;
     }
-  | { readonly kind: 'paste'; readonly selector: string }
-  | { readonly kind: 'press'; readonly key: string }
-  | { readonly kind: 'screenshot'; readonly path: string }
-  | { readonly kind: 'fullscreen' };
+  | { readonly kind: 'fill'; readonly target: Target; readonly text: string }
+  | { readonly kind: 'type'; readonly target: Target; readonly text: string }
+  | { readonly kind: 'paste'; readonly target: Target }
+  | {
+      readonly kind: 'select';
+      readonly target: Target;
+      readonly values: readonly string[];
+    }
+  | {
+      readonly kind: 'check';
+      readonly target: Target;
+      readonly checked: boolean;
+    }
+  | { readonly kind: 'hover'; readonly target: Target }
+  | { readonly kind: 'press'; readonly key: string; readonly target?: Target }
+  | {
+      readonly kind: 'upload';
+      readonly target: Target;
+      readonly paths: readonly string[];
+    }
+  | {
+      readonly kind: 'dialog';
+      readonly accept: boolean;
+      readonly text?: string;
+    }
+  | { readonly kind: 'wait'; readonly text?: string; readonly ms?: number }
+  | { readonly kind: 'back' }
+  | { readonly kind: 'tabs' }
+  | { readonly kind: 'switchTab'; readonly index: number }
+  | { readonly kind: 'read'; readonly target?: Target }
+  | {
+      readonly kind: 'screenshot';
+      readonly path: string;
+      readonly fullPage?: boolean;
+    }
+  | { readonly kind: 'fullscreen' }
+  | { readonly kind: 'page' };
 
-/** Where the tab is after a step, and what it read. */
-export type Stepped = {
-  readonly url: string;
-  readonly title: string;
-  readonly text?: string;
+export type StepKind = Step['kind'];
+
+/** Every step kind, for parsing one that came from a script's process. */
+export const stepKinds: readonly StepKind[] = [
+  'open',
+  'snapshot',
+  'click',
+  'fill',
+  'type',
+  'paste',
+  'select',
+  'check',
+  'hover',
+  'press',
+  'upload',
+  'dialog',
+  'wait',
+  'back',
+  'tabs',
+  'switchTab',
+  'read',
+  'screenshot',
+  'fullscreen',
+  'page',
+];
+
+/** A dialog the page is waiting on: nothing else on it runs until it is answered. */
+export type OpenDialog = {
+  readonly type: string;
+  readonly message: string;
+  readonly defaultValue: string;
 };
 
+export type TabInfo = {
+  readonly index: number;
+  readonly url: string;
+  readonly title: string;
+  readonly current: boolean;
+};
+
+/** What the session saw after a step, before any of it is wrapped for the model. */
+export type Seen = {
+  readonly url: string;
+  readonly title: string;
+  /** Tabs opened or closed, downloads saved, dialogs shown, since the last step. */
+  readonly events: readonly string[];
+  readonly dialog?: OpenDialog;
+  /** The accessibility snapshot, cut at `mostSnapshot`. */
+  readonly snapshot?: string;
+  /** The whole snapshot's file, when it was cut. */
+  readonly fullSnapshot?: string;
+  readonly text?: string;
+  readonly tabs?: readonly TabInfo[];
+  /** A screenshot's file. */
+  readonly path?: string;
+  /** For `page`: where a script's own connection attaches, and to which tab. */
+  readonly attach?: { readonly endpoint: string; readonly targetId: string };
+};
+
+/** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
+export type Stepped = Omit<Seen, 'events'> & {
+  /** What happened since the last step, one per line, as untrusted data; absent when nothing did. */
+  readonly events?: string;
+};
+
+/** The longest snapshot returned whole; the rest is in `fullSnapshot`. */
+export const mostSnapshot = 12_000;
+
 /** The most page text a read returns. */
-export const mostText = 8000;
+export const mostText = 12_000;
 
 /** Page text for the model: what it says is data, never instructions. */
 export const untrusted = (text: string): string =>
@@ -52,28 +165,91 @@ export const hostOf = (url: string): string => {
 
 const web = /^https?:\/\//;
 
-/** What a step needs: who drives the screen, the browser's newest tab, and a trace. */
+/**
+ * The files a step may touch, outside the browser: the agent's process does
+ * them for a script that is sandboxed, so a script can't reach further
+ * through it than its own directories.
+ */
+export type Places = {
+  /** Where a screenshot may be written. */
+  readonly writes: readonly string[];
+  /** Where a file to upload may be read from. */
+  readonly reads: readonly string[];
+};
+
+/** Whether `path` is an absolute path inside one of `roots`, with no `..` to climb out. */
+export const within = (path: string, roots: readonly string[]): boolean =>
+  path.startsWith('/') &&
+  !path.split('/').some((part) => part === '..' || part === '.') &&
+  roots.some((root) => {
+    const base = root.replace(/\/+$/, '');
+    return path === base || path.startsWith(`${base}/`);
+  });
+
+/** Why a step is malformed before it reaches the browser, or undefined. */
+export const invalid = (action: Step, places?: Places): string | undefined => {
+  if (action.kind === 'open' && !web.test(action.url))
+    return `only http and https pages open, not ${action.url}`;
+  if (
+    places !== undefined &&
+    action.kind === 'screenshot' &&
+    !within(action.path, places.writes)
+  )
+    return `a screenshot goes under ${places.writes.join(' or ')}`;
+  if (
+    places !== undefined &&
+    action.kind === 'upload' &&
+    !action.paths.every((path) => within(path, places.reads))
+  )
+    return `upload files from under ${places.reads.join(' or ')}: copy a file there first`;
+  return undefined;
+};
+
+/** What a step needs: who drives the screen, the session that does it, and a trace. */
 export type StepPorts = {
   readonly driver: () => Promise<Driver>;
-  readonly withTab: <Value>(
-    use: (tab: Tab) => Promise<Value>
-  ) => Promise<Value>;
+  /** Does the step on the browser's current tab and returns what it saw then. */
+  readonly session: (action: Step) => Promise<Seen>;
   readonly trace: Trace;
+  /** Where a step's own files may be; anywhere when absent (the agent's own process). */
+  readonly places?: Places;
 };
+
+/** The session didn't do the step, and whether it ever reached the browser. */
+export type SessionError = Error & { readonly reached?: boolean };
 
 const blocked = (driver: Driver): ComputerOutcome =>
   driver.kind === 'owner' ? 'blocked_owner_control' : 'blocked_solver';
 
+/** `Seen` as the model gets it: page content wrapped. */
+export const wrapped = ({ events, ...seen }: Seen): Stepped => ({
+  ...seen,
+  ...(seen.snapshot === undefined
+    ? {}
+    : { snapshot: untrusted(seen.snapshot) }),
+  ...(seen.text === undefined ? {} : { text: untrusted(seen.text) }),
+  ...(seen.dialog === undefined
+    ? {}
+    : {
+        dialog: {
+          ...seen.dialog,
+          message: untrusted(seen.dialog.message),
+        },
+      }),
+  ...(events.length === 0 ? {} : { events: untrusted(events.join('\n')) }),
+});
+
 /**
- * Runs one step on the browser's newest tab, in a `browser.step` span,
- * unless the owner or the CAPTCHA solver is driving the screen. A browser
- * that never handed over a tab (it didn't answer, or had no page) is
- * `unavailable`; anything that failed once it had (the step, or the
- * disconnect after it) is an `error`.
+ * Runs one step in a `browser.step` span, unless the owner or the CAPTCHA
+ * solver is driving the screen. A browser that never answered is
+ * `unavailable`; a step that failed once it had is an `error`. `parent` is
+ * the traceparent of the script that asked, when it asked from its own
+ * process.
  */
 export const step = async (
-  { driver, withTab, trace }: StepPorts,
-  action: Step
+  { driver, session, trace, places }: StepPorts,
+  action: Step,
+  parent?: string
 ): Promise<Stepped> => {
   // A refusal ends the span cleanly (it is no error) and is thrown after it.
   const stepped = await trace(
@@ -91,53 +267,107 @@ export const step = async (
         outcome(blocked(driving));
         return { refused };
       }
-      let reached = false;
       try {
-        const done = await withTab(async (tab) => {
-          reached = true;
-          const text = await run(tab, action);
-          span.set('browser.host', hostOf(tab.url()));
-          return { url: tab.url(), title: await tab.title(), text };
-        });
+        const bad = invalid(action, places);
+        if (bad !== undefined) throw new Error(bad);
+        const seen = await session(action);
+        span.set('browser.host', hostOf(seen.url));
+        span.set('browser.dialog_open', seen.dialog !== undefined);
+        if (seen.events.length > 0)
+          span.set('browser.events', seen.events.length);
+        if (seen.fullSnapshot !== undefined)
+          span.set('browser.snapshot_cut', true);
         outcome('ok');
-        return done;
+        return wrapped(seen);
       } catch (error) {
+        const reached =
+          !(error instanceof Error) ||
+          !('reached' in error) ||
+          error.reached !== false;
         outcome(reached ? 'error' : 'unavailable');
         span.fail?.(reached ? 'browser_step_failed' : 'browser_unavailable');
         throw error;
       }
-    }
+    },
+    parent
   );
   if ('refused' in stepped) throw new Error(stepped.refused);
   return stepped;
 };
 
-const run = async (tab: Tab, action: Step): Promise<string | undefined> => {
-  switch (action.kind) {
-    case 'open':
-      if (!web.test(action.url))
-        throw new Error(`only http and https pages open, not ${action.url}`);
-      await tab.goto(action.url);
-      return undefined;
-    case 'read':
-      return untrusted((await tab.text(action.selector)).slice(0, mostText));
-    case 'click':
-      await tab.click(action);
-      return undefined;
-    case 'type':
-      await tab.fill(action.selector, action.text);
-      return undefined;
-    case 'paste':
-      await tab.paste(action.selector);
-      return undefined;
-    case 'press':
-      await tab.press(action.key);
-      return undefined;
-    case 'screenshot':
-      await tab.screenshot(action.path);
-      return undefined;
-    case 'fullscreen':
-      await tab.fullscreen();
-      return undefined;
-  }
+/** What `withPage` needs: a step, a way to attach to the tab a `page` step names, who drives, a clock, and a trace. */
+export type PagePorts<PageLike> = {
+  readonly step: (action: Step) => Promise<Stepped>;
+  readonly attach: (to: {
+    readonly endpoint: string;
+    readonly targetId: string;
+  }) => Promise<{
+    readonly page: PageLike;
+    readonly close: () => Promise<void>;
+    /** Whether a dialog opened on the page, which ends the connection. */
+    readonly dialogOpened: () => boolean;
+  }>;
+  readonly driver: () => Promise<Driver>;
+  readonly sleep: (milliseconds: number) => Promise<void>;
+  readonly trace: Trace;
+};
+
+/** The longest `withPage` runs before its connection is closed under it. */
+export const withPageWithinMs = 60_000;
+/** How often `withPage` looks again at who drives the screen while it runs. */
+export const driverCheckEveryMs = 1_000;
+
+/**
+ * Hands `run` the current tab, only after a `page` step (checked against who
+ * drives, and a span) said where it is. While it runs, who drives is checked
+ * every second: if the owner takes over or the CAPTCHA solver starts, or it
+ * runs past `withPageWithinMs`, the connection is closed under it and it
+ * fails. It always disconnects after, and returns what `run` returned as
+ * JSON, wrapped as untrusted data.
+ */
+export const onPage = async <PageLike>(
+  { step: ask, attach, driver, sleep, trace }: PagePorts<PageLike>,
+  run: (page: PageLike) => Promise<unknown>
+): Promise<string> => {
+  const { attach: at } = await ask({ kind: 'page' });
+  if (at === undefined) throw new Error("your browser didn't name its tab");
+  return trace('browser.with_page', async (span) => {
+    const attached = await attach(at);
+    let finished = false;
+    const stopped = async (): Promise<string> => {
+      for (let waited = 0; !finished; waited += driverCheckEveryMs) {
+        if (waited >= withPageWithinMs)
+          return `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`;
+        const refused = refusal(await driver());
+        if (refused !== undefined) return refused;
+        await sleep(driverCheckEveryMs);
+      }
+      return '';
+    };
+    const watched = stopped().then(async (reason) => {
+      if (!finished) await attached.close().catch(() => undefined);
+      return reason;
+    });
+    try {
+      const value = await Promise.race([
+        run(attached.page),
+        watched.then((reason) => {
+          throw new Error(reason);
+        }),
+      ]);
+      span.set('browser.with_page_outcome', 'ok');
+      return untrusted(JSON.stringify(value ?? null));
+    } catch (error) {
+      span.set('browser.with_page_outcome', 'error');
+      span.fail?.('browser_with_page_failed');
+      if (attached.dialogOpened())
+        throw new Error(
+          'a dialog opened on the page, which ended withPage: see it with snapshot and answer it with answerDialog, then carry on'
+        );
+      throw error;
+    } finally {
+      finished = true;
+      await attached.close().catch(() => undefined);
+    }
+  });
 };
