@@ -7,6 +7,10 @@ import {
   readGithubLinkStatus,
   useGithubLinkStatusQuery,
 } from '@queries/auth/github-link';
+import {
+  GITHUB_CONNECTOR_KEY,
+  reportConnectorConnected,
+} from '@queries/connectors/connectors';
 import { useNavigate } from '@solidjs/router';
 import { Button } from '@ui';
 import { ResultAsync } from 'neverthrow';
@@ -58,6 +62,16 @@ export function GithubConnectPage() {
     enabled: () => phase() !== 'starting',
   });
   const backToSettings = () => navigate(INTEGRATIONS_PATH, { replace: true });
+  // The tab that opened this page waits for the server's result, which the
+  // server publishes once it records the link.
+  let reported = false;
+  const finishLinked = () => {
+    if (!reported) {
+      reported = true;
+      reportConnectorConnected(GITHUB_CONNECTOR_KEY);
+    }
+    backToSettings();
+  };
 
   // The desktop app learns of the link from its deep-link return, which
   // refreshes the link status.
@@ -65,7 +79,7 @@ export function GithubConnectPage() {
     on(
       () => (link.isSuccess ? link.data.status : undefined),
       (status) => {
-        if (phase() === 'in-browser' && status === 'linked') backToSettings();
+        if (phase() === 'in-browser' && status === 'linked') finishLinked();
       }
     )
   );
@@ -73,21 +87,21 @@ export function GithubConnectPage() {
   async function start() {
     setPhase('starting');
     markStarted(true);
-    const linked = await ResultAsync.fromPromise(
+    const started = await ResultAsync.fromPromise(
       linkGithubAccount(t('githubConnect.failed')),
       () => ({ kind: 'link-start-failed' as const })
     );
-    if (linked.isOk() && linked.value) {
+    if (started.isOk() && started.value) {
       markStarted(false);
-      backToSettings();
+      finishLinked();
       return;
     }
-    if (linked.isOk() && isDesktopPlatform()) {
+    if (started.isOk() && isDesktopPlatform()) {
       setPhase('in-browser');
       return;
     }
     // The web page is on its way to GitHub; anything else did not link.
-    if (linked.isOk() && !isNativeMobilePlatform()) return;
+    if (started.isOk() && !isNativeMobilePlatform()) return;
     markStarted(false);
     setPhase('failed');
   }
@@ -101,7 +115,7 @@ export function GithubConnectPage() {
     );
     if (status.isOk() && status.value === 'linked') {
       markStarted(false);
-      backToSettings();
+      finishLinked();
       return;
     }
     // Back from GitHub without a link: the user declined or it failed.
