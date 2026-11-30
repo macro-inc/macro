@@ -729,6 +729,64 @@ test('Run takes up the version its dialog showed, even if the feed rewrites it a
   );
 });
 
+test('Mark done takes the version its dialog showed, even if the feed rewrites it as the dialog closes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const review = row(page, 'suggestion-review');
+  const dialog = await openDialog(page, review);
+  await dialog.locator('[data-suggestion-menu]').click();
+  const markDone = page.getByRole('menuitem', { name: 'Mark done' });
+  // Mark done, and in the same task a rewrite reaches the feed: it would mark
+  // done a suggestion the dialog never showed.
+  await markDone.evaluate((element) => {
+    element.addEventListener(
+      'click',
+      () =>
+        queueMicrotask(() => {
+          for (const button of document.querySelectorAll('footer button')) {
+            if (button.textContent?.trim() === 'Rewrite review') {
+              button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            }
+          }
+        }),
+      { once: true, capture: true }
+    );
+  });
+  await markDone.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(requests(page)).toContainText('refused suggestion-review');
+  await expect(review).toHaveAttribute('data-suggestion-state', 'open');
+  await expect(review.locator('[data-suggestion-press]')).toContainText(
+    'Review a different, newly assigned decision'
+  );
+});
+
+test("closing a row's dialog leaves focus the person already moved to another row", async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openDialog(page, row(page, 'suggestion-review'));
+  const other = row(page, 'suggestion-background').locator(
+    '[data-suggestion-press]'
+  );
+  // Close, and in the same task focus moves to another row's title.
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-suggestion-dialog] button[aria-label="Close"]'
+      )
+      ?.click();
+    document
+      .querySelector<HTMLElement>(
+        '[data-suggestion="suggestion-background"] [data-suggestion-press]'
+      )
+      ?.focus();
+  });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(other).toBeFocused();
+});
+
 test("closing a row's dialog hands focus to its title, however the row was pressed", async ({
   page,
 }) => {

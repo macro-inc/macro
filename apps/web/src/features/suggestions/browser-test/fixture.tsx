@@ -184,6 +184,14 @@ function Fixture() {
         .otherwise((other) => other)
     );
 
+  // A generation rewrites the review into a different one.
+  const rewriteReview = () =>
+    change('suggestion-review', (suggestion) => ({
+      ...suggestion,
+      title: 'Review a different, newly assigned decision',
+      updatedAt: REWRITTEN_AT,
+    }));
+
   // Dismissed here, to put back when the dismissal is undone.
   let dismissedHere: Suggestion[] = [];
   // Reply suggestions opened here, which the person's reply makes done.
@@ -465,6 +473,9 @@ function Fixture() {
           </button>
           <button type="button" onClick={rewriteRun}>
             Rewrite run
+          </button>
+          <button type="button" onClick={rewriteReview}>
+            Rewrite review
           </button>
           <button type="button" onClick={finishGeneration}>
             Finish generation

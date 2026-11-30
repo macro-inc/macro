@@ -47,7 +47,8 @@ export type SuggestionRowProps = {
   /** Open what a settled one left. */
   onOpen(): void;
   /** Take it up without opening anything: the person has dealt with it. */
-  onMarkDone(): void;
+  /** Mark the version its menu or dialog showed done. */
+  onMarkDone(suggestion: Suggestion): void;
   onUndoDone(): void;
   /** Stop its run and keep it. */
   onStop(): void;
@@ -58,13 +59,17 @@ export type SuggestionRowProps = {
   onOpenAbout(target: SuggestionTarget): void;
 };
 
-/** A row's second line: smaller and much lighter than its title, on one line. */
+/**
+ * A row's second line: smaller and much lighter than its title, on one line.
+ * It darkens a step while the row is pointed at or focused, so it keeps 4.5:1
+ * on the row's hover fill.
+ */
 function RowLine(props: { class?: string; children: JSX.Element }) {
   return (
     <Cut>
       <Item.Description
         class={cn(
-          'flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px] text-ink-disabled',
+          'flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px] text-ink-disabled group-has-focus-visible/suggestion:text-ink-subtle not-touch:group-hover/suggestion:text-ink-subtle',
           props.class
         )}
       >
@@ -430,7 +435,7 @@ function rowActions(
           disabled: entry.busy,
           run: () => {
             pressed();
-            props.onMarkDone();
+            props.onMarkDone(suggestion);
           },
         }
       : undefined;
@@ -697,13 +702,21 @@ export function SuggestionRow(props: SuggestionRowProps) {
     setDialogOpen(false);
   };
   // The dialog has no trigger for Kobalte to hand focus back to, so the row's
-  // title takes it, before the action runs and moves it on.
+  // title takes it, before the action runs and moves it on. Focus the person
+  // already moved elsewhere stays where they put it.
   const runAfterClose = () => {
     const run = afterClose;
     afterClose = undefined;
-    row
-      ?.querySelector<HTMLElement>('[data-suggestion-press]')
-      ?.focus({ preventScroll: true });
+    const active = document.activeElement;
+    if (
+      !active ||
+      active === document.body ||
+      active.closest('[role="dialog"]')
+    ) {
+      row
+        ?.querySelector<HTMLElement>('[data-suggestion-press]')
+        ?.focus({ preventScroll: true });
+    }
     run?.();
   };
   const actions = () => rowActions(props, () => handoff.pressed());

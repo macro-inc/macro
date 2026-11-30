@@ -276,8 +276,8 @@ export function ForYouView(props: {
         onOpen={() =>
           fireAndForget(props.feed.open(entry().suggestion), 'suggestions')
         }
-        onMarkDone={() =>
-          fireAndForget(markDone(entry().suggestion), 'suggestions.done')
+        onMarkDone={(suggestion) =>
+          fireAndForget(markDone(suggestion), 'suggestions.done')
         }
         onUndoDone={() =>
           fireAndForget(props.feed.undoDone(entry().suggestion), 'suggestions')
