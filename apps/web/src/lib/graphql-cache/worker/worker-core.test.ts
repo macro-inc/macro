@@ -4966,6 +4966,70 @@ describe('CacheWorkerCore', () => {
     expect(writeAttachmentFacts).toHaveBeenCalledTimes(3);
   });
 
+  it('flushes the WAL after Mail attachment fact batches, between them once overdue', async () => {
+    const order: string[] = [];
+    let now = 0;
+    const steps = [
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 64, done: false, ran: true },
+      { documents: 0, done: true, ran: true },
+    ];
+    // Each batch takes a second, so the third ends when the first's COMMIT
+    // has waited the 2 s bound for its flush.
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      now += 1_000;
+      return steps.shift() ?? { documents: 0, done: true, ran: false };
+    });
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        writeAttachmentFacts,
+      }),
+    });
+    const quiet = quietTimer();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => now,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'flush'])
+    );
+    await settle();
+    // The flush re-armed the idle wait; the last batch follows it.
+    quiet.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual(['facts', 'facts', 'facts', 'flush', 'facts'])
+    );
+    await settle();
+    // Its COMMIT is flushed once the worker has been quiet.
+    expect(delay.armed()).toEqual([250]);
+    delay.elapse();
+    await vi.waitFor(() =>
+      expect(order).toEqual([
+        'facts',
+        'facts',
+        'facts',
+        'flush',
+        'facts',
+        'flush',
+      ])
+    );
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(4);
+  });
+
   it('records no batch for a cache that already has its attachment facts', async () => {
     const writeAttachmentFacts = vi
       .fn()

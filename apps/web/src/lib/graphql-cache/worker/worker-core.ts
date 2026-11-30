@@ -913,6 +913,8 @@ export class CacheWorkerCore {
       more = !step.done;
       if (step.done) this.attachmentFactsPending = false;
       if (step.ran) {
+        // Its COMMIT waits for the WAL flush, as a request's write does.
+        this.unflushedSince ??= this.now();
         this.telemetry.record({
           name: 'graphql_cache.attachment_facts',
           operationCategory: 'storage',
@@ -935,7 +937,9 @@ export class CacheWorkerCore {
       if (isStorageBusy(error)) this.options.onStorageBusy?.();
     } finally {
       this.running = false;
-      if (more && this.queue.length === 0) {
+      // A flush that falls due runs before the next batch.
+      this.scheduleWalFlush();
+      if (more && this.queue.length === 0 && !this.walFlushDue) {
         this.continueIdleWork(engine);
       } else {
         this.collectArrivalsThenDrain();
@@ -952,7 +956,8 @@ export class CacheWorkerCore {
   private continueIdleWork(engine: CacheEngine): void {
     const resume = () => {
       this.yielding = false;
-      if (this.queue.length > 0) {
+      // A WAL flush that fell due while yielding runs first.
+      if (this.queue.length > 0 || this.walFlushDue) {
         this.collectArrivalsThenDrain();
         return;
       }
