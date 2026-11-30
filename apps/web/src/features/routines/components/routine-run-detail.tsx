@@ -200,16 +200,21 @@ function webhookStart(record: HistoryRecord): WebhookStart | undefined {
 /** What was POSTed to the webhook URL, as sent: plain text, never markup. */
 function WebhookBody(props: { start: WebhookStart }) {
   return (
-    <section aria-label="Webhook body" class="grid min-w-0 gap-1.5">
+    <section
+      aria-label={t('routineWebhooks.body')}
+      class="grid min-w-0 gap-1.5"
+    >
       <h3 class="flex flex-wrap items-baseline gap-x-2 text-xs font-medium text-ink-muted">
-        Webhook body
+        {t('routineWebhooks.body')}
         <Show when={props.start.contentType}>
           {(type) => <span class="font-mono font-normal">{type()}</span>}
         </Show>
       </h3>
       <Show
         when={props.start.body}
-        fallback={<p class="text-xs text-ink-muted">Sent without a body.</p>}
+        fallback={
+          <p class="text-xs text-ink-muted">{t('routineWebhooks.noBody')}</p>
+        }
       >
         {(body) => (
           <pre class="max-h-64 min-w-0 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg border border-edge-frame bg-control px-3 py-2 font-mono text-xs leading-relaxed text-ink">

@@ -83,6 +83,12 @@ for (const width of WIDTHS) {
       await expect(saved.getByText(/curl -X POST/)).toBeVisible();
       await expect(saved.getByText(/Authorization: Bearer mrw_/)).toBeVisible();
       await expect(saved.getByText(/application\/json/)).toBeVisible();
+      // The URL, the secret and the curl example stay out of session replay.
+      const hidden = saved.locator('.ph-no-capture');
+      await expect(
+        hidden.getByRole('textbox', { name: 'Secret' })
+      ).toBeVisible();
+      await expect(hidden.getByText(/curl -X POST/)).toBeVisible();
       // Nothing on the panel runs past a phone's width.
       const overflow = await saved.evaluate(
         (element) => element.scrollWidth - element.clientWidth

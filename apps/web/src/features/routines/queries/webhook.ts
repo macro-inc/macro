@@ -1,6 +1,7 @@
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
+import { queryReadyGate } from '@queries/gate';
 import { scheduledActionClient } from '@service-scheduled-action/client';
 import type {
   MintedWebhookResponse,
@@ -89,7 +90,7 @@ export function createRoutineWebhook(
     const id = scheduleId();
     const fresh = minted();
     return {
-      webhook: query.isPending ? undefined : query.data,
+      webhook: queryReadyGate(query) ? query.data : undefined,
       created:
         fresh && fresh.scheduleId === id
           ? { url: fresh.url, secret: fresh.secret }

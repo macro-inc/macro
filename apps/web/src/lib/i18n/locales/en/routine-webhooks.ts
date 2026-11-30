@@ -1,0 +1,26 @@
+export default {
+  url: 'Webhook URL',
+  secret: 'Secret',
+  copyUrl: 'Copy webhook URL',
+  copySecret: 'Copy secret',
+  copy: 'Copy',
+  off: 'Webhooks aren’t available on your account yet, so this trigger doesn’t run. You can still remove it.',
+  unsaved: 'Add this trigger and save the routine to get its URL.',
+  secretOnce:
+    'Copy the secret now; it won’t be shown again. Anyone with it can run this routine with what they send.',
+  sendIn: 'Send it in this header:',
+  jsonAs: 'JSON bodies reach code steps as:',
+  example: 'Example',
+  copyExample: 'Copy example',
+  madeUnused: 'Made {{made}}, not used yet. A new URL stops this one working.',
+  madeUsed:
+    'Made {{made}}, last used {{used}}. A new URL stops this one working.',
+  newUrl: 'New URL',
+  deleteUrl: 'Delete URL',
+  none: 'POST text or JSON to this routine’s URL to run it with what you send.',
+  createUrl: 'Create URL',
+  failed: 'Something went wrong with the webhook URL. Try again.',
+  copyFailed: 'Could not copy to the clipboard.',
+  body: 'Webhook body',
+  noBody: 'Sent without a body.',
+};

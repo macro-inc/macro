@@ -1585,7 +1585,7 @@ can run a routine again.
 is on, whatever `enable-event-routines` says. The server checks the same flag
 for the routine's owner on every webhook route and delivery, so it follows
 PostHog in development too (`VITE_ENABLE_ROUTINE_WEBHOOKS` overrides only the
-menu). While it is off, a saved webhook trigger's panel reads **Webhooks
+web app: the menu and the URL panel, never the server's answers). While it is off, a saved webhook trigger's panel reads **Webhooks
 aren’t available on your account yet, so this trigger doesn’t run. You can
 still remove it.** A saved webhook trigger
 reads **Webhook received at its URL**, where **its URL** reopens its panel;
@@ -1597,7 +1597,7 @@ URL** in the saved trigger's panel mints one (routine owner with edit access, in
 the server answers 409 until a webhook trigger is saved). The URL and its
 **Secret**, each with **Copy**, and a curl example that sends the secret as
 `Authorization: Bearer` with a JSON body, show only until the panel closes.
-Afterwards it reads **Made <date>, last used <date>** with **New URL** (the
+Afterwards it reads **Made <date>, last used <date>** (or **not used yet**) with **New URL** (the
 old one stops working at once) and **Delete URL**. A POST to
 `/scheduled-action/hooks/<hook>` with `Authorization: Bearer <secret>` answers
 202 `{"runId"}`, 200 `{"runId": null}` when the body fails the trigger's

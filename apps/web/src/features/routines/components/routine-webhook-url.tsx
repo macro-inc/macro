@@ -1,3 +1,4 @@
+import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -14,7 +15,7 @@ import type { RoutineWebhookState } from '../core/webhook';
 
 async function copy(text: string) {
   const copied = await writeClipboardData({ 'text/plain': text });
-  if (!copied) toast.failure('Could not copy to the clipboard.');
+  if (!copied) toast.failure(t('routineWebhooks.copyFailed'));
   return copied;
 }
 
@@ -24,10 +25,10 @@ function curlExample(url: string, secret: string) {
 }
 
 function day(iso: string) {
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString(formatLocale());
 }
 
-function CopyRow(props: { label: string; value: string }) {
+function CopyRow(props: { label: string; copyLabel: string; value: string }) {
   return (
     <div class="flex min-w-0 gap-2">
       <Input
@@ -38,14 +39,14 @@ function CopyRow(props: { label: string; value: string }) {
         onFocus={(event) => event.currentTarget.select()}
       />
       <CopyButton
-        aria-label={`Copy ${props.label.toLowerCase()}`}
-        tooltip={`Copy ${props.label.toLowerCase()}`}
+        aria-label={props.copyLabel}
+        tooltip={props.copyLabel}
         variant="secondary"
         size="sm"
+        icon={<CopyIcon class="size-3.5" />}
         onClick={() => copy(props.value)}
       >
-        <CopyIcon class="size-3.5" />
-        Copy
+        {t('routineWebhooks.copy')}
       </CopyButton>
     </div>
   );
@@ -72,46 +73,58 @@ export function RoutineWebhookUrl(props: {
   );
   return (
     <div class="grid min-w-0 gap-2">
-      <span class="text-xs font-medium text-ink-muted">Webhook URL</span>
+      <span class="text-xs font-medium text-ink-muted">
+        {t('routineWebhooks.url')}
+      </span>
       <Switch>
         <Match when={props.off}>
-          <p class="text-xs text-ink-muted">
-            Webhooks aren’t available on your account yet, so this trigger
-            doesn’t run. You can still remove it.
-          </p>
+          <p class="text-xs text-ink-muted">{t('routineWebhooks.off')}</p>
         </Match>
         <Match when={!props.state}>
-          <p class="text-xs text-ink-muted">
-            Add this trigger and save the routine to get its URL.
-          </p>
+          <p class="text-xs text-ink-muted">{t('routineWebhooks.unsaved')}</p>
         </Match>
         <Match when={props.state?.created}>
           {(created) => (
-            <div class="grid min-w-0 gap-2">
-              <CopyRow label="Webhook URL" value={created().url} />
-              <span class="text-xs font-medium text-ink-muted">Secret</span>
-              <CopyRow label="Secret" value={created().secret} />
-              <p class="text-xs text-ink-muted">
-                Copy the secret now; it won’t be shown again. Send it in the
-                header <code class="font-mono">Authorization: Bearer</code>.
-                Anyone with it can run this routine with what they send. JSON
-                bodies reach code steps as{' '}
-                <code class="font-mono">trigger.item.webhook.json</code>.
-              </p>
+            // The secret is on screen here: keep it out of session replay.
+            <div class="ph-no-capture grid min-w-0 gap-2">
+              <CopyRow
+                label={t('routineWebhooks.url')}
+                copyLabel={t('routineWebhooks.copyUrl')}
+                value={created().url}
+              />
+              <span class="text-xs font-medium text-ink-muted">
+                {t('routineWebhooks.secret')}
+              </span>
+              <CopyRow
+                label={t('routineWebhooks.secret')}
+                copyLabel={t('routineWebhooks.copySecret')}
+                value={created().secret}
+              />
+              <div class="grid gap-0.5 text-xs text-ink-muted">
+                <p>{t('routineWebhooks.secretOnce')}</p>
+                <p>
+                  {t('routineWebhooks.sendIn')}{' '}
+                  <code class="font-mono">Authorization: Bearer</code>
+                </p>
+                <p>
+                  {t('routineWebhooks.jsonAs')}{' '}
+                  <code class="font-mono">trigger.item.webhook.json</code>
+                </p>
+              </div>
               <div class="grid min-w-0 gap-1">
                 <div class="flex items-center justify-between text-xs font-medium text-ink-muted">
-                  Example
+                  {t('routineWebhooks.example')}
                   <CopyButton
-                    aria-label="Copy example"
-                    tooltip="Copy example"
+                    aria-label={t('routineWebhooks.copyExample')}
+                    tooltip={t('routineWebhooks.copyExample')}
                     size="sm"
                     variant="ghost"
+                    icon={<CopyIcon class="size-3.5" />}
                     onClick={() =>
                       copy(curlExample(created().url, created().secret))
                     }
                   >
-                    <CopyIcon class="size-3.5" />
-                    Copy
+                    {t('routineWebhooks.copy')}
                   </CopyButton>
                 </div>
                 <pre class="max-h-40 min-w-0 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-lg border border-edge-frame bg-control px-3 py-2 font-mono text-xs text-ink">
@@ -125,11 +138,19 @@ export function RoutineWebhookUrl(props: {
           {(webhook) => (
             <div class="flex flex-wrap items-center gap-2">
               <span class="min-w-0 flex-1 text-xs text-ink-muted">
-                Made {day(webhook().createdAt)}
-                <Show when={webhook().lastUsedAt} fallback={', not used yet'}>
-                  {(used) => `, last used ${day(used())}`}
+                <Show
+                  when={webhook().lastUsedAt}
+                  fallback={t('routineWebhooks.madeUnused', {
+                    made: day(webhook().createdAt),
+                  })}
+                >
+                  {(used) =>
+                    t('routineWebhooks.madeUsed', {
+                      made: day(webhook().createdAt),
+                      used: day(used()),
+                    })
+                  }
                 </Show>
-                . A new URL stops this one working.
               </span>
               <Button
                 variant="secondary"
@@ -137,7 +158,7 @@ export function RoutineWebhookUrl(props: {
                 disabled={props.state?.pending}
                 onClick={() => props.state?.create()}
               >
-                New URL
+                {t('routineWebhooks.newUrl')}
               </Button>
               <Button
                 variant="danger-ghost"
@@ -145,7 +166,7 @@ export function RoutineWebhookUrl(props: {
                 disabled={props.state?.pending}
                 onClick={() => props.state?.remove()}
               >
-                Delete URL
+                {t('routineWebhooks.deleteUrl')}
               </Button>
             </div>
           )}
@@ -153,8 +174,7 @@ export function RoutineWebhookUrl(props: {
         <Match when={props.state?.webhook === null}>
           <div class="flex flex-wrap items-center gap-2">
             <p class="min-w-0 flex-1 text-xs text-ink-muted">
-              POST text or JSON to this routine’s URL to run it with what you
-              send.
+              {t('routineWebhooks.none')}
             </p>
             <Button
               variant="secondary"
@@ -162,14 +182,14 @@ export function RoutineWebhookUrl(props: {
               disabled={props.state?.pending}
               onClick={() => props.state?.create()}
             >
-              Create URL
+              {t('routineWebhooks.createUrl')}
             </Button>
           </div>
         </Match>
       </Switch>
       <Show when={props.state?.failed}>
         <p role="alert" class="text-xs text-failure">
-          Something went wrong with the webhook URL. Try again.
+          {t('routineWebhooks.failed')}
         </p>
       </Show>
     </div>
