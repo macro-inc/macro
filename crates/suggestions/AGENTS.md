@@ -43,9 +43,11 @@ scheduler's spec.
   there are and what belongs to them is the session's call alone: the brief
   makes them sections, areas of the person's work as they would name them
   (`area:security`, "Security"), a handful a feed and the same every night,
-  never a sender, company, kind of work or one result. It writes no reason,
-  and moves each open row of an earlier topic that is not an area to its
-  area's section, or to none, retiring that key. A routine
+  never a sender, company, kind of work or one result. It writes no reason.
+  Every section's key is `area:<area>`, which is all the web groups by: an
+  earlier topic whose key isn't, even one named for an area
+  (`work:security`), has each open row moved to its area's `area:` section,
+  or to none, retiring that key. A routine
   suggestion has none. `review` and the feed return the topics of the
   open suggestions they list (`review`, of its closed ones too), in the order
   those first appear, each with how many are open; a topic is never deleted but with its person, so the key keeps its
