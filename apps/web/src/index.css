@@ -885,8 +885,8 @@ html:lang(th) {
 /* scuffed: might wan to use signals for this */
 @custom-variant touch (&:where(html[data-touch-device="true"] *));
 @custom-variant not-touch (&:where(html:not([data-touch-device="true"]) *));
-/* Text-entry controls match :focus-visible after taps too; require keyboard intent. */
-@custom-variant keyboard (:where(html[data-modality="keyboard"]) &);
+/* Text-entry controls match :focus-visible after taps too; exclude pointer intent. */
+@custom-variant keyboard (:where(html:not([data-modality="mouse"]):not([data-modality="touch"])) &);
 
 /* Restore native tap feedback suppressed by Tailwind's reset. */
 html[data-touch-device='true'] {
