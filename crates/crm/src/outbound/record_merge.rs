@@ -1329,6 +1329,7 @@ where
             CompaniesRepositoryImpl::fold_companies(&mut *tx, team, merge_id, &facts.state).await?;
         let details = json!({
             "merge_id": merge_id,
+            "record_type": targets.record_type().as_str(),
             "survivor_id": survivor,
             "merged_ids": targets.sources(),
             "choice": command.sharing_rules,
@@ -1419,6 +1420,7 @@ where
             CompaniesRepositoryImpl::fold_contacts(&mut *tx, team, merge_id, &facts.state).await?;
         let details = json!({
             "merge_id": merge_id,
+            "record_type": targets.record_type().as_str(),
             "survivor_id": survivor,
             "merged_ids": targets.sources(),
             "choice": command.sharing_rules,
@@ -1623,7 +1625,21 @@ impl<I: notification::domain::service::NotificationIngress>
     crate::domain::record_merge::service::MergeNotices for SharingNotices<I>
 {
     #[tracing::instrument(name = "crm.merge.sharing_notices", skip_all, fields(team_id = %team_id, merge_id = %merge_id, owners = owners.len(), failed = tracing::field::Empty))]
-    async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]) {
+    async fn sharing_rules_changed(
+        &self,
+        team_id: Uuid,
+        merge_id: Uuid,
+        record_type: MergeRecordType,
+        owners: &[String],
+    ) {
+        let reason = match record_type {
+            MergeRecordType::Company => {
+                model_notifications::CrmEmailSharingChangeReason::CompaniesMerged
+            }
+            MergeRecordType::Contact => {
+                model_notifications::CrmEmailSharingChangeReason::ContactsMerged
+            }
+        };
         let mut failed = 0usize;
         for owner in owners {
             let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(owner)
@@ -1640,7 +1656,7 @@ impl<I: notification::domain::service::NotificationIngress>
                 recipient_ids: std::collections::HashSet::from([recipient]),
                 notification: model_notifications::CrmEmailSharingChangedMetadata {
                     team_id,
-                    reason: model_notifications::CrmEmailSharingChangeReason::CompaniesMerged,
+                    reason,
                 },
             }
             // One per member per merge, however often it is sent.

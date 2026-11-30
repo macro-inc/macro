@@ -7,7 +7,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::EntityType as PropertyEntityType;
 use uuid::Uuid;
 
-use super::{MergeCommand, MergeError, MergeOutcome, MergePreview, MergeScope, MergeTargets};
+use super::{
+    MergeCommand, MergeError, MergeOutcome, MergePreview, MergeRecordType, MergeScope,
+    MergeTargets,
+};
 use crate::domain::auth::{CrmMemberAccess, CrmTeamReceipt};
 
 /// One entity property a merge wrote, published after commit so search and
@@ -107,8 +110,14 @@ pub trait MergeReferenceAccess: Send + Sync {
 #[async_trait::async_trait]
 pub trait MergeNotices: Send + Sync {
     /// Tell each of `owners` once that their email sharing rules in `team_id`
-    /// changed because companies were merged.
-    async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]);
+    /// changed because records of `record_type` were merged.
+    async fn sharing_rules_changed(
+        &self,
+        team_id: Uuid,
+        merge_id: Uuid,
+        record_type: MergeRecordType,
+        owners: &[String],
+    );
 }
 
 /// The merge operations inbound adapters call.
@@ -338,6 +347,7 @@ impl<R: RecordMergeRepository> RecordMerges for RecordMergeService<R> {
                 .sharing_rules_changed(
                     scope.team_id,
                     committed.outcome.merge_id,
+                    command.targets.record_type(),
                     &committed.sharing_owners,
                 )
                 .await;

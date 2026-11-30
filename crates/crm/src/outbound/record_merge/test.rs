@@ -15,7 +15,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 use super::{FlaggedMerge, SharingNotices, names_any, retargeted};
 use crate::domain::record_merge::MERGE_FLAG;
-use crate::domain::record_merge::MergeError;
+use crate::domain::record_merge::{MergeError, MergeRecordType};
 use crate::domain::record_merge::service::{MergeGate, MergeNotices};
 
 #[test]
@@ -69,7 +69,12 @@ async fn a_sharing_notice_is_filed_under_the_team_for_its_member_alone() {
     let ingress = Arc::new(CapturingIngress::default());
     let [team, merge] = [0x7Eu128, 0x3E].map(Uuid::from_u128);
     SharingNotices(ingress.clone())
-        .sharing_rules_changed(team, merge, &["macro|member@example.com".to_string()])
+        .sharing_rules_changed(
+            team,
+            merge,
+            MergeRecordType::Company,
+            &["macro|member@example.com".to_string()],
+        )
         .await;
 
     let sent = ingress.0.lock().unwrap();
@@ -107,4 +112,24 @@ async fn the_merge_gate_tells_an_unread_flag_from_an_off_one() {
         gate.enabled_for(user("timed-out")).await,
         Err(MergeError::AvailabilityUnknown)
     ));
+}
+
+#[tokio::test]
+async fn a_merge_of_people_says_people_were_merged() {
+    let ingress = Arc::new(CapturingIngress::default());
+    let [team, merge] = [0x7Eu128, 0x3F].map(Uuid::from_u128);
+    SharingNotices(ingress.clone())
+        .sharing_rules_changed(
+            team,
+            merge,
+            MergeRecordType::Contact,
+            &["macro|member@example.com".to_string()],
+        )
+        .await;
+
+    let sent = ingress.0.lock().unwrap();
+    assert_eq!(
+        sent[0]["req"]["notification"]["content"],
+        json!({ "teamId": team.to_string(), "reason": "contacts_merged" })
+    );
 }

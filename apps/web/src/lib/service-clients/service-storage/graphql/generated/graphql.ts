@@ -1276,7 +1276,9 @@ export type GraphqlCrmDiscussionReason =
 /** Why someone's CRM email sharing rules changed. */
 export type GraphqlCrmEmailSharingChangeReason =
   /** Companies their rules named were merged. */
-  | 'COMPANIES_MERGED';
+  | 'COMPANIES_MERGED'
+  /** People (contacts) their rules named were merged. */
+  | 'CONTACTS_MERGED';
 
 /** Whether a pipeline is shared with its team. */
 export type GraphqlCrmPipelineSharing =

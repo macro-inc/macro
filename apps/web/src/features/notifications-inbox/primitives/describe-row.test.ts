@@ -225,6 +225,27 @@ describe('describeInboxCard', () => {
       body: 'Companies your sharing rules named were merged, so your rules were updated.',
     });
     expect(inboxCardKind(row)).toBe('email');
+
+    const mergedPeople = {
+      ...row,
+      content: {
+        ...row.content,
+        notifications: [
+          {
+            ...sharing('n-3'),
+            notification_metadata: {
+              tag: 'crm_email_sharing_changed',
+              content: { teamId: 'team-1', reason: 'contacts_merged' },
+            },
+          } as unknown as UnifiedNotification,
+        ],
+      },
+    };
+    expect(describeInboxCard(mergedPeople, people)).toEqual({
+      who: 'Your CRM email sharing changed',
+      what: undefined,
+      body: 'People your sharing rules named were merged, so your rules were updated.',
+    });
   });
 
   it('gives an email row its sender, subject and snippet', () => {

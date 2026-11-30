@@ -461,15 +461,21 @@ mod service {
     }
 
     #[derive(Default)]
-    struct Notices(Mutex<Vec<(Uuid, Uuid, Vec<String>)>>);
+    struct Notices(Mutex<Vec<(Uuid, Uuid, MergeRecordType, Vec<String>)>>);
 
     #[async_trait::async_trait]
     impl MergeNotices for Notices {
-        async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]) {
+        async fn sharing_rules_changed(
+            &self,
+            team_id: Uuid,
+            merge_id: Uuid,
+            record_type: MergeRecordType,
+            owners: &[String],
+        ) {
             self.0
                 .lock()
                 .unwrap()
-                .push((team_id, merge_id, owners.to_vec()));
+                .push((team_id, merge_id, record_type, owners.to_vec()));
         }
     }
 
@@ -787,9 +793,41 @@ mod service {
             } else {
                 assert_eq!(
                     sent,
-                    vec![(access.team_id(), outcome().merge_id, owners.clone())]
+                    vec![(
+                        access.team_id(),
+                        outcome().merge_id,
+                        MergeRecordType::Company,
+                        owners.clone()
+                    )]
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_merge_of_people_tells_teammates_people_were_merged() {
+        let owners = vec!["macro|sharer@example.com".to_string()];
+        let repo = Arc::new(Repo {
+            sharing_owners: owners.clone(),
+            ..Repo::default()
+        });
+        let notices = Arc::new(Notices::default());
+        let people = MergeCommand {
+            targets: MergeTargets::new(
+                MergeRecordType::Contact,
+                Uuid::from_u128(1),
+                [Uuid::from_u128(2)],
+            )
+            .unwrap(),
+            ..command()
+        };
+        service(&repo, true, &Arc::new(Effects::default()))
+            .with_notices(notices.clone())
+            .commit(&receipt(TeamRole::Admin), &people)
+            .await
+            .unwrap();
+        let sent = notices.0.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].2, MergeRecordType::Contact);
     }
 }

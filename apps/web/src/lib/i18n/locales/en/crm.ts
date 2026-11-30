@@ -123,8 +123,11 @@ export default {
   policyActionRevoke: 'Mailbox access revoked',
   policyActionTargets: 'Live rule targets changed',
   policyActionMerged: 'Companies merged',
+  policyActionPeopleMerged: 'People merged',
   emailSharingChangedBody:
     'Companies your sharing rules named were merged, so your rules were updated.',
+  emailSharingChangedPeopleBody:
+    'People your sharing rules named were merged, so your rules were updated.',
   policyActionUnknown: 'Sharing changed',
   policyActorMember: 'You',
   policyActorAgent: 'Your agent',

@@ -4536,6 +4536,10 @@ enum GraphqlCrmEmailSharingChangeReason {
 	Companies their rules named were merged.
 	"""
 	COMPANIES_MERGED
+	"""
+	People (contacts) their rules named were merged.
+	"""
+	CONTACTS_MERGED
 }
 
 """
