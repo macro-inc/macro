@@ -151,12 +151,11 @@ Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
 teammates in [settings.md](settings.md#agent-teammates)).
 
-A person's first message in a new DM or group chat notifies its registered
-members as every later message does (an unread dot on the row, the Chat badge,
-and the message text in the push); people without an account get the
-invitation email instead. In a named channel, a person's first top-level
-message still invites the members it does not mention; a bot's first message
-does not. The recipient's open Chat list shows the new conversation without a
+A person's first top-level message in a new DM, group chat or named channel
+notifies its registered members as every later message does (an unread dot on
+the row, the Chat badge, and the message text in the push); people without an
+account get the invitation email instead. A bot's first message invites no
+one. The recipient's open Chat list shows the new conversation without a
 reload. When the `soupUpdates` push for a channel created in the last few
 minutes says the viewer is a member, each list whose first page shows that
 channel type reads its first page again, for up to a minute, until the
@@ -597,6 +596,16 @@ attachment, delete-reply, and send controls have their own space.
 A channel or thread open in two desktop tabs keeps one unsent draft: text typed
 and files attached or removed in one tab show in the other, sending from either
 clears both, and after a reload the draft appears once.
+A reply's unsent draft (text or files) is stored by thread, and the reply comes
+back open with it whenever the channel opens again: after another
+conversation, another view, Back and Forward, or a reload. On desktop every
+thread with a reply draft opens its reply box, including one closed with Esc,
+which keeps the draft (the close-reply control discards it). On touch the
+composer comes back replying to the message it last replied to in that channel,
+if that reply still has a draft; closing the reply or sending forgets it, and a
+call's panel never restores one. Back and Forward within a split restore the
+reply state saved in that history entry instead, with or without a draft.
+Check it by starting a reply, opening another conversation and coming back.
 Shift+Enter adds a line to the draft; Enter sends. The composer spaces its
 paragraphs the way the sent message does, so a multi-line draft reads as what
 it will send. Check a multi-line message against the draft that wrote it: the

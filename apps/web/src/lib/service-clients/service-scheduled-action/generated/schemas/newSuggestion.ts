@@ -9,6 +9,7 @@
 import type { Category } from './category';
 import type { KindName } from './kindName';
 import type { NewSuggestionAction } from './newSuggestionAction';
+import type { NewSuggestionAppearance } from './newSuggestionAppearance';
 import type { NewSuggestionPrompt } from './newSuggestionPrompt';
 import type { NewSuggestionReason } from './newSuggestionReason';
 import type { NewSuggestionRunMode } from './newSuggestionRunMode';
@@ -24,6 +25,7 @@ export interface NewSuggestion {
   /** The items it is about. */
   about?: Target[];
   action?: NewSuggestionAction;
+  appearance?: NewSuggestionAppearance;
   /** The feed's filters it shows under. */
   categories?: Category[];
   /** Names the suggestion across nights; the same key updates the same suggestion. */
