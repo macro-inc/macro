@@ -3,7 +3,7 @@ import { FIXTURE_APP_HANDOFF } from './fixture-keys';
 import { fakeEvents, heading, openFixture } from './fixture-page';
 
 const appLink = (code: string) =>
-  `macro:///login?token=${code}&app_handoff=${FIXTURE_APP_HANDOFF.handoffId}`;
+  `macro://app/login?token=${code}&app_handoff=${FIXTURE_APP_HANDOFF.handoffId}`;
 
 const calls = (page: Page) =>
   page.evaluate(() => window.onboardingFixture.calls());
@@ -63,6 +63,23 @@ test.describe('a sign-up the native app started', () => {
     await expect(
       page.getByRole('link', { name: 'Download mobile app' })
     ).toHaveCount(0);
+  });
+
+  test('still ends there when the finished page loads again', async ({
+    page,
+  }) => {
+    await openFixture(page, '/?view=flow&step=plan&app');
+    await page
+      .getByRole('button', { name: 'Continue with Free' })
+      .last()
+      .click();
+    await expect(heading(page, 'Your workspace is ready.')).toBeVisible();
+
+    // A reload, or a phone evicting the tab: onboarding is already finished.
+    await page.goto('/?view=flow');
+    await expect(heading(page, 'Your workspace is ready.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Macro' })).toBeVisible();
+    await expect(page.getByTestId('landed')).toHaveCount(0);
   });
 
   test('a code that could not be minted can be tried again', async ({

@@ -3,6 +3,7 @@ import {
   APP_HANDOFF_MAX_AGE_MS,
   appHandoffFromParams,
   appSignInUrl,
+  CLOCK_SKEW_MS,
   parseAppHandoff,
   serializeAppHandoff,
 } from './app-handoff';
@@ -59,6 +60,11 @@ describe('parseAppHandoff', () => {
     ).toBeUndefined();
   });
 
+  it('survives a clock that stepped back a little, not a lot', () => {
+    expect(parseAppHandoff(saved, NOW - CLOCK_SKEW_MS)).toBeDefined();
+    expect(parseAppHandoff(saved, NOW - CLOCK_SKEW_MS - 1)).toBeUndefined();
+  });
+
   it('reads nothing from missing or malformed storage', () => {
     expect(parseAppHandoff(null, NOW)).toBeUndefined();
     expect(parseAppHandoff('{', NOW)).toBeUndefined();
@@ -70,6 +76,8 @@ describe('appSignInUrl', () => {
   it('names the code and the sign-up it redeems for', () => {
     const url = new URL(appSignInUrl('a+b/c', HANDOFF_ID));
     expect(url.protocol).toBe('macro:');
+    // Android's intent filter for `macro:` requires this host.
+    expect(url.host).toBe('app');
     expect(url.pathname).toBe('/login');
     expect(url.searchParams.get('token')).toBe('a+b/c');
     expect(url.searchParams.get('app_handoff')).toBe(HANDOFF_ID);

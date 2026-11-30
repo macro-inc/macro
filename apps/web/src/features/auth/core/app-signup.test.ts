@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APP_SIGNUP_CLOCK_SKEW_MS,
   APP_SIGNUP_MAX_AGE_MS,
   APP_SIGNUP_MAX_PENDING,
   appSignupUrl,
@@ -56,6 +57,14 @@ describe('pending sign-ups', () => {
     expect(parsePendingAppSignups('[{"verifier":"short"}]', NOW)).toEqual([]);
     expect(parsePendingAppSignups('nope', NOW)).toEqual([]);
     expect(parsePendingAppSignups(null, NOW)).toEqual([]);
+  });
+
+  it('survives a clock that stepped back a little, not a lot', () => {
+    const justAhead = signup(NOW + APP_SIGNUP_CLOCK_SKEW_MS);
+    const farAhead = signup(NOW + APP_SIGNUP_CLOCK_SKEW_MS + 1, 1);
+    expect(
+      parsePendingAppSignups(JSON.stringify([justAhead, farAhead]), NOW)
+    ).toEqual([justAhead]);
   });
 
   it('keeps only the newest few', () => {

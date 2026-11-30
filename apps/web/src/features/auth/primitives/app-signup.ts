@@ -71,7 +71,7 @@ async function challengeOf(verifier: string): Promise<string> {
 /**
  * Sends the person to sign up in the system browser. The browser gets only
  * the challenge; the verifier stays in the app, so the session code the
- * browser hands back (`macro:///login?token=&app_handoff=`) signs in only
+ * browser hands back (`macro://app/login?token=&app_handoff=`) signs in only
  * here.
  */
 export function startAppSignup(): Promise<'opened' | 'failed'> {

@@ -15,7 +15,7 @@ const HANDOFF: AppHandoff = {
 };
 
 const hrefFor = (code: string) =>
-  `macro:///login?token=${code}&app_handoff=${HANDOFF.handoffId}`;
+  `macro://app/login?token=${code}&app_handoff=${HANDOFF.handoffId}`;
 
 function setup(codes: (string | undefined)[]) {
   const mint = vi.fn(async () => codes.shift());

@@ -39,6 +39,12 @@ export function base64Url(bytes: Uint8Array): string {
 /** How long a started sign-up's verifier is kept: a day, as the browser keeps it. */
 export const APP_SIGNUP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * How far a sign-up's start may sit in the future, so a clock that steps back
+ * a little (a network time sync) does not drop the verifier.
+ */
+export const APP_SIGNUP_CLOCK_SKEW_MS = 60 * 1000;
+
 /** The most sign-ups kept at once; starting another drops the oldest. */
 export const APP_SIGNUP_MAX_PENDING = 5;
 
@@ -69,7 +75,7 @@ export function parsePendingAppSignups(
   if (!parsed.success) return [];
   return parsed.data.filter((signup) => {
     const age = now - signup.startedAt;
-    return age >= 0 && age <= APP_SIGNUP_MAX_AGE_MS;
+    return age >= -APP_SIGNUP_CLOCK_SKEW_MS && age <= APP_SIGNUP_MAX_AGE_MS;
   });
 }
 

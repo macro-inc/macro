@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Sign-up the native app started in the system browser. The app opens
  * `/signup` with these parameters and keeps the verifier behind the
  * challenge; when the browser's sign-up ends, the page mints a session code
- * bound to the challenge and hands it back through `macro:///login?token=`.
+ * bound to the challenge and hands it back through `macro://app/login?token=`.
  */
 export const APP_HANDOFF_PARAMS = {
   /** `BASE64URL(SHA-256(verifier))`, PKCE `S256`. */
@@ -16,8 +16,18 @@ export const APP_HANDOFF_PARAMS = {
 /** A day: long enough for a slow sign-up, short enough not to linger. */
 export const APP_HANDOFF_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** Where a session code reaches the app; `/login` redeems `token`. */
-const APP_SIGN_IN_URL = 'macro:///login';
+/**
+ * Where a session code reaches the app; `/login` redeems `token`. The `app`
+ * host is required: Android's intent filter for `macro:` matches only that
+ * host, while iOS takes any.
+ */
+const APP_SIGN_IN_URL = 'macro://app/login';
+
+/**
+ * How far a saved time may sit in the future, so a clock that steps back a
+ * little (a network time sync) does not drop a sign-up in progress.
+ */
+export const CLOCK_SKEW_MS = 60 * 1000;
 
 const CHALLENGE = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const HANDOFF_ID = z.uuid();
@@ -71,7 +81,9 @@ export function parseAppHandoff(
   const parsed = APP_HANDOFF.safeParse(value);
   if (!parsed.success) return undefined;
   const age = now - parsed.data.savedAt;
-  return age >= 0 && age <= APP_HANDOFF_MAX_AGE_MS ? parsed.data : undefined;
+  return age >= -CLOCK_SKEW_MS && age <= APP_HANDOFF_MAX_AGE_MS
+    ? parsed.data
+    : undefined;
 }
 
 /**

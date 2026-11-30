@@ -14,7 +14,7 @@ export const REMINT_AFTER_MS = 4 * 60 * 1000;
 export const REMINT_AFTER_OPEN_MS = 1000;
 
 /**
- * Keeps a fresh `macro:///login?token=` link for the app that is waiting on
+ * Keeps a fresh `macro://app/login?token=` link for the app that is waiting on
  * this sign-up. The link is minted ahead, so opening it is an ordinary tap
  * on a link: the browser asks whether to open the app only for a navigation
  * the user started, and minting on the tap would put a request between the
