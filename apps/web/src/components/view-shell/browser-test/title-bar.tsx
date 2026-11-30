@@ -33,12 +33,32 @@ setGlobalSplitManager({
   canAppendSplit: () => true,
 } as unknown as SplitManager);
 
+/**
+ * Where macOS draws the window buttons (12px circles from x = 16, centered
+ * 22px down), and a guide line through their centers, so the fixture shows
+ * what the controls line up with. Decorative only.
+ */
+function TrafficLights() {
+  return (
+    <div aria-hidden="true" class="pointer-events-none">
+      {['#ff5f57', '#febc2e', '#28c840'].map((color, index) => (
+        <div
+          class="absolute top-4 size-3 rounded-full"
+          style={{ left: `${16 + index * 20}px`, background: color }}
+        />
+      ))}
+      <div class="absolute inset-x-0 top-[22px] h-px bg-accent/60" />
+    </div>
+  );
+}
+
 // The app frame as `Layout` draws it on macOS: the title bar over 40px of
 // clearance, then the content card inset 6px (SplitLayout's bento gutter).
 render(
   () => (
     <div class="relative h-screen w-full bg-page pt-[40px] text-ink">
       <DesktopTitleBar />
+      <TrafficLights />
       <div class="m-1.5 h-40 rounded-lg border border-edge bg-panel" />
     </div>
   ),
