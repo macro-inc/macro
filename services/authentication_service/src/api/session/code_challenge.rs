@@ -6,6 +6,7 @@
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
+use zeroize::Zeroize;
 
 #[cfg(test)]
 mod test;
@@ -20,7 +21,8 @@ const VERIFIER_LENGTHS: std::ops::RangeInclusive<usize> = 43..=128;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::api) struct CodeChallenge(String);
 
-/// The secret the redeeming app holds. `Debug` never shows it.
+/// The secret the redeeming app holds. `Debug` never shows it, and dropping
+/// it zeroes it.
 pub(in crate::api) struct CodeVerifier(String);
 
 #[derive(Debug, thiserror::Error)]
@@ -54,13 +56,22 @@ impl CodeChallenge {
 
 impl CodeVerifier {
     pub(in crate::api) fn parse(value: String) -> Result<Self, CodeChallengeError> {
-        let unreserved = value
+        // Owned from the start, so a rejected verifier is zeroed too.
+        let verifier = Self(value);
+        let unreserved = verifier
+            .0
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-._~".contains(&byte));
-        if !VERIFIER_LENGTHS.contains(&value.len()) || !unreserved {
+        if !VERIFIER_LENGTHS.contains(&verifier.0.len()) || !unreserved {
             return Err(CodeChallengeError::Verifier);
         }
-        Ok(Self(value))
+        Ok(verifier)
+    }
+}
+
+impl Drop for CodeVerifier {
+    fn drop(&mut self) {
+        self.0.zeroize();
     }
 }
 

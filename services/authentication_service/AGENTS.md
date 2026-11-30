@@ -339,18 +339,28 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   user on an unverified address.
 - A session code (`/session/login/{session_code}`, the native and dev-proxy
   SSO handoff) redeems once: `take_mobile_login_session` reads and deletes it
-  in one Redis script, so concurrent redemptions yield one success. A failed
-  token refresh puts it back for the rest of its 5 minutes, so client retries
-  of a 500 work. Never record the code, the redirect URL carrying `token=`, or
+  in one Redis script, so concurrent redemptions yield one success. A token
+  refresh that fails for a reason a retry could fix puts it back for the rest
+  of its 5 minutes (500, or 502/503 for a FusionAuth outage); a revoked or
+  expired refresh token answers 400 and leaves the code spent. Never record the code, the redirect URL carrying `token=`, or
   a refresh token in spans, logs, or `Debug`; the span records `outcome`.
 - `POST /session` mints a code for the caller's own session bound to a PKCE
   `S256` challenge (`session/code_challenge.rs`); the native app redeems it with
-  the verifier at `POST /session/login`. A signed-in browser sign-up hands the
+  the verifier at `POST /session/login`. It needs a live Macro access token
+  beside the refresh token (401 otherwise, so the browser refreshes and asks
+  again). `POST /session/login` redeems only bound codes: a plain code
+  presented with a verifier answers 400 and stays, or a code minted for
+  another account could sign in an app that asked for a bound one. A signed-in browser sign-up hands the
   session to the app this way, through a `macro://` link another app could
   claim. A bound code is stored under its own key (`mbl_login_bound:`), so
   `GET /session/login/{code}`, and an instance that predates binding, cannot
   redeem it; a wrong or missing verifier answers 400 like an unknown code and
   leaves the code for the right one (`outcome = "challenge_mismatch"`).
+- `POST /logout` takes no credential: it answers 200 and expires both session
+  cookies with or without a session, or with an expired one, and ends the
+  FusionAuth session only for a valid access token. A page that must start
+  signed out (a sign-up the native app opened) depends on it. `GET /logout`
+  still requires a credential, so a plain cross-site link cannot sign anyone out.
 - When the FusionAuth JWT populate lambda fails (its `fetch` to
   `/webhooks/user/jwt` times out after 2 s or gets a non-200), FusionAuth still
   issues the access token, just without the Macro claims. `/jwt/refresh`

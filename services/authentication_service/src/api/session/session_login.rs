@@ -5,9 +5,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
+use fusionauth::error::FusionAuthClientError;
 use macro_cache_client::{MacroCache, auth::MobileLoginRedemption};
 use tower_cookies::Cookies;
 use tracing::field::Empty;
+use upstream_error::{UpstreamError, UpstreamErrorResponse};
 use utoipa::ToSchema;
 
 use crate::api::{
@@ -39,6 +41,8 @@ pub struct Params {
             (status = 400, body=ErrorResponse),
             (status = 401, body=ErrorResponse),
             (status = 500, body=ErrorResponse),
+            (status = 502, body=UpstreamErrorResponse),
+            (status = 503, body=UpstreamErrorResponse),
         )
     )]
 #[axum::debug_handler]
@@ -70,6 +74,8 @@ pub struct VerifiedSessionLoginRequest {
             (status = 200, body=UserTokensResponse),
             (status = 400, body=ErrorResponse),
             (status = 500, body=ErrorResponse),
+            (status = 502, body=UpstreamErrorResponse),
+            (status = 503, body=UpstreamErrorResponse),
         )
     )]
 #[axum::debug_handler]
@@ -135,6 +141,8 @@ enum RedeemError {
     Invalid,
     #[error("unable to refresh the session's token")]
     Refresh,
+    #[error("the sign-in service failed to refresh the session's token")]
+    Upstream(UpstreamError),
 }
 
 impl IntoResponse for RedeemError {
@@ -146,6 +154,7 @@ impl IntoResponse for RedeemError {
             ),
             RedeemError::Invalid => (StatusCode::BAD_REQUEST, "invalid session code"),
             RedeemError::Refresh => (StatusCode::INTERNAL_SERVER_ERROR, "unable to refresh token"),
+            RedeemError::Upstream(upstream) => return upstream.into_response(),
         };
         (
             status,
@@ -159,8 +168,11 @@ impl IntoResponse for RedeemError {
 
 /// Exchanges a session code for fresh tokens. The code redeems once: it is
 /// taken atomically, so concurrent requests for one code yield exactly one
-/// success. If the token refresh then fails, the code is put back for the
-/// rest of its lifetime so the client's retry can succeed.
+/// success. If the token refresh then fails for a reason a retry could fix
+/// (the sign-in service is down, or failed some other way), the code is put
+/// back for the rest of its lifetime so the client's retry can succeed. A
+/// refresh token that is revoked or expired never will: that code is
+/// answered as invalid and stays spent.
 ///
 /// A code minted bound to a challenge redeems only when `challenge` matches
 /// it; a caller without it leaves the code for the one that has it.
@@ -173,11 +185,11 @@ impl IntoResponse for RedeemError {
     skip_all,
     fields(outcome = Empty, bound = Empty, code_restored = Empty)
 )]
-async fn redeem_session_code<E: std::fmt::Debug>(
+async fn redeem_session_code(
     cache: &MacroCache,
     session_code: &str,
     challenge: Option<&CodeChallenge>,
-    refresh: impl AsyncFnOnce(&str) -> Result<(String, String), E>,
+    refresh: impl AsyncFnOnce(&str) -> Result<(String, String), FusionAuthClientError>,
 ) -> Result<(String, String), RedeemError> {
     let span = tracing::Span::current();
     let redemption = cache
@@ -207,6 +219,7 @@ async fn redeem_session_code<E: std::fmt::Debug>(
         // a code it cannot redeem.
         MobileLoginRedemption::ChallengeMismatch => {
             span.record("outcome", "challenge_mismatch");
+            span.record("bound", true);
             tracing::warn!(
                 auth_handoff_failure = "session_code_challenge_mismatch",
                 "bound session code presented without its verifier"
@@ -216,27 +229,47 @@ async fn redeem_session_code<E: std::fmt::Debug>(
     };
     span.record("bound", session.is_bound());
 
-    match refresh(session.refresh_token()).await {
+    let error = match refresh(session.refresh_token()).await {
         Ok(tokens) => {
             span.record("outcome", "redeemed");
-            Ok(tokens)
+            return Ok(tokens);
         }
-        Err(e) => {
-            span.record("outcome", "refresh_failed");
-            tracing::error!(
-                auth_handoff_failure = "session_refresh_failed",
-                error = ?e,
-                "unable to refresh token"
-            );
-            let restored = cache
-                .restore_mobile_login_session(session_code, &session)
-                .await
-                .inspect_err(|e| {
-                    tracing::error!(error = ?e, "unable to restore mobile login session");
-                })
-                .unwrap_or(false);
-            span.record("code_restored", restored);
-            Err(RedeemError::Refresh)
-        }
+        Err(error) => error,
+    };
+    // A dead refresh token stays dead: answer like an unknown code, and
+    // leave the code spent so the client's retries do not come back to it.
+    if matches!(error, FusionAuthClientError::InvalidRefreshToken) {
+        span.record("outcome", "refresh_token_invalid");
+        span.record("code_restored", false);
+        tracing::warn!(
+            auth_handoff_failure = "session_refresh_token_invalid",
+            "session code's refresh token is revoked or expired"
+        );
+        return Err(RedeemError::Invalid);
     }
+    let upstream = error.upstream();
+    if upstream.is_some() {
+        span.record("outcome", "refresh_upstream_failed");
+        tracing::warn!(
+            auth_handoff_failure = "session_refresh_upstream_failed",
+            error = %error,
+            "sign-in service failed to refresh token"
+        );
+    } else {
+        span.record("outcome", "refresh_failed");
+        tracing::error!(
+            auth_handoff_failure = "session_refresh_failed",
+            error = ?error,
+            "unable to refresh token"
+        );
+    }
+    let restored = cache
+        .restore_mobile_login_session(session_code, &session)
+        .await
+        .inspect_err(|e| {
+            tracing::error!(error = ?e, "unable to restore mobile login session");
+        })
+        .unwrap_or(false);
+    span.record("code_restored", restored);
+    Err(upstream.map_or(RedeemError::Refresh, RedeemError::Upstream))
 }

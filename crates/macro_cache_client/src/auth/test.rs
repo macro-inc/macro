@@ -252,6 +252,29 @@ async fn a_bound_code_redeems_only_with_its_challenge() {
 }
 
 #[tokio::test]
+async fn a_plain_code_never_redeems_with_a_challenge() {
+    let cache = cache();
+    let code = fresh_code("plain-with-challenge");
+    cache
+        .set_mobile_login_session(&code, "fake-refresh-token")
+        .await
+        .unwrap();
+
+    // Presented with a challenge, a plain code is as good as unknown, so a
+    // code minted for another account cannot sign in an app that asked for
+    // a bound one; and it stays for its own caller.
+    let refused = cache
+        .take_mobile_login_session(&code, Some(CHALLENGE))
+        .await
+        .unwrap();
+    assert!(
+        matches!(refused, MobileLoginRedemption::Missing),
+        "{refused:?}"
+    );
+    assert!(take_plain(&cache, &code).await.is_some());
+}
+
+#[tokio::test]
 async fn a_bound_code_expires_with_the_session_lifetime() {
     let cache = cache();
     let code = bound_code(&cache, "bound-ttl").await;
