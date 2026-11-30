@@ -922,6 +922,12 @@ export type DatabaseSyncStatus = {
     state: 'synced';
 } | {
     /**
+     * The source rows the table does not hold as the source has them.
+     */
+    skippedRows: number;
+    state: 'partial';
+} | {
+    /**
      * Why.
      */
     failure: DatabaseSyncFailure;

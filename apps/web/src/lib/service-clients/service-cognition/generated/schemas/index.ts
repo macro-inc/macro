@@ -160,6 +160,8 @@ export * from './databaseSyncStatus';
 export * from './databaseSyncStatusOneOf';
 export * from './databaseSyncStatusOneOfFive';
 export * from './databaseSyncStatusOneOfFiveState';
+export * from './databaseSyncStatusOneOfSeven';
+export * from './databaseSyncStatusOneOfSevenState';
 export * from './databaseSyncStatusOneOfState';
 export * from './databaseSyncStatusOneOfThree';
 export * from './databaseSyncStatusOneOfThreeState';

@@ -7,7 +7,7 @@
 import type { DatabaseSyncStatusOneOfThreeState } from './databaseSyncStatusOneOfThreeState';
 
 /**
- * Its last run succeeded.
+ * Its last run wrote every row.
  */
 export type DatabaseSyncStatusOneOfThree = {
   state: DatabaseSyncStatusOneOfThreeState;

@@ -5184,12 +5184,29 @@
           },
           {
             "type": "object",
-            "description": "Its last run succeeded.",
+            "description": "Its last run wrote every row.",
             "required": ["state"],
             "properties": {
               "state": {
                 "type": "string",
                 "enum": ["synced"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its last run finished, but the table refused some rows, such as a\nvalue a column does not allow. Every run tries them again, after the\nrest.",
+            "required": ["skippedRows", "state"],
+            "properties": {
+              "skippedRows": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The source rows the table does not hold as the source has them.",
+                "minimum": 0
+              },
+              "state": {
+                "type": "string",
+                "enum": ["partial"]
               }
             }
           },
