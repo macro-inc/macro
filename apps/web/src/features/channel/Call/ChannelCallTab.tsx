@@ -58,12 +58,13 @@ function ParticipantNamesLine(props: { ids: string[] }) {
 
 function JoinCallEmptyState(props: {
   channelId: string;
+  callId?: string;
   isJoining: boolean;
   onJoin: (callId?: string) => void;
 }) {
   const activeCallQuery = useActiveCallQuery(() => props.channelId);
   const callRecordQuery = useLiveCallRecordQuery(
-    () => activeCallQuery.data?.callId ?? ''
+    () => props.callId ?? activeCallQuery.data?.callId ?? ''
   );
   const participantIds = createMemo(
     () =>
@@ -92,7 +93,9 @@ function JoinCallEmptyState(props: {
         variant="primary"
         size="lg"
         class="px-5"
-        onClick={() => props.onJoin(activeCallQuery.data?.callId)}
+        onClick={() =>
+          props.onJoin(props.callId ?? activeCallQuery.data?.callId)
+        }
         disabled={props.isJoining}
       >
         <PhoneIcon class="size-5" />
@@ -104,6 +107,8 @@ function JoinCallEmptyState(props: {
 
 export function ChannelCallTab(props: {
   channelId: string;
+  /** A sidebar selection stays bound to this session even if another starts. */
+  callId?: string;
   /**
    * When true, show a "Joining call…" placeholder if we aren't yet
    * connected to this channel's call. Used for auto-join flows (e.g.
@@ -119,7 +124,10 @@ export function ChannelCallTab(props: {
   // overlay (or disconnect) switches back to Messages — not only when
   // the join was initiated from the header button.
   const call = useCall(() => props.channelId, {
-    onJoin: () => setActiveTab(getCallJoinTab()),
+    onJoin: () => {
+      // A targeted waiting room owns failure and retry, including on native.
+      if (!props.callId) setActiveTab(getCallJoinTab());
+    },
     onLeave: () => setActiveTab(getCallLeaveTab()),
   });
 
@@ -131,12 +139,15 @@ export function ChannelCallTab(props: {
   const channel = useChannel(props.channelId);
   const [outsideCount, setOutsideCount] = createSignal(0);
 
-  async function handleJoin(callId?: string) {
+  async function handleJoin(callId = props.callId) {
     try {
       await call.joinCall(
         'user',
         callId ? { kind: 'join', callId } : undefined
       );
+      if (callId === props.callId && call.isInThisChannel()) {
+        setActiveTab(getCallJoinTab());
+      }
     } catch (error) {
       console.error('Failed to join call', error);
     }
@@ -164,6 +175,7 @@ export function ChannelCallTab(props: {
       fallback={
         <JoinCallEmptyState
           channelId={props.channelId}
+          callId={props.callId}
           isJoining={call.isJoining()}
           onJoin={handleJoin}
         />
