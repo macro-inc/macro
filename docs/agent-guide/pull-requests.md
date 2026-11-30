@@ -203,7 +203,8 @@ right action fixed. At 400px the toolbar menu rules still
 apply. Phones retain their islands and pinned touch tabs without a desktop
 strip. The opaque phone scroller reaches the screen's top edge; its tinted band
 reserves the measured safe-area/header inset before the title, so the tint also
-covers the status bar and header islands. Pinned tabs sit below those islands,
+covers the status bar and header islands. The phone page sits above host edge
+scrims but below floating header chrome. Pinned tabs sit below those islands,
 with their opaque strip tint extending back to the top edge; Changes toolbar
 and file headers stay below the tabs. Collection details register their own
 measured scoped header, while Home previews retain their existing scope. Only
