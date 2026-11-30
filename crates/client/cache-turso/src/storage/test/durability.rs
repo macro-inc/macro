@@ -366,3 +366,127 @@ fn durable_records_and_rewritten_layers_survive_a_power_loss() {
         r#"{"rewritten":true}"#
     );
 }
+
+fn lane(state: &str) -> cache_core::sync::SyncLaneRow {
+    cache_core::sync::SyncLaneRow {
+        id: "documents".into(),
+        state: state.into(),
+    }
+}
+
+/// A streamed sync page: its records, its lane's progress and the lane's
+/// members, in one transaction.
+fn sync_page(storage: &mut TursoStorage, name: &str, state: &str) {
+    use cache_core::store::SyncStorage;
+    block_on(storage.write_sync_page(
+        vec![(key(name), record(name))],
+        Vec::new(),
+        lane(state),
+        vec![key(name)],
+    ))
+    .unwrap();
+}
+
+/// What a reopened file holds of the sync: each lane's state, the members
+/// of `documents`, and which of `names` are records.
+fn sync_state(storage: &TursoStorage, names: &[&str]) -> (Vec<String>, Vec<String>, Vec<bool>) {
+    use cache_core::store::SyncStorage;
+    let lanes = block_on(storage.load_sync_lanes())
+        .unwrap()
+        .into_iter()
+        .map(|row| row.state)
+        .collect();
+    let members = block_on(storage.load_sync_members(&["documents".to_owned()]))
+        .unwrap()
+        .into_iter()
+        .map(|key| key.as_ref().to_owned())
+        .collect();
+    let present = names
+        .iter()
+        .map(|name| read(storage, name).is_some())
+        .collect();
+    (lanes, members, present)
+}
+
+#[test]
+fn a_sync_page_waits_for_the_next_flush_and_a_power_loss_rewinds_its_lane_with_its_records() {
+    let io = PowerIo::new("durability-sync.db");
+    let (mut storage, flushes) = open_browser_like(&io, true);
+    let opened = flushes.load(Ordering::SeqCst);
+
+    // The first page is made durable by the queue write after it; the
+    // second is a cache write nothing flushed.
+    sync_page(&mut storage, "Document:1", "page-1");
+    assert_eq!(
+        flushes.load(Ordering::SeqCst),
+        opened,
+        "a sync page flushed"
+    );
+    block_on(storage.enqueue_mutation(queued("Queued"))).unwrap();
+    assert_eq!(flushes.load(Ordering::SeqCst), opened + 1);
+    sync_page(&mut storage, "Document:2", "page-2");
+    assert_eq!(flushes.load(Ordering::SeqCst), opened + 1);
+
+    // The power goes: the lane is back at page 1 with page 1's records and
+    // members, and page 2 is gone whole, so the sync resumes at page 2.
+    drop(storage);
+    let io = io.after_power_loss();
+    let (storage, _) = open_browser_like(&io, false);
+    assert_eq!(
+        sync_state(&storage, &["Document:1", "Document:2"]),
+        (
+            vec!["page-1".to_owned()],
+            vec!["Document:1".to_owned()],
+            vec![true, false]
+        )
+    );
+    storage.check_integrity().unwrap();
+}
+
+#[test]
+fn a_failed_flush_after_a_sync_page_resets_and_a_power_loss_keeps_its_lane_with_its_records() {
+    let io = PowerIo::new("durability-sync-flush-error.db");
+    let (mut storage, _) = open_browser_like(&io, true);
+    sync_page(&mut storage, "Document:1", "page-1");
+    block_on(storage.enqueue_mutation(queued("Before"))).unwrap();
+    sync_page(&mut storage, "Document:2", "page-2");
+
+    // The next durable write's flush fails: its outcome is uncertain, and
+    // the storage latches the reset, refusing sync reads and writes too.
+    storage.set_wal_flush(Arc::new(|| Err(())));
+    let error = block_on(storage.enqueue_mutation(queued("Queued"))).unwrap_err();
+    assert!(matches!(
+        error,
+        TursoStorageError::PhysicalResetRequired(PhysicalResetReason::TransactionOutcomeUncertain)
+    ));
+    {
+        use cache_core::store::SyncStorage;
+        assert!(block_on(storage.load_sync_lanes()).is_err());
+        assert!(
+            block_on(storage.write_sync_page(
+                vec![(key("Document:3"), record("Document:3"))],
+                Vec::new(),
+                lane("page-3"),
+                vec![key("Document:3")],
+            ))
+            .is_err()
+        );
+    }
+
+    // Whatever the disk kept, a lane never claims a page whose records it
+    // lost: here the last flush was the first queue write, so page 1 stands.
+    drop(storage);
+    let io = io.after_power_loss();
+    let (storage, _) = open_browser_like(&io, false);
+    assert_eq!(
+        sync_state(&storage, &["Document:1", "Document:2", "Document:3"]),
+        (
+            vec!["page-1".to_owned()],
+            vec!["Document:1".to_owned()],
+            vec![true, false, false]
+        )
+    );
+    let queue = block_on(storage.load_mutation_queue()).unwrap();
+    assert_eq!(queue.len(), 1);
+    storage.check_integrity().unwrap();
+}
