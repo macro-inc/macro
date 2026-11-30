@@ -71,6 +71,7 @@ fn credential(scope: Option<&str>) -> String {
         agent_session_id: None,
         routine_id: None,
         agent_scope: scope.map(str::to_owned),
+        artifact_id: None,
     })
     .unwrap()
 }
@@ -116,5 +117,42 @@ async fn a_scoped_credential_is_refused_outside_its_scope() {
     assert_eq!(
         status("GET", "/api/health", Some(credential(Some("generation")))).await,
         StatusCode::OK
+    );
+}
+
+/// A file has no trash, so an artifact's page that may change things still
+/// deletes none, one at a time or in bulk; uploading is the route's own to
+/// answer.
+#[tokio::test]
+async fn an_artifact_page_deletes_no_file() {
+    let page = encode_macro_api_token(EncodeMacroApiTokenArgs {
+        fusionauth_id: "fixture".into(),
+        macro_user_id: "macro|viewer@example.com".into(),
+        organization_id: None,
+        issuer: "fixture".into(),
+        private_key: PRIVATE.into(),
+        expiry_seconds: 60,
+        agent_id: None,
+        agent_via: None,
+        agent_correlation_id: None,
+        agent_session_id: None,
+        routine_id: None,
+        agent_scope: Some("artifact_use".into()),
+        artifact_id: Some(uuid::Uuid::from_u128(0xa271)),
+    })
+    .unwrap();
+    for (method, path) in [
+        ("DELETE", "/api/file/01a1"),
+        ("POST", "/api/file/bulk-delete"),
+    ] {
+        assert_eq!(
+            status(method, path, Some(page.clone())).await,
+            StatusCode::FORBIDDEN,
+            "{method} {path}"
+        );
+    }
+    assert_ne!(
+        status("PUT", "/api/file", Some(page)).await,
+        StatusCode::FORBIDDEN
     );
 }

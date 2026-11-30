@@ -79,6 +79,10 @@ use crate::service::signup_policy::SignupPolicy;
 use cursor_api_key::cipher::CursorApiKeyCipher;
 
 pub(crate) type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
+pub(crate) type ArtifactCredentialIssuerType =
+    crate::domain::artifact_credentials::ArtifactCredentialIssuer<
+        crate::outbound::token_subjects::PgTokenSubjects,
+    >;
 pub(crate) type AuthenticationEventBroker =
     MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
 
@@ -314,6 +318,8 @@ pub(crate) struct ApiContext {
     pub jwt_args: JwtValidationArgs,
     pub authorization_state: MacroAuthorizationState<AuthorizationService>,
     pub token_context: MacroApiTokenContext,
+    /// Signs artifact pages' credentials for the artifact domain.
+    pub artifact_credentials: Arc<ArtifactCredentialIssuerType>,
     pub internal_api_key: InternalApiKey,
     pub stripe_webhook_secret: LocalOrRemoteSecret<StripeWebhookSecretKey>,
     pub user_roles_and_permissions_service: Arc<UserRolesAndPermissionsServiceImpl<MacroDB>>, // Note: since FromRef doesn't support generics we have to specify the concrete types here

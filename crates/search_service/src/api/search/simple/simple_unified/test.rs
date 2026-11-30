@@ -596,6 +596,7 @@ fn caller(origin: macro_authorization::CredentialOrigin) -> MacroUserAuthenticat
         agent_id: None,
         agent_via: None,
         routine_id: None,
+        artifact_id: None,
         macro_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(user_id.to_string())
             .expect("valid user id"),
         user_context: UserContext {
@@ -1262,6 +1263,7 @@ async fn a_persons_app_search_never_waits_behind_what_searches_for_them() {
     let lanes = one_at_a_time();
     let routine = MacroUserAuthentication {
         routine_id: Some(Uuid::from_u128(0x2007)),
+        artifact_id: None,
         ..caller(CredentialOrigin::MacroApiJwt)
     };
     let mut held = Vec::new();
@@ -1414,6 +1416,7 @@ async fn only_user_api_key_searches_draw_on_the_allowance() {
     };
     let routine = MacroUserAuthentication {
         routine_id: Some(Uuid::from_u128(0x2007)),
+        artifact_id: None,
         ..caller(CredentialOrigin::MacroApiJwt)
     };
     let account_manager = caller(CredentialOrigin::AccountManager(AccountManagerCredential {

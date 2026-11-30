@@ -378,6 +378,8 @@ impl MacroApiTokenSigner {
             agent_via,
             routine_id,
             agent_scope: agent_scope.map(|scope| scope.as_str().to_owned()),
+            // Only the authentication service signs an artifact's credential.
+            artifact_id: None,
         })
         .map_err(|error| {
             EgressError::Internal(rootcause::report!(

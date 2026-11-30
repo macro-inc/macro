@@ -58,6 +58,7 @@ fn mint(
         agent_session_id: None,
         routine_id: routine,
         agent_scope: scope.map(str::to_owned),
+        artifact_id: None,
     })
     .unwrap()
 }
@@ -391,6 +392,102 @@ async fn a_handler_reads_the_signed_scope_when_none_is_stored() {
     }
 }
 
+/// A credential for an artifact's page: the viewer's, signing the artifact
+/// and `scope`.
+fn artifact_token(scope: Option<&str>) -> String {
+    encode_macro_api_token(EncodeMacroApiTokenArgs {
+        fusionauth_id: "fixture".into(),
+        macro_user_id: "macro|viewer@example.com".into(),
+        organization_id: None,
+        issuer: "fixture".into(),
+        private_key: PRIVATE.into(),
+        expiry_seconds: 60,
+        agent_id: None,
+        agent_via: None,
+        agent_correlation_id: None,
+        agent_session_id: None,
+        routine_id: None,
+        agent_scope: scope.map(str::to_owned),
+        artifact_id: Some(Uuid::from_u128(0xa271)),
+    })
+    .unwrap()
+}
+
+/// A page's call is a program's, held to the scope its credential signs; a
+/// page's credential that signs no scope is held to reads.
+#[tokio::test]
+async fn a_page_is_a_program_held_to_its_signed_scope() {
+    use tower::ServiceExt;
+
+    let state = CorrelationState {
+        jwt: JwtValidationArgs::testing_macro_token("fixture", PUBLIC),
+        repository: Arc::new(Repository {
+            calls: AtomicUsize::new(0),
+        }),
+    };
+    let handler = || async {
+        format!(
+            "{} {}",
+            crate::context::current_scope().map_or("none", crate::scope::SessionScope::as_str),
+            crate::context::by_program()
+        )
+    };
+    let app = axum::Router::new()
+        .route(
+            "/dss/documents/{id}",
+            axum::routing::get(handler).delete(handler),
+        )
+        .route(
+            "/dss/documents/{id}/permanent",
+            axum::routing::delete(handler),
+        )
+        .layer(axum::middleware::from_fn_with_state(state, propagate));
+    for (scope, method, path, expected) in [
+        (
+            Some("artifact_view"),
+            "GET",
+            "/dss/documents/1",
+            Some("artifact_view true"),
+        ),
+        (Some("artifact_view"), "DELETE", "/dss/documents/1", None),
+        (
+            Some("artifact_use"),
+            "DELETE",
+            "/dss/documents/1",
+            Some("artifact_use true"),
+        ),
+        (
+            Some("artifact_use"),
+            "DELETE",
+            "/dss/documents/1/permanent",
+            None,
+        ),
+        (None, "GET", "/dss/documents/1", Some("none true")),
+        (None, "DELETE", "/dss/documents/1", None),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header("authorization", format!("Bearer {}", artifact_token(scope)))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        match expected {
+            Some(expected) => assert_eq!(body, expected, "{scope:?} {method} {path}"),
+            None => assert_eq!(status, StatusCode::FORBIDDEN, "{scope:?} {method} {path}"),
+        }
+    }
+}
+
 /// A service with no database refuses requests outside a credential's signed
 /// scope, and lets unscoped credentials and other callers through.
 #[tokio::test]
@@ -446,6 +543,19 @@ async fn a_service_without_a_database_enforces_the_signed_scope() {
             StatusCode::OK,
         ),
         (Some(scoped(None)), "DELETE", false, StatusCode::OK),
+        // Deleting a file can't be undone, so a page never does.
+        (
+            Some(artifact_token(Some("artifact_use"))),
+            "DELETE",
+            false,
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Some(artifact_token(Some("artifact_use"))),
+            "GET",
+            false,
+            StatusCode::OK,
+        ),
         (
             Some("not a token".to_owned()),
             "DELETE",
@@ -514,6 +624,7 @@ async fn a_scoped_token_in_the_cookie_scopes_the_request_whatever_else_it_carrie
         agent_session_id: None,
         routine_id: None,
         agent_scope: None,
+        artifact_id: None,
     })
     .unwrap();
     let cookie_name = macro_auth::credential::access_token_cookie_name();
@@ -657,6 +768,7 @@ async fn propagate_refuses_tokens_of_different_users() {
         agent_session_id: None,
         routine_id: None,
         agent_scope: None,
+        artifact_id: None,
     })
     .unwrap();
     let cookie = |token: &str| {

@@ -89,6 +89,7 @@ fn user_authentication(user_id: &str) -> MacroUserAuthentication {
         agent_id: None,
         agent_via: None,
         routine_id: None,
+        artifact_id: None,
         macro_user_id: MacroUserIdStr::try_from(user_id.to_string()).expect("valid user id"),
         user_context: UserContext {
             user_id: user_id.to_string(),

@@ -34,9 +34,10 @@ pub trait AuthorizationPolicy: sealed::Sealed + Send + Sync + 'static {
 }
 
 /// Like [`UserOrInternal`], but refuses an account manager's credential and a
-/// scoped agent run's. For endpoints that create credentials, change who can
-/// sign in, delete the account, or change its managers: a manager must not be
-/// able to outlast its own revocation, and a run must not leave its scope.
+/// scoped agent run's or artifact page's. For endpoints that create
+/// credentials, change who can sign in, delete the account, or change its
+/// managers: a manager must not be able to outlast its own revocation, and a
+/// run or a page must not leave its scope.
 pub struct AccountHolderOrInternal;
 
 /// Admits directly authenticated users and internal services acting for a user.

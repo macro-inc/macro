@@ -11,8 +11,8 @@ use crate::MacroAuthorizationService;
 use crate::is_program_run;
 
 /// Whether a request is a program's ([`is_program_run`]): the code-mode
-/// runtime's header, or a Macro API JWT signed for an agent or a routine
-/// run.
+/// runtime's header, or a Macro API JWT signed for an agent, a routine run or
+/// an artifact's page.
 ///
 /// Only a Macro API JWT carries those signed claims, so this reads the
 /// request's credential once, through the cached
@@ -43,7 +43,9 @@ pub async fn request_is_program<Svc: MacroAuthorizationService>(
             .authorize_identity(&token)
             .await
             .is_ok_and(|credential| {
-                credential.identity.agent_id.is_some() || credential.identity.routine_id.is_some()
+                credential.identity.agent_id.is_some()
+                    || credential.identity.routine_id.is_some()
+                    || credential.identity.artifact_id.is_some()
             }),
         None => false,
     };

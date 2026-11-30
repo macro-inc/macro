@@ -2425,8 +2425,10 @@ dependencies = [
 name = "authentication_service_client"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "anyhow",
  "chrono",
+ "macro_tower_layers",
  "model",
  "reqwest 0.13.4",
  "serde",
@@ -14001,6 +14003,7 @@ name = "model"
 version = "0.1.0"
 dependencies = [
  "agent",
+ "agent_correlation",
  "anyhow",
  "axum",
  "chrono",

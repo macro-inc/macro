@@ -13,8 +13,9 @@ mod test;
 pub const CODE_EXECUTION_HEADER: &str = "x-macro-code-execution";
 
 /// Whether a request comes from an agent's program rather than a person in
-/// the app: a credential signed for an agent, or a code-mode request whose
-/// credential signs no program at all. A routine step running as its owner
+/// the app: a credential signed for an agent or an artifact's page, or a
+/// code-mode request whose credential signs no program at all. A routine step
+/// running as its owner
 /// (`dangerously_operate_as_user`, signed `routine_id` with no agent) is not
 /// one, even from a code step: the runtime marks every code step's request,
 /// so the signed claim decides, never the header alone. Routes that only ask
@@ -22,7 +23,7 @@ pub const CODE_EXECUTION_HEADER: &str = "x-macro-code-execution";
 /// serving owner routines.
 pub fn is_agent_run(attribution: CredentialAttribution, headers: &HeaderMap) -> bool {
     match attribution {
-        CredentialAttribution::Agent => true,
+        CredentialAttribution::Agent | CredentialAttribution::Artifact => true,
         CredentialAttribution::Routine => false,
         CredentialAttribution::Person => headers.contains_key(CODE_EXECUTION_HEADER),
     }

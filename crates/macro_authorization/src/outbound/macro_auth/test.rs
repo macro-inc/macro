@@ -146,6 +146,7 @@ fn maps_macro_api_token_claims() {
         agent_session_id: None,
         routine_id: None,
         agent_scope: None,
+        artifact_id: None,
         agent_id: None,
         agent_via: None,
         exp: unix_timestamp() + 3_600,
@@ -172,6 +173,7 @@ fn maps_signed_agent_without_changing_owner_identity() {
         agent_session_id: None,
         routine_id: None,
         agent_scope: None,
+        artifact_id: None,
         agent_id: Some(agent.as_uuid()),
         agent_via: Some("Claude Code".into()),
         exp: unix_timestamp() + 60,
@@ -195,6 +197,7 @@ fn ignores_a_client_label_without_a_signed_agent() {
         agent_session_id: None,
         routine_id: None,
         agent_scope: None,
+        artifact_id: None,
         agent_id: None,
         agent_via: Some("Claude Code".into()),
         exp: unix_timestamp() + 60,
@@ -214,6 +217,7 @@ fn a_token_that_signs_a_scope_is_a_scoped_macro_api_jwt() {
         agent_session_id: None,
         routine_id: None,
         agent_scope: Some("no_send".into()),
+        artifact_id: None,
         agent_id: Some(bot_id::MACRO_NEW_BOT_ID.as_uuid()),
         agent_via: None,
         exp: unix_timestamp() + 60,
@@ -234,6 +238,7 @@ fn maps_a_signed_routine_with_no_agent() {
         agent_session_id: None,
         routine_id: Some(routine),
         agent_scope: None,
+        artifact_id: None,
         agent_id: None,
         agent_via: None,
         exp: unix_timestamp() + 60,
@@ -245,4 +250,98 @@ fn maps_a_signed_routine_with_no_agent() {
     assert_eq!(credential.identity.routine_id, Some(routine));
     assert_eq!(credential.identity.agent_id, None);
     assert_eq!(credential.identity.user_id, MACRO_USER_ID);
+}
+
+/// An artifact's credential, signed as the authentication service issues it,
+/// authenticates as the viewer with the `Artifact` attribution and as a
+/// `ScopedMacroApiJwt`, so every route that issues a credential
+/// (`AccountHolderOrInternal`) refuses it; ordinary routes serve it. One that
+/// signs the artifact but no scope is scoped all the same.
+#[cfg(feature = "axum")]
+#[tokio::test]
+async fn an_artifact_credential_is_a_program_that_never_issues_a_credential() {
+    use ::axum::{Router, body::Body, http::Request, http::StatusCode, routing::get};
+    use tower::ServiceExt;
+
+    use crate::{
+        AccountHolderOrInternal, CredentialAttribution, InternalAuthConfig,
+        MacroAuthorizationExtractor, MacroAuthorizationServiceImpl, MacroAuthorizationState,
+        NoBotAuthorizer, NoUserApiKeyAuthorizer, UserOrInternal,
+    };
+
+    const PRIVATE: &str = include_str!(
+        "../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"
+    );
+    const PUBLIC: &str = include_str!(
+        "../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.public.pem"
+    );
+    type Service = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
+    const ARTIFACT: uuid::Uuid = uuid::Uuid::from_u128(0xa271);
+
+    let mint = |scope: Option<&str>| {
+        ::macro_auth::macro_api_token::encode_macro_api_token(
+            ::macro_auth::macro_api_token::EncodeMacroApiTokenArgs {
+                fusionauth_id: FUSION_USER_ID.into(),
+                macro_user_id: MACRO_USER_ID.into(),
+                organization_id: None,
+                issuer: "fixture".into(),
+                private_key: PRIVATE.into(),
+                expiry_seconds: 60,
+                agent_id: None,
+                agent_via: None,
+                agent_correlation_id: None,
+                agent_session_id: None,
+                routine_id: None,
+                agent_scope: scope.map(str::to_owned),
+                artifact_id: Some(ARTIFACT),
+            },
+        )
+        .unwrap()
+    };
+    let service = MacroAuthorizationServiceImpl::new(
+        MacroAuthJwtValidator::new(JwtValidationArgs::testing_macro_token("fixture", PUBLIC)),
+        InternalAuthConfig {
+            api_key: "internal".into(),
+            default_user_id: None,
+        },
+        NoBotAuthorizer,
+        NoUserApiKeyAuthorizer,
+    );
+    let router = Router::new()
+        .route(
+            "/issues-a-credential",
+            get(|_: MacroAuthorizationExtractor<Service, AccountHolderOrInternal>| async {}),
+        )
+        .route(
+            "/reads",
+            get(
+                |extractor: MacroAuthorizationExtractor<Service, UserOrInternal>| async move {
+                    let user = extractor.authorization.user;
+                    assert_eq!(user.attribution(), CredentialAttribution::Artifact);
+                    assert_eq!(user.artifact_id, Some(ARTIFACT));
+                    assert_eq!(user.origin, CredentialOrigin::ScopedMacroApiJwt);
+                },
+            ),
+        )
+        .with_state(MacroAuthorizationState::new(std::sync::Arc::new(service)));
+    for scope in [Some("artifact_view"), Some("artifact_use"), None] {
+        let token = mint(scope);
+        for (path, expected) in [
+            ("/issues-a-credential", StatusCode::FORBIDDEN),
+            ("/reads", StatusCode::OK),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .header("authorization", format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected, "{scope:?} {path}");
+        }
+    }
 }
