@@ -5,11 +5,15 @@ import {
   type LinkShareScope,
   NO_LINK_SHARE,
 } from '@core/component/TopBar/linkShare';
+import { staticFileIdEndpoint } from '@core/constant/servers';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { uploadFile } from '@core/util/upload';
 import { getWebOrigin } from '@core/util/webOrigin';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
+import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
   useDeleteTeamMutation,
@@ -81,7 +85,9 @@ function SaveCancelButtons(props: {
   );
 }
 
-/** Team › General: name, slug, link sharing, and deletion. */
+const MAX_TEAM_ICON_SIZE = 16 * 1000 * 1000;
+
+/** Team › General: name, icon, slug, link sharing, and deletion. */
 export function TeamGeneral(props: { team: TeamSummary }) {
   const { teamQuery, isOwner, isAdminOrOwner } = useTeamViewer(
     () => props.team
@@ -173,6 +179,43 @@ export function TeamGeneral(props: { team: TeamSummary }) {
 
   const handleCancelTeamNameEdit = () => {
     setEditingTeamName(undefined);
+  };
+
+  const iconUrl = () =>
+    (teamQuery.data?.team ?? props.team).icon_url ?? undefined;
+  const [uploadingIcon, setUploadingIcon] = createSignal(false);
+  const iconBusy = () => uploadingIcon() || patchTeamMutation.isPending;
+  let iconInputRef: HTMLInputElement | undefined;
+
+  const handleIconInput = async (file: File | undefined) => {
+    if (!file || !props.team.id) return;
+    if (file.size > MAX_TEAM_ICON_SIZE) {
+      toast.failure('Image size too large (maximum 16 MB)');
+      return;
+    }
+    setUploadingIcon(true);
+    try {
+      const result = await uploadFile(file, 'static');
+      if (result.failed) throw result.error;
+      patchTeamMutation.mutate({
+        teamId: props.team.id,
+        request: { icon_url: staticFileIdEndpoint(result.id) },
+      });
+    } catch (error) {
+      console.error('Failed to upload team icon', error);
+      toast.failure('Failed to upload team icon');
+    } finally {
+      setUploadingIcon(false);
+      if (iconInputRef) iconInputRef.value = '';
+    }
+  };
+
+  const handleRemoveIcon = () => {
+    if (!props.team.id) return;
+    patchTeamMutation.mutate({
+      teamId: props.team.id,
+      request: { icon_url: null },
+    });
   };
 
   const validateTeamSlug = (slug: string) => {
@@ -311,6 +354,70 @@ export function TeamGeneral(props: { team: TeamSummary }) {
                   </Show>
                 </div>
               </Show>
+            </SettingsRow>
+
+            <SettingsRow
+              label="Icon"
+              description="Shown on Home in place of the Macro logo. Square images work best."
+              hideDescriptionOnMobile
+            >
+              <div class="flex items-center gap-2">
+                <Show when={iconUrl()}>
+                  {(url) => (
+                    <img
+                      src={url()}
+                      alt="Team icon"
+                      class="size-8 shrink-0 rounded-md object-cover ring ring-edge-muted"
+                    />
+                  )}
+                </Show>
+                <Show
+                  when={isAdminOrOwner()}
+                  fallback={
+                    <Show when={!iconUrl()}>
+                      <span class="text-sm text-ink-muted">None</span>
+                    </Show>
+                  }
+                >
+                  <input
+                    ref={iconInputRef}
+                    type="file"
+                    accept="image/*"
+                    class="hidden"
+                    disabled={iconBusy()}
+                    onChange={(event) =>
+                      fireAndForget(
+                        handleIconInput(event.currentTarget.files?.[0]),
+                        'team-settings'
+                      )
+                    }
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={iconBusy()}
+                    onClick={() => iconInputRef?.click()}
+                  >
+                    <Show
+                      when={uploadingIcon()}
+                      fallback={<UploadIcon class="size-4" />}
+                    >
+                      <SpinnerIcon class="size-4 animate-spin" />
+                    </Show>
+                    {iconUrl() ? 'Replace' : 'Upload'}
+                  </Button>
+                  <Show when={iconUrl()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={iconBusy()}
+                      onClick={handleRemoveIcon}
+                    >
+                      Remove
+                    </Button>
+                  </Show>
+                </Show>
+              </div>
             </SettingsRow>
 
             <SettingsRow
