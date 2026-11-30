@@ -1,0 +1,38 @@
+apps/web/src/macrocn/families/mobile-composer.tsx
+  s_4173ff91ac3cbc::t_d55e1ab5075dea 1-36
+  s_4173ff91ac3cbc::t_b8762cfef19eee 37
+apps/web/src/macrocn/families/agents-sidebar.tsx
+  s_4173ff91ac3cbc::t_d55e1ab5075dea 1-23
+apps/web/src/macrocn/families/conversation-row.tsx
+  s_4173ff91ac3cbc::t_d55e1ab5075dea 1-28
+  s_4173ff91ac3cbc::t_07abe85db332f5 29
+apps/web/src/macrocn/families/code-details.tsx
+  s_4173ff91ac3cbc::t_d55e1ab5075dea 1-31,33-38
+  s_8ac806a9f27e16::t_1b80986150561e 32
+apps/web/src/macrocn/stories/curated/agents-view/AgentsSidebar.story.tsx
+  s_4173ff91ac3cbc::t_94fa738aab8fee 1-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "63c6c59de372ce1ce3201d0c98fa35e495d35f88",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8ac806a9f27e16": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9095071f-2dd7-49fc-9015-9d47b2e73b68",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
