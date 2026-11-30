@@ -156,7 +156,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   is the only adapter (`CapsolverApiUrl`, `OVERRIDE_CAPSOLVER_API_URL` for
   `crates/capsolver_emulator`); a `keyBlocked` answer stops tasks from this
   process for five minutes. `CAPSOLVER_API_KEY` is optional: unset or empty
-  answers `notConfigured` (no run needed). Only `solved` costs anything: a
+  answers `notConfigured` (no run needed). `Config::captcha_readiness` says
+  which of the two keys is present (booleans only): startup logs it (a
+  warning when unavailable), a `notConfigured` run records it on its span,
+  and `doppler_config` prints a CI `::warning::` naming the missing keys per
+  config without failing. Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
   `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at

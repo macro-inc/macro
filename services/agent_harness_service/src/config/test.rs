@@ -369,3 +369,37 @@ fn the_capsolver_key_is_optional() {
     let config: Config = serde_json::from_value(keyed).unwrap();
     assert_eq!(config.capsolver_api_key.value(), Some("capsolver-key"));
 }
+
+#[test]
+fn captcha_readiness_names_each_missing_key_and_treats_blanks_as_missing() {
+    let config: Config = serde_json::from_value(config_values()).unwrap();
+    assert_eq!(
+        config.captcha_readiness(),
+        CaptchaReadiness {
+            solver: false,
+            model: true,
+        }
+    );
+    assert!(!config.captcha_readiness().available());
+    assert_eq!(
+        config.captcha_readiness().missing(),
+        vec!["CAPSOLVER_API_KEY"]
+    );
+
+    let mut blanks = config_values();
+    blanks["CAPSOLVER_API_KEY"] = serde_json::json!("capsolver-key");
+    blanks["FIREWORK_API_KEY"] = serde_json::json!("  ");
+    let config: Config = serde_json::from_value(blanks).unwrap();
+    assert_eq!(
+        config.captcha_readiness().missing(),
+        vec!["FIREWORK_API_KEY"]
+    );
+    assert_eq!(config.firework_key(), None);
+
+    let mut keyed = config_values();
+    keyed["CAPSOLVER_API_KEY"] = serde_json::json!(" capsolver-key ");
+    let config: Config = serde_json::from_value(keyed).unwrap();
+    assert!(config.captcha_readiness().available());
+    assert_eq!(config.capsolver_key(), Some("capsolver-key"));
+    assert!(config.captcha_readiness().missing().is_empty());
+}

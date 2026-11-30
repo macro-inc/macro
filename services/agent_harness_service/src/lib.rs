@@ -1553,18 +1553,31 @@ pub async fn run() -> anyhow::Result<()> {
     // No CapSolver key turns CAPTCHA solving off: every solve answers
     // `notConfigured`; no Fireworks key makes every model call a 503. Either
     // missing, a solver run answers `notConfigured`.
-    let capsolver = match config.capsolver_api_key.value().map(str::trim) {
-        Some(key) if !key.is_empty() => Some(captcha_gateway::Capsolver::new(
+    // The rest of the service stays healthy either way; the agent hands the
+    // check to a person.
+    let captcha_readiness = config.captcha_readiness();
+    if captcha_readiness.available() {
+        tracing::info!(
+            captcha.available = true,
+            "agent teammates' CAPTCHA solving is available"
+        );
+    } else {
+        tracing::warn!(
+            captcha.available = false,
+            captcha.solver_configured = captcha_readiness.solver,
+            captcha.model_configured = captcha_readiness.model,
+            missing = ?captcha_readiness.missing(),
+            "agent teammates' CAPTCHA solving is unavailable: runs answer notConfigured and agents hand checks to a person",
+        );
+    }
+    let capsolver = match config.capsolver_key() {
+        Some(key) => Some(captcha_gateway::Capsolver::new(
             key,
             macro_service_urls::CapsolverApiUrl::new()?.as_str(),
         )?),
-        _ => None,
+        None => None,
     };
-    let firework_api_key = config
-        .firework_api_key
-        .value()
-        .map(str::trim)
-        .filter(|key| !key.is_empty());
+    let firework_api_key = config.firework_key();
     // CAPTCHA solves and Fireworks slot releases outlive their requests;
     // shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();

@@ -126,6 +126,7 @@ async fn solve<Solver: CaptchaSolver>(
         captcha.task_id = Empty,
         captcha.polls = Empty,
         captcha.run_id = Empty,
+        captcha.solver_configured = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
         http.response.status_code = Empty,
@@ -183,6 +184,7 @@ async fn solve<Solver: CaptchaSolver>(
     let run = match solver_runs::run_header(&headers) {
         Some(run) => run,
         None if !gateway.solves.configured() => {
+            span.record("captcha.solver_configured", false);
             span.record("captcha.outcome", SolveOutcome::NotConfigured.as_str());
             span.record("http.response.status_code", 200);
             return Json(SolveOutcome::NotConfigured).into_response();
@@ -359,6 +361,8 @@ async fn start_run<Solver: CaptchaSolver>(
         "captcha_gateway.start_run",
         captcha.run_id = Empty,
         captcha.outcome = Empty,
+        captcha.solver_configured = Empty,
+        captcha.model_configured = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
         http.response.status_code = Empty,
@@ -379,7 +383,11 @@ async fn start_run<Solver: CaptchaSolver>(
     );
     span.record("agent.team.id", tracing::field::display(brain.team_id));
 
-    let answer = if !gateway.model_configured || !gateway.solves.configured() {
+    let solver_configured = gateway.solves.configured();
+    let answer = if !gateway.model_configured || !solver_configured {
+        // Which key is missing, as booleans, so the trace says what enabling needs.
+        span.record("captcha.solver_configured", solver_configured);
+        span.record("captcha.model_configured", gateway.model_configured);
         RunAnswer::NotConfigured
     } else {
         match gateway
