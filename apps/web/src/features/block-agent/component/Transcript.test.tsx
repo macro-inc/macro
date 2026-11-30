@@ -26,9 +26,22 @@ vi.mock('../context/AgentSessionContext', () => ({
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanel: () => ({ contentOffsetTop: session.top }),
 }));
-vi.mock('@components/app/mobile/float-regions/float-region-state', () => ({
-  FloatRegions: { hostHeight: () => session.bottom() },
-}));
+vi.mock(
+  '@components/app/mobile/float-regions/float-region-state',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@components/app/mobile/float-regions/float-region-state')
+      >();
+    return {
+      ...actual,
+      FloatRegions: {
+        ...actual.FloatRegions,
+        hostHeight: () => session.bottom(),
+      },
+    };
+  }
+);
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => session.touch,
 }));
