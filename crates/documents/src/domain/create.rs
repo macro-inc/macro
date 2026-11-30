@@ -572,6 +572,41 @@ where
             .map(CreatedDocument::new)
     }
 
+    /// Create the document of an artifact. Its content is its versions, which
+    /// the artifact domain saves, so there is nothing to upload. Link sharing
+    /// starts exactly off, whatever the team's default: an artifact made in a
+    /// private conversation stays private until someone shares it.
+    #[tracing::instrument(skip(self, metadata), err)]
+    pub async fn create_artifact(
+        &self,
+        principal: &CreationPrincipal,
+        metadata: NewDocumentMetadata,
+    ) -> Result<CreatedDocument, DocumentError> {
+        let mut document = metadata.into_new_document(RepoDocumentKind {
+            file_type: Some(FileType::Artifact),
+            sha: EMPTY_SHA256.to_string(),
+            subtype: RepoDocumentSubtype::Regular,
+            team_id: None,
+            share_with_team: false,
+        });
+        document.initial_link_share = InitialLinkShare::Exact(LinkShareState::Off);
+        let response = self
+            .document_service
+            .create_document(principal, document, None)
+            .await?;
+        let id = response
+            .document_response
+            .document_metadata
+            .metadata
+            .document_id
+            .clone();
+        if let Err(error) = self.document_service.mark_document_uploaded(&id).await {
+            self.cleanup_created_document(&id).await;
+            return Err(error);
+        }
+        Ok(CreatedDocument::new(response))
+    }
+
     /// Create a plaintext document using the lifecycle implied by its file type.
     #[tracing::instrument(skip(self, document), err)]
     pub async fn create_plain_text(
