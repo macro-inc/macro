@@ -302,6 +302,52 @@ describe('relayHandler', () => {
   });
 });
 
+describe('relayHandler: local routes', () => {
+  const served: Request[] = [];
+  const local = (name: string) =>
+    name === 'browser'
+      ? async (request: Request) => {
+          served.push(request);
+          return Response.json({ ok: true });
+        }
+      : undefined;
+  const macro = upstream();
+  const relay = relayHandler({
+    targets: { storage: 'https://macro.example/dss' },
+    capability,
+    apiKey,
+    fetch: macro.fetch,
+    equal: constantTimeEqual,
+    local,
+  });
+  const ask = (path: string, key?: string) =>
+    relay(
+      new Request(`http://127.0.0.1:4100/${path}`, {
+        method: 'POST',
+        headers: key === undefined ? {} : { 'x-macro-user-api-key': key },
+        body: '{}',
+      })
+    );
+
+  test("a script's step reaches the route this process serves, and nothing goes upstream", async () => {
+    const response = await ask('local/browser/step', capability);
+    expect(response.status).toBe(200);
+    expect(served.map((request) => new URL(request.url).pathname)).toEqual([
+      '/local/browser/step',
+    ]);
+    expect(macro.seen).toEqual([]);
+  });
+
+  test('a local route takes the capability like any other, and an unknown one is not found', async () => {
+    const before = served.length;
+    expect((await ask('local/browser/step')).status).toBe(401);
+    expect((await ask('local/browser/step', 'guess')).status).toBe(401);
+    expect((await ask('local/nothing/step', capability)).status).toBe(404);
+    expect(served.length).toBe(before);
+    expect(macro.seen).toEqual([]);
+  });
+});
+
 describe('startRelay', () => {
   test('listens on loopback with a fresh capability each time', async () => {
     const macro = Bun.serve({

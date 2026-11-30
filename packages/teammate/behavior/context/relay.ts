@@ -189,6 +189,18 @@ const forwardBrain = async ({
   }
 };
 
+/** The relay's first path segment for routes this process serves itself (`LocalRoutes`). */
+export const localPrefix = 'local';
+
+/**
+ * Routes the agent's own process serves to its scripts over the relay, behind
+ * the same capability: `/local/<name>/...` goes to the handler named `name`.
+ * Read on every request, so an area can add one after the relay started.
+ */
+export type LocalRoutes = (
+  name: string
+) => ((request: Request) => Promise<Response>) | undefined;
+
 export const relayHandler =
   ({
     targets,
@@ -198,6 +210,7 @@ export const relayHandler =
     equal,
     anthropic,
     brain,
+    local,
   }: {
     /** Each service's real host. */
     readonly targets: Hosts;
@@ -211,6 +224,8 @@ export const relayHandler =
     readonly anthropic?: { readonly url: string; readonly token: string };
     /** The harness's brain routes (`Addresses.brain`). */
     readonly brain?: string;
+    /** What this process serves its scripts itself. */
+    readonly local?: LocalRoutes;
   }) =>
   async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -239,6 +254,13 @@ export const relayHandler =
       return refuse(401, 'the relay needs its capability');
     if (isUpgrade(request))
       return refuse(403, 'the relay forwards HTTP API calls only');
+    const [, first, name = ''] = url.pathname.split('/');
+    if (first === localPrefix) {
+      const route = local?.(name);
+      return route === undefined
+        ? refuse(404, 'this agent serves nothing there')
+        : route(request);
+    }
     const found = target(targets, new URL(request.url));
     if (found === undefined)
       return refuse(404, 'the relay has no address for that path');
@@ -371,8 +393,11 @@ export const startRelay = ({
   brain,
   apiKey,
   anthropic,
+  local,
 }: {
   readonly targets: Hosts;
+  /** What this process serves its scripts itself. */
+  readonly local?: LocalRoutes;
   /** The speech gateway (`Addresses.speech`), where a call's speech goes. */
   readonly speech: string;
   /** The harness's brain routes (`Addresses.brain`). */
@@ -387,6 +412,7 @@ export const startRelay = ({
     apiKey,
     anthropic,
     brain,
+    local,
     // As it came: Bun decodes a compressed answer but keeps its
     // content-encoding, so the caller would decode it twice.
     fetch: (request) => fetch(request, { decompress: false }),
