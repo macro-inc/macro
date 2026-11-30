@@ -48,6 +48,7 @@ function RowContent(props: { action: PickerAction }) {
 
 /** A row of the list the arrows walk, highlighted while it is the one Enter picks. */
 export function PickerOption(props: {
+  id: string;
   action: PickerAction;
   index: number;
   highlighted: boolean;
@@ -55,6 +56,7 @@ export function PickerOption(props: {
 }) {
   return (
     <div
+      id={props.id}
       role="option"
       aria-selected={props.highlighted}
       data-row-index={props.index}

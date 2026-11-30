@@ -10,7 +10,6 @@ import {
   addTime,
   changeDay,
   clearDate,
-  formatStartDue,
   formatStartDueCompact,
   pickDay,
   pickTime,
@@ -21,16 +20,16 @@ import {
 
 const NOW = new Date(2026, 10, 20);
 
-describe('formatStartDue', () => {
+describe('formatStartDueCompact for whole days', () => {
   it('reads as one date when the start and due date share a day', () => {
     expect(
-      formatStartDue(
+      formatStartDueCompact(
         { start: new Date(2026, 10, 25), due: new Date(2026, 10, 25, 23, 59) },
         NOW
       )
     ).toBe('Nov 25');
     expect(
-      formatStartDue(
+      formatStartDueCompact(
         { start: new Date(2027, 0, 4), due: new Date(2027, 0, 4) },
         NOW
       )
@@ -39,7 +38,7 @@ describe('formatStartDue', () => {
 
   it('reads as a range within the current year', () => {
     expect(
-      formatStartDue(
+      formatStartDueCompact(
         { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },
         NOW
       )
@@ -48,7 +47,7 @@ describe('formatStartDue', () => {
 
   it('names the year once when it is not the current one', () => {
     expect(
-      formatStartDue(
+      formatStartDueCompact(
         { start: new Date(2027, 0, 4), due: new Date(2027, 0, 8) },
         NOW
       )
@@ -57,7 +56,7 @@ describe('formatStartDue', () => {
 
   it('names both years when the range crosses one', () => {
     expect(
-      formatStartDue(
+      formatStartDueCompact(
         { start: new Date(2026, 11, 28), due: new Date(2027, 0, 3) },
         NOW
       )
@@ -66,13 +65,13 @@ describe('formatStartDue', () => {
 
   it('leaves the end open without a due date', () => {
     expect(
-      formatStartDue({ start: new Date(2026, 10, 23), due: null }, NOW)
+      formatStartDueCompact({ start: new Date(2026, 10, 23), due: null }, NOW)
     ).toBe('Nov 23 →');
   });
 
   it('has no range without a start', () => {
     expect(
-      formatStartDue({ start: null, due: new Date(2026, 10, 27) }, NOW)
+      formatStartDueCompact({ start: null, due: new Date(2026, 10, 27) }, NOW)
     ).toBeUndefined();
   });
 });
@@ -137,42 +136,6 @@ const at = (day: number, hours: number, minutes = 0) =>
   new Date(2026, 10, day, hours, minutes);
 
 describe('dates with times', () => {
-  it('read as one block on a day, a range across days, and a lone end', () => {
-    expect(
-      formatStartDue({ start: at(26, 14), due: at(26, 16), timed: true }, NOW)
-    ).toBe('Nov 26, 2:00 – 4:00 PM');
-    expect(
-      formatStartDue({ start: at(26, 14), due: at(28, 16), timed: true }, NOW)
-    ).toBe('Nov 26, 2:00 PM → Nov 28, 4:00 PM');
-    expect(
-      formatStartDue({ start: at(26, 14), due: null, timed: true }, NOW)
-    ).toBe('Nov 26, 2:00 PM →');
-    expect(
-      formatStartDue({ start: null, due: at(26, 16, 30), timed: true }, NOW)
-    ).toBe('Nov 26, 4:30 PM');
-  });
-
-  it('read an end saved as a whole day without a time', () => {
-    expect(
-      formatStartDue(
-        { start: at(20, 19), due: at(30, 15), timed: true, wholeDay: 'start' },
-        NOW
-      )
-    ).toBe('Nov 20 → Nov 30, 3:00 PM');
-    expect(
-      formatStartDue(
-        { start: at(30, 0), due: at(30, 15), timed: true, wholeDay: 'start' },
-        NOW
-      )
-    ).toBe('Nov 30, 3:00 PM');
-    expect(
-      formatStartDue(
-        { start: at(30, 14), due: at(30, 0), timed: true, wholeDay: 'due' },
-        NOW
-      )
-    ).toBe('Nov 30, 2:00 PM → Nov 30');
-  });
-
   it('mark the end without a time when only one end has one', () => {
     const date = (value: Date, hasTime?: boolean) =>
       ({
@@ -202,17 +165,14 @@ describe('dates with times', () => {
     calendarPreferences.timeFormat = '24-hour';
     try {
       expect(
-        formatStartDue({ start: null, due: at(26, 16), timed: true }, NOW)
+        formatStartDueCompact(
+          { start: null, due: at(26, 16), timed: true },
+          NOW
+        )
       ).toBe('Nov 26, 16:00');
     } finally {
       calendarPreferences.timeFormat = '12-hour';
     }
-  });
-
-  it('keep a due date alone without times to its own text', () => {
-    expect(
-      formatStartDue({ start: null, due: at(26, 0) }, NOW)
-    ).toBeUndefined();
   });
 
   it('move the due date with a new start time, keeping the length', () => {
@@ -570,6 +530,36 @@ describe('addTime', () => {
       addTime({ start: at(26, 14), due: null, timed: true }, 'due', at(20, 9))
     ).toEqual({
       dates: { start: at(26, 14), due: at(26, 15), timed: true },
+      changed: ['due'],
+    });
+  });
+
+  it("keeps a start an hour before a timed due date on its day, leaving the due date's time", () => {
+    expect(
+      addTime(
+        { start: null, due: at(27, 9), timed: true },
+        'start',
+        at(20, 17, 20)
+      )
+    ).toEqual({
+      dates: {
+        start: at(27, 8),
+        due: at(27, 9),
+        timed: true,
+      },
+      changed: ['start'],
+    });
+  });
+
+  it('keeps a due date on or after a late timed start', () => {
+    expect(
+      addTime(
+        { start: at(26, 23, 50), due: null, timed: true },
+        'due',
+        at(20, 9)
+      )
+    ).toEqual({
+      dates: { start: at(26, 23, 50), due: at(26, 23, 50), timed: true },
       changed: ['due'],
     });
   });

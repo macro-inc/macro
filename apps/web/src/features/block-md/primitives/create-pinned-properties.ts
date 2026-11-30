@@ -45,9 +45,12 @@ export function createPinnedProperties(
       propertyDefinitionId ??
       properties.find((property) => property.propertyId === id)
         ?.propertyDefinitionId;
-    const targets = pinnedTogether(properties, definitionId, pairsDates()) ?? [
-      { propertyId: id, definitionId },
-    ];
+    const targets = pinnedTogether(
+      properties,
+      definitionId,
+      pairsDates(),
+      pin
+    ) ?? [{ propertyId: id, definitionId }];
     current.update(() => {
       const storedIds = $getStoredPinnedProperties();
       const selected = resolvePinnedPropertyIds(

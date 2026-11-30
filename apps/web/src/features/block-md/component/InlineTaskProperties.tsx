@@ -61,19 +61,13 @@ export function InlineTaskProperties() {
   const { properties, refetch, addProperty, removeProperty } =
     useEntityProperties(blockId, entityType, false);
   // With start dates, a task's Start Date pill sits right before its Due Date
-  // pill, and the two pin together.
+  // pill, and the two pin together through the due date's pin.
   const startDateEnabled = useStartDateEnabled();
   const pairsDates = () => documentKind === 'task' && startDateEnabled();
-  const defaultDefinitionIds = () => {
-    if (documentKind !== 'task') return [];
-    const defaults = [
-      ...getDefaultPinnedProperties('task'),
-      SYSTEM_PROPERTY_IDS.PROJECT,
-    ];
-    return pairsDates()
-      ? [...defaults, SYSTEM_PROPERTY_IDS.START_DATE]
-      : defaults;
-  };
+  const defaultDefinitionIds = () =>
+    documentKind === 'task'
+      ? [...getDefaultPinnedProperties('task'), SYSTEM_PROPERTY_IDS.PROJECT]
+      : [];
   const pins = createPinnedProperties(
     () => state.editor.md.editor,
     defaultDefinitionIds,
@@ -149,7 +143,7 @@ export function InlineTaskProperties() {
     const order: readonly string[] = [
       SYSTEM_PROPERTY_IDS.STATUS,
       SYSTEM_PROPERTY_IDS.PRIORITY,
-      SYSTEM_PROPERTY_IDS.START_DATE,
+      ...(pairsDates() ? [SYSTEM_PROPERTY_IDS.START_DATE] : []),
       SYSTEM_PROPERTY_IDS.DUE_DATE,
       SYSTEM_PROPERTY_IDS.PROJECT,
       SYSTEM_PROPERTY_IDS.ASSIGNEES,
@@ -267,7 +261,8 @@ export function InlineTaskProperties() {
                     !property().propertyId.startsWith('pending:') ||
                     defaultDefinitionIds().includes(
                       property().propertyDefinitionId
-                    )
+                    ) ||
+                    !!datePrefix(property())
                   }
                   editor={editor}
                   prefix={datePrefix(property())}

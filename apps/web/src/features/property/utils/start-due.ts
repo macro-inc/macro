@@ -14,6 +14,7 @@ import {
   startOfDay,
   startOfHour,
 } from 'date-fns';
+import { match } from 'ts-pattern';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
 import { isDateProperty } from './typeGuards';
@@ -51,11 +52,10 @@ const DAY_YEAR_FORMAT = new Intl.DateTimeFormat('en-US', {
  * the same day. Without a start there is no range; the cell keeps the due
  * date's own text.
  */
-export function formatStartDue(
-  dates: StartDue,
-  now = new Date()
+function formatStartDue(
+  dates: Pick<StartDue, 'start' | 'due'>,
+  now: Date
 ): string | undefined {
-  if (dates.timed) return formatTimedStartDue(dates, now);
   const { start, due } = dates;
   if (!start) return undefined;
   if (!due) {
@@ -82,48 +82,6 @@ export function formatStartDue(
 export function clockIs12Hour(): boolean {
   const [preferences] = useCalendarPreferences();
   return preferences.timeFormat === '12-hour';
-}
-
-function dayTimeFormat(withYear: boolean) {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(withYear ? { year: 'numeric' } : {}),
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: clockIs12Hour(),
-  });
-}
-
-/**
- * The text for dates with times: `Nov 26, 2:00 – 4:00 PM` on one day,
- * `Nov 26, 2:00 PM → Nov 28, 4:00 PM` across days, `Nov 26, 2:00 PM →`
- * without a due date and `Nov 26, 4:00 PM` without a start.
- */
-function formatTimedStartDue(dates: StartDue, now: Date): string | undefined {
-  const text = timedStartDueText(dates, now);
-  // Intl puts narrow and thin spaces around times; plain ones read the same.
-  return text?.replace(/[\u2009\u202f]/g, ' ');
-}
-
-function timedStartDueText(dates: StartDue, now: Date): string | undefined {
-  const { start, due, wholeDay } = dates;
-  const thisYear = (date: Date) => date.getFullYear() === now.getFullYear();
-  const text = (end: DateField, date: Date, withYear: boolean) =>
-    wholeDay === end
-      ? (withYear ? DAY_YEAR_FORMAT : DAY_FORMAT).format(date)
-      : dayTimeFormat(withYear).format(date);
-  if (!start) return due ? text('due', due, !thisYear(due)) : undefined;
-  if (!due) return `${text('start', start, !thisYear(start))} →`;
-  if (isSameDay(start, due)) {
-    // A whole-day start on the due date's day adds nothing to read.
-    if (wholeDay === 'start') return text('due', due, !thisYear(due));
-    if (!wholeDay) {
-      return dayTimeFormat(!thisYear(start)).formatRange(start, due);
-    }
-  }
-  const withYear = !thisYear(start) || !thisYear(due);
-  return `${text('start', start, withYear)} → ${text('due', due, withYear)}`;
 }
 
 /**
@@ -309,9 +267,10 @@ export function changeDay(
 
 /**
  * Add time on `field`: the next full hour after `now`, on the date's own day
- * (or the other date's), or that very hour when neither date is set. A due
- * date on the day of a start with a time gets the hour after the start
- * instead, as a calendar event's end does. The other date keeps its own
+ * (or the other date's), or that very hour when neither date is set. On the
+ * day of the other date's time, it keeps to its side of it, as a calendar
+ * event's end does: a due date gets the hour after the start, and a start
+ * no later than an hour before the due date. The other date keeps its own
  * time, or stays without one.
  */
 export function addTime(
@@ -327,18 +286,24 @@ export function addTime(
   }
 
   const day = startOfDay(set);
-  const start = dates.start;
-  const afterStart =
-    field === 'due' &&
-    start != null &&
-    hasTimeAt(dates, 'start') &&
-    isSameDay(day, start);
-  const minutes = afterStart
-    ? Math.min(
-        start.getHours() * 60 + start.getMinutes() + 60,
-        LAST_CLOCK_MINUTES
-      )
-    : ((now.getHours() + 1) % 24) * 60;
+  const nextHour = ((now.getHours() + 1) % 24) * 60;
+  const otherAt = dates[other];
+  const otherClock =
+    otherAt && hasTimeAt(dates, other) && isSameDay(day, otherAt)
+      ? otherAt.getHours() * 60 + otherAt.getMinutes()
+      : undefined;
+  const minutes = match(field)
+    .with('due', () =>
+      otherClock === undefined
+        ? nextHour
+        : Math.max(otherClock, Math.min(otherClock + 60, LAST_CLOCK_MINUTES))
+    )
+    .with('start', () =>
+      otherClock === undefined
+        ? nextHour
+        : Math.min(nextHour, Math.max(0, otherClock - 60))
+    )
+    .exhaustive();
   return moveTo(dates, field, atClock(day, minutes), timedEnds);
 }
 

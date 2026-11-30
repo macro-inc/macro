@@ -388,6 +388,28 @@ it('unpins the Start and Due pills together', async () => {
   expect(stored).not.toContain(startDate.propertyId);
 });
 
+it('stores only the due date when either date is pinned, so no reader without start dates finds a Start pin', async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  const editor = setup([dueDate, startDate]);
+  const pins = createRoot((dispose) => {
+    disposers.push(dispose);
+    return createPinnedProperties(
+      () => editor,
+      () => [],
+      () => true
+    );
+  });
+
+  pins.pin(startDate.propertyId, [dueDate, startDate]);
+
+  await waitFor(() =>
+    expect(editor.getEditorState().read($getStoredPinnedProperties)).toEqual([
+      dueDate.propertyId,
+    ])
+  );
+});
+
 it("keeps a task's one Due date pill as it was without start dates", async () => {
   mocks.kind = 'task';
   setup([dueDate, startDate]);

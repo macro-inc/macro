@@ -30,19 +30,26 @@ export function resolvePinnedPropertyIds(
 }
 
 /**
- * The property ids that pin with `definitionId`: with start dates, Start Date
- * and Due Date pin and unpin together, as one dates pill did before them.
+ * The property ids a pin or unpin of `definitionId` writes. With start dates,
+ * Start Date and Due Date pin together, as one dates pill did before them:
+ * pinning either stores only the due date, beside which the title draws the
+ * start (`withStartDatePinned`), so readers without start dates never find a
+ * Start Date pin; unpinning either removes both.
  */
 export function pinnedTogether(
   properties: readonly Pick<Property, 'propertyId' | 'propertyDefinitionId'>[],
   definitionId: string | undefined,
-  pairsDates: boolean
+  pairsDates: boolean,
+  pin: boolean
 ): { propertyId: string; definitionId: string }[] | undefined {
-  const dates: readonly string[] = [
+  const dates: readonly string[] = pin
+    ? [SYSTEM_PROPERTY_IDS.DUE_DATE]
+    : [SYSTEM_PROPERTY_IDS.DUE_DATE, SYSTEM_PROPERTY_IDS.START_DATE];
+  const paired: readonly string[] = [
     SYSTEM_PROPERTY_IDS.DUE_DATE,
     SYSTEM_PROPERTY_IDS.START_DATE,
   ];
-  if (!pairsDates || !definitionId || !dates.includes(definitionId)) {
+  if (!pairsDates || !definitionId || !paired.includes(definitionId)) {
     return undefined;
   }
   return dates.flatMap((id) => {

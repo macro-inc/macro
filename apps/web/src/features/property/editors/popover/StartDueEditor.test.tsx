@@ -86,7 +86,7 @@ function setup(options: {
   return { saveOther, editorOpen };
 }
 
-const search = () => screen.getByRole('textbox');
+const search = () => screen.getByPlaceholderText(/^Set /);
 
 function pickInCalendar(date: number) {
   fireEvent.click(screen.getByRole('option', { name: 'Pick a date…' }));

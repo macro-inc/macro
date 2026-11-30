@@ -5,6 +5,8 @@ export default {
   setDueDate: 'Set due date…',
   setStartTime: 'Set start time…',
   setDueTime: 'Set due time…',
+  startDates: 'Start dates',
+  dueDates: 'Due dates',
   startTimes: 'Start times',
   dueTimes: 'Due times',
   pickDate: 'Pick a date…',

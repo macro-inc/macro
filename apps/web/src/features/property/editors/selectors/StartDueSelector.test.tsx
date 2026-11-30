@@ -30,7 +30,7 @@ function renderSelector(initial: StartDue, field: DateField) {
   return { changes, onClose };
 }
 
-const search = () => screen.getByRole('textbox');
+const search = () => screen.getByPlaceholderText(/^Set /);
 const rows = () =>
   screen.getAllByRole('option').map((row) => row.textContent ?? '');
 // Days of the months either side are drawn too, disabled.

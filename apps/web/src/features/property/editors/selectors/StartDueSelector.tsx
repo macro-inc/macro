@@ -10,7 +10,7 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { cn } from '@ui';
 import { differenceInCalendarDays, format } from 'date-fns';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { useSearchInputFocus } from '../../utils/focus';
 import {
   addTime,
@@ -182,6 +182,8 @@ function DateMenu(props: {
   const [selected, setSelected] = createSignal(0);
   const [showCalendar, setShowCalendar] = createSignal(false);
   const keyboardMode = useKeyPressed(100);
+  const listId = createUniqueId();
+  const rowId = (index: number) => `${listId}-${index}`;
   let input!: HTMLInputElement;
   let list: HTMLDivElement | undefined;
 
@@ -261,6 +263,13 @@ function DateMenu(props: {
           ref={input}
           class="w-full caret-accent"
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={!showCalendar()}
+          aria-controls={listId}
+          aria-activedescendant={
+            showCalendar() ? undefined : rowId(highlighted())
+          }
           value={query()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
@@ -290,22 +299,29 @@ function DateMenu(props: {
             </div>
           }
         >
+          <Show when={query().trim() && suggestionRows().length === 0}>
+            <div class="px-1.5 pt-3 pb-1 text-center text-sm text-ink-muted">
+              {t('taskDates.noDatesMatch', { query: query() })}
+            </div>
+          </Show>
           <div
             ref={list}
+            id={listId}
             role="listbox"
+            aria-label={
+              props.field === 'start'
+                ? t('taskDates.startDates')
+                : t('taskDates.dueDates')
+            }
             class={cn(
               'min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hidden p-1.5',
               !props.fillHeight && 'max-h-96'
             )}
           >
-            <Show when={query().trim() && suggestionRows().length === 0}>
-              <div class="py-2 text-center text-sm text-ink-muted">
-                {t('taskDates.noDatesMatch', { query: query() })}
-              </div>
-            </Show>
             <For each={suggestionRows()}>
               {(row, index) => (
                 <PickerOption
+                  id={rowId(index())}
                   action={row}
                   index={index()}
                   highlighted={index() === highlighted()}
@@ -326,6 +342,7 @@ function DateMenu(props: {
                   const at = () => suggestionRows().length + index();
                   return (
                     <PickerOption
+                      id={rowId(at())}
                       action={row}
                       index={at()}
                       highlighted={at() === highlighted()}

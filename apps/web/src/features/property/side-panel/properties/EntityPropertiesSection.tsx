@@ -426,9 +426,14 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                         )
                     )
                   }
-                  canPinPendingProperty={props
-                    .defaultTitlePropertyDefinitionIds?.()
-                    .includes(property().propertyDefinitionId)}
+                  canPinPendingProperty={
+                    props
+                      .defaultTitlePropertyDefinitionIds?.()
+                      .includes(property().propertyDefinitionId) ||
+                    (props.pairStartAndDue?.() &&
+                      property().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.START_DATE)
+                  }
                   onRemovePendingProperty={removePendingProperty}
                   onPropertyPinned={
                     props.onPropertyPinned ? pinProperty : undefined

@@ -187,17 +187,11 @@ function PropertiesSectionContent(props: {
   const startDateEnabled = useStartDateEnabled();
   const pairsStartAndDue = () => props.isTask && startDateEnabled();
 
+  const defaultTitlePropertyDefinitionIds = () =>
+    props.isTask
+      ? [...getDefaultPinnedProperties('task'), SYSTEM_PROPERTY_IDS.PROJECT]
+      : [];
   // Start Date pins with the Due Date it begins, as in the title.
-  const defaultTitlePropertyDefinitionIds = () => {
-    if (!props.isTask) return [];
-    const defaults = [
-      ...getDefaultPinnedProperties('task'),
-      SYSTEM_PROPERTY_IDS.PROJECT,
-    ];
-    return pairsStartAndDue()
-      ? [...defaults, SYSTEM_PROPERTY_IDS.START_DATE]
-      : defaults;
-  };
   const pins = createPinnedProperties(
     () => mdData.editor,
     defaultTitlePropertyDefinitionIds,
