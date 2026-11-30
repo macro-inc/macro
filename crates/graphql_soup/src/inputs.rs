@@ -466,6 +466,8 @@ fn preview_view_str(view: GraphqlEmailView) -> &'static str {
         GraphqlEmailView::Starred => "starred",
         GraphqlEmailView::Important => "important",
         GraphqlEmailView::Other => "other",
+        GraphqlEmailView::Spam => "spam",
+        GraphqlEmailView::Trash => "trash",
     }
 }
 
