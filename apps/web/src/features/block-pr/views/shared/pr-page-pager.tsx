@@ -8,10 +8,11 @@ import {
   createSignal,
   type JSX,
   on,
+  Show,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
-import { PrStatusFade } from './pr-header';
+import { PrStatusFade, prStatusFadeStyle } from './pr-header';
 
 export type PrPageTab = 'overview' | 'changes';
 export type PrTabSelectionSource = 'tap' | 'gesture';
@@ -232,6 +233,7 @@ export function createPrMobilePager(options: {
     depth,
     bodyOffset,
     visibleHeaderHeight,
+    contentScrolled: () => depth(options.active()) > 0,
     minimumBodyHeight,
     pagerHeight,
     moving,
@@ -324,6 +326,7 @@ export function PrPagePager(props: {
   const collapsed = () =>
     phone.geometry.header !== undefined &&
     phone.collapse() >= phone.geometry.header;
+  const pinned = () => collapsed() || phone.contentScrolled();
   const bodyStyle = (tab: 'overview' | 'changes'): JSX.CSSProperties => {
     const offset = phone.bodyOffset(tab);
     return {
@@ -340,82 +343,87 @@ export function PrPagePager(props: {
       <div
         ref={phone.setScroller}
         data-pr-phone-scroller
-        class="relative isolate min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
+        class="group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel [overflow-anchor:none] [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
+        data-pr-pinned={pinned()}
         style={{
+          ...prStatusFadeStyle(props.page, phone.enabled()),
+          '--pr-tint-pin-offset': `${phone.geometry.header ?? 0}px`,
           'overflow-y': phone.moving() ? 'hidden' : 'auto',
           '--pr-page-height': `${phone.geometry.viewport}px`,
           '--pr-tabs-height': `${phone.geometry.tabs}px`,
-          '--pr-band-height': `${phone.geometry.band}px`,
         }}
         onScroll={phone.onScroll}
       >
-        <div
-          ref={setBand}
-          data-pr-phone-band
-          class="pointer-events-none sticky top-0 z-20"
-          style={{
-            height:
-              phone.geometry.header === undefined
-                ? undefined
-                : `calc(var(--pr-header-inset, 0px) + ${phone.geometry.header + phone.geometry.tabs}px)`,
-          }}
-        >
+        {/* Keep the fixed-length paint out of the page's scroll-range measurement. */}
+        <div class="relative min-h-full overflow-clip">
+          <PrStatusFade />
           <div
-            ref={setVisibleHeader}
-            class="pointer-events-auto relative overflow-clip bg-panel pt-[var(--pr-header-inset,0px)]"
+            ref={setBand}
+            data-pr-phone-band
+            class="pointer-events-none sticky top-0 z-20"
+            style={{
+              height:
+                phone.geometry.header === undefined
+                  ? undefined
+                  : `calc(var(--pr-header-inset, 0px) + ${phone.geometry.header + phone.geometry.tabs}px)`,
+            }}
           >
-            <PrStatusFade
-              page={props.page}
-              strip={collapsed()}
-              glow={phone.enabled()}
-            />
             <div
-              class="relative overflow-clip"
-              inert={collapsed()}
-              aria-hidden={collapsed()}
-              style={{
-                height:
-                  phone.geometry.header === undefined
-                    ? undefined
-                    : `${phone.geometry.header - phone.collapse()}px`,
-              }}
+              ref={setVisibleHeader}
+              class="pointer-events-auto relative overflow-clip pt-[var(--pr-header-inset,0px)]"
+              classList={{ 'bg-panel': pinned() }}
             >
+              <Show when={pinned()}>
+                <PrStatusFade strip />
+              </Show>
               <div
-                ref={setHeader}
-                style={{ transform: `translateY(${-phone.collapse()}px)` }}
+                class="relative overflow-clip"
+                inert={collapsed()}
+                aria-hidden={collapsed()}
+                style={{
+                  height:
+                    phone.geometry.header === undefined
+                      ? undefined
+                      : `${phone.geometry.header - phone.collapse()}px`,
+                }}
               >
-                {props.header}
+                <div
+                  ref={setHeader}
+                  style={{ transform: `translateY(${-phone.collapse()}px)` }}
+                >
+                  {props.header}
+                </div>
               </div>
-            </div>
-            <div ref={setTabs} class="relative">
-              {props.tabs(collapsed)}
+              <div ref={setTabs} class="relative">
+                {props.tabs(collapsed)}
+              </div>
             </div>
           </div>
+          <Layer depth={1}>
+            <Pager.Viewport
+              style={{ height: `${phone.pagerHeight()}px`, overflow: 'clip' }}
+            >
+              <Pager.Page id="overview">
+                <div
+                  ref={setOverview}
+                  class="relative [--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
+                  style={bodyStyle('overview')}
+                >
+                  {props.overview}
+                </div>
+              </Pager.Page>
+              <Pager.Page id="changes">
+                <div
+                  ref={setChanges}
+                  class="relative [--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
+                  style={bodyStyle('changes')}
+                >
+                  {props.changes}
+                </div>
+              </Pager.Page>
+            </Pager.Viewport>
+          </Layer>
         </div>
-        <Layer depth={1}>
-          <Pager.Viewport
-            style={{ height: `${phone.pagerHeight()}px`, overflow: 'clip' }}
-          >
-            <Pager.Page id="overview">
-              <div
-                ref={setOverview}
-                class="relative [--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
-                style={bodyStyle('overview')}
-              >
-                {props.overview}
-              </div>
-            </Pager.Page>
-            <Pager.Page id="changes">
-              <div
-                ref={setChanges}
-                class="relative [--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
-                style={bodyStyle('changes')}
-              >
-                {props.changes}
-              </div>
-            </Pager.Page>
-          </Pager.Viewport>
-        </Layer>
       </div>
       <PagerSwipeGestures
         edgeInset={24}

@@ -9,8 +9,11 @@ import {
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { PrPageReadModel } from '../../context/pr-page-read-model';
-import { prSlimBarVisible } from '../../primitives/pr-page-state';
-import { PrStatusFade } from './pr-header';
+import {
+  PR_HEADER_FALLBACK_HEIGHT,
+  prSlimBarVisible,
+} from '../../primitives/pr-page-state';
+import { PrStatusFade, prStatusFadeStyle } from './pr-header';
 
 /** One background and vertical scroll owner for both PR tabs. */
 export function PrPageContent(props: {
@@ -66,13 +69,15 @@ export function PrPageContent(props: {
         setScroller(element);
         props.scrollerRef(element);
       }}
-      class="relative isolate min-h-0 flex-1 overflow-y-auto bg-panel"
+      class="group/pr-scroll relative isolate min-h-0 flex-1 overflow-y-auto bg-panel [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
+      data-pr-pinned={scrolled()}
       style={{
+        ...prStatusFadeStyle(props.page),
+        '--pr-tint-pin-offset': `${size.header > 0 ? size.header : PR_HEADER_FALLBACK_HEIGHT}px`,
         '--pr-page-height': `${size.page}px`,
         '--pr-tabs-height': `${size.tabs}px`,
         '--pr-tabs-offset':
           'calc(var(--pr-header-inset, 0px) + var(--pr-tabs-height))',
-        '--pr-band-height': `calc(${size.header + size.tabs}px + var(--pr-header-inset, 0px))`,
       }}
       onScroll={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -80,28 +85,34 @@ export function PrPageContent(props: {
         setSize('scrollTop', event.currentTarget.scrollTop);
       }}
     >
-      <div data-pr-band class="relative w-full pt-[var(--pr-header-inset,0px)]">
-        <PrStatusFade page={props.page} />
+      {/* Clip only at the page end so the paint cannot extend a short pane's scroll range. */}
+      <div class="relative min-h-full overflow-clip">
+        <PrStatusFade />
         <div
-          ref={setHeader}
-          class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-[1376px]"
+          data-pr-band
+          class="relative w-full pt-[var(--pr-header-inset,0px)]"
         >
-          {props.header}
+          <div
+            ref={setHeader}
+            class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-[1376px]"
+          >
+            {props.header}
+          </div>
         </div>
-      </div>
-      <div ref={setTabs} class="sticky top-[var(--pr-header-inset,0px)] z-20">
-        {props.tabs(scrolled, scrollToTop)}
-      </div>
-      <Layer depth={1}>
-        <div
-          class={cn(
-            'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset))] w-full bg-panel @min-[1441px]/pr-page:max-w-[1376px]',
-            props.contentClass
-          )}
-        >
-          {props.children}
+        <div ref={setTabs} class="sticky top-[var(--pr-header-inset,0px)] z-20">
+          {props.tabs(scrolled, scrollToTop)}
         </div>
-      </Layer>
+        <Layer depth={1}>
+          <div
+            class={cn(
+              'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset))] w-full @min-[1441px]/pr-page:max-w-[1376px]',
+              props.contentClass
+            )}
+          >
+            {props.children}
+          </div>
+        </Layer>
+      </div>
     </div>
   );
 }

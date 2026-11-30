@@ -5,6 +5,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CaretUp from '@icon/system/regular/caret-up.svg';
 import Chat from '@icon/system/regular/chat.svg';
+import File from '@icon/system/regular/file.svg';
 import { Button, CountBadge } from '@ui';
 import { type JSX, Show } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
@@ -130,6 +131,7 @@ export function PrPhoneReviewIslandContent(props: {
             })}
             onClick={props.onFiles}
           >
+            <File class="size-4 touch:size-5" aria-hidden="true" />
             {t('prPage.filePosition', {
               count: position(),
               total: model.files().length,

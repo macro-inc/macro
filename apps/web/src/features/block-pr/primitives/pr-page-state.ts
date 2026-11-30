@@ -40,12 +40,14 @@ export function prStatusBand(input: {
   return 'open';
 }
 
+export const PR_HEADER_FALLBACK_HEIGHT = 86;
 /** The strip follows title/pill geometry, not scroll direction or top-bar visibility. */
 export function prSlimBarVisible(
   scrollTop: number,
-  titlePillsHeight = 86
+  titlePillsHeight = PR_HEADER_FALLBACK_HEIGHT
 ): boolean {
-  const threshold = titlePillsHeight > 0 ? titlePillsHeight : 86;
+  const threshold =
+    titlePillsHeight > 0 ? titlePillsHeight : PR_HEADER_FALLBACK_HEIGHT;
   return scrollTop >= threshold;
 }
 

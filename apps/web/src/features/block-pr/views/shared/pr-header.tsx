@@ -27,7 +27,7 @@ import {
 import { githubAvatarUrl } from '../../util/githubMarkdown';
 import { prHtmlUrl } from '../../util/prKey';
 
-const BAND_GRADIENT = `linear-gradient(in oklch 180deg,
+const PAGE_GRADIENT = `linear-gradient(in oklch 180deg,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0.70), transparent) 12%,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0.46), transparent) 25%,
@@ -35,12 +35,7 @@ const BAND_GRADIENT = `linear-gradient(in oklch 180deg,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0.11), transparent) 55%,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0.04), transparent) 70%,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 85%)`;
-const STRIP_GRADIENT = `linear-gradient(in oklch 180deg,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.62), transparent) 30%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.30), transparent) 60%,
-  color-mix(in oklab, var(--tint) calc(var(--peak) * 0.08), transparent) 100%)`;
-const PHONE_GLOW = `radial-gradient(ellipse 102.56% 450px at 50% 0 in oklch,
+const PHONE_GLOW = `radial-gradient(ellipse 102.56% var(--pr-tint-length) at 50% 0 in oklch,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 1), transparent) 0%,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0.72), transparent) 20%,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0.42), transparent) 40%,
@@ -48,39 +43,44 @@ const PHONE_GLOW = `radial-gradient(ellipse 102.56% 450px at 50% 0 in oklch,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0.05), transparent) 80%,
   color-mix(in oklab, var(--tint) calc(var(--peak) * 0), transparent) 100%)`;
 
-/** B paints desktop band/strip; D paints a screen-anchored phone glow. */
-export function PrStatusFade(props: {
-  page?: PrPageReadModel;
-  strip?: boolean;
-  glow?: boolean;
-}) {
-  const tint = () =>
-    prStatusTint(
-      props.page
-        ? prStatusBand({
-            ...props.page.pullRequest,
-            reviewers: props.page.reviewers,
-          })
+/** Define the shared page paint once; every pinned cover samples these same coordinates. */
+export function prStatusFadeStyle(
+  page?: PrPageReadModel,
+  glow = false
+): JSX.CSSProperties {
+  return {
+    ...prStatusTint(
+      page
+        ? prStatusBand({ ...page.pullRequest, reviewers: page.reviewers })
         : 'draft'
-    );
-  const background = () => {
-    if (props.glow) return PHONE_GLOW;
-    return props.strip ? STRIP_GRADIENT : BAND_GRADIENT;
+    ),
+    '--pr-tint-length': '450px',
+    '--pr-tint-image': glow ? PHONE_GLOW : PAGE_GRADIENT,
   };
+}
+
+/** Pinned slices freeze at the activation threshold, never the live scroll position. */
+export function PrStatusFade(props: {
+  strip?: boolean;
+  top?: string;
+  class?: string;
+}) {
   return (
     <div
-      data-pr-status-fade={props.strip ? 'strip' : 'band'}
-      data-pr-gradient={props.glow ? 'glow' : props.strip ? 'strip' : 'band'}
+      data-pr-status-fade={props.strip ? 'strip' : 'page'}
       aria-hidden="true"
-      class="pointer-events-none absolute inset-x-0 top-0 h-full [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
+      class={cn(
+        'pointer-events-none absolute inset-x-0 top-0 h-full',
+        props.class
+      )}
       style={{
-        ...tint(),
-        height: props.glow
-          ? 'max(450px, var(--pr-band-height, 0px))'
-          : props.strip
-            ? undefined
-            : 'var(--pr-band-height)',
-        'background-image': background(),
+        height: props.strip ? undefined : 'var(--pr-tint-length)',
+        'background-image': 'var(--pr-tint-image)',
+        'background-size': '100% var(--pr-tint-length)',
+        'background-repeat': 'no-repeat',
+        'background-position': props.strip
+          ? `0 calc(-1 * (var(--pr-tint-pin-offset, 0px) + ${props.top ?? '0px'}))`
+          : '0 0',
       }}
     />
   );

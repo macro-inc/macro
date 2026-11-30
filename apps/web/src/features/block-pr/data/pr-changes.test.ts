@@ -453,10 +453,32 @@ describe('phone PR paging', () => {
   });
   it('keeps one header and each content depth without restoring a different band position', async () => {
     const fixture = phonePagerFixture();
+    const mutations = new MutationObserver(() => {});
     try {
+      const scroller = fixture.phone.scroller()!;
+      const tint = scroller.querySelector<HTMLElement>(
+        '[data-pr-status-fade="page"]'
+      );
+      if (!tint) throw new Error('Missing scrolling page tint');
+      const bounds = scroller.firstElementChild;
+      expect(bounds?.firstElementChild).toBe(tint);
+      expect(tint.parentElement).toBe(bounds);
+      expect(bounds?.classList.contains('overflow-clip')).toBe(true);
+      expect(
+        fixture.container.querySelectorAll('[data-pr-status-fade]')
+      ).toHaveLength(1);
+      expect(tint.style.height).toBe('var(--pr-tint-length)');
+      expect(scroller.style.getPropertyValue('--pr-tint-length')).toBe('450px');
+      expect(scroller.style.getPropertyValue('--pr-tint-image')).toContain(
+        'radial-gradient'
+      );
+      mutations.observe(tint, { attributes: true });
       fixture.scroll(420);
       expect(fixture.phone.collapse()).toBe(120);
       expect(fixture.phone.depth('overview')).toBe(300);
+      expect(
+        fixture.container.querySelectorAll('[data-pr-status-fade="strip"]')
+      ).toHaveLength(1);
       const pending = fixture.phone.select('changes');
       expect(fixture.phone.bodyOffset('changes')).toBe(300);
       await vi.advanceTimersByTimeAsync(200);
@@ -467,6 +489,10 @@ describe('phone PR paging', () => {
       expect(fixture.header.isConnected).toBe(true);
       await Promise.resolve();
       fixture.scroll(720);
+      expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
+        '120px'
+      );
+      expect(scroller.dataset.prPinned).toBe('true');
       expect(fixture.phone.depth('changes')).toBe(600);
       const returning = fixture.phone.select('overview');
       await vi.advanceTimersByTimeAsync(200);
@@ -475,7 +501,24 @@ describe('phone PR paging', () => {
       expect(fixture.phone.collapse()).toBe(120);
       expect(fixture.phone.depth('changes')).toBe(600);
       expect(fixture.phone.depth('overview')).toBe(300);
+      fixture.phone.measureLayout({
+        header: 160,
+        tabs: 56,
+        band: 280,
+        viewport: 800,
+      });
+      expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
+        '160px'
+      );
+      fixture.scroll(0);
+      expect(scroller.dataset.prPinned).toBe('false');
+      expect(scroller.querySelector('[data-pr-status-fade="page"]')).toBe(tint);
+      expect(
+        fixture.container.querySelectorAll('[data-pr-status-fade]')
+      ).toHaveLength(1);
+      expect(mutations.takeRecords()).toHaveLength(0);
     } finally {
+      mutations.disconnect();
       fixture.dispose();
     }
   });
@@ -496,6 +539,16 @@ describe('phone PR paging', () => {
       expect(fixture.phone.collapse()).toBe(0);
       expect(fixture.phone.depth('overview')).toBe(300);
       expect(fixture.phone.visibleHeaderHeight()).toBe(240);
+      const scroller = fixture.phone.scroller()!;
+      expect(scroller.dataset.prPinned).toBe('true');
+      expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
+        '120px'
+      );
+      fixture.scroll(340);
+      expect(fixture.phone.collapse()).toBe(40);
+      expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
+        '120px'
+      );
     } finally {
       fixture.dispose();
     }

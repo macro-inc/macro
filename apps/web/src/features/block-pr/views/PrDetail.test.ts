@@ -629,7 +629,7 @@ describe('PR status strip D', () => {
     ['merged', 'var(--color-note)', '21%', '23%'],
     ['draft', 'var(--color-ink-muted)', '15%', '17%'],
   ] as const)(
-    'shares the %s step-2 peaks across band, strip and glow in both themes',
+    'shares the %s step-2 peaks across page, strip and glow in both themes',
     (state, tint, lightPeak, darkPeak) => {
       expect(prStatusTint(state)).toEqual({
         '--tint': tint,
@@ -639,38 +639,56 @@ describe('PR status strip D', () => {
     }
   );
 
-  it('restores the wide Details preference instead of staying in the initial overlay mode', () => {
-    const [width, setWidth] = createSignal(1440);
-    const [changes, setChanges] = createSignal(false);
-    const [overlay, setOverlay] = createSignal(true);
-    const [wideOpen, setWideOpen] = createSignal(true);
-    mocks.width = width;
-    const root = createRoot((dispose) => ({
-      dispose,
-      layout: createPrPageLayout(changes, {
-        isOpen: () => !overlay() && wideOpen(),
-        setIsOverlayMode: setOverlay,
-      }),
-    }));
-    try {
-      expect(overlay()).toBe(false);
-      expect(root.layout.dockedDetails()).toBe(true);
-      setChanges(true);
-      expect(overlay()).toBe(true);
-      expect(root.layout.dockedDetails()).toBe(false);
-      setChanges(false);
-      expect(root.layout.dockedDetails()).toBe(true);
-      setWideOpen(false);
-      setWidth(900);
-      expect(overlay()).toBe(true);
-      setWidth(1440);
-      expect(overlay()).toBe(false);
-      expect(root.layout.dockedDetails()).toBe(false);
-    } finally {
-      root.dispose();
-      mocks.width = () => undefined;
+  it.each([false, true])(
+    'preserves Details preference and exit space (reduced motion: %s)',
+    (reduced) => {
+      vi.stubGlobal('matchMedia', () => ({
+        matches: reduced,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+      const [width, setWidth] = createSignal(1440);
+      const [changes, setChanges] = createSignal(false);
+      const [overlay, setOverlay] = createSignal(true);
+      const [wideOpen, setWideOpen] = createSignal(true);
+      mocks.width = width;
+      const root = createRoot((dispose) => ({
+        dispose,
+        layout: createPrPageLayout(changes, {
+          isOpen: () => !overlay() && wideOpen(),
+          setIsOverlayMode: setOverlay,
+        }),
+      }));
+      try {
+        expect(overlay()).toBe(false);
+        expect(root.layout.dockedDetails()).toBe(true);
+        setChanges(true);
+        expect(overlay()).toBe(true);
+        expect(root.layout.dockedDetails()).toBe(false);
+        setChanges(false);
+        expect(root.layout.dockedDetails()).toBe(true);
+        setWideOpen(false);
+        expect(root.layout.dockedPresent()).toBe(!reduced);
+        root.layout.finishDockedExit();
+        expect(root.layout.dockedPresent()).toBe(false);
+        setWideOpen(true);
+        expect(root.layout.dockedPresent()).toBe(true);
+        // A stale exit completion cannot remove a panel reopened mid-slide.
+        root.layout.finishDockedExit();
+        expect(root.layout.dockedPresent()).toBe(true);
+        setWideOpen(false);
+        setWidth(900);
+        expect(overlay()).toBe(true);
+        setWidth(1440);
+        expect(overlay()).toBe(false);
+        expect(root.layout.dockedDetails()).toBe(false);
+      } finally {
+        root.dispose();
+        mocks.width = () => undefined;
+        vi.unstubAllGlobals();
+      }
     }
-  });
+  );
 });
 
 describe('PR band to strip switch', () => {
@@ -778,12 +796,13 @@ describe('PR band to strip switch', () => {
   });
 
   it.each(['desktop', 'phone'] as const)(
-    'confines status fades to the band and pinned strip on both tabs (%s)',
+    'keeps one scrolling page tint outside header and width clamps on both tabs (%s)',
     (view) => {
       const container = document.createElement('div');
       const title = document.createElement('h1');
       const [tab, setTab] = createSignal<'overview' | 'changes'>('overview');
       let scroller: HTMLDivElement | undefined;
+      const firstObserver = mocks.resizes.length;
       const dispose = render(() => {
         const source = createSamplePrPage();
         return createComponent(PrPageProvider, {
@@ -804,10 +823,7 @@ describe('PR band to strip switch', () => {
                           return scrolled();
                         },
                         get children() {
-                          return createComponent(PrStatusFade, {
-                            page: source.page(),
-                            strip: true,
-                          });
+                          return createComponent(PrStatusFade, { strip: true });
                         },
                       }),
                       createComponent(PrTabs, { size: 'lg', fullWidth: true }),
@@ -830,9 +846,28 @@ describe('PR band to strip switch', () => {
       }, container);
       try {
         if (!scroller) throw new Error('Missing page scroller');
-        const fade = container.querySelector('[data-pr-status-fade="band"]');
-        expect(fade?.parentElement?.hasAttribute('data-pr-band')).toBe(true);
-        expect(fade?.parentElement?.contains(title)).toBe(true);
+        const fade = container.querySelector<HTMLElement>(
+          '[data-pr-status-fade="page"]'
+        );
+        if (!fade) throw new Error('Missing page tint');
+        const bounds = scroller.firstElementChild;
+        expect(fade.parentElement).toBe(bounds);
+        expect(bounds?.firstElementChild).toBe(fade);
+        expect(bounds?.classList.contains('overflow-clip')).toBe(true);
+        expect(fade.style.height).toBe('var(--pr-tint-length)');
+        expect(scroller.style.getPropertyValue('--pr-tint-length')).toBe(
+          '450px'
+        );
+        const mutations = new MutationObserver(() => {});
+        mutations.observe(fade, { attributes: true });
+        const header = title.parentElement;
+        if (!header) throw new Error('Missing header');
+        // A wrapped title changes the pinning threshold, never the tint length.
+        header.getBoundingClientRect = () => new DOMRect(0, 0, 400, 160);
+        for (const measure of mocks.resizes.slice(firstObserver)) measure();
+        expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
+          '160px'
+        );
         expect(fade?.contains(title)).toBe(false);
         expect(title.parentElement?.className).toContain('max-w-[1376px]');
         expect(
@@ -850,6 +885,12 @@ describe('PR band to strip switch', () => {
           container.querySelectorAll('[data-pr-status-fade]')
         ).toHaveLength(2);
         expect(container.querySelector('[data-pr-status-fade]')).toBe(fade);
+        scroller.scrollTop = 900;
+        scroller.dispatchEvent(new Event('scroll'));
+        expect(scroller.style.getPropertyValue('--pr-tint-pin-offset')).toBe(
+          '160px'
+        );
+        expect(scroller.dataset.prPinned).toBe('true');
         setTab('overview');
         scroller.scrollTop = 0;
         scroller.dispatchEvent(new Event('scroll'));
@@ -857,6 +898,8 @@ describe('PR band to strip switch', () => {
         expect(
           container.querySelector('[data-pr-status-fade="strip"]')
         ).toBeNull();
+        expect(mutations.takeRecords()).toHaveLength(0);
+        mutations.disconnect();
       } finally {
         dispose();
       }

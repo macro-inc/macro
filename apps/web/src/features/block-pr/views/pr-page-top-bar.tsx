@@ -11,6 +11,7 @@ import {
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import * as Popover from '@kobalte/core/popover';
 import { children, type JSX, Match, Show, Switch } from 'solid-js';
+import { Transition } from 'solid-transition-group';
 import { PrStatusIcon } from '../component/PrStatus';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
 import { prLifecycleStatus } from '../primitives/pr-page-state';
@@ -94,6 +95,7 @@ export function PrPageTopBar(
             </Show>
             <Show when={props.floatingDetails} fallback={<SidePanel.Toggle />}>
               <Popover.Root
+                forceMount
                 open={props.detailsOpen}
                 onOpenChange={(open) => props.onDetailsOpenChange(open)}
                 placement="bottom-end"
@@ -104,24 +106,36 @@ export function PrPageTopBar(
                   open={props.detailsOpen}
                 />
                 <Popover.Portal>
-                  <Popover.Content
-                    class="menu-surface z-modal w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-xl"
-                    aria-label={t('prPage.details')}
+                  <Transition
+                    enterActiveClass="transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0"
+                    enterClass="opacity-0 translate-x-1"
+                    enterToClass="opacity-100 translate-x-0"
+                    exitActiveClass="transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0"
+                    exitClass="opacity-100 translate-x-0"
+                    exitToClass="opacity-0 translate-x-1"
                   >
-                    <Show when={props.page}>
-                      {(current) => (
-                        <PrDetailsColumn
-                          page={current()}
-                          onFile={props.onFile}
-                          onTask={props.onTask}
-                          checksOpen={props.checksOpen}
-                          onChecksOpenChange={(open) =>
-                            props.onChecksOpenChange(open)
-                          }
-                        />
-                      )}
+                    <Show when={props.detailsOpen}>
+                      <Popover.Content
+                        class="menu-surface z-modal w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-xl"
+                        aria-label={t('prPage.details')}
+                        inert={!props.detailsOpen}
+                      >
+                        <Show when={props.page}>
+                          {(current) => (
+                            <PrDetailsColumn
+                              page={current()}
+                              onFile={props.onFile}
+                              onTask={props.onTask}
+                              checksOpen={props.checksOpen}
+                              onChecksOpenChange={(open) =>
+                                props.onChecksOpenChange(open)
+                              }
+                            />
+                          )}
+                        </Show>
+                      </Popover.Content>
                     </Show>
-                  </Popover.Content>
+                  </Transition>
                 </Popover.Portal>
               </Popover.Root>
             </Show>

@@ -10,7 +10,8 @@ import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Info from '@icon/system/regular/info.svg';
-import { Button, Input } from '@ui';
+import { DropdownSearchInput } from '@property/editors/selectors/PropertyOptionSelector';
+import { Button } from '@ui';
 import { Match, onCleanup, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
@@ -28,7 +29,6 @@ import {
   PrBranchPill,
   PrMetadataPills,
   PrStackPill,
-  PrStatusFade,
   PrTitleRow,
 } from '../shared/pr-header';
 import { PrMergeBox } from '../shared/pr-merge-box';
@@ -99,24 +99,7 @@ export function PrPageMobile(props: PrPageViewProps) {
   const name = () => page()?.pullRequest.name ?? t('prPage.loading');
 
   return (
-    <PrPageMobileFrame
-      background={
-        isMobile() && (
-          <div
-            class="pointer-events-none absolute inset-0 overflow-clip"
-            style={{
-              height:
-                phone.geometry.header !== undefined &&
-                phone.collapse() >= phone.geometry.header
-                  ? `${phone.visibleHeaderHeight()}px`
-                  : undefined,
-            }}
-          >
-            <PrStatusFade page={page()} glow />
-          </div>
-        )
-      }
-    >
+    <PrPageMobileFrame>
       <MobileHeader
         trailing={
           <MobileHeader.Island class="size-10 justify-center !px-0">
@@ -148,7 +131,7 @@ export function PrPageMobile(props: PrPageViewProps) {
           page={page()}
           blocked={() => state.sheet !== undefined || state.checksDialog}
           header={
-            <div class="flex flex-col gap-4 px-3 pt-6 pb-3">
+            <div class="flex flex-col gap-4 px-(--mobile-chrome-gutter) pt-6 pb-3">
               <Show
                 when={page()}
                 fallback={
@@ -188,7 +171,7 @@ export function PrPageMobile(props: PrPageViewProps) {
             </div>
           }
           tabs={() => (
-            <div class="relative px-3 pt-3 pb-2">
+            <div class="relative px-(--mobile-chrome-gutter) pt-3 pb-2">
               <PrTabs
                 size="lg"
                 fullWidth
@@ -200,7 +183,7 @@ export function PrPageMobile(props: PrPageViewProps) {
             </div>
           )}
           overview={
-            <div class="px-3 pb-6">
+            <div class="px-(--mobile-chrome-gutter) pb-6">
               <Switch>
                 <Match when={page()}>
                   {(current) => (
@@ -234,14 +217,12 @@ export function PrPageMobile(props: PrPageViewProps) {
             </div>
           }
           changes={
-            <div class="px-3">
-              <PrChangesView
-                scroller={phone.scroller()}
-                onFile={openFile}
-                contentClass="pb-6"
-                surface={isMobile() ? 'transparent' : 'opaque'}
-              />
-            </div>
+            <PrChangesView
+              scroller={phone.scroller()}
+              onFile={openFile}
+              showTree={!isMobile()}
+              contentClass="px-(--mobile-chrome-gutter) pb-6"
+            />
           }
         />
       </div>
@@ -306,17 +287,14 @@ export function PrPageMobile(props: PrPageViewProps) {
           <MobileDrawer.Overlay />
           <MobileDrawer.Content aria-label={t('prPage.files')} maxHeight={85}>
             <MobileDrawer.Handle />
-            <div class="px-4 pb-3">
-              <Input
-                type="search"
-                aria-label={t('prPage.searchFiles')}
+            <label class="block shrink-0 text-sm">
+              <span class="sr-only">{t('prPage.searchFiles')}</span>
+              <DropdownSearchInput
                 placeholder={t('prPage.searchFiles')}
                 value={state.fileQuery}
-                onInput={(event) =>
-                  setState('fileQuery', event.currentTarget.value)
-                }
+                onInput={(value) => setState('fileQuery', value)}
               />
-            </div>
+            </label>
             <MobileDrawer.ScrollBody class="px-4">
               <Show when={page()}>
                 {(current) => (

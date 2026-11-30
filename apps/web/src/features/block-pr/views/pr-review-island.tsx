@@ -1,7 +1,9 @@
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
+import File from '@icon/system/regular/file.svg';
 import * as Popover from '@kobalte/core/popover';
-import { Button, Input, ToggleSwitch } from '@ui';
+import { DropdownSearchInput } from '@property/editors/selectors/PropertyOptionSelector';
+import { Button, ToggleSwitch } from '@ui';
 import { Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { usePrPage } from '../context/pr-page-context';
@@ -58,6 +60,7 @@ export function PrReviewIsland(props: { insetRight?: number }) {
                     total: model.files().length,
                   })}
                 >
+                  <File class="size-4" aria-hidden="true" />
                   {t('prPage.filePosition', {
                     count: position(),
                     total: model.files().length,
@@ -65,27 +68,28 @@ export function PrReviewIsland(props: { insetRight?: number }) {
                 </Popover.Trigger>
                 <Popover.Portal>
                   <Popover.Content
-                    class="menu-surface z-modal flex max-h-96 w-80 max-w-[90vw] flex-col gap-2 overflow-hidden rounded-xl p-3"
+                    class="menu-surface z-modal flex max-h-96 w-80 max-w-[90vw] flex-col overflow-hidden rounded-xl text-sm"
                     aria-label={t('prPage.fileList')}
                   >
-                    <Input
-                      type="search"
-                      aria-label={t('prPage.searchFiles')}
-                      placeholder={t('prPage.searchFiles')}
-                      value={picker.query}
-                      onInput={(event) =>
-                        setPicker('query', event.currentTarget.value)
-                      }
-                    />
+                    <label class="block shrink-0">
+                      <span class="sr-only">{t('prPage.searchFiles')}</span>
+                      <DropdownSearchInput
+                        inputType="search"
+                        placeholder={t('prPage.searchFiles')}
+                        value={picker.query}
+                        onInput={(value) => setPicker('query', value)}
+                      />
+                    </label>
                     <Show when={hasViewed()}>
                       <ToggleSwitch
                         size="sm"
+                        class="mx-2 mt-2"
                         label={t('prPage.unviewed')}
                         checked={picker.unviewed}
                         onChange={(value) => setPicker('unviewed', value)}
                       />
                     </Show>
-                    <div class="min-h-0 overflow-y-auto">
+                    <div class="min-h-0 overflow-y-auto p-2">
                       <Show when={page()}>
                         {(current) => (
                           <PrFileList

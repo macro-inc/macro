@@ -8,6 +8,7 @@ import * as Popover from '@kobalte/core/popover';
 import { Button } from '@ui';
 import { createSignal, Match, Show, Switch, useContext } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { Transition } from 'solid-transition-group';
 import { PrStatusIcon } from '../component/PrStatus';
 import { usePrPage } from '../context/pr-page-context';
 import type { PrPageReadModel } from '../context/pr-page-read-model';
@@ -31,10 +32,14 @@ export function PrPageView(props: PrPageViewProps) {
   const { page, status, retry } = usePrPage();
   const { layout, review } = useChanges();
   const sidePanel = useContext(SidePanelContext);
-  const { setRoot, width, floatingDetails, dockedDetails } = createPrPageLayout(
-    layout.changesVisible,
-    sidePanel
-  );
+  const {
+    setRoot,
+    width,
+    floatingDetails,
+    dockedDetails,
+    dockedPresent,
+    finishDockedExit,
+  } = createPrPageLayout(layout.changesVisible, sidePanel);
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   const [panels, setPanels] = createStore<{
     sectionOpen: boolean;
@@ -64,7 +69,7 @@ export function PrPageView(props: PrPageViewProps) {
   );
   const name = () => page()?.pullRequest.name ?? t('prPage.loading');
   const islandInset = () => {
-    if (dockedDetails()) return 360;
+    if (!floatingDetails() && dockedPresent()) return 360;
     if (layout.changesVisible() && width() >= 1162 && layout.treeOpen())
       return 360;
     return 0;
@@ -207,17 +212,34 @@ export function PrPageView(props: PrPageViewProps) {
               </Switch>
             </div>
           </main>
-          <Show when={dockedDetails()}>
+          <Show when={!floatingDetails() && dockedPresent()}>
             <aside
               aria-label={t('prPage.details')}
-              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-y-auto bg-panel"
+              aria-hidden={!dockedDetails()}
+              inert={!dockedDetails()}
+              class="sticky flex w-[360px] shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto"
               style={{
                 top: 'var(--pr-tabs-height)',
                 'max-height':
                   'calc(var(--pr-page-height) - var(--pr-tabs-height))',
               }}
             >
-              <Details />
+              <Transition
+                appear
+                enterActiveClass="transition-[opacity,translate] duration-120 ease-out motion-reduce:duration-0"
+                enterClass="opacity-0 translate-x-full"
+                enterToClass="opacity-100 translate-x-0"
+                exitActiveClass="transition-[opacity,translate] duration-70 ease-out motion-reduce:duration-0"
+                exitClass="opacity-100 translate-x-0"
+                exitToClass="opacity-0 translate-x-full"
+                onAfterExit={finishDockedExit}
+              >
+                <Show when={dockedDetails()}>
+                  <div class="w-[360px] shrink-0">
+                    <Details />
+                  </div>
+                </Show>
+              </Transition>
             </aside>
           </Show>
         </div>

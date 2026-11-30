@@ -47,7 +47,7 @@ export function PrChangesView(props: {
   scroller?: HTMLDivElement;
   contentClass?: string;
   onFile?: (path: string) => void;
-  surface?: 'opaque' | 'transparent';
+  showTree?: boolean;
 }) {
   const { page, actions } = usePrPage();
   const flow = useFlow();
@@ -60,7 +60,7 @@ export function PrChangesView(props: {
   const [root, setRoot] = createSignal<HTMLDivElement>();
   const [width, setWidth] = createSignal(0);
   createResizeObserver(root, (entries) => setWidth(entries.width));
-  const docked = () => width() >= 1162;
+  const docked = () => (props.showTree ?? true) && width() >= 1162;
   const canSplit = () => width() >= 720;
   const effectiveDiffStyle = () => (canSplit() ? diffStyle() : 'unified');
   const selectDiffStyle = (value: string) => {
@@ -238,7 +238,7 @@ export function PrChangesView(props: {
     );
   const TreeBody = () => (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex h-12 shrink-0 items-center gap-1 bg-panel px-3">
+      <div class="flex h-12 shrink-0 items-center gap-1 px-3">
         <span class="flex-1 text-sm">
           {t('prPage.files')} {model.files().length}
         </span>
@@ -356,10 +356,7 @@ export function PrChangesView(props: {
   return (
     <div
       ref={setRoot}
-      class={cn(
-        'relative flex min-h-[calc(var(--pr-page-height)-var(--pr-body-header-offset,var(--pr-tabs-offset,var(--pr-tabs-height))))] min-w-0 @container/pr-changes',
-        props.surface !== 'transparent' && 'bg-panel'
-      )}
+      class="relative flex min-h-[calc(var(--pr-page-height)-var(--pr-body-header-offset,var(--pr-tabs-offset,var(--pr-tabs-height))))] min-w-0 @container/pr-changes"
     >
       <DiffView.Root
         files={model.files()}
@@ -375,7 +372,7 @@ export function PrChangesView(props: {
       >
         <div data-pr-diff class="flex min-w-0 flex-1 flex-col">
           <div
-            class="sticky z-10 flex h-12 shrink-0 items-center gap-2 bg-panel px-4 touch:px-0 not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6"
+            class="sticky z-10 flex h-12 shrink-0 items-center gap-2 px-4 group-data-[pr-pinned=true]/pr-scroll:bg-surface touch:px-(--mobile-chrome-gutter) not-touch:@min-[720px]/pr-changes:pl-[58px] not-touch:@min-[720px]/pr-changes:pr-6"
             style={{
               top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
             }}
@@ -443,43 +440,45 @@ export function PrChangesView(props: {
                 </Dropdown.Content>
               </Dropdown>
             </div>
-            <Popover.Root
-              open={!docked() && tree.popover}
-              onOpenChange={(open) => setTree('popover', open)}
-              placement="bottom-end"
-            >
-              <Switch>
-                <Match when={docked()}>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t('prPage.tree')}
-                    aria-pressed={layout.treeOpen()}
-                    onClick={layout.toggleTree}
+            <Show when={props.showTree ?? true}>
+              <Popover.Root
+                open={!docked() && tree.popover}
+                onOpenChange={(open) => setTree('popover', open)}
+                placement="bottom-end"
+              >
+                <Switch>
+                  <Match when={docked()}>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('prPage.tree')}
+                      aria-pressed={layout.treeOpen()}
+                      onClick={layout.toggleTree}
+                    >
+                      <Sidebar class="size-4" />
+                    </Button>
+                  </Match>
+                  <Match when={!docked()}>
+                    <Popover.Trigger
+                      as={Button}
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t('prPage.tree')}
+                    >
+                      <Sidebar class="size-4" />
+                    </Popover.Trigger>
+                  </Match>
+                </Switch>
+                <Popover.Portal>
+                  <Popover.Content
+                    class="menu-surface z-modal flex h-[min(560px,75vh)] w-80 max-w-[90vw] flex-col overflow-hidden rounded-xl"
+                    aria-label={t('prPage.files')}
                   >
-                    <Sidebar class="size-4" />
-                  </Button>
-                </Match>
-                <Match when={!docked()}>
-                  <Popover.Trigger
-                    as={Button}
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t('prPage.tree')}
-                  >
-                    <Sidebar class="size-4" />
-                  </Popover.Trigger>
-                </Match>
-              </Switch>
-              <Popover.Portal>
-                <Popover.Content
-                  class="menu-surface z-modal flex h-[min(560px,75vh)] w-80 max-w-[90vw] flex-col overflow-hidden rounded-xl"
-                  aria-label={t('prPage.files')}
-                >
-                  <TreeBody />
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
+                    <TreeBody />
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            </Show>
           </div>
           <Show when={model.refreshError()}>
             {(error) => (
@@ -633,7 +632,7 @@ export function PrChangesView(props: {
         </div>
         <Show when={docked() && layout.treeOpen()}>
           <aside
-            class="sticky flex w-[360px] shrink-0 flex-col self-start bg-panel"
+            class="sticky flex w-[360px] shrink-0 flex-col self-start"
             style={{
               top: 'var(--pr-tabs-offset, var(--pr-tabs-height, 0px))',
               height:

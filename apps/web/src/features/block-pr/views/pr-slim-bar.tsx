@@ -39,7 +39,7 @@ export function PrSlimBar(props: {
   return (
     <div class={cn('relative box-border h-12', props.scrolled && 'bg-panel')}>
       <Show when={props.scrolled}>
-        <PrStatusFade page={props.page} strip />
+        <PrStatusFade strip top="var(--pr-header-inset, 0px)" />
       </Show>
       <div
         class={cn(

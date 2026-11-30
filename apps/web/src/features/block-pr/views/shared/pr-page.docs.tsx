@@ -26,6 +26,7 @@ import {
   PrStackPill,
   PrStatusFade,
   PrTitleRow,
+  prStatusFadeStyle,
 } from './pr-header';
 import { PrMergeBox } from './pr-merge-box';
 import { PrPageContent } from './pr-page-content';
@@ -377,9 +378,9 @@ function StatusDemo() {
                       })
                     }
                   >
-                    {item.title}: toggle band / strip
+                    {item.title}: toggle page tint / pinned strip
                   </Button>
-                  <div class="flex h-52 flex-col overflow-hidden @container/pr-page">
+                  <div class="flex h-[32rem] flex-col overflow-hidden @container/pr-page">
                     <PrPageContent
                       tab="overview"
                       page={page()}
@@ -403,7 +404,17 @@ function StatusDemo() {
                         />
                       )}
                     >
-                      <div class="h-48" />
+                      <div class="flex min-h-[36rem] flex-col gap-4 px-6 pb-6">
+                        <PrDescription page={page()} />
+                        <div class="grid gap-6 @min-[1224px]/pr-page:grid-cols-[minmax(0,1fr)_360px]">
+                          <PrMergeBox page={page()} />
+                          <PrDetailsColumn
+                            page={page()}
+                            onFile={() => undefined}
+                            onTask={() => undefined}
+                          />
+                        </div>
+                      </div>
                     </PrPageContent>
                   </div>
                 </div>
@@ -696,33 +707,20 @@ function PhonePagerDemo() {
           active: () => (layout.changesVisible() ? 'changes' : 'overview'),
           select: usePrTabSelection(),
         });
-        const collapsed = () =>
-          phone.geometry.header !== undefined &&
-          phone.collapse() >= phone.geometry.header;
         return (
           <div class="relative isolate flex h-[44rem] w-full max-w-[390px] flex-col overflow-hidden bg-panel [--pr-header-inset:4rem]">
-            <div
-              class="pointer-events-none absolute inset-0 overflow-clip"
-              style={{
-                height: collapsed()
-                  ? `${phone.visibleHeaderHeight()}px`
-                  : undefined,
-              }}
-            >
-              <PrStatusFade page={page()} glow />
-            </div>
             <PrPagePager
               controller={phone}
               page={page()}
               blocked={() => false}
               header={
-                <div class="flex flex-col gap-4 px-3 pt-6 pb-3">
+                <div class="flex flex-col gap-4 px-(--mobile-chrome-gutter) pt-6 pb-3">
                   <PrTitleRow page={page()} onChecks={() => undefined} />
                   <PrMetadataPills page={page()} onTask={() => undefined} />
                 </div>
               }
               tabs={() => (
-                <div class="px-3 pt-3 pb-2">
+                <div class="px-(--mobile-chrome-gutter) pt-3 pb-2">
                   <PrTabs
                     fullWidth
                     size="lg"
@@ -733,20 +731,18 @@ function PhonePagerDemo() {
                 </div>
               )}
               overview={
-                <div class="px-3 pb-6">
+                <div class="px-(--mobile-chrome-gutter) pb-6">
                   <PrDescription page={page()} />
                   <PrTimeline page={page()} onFile={() => undefined} />
                   <PrMergeBox page={page()} />
                 </div>
               }
               changes={
-                <div class="px-3">
-                  <PrChangesView
-                    scroller={phone.scroller()}
-                    surface="transparent"
-                    contentClass="pb-6"
-                  />
-                </div>
+                <PrChangesView
+                  scroller={phone.scroller()}
+                  showTree={false}
+                  contentClass="px-(--mobile-chrome-gutter) pb-6"
+                />
               }
             />
           </div>
@@ -777,9 +773,12 @@ function PhoneGlowDemo() {
         {(scenario) => (
           <SamplePreview scenario={scenario} reviewWrites={false}>
             {(page) => (
-              <div class="relative h-[500px] overflow-hidden rounded-xl bg-panel">
-                <PrStatusFade page={page()} glow />
-                <div class="relative flex flex-col gap-4 px-3 pt-16">
+              <div
+                class="relative h-[500px] overflow-hidden rounded-xl bg-panel [--peak:var(--peak-light)] dark:[--peak:var(--peak-dark)]"
+                style={prStatusFadeStyle(page(), true)}
+              >
+                <PrStatusFade />
+                <div class="relative flex flex-col gap-4 px-(--mobile-chrome-gutter) pt-16">
                   <PrTitleRow page={page()} onChecks={() => undefined} />
                   <PrMetadataPills page={page()} onTask={() => undefined} />
                   <PrTabs fullWidth size="lg" />
@@ -848,7 +847,8 @@ export default defineDoc({
     },
     {
       id: 'checks-dialog',
-      title: 'Checks dialog',
+      title:
+        'Checks dialog: fixed frame across filters and centered empty states',
       render: ChecksDialogDemo,
       fill: true,
     },
@@ -861,7 +861,7 @@ export default defineDoc({
     {
       id: 'status',
       title:
-        'B bright top edge: selected step-2 band/strip peaks and lifecycle actions',
+        'B bright top edge: 450px scrolling page and activation-frozen pinned slices',
       render: StatusDemo,
       fill: true,
     },
