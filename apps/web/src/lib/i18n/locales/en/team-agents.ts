@@ -45,6 +45,18 @@ export default {
   refunded:
     "{{name}} didn't start again. The charge was undone and the computer released. Use Add agent to start a fresh one. You aren't charged twice.",
   inviteInProgress: 'This agent is still being added. Wait a moment.',
+  stagesLabel: 'Adding the agent',
+  stagePurchase: 'Creating its account and buying its computer',
+  stageComputer: 'Starting its computer',
+  stageAgent: 'Starting {{name}}',
+  addingCloseable:
+    "You can close this. {{name}} keeps setting up, and you'll get a notification when it's ready.",
+  addingSlow:
+    "This is taking longer than usual. You can close this; you'll get a notification when {{name}} is ready.",
+  stillStarting:
+    "{{name}} still isn't online. It keeps starting, and you'll get a notification when it's ready. Its DM shows where it is.",
+  unfinished:
+    "Adding {{name}} didn't finish, and nothing shows it was set up. Add agent tries again with the same purchase, so you're never charged twice.",
   invalid: 'Check the name, job description, and personality.',
   notEnabled: "Agent teammates aren't available for this team yet.",
   computerUnavailable: "Couldn't buy a computer for this agent.",

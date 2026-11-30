@@ -18,6 +18,7 @@ import {
   MAX_AGENT_NAME_CHARS,
   teamAgentRequest,
 } from '../core/team-agent-draft';
+import { AddAgentStages } from './add-agent-stages';
 
 function refusalText(reason: AddRefusal): string {
   return match(reason)
@@ -33,10 +34,11 @@ function refusalText(reason: AddRefusal): string {
 
 /**
  * Add an agent teammate: a name, shown as its initial, and the computer it
- * runs on, priced the way Buy a computer prices it. The dialog stays open
- * while the agent is added and started, and every failure is shown here, with
- * the name and size kept. Add is always enabled: with no name it marks the
- * field and moves the caret there. Renders the dialog's body and footer.
+ * runs on, priced the way Buy a computer prices it. While the agent is added
+ * and started the dialog shows each stage, and Close leaves it carrying on;
+ * every failure is shown here, with the name and size kept. Add is always
+ * enabled: with no name it marks the field and moves the caret there.
+ * Renders the dialog's body and footer.
  */
 export function InviteAgentForm(props: {
   /** Sizes with their price; `undefined` while loading. */
@@ -49,6 +51,8 @@ export function InviteAgentForm(props: {
   onSubmit: (request: CreateTeamAgent, size: ComputerSize) => void;
   /** Start a computer that didn't start again, with no new charge. */
   onRetryStart: (agent: TeamAgent) => void;
+  /** Open the DM of an agent still starting after the wait. */
+  onOpenStarting: (agent: TeamAgent) => void;
   /** The name or size changed after a refusal. */
   onEdit: () => void;
   /** Update card after a decline, with what was typed so it can come back. */
@@ -72,6 +76,11 @@ export function InviteAgentForm(props: {
   let nameInput: HTMLInputElement | undefined;
 
   const adding = () => props.state.kind === 'adding';
+  // The create is under way or still starting: Cancel only closes the
+  // dialog, and the create carries on.
+  const underWay = () => adding() || props.state.kind === 'timed_out';
+  const timedOut = () =>
+    props.state.kind === 'timed_out' ? props.state.agent : undefined;
   // A size with no room right now reads as sold out until the sizes reload.
   const noRoomSize = () =>
     props.state.kind === 'no_room' ? props.state.size : undefined;
@@ -118,6 +127,8 @@ export function InviteAgentForm(props: {
   };
 
   const submitLabel = () => {
+    const starting = timedOut();
+    if (starting) return t('teamAgents.messageAgent', { name: starting.name });
     const amount = price();
     return amount
       ? t('teamAgents.addPriced', { price: amount })
@@ -129,6 +140,10 @@ export function InviteAgentForm(props: {
     const state = props.state;
     if (state.kind === 'not_started') {
       props.onRetryStart(state.agent);
+      return;
+    }
+    if (state.kind === 'timed_out') {
+      props.onOpenStarting(state.agent);
       return;
     }
     if (addBlocker(draft()) === 'name' || tooLong()) {
@@ -156,7 +171,7 @@ export function InviteAgentForm(props: {
     on(
       () => props.state.kind,
       (kind) => {
-        if (kind === 'editing' || kind === 'adding' || !notice) return;
+        if (kind === 'editing' || !notice) return;
         notice.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     )
@@ -167,7 +182,7 @@ export function InviteAgentForm(props: {
       value={name()}
       onChange={edit(setName)}
       // Read-only, not disabled, so the name keeps its ink while adding.
-      readOnly={adding()}
+      readOnly={underWay()}
       validationState={nameInvalid() ? 'invalid' : 'valid'}
     >
       <div class="flex flex-col gap-1.5">
@@ -258,6 +273,30 @@ export function InviteAgentForm(props: {
       class="flex flex-col gap-3 empty:hidden"
     >
       <Switch>
+        <Match when={props.state.kind === 'adding' && props.state}>
+          {(current) => (
+            <div class="flex flex-col gap-3 rounded-lg border border-edge-muted p-4">
+              <AddAgentStages stage={current().stage} name={trimmedName()} />
+              <p role="status" class="text-xs text-ink-muted text-pretty">
+                {current().slow
+                  ? t('teamAgents.addingSlow', { name: trimmedName() })
+                  : t('teamAgents.addingCloseable', { name: trimmedName() })}
+              </p>
+            </div>
+          )}
+        </Match>
+        <Match when={timedOut()}>
+          {(agent) => (
+            <FailureNotice>
+              {t('teamAgents.stillStarting', { name: agent().name })}
+            </FailureNotice>
+          )}
+        </Match>
+        <Match when={props.state.kind === 'unfinished'}>
+          <FailureNotice>
+            {t('teamAgents.unfinished', { name: trimmedName() })}
+          </FailureNotice>
+        </Match>
         <Match when={props.state.kind === 'declined'}>
           <FailureNotice
             actions={
@@ -317,10 +356,9 @@ export function InviteAgentForm(props: {
           type="button"
           variant="ghost"
           class="shrink-0"
-          disabled={adding()}
           onClick={() => props.onCancel()}
         >
-          {t('common.cancel')}
+          {underWay() ? t('common.close') : t('common.cancel')}
         </Button>
         <Button
           type="button"

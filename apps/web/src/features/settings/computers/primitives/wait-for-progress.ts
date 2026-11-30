@@ -12,7 +12,7 @@ function settled<Progress extends string>(
 }
 
 /**
- * Reads `read` every `PURCHASE_POLL_MS` until it answers something other
+ * Reads `read` every `pollMs` (default `PURCHASE_POLL_MS`) until it answers something other
  * than `waiting`, `waitMs` passes (`slow`), or `stopped()`. A read
  * that fails (`undefined`) is tried again until the deadline. The span's
  * `wait.ended` tells a timeout from a stop.
@@ -20,6 +20,7 @@ function settled<Progress extends string>(
 export async function waitForProgress<Progress extends string>(options: {
   read: () => Promise<Progress | 'waiting' | undefined>;
   waitMs: number;
+  pollMs?: number;
   span: Span;
   stopped: () => boolean;
 }): Promise<Exclude<Progress, 'waiting'> | 'slow'> {
@@ -39,7 +40,7 @@ export async function waitForProgress<Progress extends string>(options: {
         ended = 'timeout';
         return 'slow';
       }
-      await sleep(PURCHASE_POLL_MS);
+      await sleep(options.pollMs ?? PURCHASE_POLL_MS);
     }
     return 'slow';
   } finally {

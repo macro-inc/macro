@@ -9,10 +9,11 @@ import { useAddTeamAgent } from '../primitives/add-team-agent';
 import { createAgentInviteDraft } from '../primitives/agent-invite-draft';
 
 /**
- * The Agent side of Invite to Team, wired to the computer catalog. Add waits
- * here until the agent is online, then closes into its DM, where it has
- * said hi. Past the wait it closes into the DM anyway, where the setup card
- * shows the agent starting.
+ * The Agent side of Invite to Team, wired to the computer catalog. Add shows
+ * the create's stages here until the agent is online, then closes into its
+ * DM, where it has said hi. The dialog can close meanwhile: the create
+ * carries on, its ready notice follows, and opening Invite Agent again
+ * shows the same create.
  */
 export function InviteAgentPanel(props: {
   teamId: string;
@@ -31,6 +32,7 @@ export function InviteAgentPanel(props: {
       fireAndForget(openAgentDirectMessage(agent.userId), 'team-agent.add');
     },
   });
+  fireAndForget(add.resume(), 'team-agent.add');
 
   return (
     <InviteAgentForm
@@ -39,10 +41,11 @@ export function InviteAgentPanel(props: {
       onRetryOffers={() => fireAndForget(offers.refetch(), 'team-agent.offers')}
       state={add.state()}
       purchaseKey={add.purchaseKey()}
-      initialName={draft.initial?.name}
-      initialSize={draft.initial?.size}
+      initialName={add.restored?.name ?? draft.initial?.name}
+      initialSize={add.restored?.size ?? draft.initial?.size}
       onCancel={() => {
         draft.forget();
+        add.dismiss();
         props.onCancel();
       }}
       onSubmit={(request, size) =>
@@ -51,6 +54,7 @@ export function InviteAgentPanel(props: {
       onRetryStart={(agent) =>
         fireAndForget(add.retry(agent), 'team-agent.add')
       }
+      onOpenStarting={add.openStarting}
       onEdit={add.edit}
       onBilling={({ name, size }) => {
         draft.save(name, size);

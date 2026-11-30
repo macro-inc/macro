@@ -97,6 +97,20 @@ async function invalidateAfterAgentChange(teamId: string) {
   ]);
 }
 
+/**
+ * Reads the team's agents and members again while an invite is still under
+ * way: its account is listed before the invite answers, so Members shows the
+ * agent setting up once the dialog that waited on it has closed.
+ */
+export async function refreshInvitingTeam(teamId: string) {
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: teamAgentKeys.list(teamId).queryKey,
+    }),
+    invalidateTeam(teamId),
+  ]);
+}
+
 function storeCreatedAgent(teamId: string, agent: TeamAgent) {
   queryClient.setQueryData<TeamAgents>(
     teamAgentKeys.list(teamId).queryKey,
@@ -121,7 +135,32 @@ function forgetAgent(teamId: string, userId: string) {
   );
 }
 
+/**
+ * Invites still waiting on their answer, by purchase key. The request
+ * outlives the dialog that sent it, so a dialog opened again in this tab
+ * follows the same request instead of sending another.
+ */
+const INVITES_IN_FLIGHT = new Map<string, Promise<TeamAgent>>();
+
+/** The answer to the invite `purchaseKey` names, while it is in flight. */
+export function inviteInFlight(
+  purchaseKey: string
+): Promise<TeamAgent> | undefined {
+  return INVITES_IN_FLIGHT.get(purchaseKey);
+}
+
 async function createTeamAgent(vars: CreateTeamAgentArgs) {
+  const key = vars.request.purchaseKey;
+  const answer = sendInvite(vars);
+  INVITES_IN_FLIGHT.set(key, answer);
+  try {
+    return await answer;
+  } finally {
+    if (INVITES_IN_FLIGHT.get(key) === answer) INVITES_IN_FLIGHT.delete(key);
+  }
+}
+
+async function sendInvite(vars: CreateTeamAgentArgs) {
   const invite = (span: Span) => inviteTeamAgent(vars, span);
   if (vars.parentSpan)
     return await vars.parentSpan.span('team-agent.invite', invite);
