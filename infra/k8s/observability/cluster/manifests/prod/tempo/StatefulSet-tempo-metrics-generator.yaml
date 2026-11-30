@@ -24,7 +24,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: f409c795b152084e112a9e211dd7153e8daef6580ded2f58e81ff343e0769849
+        checksum/config: 038a05c3996cae418dc03abe30a48be40f6874ba670af8301cff61cdb3a2bd3a
         storage/size: 10Gi
       labels:
         app.kubernetes.io/component: metrics-generator

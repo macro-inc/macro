@@ -28,6 +28,10 @@ data:
           protocols:
             grpc:
               endpoint: 0.0.0.0:4317
+              keepalive:
+                server_parameters:
+                  max_connection_age: 5m
+                  max_connection_age_grace: 1m
               max_recv_msg_size_mib: 16
             http:
               endpoint: 0.0.0.0:4318
@@ -158,8 +162,6 @@ data:
       trace_by_id:
         query_shards: 50
     server:
-      grpc_server_max_connection_age: 5m
-      grpc_server_max_connection_age_grace: 1m
       grpc_server_max_recv_msg_size: 16777216
       grpc_server_max_send_msg_size: 16777216
       http_listen_port: 3200
