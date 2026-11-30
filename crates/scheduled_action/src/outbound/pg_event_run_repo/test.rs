@@ -1259,7 +1259,7 @@ async fn a_run_keeps_the_trace_its_event_was_admitted_in(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_run_whose_record_holds_a_nul_finishes_with_it_removed(pool: PgPool) {
+async fn a_run_whose_record_holds_a_nul_finishes_with_it_replaced(pool: PgPool) {
     let (repo, id, event) = setup(&pool).await;
     admit(&repo, id, &event).await;
     let pending = repo.pending_runs(page(1)).await.unwrap().remove(0);
@@ -1282,6 +1282,6 @@ async fn a_run_whose_record_holds_a_nul_finishes_with_it_removed(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap(),
-        json!({ "type": "code", "output": { "note": "ab", "k": 1 } })
+        json!({ "type": "code", "output": { "note": "a\u{FFFD}b", "k\u{FFFD}": 1 } })
     );
 }
