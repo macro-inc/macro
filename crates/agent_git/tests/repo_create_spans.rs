@@ -80,7 +80,11 @@ async fn create_repo_times_each_phase_and_git_call() {
                 .iter()
                 .find(|span| span.span_context.span_id() == git.parent_span_id)
                 .map(|span| span.name.to_string());
-            (attribute(git, "git.command"), parent)
+            (
+                attribute(git, "git.command"),
+                attribute(git, "git.exit_code"),
+                parent,
+            )
         })
         .collect();
     assert_eq!(
@@ -88,14 +92,17 @@ async fn create_repo_times_each_phase_and_git_call() {
         [
             (
                 Some("init".to_owned()),
+                Some("0".to_owned()),
                 Some("agent_git.repo.init".to_owned())
             ),
             (
                 Some("add".to_owned()),
+                Some("0".to_owned()),
                 Some("agent_git.repo.template".to_owned())
             ),
             (
                 Some("commit".to_owned()),
+                Some("0".to_owned()),
                 Some("agent_git.repo.template".to_owned())
             ),
         ]

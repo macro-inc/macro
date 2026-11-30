@@ -172,8 +172,11 @@ export function useAddTeamAgent(options: {
         );
       } catch {
         span.setAttr('add.outcome', 'retry_refused');
+        span.setAttr('add.observed', !disposed);
+        if (disposedDuring) span.setAttr('add.disposed_during', disposedDuring);
         phase = 'idle';
         if (!disposed) setState({ kind: 'not_started', agent });
+        await recordAgentTelemetryId(span, agent.userId);
         return;
       }
       phase = 'wait';

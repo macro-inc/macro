@@ -81,12 +81,15 @@ fn git_span(command: &'static str) -> tracing::Span {
     )
 }
 
-/// Mark `span` failed with git's exit code (absent when a signal killed it).
-fn record_git_failure(span: &tracing::Span, status: std::process::ExitStatus) {
+/// Record git's exit code on `span` (absent when a signal killed it), and
+/// mark the span failed unless git succeeded.
+fn record_git_exit(span: &tracing::Span, status: std::process::ExitStatus) {
     if let Some(code) = status.code() {
         span.record("git.exit_code", i64::from(code));
     }
-    span.record("otel.status_code", "ERROR");
+    if !status.success() {
+        span.record("otel.status_code", "ERROR");
+    }
 }
 
 async fn run_git(
@@ -101,14 +104,17 @@ async fn run_git(
         .output()
         .instrument(span.clone())
         .await
-        .map_err(|source| BareRepoStoreError::Io {
-            action: "run git",
-            path: PathBuf::from(command),
-            source,
+        .map_err(|source| {
+            span.record("otel.status_code", "ERROR");
+            BareRepoStoreError::Io {
+                action: "run git",
+                path: PathBuf::from(command),
+                source,
+            }
         })?;
 
+    record_git_exit(&span, output.status);
     if !output.status.success() {
-        record_git_failure(&span, output.status);
         return Err(BareRepoStoreError::Git {
             command,
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
@@ -148,10 +154,13 @@ async fn git_stdout(
         child.wait_with_output().await.map_err(io)
     }
     .instrument(span.clone())
-    .await?;
+    .await
+    .inspect_err(|_| {
+        span.record("otel.status_code", "ERROR");
+    })?;
 
+    record_git_exit(&span, output.status);
     if !output.status.success() {
-        record_git_failure(&span, output.status);
         return Err(BareRepoStoreError::Git {
             command,
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
