@@ -7,7 +7,7 @@ import type { Settings } from './settings.ts';
  * other code holds a path or an id of its own.
  */
 export type Config = {
-  /** This repository: the agent's behavior, charter and state. */
+  /** This agent's repository: its settings, standing instructions, memory and state. */
   readonly root: string;
   /** The charter, appended to every run's system prompt. */
   readonly charter: string;
@@ -17,7 +17,7 @@ export type Config = {
   readonly cli: string;
   /** How long a script may run before its process is stopped. */
   readonly scriptTimeoutMs: number;
-  /** The tsconfig scripts are type-checked with, and the file that exports the `Script` type they are held to. */
+  /** The tsconfig scripts are type-checked with, and the file that exports the `Script` type they are held to (the teammate package's). */
   readonly tsconfig: string;
   readonly scriptType: string;
   /** The encrypted credentials file of a self-hosted agent, and the program that reads it. */
@@ -51,7 +51,6 @@ const scriptsDirectory = '.scripts';
 const cliFile = 'cli.ts';
 const minute = 60_000;
 const tsconfigFile = 'tsconfig.json';
-const behaviorDirectory = 'behavior';
 const behaviorFile = 'index.ts';
 const secretsFile = 'secrets.enc.json';
 /** The agent's settings file, beside its code. */
@@ -59,12 +58,15 @@ export const settingsFile = 'agent.json';
 
 export const config = ({
   root,
+  behavior,
   home,
   join,
   settings,
   owner = () => settings.owner,
 }: {
   readonly root: string;
+  /** The teammate package's behavior directory, where its code is. */
+  readonly behavior: string;
   readonly home: string;
   readonly join: (...parts: readonly string[]) => string;
   readonly settings: Settings;
@@ -77,7 +79,7 @@ export const config = ({
   cli: join(root, cliFile),
   scriptTimeoutMs: 10 * minute,
   tsconfig: join(root, tsconfigFile),
-  scriptType: join(root, behaviorDirectory, behaviorFile),
+  scriptType: join(behavior, behaviorFile),
   secrets: join(root, secretsFile),
   sops: 'sops',
   settings: join(root, settingsFile),

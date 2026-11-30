@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { joinEnvironment, startJoin } from '../context/processes.ts';
 
-/** This package: a join runs one of its own programs. */
-const root = join(import.meta.dir, '..', '..', '..', '..');
+/** The agent's repository: a join runs its `bin/agent`. */
+const root = '/repo';
 
 test("a call's process starts under the agent's sandbox, so its brain can't read the enrollment's secrets", async () => {
   const started: (readonly string[])[] = [];
@@ -47,7 +46,6 @@ test("a call's process starts under the agent's sandbox, so its brain can't read
   ]);
   const program = argv[argv.indexOf('joinCall') - 1] ?? '';
   expect(program).toBe(join(root, 'bin', 'agent'));
-  expect(existsSync(program)).toBe(true);
 });
 
 test("a call's process keeps the native-library path its audio needs, and nothing else of the agent's", () => {

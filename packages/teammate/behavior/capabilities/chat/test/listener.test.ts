@@ -6,7 +6,11 @@ import { type Listening, listen } from '../../../events/handlers/chat.ts';
 import { conversations } from '../../../events/sources/chat.ts';
 import type { Entry, Queued } from '../entry.ts';
 import { history as diskHistory } from '../history.ts';
-import { screen } from '../screen.ts';
+
+const screen = {
+  threshold: 0.6,
+  questions: { addressed_to_me: 'Is the new message for the assistant?' },
+};
 
 const entry: Entry = {
   id: 'm1',

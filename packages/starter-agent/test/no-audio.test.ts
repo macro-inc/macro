@@ -10,6 +10,6 @@ test('no tracked file is an audio file', () => {
   expect(git.exitCode).toBe(0);
   const tracked = git.stdout.toString().split('\0').filter(Boolean);
   // The listing really is this repository.
-  expect(tracked).toContain('ENGINEERING.md');
+  expect(tracked).toContain('AGENT.md');
   expect(tracked.filter((file) => audio.test(file))).toEqual([]);
 });

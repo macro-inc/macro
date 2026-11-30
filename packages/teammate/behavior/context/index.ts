@@ -374,6 +374,8 @@ export const base = (
   let owners: Authority | undefined;
   const config = makeConfig({
     root,
+    // The teammate package's own behavior, wherever it is installed.
+    behavior: join(import.meta.dir, '..'),
     home: homedir(),
     join,
     settings: settings.value,

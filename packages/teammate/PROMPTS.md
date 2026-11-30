@@ -4,8 +4,8 @@ Status: **go given for parts 2+3; building as a stack of PRs.**
 
 | PR | Branch | What | State |
 |---|---|---|---|
-| 1 (#12547) | `wolf/teammate-prompts` | prompt prose into `.md` beside each capability (`fill`), charter composed around an owner-only `AGENT.md`, wake sections in a fixed order, snapshots of every prompt; text byte-identical | in review |
-| 2 | next | `packages/teammate` (`@macro-inc/teammate` 0.1.0): capabilities, prompts, composer, guards, brain adapters move in; muppet's framework prose moves into it | todo |
+| 1 (#12547) | `wolf/teammate-prompts` | prompt prose into `.md` beside each capability (`fill`), charter composed around an owner-only `AGENT.md`, wake sections in a fixed order, snapshots of every prompt; text byte-identical | open |
+| 2 | `wolf/teammate-package` | `packages/teammate` (`@macro-inc/teammate` 0.1.0): all product code, prompts and tests move in; the repo keeps `cli.ts`, `bin/`, `AGENT.md`, `agent.json`, `config/screen.json` (now repo data the agent tunes); muppet's framework prose moves later | in progress |
 | 3 | next | thin `starter-agent` repo; Create writes `config/persona.json` only, no prose from Rust | todo |
 | 4 | next | agreed wording fixes (part 2 list), each as a snapshot diff | todo |
 | — | follow-ups | screen notices out of the gateway; desktop MCP declared by the agent; prose → code checks | listed |

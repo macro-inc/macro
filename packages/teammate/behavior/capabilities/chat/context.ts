@@ -16,9 +16,9 @@ import { typing } from './typing.ts';
 export const owner = 'chat';
 
 const historyDirectory = 'history';
-const screenModule = z.object({ screen: Screen });
-/** The screen's file, beside this one. */
-const screenFile = 'screen.ts';
+/** The screen's file, in the agent's repository: the agent tunes it. */
+const configDirectory = 'config';
+const screenFile = 'screen.json';
 const queueDirectory = 'queue';
 const receiptsDirectory = 'receipts';
 /** Where a script's process finds the wake it runs in (index.ts sets it). */
@@ -94,7 +94,7 @@ export const chatContext = (
   });
   const chat = { ...sdk, ...observeOutgoing(sdk, log, toolNames) };
   const unanswered = channel<Conversation>();
-  const screenPath = join(import.meta.dir, screenFile);
+  const screenPath = join(config.root, configDirectory, screenFile);
   return behavior<Base>().decorate({
     chat,
     typing: typing({ send: chat.typing }),
@@ -104,16 +104,15 @@ export const chatContext = (
       join,
       disk,
     }),
-    // Imported afresh whenever the file has changed, so the agent's tuning of
-    // the screen takes effect without a restart. A file that no longer holds
-    // a screen throws, and the message falls back to "is the agent in this
+    // Read on every judgment, so the agent's tuning of the screen takes
+    // effect without a restart. A file that is missing or no longer holds a
+    // screen throws, and the message falls back to "is the agent in this
     // thread".
-    relevanceScreen: async (): Promise<Screen> =>
-      screenModule.parse(
-        await import(
-          `${screenPath}?at=${(await disk.modified(screenPath))?.epochMilliseconds ?? 0}`
-        )
-      ).screen,
+    relevanceScreen: async (): Promise<Screen> => {
+      const text = await disk.read(screenPath);
+      if (text === undefined) throw new Error(`no screen at ${screenPath}`);
+      return Screen.parse(JSON.parse(text));
+    },
     /** Messages waiting for a reply, batched by conversation. */
     waiting: batches<Queued>(),
     /** Conversations a reply run failed to answer. The later area hands them to a run of their own. */

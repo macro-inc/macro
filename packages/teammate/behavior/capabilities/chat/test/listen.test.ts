@@ -7,7 +7,6 @@ import {
   type Probabilities,
   screenAttributes,
 } from '../listen.ts';
-import { screen } from '../screen.ts';
 
 const me = 'macro|agent@example.com';
 const owner = 'macro|owner@example.com';
@@ -34,6 +33,12 @@ const incoming = (over: Partial<Entry> = {}, more: Partial<Incoming> = {}) => ({
 
 const never = async (): Promise<Probabilities> => {
   throw new Error('the screen must not be asked');
+};
+
+/** A screen of one question, as a new agent's `config/screen.json` has. */
+const screen = {
+  threshold: 0.6,
+  questions: { addressed_to_me: 'Is the new message for the assistant?' },
 };
 
 const facts = (
@@ -116,7 +121,6 @@ test("any of the screen's questions clearing the bar is enough; other keys count
     false
   );
   expect(isRelevant({ fallback: 1, something_else: 1 }, two)).toBe(false);
-  expect(isRelevant({ addressed_to_me: 0.9 }, screen)).toBe(true);
 });
 
 test('a failing screen is asked again with less history', async () => {

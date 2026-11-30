@@ -34,6 +34,7 @@ const setup = (trace: Trace = passthrough) => {
   const clock = fixedClock('2026-11-09T15:00:00Z');
   const config = makeConfig({
     root,
+    behavior: '/teammate/behavior',
     home: '/home/owner',
     join,
     settings: {

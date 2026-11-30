@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import standing from '../../../AGENT.md' with { type: 'text' };
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
@@ -9,7 +8,6 @@ import {
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
 import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
 import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
-import { screen } from '../../capabilities/chat/screen.ts';
 import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   introduce,
@@ -224,7 +222,6 @@ test('side models', () => {
       'Ada'
     )
   ).toMatchSnapshot('reflect');
-  expect(screen).toMatchSnapshot('relevance screen');
   expect(
     openCodeConfig({
       relay: { url: 'http://127.0.0.1:1', token: 'token' },
@@ -238,6 +235,9 @@ test('side models', () => {
     }).agent
   ).toMatchSnapshot('captcha solver');
 });
+
+/** A new teammate's `AGENT.md`: no standing instructions yet. */
+const standing = '## Standing instructions\n\nNone yet.\n';
 
 test('charter', () => {
   expect(charter(standing)).toMatchSnapshot('new teammate');
