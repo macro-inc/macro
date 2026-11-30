@@ -10,6 +10,7 @@ mod ops;
 mod project_creation;
 mod reads;
 mod references;
+mod row_ops;
 mod saved_queries;
 mod sharing;
 mod storage;
