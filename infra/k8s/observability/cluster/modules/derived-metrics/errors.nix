@@ -21,9 +21,10 @@
 # `token=`, JWTs), URLs, UUIDs, emails, hex ids, numbers, quoted single words.
 # At most 160 characters. It is a label, so free text the rules miss (a name
 # in an error) is stored as Loki and Tempo already store it; alerts leave it
-# out. Mimir caps the metric at 50k series (`max_global_series_per_metric`),
-# so a message the rules miss stops at that, not at the tenant's limit; the
-# recording rules keep at most 2000 issues (counts) and 5000 (sightings).
+# out. Mimir caps each metric at 50k series (`max_global_series_per_metric`),
+# so a message the rules miss stops at that for the raw metric and each of its
+# three recording rules; they keep at most 2000 issues (counts) and 5000
+# (sightings) a round, and an alert fires past 10k raw series.
 #
 # spans.nix and logs.nix take `selections`, `metrics` and the statements below
 # into their definitions; alloy.nix runs them:
@@ -119,8 +120,8 @@ let
         "\${1} <redacted>"
       ]
       [
-        "(?i)([a-z0-9_-]*(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|session|sid|credential)[a-z0-9_-]*)([\\\"']?\\\\s*[:=]\\\\s*[\\\"']?)[^\\\\s,;\\\"'&}]+"
-        "\${1}\${2}<redacted>"
+        "(?i)([a-z0-9_-]*(?:token|secret|passw(?:or)?d|api[_-]?key|access[_-]?key|private[_-]?key|session|sid|credential)[a-z0-9_-]*[\\\"']?\\\\s*[:=]\\\\s*)(\\\"[^\\\"]*\\\"?|'[^']*'?|[^\\\\s,;\\\"'&}]+)"
+        "\${1}<redacted>"
       ]
       [
         "eyJ[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+([.][A-Za-z0-9_-]+)?"
@@ -333,13 +334,19 @@ in
   # labels of the events less `instance` and `job`:
   #
   # - `sum5m`: each issue's events per 5 minutes (one sample per 5 minutes),
-  #   which the dashboard sums over its range. `sum1d` is the last day's.
+  #   which the dashboard and the spike alert sum over their ranges.
   # - `first_seen` and `last_seen`: when the issue was first and last counted,
   #   in seconds. Each reads its own last value back, so it carries on while
   #   the issue is quiet; an issue quiet for 30 days is forgotten (and is new
   #   again). If the ruler stops for an hour, first sightings restart.
+  #   `first_seen` keeps the issues `last_seen` keeps.
   # - `started`: when the rules began counting; the new-issue alert waits a
   #   day, since every issue is new at first.
+  #
+  # Each rule keeps at most a few thousand issues at a time: the busiest in
+  # counts, the latest seen in sightings. Over hours the issues kept can
+  # change, so the series each metric can make are bounded by Mimir's
+  # per-metric cap, like any metric's; these keep the usual case small.
   rules =
     let
       events = "macro_error_tracking_events";
@@ -348,9 +355,6 @@ in
       firstSeen = "macro:error_tracking_issue:first_seen_timestamp_seconds";
       started = "macro:error_tracking:started_timestamp_seconds";
       seenNow = "max without (instance, job) (timestamp(${events}))";
-      # Each rule keeps at most this many issues, so what the normalisation
-      # misses stays a bounded share of the tenant's series: the busiest in
-      # counts, the latest seen (and first seen) in sightings.
       counted = "2000";
       remembered = "5000";
     in
@@ -362,10 +366,6 @@ in
           {
             record = sum5m;
             expr = "topk(${counted}, sum without (instance, job) (sum_over_time(${events}[5m])))";
-          }
-          {
-            record = "macro:error_tracking_events:sum1d";
-            expr = "topk(${counted}, sum_over_time(${sum5m}[1d]))";
           }
         ];
       }
@@ -380,8 +380,9 @@ in
           {
             record = firstSeen;
             # Carried only while the issue's last sighting before this round
-            # is within 30 days, so a returning forgotten issue starts again.
-            expr = "topk(${remembered}, (last_over_time(${firstSeen}[1h]) and (max_over_time(${lastSeen}[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(${events})))";
+            # is within 30 days, so a returning forgotten issue starts again,
+            # and only for the issues `last_seen` kept in its last rounds.
+            expr = "(last_over_time(${firstSeen}[1h]) and (max_over_time(${lastSeen}[1h] offset 1m) > time() - 30 * 86400) and on (deployment_environment, issue) last_over_time(${lastSeen}[6m])) or min without (instance, job) (timestamp(${events}))";
           }
           {
             record = started;

@@ -3,12 +3,12 @@
 # backend service by issue (service, operation, error type, message without
 # its values), and Mimir's ruler records each issue's counts and when it was
 # first and last seen (infra/k8s/observability/cluster/modules/derived-metrics/
-# errors.nix). This is the dashboard over those series and two alert rules per
-# environment, in shadow like the Datadog ports: a new issue, and an issue
-# that spikes.
+# errors.nix). This is the dashboard over those series, two alert rules per
+# environment, in shadow like the Datadog ports (a new issue, and an issue
+# that spikes), and one on the series the metric makes.
 #
 # The series are recorded, not raw: `macro:error_tracking_events:sum5m` (events
-# per 5 minutes), `:sum1d`, and `macro:error_tracking_issue:first_seen_*` and
+# per 5 minutes), and `macro:error_tracking_issue:first_seen_*` and
 # `last_seen_*` (seconds).
 { lib }:
 let
@@ -27,7 +27,6 @@ let
   };
 
   sum5m = "macro:error_tracking_events:sum5m";
-  sum1d = "macro:error_tracking_events:sum1d";
   firstSeen = "macro:error_tracking_issue:first_seen_timestamp_seconds";
   lastSeen = "macro:error_tracking_issue:last_seen_timestamp_seconds";
   started = "macro:error_tracking:started_timestamp_seconds";
@@ -462,7 +461,7 @@ let
     };
   };
 
-  # Both rules are in shadow: they notify GoAlert's `Notify` service and never
+  # The rules are in shadow: they notify GoAlert's `Notify` service and never
   # page (alerting.nix routes `shadow`); dev's notify no one.
   rule =
     {
@@ -472,6 +471,7 @@ let
       summary,
       description,
       expr,
+      issue ? true,
     }:
     {
       uid = "errors-${kind}-${env}";
@@ -490,7 +490,10 @@ let
       };
       annotations = {
         inherit summary;
-        description = "${description} Issue {{ $labels.issue }}: ${uid} dashboard, `var-issue={{ $labels.issue }}`. Shadow of Datadog Error Tracking's issue alerts: it notifies, never pages.";
+        description =
+          description
+          + lib.optionalString issue " Issue {{ $labels.issue }}: ${uid} dashboard, `var-issue={{ $labels.issue }}`."
+          + " Shadow of Datadog Error Tracking's alerts: it notifies, never pages.";
         __dashboardUid__ = uid;
         __panelId__ = "8";
       };
@@ -547,12 +550,25 @@ let
           let
             recent = "sum_over_time(${sum5m}{${f}}[15m])";
           in
-          noText "(${recent} >= 50) > 4 * (last_over_time(${sum1d}{${f}}[10m] offset 15m) / 96 or ${recent} * 0) and (last_over_time(${firstSeen}{${f}}[5m]) < time() - 86400)";
+          noText "(${recent} >= 50) > 4 * (sum_over_time(${sum5m}{${f}}[1d] offset 15m) / 96 or ${recent} * 0) and (last_over_time(${firstSeen}{${f}}[5m]) < time() - 86400)";
       })
     ];
   # An alert's labels reach GoAlert: the issue id and its dashboard link stand
-  # in for the free text (message, and an operation that may be a span name).
-  noText = expr: "max without (message, search, operation) (${expr})";
+  # in for the free text, so only these labels go out.
+  noText = expr: "max by (deployment_environment, service, issue) (${expr})";
+
+  # Messages the normalisation misses (an id it doesn't know) make an issue
+  # per event. Each error-tracking metric stops at Mimir's per-metric cap
+  # (50k); this says so long before, at a fifth of it.
+  series = rule {
+    env = "prod";
+    kind = "series";
+    issue = false;
+    title = "Error tracking series growing";
+    summary = "{{ $values.B.Value }} error-tracking series: messages may carry an id the normalisation misses";
+    description = "More than 10000 series of `macro_error_tracking_events`, in every environment. The busiest issues on the dashboard show which messages need a rule in derived-metrics/errors.nix.";
+    expr = "count(macro_error_tracking_events) > 10000";
+  };
 in
 {
   inherit dashboard;
@@ -562,6 +578,6 @@ in
     name = "Error tracking";
     folder = "Datadog shadow";
     interval = "1m";
-    rules = rules "prod" ++ rules "dev";
+    rules = rules "prod" ++ rules "dev" ++ [ series ];
   };
 }
