@@ -1,4 +1,5 @@
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError } from '@core/util/result';
 import { committedWithMissingRows } from '@graphql-cache/exchange/effect-errors';
 import { networkRevalidated } from '@graphql-cache/exchange/network-revalidation-exchange';
@@ -7,9 +8,11 @@ import {
   optimisticMutationDispositionOf,
   type QueryRevalidation,
 } from '@graphql-cache/exchange/optimistic';
+import type { CacheHost } from '@graphql-cache/host/types';
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { AnyVariables, CombinedError, OperationContext } from '@urql/core';
+import { createEffect, createRoot, onCleanup } from 'solid-js';
 import {
   DeleteEntitiesPermanentlyDocument,
   DuplicateEntitiesDocument,
@@ -18,15 +21,18 @@ import {
   type EntityRefInput,
   MoveEntitiesDocument,
   type MoveEntityInput,
+  ReadEntityAppearanceDocument,
   RestoreEntitiesDocument,
+  SetEntityAppearanceDocument,
+  type SetEntityAppearanceInput,
   TrashEntitiesDocument,
   UpdateEntitySharePoliciesDocument,
   type UpdateEntitySharePolicyInput,
 } from './graphql/generated/graphql';
-import { getEntityGraphqlClient } from './graphql-soup';
+import { getEntityGraphqlClient, getGraphqlCacheHost } from './graphql-soup';
 
-/** Moves resolve with their cache prediction once durably queued; the other
- * operations have no resolver and wait for the server's result. A result whose
+/** Predicted writes (moves, appearance) can resolve once durably queued; the
+ * other operations have no resolver and wait for the server's result. A result whose
  * effects failed to resolve, or whose rows or deletions the cache failed to
  * apply, says so (`effectsResolved: false`): the write committed, but its rows
  * did not all reach the cache. `effectsIncomplete` identifies a partial server
@@ -35,13 +41,31 @@ import { getEntityGraphqlClient } from './graphql-soup';
  * client's exchange read every mounted list again, each successfully, before
  * the write settled (no live cache).
  * Never retry a failed/ambiguous GraphQL write through the REST transport. */
-async function mutateEntities<Data, Variables extends AnyVariables>(
+function mutateEntities<Data, Variables extends AnyVariables>(
   operation: string,
   entities: readonly EntityRefInput[],
   document: TypedDocumentNode<Data, Variables>,
   variables: Variables,
   payload: (data: Data) => EntityMutationPayloadFieldsFragment,
   context: Partial<OperationContext> = {}
+) {
+  return traceEntityMutation(operation, entities, (span) =>
+    sendEntityMutations(
+      span,
+      operation,
+      entities.length,
+      document,
+      variables,
+      payload,
+      context
+    )
+  );
+}
+
+function traceEntityMutation<T>(
+  operation: string,
+  entities: readonly EntityRefInput[],
+  send: (span: Span) => Promise<T>
 ) {
   return Telemetry.span(`entity.${operation}`, async (span) => {
     span.setAttr('entity.count', entities.length);
@@ -50,15 +74,7 @@ async function mutateEntities<Data, Variables extends AnyVariables>(
       span.setAttr('entity.type', entities[0].type);
     }
     try {
-      return await sendEntityMutations(
-        span,
-        operation,
-        entities.length,
-        document,
-        variables,
-        payload,
-        context
-      );
+      return await send(span);
     } catch (error) {
       // A fixed message: server errors can echo entity names.
       span.error(`Entity ${operation} failed`);
@@ -184,6 +200,113 @@ async function sendEntityMutations<Data, Variables extends AnyVariables>(
     listsReadAgain,
   };
 }
+
+export type AppearanceSettlement =
+  | 'committed'
+  | 'permanently-failed'
+  | undefined;
+
+function observeAppearanceSettlement(host: CacheHost, uuid: string) {
+  let resolve!: (status: AppearanceSettlement) => void;
+  const promise = new Promise<AppearanceSettlement>((finish) => {
+    resolve = finish;
+  });
+  const stop = createRoot((dispose) => {
+    function finish(status: AppearanceSettlement) {
+      dispose();
+      resolve(status);
+    }
+    onCleanup(
+      host.onMutationSettled((result) => {
+        if (result.mutationUuid === uuid)
+          finish(result.status === 'superseded' ? undefined : result.status);
+      })
+    );
+    onCleanup(
+      host.onCacheGenerationChanged((change) => {
+        if (change.queue === 'reset') finish(undefined);
+      })
+    );
+    // A paused host still owns its queue. Only replacement or retirement
+    // drops the listeners without settling the pending write.
+    createEffect(() => {
+      const current = getGraphqlCacheHost();
+      if (current ? current !== host : !host.paused) finish(undefined);
+    });
+    return () => finish(undefined);
+  });
+  return { promise, stop };
+}
+
+export const setGraphqlEntityAppearance = (
+  input: SetEntityAppearanceInput,
+  revalidations: readonly QueryRevalidation[],
+  isCurrent: () => boolean
+) =>
+  traceEntityMutation('set_appearance', [input.entity], async (span) => {
+    const client = getEntityGraphqlClient();
+    const host = getGraphqlCacheHost();
+    const uuid = host && crypto.randomUUID();
+    // Subscribe before submission so a fast replay cannot outrun the listener.
+    const observed =
+      host && uuid ? observeAppearanceSettlement(host, uuid) : undefined;
+    let queued = false;
+    try {
+      const result = await client
+        .mutation(
+          SetEntityAppearanceDocument,
+          { input },
+          {
+            optimisticMutation: { revalidations, uuid },
+            [TRACE_PARENT_CONTEXT_KEY]: span,
+          }
+        )
+        .toPromise();
+      const disposition = optimisticMutationDispositionOf(result);
+      queued = disposition?.kind === 'queued';
+      if (queued)
+        return { queued, listsReadAgain: false, settlement: observed?.promise };
+      if (disposition?.kind === 'permanently-failed') throw disposition.error;
+      const missingRows = committedWithMissingRows(result);
+      if (result.error && !missingRows) throw result.error;
+      const effects = result.data?.setEntityAppearance?.effects;
+      if (!effects)
+        throw (
+          result.error ?? new Error('Appearance mutation returned no result')
+        );
+      const { type, id } = input.entity;
+      const listsReadAgain = networkRevalidated(result);
+      // The queue clears the effects error when it owns recovery. A direct
+      // write can have a committed disposition and still need the row.
+      const needsPointLookup =
+        missingRows ||
+        (effects.length === 0 && disposition?.kind !== 'committed');
+      if (
+        needsPointLookup &&
+        !listsReadAgain &&
+        isCurrent() &&
+        (type === 'DOCUMENT' || type === 'INITIATIVE')
+      ) {
+        const rereadAppearance = async () => {
+          const { error } = await client
+            .query(
+              ReadEntityAppearanceDocument,
+              { input: { entityType: type, entityId: id } },
+              {
+                requestPolicy: 'network-only',
+                [TRACE_PARENT_CONTEXT_KEY]: span,
+              }
+            )
+            .toPromise();
+          if (error) throw error;
+        };
+        fireAndForget(rereadAppearance(), 'appearance row recovery');
+      }
+      return { queued, listsReadAgain };
+    } finally {
+      if (!queued) observed?.stop();
+    }
+  });
 
 /** A move the cache predicts is queued, so the lists it cannot keep current are
  * named here and read again once the move commits, including on replay. */

@@ -231,6 +231,86 @@ impl QueryRoot {
             edges: std::marker::PhantomData,
         }
     }
+
+    /// A committed appearance write whose Soup loader is unavailable.
+    async fn appearance_with_unavailable_soup(
+        &self,
+    ) -> super::GraphqlMutationSuccess<TestSoupEdges> {
+        super::GraphqlMutationSuccess::new(vec![EntityMutationEffect::updated(
+            EntityType::Document.with_entity_string("document-1".to_owned()),
+        )])
+    }
+}
+
+#[tokio::test]
+async fn appearance_preserves_a_committed_write_when_soup_hydration_fails() {
+    let schema = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
+        .data(EntityMutationActor {
+            user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+            organization_id: None,
+        })
+        .finish();
+    let response = schema
+        .execute("{ appearanceWithUnavailableSoup { __typename effects { __typename } } }")
+        .await;
+    assert_eq!(response.errors.len(), 1);
+    assert_eq!(
+        response.errors[0].path.last(),
+        Some(&async_graphql::PathSegment::Field("effects".into()))
+    );
+    assert_eq!(
+        response.data,
+        value!({ "appearanceWithUnavailableSoup": {
+            "__typename": "GraphqlMutationSuccess", "effects": []
+        } })
+    );
+}
+
+#[tokio::test]
+async fn appearance_requires_an_actor_and_preserves_domain_refusals() {
+    const OPERATION: &str = r#"
+        mutation {
+          setEntityAppearance(input: {
+            entity: { type: INITIATIVE, id: "fixture-initiative" }
+            icon: { emoji: "🌿" }
+            color: GREEN
+          }) {
+            effects { __typename }
+          }
+        }
+    "#;
+    let schema = Schema::build(
+        QueryRoot,
+        crate::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .data(Arc::new(UnavailableEntityMutationService))
+    .finish();
+
+    let response = schema.execute(OPERATION).await;
+    assert_eq!(response.errors.len(), 1);
+    assert!(response.errors[0].message.contains("EntityMutationActor"));
+    let response = schema
+        .execute(Request::new(OPERATION).data(EntityMutationActor {
+            user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+            organization_id: None,
+        }))
+        .await;
+
+    assert_eq!(response.errors.len(), 1);
+    assert_eq!(
+        response.errors[0].message,
+        "Operation is not supported for this entity",
+    );
+    assert_eq!(
+        response.errors[0]
+            .extensions
+            .as_ref()
+            .and_then(|extensions| extensions.get("code")),
+        Some(&async_graphql::resolver_utils::enum_value(
+            super::GraphqlEntityMutationErrorCode::UnsupportedOperation,
+        ))
+    );
 }
 
 #[tokio::test]

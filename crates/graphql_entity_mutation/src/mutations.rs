@@ -33,6 +33,10 @@ use models_permissions::share_permission::{
 #[cfg(test)]
 mod test;
 
+/// GraphQL presentation inputs and their domain conversions.
+mod appearance;
+pub use appearance::SetEntityAppearanceInput;
+
 /// Maximum number of independent entities accepted by a standard batch mutation.
 const MAX_ENTITY_MUTATION_BATCH: usize = 100;
 
@@ -402,10 +406,22 @@ fn has_soup_record(entity_type: EntityType) -> bool {
 pub struct GraphqlMutationSuccess<E> {
     /// Ordered domain effects rendered through the shared Soup patch contract.
     effects: Vec<EntityMutationEffect>,
-    /// Report missing rows so clients can recover and identify copies.
+    /// Report a missing changed row so the client reads its lists again
+    /// (moves, copies and appearance saves).
     require_effect_rows: bool,
     /// Associates the result with the composed Soup edge object.
     edges: PhantomData<E>,
+}
+
+impl<E> GraphqlMutationSuccess<E> {
+    /// Construct a successful result whose unavailable rows may be omitted.
+    fn new(effects: Vec<EntityMutationEffect>) -> Self {
+        Self {
+            effects,
+            require_effect_rows: false,
+            edges: PhantomData,
+        }
+    }
 }
 
 /// A failure selecting fields on a post-commit row must also leave the write
@@ -541,16 +557,9 @@ pub struct GraphqlMutationError(
     EntityMutationErrorCode,
 );
 
-/// User-safe failure for one requested entity mutation.
-#[Object]
 impl GraphqlMutationError {
-    /// Stable machine-readable error category.
-    async fn error_code(&self) -> GraphqlEntityMutationErrorCode {
-        GraphqlEntityMutationErrorCode::new(self.0)
-    }
-
-    /// User-safe explanation of the failure.
-    async fn message(&self) -> &'static str {
+    /// Keep the batch result and single-write GraphQL error wording consistent.
+    fn user_message(&self) -> &'static str {
         match self.0 {
             EntityMutationErrorCode::UnsupportedOperation(_) => {
                 "Operation is not supported for this entity"
@@ -563,6 +572,20 @@ impl GraphqlMutationError {
             }
             EntityMutationErrorCode::Internal(_) => "An internal error occurred",
         }
+    }
+}
+
+/// User-safe failure for one requested entity mutation.
+#[Object]
+impl GraphqlMutationError {
+    /// Stable machine-readable error category.
+    async fn error_code(&self) -> GraphqlEntityMutationErrorCode {
+        GraphqlEntityMutationErrorCode::new(self.0)
+    }
+
+    /// User-safe explanation of the failure.
+    async fn message(&self) -> &'static str {
+        self.user_message()
     }
 }
 
@@ -692,6 +715,49 @@ fn mutation_actor(ctx: &Context<'_>) -> async_graphql::Result<EntityMutationActo
 
 #[Object]
 impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
+    /// Replace a document or initiative's icon and color overrides.
+    #[tracing::instrument(
+        skip_all,
+        err(Debug),
+        fields(
+            entity_mutation.failed_count = tracing::field::Empty,
+            entity_mutation.error_code = tracing::field::Empty,
+        )
+    )]
+    async fn set_entity_appearance(
+        &self,
+        ctx: &Context<'_>,
+        input: SetEntityAppearanceInput,
+    ) -> async_graphql::Result<GraphqlMutationSuccess<E>> {
+        let (entity, appearance) = input.into_model()?;
+        let result = mutation_service::<S>(ctx)?
+            .set_appearance(mutation_actor(ctx)?, entity, appearance)
+            .await;
+        let span = tracing::Span::current();
+        match result {
+            Ok(result) => {
+                span.record("entity_mutation.failed_count", 0);
+                Ok(GraphqlMutationSuccess {
+                    require_effect_rows: true,
+                    ..GraphqlMutationSuccess::new(result.effects)
+                })
+            }
+            Err(error) => {
+                let code = GraphqlEntityMutationErrorCode::new(error);
+                span.record("entity_mutation.failed_count", 1);
+                span.record("entity_mutation.error_code", tracing::field::debug(code));
+                // This single write failed. The durable queue needs a GraphQL
+                // error to distinguish rollback from a committed write.
+                Err(
+                    async_graphql::Error::new(GraphqlMutationError(error).user_message())
+                        .extend_with(|_, extensions| {
+                            extensions.set("code", async_graphql::resolver_utils::enum_value(code));
+                        }),
+                )
+            }
+        }
+    }
+
     /// Rename heterogeneous entities in one request.
     #[tracing::instrument(
         skip_all,
