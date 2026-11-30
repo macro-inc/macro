@@ -338,9 +338,13 @@ describe('refetchSoupEntity', () => {
 
       expect(canInsertIntoSoupFeedsMock).toHaveBeenCalledWith(tag);
       expect(insertIntoMissingSoupFeedsMock).not.toHaveBeenCalled();
-      expect(
-        refreshActiveGraphqlSoupQueriesMock
-      ).toHaveBeenCalledExactlyOnceWith({});
+      expect(refreshActiveGraphqlSoupQueriesMock).toHaveBeenCalledOnce();
+      // Without an insert, touched feeds are read again; Spam and Trash
+      // still never admit a created entity.
+      const [{ where }] = refreshActiveGraphqlSoupQueriesMock.mock
+        .calls[0] as unknown as [{ where: (body: unknown) => boolean }];
+      expect(where({ params: { sort_method: 'touched_by_me' } })).toBe(true);
+      expect(where({ emailView: 'spam' })).toBe(false);
     }
   );
 

@@ -191,16 +191,26 @@ const hasSoupPage = (
 
 /** The `soupItemKey` keys of the rows a page lists. */
 const soupPageKeys = (
-  page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
+  page:
+    | SoupQuery
+    | ChannelListSoupQuery
+    | SoupPreviewPageQuery
+    | MailFolderSoupQuery
 ): ReadonlySet<string> =>
   new Set(hasSoupPage(page) ? page.user.soup.items.map(soupItemKey) : []);
 
 const NO_STAMPS: ReadonlyMap<string, SoupItemStampFieldsFragment> = new Map();
 
 /** The loaded pages' stamps by item key. A later page's stamp for the same
- * item wins, as its row does. The channel-list document asks for none. */
+ * item wins, as its row does. The channel-list and Spam and Trash documents
+ * ask for none: their sorts carry no stamps. */
 const soupPageStamps = (
-  pages: readonly (SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery)[]
+  pages: readonly (
+    | SoupQuery
+    | ChannelListSoupQuery
+    | SoupPreviewPageQuery
+    | MailFolderSoupQuery
+  )[]
 ): ReadonlyMap<string, SoupItemStampFieldsFragment> => {
   const stamps = new Map<string, SoupItemStampFieldsFragment>();
   for (const page of pages) {
