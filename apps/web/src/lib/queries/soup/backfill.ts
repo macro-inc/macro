@@ -1214,7 +1214,8 @@ export type StreamedSyncOptions = {
  * cannot stream, keeps failing or its own code fails (`SyncFallback`); the
  * next sync streams again. Paging first stops a native run that outlived the
  * page that started it, so the two never write side by side. `finished` is
- * the paged backfill's (`runSoupBackfills`).
+ * the paged backfill's (`runSoupBackfills`); paging after a stream that ran
+ * skips none of its lanes, though it adds the ones it completes.
  */
 export function runCacheSync(
   userId: string,
@@ -1222,14 +1223,27 @@ export function runCacheSync(
   streamed: StreamedSyncOptions | undefined,
   finished: Set<SoupBackfillParams> = new Set()
 ): Effect.Effect<void> {
-  const paged = (reason: PagedSyncReason) =>
-    runSoupBackfills(
+  // Paging after a stream that ran skips no lane: the stream stopped short,
+  // so every lane catches up, as a sync that pages from the start would on
+  // its first run. What it completes still counts for the runs after it.
+  const paged = (reason: PagedSyncReason, afterStream = false) => {
+    const skipping = afterStream ? new Set<SoupBackfillParams>() : finished;
+    return runSoupBackfills(
       userId,
       host,
       DEFAULT_SOUP_BACKFILL_LANES,
       reason,
-      finished
-    ).pipe(Effect.ignore);
+      skipping
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (skipping === finished) return;
+          for (const lane of skipping) finished.add(lane);
+        })
+      ),
+      Effect.ignore
+    );
+  };
   const sync = host.sync;
   if (!streamed) {
     const stopRun = sync
@@ -1253,7 +1267,7 @@ export function runCacheSync(
       Telemetry.error(cause, { 'cache.sync_fallback_reason': 'defect' });
       return Effect.fail(defect);
     }),
-    Effect.catch(paged)
+    Effect.catch((reason) => paged(reason, true))
   );
 }
 

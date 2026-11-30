@@ -417,6 +417,43 @@ describe('streamed cache sync', () => {
     expect(run?.get('cache.sync_fallback_reason')).toBe('host_unsupported');
   });
 
+  it('pages every lane after a stream falls back, though a run before completed them in this storage', async () => {
+    vi.useFakeTimers();
+    streamedSync(true);
+    // Each stream fails in the app's own code, and the sync pages instead.
+    startSyncStream.mockResolvedValue(undefined);
+    // The shared-mail lane reads the cache, which this host cannot answer.
+    const lanes = DEFAULT_SOUP_BACKFILL_LANES.filter(
+      (lane) => lane !== SHARED_EMAIL_FILTER_BACKFILL_LANE
+    );
+    const completedAt = () =>
+      lanes.map(
+        (lane) => loadSoupBackfillCheckpoint('user-1', lane).completedAt
+      );
+    const rendered = render(() => <BackfillRunner userId="user-1" />);
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+      const first = completedAt();
+      expect(first.every((at) => at !== null)).toBe(true);
+
+      // An engine replacement that keeps storage: the stream falls back
+      // again, and its paging skips none of the lanes the first run completed.
+      for (const callback of cacheGenerationCallbacks)
+        callback({ storage: 'preserved', queue: 'preserved' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(startSyncStream).toHaveBeenCalledTimes(2);
+      const again = completedAt();
+      expect(
+        lanes
+          .filter((_lane, index) => again[index] === first[index])
+          .map((lane) => lane.checkpointId)
+      ).toEqual([]);
+    } finally {
+      rendered.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it('falls back to paging when the streamed sync itself fails', async () => {
     streamedSync(true);
     // A host answer the app's code cannot read throws inside the sync.

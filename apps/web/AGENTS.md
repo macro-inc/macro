@@ -1556,13 +1556,14 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `queries/soup/backfill-checkpoint.ts` with the lane itself, never a
   checkpoint id: the channel directory reads `CHANNEL_DIRECTORY_LANE`.
 - An engine replacement starts the sync again (`onCacheGenerationChanged`).
-  When it pages (`runCacheSync` without the streamed sync, or after the stream
-  hands over), a lane a pass of this tab completed is skipped while its checkpoint is that
-  completed pass in the current storage generation, and the rest resume from
-  their checkpoints. Only a page load, storage that was reset, or a change
-  that says `storage: 'reset'` (a page back from the back-forward cache or a
-  freeze) runs a completed lane's pass again; a lane that restarts every run
-  always runs.
+  When it pages from the start (`runCacheSync` without the streamed sync or a
+  host that has one), a lane a pass of this tab completed is skipped while its
+  checkpoint is that completed pass in the current storage generation, and the
+  rest resume from their checkpoints. Only a page load, storage that was
+  reset, or a change that says `storage: 'reset'` (a page back from the
+  back-forward cache or a freeze) runs a completed lane's pass again; a lane
+  that restarts every run always runs. Paging after a stream that ran skips no
+  lane: the stream stopped short of some.
 - Refresh the channel list's bounded unread and mention edges when opening a
   conversation, including an empty unread result after a read on another
   device. Include off-page favorites in unread presence without adding them to
