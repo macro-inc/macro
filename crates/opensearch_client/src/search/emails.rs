@@ -119,6 +119,14 @@ pub struct EmailTextCondition {
     pub exclude: bool,
 }
 
+/// Messages sent from any of `addresses`, each matched in the sender fields
+/// as a whole address is; or, with `exclude`, from none of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailSenderCondition {
+    pub addresses: Vec<String>,
+    pub exclude: bool,
+}
+
 /// A tag or provider label every hit's thread must, or must not, carry: any
 /// of `labels` or of the tag options `tag_option_ids`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,6 +204,8 @@ pub(crate) struct EmailQueryBuilder {
     text_conditions: Vec<EmailTextCondition>,
     /// Tags or labels each hit's thread must, or must not, carry
     label_conditions: Vec<EmailLabelCondition>,
+    /// Senders each hit must, or must not, be from
+    sender_condition: Option<EmailSenderCondition>,
     /// Threads no hit may belong to
     exclude_thread_ids: Vec<String>,
     /// Only messages sent at or after this time, in epoch milliseconds
@@ -224,6 +234,7 @@ impl EmailQueryBuilder {
             tag_groups: Vec::new(),
             text_conditions: Vec::new(),
             label_conditions: Vec::new(),
+            sender_condition: None,
             exclude_thread_ids: Vec::new(),
             sent_after_millis: None,
             sent_before_millis: None,
@@ -337,6 +348,11 @@ impl EmailQueryBuilder {
         self
     }
 
+    pub fn sender_condition(mut self, sender_condition: Option<EmailSenderCondition>) -> Self {
+        self.sender_condition = sender_condition;
+        self
+    }
+
     pub fn label_link_ids(mut self, label_link_ids: Vec<String>) -> Self {
         self.label_link_ids = label_link_ids;
         self
@@ -393,8 +409,14 @@ impl EmailQueryBuilder {
             .text_conditions
             .iter()
             .map(|condition| (&condition.text, condition.fields));
+        let senders = self
+            .sender_condition
+            .iter()
+            .flat_map(|condition| &condition.addresses)
+            .map(|address| (address, EmailTextFields::From));
         let term_clauses: usize = terms
             .chain(conditions)
+            .chain(senders)
             .map(|(text, fields)| {
                 let (keyword_fields, text_fields) = fields.fields();
                 clauses(text, keyword_fields, text_fields)
@@ -443,6 +465,26 @@ impl EmailQueryBuilder {
                 content_bool_query.must_not(query);
             } else {
                 content_bool_query.must(query);
+            }
+        }
+
+        if let Some(condition) = &self.sender_condition {
+            let (keyword_fields, text_fields) = EmailTextFields::From.fields();
+            let mut from_any = BoolQueryBuilder::new();
+            from_any.minimum_should_match(1);
+            for address in &condition.addresses {
+                from_any.should(terms_query(
+                    std::slice::from_ref(address),
+                    &self.inner.match_type,
+                    keyword_fields,
+                    text_fields,
+                    compact,
+                ));
+            }
+            if condition.exclude {
+                content_bool_query.must_not(from_any.build().into());
+            } else {
+                content_bool_query.filter(from_any.build().into());
             }
         }
 
@@ -655,6 +697,7 @@ pub struct EmailSearchArgs {
     pub tag_groups: Vec<Vec<String>>,
     pub text_conditions: Vec<EmailTextCondition>,
     pub label_conditions: Vec<EmailLabelCondition>,
+    pub sender_condition: Option<EmailSenderCondition>,
     pub exclude_thread_ids: Vec<String>,
     pub sent_after_millis: Option<i64>,
     pub sent_before_millis: Option<i64>,
@@ -686,6 +729,7 @@ impl From<EmailSearchArgs> for EmailQueryBuilder {
             .tag_groups(args.tag_groups)
             .text_conditions(args.text_conditions)
             .label_conditions(args.label_conditions)
+            .sender_condition(args.sender_condition)
             .exclude_thread_ids(args.exclude_thread_ids)
             .sent_between(args.sent_after_millis, args.sent_before_millis)
     }

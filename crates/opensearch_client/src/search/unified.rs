@@ -24,7 +24,7 @@ use crate::{
         },
         emails::{
             EmailIndex, EmailLabelCondition, EmailQueryBuilder, EmailSearchArgs, EmailSearchConfig,
-            EmailTextCondition, EmailTextFields,
+            EmailSenderCondition, EmailTextCondition, EmailTextFields,
         },
         model::{
             DefaultSearchResponse, Hit, MacroEm, SearchGotoCallRecord, SearchGotoChannel,
@@ -147,6 +147,7 @@ impl From<UnifiedSearchArgs> for EmailSearchArgs {
                 )
                 .collect(),
             label_conditions: args.email_search_args.label_conditions,
+            sender_condition: args.email_search_args.sender_condition,
             exclude_thread_ids: args.email_search_args.exclude_thread_ids,
             sent_after_millis: args.email_search_args.sent_after_millis,
             sent_before_millis: args.email_search_args.sent_before_millis,
@@ -299,6 +300,8 @@ pub struct UnifiedEmailSearchArgs {
     pub tag_groups: Vec<Vec<String>>,
     pub text_conditions: Vec<EmailTextCondition>,
     pub label_conditions: Vec<EmailLabelCondition>,
+    /// The senders every hit must, or must not, be from.
+    pub sender_condition: Option<EmailSenderCondition>,
     /// Threads no hit may belong to.
     pub exclude_thread_ids: Vec<String>,
     /// Only messages sent at or after this time, in epoch milliseconds.

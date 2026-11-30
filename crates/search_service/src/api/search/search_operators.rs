@@ -1,15 +1,16 @@
 //! Operators typed into any search that choose the kinds of item it reaches
 //! and narrow them: `type:task`, `status:in_progress`, `priority:high`,
 //! `assignee:me`, `author:ana@example.com`, `tag:finance`,
-//! `inbox:ana@example.com`, `in:#launch`, and `from:` in a search of
-//! channels or calls alone.
+//! `inbox:ana@example.com`, `in:#launch`, and in a search that reaches
+//! channels or calls, `from:me` and `in:launch`.
 //!
 //! They are read before the email operators ([`super::email_operators`]),
 //! from the same terms, so the same typed text searches the same way from
 //! every caller. `OR` between two of the same operator joins their values
 //! (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a tag:b`).
 //! A term that names no operator, or one with an invalid value, stays a
-//! search term, and so does a `from:` that the email operators read.
+//! search term, and so do a `from:` and an `in:` that the email operators
+//! read.
 //! `type:` names the kinds outright; every other operator narrows the search
 //! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`
 //! or an address.
@@ -26,7 +27,9 @@ use opensearch_client::search::documents::PropertyFilterArg;
 use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
-use super::email_operators::name_and_value;
+use item_filters::{EmailLabelMatch, EmailTextMatch, EmailTextPart};
+
+use super::email_operators::{name_and_value, names_mail_view};
 use super::terms::names_something;
 use crate::api::search::simple::SearchError;
 use crate::domain::operator_names::{NamedIds, TypedNames};
@@ -118,6 +121,9 @@ enum Value {
     /// A tag name, an inbox address or a channel name, resolved for the
     /// caller once the search has its turn.
     Name(String),
+    /// A name `in:` gives without a `#`: the channel called that, or the
+    /// Mail label, each kind matched by its own.
+    ChannelOrLabel(String),
 }
 
 /// One operator, or several of the same joined by `OR`, with the terms it
@@ -132,7 +138,7 @@ struct Group {
 impl Group {
     /// The kinds this operator can apply to.
     fn applies(&self) -> Kinds {
-        self.values.iter().fold(Kinds::NONE, |kinds, value| {
+        let kinds = self.values.iter().fold(Kinds::NONE, |kinds, value| {
             kinds.or(match (self.name, value) {
                 (_, Value::Kind(kinds)) => *kinds,
                 (_, Value::CallStatus(_)) => Kinds::CALLS,
@@ -143,7 +149,33 @@ impl Group {
                 (Name::Channel | Name::From, _) => Kinds::CHANNELS.or(Kinds::CALLS),
                 (Name::Type, _) => Kinds::NONE,
             })
-        })
+        });
+        if self.reaches_email() {
+            kinds.or(Kinds::EMAIL)
+        } else {
+            kinds
+        }
+    }
+
+    /// Whether a `from:` or an `in:` applies to email too: mail meets one
+    /// sender by its From and one name without a `#` by its label, but
+    /// neither of two joined by `OR`, since its conditions all must hold.
+    fn reaches_email(&self) -> bool {
+        match self.name {
+            Name::From => self.values.len() == 1,
+            Name::Channel => self.label().is_some(),
+            _ => false,
+        }
+    }
+
+    /// The Mail label an `in:` names: its one name without a `#`.
+    fn label(&self) -> Option<&str> {
+        let mut labels = self.values.iter().filter_map(|value| match value {
+            Value::ChannelOrLabel(name) => Some(name.as_str()),
+            _ => None,
+        });
+        let label = labels.next()?;
+        labels.next().is_none().then_some(label)
     }
 
     /// The kinds this operator narrows a search to when no `type:` names
@@ -202,7 +234,7 @@ impl Group {
 
     fn names(&self) -> impl Iterator<Item = &str> {
         self.values.iter().filter_map(|value| match value {
-            Value::Name(name) => Some(name.as_str()),
+            Value::Name(name) | Value::ChannelOrLabel(name) => Some(name.as_str()),
             _ => None,
         })
     }
@@ -277,14 +309,13 @@ fn operator(term: &str) -> Option<(Name, Value)> {
         Name::Assignee | Name::Author | Name::From => Value::Person(person(&lowered)?),
         Name::Tag => Value::Name(value.to_string()),
         Name::Inbox => Value::Name(address(&lowered)?.to_string()),
-        // `in:` without a `#` names a Mail view or label.
-        Name::Channel => {
-            let channel = value.strip_prefix('#')?;
-            if !names_something(channel) {
-                return None;
-            }
-            Value::Name(channel.to_string())
-        }
+        // `in:` without a `#` names a Mail view, or a channel or label.
+        Name::Channel => match value.strip_prefix('#') {
+            Some(channel) if names_something(channel) => Value::Name(channel.to_string()),
+            Some(_) => return None,
+            None if names_mail_view(&lowered) => return None,
+            None => Value::ChannelOrLabel(value.to_string()),
+        },
     };
     Some((name, value))
 }
@@ -355,9 +386,9 @@ pub(in crate::api::search) struct SearchOperators {
 }
 
 /// Reads the operators out of `terms`. `reaches_channels` says whether the
-/// request can reach channels or calls. `in:#` names channels only while the
-/// other operators leave channels or calls to search too; otherwise it is a
-/// Mail label, which the email operators read.
+/// request can reach channels or calls. `from:` and `in:` name senders and
+/// channels only while the other operators leave channels or calls to search
+/// too; otherwise they are Mail's, which the email operators read.
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reaches_channels: bool,
@@ -370,17 +401,12 @@ pub(in crate::api::search) fn read_search_operators(
             _ => None,
         })
         .reduce(Kinds::and);
-    // `from:` is the email operator unless `type:` leaves email out and
-    // names channels or calls, whose senders and speakers it then names.
-    let reads_from = types.is_some_and(|types| {
-        !types.has(Kinds::EMAIL) && types.has(Kinds::CHANNELS.or(Kinds::CALLS))
-    });
     let narrowed = entries
         .iter()
         .filter_map(|entry| match entry {
             Entry::Operator(group)
-                if !matches!(group.name, Name::Type | Name::Channel)
-                    && readable(group, reads_from, false) =>
+                if !matches!(group.name, Name::Type | Name::Channel | Name::From)
+                    && readable(group, false) =>
             {
                 Some(narrowed_by(group, types))
             }
@@ -396,7 +422,7 @@ pub(in crate::api::search) fn read_search_operators(
     for entry in entries {
         match entry {
             Entry::Word(word) => read.terms.push(word),
-            Entry::Operator(group) if readable(&group, reads_from, reads_channels) => {
+            Entry::Operator(group) if readable(&group, reads_channels) => {
                 read.operators += group.values.len();
                 read.groups.push(group);
             }
@@ -417,10 +443,9 @@ fn narrowed_by(group: &Group, types: Option<Kinds>) -> Kinds {
 
 /// Whether `group` can apply. A call has one status, so two different call
 /// statuses joined by `OR` name no filter and stay words.
-fn readable(group: &Group, reads_from: bool, reads_channels: bool) -> bool {
+fn readable(group: &Group, reads_channels: bool) -> bool {
     match group.name {
-        Name::From => reads_from,
-        Name::Channel => reads_channels,
+        Name::From | Name::Channel => reads_channels,
         Name::Status => group.call_statuses().len() <= 1,
         _ => true,
     }
@@ -438,6 +463,9 @@ pub(in crate::api::search) struct TypedConditions {
     /// segments say, so a channel or call matched by its name alone cannot
     /// meet it.
     pub names_senders: bool,
+    /// `from:me` named the caller, whose mail comes from one of their own
+    /// inboxes.
+    pub from_me: Option<bool>,
 }
 
 impl SearchOperators {
@@ -453,6 +481,14 @@ impl SearchOperators {
 
     fn groups_named(&self, name: Name) -> impl Iterator<Item = &Group> {
         self.groups.iter().filter(move |group| group.name == name)
+    }
+
+    /// Whether a `from:` or an `in:` without a `#` reaches email, which its
+    /// conditions alone can search.
+    pub(in crate::api::search) fn reaches_mail_alone(&self) -> bool {
+        self.groups
+            .iter()
+            .any(|group| matches!(group.name, Name::From | Name::Channel) && group.reaches_email())
     }
 
     /// The names to look up before [`apply_names`] can apply them.
@@ -578,9 +614,13 @@ pub(in crate::api::search) fn apply_search_operators(
 
     narrow_kinds(filters, read.kinds(), &mut conditions);
     // A call's speakers are known per segment, so meeting two `from:` needs a
-    // call with a segment by each, which its search can't ask.
+    // call with a segment by each, which its search can't ask: refused when
+    // `type:` asks for calls, and otherwise calls are left out.
     if read.groups_named(Name::From).count() > 1 && filters.should_include_call_records {
-        return Err(SearchError::SpeakersDontCombine);
+        if read.types.is_some_and(|types| types.has(Kinds::CALLS)) {
+            return Err(SearchError::SpeakersDontCombine);
+        }
+        filters.should_include_call_records = false;
     }
     for group in &read.groups {
         match group.name {
@@ -622,11 +662,43 @@ pub(in crate::api::search) fn apply_search_operators(
                 if !narrow_ids(&mut filters.call_filters.speaker_ids, &people) {
                     filters.should_include_call_records = false;
                 }
+                if group.reaches_email() {
+                    apply_mail_sender(group, filters, &mut conditions);
+                }
             }
-            Name::Type | Name::Tag | Name::Inbox | Name::Channel => {}
+            Name::Channel => {
+                if let Some(label) = group.label() {
+                    filters.email_filters.label_names.push(EmailLabelMatch {
+                        name: label.to_string(),
+                        exclude: false,
+                    });
+                }
+            }
+            Name::Type | Name::Tag | Name::Inbox => {}
         }
     }
     Ok((read, conditions))
+}
+
+/// The mail a `from:` of one person reaches: from that address, as Mail's
+/// `from:` reads it, or for `me` from one of the caller's own inboxes.
+fn apply_mail_sender(
+    group: &Group,
+    filters: &mut SearchEntityFilters,
+    conditions: &mut TypedConditions,
+) {
+    match group.values.as_slice() {
+        [Value::Person(Person::Me)] => conditions.from_me = Some(true),
+        [Value::Person(Person::User(user_id))] => {
+            let address = user_id.strip_prefix("macro|").unwrap_or(user_id);
+            filters.email_filters.text_matches.push(EmailTextMatch {
+                part: EmailTextPart::From,
+                text: address.to_string(),
+                exclude: false,
+            });
+        }
+        _ => {}
+    }
 }
 
 /// The tags a search requires: groups that must each hold, any one option

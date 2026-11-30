@@ -55,6 +55,9 @@ pub(in crate::api::search) struct EmailQuery {
     /// Whether a relative date (`newer_than:`, `older_than:`) was read
     /// against [`QueryClock::now`].
     pub reads_now: bool,
+    /// `from:me` (true) or `-from:me` (false): mail from one of the caller's
+    /// own inboxes, or from none of them, whichever address it came from.
+    pub from_me: Option<bool>,
     /// Two operators asked for opposite things, so no mail can match.
     pub contradiction: bool,
 }
@@ -91,6 +94,12 @@ impl MailView {
     }
 }
 
+/// Whether `in:` names one of Mail's views, or `focus`, the web app's
+/// ranked list, by this lowercased value.
+pub(in crate::api::search) fn names_mail_view(lowered: &str) -> bool {
+    MailView::named(lowered).is_some() || lowered == "focus"
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SpanUnit {
     Day,
@@ -109,6 +118,8 @@ struct CalendarSpan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Operator {
     Text(EmailTextPart, String),
+    /// `from:me`: mail sent from one of the caller's own inboxes.
+    FromMe,
     In(MailView),
     /// `in:` naming something that is not a view, as Superhuman names labels.
     Label(String),
@@ -181,6 +192,7 @@ fn operator(term: &str) -> Option<Operator> {
     };
     match name.to_ascii_lowercase().as_str() {
         "subject" => text(EmailTextPart::Subject),
+        "from" if lowered == "me" => Some(Operator::FromMe),
         "from" => text(EmailTextPart::From),
         "to" => text(EmailTextPart::To),
         "cc" => text(EmailTextPart::Cc),
@@ -261,6 +273,13 @@ impl Conditions {
         *current = Some(value);
     }
 
+    fn require_from_me(&mut self, from_me: bool) {
+        if self.query.from_me.is_some_and(|set| set != from_me) {
+            self.query.contradiction = true;
+        }
+        self.query.from_me = Some(from_me);
+    }
+
     fn require_shared(&mut self, shared: SharedEmailFilter) {
         if self.query.shared.is_some_and(|set| set != shared) {
             self.query.contradiction = true;
@@ -299,6 +318,7 @@ impl Conditions {
     fn apply(&mut self, operator: Operator, exclude: bool, clock: QueryClock) -> bool {
         match operator {
             Operator::Text(part, text) => self.text(part, text, exclude),
+            Operator::FromMe => self.require_from_me(!exclude),
             Operator::Label(name) => self.label(name, exclude),
             Operator::In(view) if !exclude => self.view = Some(view),
             Operator::In(view) => match view {

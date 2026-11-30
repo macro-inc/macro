@@ -1711,6 +1711,45 @@ fn operators_alone_need_a_word_unless_they_search_email_alone() {
 }
 
 #[test]
+fn a_sender_or_an_in_name_alone_searches_the_mail_it_reaches() {
+    for query in ["from:me", "from:ana@example.com", "in:travel"] {
+        let mut filters = every_kind_and_sessions();
+        let read = read(&mut filters, query).unwrap();
+        assert!(read.terms.is_empty(), "{query}");
+        assert!(filters.should_include_emails, "{query}");
+        assert!(
+            !filters.should_include_channels && !filters.should_include_call_records,
+            "{query}: channels and calls need a word"
+        );
+    }
+
+    for query in ["type:channel from:me", "from:me in:#launch"] {
+        let refused = read(&mut every_kind_and_sessions(), query);
+        assert!(
+            matches!(refused, Err(SearchError::OperatorsNeedAWord)),
+            "{query}: no mail to search alone"
+        );
+    }
+}
+
+#[test]
+fn from_me_read_by_either_reader_asks_for_the_callers_own_mail() {
+    for query in [
+        "from:me launch",
+        "from:me subject:launch",
+        "type:email from:me launch",
+    ] {
+        let read = read(&mut every_kind_and_sessions(), query).unwrap();
+        assert_eq!(read.from_me, Some(true), "{query}");
+    }
+
+    let mut filters = every_kind_and_sessions();
+    let read = read(&mut filters, "from:me -from:me launch").unwrap();
+    assert_eq!(read.from_me, None);
+    assert!(!filters.should_include_emails, "no mail is both");
+}
+
+#[test]
 fn in_hash_in_a_mail_search_is_the_email_label_operator() {
     let mut filters = SearchEntityFilters::from(item_filters::EntityFilters {
         channel_filters: item_filters::ChannelFilters {
