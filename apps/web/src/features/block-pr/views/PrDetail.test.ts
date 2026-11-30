@@ -1,3 +1,4 @@
+import { usePending } from '@app/observability/flow';
 import { queryClient } from '@queries/client';
 import { storageServiceClient } from '@service-storage/client';
 import type { StoredGithubPullRequest } from '@service-storage/generated/schemas/storedGithubPullRequest';
@@ -7,6 +8,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   refreshedKeys: undefined as (() => readonly unknown[]) | undefined,
+}));
+
+vi.mock('@app/observability/flow', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@app/observability/flow')>()),
+  usePending: vi.fn(),
 }));
 
 vi.mock('../data/prDiscussionSource', () => ({
@@ -47,7 +53,7 @@ vi.mock('@service-storage/client', () => ({
 }));
 vi.mock('../data/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../data/queries')>()),
-  usePrForeignEntityQuery: () => ({ isPending: true }),
+  usePrForeignEntityQuery: () => ({ isPending: true, isLoading: true }),
   prForeignEntityQueryKey: (id: string) => ['pr-foreign-entity', id],
 }));
 vi.mock('@app/features/changes/changes', () => ({
@@ -73,6 +79,22 @@ import { prForeignEntityQueryOptions } from '../data/queries';
 import { usePrDetail } from './PrDetail';
 
 describe('PR refresh wiring', () => {
+  it('holds the detail phase while the mergeability reference is unavailable', () => {
+    vi.mocked(usePending).mockClear();
+    createRoot((dispose) => {
+      usePrDetail(() => 'pending-detail');
+      const phase = vi
+        .mocked(usePending)
+        .mock.calls.find(([name]) => name === 'pr.detail');
+      expect(phase?.[1]()).toBe(true);
+      expect(
+        vi
+          .mocked(usePending)
+          .mock.calls.some(([name]) => name === 'pr.mergeability')
+      ).toBe(false);
+      dispose();
+    });
+  });
   it('passes the PR details and changes summary keys to the refresh', () => {
     const id = '019a5faa-d2cd-7c55-8e8a-23aac4f0bc88';
     createRoot((dispose) => {

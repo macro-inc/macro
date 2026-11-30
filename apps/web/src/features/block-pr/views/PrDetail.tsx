@@ -89,6 +89,7 @@ import { prDisplayName, prHtmlUrl } from '../util/prKey';
 /** Share PR query state without coupling the host's header to the detail body. */
 export function usePrDetail(foreignEntityId: Accessor<string>) {
   const query = usePrForeignEntityQuery(foreignEntityId);
+  usePending('pr.detail', () => query.isLoading);
   // Detail-lifetime local Macro discussion (prototype-only, lost on reload).
   const discussionSource = createPrDiscussionSource();
   const data = (): PrForeignEntityData | undefined =>
