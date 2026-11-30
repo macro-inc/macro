@@ -186,7 +186,13 @@ function needlesslyTold(world: World): Violation[] {
   return world.calls
     .filter(({ page, uuid, result, settledAt }) => {
       if (!uuid || result !== 'ok' || settledAt === undefined) return false;
-      return pageOf(world, page)?.queueResets.some((at) => at > settledAt);
+      // Chromium says a page is about to be frozen, and an owner that hears
+      // it leaves as for the back-forward cache, to join anew when it thaws.
+      // Only the reset that rejoin tells that page is excused.
+      const told = pageOf(world, page);
+      return told?.queueResets.some(
+        (at, index) => at > settledAt && !told.rejoinResets.has(index)
+      );
     })
     .map(({ page }) => ({
       symptom: 'S3:told the queue was lost, which was kept',

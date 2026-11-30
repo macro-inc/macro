@@ -88,6 +88,9 @@ export interface CoordinatorRouterOptions {
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
   hideGraceMs?: number;
+  /** How long a hidden owner keeps serving while no other tab is visible;
+   * `hideGraceMs` where the browser may freeze a page without telling it. */
+  hiddenIdleMs?: number;
   handoffReadTimeoutMs?: number;
   verifyTabLockHeld?: (lockName: string) => Promise<boolean>;
   holdCoordinatorLock?: (lockName: string, onLost: () => void) => Promise<void>;
@@ -149,8 +152,30 @@ type DrainWatch = {
 type OwnerHide = {
   ownerEpoch: number;
   since: number;
+  /** When the scheduled drain runs; it only ever moves earlier. */
+  drainAt: number | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
 };
+
+/**
+ * Whether this browser's pages are frozen only after saying so (Chromium's
+ * `freeze` event), or not at all while hidden (desktop Gecko). WebKit may
+ * suspend a hidden page without a word, and a suspended owner keeps the
+ * database from every other tab, so there a hidden owner drains as soon as
+ * before; so it does in Gecko on Android, which can suspend background tabs.
+ */
+export function keepsHiddenOwners(
+  agent: { userAgent?: string; userAgentData?: unknown } | undefined = (
+    globalThis as {
+      navigator?: { userAgent?: string; userAgentData?: unknown };
+    }
+  ).navigator
+): boolean {
+  if (!agent) return false;
+  if (agent.userAgentData !== undefined) return true;
+  const userAgent = agent.userAgent ?? '';
+  return /\bFirefox\/\d/.test(userAgent) && !/\bAndroid\b/.test(userAgent);
+}
 
 /** How long a write waits for an owner while some page is visible. */
 export const QUEUED_WRITE_TIMEOUT_MS = 30_000;
@@ -158,9 +183,19 @@ const DEFAULT_HEARTBEAT_INTERVAL_MS = 2_000;
 /** How often to look for a silent owner's page when looking fails. */
 const MAX_PAGE_PROBES = 3;
 const DEFAULT_HEARTBEAT_TIMEOUT_MS = 5_000;
-/** How long an owner whose page is hidden keeps serving. Looking at another tab
- * for less is no reason to move the engine. */
+/** How long an owner whose page is hidden keeps serving while another tab is
+ * visible to take over. Looking at another tab for less is no reason to move
+ * the engine. */
 const DEFAULT_HIDE_GRACE_MS = 1_000;
+/**
+ * How long an owner whose page is hidden keeps serving while no other tab is
+ * visible. Replacing it costs a cold engine and a cache generation change, so a
+ * tab switched away from and back keeps its engine. It stays below the five
+ * minutes after which Chromium may freeze a background page, so the owner
+ * parks before then; a page Chromium freezes sooner says so with a `freeze`
+ * event, and leaves as for the back-forward cache.
+ */
+export const HIDDEN_OWNER_IDLE_MS = 3 * 60_000;
 /** How often a drain's engine is looked for, a heartbeat timeout apart, before
  * the drain is cut short. */
 const MAX_DRAIN_CHECKS = 3;
@@ -346,6 +381,7 @@ export class CoordinatorRouter {
   private readonly heartbeatIntervalMs: number;
   private readonly heartbeatTimeoutMs: number;
   private readonly hideGraceMs: number;
+  private readonly hiddenIdleMs: number;
   private readonly verifyTabLockHeld: (lockName: string) => Promise<boolean>;
   private readonly holdCoordinatorLock: (
     lockName: string,
@@ -412,6 +448,11 @@ export class CoordinatorRouter {
     this.heartbeatTimeoutMs =
       options.heartbeatTimeoutMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS;
     this.hideGraceMs = options.hideGraceMs ?? DEFAULT_HIDE_GRACE_MS;
+    this.hiddenIdleMs = Math.max(
+      this.hideGraceMs,
+      options.hiddenIdleMs ??
+        (keepsHiddenOwners() ? HIDDEN_OWNER_IDLE_MS : this.hideGraceMs)
+    );
     this.verifyTabLockHeld =
       options.verifyTabLockHeld ?? verifyExclusiveLockHeld;
     this.holdCoordinatorLock = options.holdCoordinatorLock ?? holdLockForLife;
@@ -974,7 +1015,7 @@ export class CoordinatorRouter {
           expectedOwnerLockName: databaseOwnerLockName(core.scope),
           hiddenBriefly:
             this.ownerHide?.ownerEpoch === message.ownerEpoch &&
-            this.hideGraceLeft(this.ownerHide) > 0,
+            this.hiddenServingLeft(core, this.ownerHide) > 0,
         });
         const violated = actions.some(
           (action) => action.kind === 'protocol-violation'
@@ -1489,7 +1530,7 @@ export class CoordinatorRouter {
           this.handoff.start(ownerEpoch, core.hasVisibleTab);
       })
       .with({ kind: 'active' }, ({ ownerEpoch }) => {
-        this.drainOnceHiddenLongEnough(ownerEpoch);
+        this.drainOnceHiddenLongEnough(core, ownerEpoch);
         this.handoff.ready(ownerEpoch);
       })
       .with({ kind: 'waiting-for-tab' }, { kind: 'resetting-after-loss' }, () =>
@@ -2132,24 +2173,46 @@ export class CoordinatorRouter {
     if (core.ownerHidden && hide?.ownerEpoch === ownerEpoch) return;
     if (hide?.timer !== undefined) this.clearTimeoutFn(hide.timer);
     this.ownerHide = core.ownerHidden
-      ? { ownerEpoch, since: this.now(), timer: undefined }
+      ? { ownerEpoch, since: this.now(), drainAt: undefined, timer: undefined }
       : undefined;
   }
 
-  private hideGraceLeft(hide: OwnerHide): number {
-    return hide.since + this.hideGraceMs - this.now();
+  /** When a hidden owner stops serving: soon if another tab is visible to take
+   * over, else after the idle limit. A drain once due stays due. */
+  private hiddenDrainAt(core: CoordinatorCore, hide: OwnerHide): number {
+    const due =
+      hide.since + (core.hasVisibleTab ? this.hideGraceMs : this.hiddenIdleMs);
+    return Math.min(due, hide.drainAt ?? due);
   }
 
-  private drainOnceHiddenLongEnough(ownerEpoch: number): void {
+  private hiddenServingLeft(core: CoordinatorCore, hide: OwnerHide): number {
+    return this.hiddenDrainAt(core, hide) - this.now();
+  }
+
+  private drainOnceHiddenLongEnough(core: CoordinatorCore, ownerEpoch: number) {
     const hide = this.ownerHide;
-    if (!hide || hide.timer !== undefined) return;
+    if (!hide) return;
+    const drainAt = this.hiddenDrainAt(core, hide);
+    if (hide.timer !== undefined && hide.drainAt === drainAt) return;
+    if (hide.timer !== undefined) this.clearTimeoutFn(hide.timer);
+    hide.drainAt = drainAt;
     hide.timer = this.setTimeoutFn(
       () => {
         this.ownerHide = undefined;
-        const core = this.coreValue;
-        if (core) this.applyActions(core.drainHiddenOwner(ownerEpoch));
+        const current = this.coreValue;
+        if (!current) return;
+        this.telemetry.record({
+          name: 'graphql_cache.owner',
+          operationCategory: 'lifecycle',
+          outcome: 'graceful',
+          ownerEvent: current.hasVisibleTab
+            ? 'hidden-drain-for-visible-tab'
+            : 'hidden-drain-idle-limit',
+          durationMs: this.now() - hide.since,
+        });
+        this.applyActions(current.drainHiddenOwner(ownerEpoch));
       },
-      Math.max(0, this.hideGraceLeft(hide))
+      Math.max(0, drainAt - this.now())
     );
   }
 

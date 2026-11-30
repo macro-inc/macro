@@ -20,6 +20,7 @@ its host (`Page` in `world.ts`; keep the two the same).
 | `known-violations.ts` | What is known to break, and why: a head sent from a tab that stays frozen past the handover wait, or that is frozen as it is elected to keep an engine for the head, and one out when the owner's engine crashes just as a newer build opens. |
 | `handover.checker.test.ts` | Explores, and compares with the known violations. |
 | `handover-plants.checker.test.ts` | Breaks the real code on purpose; the checker must notice. |
+| `handover-timing.checker.test.ts` | The longest a visible tab waits for an engine when the owner hides, is frozen, killed, or its engine dies, against what a visible-tab takeover waits for the same fault. |
 
 ## What a run does
 
@@ -40,6 +41,16 @@ again, after an answer that was not a deferral. The fake engine's enqueue
 claims nothing and its leases do not expire, so a head an enqueue claims
 during the wait is covered by the coordinator's unit tests only. The explored
 scenarios send nothing.
+
+A scenario or script names its browser (`browser`, Chromium unless given).
+Chromium fires `freeze` before freezing a page and `resume` after; Gecko and
+WebKit freeze it without a word. The coordinator keeps a lone hidden owner
+(`HIDDEN_OWNER_IDLE_MS`) except in WebKit and in Gecko on Android. Desktop
+Gecko does not freeze background pages, but the checker lets it, so a kept
+owner frozen without a word is covered too. The one-fault scenarios and the scripts with an owner frozen
+before its drain ends run once per browser. An owner that heard `freeze` joins
+anew when it thaws and tells its page the queue may be gone, since it cannot
+know what happened meanwhile; S3 excuses that one tell, on that page only.
 
 ## What a bound covers
 

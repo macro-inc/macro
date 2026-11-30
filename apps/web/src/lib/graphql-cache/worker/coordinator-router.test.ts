@@ -13,6 +13,8 @@ import {
 import {
   type CoordinatorMessagePort,
   CoordinatorRouter,
+  HIDDEN_OWNER_IDLE_MS,
+  keepsHiddenOwners,
   queryHeldLockNames,
 } from './coordinator-router';
 import type { CacheTakeoverMessage } from './coordinator-takeover';
@@ -2785,6 +2787,172 @@ describe('CoordinatorRouter', () => {
         }),
       ]);
       expect(router.snapshot()?.tabIds).toEqual(['tab-b']);
+    }
+  );
+
+  describe('an owner hidden while no other tab is visible', () => {
+    // tab-a owns; tab-b is hidden; then tab-a hides.
+    const loneHiddenOwner = async (
+      observations: Array<{ ownerEvent?: string }> = []
+    ) => {
+      vi.useFakeTimers();
+      const router = new CoordinatorRouter({
+        verifyTabLockHeld: async () => true,
+        verifyOwnerLockHeld: async () => true,
+        watchTabLock: () => () => {},
+        hiddenIdleMs: HIDDEN_OWNER_IDLE_MS,
+        telemetry: { record: (event) => observations.push(event), flush() {} },
+      });
+      const tabA = new FakePort();
+      const tabB = new FakePort();
+      await register(router, tabA, 'tab-a');
+      await register(router, tabB, 'tab-b');
+      const engine = new FakePort();
+      await attach(router, tabA, 'tab-a', 1, engine);
+      ready(engine, 'tab-a', 1, 'opened-existing');
+      const visibility = (port: FakePort, tabId: string, visible: boolean) =>
+        router.handleTabMessage(port as CoordinatorMessagePort, {
+          ...version,
+          kind: 'tab-visibility',
+          tabId,
+          visible,
+        });
+      await visibility(tabB, 'tab-b', false);
+      await visibility(tabA, 'tab-a', false);
+      return { router, tabA, tabB, engine, visibility };
+    };
+
+    it('keeps serving until the idle limit, then drains', async () => {
+      const observations: Array<{ ownerEvent?: string }> = [];
+      const { router, engine } = await loneHiddenOwner(observations);
+      await vi.advanceTimersByTimeAsync(HIDDEN_OWNER_IDLE_MS - 1);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      expect(router.snapshot()?.state.kind).toBe('active');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+      expect(
+        observations.filter(({ ownerEvent }) =>
+          ownerEvent?.startsWith('hidden-')
+        )
+      ).toMatchObject([
+        {
+          ownerEvent: 'hidden-drain-idle-limit',
+          durationMs: HIDDEN_OWNER_IDLE_MS,
+        },
+      ]);
+    });
+
+    it('keeps its engine when its tab is shown again within the limit', async () => {
+      const { router, tabA, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await visibility(tabA, 'tab-a', true);
+      await vi.advanceTimersByTimeAsync(HIDDEN_OWNER_IDLE_MS);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      expect(router.snapshot()?.state).toMatchObject({
+        kind: 'active',
+        ownerEpoch: 1,
+      });
+    });
+
+    it('drains at once for another tab shown after its second', async () => {
+      const { tabB, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      await visibility(tabB, 'tab-b', true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('drains at the end of its second for another tab shown within it', async () => {
+      const { tabB, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(400);
+      await visibility(tabB, 'tab-b', true);
+      await vi.advanceTimersByTimeAsync(599);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('drains at once for a visible tab that opens after its second', async () => {
+      const { router, engine } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await register(router, new FakePort(), 'tab-c');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('keeps a drain once due when the other tab hides again', async () => {
+      const { tabB, engine, visibility } = await loneHiddenOwner();
+      await vi.advanceTimersByTimeAsync(400);
+      await visibility(tabB, 'tab-b', true);
+      await vi.advanceTimersByTimeAsync(300);
+      await visibility(tabB, 'tab-b', false);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+
+    it('keeps an owner that became ready while hidden and alone', async () => {
+      vi.useFakeTimers();
+      const router = new CoordinatorRouter({
+        verifyTabLockHeld: async () => true,
+        verifyOwnerLockHeld: async () => true,
+        watchTabLock: () => () => {},
+        hiddenIdleMs: HIDDEN_OWNER_IDLE_MS,
+      });
+      const tabA = new FakePort();
+      await register(router, tabA, 'tab-a');
+      const engine = new FakePort();
+      await attach(router, tabA, 'tab-a', 1, engine);
+      await router.handleTabMessage(tabA as CoordinatorMessagePort, {
+        ...version,
+        kind: 'tab-visibility',
+        tabId: 'tab-a',
+        visible: false,
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      ready(engine, 'tab-a', 1, 'opened-existing');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(messagesOfKind(engine, 'drain-engine')).toEqual([]);
+      expect(router.snapshot()?.state.kind).toBe('active');
+      await vi.advanceTimersByTimeAsync(HIDDEN_OWNER_IDLE_MS - 5_000);
+      expect(messagesOfKind(engine, 'drain-engine')).toHaveLength(1);
+    });
+  });
+
+  it.each([
+    { agent: { userAgent: 'Mozilla/5.0', userAgentData: {} }, keeps: true },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+      },
+      keeps: true,
+    },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+      },
+      keeps: false,
+    },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/140.0 Mobile/15E148 Safari/605.1.15',
+      },
+      keeps: false,
+    },
+    {
+      agent: {
+        userAgent:
+          'Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
+      },
+      keeps: false,
+    },
+  ])(
+    'keeps a hidden owner where pages freeze only after saying so: $agent.userAgent',
+    ({ agent, keeps }) => {
+      expect(keepsHiddenOwners(agent)).toBe(keeps);
     }
   );
 

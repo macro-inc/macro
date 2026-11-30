@@ -28,7 +28,10 @@ import { getOrCreateCacheScope } from '../scope';
 import { installCacheCoordinatorWorker } from '../worker/cache-coordinator-runtime';
 import { installCacheEngineWorker } from '../worker/cache-engine-runtime';
 import { databaseOwnerLockName } from '../worker/coordinator-protocol';
-import { CoordinatorRouter } from '../worker/coordinator-router';
+import {
+  CoordinatorRouter,
+  HIDDEN_OWNER_IDLE_MS,
+} from '../worker/coordinator-router';
 import {
   DRAFT_MUTATION,
   DurableStorage,
@@ -154,6 +157,12 @@ class Coordinator {
     return new CoordinatorRouter({
       telemetry: NOOP_TELEMETRY,
       endCoordinator: () => this.close(),
+      // WebKit's pages drain a second after hiding, as `keepsHiddenOwners`
+      // decides from the browser's navigator.
+      hiddenIdleMs:
+        browserOf(this.world.scenario) === 'webkit'
+          ? 1_000
+          : HIDDEN_OWNER_IDLE_MS,
     });
   }
 
@@ -320,6 +329,12 @@ export class Page {
   reloadAskedAt: number | undefined;
   /** When its host said that some of the queue may be gone. */
   readonly queueResets: number[] = [];
+  /** The host that ran an engine when the page heard `freeze`, until it
+   * tells the reset its rejoin brings. A host built since never rejoined. */
+  rejoining: CacheHost | undefined;
+  /** Which of `queueResets` a rejoin after `freeze` told: the page cannot
+   * know what became of the queue while it was frozen. */
+  readonly rejoinResets = new Set<number>();
 
   constructor(
     private readonly world: World,
@@ -363,7 +378,11 @@ export class Page {
       })
     );
     host.onCacheGenerationChanged(({ queue }) => {
-      if (queue === 'reset') this.queueResets.push(this.world.sim.now);
+      if (queue !== 'reset') return;
+      if (this.rejoining === host)
+        this.rejoinResets.add(this.queueResets.length);
+      this.rejoining = undefined;
+      this.queueResets.push(this.world.sim.now);
     });
     return host;
   }
@@ -679,7 +698,20 @@ export type Scenario = {
   horizonMs: number;
   /** Whether a message can be held back until a timer has fired. */
   late?: boolean;
+  /**
+   * How the browser treats a background page. Chromium fires `freeze` before
+   * freezing one and `resume` after; Gecko and WebKit say nothing. The
+   * coordinator keeps a lone hidden owner except in WebKit. Gecko does not
+   * freeze background pages, but the checker lets it, so a frozen kept owner
+   * that nothing told is covered too. Chromium unless given.
+   */
+  browser?: Browser;
 };
+
+export type Browser = 'chromium' | 'gecko' | 'webkit';
+
+export const browserOf = (scenario: Scenario): Browser =>
+  scenario.browser ?? 'chromium';
 
 type Option = {
   label: string;
@@ -845,6 +877,8 @@ export class World {
       'visibilitychange',
       'pagehide',
       'pageshow',
+      'freeze',
+      'resume',
       'online',
       'offline',
     ]);
@@ -1049,6 +1083,12 @@ export class World {
     const owner = page !== undefined && this.enginesOf(page).length > 0;
     if (!this.quiet)
       this.injected.push(owner ? `${fault.kind} owner` : fault.kind);
+    if (
+      owner &&
+      fault.kind === 'freeze' &&
+      browserOf(this.scenario) === 'chromium'
+    )
+      page.rejoining = page.host;
     page?.context.note(fault.kind);
     if (
       page &&
@@ -1098,20 +1138,34 @@ export class World {
       page.context.frozen = frozen;
       for (const engine of this.enginesOf(page)) engine.context.frozen = frozen;
     };
+    // Chromium tells a page it is about to be frozen, and that it is back.
+    const announce = async (type: 'freeze' | 'resume') => {
+      if (browserOf(this.scenario) !== 'chromium') return;
+      this.dispatch(page.context, type, {});
+      if (type === 'freeze') await this.sim.settle();
+    };
     await match(kind)
       .with('hide', () => inPage(() => page.setVisibility('hidden')))
       .with('show', () => inPage(() => page.setVisibility('visible')))
       .with('offline', () => inPage(() => page.setOnline(false)))
       .with('online', () => inPage(() => page.setOnline(true)))
-      .with('freeze', () => setFrozen(true))
-      .with('thaw', () => setFrozen(false))
+      .with('freeze', async () => {
+        await announce('freeze');
+        setFrozen(true);
+      })
+      .with('thaw', async () => {
+        setFrozen(false);
+        await announce('resume');
+      })
       .with('bfcache', async () => {
         inPage(() => page.enterBfcache());
         await this.sim.settle();
+        await announce('freeze');
         setFrozen(true);
       })
-      .with('restore', () => {
+      .with('restore', async () => {
         setFrozen(false);
+        await announce('resume');
         inPage(() => page.leaveBfcache());
       })
       .with('crash-engine', () => {
