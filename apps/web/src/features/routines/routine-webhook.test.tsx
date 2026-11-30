@@ -1,9 +1,10 @@
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { onlineManager, QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { createSignal, Show } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RoutineWebhookUrl } from './components/routine-webhook-url';
 import { scheduledActionKeys } from './queries/keys';
 import { createRoutineWebhook } from './queries/webhook';
@@ -16,42 +17,47 @@ const client = vi.hoisted(() => ({
 vi.mock('@service-scheduled-action/client', () => ({
   scheduledActionClient: client,
 }));
-const interactions = vi.hoisted(
+const operations = vi.hoisted(
   () =>
     [] as {
       name: string;
       attributes: unknown;
       runs: number;
       failed: boolean;
-      ended: boolean;
+      outcome: string | undefined;
     }[]
 );
-vi.mock('@app/observability/flow', () => ({
-  beginInteraction: (name: string, options: { attributes?: unknown } = {}) => {
+vi.mock('@app/observability/ui-operation', () => ({
+  startUiOperation: (name: string, options: { attributes?: unknown } = {}) => {
     const record = {
       name,
       attributes: options.attributes,
       runs: 0,
       failed: false,
-      ended: false,
+      outcome: undefined as string | undefined,
     };
-    interactions.push(record);
+    operations.push(record);
     return {
       span: {
-        run: <T,>(work: () => T) => {
-          record.runs += 1;
-          return work();
-        },
         error: () => {
           record.failed = true;
         },
       },
-      end: () => {
-        record.ended = true;
+      run: <T,>(work: () => T) => {
+        record.runs += 1;
+        return work();
+      },
+      afterPaint: () => {
+        record.outcome = 'success';
+      },
+      finish: (outcome = 'success') => {
+        record.outcome = outcome;
       },
     };
   },
 }));
+/** The request spans the module starts, and whether each was marked failed. */
+const requests: { name: string; failed: boolean }[] = [];
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/solid-query');
   return {
@@ -77,9 +83,32 @@ function mount() {
   ));
 }
 
+type SpanOperation = (span: Span) => unknown;
+
+beforeEach(() => {
+  vi.spyOn(Telemetry, 'span').mockImplementation(((
+    name: string,
+    first?: unknown,
+    second?: SpanOperation
+  ) => {
+    const record = { name, failed: false };
+    if (name.startsWith('routine.webhook.')) requests.push(record);
+    const span = {
+      setAttr: () => {},
+      error: () => {
+        record.failed = true;
+      },
+    } as unknown as Span;
+    const operation = typeof first === 'function' ? first : second;
+    return operation ? (operation as SpanOperation)(span) : span;
+  }) as unknown as typeof Telemetry.span);
+});
+
 afterEach(() => {
+  vi.mocked(Telemetry.span).mockRestore();
   onlineManager.setOnline(true);
-  interactions.length = 0;
+  operations.length = 0;
+  requests.length = 0;
   queryClient.clear();
   for (const fn of Object.values(client)) fn.mockReset();
 });
@@ -221,37 +250,54 @@ it('traces a URL change from its click until it settles, after its panel closed 
   const panel = mount();
 
   fireEvent.click(await screen.findByRole('button', { name: 'New URL' }));
-  // The request starts a microtask later, inside the click's interaction.
+  // The request starts a microtask later, inside the click's operation.
   await waitFor(() =>
-    expect(interactions).toEqual([
+    expect(operations).toEqual([
       {
         name: 'routine.webhook.create_url',
         attributes: { 'routine.id': 'routine' },
         runs: 1,
         failed: false,
-        ended: false,
+        outcome: undefined,
       },
     ])
   );
   panel.unmount();
   answer(err([{ code: 'INTERNAL', message: '' }]));
-  await waitFor(() => expect(interactions[0]?.ended).toBe(true));
-  expect(interactions[0]?.failed).toBe(true);
+  await waitFor(() => expect(operations[0]?.outcome).toBe('error'));
+  expect(operations[0]?.failed).toBe(true);
+  expect(requests).toEqual([{ name: 'routine.webhook.create', failed: true }]);
 
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Delete URL' }));
   await waitFor(() =>
-    expect(interactions[1]).toEqual({
+    expect(operations[1]).toEqual({
       name: 'routine.webhook.delete_url',
       attributes: { 'routine.id': 'routine' },
       runs: 1,
       failed: false,
-      ended: true,
+      outcome: 'success',
     })
   );
+  expect(requests[1]).toEqual({
+    name: 'routine.webhook.delete',
+    failed: false,
+  });
 });
 
-it('sends a URL change made offline at once, so its interaction ends', async () => {
+it('marks a URL change failed when its request rejects instead of answering', async () => {
+  client.getWebhook.mockResolvedValue(ok({ webhook: WEBHOOK }));
+  client.mintWebhook.mockRejectedValue(new Error('token refresh failed'));
+  mount();
+
+  fireEvent.click(await screen.findByRole('button', { name: 'New URL' }));
+  await waitFor(() => expect(operations[0]?.outcome).toBe('error'));
+  expect(operations[0]?.failed).toBe(true);
+  expect(requests).toEqual([{ name: 'routine.webhook.create', failed: true }]);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+});
+
+it('sends a URL change made offline at once, so its operation finishes', async () => {
   client.getWebhook.mockResolvedValue(ok({ webhook: WEBHOOK }));
   client.mintWebhook.mockResolvedValue(err([{ code: 'NETWORK', message: '' }]));
   mount();
@@ -259,8 +305,8 @@ it('sends a URL change made offline at once, so its interaction ends', async () 
   onlineManager.setOnline(false);
 
   fireEvent.click(button);
-  await waitFor(() => expect(interactions[0]?.ended).toBe(true));
+  await waitFor(() => expect(operations[0]?.outcome).toBe('error'));
   expect(client.mintWebhook).toHaveBeenCalledOnce();
-  expect(interactions[0]?.failed).toBe(true);
+  expect(operations[0]?.failed).toBe(true);
   expect(screen.getByRole('alert')).toBeTruthy();
 });

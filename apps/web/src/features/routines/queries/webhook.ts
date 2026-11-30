@@ -1,9 +1,8 @@
-import { beginInteraction, type Interaction } from '@app/observability/flow';
 import {
-  type ResultError,
-  ThrownResultError,
-  throwOnErr,
-} from '@core/util/result';
+  startUiOperation,
+  type UiOperation,
+} from '@app/observability/ui-operation';
+import { throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { queryReadyGate } from '@queries/gate';
@@ -13,7 +12,6 @@ import type {
   WebhookInfo,
 } from '@service-scheduled-action/generated/schemas';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
-import type { Result } from 'neverthrow';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import type { RoutineWebhookState } from '../core/webhook';
 import { scheduledActionKeys } from './keys';
@@ -21,33 +19,42 @@ import { scheduledActionKeys } from './keys';
 type Minted = MintedWebhookResponse & { scheduleId: string };
 
 /**
- * A URL change and the interaction of the click that asked for it, begun
+ * A URL change and the UI operation of the click that asked for it, started
  * before the mutation's awaits: the request's span is its child, and the
- * interaction ends when the mutation settles, marked failed when it failed.
+ * operation finishes when the mutation settles, as failed when it failed.
  */
-type WebhookChange = { scheduleId: string; interaction: Interaction };
+type WebhookChange = { scheduleId: string; operation: UiOperation };
 
-function clicked(name: string, scheduleId: string): Interaction {
-  return beginInteraction(name, { attributes: { 'routine.id': scheduleId } });
+function clicked(name: string, scheduleId: string): UiOperation {
+  return startUiOperation(name, { attributes: { 'routine.id': scheduleId } });
 }
 
-function endInteraction(
+/** A change that succeeded is done once the panel has painted its answer. */
+function finishOperation(
   _result: unknown,
   error: unknown,
-  { interaction }: WebhookChange
+  { operation }: WebhookChange
 ) {
-  if (error) interaction.span.error('routine webhook change failed');
-  interaction.end();
+  if (!error) return operation.afterPaint();
+  operation.span.error('routine webhook change failed');
+  operation.finish('error');
 }
 
-/** `request`'s answer, with `span` marked failed when it is an error. */
-async function failingSpan<T, E extends string>(
+/**
+ * `request`, with `span` marked failed when it throws: an error answer, which
+ * `throwOnErr` throws, or a request that never got one (a token refresh that
+ * rejected).
+ */
+async function failingSpan<T>(
   span: Span,
-  request: PromiseLike<Result<T, ResultError<E>[]>>
-): Promise<Result<T, ResultError<E>[]>> {
-  const answer = await request;
-  if (answer.isErr()) span.error(new ThrownResultError(answer.error));
-  return answer;
+  request: () => Promise<T>
+): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    span.error(error);
+    throw error;
+  }
 }
 
 /** The routine's URL without its secret; `null` when it has none. */
@@ -80,13 +87,13 @@ async function setWebhook(scheduleId: string, webhook: WebhookInfo | null) {
 
 async function mintWebhook({
   scheduleId,
-  interaction,
+  operation,
 }: WebhookChange): Promise<Minted> {
-  return interaction.span.run(() =>
+  return operation.run(() =>
     Telemetry.span('routine.webhook.create', async (span) => {
       span.setAttr('routine.id', scheduleId);
-      const minted = await throwOnErr(() =>
-        failingSpan(span, scheduledActionClient.mintWebhook(scheduleId))
+      const minted = await failingSpan(span, () =>
+        throwOnErr(() => scheduledActionClient.mintWebhook(scheduleId))
       );
       span.setAttr('routine.webhook.hook_id', minted.hookId);
       await setWebhook(scheduleId, {
@@ -98,12 +105,12 @@ async function mintWebhook({
   );
 }
 
-async function removeWebhook({ scheduleId, interaction }: WebhookChange) {
-  return interaction.span.run(() =>
+async function removeWebhook({ scheduleId, operation }: WebhookChange) {
+  return operation.run(() =>
     Telemetry.span('routine.webhook.delete', async (span) => {
       span.setAttr('routine.id', scheduleId);
-      await throwOnErr(() =>
-        failingSpan(span, scheduledActionClient.removeWebhook(scheduleId))
+      await failingSpan(span, () =>
+        throwOnErr(() => scheduledActionClient.removeWebhook(scheduleId))
       );
       await setWebhook(scheduleId, null);
     })
@@ -130,19 +137,18 @@ export function createRoutineWebhook(
   const [minted, setMinted] = createSignal<Minted>();
   let closed = 0;
   // The mutation's own `onSettled` runs even when the panel unmounts first,
-  // unlike a callback passed to `mutate`, so the interaction always ends.
+  // unlike a callback passed to `mutate`, so the operation always finishes.
   // Offline, a change fails at once instead of pausing: a paused mutation
-  // would hold the click's interaction open until the network came back, or
-  // forever if the mutation cache were cleared meanwhile.
+  // would hold the click's operation open until it timed out.
   const create = useMutation(() => ({
     mutationFn: mintWebhook,
-    onSettled: endInteraction,
+    onSettled: finishOperation,
     networkMode: 'always',
     gcTime: 0,
   }));
   const remove = useMutation(() => ({
     mutationFn: removeWebhook,
-    onSettled: endInteraction,
+    onSettled: finishOperation,
     networkMode: 'always',
   }));
   return () => {
@@ -170,7 +176,7 @@ export function createRoutineWebhook(
         create.mutate(
           {
             scheduleId: id,
-            interaction: clicked('routine.webhook.create_url', id),
+            operation: clicked('routine.webhook.create_url', id),
           },
           {
             onSuccess: (fresh) => {
@@ -185,7 +191,7 @@ export function createRoutineWebhook(
         remove.mutate(
           {
             scheduleId: id,
-            interaction: clicked('routine.webhook.delete_url', id),
+            operation: clicked('routine.webhook.delete_url', id),
           },
           { onSuccess: () => setMinted(undefined) }
         );
