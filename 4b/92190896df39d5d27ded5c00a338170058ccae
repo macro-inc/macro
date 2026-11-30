@@ -1,0 +1,45 @@
+apps/web/scripts/macrocn/render-check.ts
+  s_e6e5c676a1e603::t_04703ea1fd854c 10,43-44,60-61,75,261,271,284,319-321,326,330-338,340-360,362-366,368-396,398-408
+  s_e6e5c676a1e603::t_c280f6bf6c01b5 2-7,11,13-20,32-34,39-42,45,47,57-59,62,67-74,76-81,86-87,92-95,109-112,114-124,140,156,162-176,180-181,183-197,199,207-220,224-226,230-232,235-238,241-260,277,286,307-312,314-315,317-318,322-324,327,329,339,367,409,411-418,420-424,427,433-439,442,445-467,470-477
+  s_e6e5c676a1e603::t_3a6b4fac5283c6 297-305,419
+  s_e6e5c676a1e603::t_e17bf518be0375 425-426,428-432
+  s_e6e5c676a1e603::t_e977a8c76d15a9 262-270,272-276,278-283,285
+apps/web/scripts/macrocn/synthesize.ts
+  s_e6e5c676a1e603::t_70e089dd3417eb 52
+  s_e6e5c676a1e603::t_6a2449136d8ee3 18-19,23,50-51,165-170,177-178,181-185,407,416-417,422-425,445-456,462
+apps/web/scripts/macrocn/repairs.ts
+  s_e6e5c676a1e603::t_59e4bf2d915d9a 48
+  s_e6e5c676a1e603::t_566f5ae018f890 90-117
+  s_e6e5c676a1e603::t_6f2b487f6e8435 1-47,49-89,118
+apps/web/scripts/macrocn/story-file.ts
+  s_e6e5c676a1e603::t_925c7334e47143 45-46,55-57,122-123,128-129
+  s_e6e5c676a1e603::t_515490ecd7b173 48
+  s_e6e5c676a1e603::t_d0a32eda7a28a6 43-44
+  s_e6e5c676a1e603::t_3a6b4fac5283c6 47,49-50
+apps/web/scripts/macrocn/generate-stories.ts
+  s_e6e5c676a1e603::t_566f5ae018f890 29,441-443,447,486
+  s_e6e5c676a1e603::t_27f4d2e397faf4 123-124
+  s_e6e5c676a1e603::t_e17bf518be0375 79-80,444-446,456-458,461
+  s_e6e5c676a1e603::t_9416d128b0a4ed 72-73,78,82-88,121,202-208,382,384-386,431-434,448,485,522
+  s_e6e5c676a1e603::t_d0a32eda7a28a6 106,110,176-201,484
+  s_e6e5c676a1e603::t_3a6b4fac5283c6 487,520
+  s_e6e5c676a1e603::t_43f9e1715ca819 17,107-109,111,113-120,122
+apps/web/scripts/macrocn/components.ts
+  s_e6e5c676a1e603::t_e79ee3940ae8b5 119-120,140-141,159,167-171,179,211,213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4b92190896df39d5d27ded5c00a338170058ccae",
+  "prompts": {},
+  "sessions": {
+    "s_e6e5c676a1e603": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f285cf7-b7a3-4f19-913f-5bf91b390acb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
