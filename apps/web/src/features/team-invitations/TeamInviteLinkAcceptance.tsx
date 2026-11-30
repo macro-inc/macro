@@ -1,15 +1,12 @@
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { toast } from '@core/component/Toast/Toast';
 import { thrownResultErrorHasCode } from '@core/util/result';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import {
   useJoinTeamByInviteLinkMutation,
   useTeamByInviteLinkQuery,
 } from '@queries/team/invite-link';
 import { useNavigate } from '@solidjs/router';
-import { Button } from '@ui';
 import { Match, Show, Switch } from 'solid-js';
+import { InviteAction, InviteLoading, InviteMessage } from './invite-card';
 
 /**
  * The page a team's shareable invite link opens, for a signed-in user: names
@@ -46,7 +43,7 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
   return (
     <Switch>
       <Match when={teamQuery.isPending}>
-        <LoadingBlock />
+        <InviteLoading />
       </Match>
       <Match when={linkGone()}>
         <Outcome
@@ -67,34 +64,27 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
         />
       </Match>
       <Match when={team()}>
-        <div class="flex flex-col items-center gap-6 text-center w-full">
-          <div class="flex flex-col gap-2">
-            <h2 class="flex items-center justify-center gap-2 text-lg font-medium text-ink">
-              <UsersThreeIcon class="size-5" />
-              Join {teamName()}
-            </h2>
-            <p class="text-sm text-ink-muted">
+        <InviteMessage
+          title={`Join ${teamName()}`}
+          body={
+            <>
               You've been invited to join{' '}
               <span class="text-ink">{teamName()}</span> on Macro.
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="md"
-            class="w-full"
+            </>
+          }
+        >
+          <InviteAction
+            label="Join Team"
+            pending={joinMutation.isPending}
             disabled={joinMutation.isPending}
             onClick={() => joinMutation.mutate({ token: props.token })}
-          >
-            <Show when={joinMutation.isPending} fallback="Join Team">
-              <SpinnerIcon class="size-4 animate-spin" />
-            </Show>
-          </Button>
+          />
           <Show when={joinMutation.isError}>
             <p class="text-sm text-failure-ink" role="alert">
               Couldn't join the team. Try again.
             </p>
           </Show>
-        </div>
+        </InviteMessage>
       </Match>
     </Switch>
   );
@@ -103,17 +93,8 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
 function Outcome(props: { title: string; body: string }) {
   const navigate = useNavigate();
   return (
-    <div class="w-full flex flex-col items-center gap-4 text-center">
-      <h2 class="text-lg font-medium text-ink">{props.title}</h2>
-      <p class="text-sm text-ink-muted">{props.body}</p>
-      <Button
-        variant="secondary"
-        size="md"
-        class="w-full"
-        onClick={() => navigate('/')}
-      >
-        Go to Home
-      </Button>
-    </div>
+    <InviteMessage title={props.title} body={props.body}>
+      <InviteAction label="Go to Home" onClick={() => navigate('/')} />
+    </InviteMessage>
   );
 }
