@@ -6,10 +6,16 @@ import { For } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Attachments } from '../Attachments';
 
-const message = vi.hoisted(() => ({ content: '' }));
+const message = vi.hoisted(() => ({
+  content: '',
+  documents: ['chart-doc', 'report-doc'],
+}));
+// Documents whose URL hasn't arrived yet.
+const pendingUrls = vi.hoisted(() => new Set<string>());
 
 const fileTypes: Record<string, string> = {
   'chart-doc': 'png',
+  'diagram-doc': 'svg',
   'report-doc': 'pdf',
 };
 
@@ -34,7 +40,7 @@ vi.mock('@queries/storage/binary-document', async () => {
       const [signature, setSignature] = createSignal(1);
       return {
         get isSuccess() {
-          return id() !== '';
+          return id() !== '' && !pendingUrls.has(id());
         },
         get data() {
           return `https://storage.test/${id()}?signature=${signature()}`;
@@ -54,10 +60,11 @@ vi.mock('@core/component/ItemPreview', () => ({
 vi.mock('../MediaPreview', () => ({
   MediaPreview: (props: {
     items: { id: string; src: string }[];
+    placeholders?: number;
     onError?: (id: string) => void;
     onLoad?: (id: string) => void;
   }) => (
-    <ul>
+    <ul data-testid="gallery" data-placeholders={props.placeholders ?? 0}>
       <For each={props.items}>
         {(item) => (
           <li>
@@ -78,15 +85,17 @@ vi.mock('../context', () => ({
   useMessage: () => () => ({
     sender_id: 'macro|person@example.com',
     content: message.content,
-    attachments: [
-      { entity_type: 'document', entity_id: 'chart-doc' },
-      { entity_type: 'document', entity_id: 'report-doc' },
-    ],
+    attachments: message.documents.map((id) => ({
+      entity_type: 'document',
+      entity_id: id,
+    })),
   }),
 }));
 afterEach(() => {
   cleanup();
   message.content = '';
+  message.documents = ['chart-doc', 'report-doc'];
+  pendingUrls.clear();
 });
 
 it('previews an attached image document inline and keeps its chip', () => {
@@ -145,4 +154,26 @@ it('leaves an image the text mentions to the mention preview', () => {
 
   expect(screen.queryByText(/Inline chart-doc/)).toBeNull();
   expect(screen.getByText('Chip document chart-doc')).toBeTruthy();
+});
+
+it('shows several image documents in one gallery', () => {
+  message.documents = ['chart-doc', 'report-doc', 'diagram-doc'];
+  render(() => <Attachments />);
+
+  const galleries = screen.getAllByTestId('gallery');
+  expect(galleries).toHaveLength(1);
+  expect(galleries[0]!.textContent).toContain('Inline chart-doc');
+  expect(galleries[0]!.textContent).toContain('Inline diagram-doc');
+  expect(galleries[0]!.textContent).not.toContain('report-doc');
+});
+
+it('holds a tile for an image whose URL is still on its way', () => {
+  message.documents = ['chart-doc', 'diagram-doc'];
+  pendingUrls.add('diagram-doc');
+  render(() => <Attachments />);
+
+  const gallery = screen.getByTestId('gallery');
+  expect(gallery.textContent).toContain('Inline chart-doc');
+  expect(gallery.textContent).not.toContain('Inline diagram-doc');
+  expect(gallery.dataset.placeholders).toBe('1');
 });

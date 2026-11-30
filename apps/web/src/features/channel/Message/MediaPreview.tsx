@@ -10,6 +10,8 @@ type MediaPreviewProps = {
   onError?: (id: string) => void;
   /** An image whose file loaded. */
   onLoad?: (id: string) => void;
+  /** Images still waiting for a URL, drawn as tiles after the items. */
+  placeholders?: number;
 };
 
 export function MediaPreview(props: MediaPreviewProps) {
@@ -24,6 +26,7 @@ export function MediaPreview(props: MediaPreviewProps) {
         class={props.class}
         onError={props.onError}
         onLoad={props.onLoad}
+        placeholders={props.placeholders}
         onOpen={(index) => {
           setSelectedIndex(index);
           setViewerOpen(true);

@@ -12,7 +12,7 @@ import { createMemo, For, Show } from 'solid-js';
 import { AttachmentChip } from './AttachmentChip';
 import { splitMessageContent } from './agent-session-link';
 import { useMessage } from './context';
-import { DocumentImagePreview } from './DocumentImagePreview';
+import { DocumentImageGallery } from './DocumentImageGallery';
 import { MediaPreview } from './MediaPreview';
 
 type AttachmentsProps = {
@@ -72,9 +72,7 @@ export function Attachments(props: AttachmentsProps) {
           </div>
         </Show>
 
-        <For each={documentIds()}>
-          {(documentId) => <DocumentImagePreview documentId={documentId} />}
-        </For>
+        <DocumentImageGallery documentIds={documentIds()} />
 
         <Show when={buckets().documentAttachments.length > 0}>
           <div class="flex flex-row mt-2 gap-2 flex-wrap max-w-full">
