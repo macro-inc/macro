@@ -1,6 +1,6 @@
 import { registerHotkey, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { setActiveScope, setPressedKeys } from '@core/hotkey/state';
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { ok } from 'neverthrow';
 import { createRoot, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -70,6 +70,7 @@ function state(drivingHere: boolean): ScreenState {
 type Connection = {
   handlers: ScreenSessionHandlers;
   sent: ScreenInputEvent[];
+  handBacks: [note: string | null, leaseId: string | undefined][];
   open: () => void;
 };
 
@@ -86,11 +87,12 @@ function capabilities(connections: Connection[]): ScreenCapabilities {
       kind: 'vnc',
       connect: async (_element, _ticket, handlers) => {
         const sent: ScreenInputEvent[] = [];
+        const handBacks: Connection['handBacks'] = [];
         let open = () => {};
         const opened = new Promise<void>((resolve) => {
           open = resolve;
         });
-        connections.push({ handlers, sent, open });
+        connections.push({ handlers, sent, handBacks, open });
         if (connections.length > 1) {
           handlers.onState(state(false));
           await opened;
@@ -98,7 +100,7 @@ function capabilities(connections: Connection[]): ScreenCapabilities {
         return {
           sendInput: (event) => sent.push(event),
           takeOver: () => {},
-          handBack: () => {},
+          handBack: (note, leaseId) => handBacks.push([note, leaseId]),
           switchSurface: () => {},
           stop: () => {},
           close: () => {},
@@ -529,6 +531,37 @@ describe('a revoked drive', () => {
     expect(connections).toHaveLength(2);
     unmount();
   });
+});
+
+describe('Hand back', () => {
+  it.each([
+    ['desktop', AgentScreen, true],
+    ['desktop, driving in another tab', AgentScreen, false],
+    ['phone', MobileAgentScreen, true],
+    ['phone, driving in another tab', MobileAgentScreen, false],
+  ])(
+    '%s: confirms the current lease without a note',
+    async (_device, View, drivingHere) => {
+      vi.useFakeTimers();
+      const connections: Connection[] = [];
+      const { unmount } = renderView(View, connections);
+      await vi.advanceTimersByTimeAsync(0);
+
+      const connection = connections[0];
+      connection.handlers.onState({
+        ...state(drivingHere),
+        leaseId: 'current-drive',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Hand back' }));
+
+      const confirmation = within(screen.getByRole('dialog'));
+      expect(confirmation.queryByRole('textbox')).toBeNull();
+      expect(connection.handBacks).toEqual([]);
+      fireEvent.click(confirmation.getByRole('button', { name: 'Hand back' }));
+      expect(connection.handBacks).toEqual([[null, 'current-drive']]);
+      unmount();
+    }
+  );
 });
 
 describe('Stop watching', () => {
