@@ -34,7 +34,7 @@ search state in a detail route.
 
 ## Scroll-driven bottom dock
 
-- Opt a view in with `useScrollDock(scroller)` from `mobile/float-regions/scroll-dock`; let the pane infer active ownership unless a host supplies a guard.
+- Opt a view in with `useScrollDock(scroller)` from `mobile/float-regions/scroll-dock`; let the pane infer active ownership unless a host supplies a guard. The generic dock is the sole production owner of scroll-direction visibility; PR-specific code retains only scroller registration, sheet/restoration guards, and programmatic scroll suppression.
 - Keep visibility at FloatRegionHost and reuse scroll-intent direction with the 12px threshold; exclude editor descendants from keyboard scroll intent while respecting noneditable boundaries, and reveal for top, ownership loss/unmount, drawers, keyboard and dock focus.
 - Call `suppressProgrammaticScroll()` before imperative jumps/restores or pass a programmatic accessor; clear suppression only on fresh user input.
 - Register controlled and uncontrolled MobileDrawer open accessors in the existing float-region registry, including PickerSheet, without document-wide mutation observers.
@@ -43,6 +43,10 @@ search state in a detail route.
 ## Picker search
 
 Use PickerSheet.Search for the tall filled search in phone picker bodies and immediate-selection sheets; keep desktop popover searches unchanged.
+
+## PR title drawer
+
+Keep PR lifecycle actions and Ask Macro in separate title-drawer sections with 16px gaps and no dividers. The PR Details drawer retains only its guarded state-appropriate primary action.
 
 ## Checks
 

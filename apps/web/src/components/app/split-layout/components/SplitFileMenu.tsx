@@ -514,7 +514,11 @@ function MobileRender(
                       return (
                         <>
                           <Show when={index() > 0}>
-                            <div class="mt-3" />
+                            <div
+                              class={
+                                props.groups.entitySections ? 'mt-4' : 'mt-3'
+                              }
+                            />
                           </Show>
                           <MobileDrawer.Section class="flex flex-col shrink-0">
                             <For
@@ -1046,8 +1050,13 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     return groups;
   });
 
+  const mobileGroups = () =>
+    props.mobileActionGroups?.(actionGroups()) ?? actionGroups();
+
   createEffect(() => {
-    ctx.setTitleFileMenuActions(actionGroups());
+    ctx.setTitleFileMenuActions(
+      isTouchDevice() ? mobileGroups() : actionGroups()
+    );
   });
 
   onCleanup(() => ctx.setTitleFileMenuActions(undefined));
@@ -1070,7 +1079,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
           open={open()}
           onOpenChange={setOpen}
           triggerClass={props.buttonClass}
-          groups={props.mobileActionGroups?.(actionGroups()) ?? actionGroups()}
+          groups={mobileGroups()}
           views={props.mobileViews}
           title={props.mobileTitle}
         />
