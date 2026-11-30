@@ -162,7 +162,7 @@ in
         route = "notify";
         name = "Notification retention: trace flush failed";
         status = "not-ported";
-        reason = "notification_retention_handler is a Lambda: its logs go to CloudWatch Logs (and from there to Datadog), not to Loki. Grafana's CloudWatch datasource could query them with Logs Insights, but the role it uses (`infra/k8s/observability/aws/modules/pod-identity.nix`) has no `logs:StartQuery`; adding it is a change to the cluster's AWS stack (OpenTofu), which needs an apply.";
+        reason = "notification_retention_handler is a Lambda: its logs go to CloudWatch Logs (and from there to Datadog), not to Loki. Grafana's CloudWatch datasource can query them with Logs Insights: its role may run queries on this Lambda's log groups (`grafanaLogGroups` in `infra/k8s/observability/aws/settings.nix`). The rule is still to be written.";
       }
     ];
 }
