@@ -4986,7 +4986,7 @@ export type ContractEventId = string;
 /**
  * What happened, for routines and for the audit log.
  */
-export type ContractEventType = 'contract.created' | 'contract.sent' | 'contract.viewed' | 'contract.signed_by_recipient' | 'contract.completed' | 'contract.declined' | 'contract.voided' | 'contract.expired' | 'audit.disclosure_accepted' | 'audit.reminder_sent' | 'audit.documents_replaced' | 'audit.packets_merged' | 'audit.status_overridden';
+export type ContractEventType = 'contract.created' | 'contract.sent' | 'contract.viewed' | 'contract.signed_by_recipient' | 'contract.completed' | 'contract.declined' | 'contract.voided' | 'contract.expired' | 'audit.disclosure_accepted' | 'audit.reminder_sent' | 'audit.documents_replaced' | 'audit.packets_merged' | 'audit.status_overridden' | 'audit.link_issued' | 'audit.mail_undelivered';
 
 /**
  * A field's box as fractions of its page.
@@ -5214,6 +5214,20 @@ export type ContractPacket = {
      * When the sender voided it.
      */
     voidedAt?: string | null;
+};
+
+/**
+ * The sender's packets that changed since they last looked.
+ */
+export type ContractPacketChanges = {
+    /**
+     * Pass this as `since` next time.
+     */
+    asOf: string;
+    /**
+     * The changed packets, oldest change first.
+     */
+    packets: Array<ContractListedPacket>;
 };
 
 /**
@@ -5503,6 +5517,10 @@ export type ContractStatusOverride = {
  * What the Contracts workspace opens with.
  */
 export type ContractWorkspace = ContractPacketPage & {
+    /**
+     * Pass this as `since` to read what changes from now on.
+     */
+    asOf: string;
     /**
      * The sender's databases, oldest first.
      */
@@ -30175,12 +30193,14 @@ export type ImportContractDocumentData = {
      * The PDF, at most 25 MiB
      */
     body: Array<number>;
+    headers: {
+        /**
+         * The document's name without an extension, percent-encoded UTF-8
+         */
+        'x-macro-document-name': string;
+    };
     path?: never;
     query: {
-        /**
-         * Its name, without an extension.
-         */
-        name: string;
         /**
          * How many pages it has.
          */
@@ -30303,6 +30323,30 @@ export type CreateContractPacketResponses = {
 };
 
 export type CreateContractPacketResponse = CreateContractPacketResponses[keyof CreateContractPacketResponses];
+
+export type ListContractPacketChangesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The `asOf` of the workspace or of the poll before.
+         */
+        since: string;
+    };
+    url: '/contracts/packets/changes';
+};
+
+export type ListContractPacketChangesErrors = {
+    404: ContractsErrorResponse;
+};
+
+export type ListContractPacketChangesError = ListContractPacketChangesErrors[keyof ListContractPacketChangesErrors];
+
+export type ListContractPacketChangesResponses = {
+    200: ContractPacketChanges;
+};
+
+export type ListContractPacketChangesResponse = ListContractPacketChangesResponses[keyof ListContractPacketChangesResponses];
 
 export type DeleteContractDraftData = {
     body?: never;

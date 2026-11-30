@@ -8332,15 +8332,6 @@
         "operationId": "import_contract_document",
         "parameters": [
           {
-            "name": "name",
-            "in": "query",
-            "description": "Its name, without an extension.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "pageCount",
             "in": "query",
             "description": "How many pages it has.",
@@ -8381,6 +8372,15 @@
                   "$ref": "#/components/schemas/ContractConvertedFrom"
                 }
               ]
+            }
+          },
+          {
+            "name": "x-macro-document-name",
+            "in": "header",
+            "description": "The document's name without an extension, percent-encoded UTF-8",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -8599,6 +8599,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contracts/packets/changes": {
+      "get": {
+        "tags": ["contracts"],
+        "operationId": "list_contract_packet_changes",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "The `asOf` of the workspace or of the poll before.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractPacketChanges"
                 }
               }
             }
@@ -41383,7 +41423,9 @@
           "audit.reminder_sent",
           "audit.documents_replaced",
           "audit.packets_merged",
-          "audit.status_overridden"
+          "audit.status_overridden",
+          "audit.link_issued",
+          "audit.mail_undelivered"
         ]
       },
       "ContractFieldBox": {
@@ -41720,6 +41762,25 @@
             "type": ["string", "null"],
             "format": "date-time",
             "description": "When the sender voided it."
+          }
+        }
+      },
+      "ContractPacketChanges": {
+        "type": "object",
+        "description": "The sender's packets that changed since they last looked.",
+        "required": ["packets", "asOf"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Pass this as `since` next time."
+          },
+          "packets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractListedPacket"
+            },
+            "description": "The changed packets, oldest change first."
           }
         }
       },
@@ -42122,8 +42183,13 @@
           },
           {
             "type": "object",
-            "required": ["databases"],
+            "required": ["databases", "asOf"],
             "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Pass this as `since` to read what changes from now on."
+              },
               "databases": {
                 "type": "array",
                 "items": {

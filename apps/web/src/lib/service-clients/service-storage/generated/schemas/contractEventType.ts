@@ -26,4 +26,6 @@ export const ContractEventType = {
   auditdocuments_replaced: 'audit.documents_replaced',
   auditpackets_merged: 'audit.packets_merged',
   auditstatus_overridden: 'audit.status_overridden',
+  auditlink_issued: 'audit.link_issued',
+  auditmail_undelivered: 'audit.mail_undelivered',
 } as const;

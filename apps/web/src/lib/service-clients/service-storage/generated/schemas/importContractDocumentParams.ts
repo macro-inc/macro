@@ -10,10 +10,6 @@ import type { ContractDocumentSource } from './contractDocumentSource';
 
 export type ImportContractDocumentParams = {
   /**
-   * Its name, without an extension.
-   */
-  name: string;
-  /**
    * How many pages it has.
    * @minimum 0
    */

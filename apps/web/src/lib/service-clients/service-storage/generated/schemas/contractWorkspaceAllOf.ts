@@ -7,6 +7,8 @@
 import type { ContractDatabase } from './contractDatabase';
 
 export type ContractWorkspaceAllOf = {
+  /** Pass this as `since` to read what changes from now on. */
+  asOf: string;
   /** The sender's databases, oldest first. */
   databases: ContractDatabase[];
 };
