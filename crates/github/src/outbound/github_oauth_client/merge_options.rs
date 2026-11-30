@@ -102,10 +102,14 @@ fn method(value: &str) -> Option<GithubMergeMethod> {
     }
 }
 
-fn refusal(error: Option<GraphqlError>) -> GithubError {
-    if error.as_ref().and_then(|error| error.kind.as_deref()) == Some("RATE_LIMITED") {
+fn refusal(errors: Vec<GraphqlError>) -> GithubError {
+    if errors
+        .iter()
+        .any(|error| error.kind.as_deref() == Some("RATE_LIMITED"))
+    {
         return upstream(UpstreamFailure::RateLimited { retry_after: None });
     }
+    let error = errors.into_iter().next();
     let rejection = error
         .as_ref()
         .map(|error| match error.kind.as_deref() {
@@ -137,13 +141,13 @@ impl GithubOauthImpl {
             )
             .await?;
         if !response.errors.is_empty() {
-            return Err(refusal(response.errors.into_iter().next()));
+            return Err(refusal(response.errors));
         }
         response
             .data
             .and_then(|data| data.repository)
             .map(|repo| repo.settings())
-            .ok_or_else(|| refusal(response.errors.into_iter().next()))
+            .ok_or_else(|| refusal(response.errors))
     }
 
     pub(super) async fn read_pull_request_merge_options(
@@ -161,14 +165,14 @@ impl GithubOauthImpl {
             )
             .await?;
         if !response.errors.is_empty() {
-            return Err(refusal(response.errors.into_iter().next()));
+            return Err(refusal(response.errors));
         }
         let repository = response
             .data
             .and_then(|data| data.repository)
-            .ok_or_else(|| refusal(None))?;
+            .ok_or_else(|| refusal(Vec::new()))?;
         let settings = repository.settings();
-        let pull_request = repository.pull_request.ok_or_else(|| refusal(None))?;
+        let pull_request = repository.pull_request.ok_or_else(|| refusal(Vec::new()))?;
         let allowed_merge_methods = [
             GithubMergeMethod::Merge,
             GithubMergeMethod::Squash,
@@ -235,7 +239,7 @@ impl GithubOauthImpl {
             GithubAutoMergeOperation::Enable => (
                 "mutation($input: EnablePullRequestAutoMergeInput!) { enablePullRequestAutoMerge(input: $input) { clientMutationId } }",
                 serde_json::json!({ "pullRequestId": pull_request_id,
-                    "mergeMethod": merge_method.ok_or_else(|| refusal(None))?.as_str().to_uppercase() }),
+                    "mergeMethod": merge_method.ok_or_else(|| refusal(Vec::new()))?.as_str().to_uppercase() }),
             ),
             GithubAutoMergeOperation::Disable => (
                 "mutation($input: DisablePullRequestAutoMergeInput!) { disablePullRequestAutoMerge(input: $input) { clientMutationId } }",
@@ -261,11 +265,11 @@ impl GithubOauthImpl {
         let response: GraphqlResponse<serde_json::Value> = self
             .graphql(token, query, serde_json::json!({ "input": input }))
             .await?;
-        if let Some(error) = response.errors.into_iter().next() {
-            return Err(refusal(Some(error)));
+        if !response.errors.is_empty() {
+            return Err(refusal(response.errors));
         }
         if response.data.is_none() {
-            return Err(refusal(None));
+            return Err(refusal(Vec::new()));
         }
         Ok(())
     }
