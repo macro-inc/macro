@@ -1,5 +1,10 @@
 import { queryClient } from '@queries/client';
+import { connectorKeys } from '@queries/connectors/keys';
 import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
+import {
+  ROUTINE_APPS_ERROR,
+  type RoutineAppsError,
+} from '@service-scheduled-action/routine-apps';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { render } from 'solid-js/web';
@@ -41,6 +46,15 @@ const routine: ScheduledAction = {
   next_run_at: '2026-09-29T09:00:00Z',
 };
 const other: ScheduledAction = { ...routine, id: 'other', name: 'Other' };
+
+function appsRefusal(reason: string): RoutineAppsError {
+  return {
+    code: ROUTINE_APPS_ERROR,
+    reason,
+    apps: ['GitHub'],
+    message: 'Refused',
+  };
+}
 
 let dispose: (() => void) | undefined;
 
@@ -285,28 +299,47 @@ describe('routine analytics', () => {
     });
   });
 
-  it('refetches history after a refused run, which sends no stopped update', async () => {
+  it('refetches history and connections after a refusal over apps, and nothing else', async () => {
     const history = scheduledActionKeys.history({ scheduleId: 'routine' });
     const detail = scheduledActionKeys.detail({ scheduleId: 'routine' });
-    queryClient.setQueryData(history.queryKey, []);
-    queryClient.setQueryData(detail.queryKey, agentRoutine);
+    const connectors = connectorKeys.list;
+    const seed = () => {
+      queryClient.setQueryData(history.queryKey, []);
+      queryClient.setQueryData(detail.queryKey, agentRoutine);
+      queryClient.setQueryData(connectors.queryKey, []);
+    };
+    const invalidated = (queryKey: readonly unknown[]) =>
+      queryClient.getQueryState(queryKey)?.isInvalidated;
     const mutations = mountRoutineMutations();
 
+    seed();
     runNow.mockResolvedValueOnce(ok({}));
     await mutations.run.mutateAsync({ scheduleId: 'routine' });
-    expect(queryClient.getQueryState(history.queryKey)?.isInvalidated).toBe(
-      false
-    );
+    expect(invalidated(history.queryKey)).toBe(false);
 
-    runNow.mockResolvedValueOnce(err([{ message: 'Refused' }]));
+    // Another run is going: its pending row must stay.
+    runNow.mockResolvedValueOnce(err([{ code: 'HTTP_ERROR', message: '409' }]));
     await expect(
       mutations.run.mutateAsync({ scheduleId: 'routine' })
     ).rejects.toBeDefined();
-    expect(queryClient.getQueryState(history.queryKey)?.isInvalidated).toBe(
-      true
-    );
-    expect(queryClient.getQueryState(detail.queryKey)?.isInvalidated).toBe(
-      true
-    );
+    expect(invalidated(history.queryKey)).toBe(false);
+    expect(invalidated(detail.queryKey)).toBe(false);
+    expect(invalidated(connectors.queryKey)).toBe(false);
+
+    runNow.mockResolvedValueOnce(err([appsRefusal('apps_unsupported')]));
+    await expect(
+      mutations.run.mutateAsync({ scheduleId: 'routine' })
+    ).rejects.toBeDefined();
+    expect(invalidated(history.queryKey)).toBe(true);
+    expect(invalidated(detail.queryKey)).toBe(true);
+    expect(invalidated(connectors.queryKey)).toBe(false);
+
+    seed();
+    runNow.mockResolvedValueOnce(err([appsRefusal('apps_not_connected')]));
+    await expect(
+      mutations.run.mutateAsync({ scheduleId: 'routine' })
+    ).rejects.toBeDefined();
+    expect(invalidated(history.queryKey)).toBe(true);
+    expect(invalidated(connectors.queryKey)).toBe(true);
   });
 });

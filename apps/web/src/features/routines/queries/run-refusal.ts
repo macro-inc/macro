@@ -1,7 +1,10 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { ThrownResultError } from '@core/util/result';
 import { RoutineAppsCode } from '@service-scheduled-action/generated/schemas';
-import { isRoutineAppsError } from '@service-scheduled-action/routine-apps';
+import {
+  isRoutineAppsError,
+  type RoutineAppsError,
+} from '@service-scheduled-action/routine-apps';
 import { match } from 'ts-pattern';
 
 /**
@@ -10,8 +13,7 @@ import { match } from 'ts-pattern';
  * a refusal that names no app, whose own message says what to do.
  */
 export function runRefusalMessage(error: unknown): string | undefined {
-  if (!(error instanceof ThrownResultError)) return;
-  const refusal = error.errors.find(isRoutineAppsError);
+  const refusal = routineAppsRefusal(error);
   if (!refusal || refusal.apps.length === 0) return;
   const reason = refusal.reason;
   if (!isRoutineAppsCode(reason)) return refusal.message;
@@ -29,6 +31,14 @@ export function runRefusalMessage(error: unknown): string | undefined {
       t('routineMenu.appsUnsupported', params)
     )
     .exhaustive(() => refusal.message);
+}
+
+/** The scheduler's refusal of a run over its routine's apps, if `error` is one. */
+export function routineAppsRefusal(
+  error: unknown
+): RoutineAppsError | undefined {
+  if (!(error instanceof ThrownResultError)) return;
+  return error.errors.find(isRoutineAppsError);
 }
 
 function isRoutineAppsCode(value: string): value is RoutineAppsCode {
