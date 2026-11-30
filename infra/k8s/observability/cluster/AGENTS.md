@@ -80,9 +80,11 @@ The [README](README.md) has the application list, bootstrap and contract with
 - The backends take retention, limits and features from the single host's
   `infra/stacks/observability/nixos/backend-config.nix`: a change there changes this
   render too, so re-render and commit both.
-- Backend replicas spread one per zone with `DoNotSchedule`, and there is one node
-  per zone: a replica whose node is gone stays Pending until its zone has a node
-  again, rather than doubling up in another zone (its gp3 volume is zonal anyway).
+- Backend replicas spread one per zone with `DoNotSchedule`, and each zone has two
+  nodes: a replica on a drained or deleted node can move only to the other node in
+  its zone (its gp3 volume is zonal), and stays Pending if that node lacks room.
+  One on a node that stops answering stays Terminating until the node answers or
+  is deleted.
 - Mimir is hand-written (`modules/backends/mimir.nix`), not a chart: bump its image
   there, and its push path is `/api/v1/push`, not Prometheus' `/api/v1/write`.
 - A change to the host's `nixos/grafana.nix`, `nixos/grafana-provisioning/` or

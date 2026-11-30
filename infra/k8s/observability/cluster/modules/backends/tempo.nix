@@ -145,8 +145,10 @@ in
               }
             ];
           };
-          extraEnv = goMemLimit 4096;
-          resources = resources "2Gi" "4Gi";
+          # 2.2-2.5 GiB at 31k spans a second in; requested near what the
+          # busiest minute uses so the scheduler leaves room for it.
+          extraEnv = goMemLimit 5120;
+          resources = resources "3Gi" "5Gi";
         };
         # One per zone, so each sampler sends to the one in its own zone (the
         # Service below). Its gRPC connection is long-lived: with two, all

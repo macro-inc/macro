@@ -18,7 +18,7 @@ data:
     // released within the wait.
     otelcol.processor.memory_limiter "spans" {
       check_interval = "1s"
-      limit = "3GiB"
+      limit = "6GiB"
       spike_limit = "512MiB"
       output { traces = [otelcol.processor.transform.root.input] }
     }
@@ -137,7 +137,7 @@ data:
 
     otelcol.processor.tail_sampling "traces" {
       decision_wait = "30s"
-      num_traces = 150000
+      num_traces = 250000
       // One shard: each has its own rate limiters, so more would multiply every
       // budget. Late spans follow a trace that was kept. One that was dropped is
       // forgotten once another is dropped, so its late spans are judged again and

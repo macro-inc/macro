@@ -64,10 +64,14 @@ rec {
     # apply, drain the old group's nodes, then remove it and apply again:
     # changing a group's type in place replaces the group, and every node
     # with it, at once.
+    # Six spread over three zones: two in each, so a replica pinned to its
+    # zone's volume can move to the other node there, and room for the memory
+    # prod's busiest minute (57,500 spans a second) needs. With three, one
+    # ran out of memory at 45,000 (the cluster's README).
     nodeGroups = {
       observability-xlarge = {
         instanceType = "m7g.xlarge";
-        count = 3;
+        count = 6;
       };
     };
     nodes = {

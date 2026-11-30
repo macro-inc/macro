@@ -50,7 +50,7 @@ spec:
             - -config.file=/conf/tempo.yaml
           env:
             - name: GOMEMLIMIT
-              value: 3481MiB
+              value: 4352MiB
             - name: GOGC
               value: "80"
           image: docker.io/grafana/tempo:2.10.7
@@ -80,10 +80,10 @@ spec:
             timeoutSeconds: 1
           resources:
             limits:
-              memory: 4Gi
+              memory: 5Gi
             requests:
               cpu: 50m
-              memory: 2Gi
+              memory: 3Gi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
