@@ -910,11 +910,14 @@ export class CacheWorkerCore {
       const step = await writeAttachmentFacts();
       // A batch commits, so the WAL may be due for a copy afterwards.
       this.checkpointPending = true;
+      // Its COMMIT waits for the WAL flush, as a request's write does. A step
+      // that ran no batch can still commit (the one that records the facts
+      // complete once the last doubted shadow is gone); a flush with nothing
+      // appended does nothing.
+      this.unflushedSince ??= this.now();
       more = !step.done;
       if (step.done) this.attachmentFactsPending = false;
       if (step.ran) {
-        // Its COMMIT waits for the WAL flush, as a request's write does.
-        this.unflushedSince ??= this.now();
         this.telemetry.record({
           name: 'graphql_cache.attachment_facts',
           operationCategory: 'storage',

@@ -5030,6 +5030,44 @@ describe('CacheWorkerCore', () => {
     expect(writeAttachmentFacts).toHaveBeenCalledTimes(4);
   });
 
+  it('flushes the WAL after an attachment step that ran no batch', async () => {
+    // The step that finds the last doubted shadow gone records the facts as
+    // complete, a COMMIT, while it reports `ran: false`.
+    const order: string[] = [];
+    const writeAttachmentFacts = vi.fn(async () => {
+      order.push('facts');
+      return { documents: 0, done: true, ran: false };
+    });
+    const flushWal = vi.fn(async () => {
+      order.push('flush');
+      return true;
+    });
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        ...walFlushEngine(order, flushWal),
+        writeAttachmentFacts,
+      }),
+    });
+    const quiet = quietTimer();
+    const delay = delayTimer();
+    const core = new CacheWorkerCore({
+      monotonicNow: () => 0,
+      afterArrivedMessages: (resume) => queueMicrotask(resume),
+      afterQuiet: quiet.afterQuiet,
+      afterDelay: delay.afterDelay,
+    });
+    const requests = walFlushRequests(core);
+    await openAndFlush(requests, delay, flushWal, order);
+
+    quiet.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts']));
+    await settle();
+    expect(delay.armed()).toEqual([250]);
+    delay.elapse();
+    await vi.waitFor(() => expect(order).toEqual(['facts', 'flush']));
+    expect(writeAttachmentFacts).toHaveBeenCalledTimes(1);
+  });
+
   it('records no batch for a cache that already has its attachment facts', async () => {
     const writeAttachmentFacts = vi
       .fn()
