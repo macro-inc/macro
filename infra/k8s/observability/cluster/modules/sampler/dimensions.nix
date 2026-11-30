@@ -11,8 +11,8 @@
 #   (`traces_operations_*`). A span that may carry a URL (and has no route or
 #   template) gets its method alone, and a name with a `/` in it is never
 #   used, so paths never become series. A template loses its query, and its
-#   segments with a digit in them become `{id}`. A method outside HTTP's own
-#   is `_OTHER`.
+#   segments of six characters or more with a digit become `{id}`. A method
+#   outside HTTP's own is `_OTHER`.
 # - `peer`: who a call or message goes to: `peer.service`, else the database
 #   (system and name), the messaging system, or the host it calls. A
 #   service's host under macro.com is kept whole, a known provider's is its
@@ -68,11 +68,25 @@ let
   provider = ''(?:^|\\.)(?P<domain>${providers})$'';
   # Path segments of six characters or more with a digit in them, in a URL
   # template a sender built by hand.
-  opaque = [
-    ''replace_pattern(${apm "template"}, "[?#].*$", "")''
-    ''replace_pattern(${apm "template"}, "/[^/{}]{5,}[0-9][^/{}]*", "/{id}")''
-    ''replace_pattern(${apm "template"}, "/[^/{}]*[0-9][^/{}]{5,}", "/{id}")''
-  ];
+  # One alternative per position of the digit, so the segment is six or more
+  # characters wherever the digit falls.
+  opaque =
+    let
+      c = "[^/{}]";
+      at =
+        before:
+        let
+          after = 5 - before;
+          head = if before == 5 then "${c}{5,}" else "${c}{${toString before}}";
+          tail = if before == 5 then "" else "${c}{${toString after},}";
+        in
+        "${head}[0-9]${tail}";
+      segment = "/(?:${lib.concatMapStringsSep "|" at (lib.range 0 5)})${c}*";
+    in
+    [
+      ''replace_pattern(${apm "template"}, "[?#].*$", "")''
+      ''replace_pattern(${apm "template"}, "${segment}", "/{id}")''
+    ];
   methods = "^(GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)$";
   set =
     target: value: conditions:

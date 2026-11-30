@@ -135,7 +135,9 @@ otelcol.connector.spanmetrics "versions" {
   dimension { name = "service.version" }
   // Each version is counted apart and expires 15 minutes after its last
   // span, so a service that deploys all day keeps counting new versions.
-  resource_metrics_key_attributes = ["service.name", "service.version", "deployment.environment"]
+  // Not the environment: a span may name its own, and two keys must never
+  // write one series.
+  resource_metrics_key_attributes = ["service.name", "service.version"]
   aggregation_cardinality_limit = 100
   metrics_flush_interval = "30s"
   metrics_expiration = "15m"
