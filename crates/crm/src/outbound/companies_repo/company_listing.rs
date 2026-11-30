@@ -84,6 +84,17 @@ impl CompaniesRepositoryImpl {
         let cursor_ts = cursor.as_ref().map(|c| c.last_sort_ts);
         let cursor_id = cursor.as_ref().map(|c| c.last_id.to_string());
         let cursor_name = cursor.and_then(|c| c.last_name);
+        // The name of every candidate is read before the page is cut, so the
+        // read grows with the team.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let rows = sqlx::query_file_as!(
             CompanySoupRow,
             "src/outbound/companies_repo/list_companies_by_name.sql",
@@ -97,9 +108,12 @@ impl CompaniesRepositoryImpl {
             cursor_name,
             user_id,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         Ok(fold_company_soup_rows(rows))
     }

@@ -38,7 +38,7 @@ named AS (
         candidates.id,
         candidates.last_interaction,
         lower(COALESCE(
-            NULLIF(BTRIM(COALESCE(candidates.custom_name, dd.name)), ''),
+            NULLIF(BTRIM(COALESCE(candidates.custom_name, directory.name)), ''),
             primary_domain.domain
         )) COLLATE "und-x-icu" AS sort_name
     FROM candidates
@@ -48,8 +48,15 @@ named AS (
         ORDER BY d.created_at, d.id
         LIMIT 1
     ) primary_domain ON TRUE
-    LEFT JOIN crm_domain_directory dd
-        ON LOWER(dd.domain) = LOWER(primary_domain.domain)
+    -- One probe of the directory's domain index per company, and none for a
+    -- custom name: joined plainly, a page past the first was planned as a
+    -- scan of the whole directory.
+    LEFT JOIN LATERAL (
+        SELECT dd.name FROM crm_domain_directory dd
+        WHERE candidates.custom_name IS NULL
+          AND LOWER(dd.domain) = LOWER(primary_domain.domain)
+        LIMIT 1
+    ) directory ON TRUE
 ),
 page AS (
     -- Keyset seek past the previous page's last row (NULL = first page). A
@@ -77,6 +84,17 @@ page AS (
         last_interaction DESC,
         id DESC
     LIMIT $3
+),
+-- The page's view times, read once: either history index bounds the read by
+-- the page's ids or by the viewer's company history. A per-company seek,
+-- planned for the viewer's parameters, sorted their whole history for every
+-- company; unmaterialized, a page estimated at one row repeated this read
+-- for every company.
+viewed AS MATERIALIZED (
+    SELECT "itemId", "updatedAt" FROM "UserHistory"
+    WHERE "userId" = $9
+      AND "itemType" = 'crm_company'
+      AND "itemId" = ANY (ARRAY(SELECT id::text FROM page))
 )
 SELECT
     c.id                 AS "company_id!",
@@ -93,17 +111,7 @@ SELECT
     uh."updatedAt"::timestamptz AS "viewed_at?"
 FROM page
 JOIN crm_companies c ON c.id = page.id
-LEFT JOIN LATERAL (
-    -- Seek one row by the full history primary key, as the timestamp
-    -- listing does for explicit ids.
-    SELECT "userId", "itemId", "itemType", "updatedAt"
-    FROM "UserHistory"
-    WHERE ("userId", "itemId", "itemType") >= ($9, c.id::text, 'crm_company')
-    ORDER BY "userId", "itemId", "itemType"
-    LIMIT 1
-) uh ON uh."userId" = $9
-    AND uh."itemId" = c.id::text
-    AND uh."itemType" = 'crm_company'
+LEFT JOIN viewed uh ON uh."itemId" = c.id::text
 LEFT JOIN crm_domains d ON d.company_id = c.id
 LEFT JOIN crm_domain_directory dd
     ON LOWER(dd.domain) = LOWER(d.domain)
