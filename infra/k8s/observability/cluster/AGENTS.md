@@ -60,6 +60,9 @@ The [README](README.md) has the application list, bootstrap and contract with
   `MAPPING.md` too.
 - Change an SLO: the host stack's `grafana-provisioning/slo/objectives.nix`;
   render writes `slo/SLO.md` too.
+- Port or change a Datadog dashboard: the host stack's
+  `grafana-provisioning/datadog-dashboards/`; render writes its `MAPPING.md`
+  and a dashboard ConfigMap each.
 
 ## Checks
 

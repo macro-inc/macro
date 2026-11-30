@@ -812,8 +812,11 @@ Tempo spans link to the service's logs in a time window and its generated metric
 logs carrying an OTLP trace ID link back to the trace. FireLens logs do not always
 carry trace IDs, so service/time correlation is not a claim of exact trace-to-log
 matching. Service graph edges require correctly related client/server spans.
-Profiles, production/full database-query parity, RUM/session replay, and complete
-Datadog dashboard/monitor migration remain separate coverage work.
+Profiles, production/full database-query parity and RUM/session replay remain
+separate coverage work. Datadog's dashboards are ported to
+`nixos/grafana-provisioning/datadog-dashboards/` (tag `from-datadog`); its
+`MAPPING.md` says, panel by panel, which show prod data and what each still
+waits on.
 
 ### Provisioned dashboards and alerts
 
