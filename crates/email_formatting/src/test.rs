@@ -33,9 +33,11 @@ fn digest_logo_keeps_the_png_aspect_ratio() {
     .render()
     .unwrap();
     let html = html.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(html.contains(
-        r#"src="https://macro.com/app/macro-logo-orange.png" width="54" height="36""#
-    ));
+    assert!(
+        html.contains(
+            r#"src="https://macro.com/app/macro-logo-orange.png" width="54" height="36""#
+        )
+    );
 }
 
 #[test]

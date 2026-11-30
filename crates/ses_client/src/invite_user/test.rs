@@ -15,9 +15,11 @@ fn escapes_organization_html() {
 fn logo_keeps_the_png_aspect_ratio() {
     let result = build_user_invite_message("Acme", "prod");
     let result = result.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(result.contains(
-        r#"src="https://macro.com/app/macro-logo-orange.png" width="54" height="36""#
-    ));
+    assert!(
+        result.contains(
+            r#"src="https://macro.com/app/macro-logo-orange.png" width="54" height="36""#
+        )
+    );
 }
 
 #[test]
