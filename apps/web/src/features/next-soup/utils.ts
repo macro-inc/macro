@@ -89,6 +89,7 @@ import {
   type UnifiedNotification,
 } from '@notifications';
 import { openRuntimesSettings } from '@notifications/notification-navigation';
+import { newestRowNotification } from '@notifications/row-notification';
 import {
   isTopLevelChannelNotification,
   isUnseenChannelInvite,
@@ -527,6 +528,20 @@ export function getDocumentCommentTarget(entity: {
 
   const notification = getDocumentCommentNotification(entity);
   return notification && getDocumentCommentLocation(notification, document);
+}
+
+/**
+ * The discussion message a project row opens at: the one its newest
+ * outstanding notification names, as a document row opens at its comment.
+ */
+export function getProjectDiscussionId(entity: {
+  type: string;
+}): string | undefined {
+  if (entity.type !== 'initiative' || !isWithNotification(entity)) return;
+  const metadata = newestRowNotification(entity)?.notification_metadata;
+  return metadata?.tag === 'initiative_discussion'
+    ? metadata.content.messageId
+    : undefined;
 }
 
 /**
@@ -989,9 +1004,14 @@ function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
     match(entity)
       // The Tasks-hosted route carries the project's own identity, so an open
       // project split is reused; the legacy component would mount a redirect
-      // shim beside it.
+      // shim beside it. Like a document row's comment (`commentParams` in
+      // `openEntity`), the discussion message is a desktop target only.
       .with({ type: 'initiative' }, (entity) =>
-        projectHostedContent(entity.id, 'overview')
+        projectHostedContent(
+          entity.id,
+          'overview',
+          isTouchDevice() ? undefined : getProjectDiscussionId(entity)
+        )
       )
       .with({ type: 'document' }, (entity) => {
         const { id, fileType, subType } = entity;

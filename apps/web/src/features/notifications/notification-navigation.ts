@@ -42,6 +42,7 @@ import { match, P } from 'ts-pattern';
 import { shareEntity } from '../access-requests/core/types';
 import { externalChatContent } from '../external-view/hosted-content';
 import { projectRouteId } from '../projects/core/route';
+import { projectHostedContent } from '../projects/open-project';
 import { routineContent } from '../routines/routine-navigation';
 import {
   getDocumentCommentLocation,
@@ -150,6 +151,31 @@ function openSplitIfNotOpen(
 }
 
 /**
+ * Open a project, at a discussion message when one is given, through its
+ * Tasks-hosted identity. A project already on screen is reused and moved to
+ * the message in place; the legacy route id matches no open project, so it
+ * would open a redirect shim beside it.
+ */
+function openProjectSplit(
+  layoutManager: SplitManager,
+  id: string,
+  discussionId: string | undefined,
+  options: OpenOptions
+) {
+  const content = projectHostedContent(id, 'overview', discussionId);
+  const existing = layoutManager.getSplitByContent('initiative', id);
+  if (!existing) {
+    openContent(layoutManager, content, options);
+    return;
+  }
+  if (discussionId) {
+    existing.replace({ next: content, mergeHistory: true, referredFrom: null });
+  }
+  existing.activate();
+  options.onApplied?.();
+}
+
+/**
  * Open a company or contact, scrolled to `commentId` in its Discussion when
  * one is given. Desktop shows records in Customers, which takes the comment
  * from its route.
@@ -254,12 +280,7 @@ function openPingLink(
     }
 
     if (notification.entity_type === 'initiative') {
-      openSplitIfNotOpen(
-        lm,
-        'component',
-        projectRouteId({ id, section: 'overview' }),
-        options
-      );
+      openProjectSplit(lm, id, undefined, options);
       return;
     }
 
@@ -733,16 +754,11 @@ function getSupportedHandler(
         )
           return null;
         return async (lm: SplitManager, newSplit = false) => {
-          openSplitIfNotOpen(
-            lm,
-            'component',
-            projectRouteId({
-              id: notification.entity_id,
-              section: 'overview',
-              discussionId: meta.content.messageId,
-            }),
-            { newSplit, sourceHandle, onApplied }
-          );
+          openProjectSplit(lm, notification.entity_id, meta.content.messageId, {
+            newSplit,
+            sourceHandle,
+            onApplied,
+          });
         };
       })
       .with(

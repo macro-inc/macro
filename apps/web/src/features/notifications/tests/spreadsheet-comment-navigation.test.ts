@@ -14,6 +14,7 @@ vi.mock('../notification-stacking', () => ({
   stackNotifications: vi.fn(),
 }));
 
+import { paneRoute } from '@app/routes/app-route';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { openShareModal } from '@core/component/TopBar/shareModal';
 import { isFeatureEnabled } from '@core/constant/featureFlags';
@@ -255,12 +256,13 @@ it.each([
   }
 );
 
-it('opens a project notification at the exact discussion in a native component view', async () => {
+it('opens a project notification at the exact discussion, retargeting a project already open', async () => {
   vi.mocked(isFeatureEnabled).mockReturnValue(true);
   const projectId = '01992d2f-8444-7000-8000-000000000001';
   const messageId = '01992d2f-8444-7000-8000-000000000002';
   const open = vi.fn();
   const activate = vi.fn();
+  const replace = vi.fn();
   const layout = {
     getSplitByContent: vi.fn(() => undefined as unknown),
     openWithSplit: open,
@@ -274,8 +276,18 @@ it('opens a project notification at the exact discussion in a native component v
     },
   } as UnifiedNotification;
   const target = {
-    type: 'component',
-    id: `initiative-view~${projectId}~overview~${messageId}`,
+    type: 'initiative',
+    id: projectId,
+    entryMetadata: {
+      route: paneRoute(
+        { id: 'view-tasks', params: {} },
+        { id: 'tasks-project', params: { projectId, section: 'overview' } }
+      ),
+      search: {
+        tasks: { tab: ['projects'] },
+        project: { discussionId: [messageId] },
+      },
+    },
   };
   const result = await openNotification(
     notification,
@@ -283,13 +295,19 @@ it('opens a project notification at the exact discussion in a native component v
     true
   );
   expect(result.isOk()).toBe(true);
+  expect(layout.getSplitByContent).toHaveBeenCalledWith('initiative', projectId);
   expect(open).toHaveBeenCalledWith(
     target,
     expect.objectContaining({ preferNewSplit: true })
   );
-  layout.getSplitByContent.mockReturnValue({ activate });
+  layout.getSplitByContent.mockReturnValue({ activate, replace });
   open.mockClear();
   await openNotification(notification, layout as unknown as SplitManager);
+  expect(replace).toHaveBeenCalledExactlyOnceWith({
+    next: target,
+    mergeHistory: true,
+    referredFrom: null,
+  });
   expect(activate).toHaveBeenCalledOnce();
   expect(open).not.toHaveBeenCalled();
 });
@@ -386,8 +404,15 @@ it('opens a ping on a project, an event and a contact', async () => {
   );
   expect(project.isOk()).toBe(true);
   expect(layout.getSplitByContent).toHaveBeenCalledWith(
-    'component',
-    expect.stringContaining('11111111-1111-4111-8111-111111111111~overview')
+    'initiative',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'initiative',
+      id: '11111111-1111-4111-8111-111111111111',
+    }),
+    expect.anything()
   );
 
   const event = await openNotification(

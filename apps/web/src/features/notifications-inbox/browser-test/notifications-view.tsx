@@ -56,11 +56,14 @@ declare global {
     __inboxOpened: string[];
     /** Each row and notification the view previewed, in order. */
     __inboxShown: InboxShownRow[];
+    /** Each row the feed marked seen, in order. */
+    __inboxSeen: string[];
   }
 }
 window.__inboxDone = [];
 window.__inboxOpened = [];
 window.__inboxShown = [];
+window.__inboxSeen = [];
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.test',
@@ -134,6 +137,49 @@ const dmRow = (
 
 // `?links`: the list ends with a stack whose messages hold links.
 const LINKS = new URLSearchParams(location.search).has('links');
+// `?project`: the list ends with a comment on a project's discussion.
+const PROJECT = new URLSearchParams(location.search).has('project');
+
+const projectCommentRow = (at: number): NotificationInboxRow => ({
+  id: 'project-comment',
+  type: 'discussion_messages',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: at,
+  actor: { kind: 'user', id: idOf('Ana') },
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'initiative',
+      id: '01a1899a-b629-7e50-8e65-079fca623856',
+      name: 'Roadmap',
+      ownerId: idOf('Leo'),
+    },
+    notifications: [
+      {
+        id: 'project-comment-1',
+        entity_type: 'initiative',
+        entity_id: '01a1899a-b629-7e50-8e65-079fca623856',
+        sender_id: idOf('Ana'),
+        created_at: new Date(at).toISOString(),
+        notification_event_type: 'initiative_discussion',
+        notification_metadata: {
+          tag: 'initiative_discussion',
+          content: {
+            projectName: 'Roadmap',
+            owner: idOf('Leo'),
+            reason: 'owner',
+            messageId: '01a1899a-b629-7e50-8e65-079fca623857',
+            threadId: '01a1899a-b629-7e50-8e65-079fca623857',
+            text: 'Ready for review',
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
 
 // A two-notification stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
@@ -151,6 +197,7 @@ const ROWS: NotificationInboxRow[] = [
         ]),
       ]
     : []),
+  ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
 ];
 
 /** A feed over `ROWS` that hides done rows at once, as the real one does. */
@@ -188,7 +235,9 @@ function createFixtureFeed(): InboxFeedSource {
       return hide([notification.id]);
     },
     clear: async () => ({ count: 0, complete: true, undo: async () => {} }),
-    markSeen: async () => {},
+    markSeen: async (rows) => {
+      for (const row of rows) window.__inboxSeen.push(row.id);
+    },
   };
 }
 

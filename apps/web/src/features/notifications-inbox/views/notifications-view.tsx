@@ -31,6 +31,7 @@ import { TOKENS } from '@core/hotkey/tokens';
 import { isModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import EmptyStateInboxTrayGraphic from '@design/empty-state-inbox-tray.svg';
 import { formatTimestamp } from '@entity/utils/timestamp';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -119,6 +120,11 @@ import {
 import { calendarSelection, previewTargetFor } from './inbox-preview-target';
 import { InboxRowAvatar } from './inbox-row-avatar';
 import { NotificationsNoneSelected } from './notifications-none-selected';
+
+const InboxProjectPreview = lazyNamed(
+  () => import('./inbox-project-preview'),
+  'InboxProjectPreview'
+);
 
 type ActivationMetadata = { event?: MouseEvent; newSplit?: boolean };
 /** Stepping through the list and moving on from a done row replace the entry. */
@@ -1069,19 +1075,33 @@ export function NotificationsView(props: NotificationsViewProps) {
                     <Suspense>
                       <SplitRouter.Outlet
                         fallback={() => (
-                          <Show
-                            when={previewTarget()}
-                            fallback={<NotificationsNoneSelected />}
-                          >
-                            <PreviewPanel
-                              target={previewTarget()}
-                              navigationRequest={selection.navigationRequest()}
-                              focusRequest={previewComposerFocus()}
-                              onEscapeToList={focusList}
-                              orchestrator={orchestrator}
-                              splitPanelContext={panel}
-                            />
-                          </Show>
+                          <Switch fallback={<NotificationsNoneSelected />}>
+                            <Match
+                              when={
+                                previewTarget()?.blockType === 'initiative' &&
+                                previewTarget()
+                              }
+                            >
+                              {(target) => (
+                                <InboxProjectPreview
+                                  target={target()}
+                                  navigationRequest={selection.navigationRequest()}
+                                  splitPanelContext={panel}
+                                  onDelete={() => closePreview()}
+                                />
+                              )}
+                            </Match>
+                            <Match when={previewTarget()}>
+                              <PreviewPanel
+                                target={previewTarget()}
+                                navigationRequest={selection.navigationRequest()}
+                                focusRequest={previewComposerFocus()}
+                                onEscapeToList={focusList}
+                                orchestrator={orchestrator}
+                                splitPanelContext={panel}
+                              />
+                            </Match>
+                          </Switch>
                         )}
                       />
                     </Suspense>
