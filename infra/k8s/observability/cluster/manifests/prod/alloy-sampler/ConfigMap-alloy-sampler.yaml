@@ -18,7 +18,7 @@ data:
     // released within the wait.
     otelcol.processor.memory_limiter "spans" {
       check_interval = "1s"
-      limit = "3GiB"
+      limit = "5GiB"
       spike_limit = "512MiB"
       output { traces = [otelcol.processor.transform.root.input] }
     }

@@ -27,13 +27,15 @@ let
   sampling = import ./policies.nix { inherit lib; } { inherit replicas; };
 
   # Spans wait this long for the rest of their trace. Sized with the load
-  # test in the README: at 38k spans/s over three replicas each held about
-  # 80k traces and 1.8 GiB.
+  # tests in the README: memory grows with spans a second times
+  # DECISION_WAIT, about 1.7 GiB a replica at 31k spans/s, so prod's busiest
+  # minute (57.5k) needs about 3.2 GiB under the limiter's soft limit
+  # (MEMORY_LIMIT - MEMORY_SPIKE).
   values = {
     DECISION_WAIT = "30s";
     NUM_TRACES = "150000";
     SAMPLED_CACHE = "500000";
-    MEMORY_LIMIT = "3GiB";
+    MEMORY_LIMIT = "5GiB";
     MEMORY_SPIKE = "512MiB";
     MIMIR_PUSH = endpoints.mimir.push;
     TEMPO = endpoints.tempo.otlpGrpc;
@@ -110,12 +112,14 @@ in
           ];
           securityContext = workload.containerSecurity;
           lifecycle.preStop.sleep.seconds = 45;
+          # Requested at what prod's busiest minute uses, so the scheduler
+          # doesn't put more on a node than it can hold under load.
           resources = {
             requests = {
-              cpu = "200m";
-              memory = "2Gi";
+              cpu = "500m";
+              memory = "3584Mi";
             };
-            limits.memory = "4Gi";
+            limits.memory = "6Gi";
           };
         };
 
