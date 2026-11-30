@@ -64,6 +64,7 @@ impl ToolEntityCreator {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
+        dates: Option<import::domain::ports::SourceDates>,
         visibility: import::domain::ports::ImportVisibility,
     ) -> anyhow::Result<import::domain::ports::CreatedImportTask> {
         let created = self
@@ -74,7 +75,7 @@ impl ToolEntityCreator {
                 ImportedContent::Markdown(markdown.to_string()),
                 properties,
                 None,
-                None,
+                dates,
                 false,
                 visibility,
             )

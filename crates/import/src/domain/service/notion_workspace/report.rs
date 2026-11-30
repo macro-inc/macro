@@ -214,10 +214,16 @@ pub(in crate::domain::service) fn report(
 
         match row.kind {
             ImportKind::DataSource => report.data_sources += 1,
-            ImportKind::Issue | ImportKind::JiraIssue => report.issues += 1,
-            ImportKind::Project | ImportKind::JiraProject | ImportKind::JiraEpic => {
-                report.projects += 1
+            ImportKind::Issue | ImportKind::JiraIssue | ImportKind::ClickupTask => {
+                report.issues += 1
             }
+            ImportKind::Project
+            | ImportKind::JiraProject
+            | ImportKind::JiraEpic
+            | ImportKind::ClickupWorkspace
+            | ImportKind::ClickupSpace
+            | ImportKind::ClickupFolder
+            | ImportKind::ClickupList => report.projects += 1,
             _ => report.pages += 1,
         }
         if let Some(copy) = &plan.already_imported {
@@ -231,13 +237,22 @@ pub(in crate::domain::service) fn report(
         };
         let rows = plan.rows.unwrap_or(0);
         match (decision, row.kind) {
-            (NotionDecision::Copy, ImportKind::Issue | ImportKind::JiraIssue) => {
+            (
+                NotionDecision::Copy,
+                ImportKind::Issue | ImportKind::JiraIssue | ImportKind::ClickupTask,
+            ) => {
                 report.tasks += 1;
                 report.task_rows += 1;
             }
             (
                 NotionDecision::Copy,
-                ImportKind::Project | ImportKind::JiraProject | ImportKind::JiraEpic,
+                ImportKind::Project
+                | ImportKind::JiraProject
+                | ImportKind::JiraEpic
+                | ImportKind::ClickupWorkspace
+                | ImportKind::ClickupSpace
+                | ImportKind::ClickupFolder
+                | ImportKind::ClickupList,
             ) => {
                 report.copy += 1;
             }

@@ -15,6 +15,10 @@ pub(in crate::domain::service) fn properties(issue: &Issue) -> ImportedTaskPrope
         "started" | "indeterminate" => Some("In Progress"),
         "completed" | "done" => Some("Completed"),
         "canceled" | "cancelled" => Some("Canceled"),
+        // ClickUp's status types; `done` is above.
+        "open" => Some("Not Started"),
+        "custom" => Some("In Progress"),
+        "closed" => Some("Completed"),
         _ => super::super::map_linear_status(&issue.status),
     };
     let priority = issue.priority.as_deref().and_then(|priority| {

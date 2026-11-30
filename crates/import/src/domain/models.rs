@@ -66,6 +66,9 @@ pub enum ImportSource {
     Slack,
     /// HubSpot CRM companies, contacts, deals and deal pipelines.
     Hubspot,
+    /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
+    /// in.
+    Clickup,
 }
 
 impl ImportSource {
@@ -77,18 +80,34 @@ impl ImportSource {
             Self::Notion => "Notion",
             Self::Slack => "Slack",
             Self::Hubspot => "HubSpot",
+            Self::Clickup => "ClickUp",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 5] {
+    pub fn all() -> [ImportSource; 6] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
             ImportSource::Notion,
             ImportSource::Slack,
             ImportSource::Hubspot,
+            ImportSource::Clickup,
         ]
+    }
+
+    /// The feature flag this source's import waits on while it is rolled
+    /// out, shared with the web registry; `None` for an import that is on
+    /// for everyone. Every source decides here: there is no default.
+    pub fn rollout_flag(self) -> Option<&'static str> {
+        match self {
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Notion
+            | ImportSource::Slack
+            | ImportSource::Hubspot => None,
+            ImportSource::Clickup => Some("enable-clickup-import"),
+        }
     }
 
     /// This source's app in the connectors catalog. Slack's `slack_v2` is
@@ -101,6 +120,7 @@ impl ImportSource {
             ImportSource::Notion => "notion",
             ImportSource::Slack => "slack",
             ImportSource::Hubspot => "hubspot",
+            ImportSource::Clickup => "clickup",
         })
     }
 
@@ -113,6 +133,7 @@ impl ImportSource {
             ImportSource::Notion => ImportKind::Page,
             ImportSource::Slack => ImportKind::Channel,
             ImportSource::Hubspot => ImportKind::HubspotCompany,
+            ImportSource::Clickup => ImportKind::ClickupTask,
         }
     }
 
@@ -120,7 +141,7 @@ impl ImportSource {
     /// fixed — importers have latitude on content, never on shape.
     pub fn entity_type(self) -> &'static str {
         match self {
-            ImportSource::Linear | ImportSource::Jira => "task",
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => "task",
             ImportSource::Notion => "md",
             ImportSource::Slack => "channel",
             // Companies are the bulk of a CRM import; each written row records
@@ -139,7 +160,10 @@ impl ImportSource {
             return None;
         }
         Some(match self {
-            ImportSource::Linear | ImportSource::Jira | ImportSource::Hubspot => raw.to_string(),
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Hubspot
+            | ImportSource::Clickup => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
             ImportSource::Notion => notion_page_id(raw).unwrap_or_else(|| raw.to_string()),
@@ -209,6 +233,16 @@ pub enum ImportKind {
     HubspotContact,
     /// A HubSpot deal.
     HubspotDeal,
+    /// A ClickUp Workspace.
+    ClickupWorkspace,
+    /// A ClickUp Space.
+    ClickupSpace,
+    /// A ClickUp Folder or subfolder.
+    ClickupFolder,
+    /// A ClickUp List.
+    ClickupList,
+    /// A ClickUp task or subtask.
+    ClickupTask,
 }
 
 impl ImportKind {
@@ -227,6 +261,11 @@ impl ImportKind {
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            ImportKind::ClickupWorkspace
+            | ImportKind::ClickupSpace
+            | ImportKind::ClickupFolder
+            | ImportKind::ClickupList
+            | ImportKind::ClickupTask => ImportSource::Clickup,
         }
     }
 }
@@ -852,6 +891,10 @@ pub fn validate_metadata(
         ImportSource::Hubspot => Err(serde::de::Error::custom(
             "HubSpot rows are staged only by the HubSpot importer",
         )),
+        // Only the reviewed workspace importer stages ClickUp rows.
+        ImportSource::Clickup => Err(serde::de::Error::custom(
+            "ClickUp rows are staged only by the ClickUp importer",
+        )),
     }
 }
 
@@ -862,7 +905,8 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         ImportSource::Linear
         | ImportSource::Jira
         | ImportSource::Notion
-        | ImportSource::Hubspot => "title",
+        | ImportSource::Hubspot
+        | ImportSource::Clickup => "title",
         ImportSource::Slack => "name",
     };
     metadata

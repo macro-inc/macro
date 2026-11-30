@@ -59,6 +59,8 @@ pub(super) struct Writer {
     pub(super) reject_tracker_projects: std::sync::atomic::AtomicBool,
     /// Each document written with the source dates it was given.
     pub(super) document_dates: Mutex<Vec<(Uuid, Option<SourceDates>)>>,
+    /// Each tracker task written with the source dates it was given.
+    pub(super) task_dates: Mutex<Vec<(Uuid, Option<SourceDates>)>>,
     pub(super) folder_records: Mutex<Vec<(Uuid, String, Option<Uuid>)>>,
     pub(super) document_folders: Mutex<Vec<(Uuid, Option<Uuid>)>>,
     pub(super) task_folders: Mutex<Vec<Option<Uuid>>>,
@@ -150,8 +152,10 @@ impl WorkspaceWriter for Writer {
         _: &str,
         _: &str,
         _: &ImportedTaskProperties,
+        dates: Option<SourceDates>,
         visibility: crate::domain::ports::ImportVisibility,
     ) -> anyhow::Result<crate::domain::ports::CreatedImportTask> {
+        self.task_dates.lock().unwrap().push((id, dates));
         self.tracker_task_sharing
             .lock()
             .unwrap()

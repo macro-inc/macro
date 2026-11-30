@@ -3,7 +3,7 @@
 ## What it is
 
 Belongs to AI chat and Settings: the import pipeline tracking external items
-(Linear and Jira issues, Notion pages, Slack channels) as they're discovered,
+(Linear, Jira and ClickUp issues, Notion pages, Slack channels) as they're discovered,
 accepted, and copied into Macro entities. Host-agnostic — chat tools,
 Settings → Slack discovery, and the Slack archive import drive the same
 primitives, distinguished only by the `initiator` recorded on each row.
@@ -234,7 +234,7 @@ from this import's other databases into it are not linked.
   and shared as `alreadyImported` (no decision-model call, not counted as
   copies); the write links them. `service/lifecycle.rs` checks finished targets
   through `ImportedTargetReader` during planning and immediately before linking.
-  Reviewed Notion, Linear and Jira all use that policy, including tracker tasks
+  Reviewed Notion, Linear, Jira and ClickUp all use that policy, including tracker tasks
   and initiative project identities. `ImportedTarget` maps ledger types once.
   Inventory reads run with at most eight concurrent requests; generation
   renewals stay sequential so parent and child locks keep a stable order.
@@ -335,9 +335,31 @@ tuple; stale statistics must not turn a small batch into a user-wide ledger scan
 
 ## Issue tracker workspace imports
 
-`ImportFromLinear` and `ImportFromJira` use the same reviewed lifecycle as Notion.
-Hosts register their read-only `import_linear`/`import_jira` connections with
-`with_tracker_connections`. `WorkspaceImporter` scopes every operation to the
+An import still being rolled out waits on a feature flag: `ImportSource::rollout_flag`
+(an exhaustive match, `None` for an import on for everyone; ClickUp's is
+`enable-clickup-import`) names it, the host's `ImportRollout`
+(`with_import_rollout`: `outbound/import_rollout.rs` `FlaggedImports` over its
+flag client, `ImportsOff` without one, where a failed flag load is off) decides
+per user. `prepare_workspace_import` refuses with
+`ImportError::NotRolledOut(source)` before a run starts, and `plan_tracker`
+again before reading, so a run adopted after its flag went off reads nothing.
+The tracker tools answer it with `not_rolled_out_message`, calm and without a
+retry. The same key gates the web catalog row (`ImportProvider.flag`). This
+mirrors the CRM rollout gate on `wolf/crm-lift` name for name.
+
+ClickUp Workspaces, Spaces, Folders and Lists are groups (`clickup_workspace`,
+`clickup_space`, `clickup_folder`, `clickup_list`) and become Macro projects;
+tasks and subtasks are `clickup_task`. A ClickUp status's type maps the task
+status (`open` Not Started, `custom` In Progress, `done`/`closed` Completed).
+Tracker tasks are created with their source `IssueDates` as `SourceDates` where
+the reader has them (ClickUp does; Linear and Jira pass none yet). Readers skip
+ledger rows and runs of a source the build does not know (`known_source`), so
+rolling back past a new source is safe.
+
+`ImportFromLinear`, `ImportFromJira` and `ImportFromClickup` use the same
+reviewed lifecycle as Notion. Hosts register their read-only
+`import_linear`/`import_jira` connections with `with_tracker_connections` and
+`import_clickup` with `with_clickup`. `WorkspaceImporter` scopes every operation to the
 selected source; `/import/workspaces/{source}` and its `/cancel` route back the
 review card. The legacy Notion method and repository names remain for callers.
 

@@ -126,7 +126,8 @@ fn workspace_source(source: ImportSource) -> Result<()> {
         ImportSource::Notion
         | ImportSource::Linear
         | ImportSource::Jira
-        | ImportSource::Hubspot => Ok(()),
+        | ImportSource::Hubspot
+        | ImportSource::Clickup => Ok(()),
         ImportSource::Slack => Err(ImportError::NotReady(
             "Slack uses channel discovery, not workspace plans.",
         )),
@@ -149,7 +150,11 @@ where
         wait: Duration,
     ) -> Result<NotionImportReport> {
         workspace_source(source)?;
-        self.scoped(source)
+        let scoped = self.scoped(source);
+        // Before a run starts, so a source still being rolled out leaves no
+        // failed import behind.
+        scoped.check_rolled_out(user).await?;
+        scoped
             .prepare_notion_import(user, ImportScope::Everything, sharing, wait)
             .await
     }
@@ -248,7 +253,7 @@ where
     ) -> Result<()> {
         match self.workspace_source {
             ImportSource::Notion => self.try_plan_workspace(user, scope, sharing, control).await,
-            ImportSource::Linear | ImportSource::Jira => {
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => {
                 self.plan_tracker(user, sharing, control).await
             }
             ImportSource::Hubspot => self.plan_hubspot(user, control).await,
@@ -266,7 +271,7 @@ where
                 self.try_write_plan(user, &self.resumable_write(user, review).await?, control)
                     .await
             }
-            ImportSource::Linear | ImportSource::Jira => {
+            ImportSource::Linear | ImportSource::Jira | ImportSource::Clickup => {
                 self.write_tracker(user, review, control).await
             }
             ImportSource::Hubspot => self.write_hubspot(user, review, control).await,

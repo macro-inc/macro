@@ -716,6 +716,12 @@ pub async fn build(
                 Arc::clone(&connections),
             )),
         )
+        .with_clickup(Arc::new(
+            import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+        ))
+        .with_import_rollout(ai_tools::import_rollout(
+            side_effect_clients.feature_flags.clone(),
+        ))
         .with_notion_connections(Arc::new(
             import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
         ))
@@ -1016,8 +1022,8 @@ pub async fn build(
     })
 }
 
-/// The apps Macro imports from, and what each import reads: Linear, Jira and
-/// Notion through the app's REST API, Slack's channels and the agent-led
+/// The apps Macro imports from, and what each import reads: Linear, Jira,
+/// ClickUp and Notion through the app's REST API, Slack's channels and the agent-led
 /// imports (the web's connector-import catalog) through the app's MCP tools.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
@@ -1027,6 +1033,7 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     for (slug, surface) in [
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
+        ("clickup", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
         ("airtable_oauth", ImportSurface::Mcp),
