@@ -1,5 +1,4 @@
 import type { ResultError } from '@core/util/result';
-import { RoutineAppsCode } from './generated/schemas';
 
 export const ROUTINE_APPS_ERROR = 'ROUTINE_APPS' as const;
 
@@ -7,16 +6,13 @@ export const ROUTINE_APPS_ERROR = 'ROUTINE_APPS' as const;
  * A run refused over the apps its routine requires: the owner hasn't
  * connected them all, or the routine's agent can't use apps. `message` is the
  * server's English explanation; `apps` names the routine's apps for a
- * translated one.
+ * translated one. `reason` is a `RoutineAppsCode`, or a newer server's code
+ * this client doesn't know, whose `message` still explains it.
  */
 export type RoutineAppsError = ResultError<typeof ROUTINE_APPS_ERROR> & {
-  reason: RoutineAppsCode;
+  reason: string;
   apps: string[];
 };
-
-function isRoutineAppsCode(value: unknown): value is RoutineAppsCode {
-  return Object.values(RoutineAppsCode).some((code) => code === value);
-}
 
 function isAppList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((app) => typeof app === 'string');
@@ -29,7 +25,7 @@ export function isRoutineAppsError(error: unknown): error is RoutineAppsError {
     'code' in error &&
     error.code === ROUTINE_APPS_ERROR &&
     'reason' in error &&
-    isRoutineAppsCode(error.reason) &&
+    typeof error.reason === 'string' &&
     'apps' in error &&
     isAppList(error.apps) &&
     'message' in error &&
@@ -48,7 +44,7 @@ export async function readRoutineAppsError(
       typeof body === 'object' &&
       body !== null &&
       'code' in body &&
-      isRoutineAppsCode(body.code) &&
+      typeof body.code === 'string' &&
       'apps' in body &&
       isAppList(body.apps) &&
       'error' in body &&

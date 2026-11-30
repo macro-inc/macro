@@ -59,7 +59,7 @@ test("a refusal naming no app, or one this client doesn't know, shows the server
     'Server explanation'
   );
   expect(await toastText(refusal('apps_on_fire', ['GitHub']))).toBe(
-    'HTTP error! status: 422'
+    'Server explanation'
   );
 });
 

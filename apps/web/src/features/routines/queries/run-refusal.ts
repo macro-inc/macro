@@ -13,13 +13,15 @@ export function runRefusalMessage(error: unknown): string | undefined {
   if (!(error instanceof ThrownResultError)) return;
   const refusal = error.errors.find(isRoutineAppsError);
   if (!refusal || refusal.apps.length === 0) return;
+  const reason = refusal.reason;
+  if (!isRoutineAppsCode(reason)) return refusal.message;
   const params = {
     apps: new Intl.ListFormat(formatLocale(), { type: 'conjunction' }).format(
       refusal.apps
     ),
     count: refusal.apps.length,
   };
-  return match(refusal.reason)
+  return match(reason)
     .with(RoutineAppsCode.apps_not_connected, () =>
       t('routineMenu.appsNotConnected', params)
     )
@@ -27,4 +29,8 @@ export function runRefusalMessage(error: unknown): string | undefined {
       t('routineMenu.appsUnsupported', params)
     )
     .exhaustive(() => refusal.message);
+}
+
+function isRoutineAppsCode(value: string): value is RoutineAppsCode {
+  return Object.values(RoutineAppsCode).some((code) => code === value);
 }
