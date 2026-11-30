@@ -27,6 +27,7 @@ data:
         grpc_compression: "snappy"
     limits:
       compactor_blocks_retention_period: "30d"
+      enabled_promql_experimental_functions: "ts_of_first_over_time,ts_of_last_over_time"
       ingestion_burst_size: 750000
       ingestion_rate: 75000
       max_global_exemplars_per_user: 100000
@@ -45,7 +46,9 @@ data:
       poll_interval: "1m"
       rule_path: "/data/ruler"
     ruler_storage:
-      storage_prefix: "ruler"
+      backend: "local"
+      local:
+        directory: "/rules"
     server:
       grpc_listen_port: 9095
       http_listen_port: 8080
