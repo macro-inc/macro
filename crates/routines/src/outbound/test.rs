@@ -301,7 +301,7 @@ async fn run_now_explains_a_refusal_over_the_routines_apps() {
     let url = format!("http://{}/scheduled-action", listener.local_addr().unwrap());
     let apps: Vec<String> = (1..=30).map(|n| format!("App number {n}")).collect();
     let not_connected = serde_json::json!({
-        "error": "This routine needs GitHub connected. Connect it in Settings → Integrations, then run it again.",
+        "error": "This routine needs GitHub connected. Connect it under Connections on the routine's page, then run it again.",
         "code": "apps_not_connected",
         "apps": ["GitHub"],
     })

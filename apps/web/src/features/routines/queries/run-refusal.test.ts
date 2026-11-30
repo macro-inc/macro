@@ -37,12 +37,12 @@ function refusal(code: string, apps: string[]): Response {
 
 test('a run refused for a disconnected app says which to connect and where', async () => {
   expect(await toastText(refusal('apps_not_connected', ['GitHub']))).toBe(
-    'This routine needs GitHub connected. Connect it in Settings → Integrations, then run it again.'
+    "This routine needs GitHub connected. Connect it under Connections on the routine's page, then run it again."
   );
   expect(
     await toastText(refusal('apps_not_connected', ['GitHub', 'Linear']))
   ).toBe(
-    "This routine needs GitHub and Linear connected. Connect any that aren't in Settings → Integrations, then run it again."
+    "This routine needs GitHub and Linear connected. Under Connections on the routine's page, connect any that aren't, then run it again."
   );
 });
 

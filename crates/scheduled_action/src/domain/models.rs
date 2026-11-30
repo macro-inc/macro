@@ -894,18 +894,18 @@ impl RoutineAppsError {
 }
 
 /// The agent session names no app, so every app the routine requires is
-/// named: when it requires one, that is the one to connect.
+/// named: when it requires one, that is the one to connect. The routine's
+/// own Connections section connects each of them; Settings → Integrations
+/// doesn't list some (Google Sheets, for one).
 fn not_connected(apps: &[String]) -> String {
     match apps {
-        [] => {
-            "Connect every app this routine requires in Settings → Integrations, then run it again."
-                .to_owned()
-        }
+        [] => "Under Connections on the routine's page, connect every app it requires, then run it again."
+            .to_owned(),
         [app] => format!(
-            "This routine needs {app} connected. Connect it in Settings → Integrations, then run it again."
+            "This routine needs {app} connected. Connect it under Connections on the routine's page, then run it again."
         ),
         _ => format!(
-            "This routine needs {} connected. Connect any that aren't in Settings → Integrations, then run it again.",
+            "This routine needs {} connected. Under Connections on the routine's page, connect any that aren't, then run it again.",
             app_list(apps)
         ),
     }
