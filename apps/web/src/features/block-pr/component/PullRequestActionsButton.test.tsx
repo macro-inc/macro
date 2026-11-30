@@ -264,29 +264,60 @@ describe('PullRequestActionsButton', () => {
     expect(mocks.success).toHaveBeenCalledWith('Closed macro-inc/macro#6369');
   });
 
-  it('invalidates the captured detail after confirmation replaces it', async () => {
-    let confirm: (() => void) | undefined;
-    const confirmation = new Promise<void>((resolve) => {
-      confirm = resolve;
+  it('invalidates the captured detail when it disappears during the merge', async () => {
+    let complete: (() => void) | undefined;
+    const completion = new Promise<void>((resolve) => {
+      complete = resolve;
     });
-    vi.mocked(authServiceClient.mergeGithubPullRequest).mockResolvedValue(
-      ok({ sha: 'abc123', message: 'Pull Request successfully merged' })
+    vi.mocked(authServiceClient.mergeGithubPullRequest).mockImplementation(
+      async () => {
+        await completion;
+        return ok({
+          sha: 'abc123',
+          message: 'Pull Request successfully merged',
+        });
+      }
     );
     const key = prForeignEntityQueryKey('pr-1');
     queryClient.setQueryData(key, 'old detail');
-    const { setDetail, confirmMerge } = setup(pullRequest({}));
-    confirmMerge.mockImplementation(async () => {
-      await confirmation;
-      return true;
-    });
+    const { setDetail } = setup(pullRequest({}));
 
     fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
-    await waitFor(() => expect(confirmMerge).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(authServiceClient.mergeGithubPullRequest).toHaveBeenCalledOnce()
+    );
     setDetail(undefined);
-    confirm?.();
+    complete?.();
     await waitFor(() =>
       expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
     );
+  });
+
+  it.each([
+    { reason: 'missing detail', next: undefined },
+    { reason: 'changed ID', next: { ...pullRequest({}), id: 'pr-2' } },
+    ...[
+      { ...target, owner: 'other-owner' },
+      { ...target, repo: 'other-repo' },
+      { ...target, number: target.number + 1 },
+    ].map((prRef) => ({
+      reason: `changed coordinates ${JSON.stringify(prRef)}`,
+      next: { ...pullRequest({}), prRef },
+    })),
+  ])('rejects a confirmation after $reason', async ({ next }) => {
+    let confirm: ((value: boolean) => void) | undefined;
+    const confirmation = new Promise<boolean>((resolve) => {
+      confirm = resolve;
+    });
+    const { setDetail, confirmMerge } = setup(pullRequest({}));
+    confirmMerge.mockReturnValue(confirmation);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
+    expect(confirmMerge).toHaveBeenCalledOnce();
+    setDetail(next);
+    confirm?.(true);
+    await confirmation;
+    expect(queryClient.isMutating()).toBe(0);
+    expect(authServiceClient.mergeGithubPullRequest).not.toHaveBeenCalled();
   });
 
   it.each([
