@@ -34,8 +34,13 @@ milliseconds instead of waiting on container provisioning.
   `DROPPED_TOOL_CALL`; calls still open when the turn ends close `failed` then.
 - `src/domain/session.rs` / `src/domain/replay.rs`: in-process session state
   and log replay on reconnect.
-- `src/domain/admission.rs` + `src/outbound/approval_gate.rs`: usage/plan
-  admission and tool-approval gating for in-memory sessions. Turns admit and
+- `src/domain/admission.rs` + `src/outbound/approval_gate.rs`: turn funding
+  and tool-approval gating for in-memory sessions. Every turn is funded by
+  `agent_api_keys::domain::SessionFunding::fund_turn` (`fund_turn` here): the
+  agent's own key, or Macro usage admitted against the owner's allowance; a
+  `TurnRequest` carries the `TurnFunding` it returns, and its summaries
+  (`agent/compaction.rs`) run on the same funding, on the session's model
+  when that is the agent's key. Turns admit and
   meter as the session's feature (`AgentState::feature`, from
   `SessionFacts::billing` via `session_feature`): `AgentSession`, or
   `NonBillableAgentSession` when the opener set `SessionBilling::NonBillable`.
@@ -52,7 +57,7 @@ milliseconds instead of waiting on container provisioning.
   a custom server's name can mangle to (`macro_internal_`), and
   `dialable_servers` dials each name once, as its first (the harness's own)
   entry.
-- `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_agent_key`:
+- `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_funding`:
   an agent with its own usable API key (`agent_api_keys`) runs every turn on
   it without admission, and its session offers only that provider's models.
 

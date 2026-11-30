@@ -10,7 +10,6 @@ use agent_session::domain::events::{
 };
 use ai_billing::AiAdmissionError;
 use ai_usage::AiFeature;
-use tracing::Instrument as _;
 
 impl<
     Sessions,
@@ -189,57 +188,19 @@ where
             return Ok(());
         }
         // Never use the actor or a system fallback for a missing user owner.
-        self.admit_agent_session(kind, session.bot_id, session.owner_user()?)
+        self.admit_agent_session(session.bot_id, session.owner_user()?)
             .await
     }
 
-    /// Admit Macro-funded agent work for `owner`, unless the agent runs on its
-    /// own usable key: then nothing in the session spends the owner's
-    /// allowance, so opening it and each of its turns pass.
-    async fn admit_agent_session(
-        &self,
-        kind: AgentKind,
-        bot: BotId,
-        owner: &MacroUserIdStr<'_>,
-    ) -> Result<()> {
-        if !self.runs_on_agent_key(kind, bot, owner).await {
-            self.admission.admit(owner, AiFeature::AgentSession).await?;
-        }
+    /// Admit Macro-funded agent work for `owner`: through [`SessionFunding`],
+    /// so an agent on its own usable key never spends the allowance.
+    ///
+    /// [`SessionFunding`]: agent_api_keys::domain::SessionFunding
+    async fn admit_agent_session(&self, bot: BotId, owner: &MacroUserIdStr<'_>) -> Result<()> {
+        self.funding
+            .admit(Some(bot.as_uuid()), owner, AiFeature::AgentSession)
+            .await?;
         Ok(())
-    }
-
-    /// Whether an in-memory agent runs on its own usable key for sessions
-    /// `owner` owns, so they never spend the owner's allowance. A failed
-    /// lookup leaves the allowance gate in place.
-    async fn runs_on_agent_key(
-        &self,
-        kind: AgentKind,
-        bot: BotId,
-        owner: &MacroUserIdStr<'_>,
-    ) -> bool {
-        if kind != AgentKind::InMemory {
-            return false;
-        }
-        let span = tracing::info_span!(
-            "agent.admission.agent_key",
-            bot_id = %bot,
-            agent.admission.agent_key = tracing::field::Empty,
-        );
-        let usable = self
-            .agent_keys
-            .usable_provider(bot.as_uuid(), owner)
-            .instrument(span.clone())
-            .await
-            .inspect_err(|error| {
-                span.in_scope(|| {
-                    tracing::error!(error = ?error, "could not read the agent's API key");
-                });
-            })
-            .ok()
-            .flatten()
-            .is_some();
-        span.record("agent.admission.agent_key", usable);
-        usable
     }
 
     pub(super) async fn admit_session_id(&self, session_id: AgentSessionId) -> Result<()> {
@@ -355,11 +316,10 @@ where
         harness: &str,
         owner: &MacroUserIdStr<'static>,
     ) -> Result<()> {
-        let kind = AgentKind::for_session(bot, harness);
-        if !macro_funded(kind) {
+        if !macro_funded(AgentKind::for_session(bot, harness)) {
             return Ok(());
         }
-        self.admit_agent_session(kind, bot, owner).await
+        self.admit_agent_session(bot, owner).await
     }
 }
 

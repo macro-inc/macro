@@ -17,7 +17,7 @@ use crate::domain::model_access::{InMemModelAccess, ModelAccessError, SessionMod
 use agent::types::{AssistantMessagePart, ChatMessage};
 use agent::{McpInfo, StreamAccumulator, StreamPart, ToolResponse};
 use agent::{ModelSpeed, ReasoningEffort};
-use agent_api_keys::domain::{AgentKeys, ModelProvider, UsableAgentKey};
+use agent_api_keys::domain::{SessionFunding, TurnFunding, TurnFundingError};
 use agent_client_protocol::schema::v1::{
     AgentCapabilities, AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate,
     BooleanPropertySchema, CancelNotification, ContentBlock, ContentChunk,
@@ -38,7 +38,6 @@ use agent_code_mode::domain::ExecutionStatus;
 use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
 use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
 use agent_session::domain::model::AgentSessionId;
-use ai_billing::domain::AiAdmissionService;
 use ai_tools::user_tool_review::{
     ReviewError, ReviewFieldKind, ReviewForm, ReviewOutcome, ReviewRequest, UserToolReviewer,
 };
@@ -48,7 +47,7 @@ use model_owner::Owner;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
-use crate::domain::admission::admit_turn;
+use crate::domain::admission::fund_turn;
 use crate::domain::engine::{
     AgentIdentity, AwaitingUser, ReplyDelivery, TurnEngine, TurnPurpose, TurnRequest,
 };
@@ -144,13 +143,12 @@ pub struct AgentState {
     pub delivery: ReplyDelivery,
     /// Runs the actual turns.
     pub engine: Arc<dyn TurnEngine>,
-    /// Admission for new provider-backed turns, including direct ACP requests.
-    pub admission: Arc<dyn AiAdmissionService>,
+    /// What every provider-backed turn runs on, including direct ACP
+    /// requests: the agent's own key, else Macro usage admitted against the
+    /// owner's allowance.
+    pub funding: SessionFunding,
     /// Current model permissions for the trusted session owner.
     pub model_access: Arc<dyn InMemModelAccess>,
-    /// Agents' own API keys, which the session's agent's turns run on
-    /// instead of the owner's Macro allowance when it has a usable one.
-    pub agent_keys: Arc<dyn AgentKeys>,
     /// Conversation state, shared with the manager so it survives reattach.
     pub store: Arc<SessionStore>,
     /// Every outstanding turn's cancellation token - the running turn and any
@@ -318,46 +316,46 @@ impl AgentState {
             .access(&self.owner)
             .await
             .map_err(model_access_error)?;
-        let (Some(bot), Some(user)) = (self.agent_bot(), self.owner.as_user()) else {
+        let Some(user) = self.owner.as_user() else {
             return Ok(SessionModels::new(access, None));
         };
+        // A key that can't be read offers the plan's models; the turn then
+        // refuses to run until it can be.
         let agent_key = self
-            .agent_keys
-            .usable_provider(bot, user)
+            .funding
+            .key_provider(self.agent_bot(), user)
             .await
-            .inspect_err(
-                |error| tracing::error!(error = ?error, "could not read the agent's API key"),
-            )
             .ok()
             .flatten();
         Ok(SessionModels::new(access, agent_key))
     }
 
-    /// The agent's own key this turn runs on, decrypted for it, if the
-    /// session's agent has a usable one. A key for a provider other than
-    /// `model`'s refuses the turn rather than quietly billing Macro.
-    async fn turn_agent_key(&self, model: &str) -> Result<Option<UsableAgentKey>, AcpError> {
-        let (Some(bot), Some(user)) = (self.agent_bot(), self.owner.as_user()) else {
-            return Ok(None);
-        };
-        let key =
-            self.agent_keys
-                .usable_key(bot, user)
-                .await
-                .map_err(|error| {
-                    tracing::error!(error = ?error, "could not read the agent's API key");
-                    AcpError::new(-32603, "The agent's API key could not be read")
-                .data(serde_json::json!({ "code": "agent_api_key_unavailable", "retryable": true }))
-                })?;
-        match key {
-            Some(key) if ModelProvider::of_model(model) != Some(key.key.provider()) => {
-                let provider = key.key.provider().display_name();
-                Err(AcpError::invalid_params().data(format!(
-                    "This agent runs on its {provider} API key. Choose a {provider} model."
-                )))
+    /// What this turn of `model` runs on: the agent's own key, decrypted
+    /// for it, or Macro usage admitted against the owner's allowance. A key
+    /// for a provider other than `model`'s refuses the turn rather than
+    /// quietly billing Macro.
+    async fn turn_funding(&self, model: &str) -> Result<TurnFunding, AcpError> {
+        fund_turn(
+            &self.funding,
+            &self.owner,
+            self.agent_bot(),
+            self.feature,
+            model,
+        )
+        .await
+        .map_err(|error| match error {
+            TurnFundingError::Admission(error) => AcpError::new(-32603, error.to_string()).data(
+                serde_json::json!({ "code": error.code(), "retryable": error.is_retryable() }),
+            ),
+            TurnFundingError::KeyUnavailable(_) => {
+                AcpError::new(-32603, "The agent's API key could not be read").data(
+                    serde_json::json!({ "code": "agent_api_key_unavailable", "retryable": true }),
+                )
             }
-            key => Ok(key),
-        }
+            error @ TurnFundingError::WrongModel(_) => {
+                AcpError::invalid_params().data(error.to_string())
+            }
+        })
     }
 
     /// The bot id of the agent this session belongs to, if any.
@@ -991,26 +989,15 @@ async fn run_turn(
         .map(|session| session.model.clone())
         .unwrap_or_default();
     // An agent with its own usable key runs every turn on it, never on the
-    // owner's allowance; one without runs on Macro usage.
-    let agent_key = tokio::select! {
+    // owner's allowance; one without runs on Macro usage, admitted here, at
+    // execution time, not enqueue time. Cancellation stays responsive even
+    // if billing is slow, and neither denial nor cancellation adds history.
+    let funding = tokio::select! {
         biased;
         _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
-        key = state.turn_agent_key(&session_model) => key?,
+        funding = state.turn_funding(&session_model) => funding?,
     };
-    span.record("agent.turn.agent_key", agent_key.is_some());
-    // Check at execution time, not enqueue time. Cancellation stays responsive
-    // even if billing is slow, and neither denial nor cancellation adds history.
-    if agent_key.is_none() {
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
-            result = admit_turn(state.admission.as_ref(), &state.owner, state.feature) => result.map_err(|error|
-                AcpError::new(-32603, error.to_string()).data(serde_json::json!({
-                    "code": error.code(), "retryable": error.is_retryable(),
-                }))
-            )?,
-        }
-    }
+    span.record("agent.turn.agent_key", funding.agent_key().is_some());
     span.record(
         "agent.turn.admission_wait_ms",
         elapsed_ms(admission_started),
@@ -1021,8 +1008,15 @@ async fn run_turn(
         ));
     }
     let compaction_started = Instant::now();
-    let compacted =
-        compaction::before_turn(state, connection, &acp_session_id, &prompt, &cancel).await;
+    let compacted = compaction::before_turn(
+        state,
+        connection,
+        &acp_session_id,
+        &prompt,
+        &funding,
+        &cancel,
+    )
+    .await;
     span.record(
         "agent.turn.compaction_wait_ms",
         elapsed_ms(compaction_started),
@@ -1050,7 +1044,7 @@ async fn run_turn(
         _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
         result = state.model_access.access(&state.owner) => SessionModels::new(
             result.map_err(model_access_error)?,
-            agent_key.as_ref().map(|key| key.key.provider()),
+            funding.provider(),
         ),
     };
     if !access.allows(&model) {
@@ -1096,7 +1090,7 @@ async fn run_turn(
             .clone()
             .map(|requester| requester as SharedUserInputRequester),
         reviewer: requester.map(|requester| requester as Arc<dyn UserToolReviewer>),
-        agent_key,
+        funding,
     });
 
     let mut accumulator = StreamAccumulator::new();

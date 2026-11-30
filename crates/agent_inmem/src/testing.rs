@@ -24,6 +24,18 @@ impl TestAdmission {
     }
 }
 
+/// What tests' turns run on: Macro usage, admitted by disabled admission.
+pub(crate) fn macro_funding() -> agent_api_keys::domain::TurnFunding {
+    let owner = MacroUserIdStr::try_from_email("owner@macro.com").expect("a valid user id");
+    futures::executor::block_on(agent_api_keys::domain::SessionFunding::default().fund_turn(
+        None,
+        &owner,
+        AiFeature::AgentSession,
+        "test-model",
+    ))
+    .expect("disabled admission admits every turn")
+}
+
 impl AiAdmissionService for TestAdmission {
     fn admit<'a>(
         &'a self,
@@ -229,7 +241,7 @@ impl TurnEngine for ScriptedEngine {
                     .collect(),
                 instructions: request.instructions.clone(),
                 identity: request.identity.clone(),
-                agent_key: request.agent_key.as_ref().map(|key| key.bot_id),
+                agent_key: request.funding.agent_key().map(|key| key.bot_id),
             });
         let (parts, receiver) = mpsc::channel(64);
         let script = self.script.clone();

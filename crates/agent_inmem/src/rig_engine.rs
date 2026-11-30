@@ -608,7 +608,7 @@ async fn drive_turn(
         cancel,
         user_input,
         reviewer,
-        agent_key,
+        funding,
     } = request;
     let started = tokio::time::Instant::now();
 
@@ -635,9 +635,7 @@ async fn drive_turn(
     // conversation's prompt and tools (see `unseen`).
     let unseen = delivery == ReplyDelivery::Unseen;
     let reasoning_effort = unseen_effort(unseen, &model, reasoning_effort);
-    if let Some(key) = &agent_key
-        && agent_api_keys::domain::ModelProvider::of_model(&model) != Some(key.key.provider())
-    {
+    if !funding.serves(&model) {
         return Err(AgentError::Other(anyhow::anyhow!(
             "the agent's API key does not serve {model}"
         )));
@@ -645,7 +643,8 @@ async fn drive_turn(
     // The opening line runs on Macro's own fast model, so a turn the agent's
     // key pays for goes without one; so does a reply read only once it is
     // finished, which gains nothing from it.
-    let opening = !summarizing && agent_key.is_none() && delivery == ReplyDelivery::Streamed;
+    let opening =
+        !summarizing && funding.agent_key().is_none() && delivery == ReplyDelivery::Streamed;
 
     // Started before anything else so its line is out before the turn's
     // model has a first token.
@@ -829,7 +828,7 @@ async fn drive_turn(
     // Only the loop's own model calls run on the agent's key, so only they are
     // recorded against it; tools keep `usage_ctx`, since they call models on
     // Macro's keys.
-    let loop_usage = match agent_key {
+    let loop_usage = match funding.agent_key() {
         Some(key) => {
             agent_loop = agent_loop.with_provider_api_key(key.key.expose())?;
             usage_ctx.with_agent_api_key(key.bot_id)
