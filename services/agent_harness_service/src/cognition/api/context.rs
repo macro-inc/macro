@@ -102,9 +102,12 @@ pub type DcsConnectorsRouterState = connectors::inbound::axum_router::Connectors
     DcsAuthorizationService,
 >;
 
-/// The public callback routes' state over the process's server sign-ins.
-pub type DcsCallbacksState =
-    connectors::inbound::callbacks::CallbacksState<connectors::composition::ServerSignIns>;
+/// The public callback routes' state over the process's server sign-ins and
+/// connections.
+pub type DcsCallbacksState = connectors::inbound::callbacks::CallbacksState<
+    connectors::composition::ServerSignIns,
+    connectors::Connectors,
+>;
 
 /// The import pipeline service, shared between the import router and the
 /// chat toolset.
