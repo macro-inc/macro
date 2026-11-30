@@ -202,12 +202,17 @@ cluster can scroll horizontally rather than shrink or lose counts, keeping the
 right action fixed. At 400px the toolbar menu rules still
 apply. Phones retain their islands and pinned touch tabs without a desktop
 strip. The phone root reserves its measured safe-area/header inset on an opaque
-surface, and nested content resets that consumed inset. A standard Back control
+surface. Collection details register their own measured scoped header, while
+Home previews retain their existing scope. Only the content body resets the
+consumed top inset; both tabs, including loading/error states, clear the measured
+bottom chrome inset. A standard Back control
 returns directly to the owning list, Details is circular, and pills/tabs/content
 use the normal page gutter rather than desktop's title-text inset. An empty accessory contribution suppresses the floating New action.
 Phone tabs replace route search without adding Back steps; desktop and agent
-sessions retain their existing history. Home and Reviews explicitly return to
-their own lists, preserving the Reviews scope. Each tab restores its page scroll
+sessions retain their existing history. Home forwards its explicit list-return
+callback; Reviews supplies its parent-owned CollectionPanes return-to-list action.
+The standard Back control uses that owning-list action even without a page
+callback or split history, preserving the parent's Reviews scope. Each tab restores its page scroll
 position, and phone diff content clears the bottom island. The GitHub pill uses the filled-circle mark; Tabs retain only
 their shared keyboard focus-visible treatment.
 

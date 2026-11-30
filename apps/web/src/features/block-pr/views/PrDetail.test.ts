@@ -11,8 +11,12 @@ const mocks = vi.hoisted(() => ({
   openChanges: vi.fn(),
   notify: vi.fn(),
   resizes: [] as (() => void)[],
+  touch: false,
 }));
 
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => mocks.touch,
+}));
 vi.mock('@solid-primitives/resize-observer', () => ({
   createResizeObserver: (_target: unknown, callback: () => void) => {
     mocks.resizes.push(callback);
@@ -96,9 +100,16 @@ vi.mock('../hooks/usePrShare', () => ({
   }),
 }));
 
+import { TouchTopBarInsetProvider } from '@app/components/view-shell/touch-top-bar';
+import { ViewShellReturnToListContext } from '@app/components/view-shell/view-shell-context';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { PreviewFrame } from '@components/app/PreviewPanel';
 import { SidePanel } from '@components/app/side-panel';
+import {
+  SplitPanelContext,
+  type SplitPanelContextType,
+} from '@components/app/split-layout/context';
 import { githubPullRequestChangesKeys } from '@queries/storage/keys';
 import { PrPageProvider } from '../context/pr-page-context';
 import { createSamplePrPage } from '../data/pr-page-samples';
@@ -117,6 +128,7 @@ import {
 } from '../primitives/pr-page-state';
 import { PrBranchSheetContent } from './mobile/pr-branch-sheet-content';
 import { PrDetailsDrawer } from './mobile/pr-details-drawer';
+import { PrPageMobileFrame } from './mobile/pr-page-frame';
 import { usePrDetail } from './PrDetail';
 import { PrPageTopBar } from './pr-page-top-bar';
 import { PrSlimBar } from './pr-slim-bar';
@@ -128,6 +140,83 @@ import { PrPageContent } from './shared/pr-page-content';
 import { PrReviewerSection } from './shared/pr-reviewers';
 import { PrTabs } from './shared/pr-tabs';
 import { PrTimeline } from './shared/pr-timeline';
+
+describe('phone PR header ownership', () => {
+  it('measures a collection-owned header without taking the list header slots', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const container = document.createElement('div');
+    document.body.append(container);
+    const report = vi.fn();
+    const owner = createSignal<symbol>();
+    const panel = {
+      handle: {
+        content: () => ({ type: 'component', id: 'reviews' }),
+        displayName: () => 'Reviews',
+        setDisplayName: vi.fn(),
+      },
+      layoutRefs: {},
+      mobileHeaderOwner: owner,
+    } as unknown as SplitPanelContextType;
+    mocks.touch = true;
+    const dispose = render(
+      () =>
+        createComponent(SplitPanelContext.Provider, {
+          value: panel,
+          get children() {
+            return createComponent(ViewShellReturnToListContext.Provider, {
+              value: () => () => {},
+              get children() {
+                return createComponent(TouchTopBarInsetProvider, {
+                  value: { report, offset: () => 0 },
+                  get children() {
+                    return createComponent(PrPageMobileFrame, {
+                      get children() {
+                        return createComponent(MobileHeader, {
+                          get children() {
+                            return createComponent(MobileHeader.Title, {
+                              label: 'Pull request',
+                            });
+                          },
+                        });
+                      },
+                    });
+                  },
+                });
+              },
+            });
+          },
+        }),
+      container
+    );
+    try {
+      expect(
+        container.querySelectorAll('[data-view-shell-top-bar]')
+      ).toHaveLength(1);
+      expect(
+        container.querySelector('[data-view-shell-top-bar]')?.textContent
+      ).toContain('Pull request');
+      expect(
+        report.mock.calls.some(
+          ([, element, height]) =>
+            element instanceof HTMLElement && height === 800
+        )
+      ).toBe(true);
+      expect(owner[0]()).toBeUndefined();
+    } finally {
+      dispose();
+      container.remove();
+      mocks.touch = false;
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('PR refresh wiring', () => {
   it('passes the PR details and changes summary keys to the refresh', () => {
@@ -1080,74 +1169,86 @@ describe('PR strip scroll to top', () => {
 });
 
 describe('phone PR drawer navigation', () => {
-  it('navigates Details to checks and back without stacking a second drawer', () => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      }
-    );
-    const source = createSamplePrPage('author-ready');
-    const onOpenChange = vi.fn();
-    const container = document.createElement('div');
-    document.body.append(container);
-    const dispose = render(
-      () =>
-        createComponent(PrPageProvider, {
-          value: source,
-          get children() {
-            return createComponent(PrDetailsDrawer, {
-              open: true,
-              page: source.page(),
-              onOpenChange,
-              share: () => {},
-              onTask: () => {},
-            });
-          },
-        }),
-      container
-    );
-    try {
-      const first = document.querySelector('[role="dialog"]');
-      const scrim = document.querySelector(
-        '[data-corvu-drawer-overlay], [data-corvu-dialog-overlay]'
+  it.each([false, true])(
+    'navigates Details to checks and back without stacking a second drawer (empty: %s)',
+    (empty) => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
       );
-      expect(scrim).toBeInstanceOf(HTMLElement);
-      const viewAll = [...(first?.querySelectorAll('button') ?? [])].find(
-        (button) => button.textContent?.trim() === 'View all checks'
+      const source = createSamplePrPage('author-ready');
+      const sample = source.page();
+      if (!sample) throw new Error('Missing sample');
+      const page = {
+        ...sample,
+        pullRequest: {
+          ...sample.pullRequest,
+          checks: empty ? [] : sample.pullRequest.checks,
+        },
+      };
+      const onOpenChange = vi.fn();
+      const container = document.createElement('div');
+      document.body.append(container);
+      const dispose = render(
+        () =>
+          createComponent(PrPageProvider, {
+            value: source,
+            get children() {
+              return createComponent(PrDetailsDrawer, {
+                open: true,
+                page,
+                onOpenChange,
+                share: () => {},
+                onTask: () => {},
+              });
+            },
+          }),
+        container
       );
-      if (!viewAll) throw new Error('Missing View all checks');
-      viewAll.click();
-      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-      expect(
-        document.querySelector(
+      try {
+        const first = document.querySelector('[role="dialog"]');
+        const scrim = document.querySelector(
           '[data-corvu-drawer-overlay], [data-corvu-dialog-overlay]'
-        )
-      ).toBe(scrim);
-      expect(
-        document.querySelectorAll('[data-check-id]').length
-      ).toBeGreaterThan(0);
-      const back = document.querySelector<HTMLButtonElement>(
-        'button[aria-label="Back to Details"]'
-      );
-      if (!back) throw new Error('Missing Back to Details');
-      back.click();
-      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-      expect(document.querySelector('input[value="passed"]')).toBeNull();
-      expect(
-        [...document.querySelectorAll('[role="dialog"] button')].some(
+        );
+        expect(scrim).toBeInstanceOf(HTMLElement);
+        const viewAll = [...(first?.querySelectorAll('button') ?? [])].find(
           (button) => button.textContent?.trim() === 'View all checks'
-        )
-      ).toBe(true);
-      expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    } finally {
-      dispose();
-      container.remove();
-      vi.unstubAllGlobals();
+        );
+        if (!viewAll) throw new Error('Missing View all checks');
+        viewAll.click();
+        expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+        expect(
+          document.querySelector(
+            '[data-corvu-drawer-overlay], [data-corvu-dialog-overlay]'
+          )
+        ).toBe(scrim);
+        expect(document.querySelectorAll('[data-check-id]').length).toBe(
+          empty ? 0 : (sample.pullRequest.checks?.length ?? 0)
+        );
+        const back = document.querySelector<HTMLButtonElement>(
+          'button[aria-label="Back to Details"]'
+        );
+        if (!back) throw new Error('Missing Back to Details');
+        back.click();
+        expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+        expect(document.querySelector('input[value="passed"]')).toBeNull();
+        expect(
+          [...document.querySelectorAll('[role="dialog"] button')].some(
+            (button) => button.textContent?.trim() === 'View all checks'
+          )
+        ).toBe(true);
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+      } finally {
+        dispose();
+        container.remove();
+        vi.unstubAllGlobals();
+      }
     }
-  });
+  );
   it('copies each branch from its whole phone drawer row', () => {
     vi.stubGlobal(
       'ResizeObserver',

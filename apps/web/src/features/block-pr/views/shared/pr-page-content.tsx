@@ -1,5 +1,5 @@
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { Layer } from '@ui';
+import { cn, Layer } from '@ui';
 import {
   type Accessor,
   createEffect,
@@ -19,6 +19,7 @@ export function PrPageContent(props: {
   page?: PrPageReadModel;
   tabs: (scrolled: Accessor<boolean>, scrollToTop: () => void) => JSX.Element;
   children: JSX.Element;
+  contentClass?: string;
   scrollerRef: (element: HTMLDivElement) => void;
 }) {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
@@ -86,7 +87,12 @@ export function PrPageContent(props: {
         {props.tabs(scrolled, scrollToTop)}
       </div>
       <Layer depth={1}>
-        <div class="relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] w-full bg-panel @min-[1441px]/pr-page:max-w-[1376px]">
+        <div
+          class={cn(
+            'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-height))] w-full bg-panel @min-[1441px]/pr-page:max-w-[1376px]',
+            props.contentClass
+          )}
+        >
           {props.children}
         </div>
       </Layer>

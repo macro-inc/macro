@@ -172,7 +172,7 @@ export function PrChecksList(props: {
           );
         }}
       </For>
-      <Show when={checks().length > 0}>
+      <Show when={checks().length > 0 || !!props.onViewAll}>
         <PrListRow
           as="button"
           density={props.density}

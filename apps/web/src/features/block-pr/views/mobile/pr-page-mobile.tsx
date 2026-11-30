@@ -33,6 +33,7 @@ import { PrTabs } from '../shared/pr-tabs';
 import { PrDescription, PrTimeline } from '../shared/pr-timeline';
 import { PrBranchSheetContent } from './pr-branch-sheet-content';
 import { PrDetailsDrawer } from './pr-details-drawer';
+import { PrPageMobileFrame } from './pr-page-frame';
 
 type PhoneSheet = 'details' | 'review' | 'branch' | 'files';
 type PrPhoneState = {
@@ -65,7 +66,7 @@ export function PrPageMobile(props: PrPageViewProps) {
     model.files().filter((file) => page()?.viewedFiles?.includes(file.path))
       .length;
   return (
-    <div class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel pt-(--mobile-content-inset-top) @container/pr-page">
+    <PrPageMobileFrame>
       <MobileHeader
         trailing={
           <MobileHeader.Island class="size-10 justify-center !px-0">
@@ -91,8 +92,9 @@ export function PrPageMobile(props: PrPageViewProps) {
         />
         {props.fileMenu}
       </MobileHeader>
-      <div class="flex min-h-0 flex-1 flex-col [--mobile-content-inset-top:0px]">
+      <div class="flex min-h-0 flex-1 flex-col">
         <PrPageContent
+          contentClass="[--mobile-content-inset-top:0px] pb-[var(--mobile-content-inset-bottom,var(--safe-bottom,0px))]"
           tab={layout.changesVisible() ? 'changes' : 'overview'}
           scrollerRef={setScroller}
           page={page()}
@@ -150,13 +152,10 @@ export function PrPageMobile(props: PrPageViewProps) {
           )}
         >
           <div class="px-3" classList={{ hidden: !layout.changesVisible() }}>
-            <PrChangesView
-              scroller={scroller()}
-              contentClass="pb-[calc(var(--mobile-content-inset-bottom,0px)+6rem)]"
-            />
+            <PrChangesView scroller={scroller()} contentClass="pb-6" />
           </div>
           <div
-            class="px-3 pb-[calc(var(--mobile-content-inset-bottom,0px)+6rem)]"
+            class="px-3 pb-6"
             classList={{ hidden: layout.changesVisible() }}
           >
             <Switch>
@@ -298,6 +297,6 @@ export function PrPageMobile(props: PrPageViewProps) {
         )}
       </Show>
       {props.shareModal}
-    </div>
+    </PrPageMobileFrame>
   );
 }

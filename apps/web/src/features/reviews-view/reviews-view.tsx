@@ -549,7 +549,11 @@ function ReviewsRoot() {
                 activeForeignEntityId={params.foreignEntityId}
               />
             </ViewShell.Aside>
-            <CollectionPanes hasDetail={!!params.foreignEntityId} list={list()}>
+            <CollectionPanes
+              hasDetail={!!params.foreignEntityId}
+              list={list()}
+              onBack={openList}
+            >
               <Suspense
                 fallback={
                   <div

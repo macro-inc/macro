@@ -193,7 +193,7 @@ export function PrPage(props: {
         attributes={{ 'entity.id': props.foreignEntityId }}
       >
         <Show when={props.foreignEntityId} keyed>
-          {(id) => <PrPageSource foreignEntityId={id} hosted={props.hosted} />}
+          {(id) => <PrPageSource {...props} foreignEntityId={id} />}
         </Show>
       </TraceFlow>
     </Suspense>
