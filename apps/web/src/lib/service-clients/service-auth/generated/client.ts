@@ -3493,7 +3493,13 @@ export const ssoLogin = async (
 };
 
 /**
- * @summary Initiates a passwordless login
+ * Answers 200 with or without a session, and with an expired or invalid
+one, so a browser can always be signed out: a page that must start
+signed out (a sign-up the native app opened) relies on it. Only `POST`
+takes no credential, so another site cannot sign a browser out with a
+plain link or image.
+ * @summary Ends the caller's session: expires the access and refresh token cookies
+and, for a live FusionAuth session, ends that too.
  */
 export type logoutResponse200 = {
   data: EmptyResponse;
@@ -4167,6 +4173,10 @@ export const sendReferralCode = async (
 way: the code travels in a `macro://` link, which another app could
 claim, so it redeems only with the verifier the app kept
 (`POST /session/login`).
+
+The caller must hold a live Macro access token as well as the refresh
+token the code will carry: an expired one answers 401, so the browser
+refreshes its session and asks again.
  * @summary Mints a session code for the caller's session, bound to the app that will
 redeem it.
  */
@@ -4180,6 +4190,11 @@ export type sessionCreationResponse400 = {
   status: 400;
 };
 
+export type sessionCreationResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
 export type sessionCreationResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -4190,6 +4205,7 @@ export type sessionCreationResponseSuccess = sessionCreationResponse200 & {
 };
 export type sessionCreationResponseError = (
   | sessionCreationResponse400
+  | sessionCreationResponse401
   | sessionCreationResponse500
 ) & {
   headers: Headers;
@@ -4243,6 +4259,16 @@ export type sessionLoginVerifiedResponse500 = {
   status: 500;
 };
 
+export type sessionLoginVerifiedResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type sessionLoginVerifiedResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type sessionLoginVerifiedResponseSuccess =
   sessionLoginVerifiedResponse200 & {
     headers: Headers;
@@ -4250,6 +4276,8 @@ export type sessionLoginVerifiedResponseSuccess =
 export type sessionLoginVerifiedResponseError = (
   | sessionLoginVerifiedResponse400
   | sessionLoginVerifiedResponse500
+  | sessionLoginVerifiedResponse502
+  | sessionLoginVerifiedResponse503
 ) & {
   headers: Headers;
 };
@@ -4308,6 +4336,16 @@ export type sessionLoginResponse500 = {
   status: 500;
 };
 
+export type sessionLoginResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type sessionLoginResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type sessionLoginResponseSuccess = sessionLoginResponse200 & {
   headers: Headers;
 };
@@ -4315,6 +4353,8 @@ export type sessionLoginResponseError = (
   | sessionLoginResponse400
   | sessionLoginResponse401
   | sessionLoginResponse500
+  | sessionLoginResponse502
+  | sessionLoginResponse503
 ) & {
   headers: Headers;
 };

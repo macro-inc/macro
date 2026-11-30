@@ -590,7 +590,14 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Initiates a passwordless login
+     * Ends the caller's session: expires the access and refresh token cookies
+     * and, for a live FusionAuth session, ends that too.
+     *
+     * Answers 200 with or without a session, and with an expired or invalid
+     * one, so a browser can always be signed out: a page that must start
+     * signed out (a sign-up the native app opened) relies on it. Only `POST`
+     * takes no credential, so another site cannot sign a browser out with a
+     * plain link or image.
      */
     public logout<ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>): RequestResult<LogoutResponses, unknown, ThrowOnError> {
         return (options?.client ?? this.client).post<LogoutResponses, unknown, ThrowOnError>({ url: '/logout', ...options });
@@ -704,6 +711,10 @@ export class Sdk extends HeyApiClient {
      * way: the code travels in a `macro://` link, which another app could
      * claim, so it redeems only with the verifier the app kept
      * (`POST /session/login`).
+     *
+     * The caller must hold a live Macro access token as well as the refresh
+     * token the code will carry: an expired one answers 401, so the browser
+     * refreshes its session and asks again.
      */
     public sessionCreation<ThrowOnError extends boolean = false>(options: Options<SessionCreationData, ThrowOnError>): RequestResult<SessionCreationResponses, SessionCreationErrors, ThrowOnError> {
         return (options.client ?? this.client).post<SessionCreationResponses, SessionCreationErrors, ThrowOnError>({
