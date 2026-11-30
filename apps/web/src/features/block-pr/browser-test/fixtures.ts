@@ -132,3 +132,17 @@ export const CODERABBIT_COMMENTS: GithubPullRequestComment[] = [
     line: 222,
   }),
 ];
+
+const SHOT = (name: string) =>
+  `https://github.com/example/repo/raw/4ca62c4759dca72c35b229bff020f022aed43ed6/pr-1/${name}.png`;
+
+/** A PR description's Validation section with a screenshot table. */
+export const SCREENSHOT_TABLE_DESCRIPTION = `## Validation
+The checks pass at 360px and 320px. Screenshots from that run:
+
+| | |
+| --- | --- |
+| 360px, Search open: controls stay in view | ![open 360](${SHOT('open-360')}) |
+| 320px, Search open | <img alt="open 320" src="${SHOT('open-320')}" width="320"> |
+| The run's notes | [notes](${SHOT('open-360')}) and the log |
+`;

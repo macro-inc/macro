@@ -11,10 +11,6 @@ import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsla
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
 import { SplitHeaderRight } from '@components/app/split-layout/components/SplitHeader';
 import { SplitPanel } from '@components/app/split-panel';
-import {
-  StaticMarkdown,
-  StaticMarkdownContext,
-} from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { Permissions } from '@core/component/SharePermissions';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -23,7 +19,6 @@ import { PrAgentSessionsChip } from '@entity/views/PrAgentSessionsChip';
 import IconShared from '@icon/share.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import IconLink from '@icon/system/regular/link.svg';
-import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import { NotificationReadMarker } from '@notifications';
 import {
   type GithubPullRequestWithDetails,
@@ -42,6 +37,7 @@ import {
 import { type Accessor, createMemo, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
+import { PrDescription } from '../component/PrDescription';
 import {
   PrDescriptionSkeleton,
   PrMetadataSkeleton,
@@ -458,27 +454,6 @@ function PrMetadata(props: {
         pillClass="h-auto px-2 py-1 text-sm leading-tight"
       />
     </div>
-  );
-}
-
-function PrDescription(props: { pullRequest?: GithubPullRequestWithDetails }) {
-  const description = createMemo(() => {
-    const raw = props.pullRequest?.description;
-    if (!raw) return null;
-    const cleaned = normalizeGithubMarkdown(raw);
-    return cleaned || null;
-  });
-
-  return (
-    <Show when={description()}>
-      {(markdown) => (
-        <StaticMarkdownContext>
-          <div class="ph-no-capture text-sm wrap-break-word max-w-full overflow-x-auto">
-            <StaticMarkdown markdown={markdown()} target="internal" />
-          </div>
-        </StaticMarkdownContext>
-      )}
-    </Show>
   );
 }
 

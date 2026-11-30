@@ -18,6 +18,12 @@ and that icons drop out of bold labels, inline code stays code, badge
 images in tables read as their alt text, and an inline comment's long file
 path truncates before its author's name does.
 
+`pr-description.browser.e2e.ts` renders a description with a screenshot
+table through the real `PrDescription`, with the image proxy answered locally:
+an image alone in its cell, Markdown or `<img>`, shows as an image (through
+`githubImagesPlugin`), and a link among other text stays a link.
+`PR_COMMENTS_SCREENSHOT_DIR` saves its screenshots too.
+
 `changes-split.browser.e2e.ts` mounts the real `ChangesSplit` and Changes pane
 with the PR's minimum width over an in-memory changeset: an 800px PR opens
 Changes over itself, a 1100px PR keeps its 560px minimum beside the pane, a
