@@ -164,11 +164,17 @@ const ADMIN_CONSENT_REQUIRED_ERROR = 'admin_consent_required';
 const CONSENT_CANCELLED_ERROR = 'cancelled';
 /** Google's consent came back without the email permissions; nothing was connected. */
 const GMAIL_NOT_GRANTED_ERROR = 'gmail_not_granted';
+/**
+ * The consent finished after its attempt was gone: it expired, or a newer
+ * connect replaced it. Nothing was connected.
+ */
+const LINK_EXPIRED_ERROR = 'expired';
 
 const KNOWN_LINK_ERRORS = [
   ADMIN_CONSENT_REQUIRED_ERROR,
   CONSENT_CANCELLED_ERROR,
   GMAIL_NOT_GRANTED_ERROR,
+  LINK_EXPIRED_ERROR,
 ];
 
 const stringParam = (value: string | string[] | undefined) =>
@@ -237,6 +243,27 @@ function promptForEmailAccess(scopes: ConsentScopes | undefined) {
 }
 
 /**
+ * A sign-in finished in a browser tab whose connect attempt had expired or
+ * been replaced by a newer connect. The account was not connected; the
+ * action starts a new connect with the permissions this one asked for.
+ */
+function announceLinkExpired(scopes: ConsentScopes | undefined) {
+  const toastId = toast.alert('Account not connected', {
+    subtext: 'That sign-in expired before it finished.',
+    actions: [
+      {
+        label: 'Connect again',
+        icon: ArrowCounterClockwise,
+        onClick: () => {
+          if (toastId !== undefined) toast.dismiss(toastId);
+          openAddInboxDialog({ scopes });
+        },
+      },
+    ],
+  });
+}
+
+/**
  * The inbox consent return route. A desktop deep link reaches it through the
  * split router, which mounts the route before Solid Router's location catches
  * up (the URL is written a task later), so until the location shows this
@@ -284,7 +311,9 @@ function EmailLinkCallback(
  * `email_link_error` instead: a cancel says nothing was connected, a tenant
  * that needs admin approval gets the dialog with the approval link, a Google
  * consent that left out the email permissions gets a prompt that stays until
- * dismissed and retries the same request, and anything else gets a toast.
+ * dismissed and retries the same request, a consent whose attempt expired or
+ * was replaced by a newer connect offers to connect again, and anything else
+ * gets a toast.
  * An administrator who approved the tenant arrives with `email_link_notice`.
  *
  * Web consent navigates the page; desktop returns from the system browser via
@@ -455,6 +484,12 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
   const handleConsentFailure = (error: string) => {
     if (error === CONSENT_CANCELLED_ERROR) {
       announceConsentCancelled();
+      navigateAfterLink();
+      return;
+    }
+    if (error === LINK_EXPIRED_ERROR) {
+      trackOutcome('expired');
+      announceLinkExpired(stashed?.scopes);
       navigateAfterLink();
       return;
     }

@@ -7,6 +7,7 @@ import {
 import { toast } from '@core/component/Toast/Toast';
 import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
+import { formatTime } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import { Telemetry } from '@macro-inc/observability';
@@ -16,6 +17,7 @@ import { invalidateUserInfo } from '@queries/auth/user-info';
 import { invalidateEmailLinks, useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import type { ConsentScopes } from '@service-auth/client';
+import { findTooManyPendingLinks } from '@service-auth/pending-links-refusal';
 import {
   ALREADY_INITIALIZED_CODE,
   emailClient,
@@ -30,6 +32,7 @@ import type {
   ResyncResponse,
 } from '@service-email/generated/schemas';
 import type { UseQueryResult } from '@tanstack/solid-query';
+import { isToday } from 'date-fns';
 import { err, okAsync, ResultAsync } from 'neverthrow';
 import { createMemo, createSignal, getOwner } from 'solid-js';
 import { inboxAuthorizationUrl } from './consent';
@@ -239,19 +242,24 @@ function isPaymentRequired(errors: ReadonlyArray<{ code: string }>): boolean {
 }
 
 /**
- * The backend answers `POST /link/gmail` with 429 when the user has too many
- * incomplete link attempts in flight (each abandoned OAuth leaves a pending row
- * that expires after 24h). The auth client maps that to `TOO_MANY_PENDING_LINKS`
- * so the flow can explain the wait instead of a dead-end generic failure.
+ * The backend answers `POST /link/gmail` and `/link/outlook` with 429 when the
+ * user already has as many connect attempts pending as they may. Starting a
+ * connect releases that provider's attempts that never came back, so the
+ * limit is filled by attempts that came back or by other providers'; the
+ * refusal says when a new connect can start.
  */
-function isTooManyPendingLinks(
-  errors: ReadonlyArray<{ code: string }>
-): boolean {
-  return errors.some((error) => error.code === 'TOO_MANY_PENDING_LINKS');
+function announceTooManyPendingLinks(retryAt: Date | undefined) {
+  const subtext = retryAt && tryAgainAt(retryAt);
+  toast.failure('Too many inbox connections in progress', { subtext });
 }
 
-const TOO_MANY_PENDING_LINKS_MESSAGE =
-  'Too many inbox connections in progress.';
+/** When a refused connect can start, at most a day ahead. */
+function tryAgainAt(retryAt: Date): string {
+  const time = formatTime(retryAt);
+  return isToday(retryAt)
+    ? `Try again at ${time}`
+    : `Try again tomorrow at ${time}`;
+}
 
 type AddInboxOptions = {
   scopes?: ConsentScopes;
@@ -370,8 +378,9 @@ export function useAddInboxFlow() {
         showPaywall(PaywallKey.MULTI_INBOX);
         return;
       }
-      if (isTooManyPendingLinks(result.error)) {
-        toast.failure(TOO_MANY_PENDING_LINKS_MESSAGE);
+      const pending = findTooManyPendingLinks(result.error);
+      if (pending) {
+        announceTooManyPendingLinks(pending.retryAt);
         return;
       }
       toast.failure('Failed to start inbox connection');
@@ -465,13 +474,18 @@ export function useAddInboxFlow() {
         return;
       }
       window.location.href = authorizationUrl;
-    } else if (isPaymentRequired(result.error)) {
-      showPaywall(PaywallKey.MULTI_INBOX);
-    } else if (isTooManyPendingLinks(result.error)) {
-      toast.failure(TOO_MANY_PENDING_LINKS_MESSAGE);
-    } else {
-      toast.failure('Failed to start inbox connection');
+      return;
     }
+    if (isPaymentRequired(result.error)) {
+      showPaywall(PaywallKey.MULTI_INBOX);
+      return;
+    }
+    const pending = findTooManyPendingLinks(result.error);
+    if (pending) {
+      announceTooManyPendingLinks(pending.retryAt);
+      return;
+    }
+    toast.failure('Failed to start inbox connection');
   };
 }
 
