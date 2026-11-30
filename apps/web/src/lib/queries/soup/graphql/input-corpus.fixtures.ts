@@ -17,7 +17,9 @@ import type { GroupByField } from '../grouped/types';
  * them byte for byte, key order and OR-tree shape included.
  *
  * Entries come from three sources:
- * - `ast.test.ts`: hand-built inputs, kept as JSON for the input readers.
+ * - `ast.test.ts`: hand-built inputs from the tests of the removed
+ *   REST-to-GraphQL translation (the label is historical), kept as JSON for
+ *   the input readers.
  * - `query`: filter-store `Query` states, with id lists of 0 to 64 and 500
  *   values (around the depth-62 rebalance), then a seeded sample over every
  *   field.
