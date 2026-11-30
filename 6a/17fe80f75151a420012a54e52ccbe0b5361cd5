@@ -1,0 +1,19 @@
+apps/web/src/macrocn/inventory.tsv
+  s_ca69b60850105c::t_7aabea05bd0598 2-5177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a17fe80f75151a420012a54e52ccbe0b5361cd5",
+  "prompts": {},
+  "sessions": {
+    "s_ca69b60850105c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29c57e57-d3a4-45d1-9925-258b9f3e1eed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
