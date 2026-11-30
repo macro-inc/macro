@@ -362,19 +362,23 @@ pub mod test_hooks {
     pub fn forget_attachment_facts(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
         storage.require_healthy()?;
         let connection = storage.connection();
-        storage.latch_result(driver::write_transaction(&connection, || {
-            for table in ["exact_facts", "optimistic_exact_facts"] {
-                driver::execute(
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                for table in ["exact_facts", "optimistic_exact_facts"] {
+                    driver::execute(
+                        &connection,
+                        &crate::sql!("DELETE FROM {table} WHERE attribute = ?1", table),
+                        vec![text(item_filter_index::mail::ATTACHMENT_ATTRIBUTE)],
+                    )?;
+                }
+                super::super::derived_sorts::save_attachment_position(
                     &connection,
-                    &format!("DELETE FROM {table} WHERE attribute = ?1"),
-                    vec![text(item_filter_index::mail::ATTACHMENT_ATTRIBUTE)],
-                )?;
-            }
-            super::super::derived_sorts::save_attachment_position(
-                &connection,
-                Some(super::super::mail_attachments::Position::Queue),
-            )
-        }))
+                    Some(super::super::mail_attachments::Position::Queue),
+                )
+            },
+        ))
     }
 
     /// Adds a table no storage version has, so the next open of this
