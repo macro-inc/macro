@@ -160,7 +160,7 @@ it('after a merge of people, forgets them and drops their unopened reads', async
   });
   expect(client.getQueryState(merged)).toBeUndefined();
   expect(client.getQueryData(kept)).toEqual({ id: 'pat', name: 'Pat Lee' });
-  expect(effects.refresh).toHaveBeenCalled();
+  await vi.waitFor(() => expect(effects.refresh).toHaveBeenCalled());
 });
 
 it('after a commit, forgets the merged companies and reads everything again', async () => {
@@ -194,9 +194,31 @@ it('after a commit, forgets the merged companies and reads everything again', as
     companies: ['old-1'],
     contacts: [],
   });
+  await vi.waitFor(() => expect(effects.refresh).toHaveBeenCalled());
   expect(effects.contacts).toHaveBeenCalled();
   expect(invalidate).toHaveBeenCalledWith({ queryKey: crmKeys._def });
-  expect(effects.refresh).toHaveBeenCalled();
+});
+
+it('answers a commit once the server merged, while open lists still read again', async () => {
+  const commitCrmMerge = vi.fn(async () =>
+    ok({ survivorId: 'kept', mergedIds: ['old'], mergeId: 'm' })
+  );
+  const stale = crmKeys.company('old').queryKey;
+  client.setQueryData(stale, { id: 'old', name: 'Old Co' });
+  effects.refresh.mockImplementationOnce(() => new Promise<void>(() => {}));
+  const commands = commandsWith({ commitCrmMerge });
+
+  const answer = await commands.commit({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    revision: 'r',
+    requestKey: 'key',
+    sharingRules: 'keep',
+  });
+
+  expect(answer.ok).toBe(true);
+  expect(client.getQueryState(stale)).toBeUndefined();
+  await vi.waitFor(() => expect(effects.refresh).toHaveBeenCalled());
 });
 
 it('changes nothing locally when a commit is refused', async () => {
@@ -276,7 +298,7 @@ it('drops the merged company’s unopened reads, so its next open fetches and mo
   expect(client.getQueryState(merged)).toBeUndefined();
   expect(client.getQueryState(mergedPeople)).toBeUndefined();
   expect(client.getQueryData(kept)).toEqual({ id: 'kept', name: 'Kept Co' });
-  expect(fetchOpen).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(fetchOpen).toHaveBeenCalledTimes(2));
   unsubscribe();
 });
 

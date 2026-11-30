@@ -165,7 +165,10 @@ gets one "Your CRM email sharing changed" row in Notifications, under Email,
 naming no company, count or person, which opens Settings → CRM. People under
 different companies with the same address block the merge, archived ones
 included. A review that changed before the confirm is fetched again with a
-notice. After the merge a toast offers Open, the merged companies' old links and
+notice; when the merge flag couldn't be read, the review stays open with a
+"try again" notice (or Try again, if the review itself hit it). The dialog
+closes as soon as the server has merged, and lists read again behind it. After
+the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
 one "merged … into this" entry with the team-visible values it dropped. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
