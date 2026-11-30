@@ -419,7 +419,15 @@ describe('streamed cache sync', () => {
 
   it('pages every lane after a stream falls back, though a run before completed them in this storage', async () => {
     vi.useFakeTimers();
-    streamedSync(true);
+    // The first run pages from the start, so its completions are the ones
+    // later runs may skip.
+    const [streaming, setStreaming] = createSignal(false);
+    featureFlagMocks.useFeatureFlag
+      .mockReset()
+      .mockImplementation((flag: { key: string }) => () => ({
+        enabled: flag.key === 'enable-streamed-cache-sync' ? streaming() : true,
+        payload: undefined,
+      }));
     // Each stream fails in the app's own code, and the sync pages instead.
     startSyncStream.mockResolvedValue(undefined);
     // The shared-mail lane reads the cache, which this host cannot answer.
@@ -435,13 +443,13 @@ describe('streamed cache sync', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       const first = completedAt();
       expect(first.every((at) => at !== null)).toBe(true);
+      expect(startSyncStream).not.toHaveBeenCalled();
 
-      // An engine replacement that keeps storage: the stream falls back
-      // again, and its paging skips none of the lanes the first run completed.
-      for (const callback of cacheGenerationCallbacks)
-        callback({ storage: 'preserved', queue: 'preserved' });
+      // The sync streams in the same storage, and the stream falls back:
+      // its paging skips none of the lanes the first run completed.
+      setStreaming(true);
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(startSyncStream).toHaveBeenCalledTimes(2);
+      expect(startSyncStream).toHaveBeenCalledOnce();
       const again = completedAt();
       expect(
         lanes
