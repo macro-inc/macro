@@ -1317,13 +1317,6 @@ pub(crate) struct CrmCompanyFilterExtract {
     pub hidden: Option<bool>,
 }
 
-/// Walks a `CrmCompanyLiteral` AST collecting `Id(uuid)` literals into
-/// `out.ids` and a single `Hidden(bool)` constraint into `out.hidden`.
-/// Returns `false` (fail closed) when:
-///   - `Not(_)` appears (would invert set semantics),
-///   - two `Hidden(_)` literals conflict (e.g. `Hidden(true) AND Hidden(false)`),
-///   - an `Or(_, _)` branch mixes ids and a hidden literal (would change
-///     set semantics in ways the simple extractor can't represent).
 #[cfg(feature = "ports")]
 fn crm_timestamp_sort(sort: SimpleSortMethod) -> CrmCompanyListSort {
     match sort {
@@ -1334,12 +1327,21 @@ fn crm_timestamp_sort(sort: SimpleSortMethod) -> CrmCompanyListSort {
     }
 }
 
+#[cfg(feature = "ports")]
 fn crm_name_sort(direction: SoupSortDirection) -> CrmCompanyListSort {
     CrmCompanyListSort::Name {
         ascending: direction == SoupSortDirection::Asc,
     }
 }
 
+/// Walks a `CrmCompanyLiteral` AST collecting `Id(uuid)` literals into
+/// `out.ids` and a single `Hidden(bool)` constraint into `out.hidden`.
+/// Returns `false` (fail closed) when:
+///   - `Not(_)` appears (would invert set semantics),
+///   - two `Hidden(_)` literals conflict (e.g. `Hidden(true) AND Hidden(false)`),
+///   - an `Or(_, _)` branch mixes ids and a hidden literal (would change
+///     set semantics in ways the simple extractor can't represent).
+#[cfg(feature = "ports")]
 fn extract_crm_company_filter(
     expr: &Expr<CrmCompanyLiteral>,
     out: &mut CrmCompanyFilterExtract,
