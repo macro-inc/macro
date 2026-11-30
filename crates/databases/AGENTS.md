@@ -81,6 +81,12 @@ service with Axum, agent-tool and Postgres adapters.
 - Hosts authorize the database through their own entity before calling
   `storage_view_positions`; the operation also checks database, table and view
   membership.
+- `DatabaseRowWrites::apply_row_ops` is `apply_ops` for a host that accepts
+  row changes for a database it keeps from people whose own grant would not
+  let them write it (an artifact at "Can use"): the host authorizes through
+  its own entity and passes an internal receipt, as forms do; any op that is
+  not a row insert, update or delete (adding a select option included)
+  refuses the batch.
 - A duplicate rewrites IDs while walking each column config, view and card
   position as JSON. Cells are rewritten only in their option and row references,
   never in text. Copy saved appearance into the duplicate's app entity in the

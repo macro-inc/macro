@@ -325,6 +325,9 @@ await database.query(`UPDATE "Guests" SET "Status" = 'Going' WHERE "Name" = 'Sam
 nonempty means a read hit the row cap and aggregates may be partial. SQL schemas
 are dynamic, so result cells use a generated tagged union rather than an inferred
 TypeScript interface for each table. The HTTP route is `POST /databases/query`.
+`database.read(sql)` and `macro.databases.read(sql)` run one `SELECT` through
+`POST /databases/query/read`, which refuses any write or schema command, so a
+credential held to reads (a routine's dry run, an artifact viewer) can query.
 
 To show a live answer in a document, save the `SELECT` as a question. The
 server refuses anything but one `SELECT` that compiles, and chart columns the

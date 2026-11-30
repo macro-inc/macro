@@ -19,9 +19,13 @@ mod test;
 /// Edit through edit or owner on any live form over it, so form editors
 /// can read and change their responses, and View through view on a live form
 /// that shares its responses. View on a form grants nothing here otherwise.
+/// An artifact's own database follows the artifact's grants while it is out
+/// of the trash: Edit for its editors and owners, View for anyone else it is
+/// shared with. Its link share is not a grant here, so a visitor by link never
+/// reads the database.
 /// Databases have no share link, so there is no public-sharing arm; a team
 /// share is a team-source grant like any other.
-/// Both grant paths require an app entity; core storage alone is not shareable.
+/// Every grant path requires an app entity; core storage alone is not shareable.
 #[tracing::instrument(err, skip(pool, source_ids))]
 pub async fn get_database_access(
     pool: &PgPool,
@@ -63,6 +67,17 @@ pub async fn get_database_access(
         AND f.responses_visible
         AND ea.source_id = ANY($2)
         AND ea.access_level = 'view'
+
+        UNION ALL
+
+        SELECT CASE WHEN ea.access_level IN ('edit', 'owner') THEN 'edit' ELSE 'view' END
+        FROM artifacts a
+        JOIN database_entities d ON d.database_id = a.database_id
+        JOIN "Document" doc ON doc.id = a.document_id
+        JOIN entity_access ea ON ea.entity_id::text = a.document_id AND ea.entity_type = 'document'
+        WHERE a.database_id = $1
+        AND doc."deletedAt" IS NULL
+        AND ea.source_id = ANY($2)
         "#,
         database_id,
         &source_ids.0,
@@ -89,8 +104,9 @@ pub(super) fn highest_access_level(
 }
 
 /// The highest access level a user has on every database their source ids
-/// reach, directly, as Edit through a live form they edit, or as View through
-/// a live form that shares its responses, ordered by database id. Trash is
+/// reach, directly, as Edit through a live form they edit, as View through
+/// a live form that shares its responses, or through a live artifact's grants
+/// on the artifact's own database, ordered by database id. Trash is
 /// the databases domain's concern: a trashed database's grants are still listed.
 #[tracing::instrument(err, skip(pool, source_ids))]
 pub async fn list_database_access(
@@ -101,8 +117,24 @@ pub async fn list_database_access(
         return Ok(Vec::new());
     }
 
+    // The artifact arm joins every document grant the caller holds with every
+    // artifact that keeps a database; neither side has an index on the other's
+    // key. The fenced CTEs hash the two sets once and check the trash only for
+    // the artifacts that match, whatever the planner estimates for either set.
     let rows = sqlx::query!(
         r#"
+        WITH artifact_databases AS MATERIALIZED (
+            SELECT document_id, database_id FROM artifacts WHERE database_id IS NOT NULL
+        ), document_grants AS MATERIALIZED (
+            SELECT entity_id::text AS document_id, access_level
+            FROM entity_access
+            WHERE entity_type = 'document'
+            AND source_id = ANY($1)
+        ), artifact_grants AS MATERIALIZED (
+            SELECT a.document_id, a.database_id, g.access_level
+            FROM document_grants g
+            JOIN artifact_databases a ON a.document_id = g.document_id
+        )
         SELECT entity_id AS "entity_id!", access_level AS "access_level!: AccessLevel"
         FROM entity_access
         JOIN database_entities d ON d.database_id = entity_access.entity_id
@@ -131,6 +163,18 @@ pub async fn list_database_access(
         AND ea.access_level = 'view'
         AND f.responses_visible
         AND f.trashed_at IS NULL
+
+        UNION ALL
+
+        SELECT g.database_id,
+            CASE WHEN g.access_level IN ('edit', 'owner') THEN 'edit' ELSE 'view' END::"AccessLevel"
+        FROM artifact_grants g
+        CROSS JOIN LATERAL (
+            SELECT 1 FROM "Document" doc
+            WHERE doc.id = g.document_id AND doc."deletedAt" IS NULL
+            OFFSET 0
+        ) live
+        JOIN database_entities d ON d.database_id = g.database_id
         "#,
         &source_ids.0,
     )
@@ -149,7 +193,8 @@ pub async fn list_database_access(
 
 /// List the grants behind a database's access: its own `entity_access` rows,
 /// then a [`AccessGrant::ViaForm`] for each live form over it the caller
-/// edits, in form id order.
+/// edits, in form id order, then a [`AccessGrant::ViaArtifact`] when the
+/// caller holds a grant on the live artifact the database belongs to.
 #[cfg(feature = "explain_binary")]
 #[tracing::instrument(err, skip(pool, source_ids))]
 pub async fn explain_database_access(
@@ -187,5 +232,30 @@ pub async fn explain_database_access(
             .into_iter()
             .map(|form_id| AccessGrant::ViaForm { form_id }),
     );
+    let artifact = sqlx::query!(
+        r#"
+        SELECT a.document_id,
+            CASE WHEN bool_or(ea.access_level IN ('edit', 'owner')) THEN 'edit' ELSE 'view' END AS "access_level!"
+        FROM artifacts a
+        JOIN database_entities d ON d.database_id = a.database_id
+        JOIN "Document" doc ON doc.id = a.document_id
+        JOIN entity_access ea ON ea.entity_id::text = a.document_id AND ea.entity_type = 'document'
+        WHERE a.database_id = $1
+        AND doc."deletedAt" IS NULL
+        AND ea.source_id = ANY($2)
+        GROUP BY a.document_id
+        "#,
+        database_id,
+        &source_ids.0,
+    )
+    .fetch_optional(pool)
+    .await?;
+    if let Some(artifact) = artifact {
+        grants.push(AccessGrant::ViaArtifact {
+            document_id: artifact.document_id,
+            access_level: AccessLevel::from_str(&artifact.access_level)
+                .map_err(|error| sqlx::Error::Decode(error.into()))?,
+        });
+    }
     Ok(grants)
 }

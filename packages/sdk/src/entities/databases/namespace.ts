@@ -3,7 +3,9 @@ import { type CreateDatabaseOptions, Database } from './database';
 import {
   type DatabaseQueryOptions,
   type DatabaseQueryResult,
+  type DatabaseReadOptions,
   queryDatabases,
+  readDatabases,
 } from './query';
 import { SavedQuery, type SaveQueryOptions } from './saved-query';
 
@@ -87,6 +89,20 @@ export class DatabaseNamespace {
     options?: DatabaseQueryOptions,
   ): Promise<DatabaseQueryResult> {
     return queryDatabases(this.client, Database.byId, sql, options);
+  }
+
+  /**
+   * Run one `SELECT` over the caller's visible databases through the
+   * read-only route: the server refuses any write or schema change before it
+   * runs, so a caller held to reads can query.
+   *
+   * @readonly
+   */
+  read(
+    sql: string,
+    options?: DatabaseReadOptions,
+  ): Promise<DatabaseQueryResult> {
+    return readDatabases(this.client, Database.byId, sql, options);
   }
 
   /**

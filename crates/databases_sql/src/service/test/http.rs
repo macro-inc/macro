@@ -151,6 +151,57 @@ async fn sql_http_applies_an_authorized_write_once() {
     assert_eq!(world.lock().unwrap().applied.len(), 1);
 }
 
+async fn read(router: Router, token: &str, body: Value) -> (StatusCode, Value) {
+    let request = Request::post("/databases/query/read")
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {token}"));
+    let response = router
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn the_read_route_answers_a_select() {
+    let world = world();
+    let (status, response) = read(
+        app(&world),
+        "viewer",
+        json!({"sql":"SELECT \"Name\" FROM \"Guests\"", "databaseId":OFFSITE}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response["statement"]["kind"], "select");
+    assert_eq!(response["result"]["rows"][0][0]["type"], "text");
+}
+
+/// The owner may write Offsite through the query route, and is still
+/// refused every write and schema command here, before anything runs.
+#[tokio::test]
+async fn the_read_route_refuses_writes_and_schema_commands_from_an_owner() {
+    let world = world();
+    for statement in [
+        "UPDATE \"Offsite\".\"Guests\" SET \"Status\" = 'Going' WHERE \"Name\" = 'Sam'",
+        "DELETE FROM \"Offsite\".\"Guests\" WHERE \"Name\" = 'Sam'",
+        "INSERT INTO \"Offsite\".\"Guests\" (\"Name\") VALUES ('Ana')",
+        "CREATE DATABASE \"Scratch\"",
+    ] {
+        let (status, response) = read(app(&world), "owner", json!({"sql":statement})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{statement}: {response}");
+        assert_eq!(
+            response["message"], "only a SELECT runs here; this statement changes data",
+            "{statement}"
+        );
+    }
+    let world = world.lock().unwrap();
+    assert!(world.applied.is_empty());
+    assert!(world.created.is_empty());
+    assert!(world.soup_reads.is_empty());
+}
+
 #[test]
 fn sql_openapi_statement_fields_match_the_actual_camel_case_response() {
     // A schema mismatch here generates clients that read undefined write targets.

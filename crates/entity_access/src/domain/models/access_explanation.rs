@@ -246,6 +246,14 @@ pub enum AccessGrant {
     /// The form's audience is anyone with the link, so every caller can
     /// view (respond to) it.
     PublicForm,
+    /// Access to an artifact's own database through a grant on the live
+    /// artifact: Edit for its editors and owners, View for anyone else.
+    ViaArtifact {
+        /// The artifact's document.
+        document_id: String,
+        /// The level the artifact grant reaches the database at.
+        access_level: AccessLevel,
+    },
 }
 
 impl AccessGrant {
@@ -253,6 +261,7 @@ impl AccessGrant {
     pub fn permission(&self) -> EntityPermission {
         match self {
             Self::EntityAccess { access_level, .. }
+            | Self::ViaArtifact { access_level, .. }
             | Self::PublicLink { access_level }
             | Self::TeamLink { access_level, .. }
             | Self::CrmTeam { access_level, .. } => EntityPermission::AccessLevel {
@@ -364,6 +373,10 @@ impl Display for AccessGrant {
             Self::StaticFileAlwaysView => write!(f, "static_file_always_view"),
             Self::ViaForm { form_id } => write!(f, "via_form {form_id} edit"),
             Self::PublicForm => write!(f, "public_form view"),
+            Self::ViaArtifact {
+                document_id,
+                access_level,
+            } => write!(f, "via_artifact {document_id} {access_level}"),
         }
     }
 }

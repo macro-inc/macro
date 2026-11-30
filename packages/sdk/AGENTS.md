@@ -120,7 +120,7 @@ enforced by the ordinary backend APIs.
   reads the list tables for every caller, whatever their `contacts-list-reads`
   flag, so stored lists can be incomplete until the list backfill has run.
 - `src/entities/sharing/`, `messages/`: scoped access requests and message threads.
-- `src/entities/databases/query.ts`: SQL statements, typed table/row references and version guards.
+- `src/entities/databases/query.ts`: SQL statements (and read-only `SELECT`s through `/databases/query/read`), typed table/row references and version guards.
 - `Contact.addEmail` / `removeEmail` / `setEmail` (choose the primary) edit a
   contact's addresses; `setCompany(company)` links or switches a contact with a
   personal-provider primary and `unlinkCompany()` removes the link. The server

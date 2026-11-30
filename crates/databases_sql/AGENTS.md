@@ -9,7 +9,10 @@ through `databases`' typed ops.
 
 ## Start here
 
-- `src/inbound/axum_router.rs`: `POST /databases/query`, delegating to the same SQL service.
+- `src/inbound/axum_router.rs`: `POST /databases/query` and its read-only
+  form `POST /databases/query/read` (refuses any write or schema command, so a
+  reads-only credential scope such as `dry_run` may call it), delegating to
+  the same SQL service.
 - `src/lib.rs`: module list and public re-exports (`DatabasesSql`, `SqlRequest`,
   `SqlOutcome`).
 - `src/service.rs`: the entry point — runs a parsed statement's engine
@@ -22,11 +25,17 @@ through `databases`' typed ops.
   sent to the model.
 - `src/view_only.rs`: a read-only variant of access, used where writes must be
   refused.
+- `src/service/saved_query.rs`: `DatabasesSql::run_saved_query` runs a saved
+  question by id as one person, over a catalog of its own database alone (no
+  `people`), capped at view, for an answer stored and shown to others (an
+  artifact's shared read).
 
 ## Scope
 
 - Owns: binding the `database_sql` engine to live Macro data for agents, the HTTP
-  query and saved-question routes (`POST /databases/query`, `POST /databases/queries`),
+  query and saved-question routes (`POST /databases/query`,
+  `POST /databases/query/read`, `POST /databases/queries`), running a saved
+  question by id,
   and the two SQL agent tools. Saving compiles the question here, so its route
   lives here rather than in `crates/databases`, which keeps `GET
   /databases/queries/{id}`.

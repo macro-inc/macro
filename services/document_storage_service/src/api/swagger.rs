@@ -659,6 +659,7 @@ use email_policy::EmailPolicySchemas;
         initiative::inbound::axum_router::appearance::set_initiative_appearance,
         // databases
         databases_sql::inbound::axum_router::query_databases_handler,
+        databases_sql::inbound::axum_router::read_databases_handler,
         databases::inbound::axum_router::list_databases_handler,
         databases::inbound::starter_router::ensure_starter_handler,
         databases::inbound::axum_router::create_database_handler,

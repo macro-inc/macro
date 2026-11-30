@@ -50,6 +50,7 @@ mod options;
 mod reads;
 mod relations;
 mod rename_column;
+mod row_ops;
 mod row_writes;
 mod saved_queries;
 mod schema_ops;

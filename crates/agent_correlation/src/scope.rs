@@ -334,6 +334,7 @@ pub const POST_READS: &[(&str, &str)] = &[
     ("POST", "/channels/preview"),
     ("POST", "/crm/pipelines/{id}/rows"),
     ("POST", "/crm/previews"),
+    ("POST", "/databases/query/read"),
     ("POST", "/documents/github_prs/tasks"),
     ("POST", "/documents/preview"),
     ("POST", "/documents/similarity_search"),

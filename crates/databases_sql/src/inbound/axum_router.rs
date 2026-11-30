@@ -85,6 +85,7 @@ impl IntoResponse for QueryError {
             | SqlError::WriteRefused { .. }
             | SqlError::TooLong
             | SqlError::SavedQueryNotSelect
+            | SqlError::NotARead
             | SqlError::ChartColumnNotReturned { .. }
             | SqlError::ChartValueNotNumeric { .. } => StatusCode::BAD_REQUEST,
             SqlError::Infrastructure(_)
@@ -130,6 +131,47 @@ where
     state
         .sql
         .execute(
+            Viewer {
+                user_id: user.authorization.user.macro_user_id,
+                acting_bot: None,
+            },
+            SqlRequest {
+                sql: request.sql,
+                scope: request.database_id,
+                base_versions: request.base_versions,
+            },
+        )
+        .await
+        .map(Json)
+        .map_err(QueryError::from)
+}
+
+/// Run one statement that only reads, as the authenticated user. A write or
+/// schema command is refused before anything runs, so a caller held to reads
+/// (a reads-only credential scope) can query its databases.
+#[utoipa::path(post, tag = "databases", operation_id = "read_databases", path = "/databases/query/read",
+    request_body = DatabaseQueryRequest,
+    responses((status = 200, body = SqlOutcome),
+        (status = 400, description = "Not a SELECT, or does not compile", body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 404, description = "The database is missing or not visible", body = ErrorResponse),
+        (status = 500, body = ErrorResponse)))]
+#[tracing::instrument(name = "database.read", skip_all, fields(database_id = ?request.database_id, statement_bytes = request.sql.len()), err)]
+pub async fn read_databases_handler<D, A, S, C, Auth>(
+    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<SqlRouterState<D, A, S, C, Auth>>,
+    Json(request): Json<DatabaseQueryRequest>,
+) -> Result<Json<SqlOutcome>, QueryError>
+where
+    D: DatabasesService,
+    A: EntityAccessService,
+    S: SoupService,
+    C: ContactsService,
+    Auth: MacroAuthorizationService,
+{
+    state
+        .sql
+        .read(
             Viewer {
                 user_id: user.authorization.user.macro_user_id,
                 acting_bot: None,
@@ -262,6 +304,10 @@ where
 {
     Router::new()
         .route("/query", post(query_databases_handler::<D, A, S, C, Auth>))
+        .route(
+            "/query/read",
+            post(read_databases_handler::<D, A, S, C, Auth>),
+        )
         .route("/queries", post(save_query_handler::<D, A, S, C, Auth>))
         .with_state(state)
 }

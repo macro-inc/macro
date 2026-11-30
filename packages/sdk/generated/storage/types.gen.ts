@@ -31127,6 +31127,34 @@ export type QueryDatabasesResponses = {
 
 export type QueryDatabasesResponse = QueryDatabasesResponses[keyof QueryDatabasesResponses];
 
+export type ReadDatabasesData = {
+    body: DatabaseQueryRequest;
+    path?: never;
+    query?: never;
+    url: '/databases/query/read';
+};
+
+export type ReadDatabasesErrors = {
+    /**
+     * Not a SELECT, or does not compile
+     */
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * The database is missing or not visible
+     */
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ReadDatabasesError = ReadDatabasesErrors[keyof ReadDatabasesErrors];
+
+export type ReadDatabasesResponses = {
+    200: SqlOutcome;
+};
+
+export type ReadDatabasesResponse = ReadDatabasesResponses[keyof ReadDatabasesResponses];
+
 export type EnsureStarterHandlerData = {
     body?: never;
     path?: never;

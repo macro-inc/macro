@@ -546,6 +546,7 @@ export {
 export type {
   DatabaseQueryOptions,
   DatabaseQueryResult,
+  DatabaseReadOptions,
   QueryColumn,
   QueryResultSet,
   QueryStatement,
