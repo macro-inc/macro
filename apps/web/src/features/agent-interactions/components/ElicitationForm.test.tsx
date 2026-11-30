@@ -226,25 +226,35 @@ describe('multi-choice elicitation', () => {
     await user.keyboard('mars');
     expect(view.answer()).toEqual({ regions_custom: 'mars' });
 
-    // Unchecking Other drops the text and leaves the caret where it was.
+    // Unchecking Other drops the text and keeps focus on its box.
     await user.click(other);
     expect(view.checked(other)).toBe(false);
     expect(document.activeElement).toBe(other);
     expect(view.answer()).toEqual({});
   });
 
-  it('checks Other when the Other box is clicked into', async () => {
+  it('keeps ticked options until something is typed under Other', async () => {
     const user = userEvent.setup();
     const view = form(regions('regions_custom'));
     const us = view.getByRole('checkbox', { name: 'US' });
     const other = view.getByRole('checkbox', { name: 'Other' });
 
     await user.click(view.getByRole('textbox', { name: 'Other answer' }));
-    expect(view.checked(other)).toBe(true);
-    expect(view.checked(us)).toBe(false);
+    expect(view.checked(us)).toBe(true);
+    expect(view.checked(other)).toBe(false);
 
     await user.keyboard('mars');
+    expect(view.checked(other)).toBe(true);
+    expect(view.checked(us)).toBe(false);
     expect(view.answer()).toEqual({ regions_custom: 'mars' });
+  });
+
+  it('chooses a single-choice Other when its box is clicked into', async () => {
+    const user = userEvent.setup();
+    const view = form(question('colour_custom'));
+    await user.click(view.getByRole('textbox', { name: 'Other answer' }));
+    expect(view.checked(view.getByRole('radio', { name: 'Other' }))).toBe(true);
+    expect(view.answer()).toEqual({});
   });
 
   it('has no Other row when the schema allows none', () => {

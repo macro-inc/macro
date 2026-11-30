@@ -128,8 +128,10 @@ function ChoiceRow(props: {
 
 /**
  * The free-text escape a select may offer. Choosing it by its box moves the
- * caret into its text box, so the next keystrokes are the answer; clicking
- * into the text box or typing there chooses it too.
+ * caret into its text box, so the next keystrokes are the answer; typing
+ * there chooses it too. Clicking into the box chooses it only for a single
+ * choice: a multi-choice Other replaces the ticked options, so they go only
+ * once something is typed, not on a stray click.
  */
 function OtherRow(props: {
   role: 'radio' | 'checkbox';
@@ -176,7 +178,7 @@ function OtherRow(props: {
         disabled={props.disabled}
         value={props.text}
         onClick={() => {
-          if (!props.checked) props.onSelect();
+          if (props.role === 'radio' && !props.checked) props.onSelect();
         }}
         onInput={(event) => props.onInput(event.currentTarget.value)}
       />
