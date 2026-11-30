@@ -15490,6 +15490,11 @@ export type MessageMentionedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's post; absent for a person's
+     * post, an autonomous bot's, and facts published before it was added.
+     */
+    triggered_by?: string | null;
 };
 
 /**

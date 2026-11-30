@@ -56597,6 +56597,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's post; absent for a person's\npost, an autonomous bot's, and facts published before it was added."
           }
         }
       },

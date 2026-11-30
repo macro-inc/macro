@@ -163,6 +163,15 @@ fn a_bots_mention_of_someone_starts_their_routines() {
 }
 
 #[test]
+fn a_bots_mention_from_a_producer_without_triggered_by_is_admitted() {
+    // Facts published before `triggered_by` was carried have no such key.
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    data.as_object_mut().unwrap().remove("triggered_by");
+    assert!(incoming("channel.mentioned", data).normalize().is_ok());
+}
+
+#[test]
 fn a_bots_mention_of_the_person_who_invoked_it_starts_no_routine() {
     // A routine's agent @mentioning the routine's owner must not start the
     // owner's mention routine again.
@@ -173,6 +182,15 @@ fn a_bots_mention_of_the_person_who_invoked_it_starts_no_routine() {
         incoming("channel.mentioned", data).normalize(),
         Err(EventRejection::UnsafeAttribution)
     );
+}
+
+#[test]
+fn a_bots_mention_written_by_a_routine_run_starts_no_routine() {
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    let mut event = incoming("channel.mentioned", data);
+    event.routine_id = Some(Uuid::from_u128(5));
+    assert_eq!(event.normalize(), Err(EventRejection::RoutineWrite));
 }
 
 #[test]

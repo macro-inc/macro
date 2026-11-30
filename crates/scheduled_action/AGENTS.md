@@ -581,7 +581,10 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   mention fact), so an agent step @mentioning its routine's owner can't start
   the owner's mention routine again. An agent step's writes carry no
   `routine_id` (its session tokens sign none), so this is the only loop guard
-  for bot mentions.
+  for bot mentions: two people whose mention routines' agents @mention each
+  other can still start each other repeatedly (no hop or run limit yet).
+  Stamping Ask AI writes would close that but also refuse a teammate's
+  routine reporting to you, the case this exception exists for.
 - `email.labeled` runs when a thread gains a user label (Gmail label or
   Outlook category): the email domain publishes the gained label ids as
   `labels_gained` on `email.message_received` (mail that arrives labeled) and
