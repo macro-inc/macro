@@ -241,6 +241,15 @@ describe('describeInboxCard', () => {
         ],
       },
     };
+    // Each notice in the stack says what changed, not a bare verb.
+    expect(
+      row.content.notifications.map(
+        (notification) => describeStackItem(row, notification, people).by
+      )
+    ).toEqual([
+      'Your CRM email sharing changed',
+      'Your CRM email sharing changed',
+    ]);
     expect(describeInboxCard(mergedPeople, people)).toEqual({
       who: 'Your CRM email sharing changed',
       what: undefined,

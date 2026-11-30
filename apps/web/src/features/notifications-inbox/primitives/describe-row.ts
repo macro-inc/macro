@@ -596,6 +596,11 @@ export function describeStackItem(
       .with('ping', () => pingedBy(sender))
       // Its text already says "Reacted 👍 to: …".
       .with('channel_message_reaction', () => sender ?? UNKNOWN_SENDER_NAME)
+      // From no one: it says what changed, as its row does.
+      .with(
+        'crm_email_sharing_changed',
+        () => describeNotification(row, notification, sender).action
+      )
       .otherwise(() => join(sender, stackVerb(notification))),
     text: describeNotification(row, notification, sender).subject,
     at: new Date(notification.created_at),
