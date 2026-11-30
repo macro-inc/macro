@@ -187,7 +187,10 @@ operator's name list that operator above the recent searches (`su` gives
 `from:`, `to:`, `cc:` and `bcc:` list the people matching what follows,
 found and ranked as the composer's recipient picker finds them, and finish
 with their address; `label:` lists the person's tags and their inboxes' own
-labels (not system labels such as Inbox), quoting a name with a space.
+labels (not system labels such as Inbox), quoting a name with a space and
+writing it without its own double quotes, as the search matches it (a tag
+named Q3 "Plan" finishes as `label:"Q3 Plan"`); a name an emoji alone makes
+(`label:🔥`, `in:🔥`) is an operator too.
 A plain word that stands for a filter offers it as the first row
 (`unread`, `starred`, `attachment`, `today`, `this week`, and `sent` beside
 other words, since a view alone searches nothing), and a word of three or
@@ -1191,6 +1194,12 @@ before suggestions loaded. Name-word prefixes outrank substring matches;
 `jo sm` and `sm jo` both find John Smith. A domain (`gmail.com`) or a local part
 unlike the name finds the contact, below name matches. Within each name tier, and on empty
 input, personal suggestions are recent-first rather than domain/brevity-weighted.
+While the contact read for newly typed text is pending, the contacts already
+listed who still match it stay listed and no other contact shows before it
+lands (thread participants and a typed address can); none stay unless every
+listed contact was read in the contact cache's current generation. Enter on a
+pasted address adds the recipient the picker lists with that address as their
+chip, and the address alone when it lists none.
 A chip shows the name followed by the address in muted ink.
 A quick click or tap in the message body moves the caret where it lands; check
 it by tapping mid-word and on another line of a two-line body, then typing.

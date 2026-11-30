@@ -51,6 +51,7 @@ fn content(key: &str) -> SuggestionContent {
         importance: 50,
         categories: Vec::new(),
         topic: None,
+        appearance: None,
         about: Vec::new(),
         prompt: Some("Compare them.".to_owned()),
         sends: None,
@@ -193,6 +194,27 @@ async fn a_broken_suggestion_row_is_skipped_and_the_rest_read(pool: PgPool) {
         vec![suggestion]
     );
     assert!(repo.suggestion(&user, broken).await.unwrap().is_none());
+}
+
+/// An appearance this version can't read (an icon or colour added since, then
+/// rolled back) leaves its suggestion without one, not out of the feed.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_unknown_appearance_is_dropped_and_its_suggestion_read(pool: PgPool) {
+    insert_user(&pool, OWNER).await;
+    let (suggestion, _) = routine_card(&pool).await;
+    sqlx::query!(
+        r#"UPDATE suggestion SET appearance = '{"icon": "not-an-icon", "color": "ultraviolet"}'
+           WHERE id = $1"#,
+        suggestion,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgSuggestionRepo::new(pool);
+    let user = MacroUserIdStr::parse_from_str(OWNER).unwrap();
+    let read = repo.suggestion(&user, suggestion).await.unwrap().unwrap();
+    assert_eq!(read.appearance, None);
+    assert_eq!(repo.for_review(&user, 60).await.unwrap().len(), 1);
 }
 
 /// The feed reads open suggestions and those done lately; a review reads open
