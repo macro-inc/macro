@@ -1131,7 +1131,9 @@ Memory fields (bytes):
 - `macro.memory.network.*`: the WebKit networking process (WKWebView only).
 - `macro.memory.utility.*`: Chromium utility processes (network service,
   storage, audio), from `<app> Helper` and its Plugin and Alerts variants
-  (CEF only).
+  (CEF only). A role follows the helper bundle a process runs from, so a
+  utility process Chromium starts from the Renderer helper (one that needs JIT)
+  counts as `web_content`.
 - `macro.memory.frontend.footprint_bytes`: sum of measured helper footprints.
 - `macro.memory.app.footprint_bytes`: native + frontend footprint sum, present only
   when the native host and a frontend process were measured with no helper-read
@@ -1139,10 +1141,13 @@ Memory fields (bytes):
 - `macro.memory.frontend.status`: `available`, `partial`, or `unavailable`.
 - `macro.memory.timestamp_ms` / `sample_age_ms`: native sample time and its age.
 
-Launches that are not recording report the same fields, except
-`macro.memory.sequence`, on the perf-sampled `app.runtime.sample` (once a minute
-while visible): on macOS the frontend asks the host for one sample
-(`sample_desktop_memory`) each time. Binaries without the command leave them out.
+Launches that are not recording report the process fields above, with
+`macro.memory.status=current` and the sample's `macro.memory.error` when it has
+one, on the perf-sampled `app.runtime.sample` (once a minute while visible): on
+macOS the frontend asks the host for one sample (`sample_desktop_memory`) each
+time. They have no `sequence` or `sample_age_ms`. A request that takes over three
+seconds reports only `macro.memory.status=timeout`; binaries without the command
+leave the fields out.
 
 These are process memory measurements, not JavaScript heap/allocation profiles.
 RSS and macOS physical footprint have different accounting; sums are explicitly
@@ -1155,8 +1160,9 @@ processes, so PPID alone is insufficient. Attribution resolves the optional
 private libSystem SPI
 `responsibility_get_pid_responsible_for_pid` at runtime and includes only known
 helpers whose responsible PID is this app, or, for a Chromium helper that
-disclaims responsibility, whose parent PID is. If the SPI, permissions, or
-attribution are unavailable, frontend coverage is explicitly unavailable. Never
+disclaims responsibility, whose parent PID is. Without the SPI only the app's
+own child processes (CEF helpers) are attributed. If permissions or attribution
+are unavailable, frontend coverage is explicitly unavailable. Never
 sum every WebKit process on the machine. Launch through `open`/LaunchServices:
 executing the binary directly from a terminal may attribute WebKit helpers to
 Terminal.

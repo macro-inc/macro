@@ -147,11 +147,12 @@ describe('desktop recording', () => {
     expect(sink.recordSample).toHaveBeenCalledTimes(1);
     expect(sink.recordSample).toHaveBeenCalledWith(
       'app.memory.sample',
-      expect.any(Object),
+      expect.objectContaining({ 'macro.memory.sequence': 2 }),
       1000
     );
     expect(save).toHaveBeenCalledWith(2);
     expect(recording.attributes()).toMatchObject({
+      'macro.memory.sequence': 2,
       'macro.memory.status': 'current',
       'macro.memory.sample_age_ms': 1000,
     });
@@ -282,7 +283,18 @@ describe('native build', () => {
       'macro.memory.native.footprint_bytes': 80,
       'macro.memory.frontend.footprint_bytes': 290,
       'macro.memory.frontend.status': 'available',
+      'macro.memory.status': 'current',
     });
+    vi.mocked(invoke).mockResolvedValue({
+      ...sample(0),
+      frontendStatus: 'unavailable',
+      error: 'process enumeration: denied',
+    });
+    expect(await sampleNativeMemory()).toMatchObject({
+      'macro.memory.status': 'current',
+      'macro.memory.error': 'process enumeration: denied',
+    });
+    vi.mocked(invoke).mockResolvedValue(sample(0));
     expect(await sampleNativeMemory()).not.toHaveProperty(
       'macro.memory.sequence'
     );
@@ -299,6 +311,6 @@ describe('native build', () => {
       .mockReturnValue(new Promise(() => {}));
     const hung = sampleNativeMemory();
     await vi.advanceTimersByTimeAsync(3000);
-    expect(await hung).toEqual({});
+    expect(await hung).toEqual({ 'macro.memory.status': 'timeout' });
   });
 });

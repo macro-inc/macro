@@ -279,8 +279,13 @@ async function lookupNativeBuild(): Promise<Result<unknown, undefined>> {
 export async function sampleNativeMemory(): Promise<Attributes> {
   // A hung call would hold every later runtime sample, so it gives up.
   const sample = await raceTimeout(requestNativeMemorySample(), 3000);
-  if (!sample?.isOk() || !sample.value) return {};
-  return memoryAttributes(sample.value);
+  if (!sample) return { 'macro.memory.status': 'timeout' };
+  if (sample.isErr() || !sample.value) return {};
+  return {
+    ...memoryAttributes(sample.value),
+    'macro.memory.status': 'current',
+    ...(sample.value.error && { 'macro.memory.error': sample.value.error }),
+  };
 }
 
 async function requestNativeMemorySample(): Promise<

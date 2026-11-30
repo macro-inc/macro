@@ -13,8 +13,9 @@ use super::{FrontendStatus, MemorySample, ProcessMemory, ProcessRole};
 type ResponsiblePid = unsafe extern "C" fn(libc::pid_t) -> libc::pid_t;
 
 fn responsible_pid_api() -> Option<ResponsiblePid> {
-    // This macOS SPI is optional, resolved at runtime. If it disappears, report
-    // frontend coverage as unavailable; never replace it with process-name guesses.
+    // This macOS SPI is optional, resolved at runtime. If it disappears, only
+    // helpers that are the app's own children are attributed and WebKit coverage
+    // is reported unavailable; never replace it with process-name guesses.
     // Signature also used by chromium/base/process/process_info_mac.mm.
     let symbol = unsafe {
         libc::dlsym(
@@ -118,10 +119,10 @@ pub(super) fn sample(host_pid: u32) -> MemorySample {
         Ok(memory) => sample.processes.push(memory),
         Err(error) => sample.error = Some(format!("native memory: {error}")),
     }
-    let Some(responsible_pid) = responsible_pid_api() else {
-        sample.error = Some("macOS process attribution unavailable".into());
-        return sample;
-    };
+    let responsible_pid = responsible_pid_api();
+    if responsible_pid.is_none() {
+        sample.error = Some("macOS responsible-process attribution unavailable".into());
+    }
     let pids = match process_ids() {
         Ok(pids) => pids,
         Err(error) => {
@@ -142,8 +143,8 @@ pub(super) fn sample(host_pid: u32) -> MemorySample {
             continue;
         };
         // SAFETY: function pointer was resolved from libSystem with its C signature.
-        let responsible = unsafe { responsible_pid(pid) };
-        if responsible != host_pid as i32 && parent_pid(pid) != Some(host_pid as i32) {
+        let responsible = responsible_pid.map(|responsible_pid| unsafe { responsible_pid(pid) });
+        if responsible != Some(host_pid as i32) && parent_pid(pid) != Some(host_pid as i32) {
             continue;
         }
         match memory(pid as u32, role) {
@@ -153,7 +154,7 @@ pub(super) fn sample(host_pid: u32) -> MemorySample {
     }
     sample.frontend_status = frontend_status(&sample.processes, failed);
     if sample.frontend_status == FrontendStatus::Unavailable && sample.error.is_none() {
-        sample.error = Some("No attributable WebContent or renderer process; launch the .app with open, not the executable from a terminal".into());
+        sample.error = Some("No attributable WebContent or renderer process yet; launch a WKWebView build's .app with open, not its executable from a terminal".into());
     }
     sample
 }
