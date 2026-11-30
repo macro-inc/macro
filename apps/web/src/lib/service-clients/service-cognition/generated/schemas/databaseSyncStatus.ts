@@ -6,6 +6,7 @@
  */
 import type { DatabaseSyncStatusOneOf } from './databaseSyncStatusOneOf';
 import type { DatabaseSyncStatusOneOfFive } from './databaseSyncStatusOneOfFive';
+import type { DatabaseSyncStatusOneOfSeven } from './databaseSyncStatusOneOfSeven';
 import type { DatabaseSyncStatusOneOfThree } from './databaseSyncStatusOneOfThree';
 
 /**
@@ -14,4 +15,5 @@ import type { DatabaseSyncStatusOneOfThree } from './databaseSyncStatusOneOfThre
 export type DatabaseSyncStatus =
   | DatabaseSyncStatusOneOf
   | DatabaseSyncStatusOneOfThree
-  | DatabaseSyncStatusOneOfFive;
+  | DatabaseSyncStatusOneOfFive
+  | DatabaseSyncStatusOneOfSeven;

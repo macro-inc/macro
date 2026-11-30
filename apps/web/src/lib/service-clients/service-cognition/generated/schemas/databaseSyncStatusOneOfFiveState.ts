@@ -10,5 +10,5 @@ export type DatabaseSyncStatusOneOfFiveState =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const DatabaseSyncStatusOneOfFiveState = {
-  failed: 'failed',
+  partial: 'partial',
 } as const;
