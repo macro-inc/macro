@@ -490,6 +490,14 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   `artifact_use`. The artifact domain issues it after the normal access
   check on the artifact, with the scope the person's level gives. It lasts
   minutes, and the frame renews it.
+- **Signing.** The authentication service signs it, through an internal
+  route (`POST /internal/artifact_credential`, called with
+  `AuthServiceClient::issue_artifact_credential`). The key stays where it
+  already is: the agent egress signs for agents, and the artifact domain
+  gets no key wherever it is hosted. The route takes only an internal
+  caller, signs only the two artifact scopes, and only for one to fifteen
+  minutes, so it gives an internal caller nothing it could not already do
+  as any user. The artifact domain checks access before it asks.
 - **Attribution.** `CredentialAttribution` gains an `Artifact` variant read
   from the claim. `is_program_run` and `is_agent_run` count it as a
   program, so every existing refusal for programs applies with no list to
@@ -497,7 +505,11 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   every route that issues a credential refuses.
 - **The scopes** join `SessionScope` in `crates/agent_correlation`.
   `artifact_view` allows what `dry_run` allows. `artifact_use` allows what
-  `no_send` allows, less permanent deletes. They are separate names so that
+  `no_send` allows, less permanent deletes (`PERMANENT_DELETES`: purging
+  from the trash, and deleting what has no trash, such as files,
+  initiatives, call records, routines and passwords; the harness test
+  `an_artifact_page_deletes_nothing_for_good` holds it to the SDK's
+  catalog). They are separate names so that
   a later change for artifacts, such as letting a page start an agent
   session, does not change background runs. A service that does not know a
   scope's name yet allows it reads only, which is the safe way to fail
@@ -507,7 +519,10 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   frame instead of the network. Page code is ordinary SDK code.
 - **The frame** is Macro's own code. It checks that a request goes to a
   Macro service, attaches the credential, and sends it without the person's
-  session cookie. It never gives the credential to the page.
+  session cookie. It never gives the credential to the page. It sends only
+  to the SDK's hosts: each of their services enforces the scope or accepts
+  no Macro credential (the harness test
+  `every_sdk_host_holds_a_scoped_credential_to_its_scope`).
 - **A caller who arrived by a public link** gets no credential. The frame
   serves only shared reads, from their stored results.
 
@@ -933,17 +948,13 @@ Each step is useful by itself and ships behind the artifacts feature flag.
 
 Known gaps in the code:
 
-- Ten services enforce a credential's scope today. Every service a page can
-  reach has to be among them before step 3 ships.
-- Only the agent egress and the authentication service hold the key that
-  signs a Macro API token. Which of them issues an artifact's credential,
-  or whether the artifact domain gets a signer, is undecided.
+- The unfurl service takes no credential and fetches any URL it is given,
+  so a page could carry data out through it, and so can a background run
+  today (`POST /unfurl/bulk` is a read in every scope). Either the frame
+  refuses it for pages or the service learns to refuse scoped credentials.
 - The database SQL route runs reads and writes behind one request, so a
   reads-only scope refuses it. A page at "Can view" needs a read-only form
   of it.
-- `no_send` allows permanent deletes. `artifact_use` has to refuse the purge
-  routes, and a test has to hold that list to the SDK's catalog as the
-  existing scopes' tests do.
 - Starting an agent session is refused by both scopes. The exception that
   lets a page start one has to say what the session may do.
 - Reviews belong to an agent session and cover email, calendar events and
