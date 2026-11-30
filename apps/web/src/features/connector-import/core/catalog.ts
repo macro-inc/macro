@@ -1,7 +1,7 @@
 import IconAirtable from '@icon/import/airtable.svg';
 import IconAsana from '@icon/import/asana.svg';
 import IconBox from '@icon/import/box.svg';
-import IconClickUp from '@icon/import/clickup.svg';
+import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconClose from '@icon/import/close.svg';
 import IconConfluence from '@icon/import/confluence.svg';
 import IconDropbox from '@icon/import/dropbox.svg';
@@ -112,7 +112,7 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         appSlug: 'clickup',
         name: 'ClickUp',
         detail: 'Tasks',
-        icon: IconClickUp,
+        icon: ClickUpIcon,
       },
       {
         appSlug: 'github',
