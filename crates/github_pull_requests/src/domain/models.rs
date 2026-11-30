@@ -7,6 +7,7 @@ mod changes;
 mod diff;
 mod index;
 mod key;
+mod merge_options;
 mod pull_request;
 mod update;
 
@@ -24,17 +25,22 @@ pub use diff::{
 };
 pub use index::{PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary};
 pub use key::GithubKey;
+pub use merge_options::{
+    GithubAutoMerge, GithubMergeMethod, GithubMergeOptionsSnapshot, GithubMergeQueue,
+    GithubMergeQueueEntry, GithubPullRequestMergeOptions, GithubRepositoryMergeSettings,
+    SetGithubPullRequestAutoMergeRequest,
+};
 pub use pull_request::{
     EnrichGithubPullRequestsProxyRequest, EnrichGithubPullRequestsResponse,
-    EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GithubMergeMethod,
-    GithubMergeOutcome, GithubMergeRejection, GithubPullRequestCheckRun, GithubPullRequestComment,
+    EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GithubMergeOutcome,
+    GithubMergeRejection, GithubPullRequestCheckRun, GithubPullRequestComment,
     GithubPullRequestDetails, GithubPullRequestLabel, GithubPullRequestMerge,
     GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry,
     GithubPullRequestMergeabilityRequest, GithubPullRequestMergeabilityResponse,
     GithubPullRequestNumber, GithubPullRequestRef, GithubPullRequestReview,
     GithubPullRequestReviewDecision, GithubPullRequestReviewState, GithubPullRequestStatus,
-    GithubPullRequestUser, GithubRepositoryMergeSettings, MergeGithubPullRequestRequest,
-    MergeGithubPullRequestResponse, latest_reviews,
+    GithubPullRequestUser, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+    latest_reviews,
 };
 pub use update::{
     GithubDraftOutcome, GithubPullRequestState, GithubPullRequestUpdateRejection,
