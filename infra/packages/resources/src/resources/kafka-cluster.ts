@@ -6,6 +6,11 @@ const KAFKA_IAM_PORT = 9098;
 // open-monitoring Prometheus exporter ports (enabled via openMonitoring below).
 const JMX_EXPORTER_PORT = 11001;
 const NODE_EXPORTER_PORT = 11002;
+// Percent of a broker's data volume in use at which storage autoscaling grows
+// it. MSK stops accepting writes on a broker at 90% and grows volumes in
+// small steps with a cooldown of hours between them, so the target sits well
+// below that.
+const STORAGE_UTILIZATION_TARGET = 60;
 
 export type TopicArgs = {
   // Name of topic
@@ -27,7 +32,14 @@ type Args = {
   // multiple of clientSubnets.length.
   numberOfBrokerNodes: number;
   instanceType: string;
+  // Starting EBS volume size per broker, in GiB. With `maxVolumeSize` set,
+  // storage autoscaling owns the size after creation: grow it by raising
+  // `maxVolumeSize`, or with `aws kafka update-broker-storage`.
   volumeSize: number;
+  // Ceiling, in GiB, for storage autoscaling. When set, MSK grows every
+  // broker's volume once data-log disk use passes
+  // STORAGE_UTILIZATION_TARGET. Volumes never shrink.
+  maxVolumeSize?: number;
   // Cluster-wide default log retention in hours, applied via the MSK
   // configuration's `log.retention.hours`. Individual topics can override this
   // at creation time with their own `retention.ms` / `retention.bytes`.
@@ -59,6 +71,7 @@ export class KafkaCluster extends pulumi.ComponentResource {
       numberOfBrokerNodes,
       instanceType,
       volumeSize,
+      maxVolumeSize,
       retentionHours = 168,
       protect,
       topics,
@@ -203,8 +216,50 @@ export class KafkaCluster extends pulumi.ComponentResource {
         },
         tags,
       },
-      { protect, parent: this }
+      {
+        protect,
+        parent: this,
+        // Autoscaling grows the volumes behind Pulumi's back, and MSK rejects
+        // a shrink back to the declared size.
+        ignoreChanges: maxVolumeSize
+          ? ['brokerNodeGroupInfo.storageInfo.ebsStorageInfo.volumeSize']
+          : [],
+      }
     );
+
+    if (maxVolumeSize) {
+      const storageTarget = new aws.appautoscaling.Target(
+        'storage-autoscaling-target',
+        {
+          serviceNamespace: 'kafka',
+          scalableDimension: 'kafka:broker-storage:VolumeSize',
+          resourceId: this.cluster.arn,
+          // MSK ignores the floor: storage only scales out.
+          minCapacity: 1,
+          maxCapacity: maxVolumeSize,
+        },
+        { parent: this }
+      );
+      new aws.appautoscaling.Policy(
+        'storage-autoscaling-policy',
+        {
+          name: `${name}-storage-autoscaling`,
+          policyType: 'TargetTrackingScaling',
+          serviceNamespace: storageTarget.serviceNamespace,
+          scalableDimension: storageTarget.scalableDimension,
+          resourceId: storageTarget.resourceId,
+          targetTrackingScalingPolicyConfiguration: {
+            predefinedMetricSpecification: {
+              predefinedMetricType: 'KafkaBrokerStorageUtilization',
+            },
+            targetValue: STORAGE_UTILIZATION_TARGET,
+            // Required by MSK: broker volumes cannot shrink.
+            disableScaleIn: true,
+          },
+        },
+        { parent: this }
+      );
+    }
 
     this.topics = new Map();
     for (const topic of topics) {

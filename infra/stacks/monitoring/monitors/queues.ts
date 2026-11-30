@@ -1,5 +1,6 @@
 // Prod SQS queues: dead letters, backlog age and backlog growth. Prod Kafka
-// consumer groups: committed-offset lag on every topic they read.
+// consumer groups: committed-offset lag on every topic they read. Prod Kafka
+// brokers: data disk use.
 //
 // The two queue-age monitors also exist in Grafana
 // (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix); change both together.
@@ -9,6 +10,8 @@ import { graphGroup, prodMonitor, thresholdGraph } from '../prod-monitor';
 
 const KAFKA_SCOPE =
   '{cluster_name:prod-macro-event-kafka-cluster,!topic:_amazon_msk_canary}';
+const KAFKA_DISK =
+  'max:aws.kafka.kafka_data_logs_disk_used{cluster_name:prod-macro-event-kafka-cluster} by {broker_id}';
 const KAFKA_LAG = `max:aws.kafka.sum_offset_lag${KAFKA_SCOPE} by {consumer_group,topic}`;
 
 // One graph per monitor below, titled like it, with its thresholds, and a
@@ -78,6 +81,15 @@ const dashboard = new datadog.Dashboard('queue-alerts', {
         // the backlog.
         title: 'Kafka lag on the most-behind partition',
         query: `max:aws.kafka.max_offset_lag${KAFKA_SCOPE} by {consumer_group,topic}`,
+      }),
+    ]),
+    graphGroup('Kafka broker disk', [
+      thresholdGraph({
+        title: 'Kafka broker disk filling up',
+        query: KAFKA_DISK,
+        critical: '80',
+        warning: '70',
+        liveSpan: '1w',
       }),
     ]),
   ],
@@ -192,4 +204,19 @@ prodMonitor('kafka-consumer-not-caught-up', {
     "{{consumer_group.name}}'s lag on {{topic.name}} has not dropped below {{value}} events in 24 hours; healthy groups fall under 100 within a day. For a group that had caught up on a busy topic, the oldest unread event is at most about a day old when this first fires, so about six days remain before the topic's 7-day retention deletes events it has not read. A group replaying a topic from its start can already be days behind.",
   dashboard: dashboard.url,
   runbook: 'docs/runbooks/queues.md#kafka-consumer-lag',
+});
+
+// A broker stops accepting writes at 90%, which takes every topic offline.
+// Storage autoscaling (infra/stacks/kafka-cluster) grows the volumes from
+// 60%, so this fires only when it has reached its ceiling or cannot keep up.
+prodMonitor('kafka-broker-disk', {
+  title: 'Kafka broker disk filling up',
+  service: 'kafka',
+  query: `avg(last_15m):${KAFKA_DISK} > 80`,
+  monitorThresholds: { critical: '80', warning: '70' },
+  pages: true,
+  description:
+    'The data disk of prod Kafka broker {{broker_id.name}} is {{value}}% full. At 90% the broker stops accepting writes and every topic goes offline until disk use drops.',
+  dashboard: dashboard.url,
+  runbook: 'docs/runbooks/queues.md#kafka-broker-disk',
 });

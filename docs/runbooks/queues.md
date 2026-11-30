@@ -1,6 +1,6 @@
 # Queue alerts
 
-Runbook for the SQS and Kafka consumer lag monitors in
+Runbook for the SQS, Kafka consumer lag and Kafka broker disk monitors in
 [`monitors/queues.ts`](../../infra/stacks/monitoring/monitors/queues.ts).
 
 ## Dead letters
@@ -79,3 +79,32 @@ topic from its start, such as a new `Earliest` group, can have far less.
   headroom, and fix a stuck task or hot key. Catch up before a backlog nears
   7 days; changing retention or a group's offsets is a decision for the
   service's owners.
+
+## Kafka broker disk
+
+A prod broker's data disk is filling up (`aws.kafka.kafka_data_logs_disk_used`).
+At 90% a broker fences itself: it rejects produce requests and replication,
+every partition goes offline, and events stop flowing until disk use drops
+below 90% for five minutes. Storage autoscaling
+(`infra/packages/resources/src/resources/kafka-cluster.ts`) grows every
+broker's volume once use passes 60%, in small steps with a cooldown of hours
+between them, so this alert means autoscaling has reached its ceiling or
+ingest is outrunning it.
+
+- Confirm a fence in the broker logs (the cluster's CloudWatch log group):
+  `DiskSpaceGuard` logs `FENCED` and `UNFENCED` lines.
+- Grow the volumes now:
+  `aws kafka update-broker-storage --cluster-arn <arn> --current-version <version> --target-broker-ebs-volume-info 'KafkaBrokerNodeId=All,VolumeSizeGB=<size>'`.
+  It takes a few minutes, needs no restart, and cannot be undone: volumes
+  never shrink. A size above the autoscaling ceiling also needs
+  `maxVolumeSize` raised in `infra/stacks/kafka-cluster/index.ts`.
+- Find what grew: `aws.kafka.bytes_in_per_sec` by broker shows when ingest
+  rose, and the broker logs' `Deleting segment` lines show which topics hold
+  large segments. Topics keep events for 7 days with no size cap
+  (`infra/stacks/kafka-cluster/topics.ts`), so a sustained rise in ingest
+  takes a week to show its full size on disk.
+- After a fence, check that producers and consumers reconnected
+  (`aws.kafka.messages_in_per_sec` back to its usual level, then
+  [Kafka consumer lag](#kafka-consumer-lag) draining).
+- Shortening a topic's retention frees disk within minutes but deletes events
+  consumers may not have read; that is a decision for the topic's owners.
