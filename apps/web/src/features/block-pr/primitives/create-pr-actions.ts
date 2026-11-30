@@ -84,7 +84,8 @@ export function createPrActions(
     onMerged: (target) => refresh(target.foreignEntityId),
     canMerge: (target) => {
       const current = detail();
-      if (!current || current.id !== target.foreignEntityId) return true;
+      if (!current) return true;
+      if (current.id !== target.foreignEntityId) return false;
       return pullRequestReadyToMerge({
         status: current.pullRequest.status,
         draft: current.pullRequest.draft,
