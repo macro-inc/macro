@@ -168,4 +168,6 @@ Saved-view definitions live under authenticated `GraphqlUser`; reads include sha
 
 - Mail capsule negotiation lives in `mail_cache_profile`: absent/unknown capabilities receive v2; explicit `soup-mail-v5` receives current capsules. Never infer client support from the server version.
 
+- `integrationConnectResults` (`src/integration.rs`) streams the authenticated user's finished connects from `integration_realtime`'s fan-out, held in request data (`IntegrationConnectResults`). It errors after missed results so clients resubscribe and read their connections.
+
 - Agent-session activity subscriptions recheck current entity access before emitting CRM activity. Session access alone does not disclose CRM record content after revocation.

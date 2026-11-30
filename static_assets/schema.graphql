@@ -784,7 +784,8 @@ type CompleteMutationRoot {
 
 """
 Root subscription object combining realtime Soup, notification,
-activity, work feed and notification inbox adapters.
+activity, work feed, notification inbox, registered work and connect
+result adapters.
 """
 type CompleteSubscriptionRoot {
 	"""
@@ -857,42 +858,6 @@ type CompleteSubscriptionRoot {
 	and reads the connection itself.
 	"""
 	integrationConnectResults: IntegrationConnectResult!
-}
-
-"""
-How one of the user's connects finished.
-"""
-type IntegrationConnectResult {
-	"""
-	The app or server, as the connectors key string (`app/slack`).
-	"""
-	connectorKey: String!
-	"""
-	How it finished.
-	"""
-	outcome: IntegrationConnectOutcome!
-	"""
-	A short machine code for a failure or rejection, never vendor text.
-	"""
-	reason: String
-}
-
-"""
-How a connect finished.
-"""
-enum IntegrationConnectOutcome {
-	"""
-	The connection is recorded and counts for the user.
-	"""
-	CONNECTED
-	"""
-	The flow ended without a usable connection.
-	"""
-	FAILED
-	"""
-	The user or the vendor declined the authorization.
-	"""
-	REJECTED
 }
 
 """
@@ -13638,6 +13603,42 @@ input InsertCrmPipelineRowsInput {
 	New options to add before inserting the rows.
 	"""
 	optionGroups: [CrmPipelineImportOptionGroupInput!]!
+}
+
+"""
+How a connect finished.
+"""
+enum IntegrationConnectOutcome {
+	"""
+	The connection is recorded and counts for the user.
+	"""
+	CONNECTED
+	"""
+	The flow ended without a usable connection.
+	"""
+	FAILED
+	"""
+	The user or the vendor declined the authorization.
+	"""
+	REJECTED
+}
+
+"""
+How one of the user's connects finished.
+"""
+type IntegrationConnectResult {
+	"""
+	The app or server, as the connectors key string (`app/slack`).
+	"""
+	connectorKey: String!
+	"""
+	How it finished.
+	"""
+	outcome: IntegrationConnectOutcome!
+	"""
+	A short machine code for a failure or rejection, never vendor text.
+	"""
+	reason: String
 }
 
 """

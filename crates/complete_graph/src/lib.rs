@@ -11,6 +11,8 @@
 mod edges;
 /// Property mutations whose normalized reply spans the Soup and properties adapters.
 mod entity_property_effects;
+/// Connect results of the authenticated user's integrations.
+mod integration;
 mod mail_cache_profile;
 mod realtime;
 mod saved_view;
@@ -83,6 +85,7 @@ pub use graphql_properties::{
 };
 pub use graphql_registered_work::{RegisteredWorkGraphqlContext, RegisteredWorkGraphqlService};
 pub use graphql_work_feed::{WorkFeedGraphqlContext, WorkFeedGraphqlService};
+pub use integration::{IntegrationConnectResults, integration_connect_results};
 pub use mail_cache_profile::{MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
 pub use realtime::{
     AgentSessionActivitySubscriptions, AgentSessionLogSubscriptions,

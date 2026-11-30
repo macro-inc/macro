@@ -46,6 +46,7 @@ graphql_scheduled_action = { path = "../graphql_scheduled_action" }
 graphql_soup = { path = "../graphql_soup" }
 graphql_time_tracking = { path = "../graphql_time_tracking" }
 graphql_work_feed = { path = "../graphql_work_feed" }
+integration_realtime = { path = "../integration_realtime", default-features = false }
 macro_authorization = { path = "../macro_authorization", features = [
   "axum",
   "outbound",
