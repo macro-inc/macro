@@ -20,6 +20,7 @@ import type { ContractPacket } from './generated/schemas/contractPacket';
 import type { ContractPacketChanges } from './generated/schemas/contractPacketChanges';
 import type { ContractPacketDocument } from './generated/schemas/contractPacketDocument';
 import type { ContractPacketPage } from './generated/schemas/contractPacketPage';
+import type { ContractPdfBytes } from './generated/schemas/contractPdfBytes';
 import type { ContractSigningInput } from './generated/schemas/contractSigningInput';
 import type { ContractSigningSession } from './generated/schemas/contractSigningSession';
 import type { ContractsAuditCheck } from './generated/schemas/contractsAuditCheck';
@@ -43,15 +44,25 @@ export type ContractsFetchError = ResultError<FetchWithTokenErrorCode> & {
   refusal: ContractsErrorResponse | null;
 };
 
-/** PDF bytes, as a route that serves a document answers. */
-type PdfBytes = Uint8Array<ArrayBuffer>;
+/** A PDF response as the fetch helpers decode it: raw bytes. */
+type ResponseBytes = Uint8Array<ArrayBuffer>;
 
 /** The header a signing link's secret travels in, so it stays out of URLs. */
 const SIGNING_LINK_HEADER = 'x-macro-signing-link';
 /** The header an uploaded document's name travels in, percent-encoded. */
 const DOCUMENT_NAME_HEADER = 'x-macro-document-name';
 const PDF_CONTENT_TYPE = 'application/pdf';
-const TOO_MANY_REQUESTS = 429;
+
+/**
+ * What a status means when the response explains nothing: a limiter or a
+ * proxy in front of the service answered instead of it.
+ */
+const UNEXPLAINED_STATUS_CODES: Partial<Record<number, ContractsErrorCode>> = {
+  // The gateway refuses a body over its limit before the service reads it.
+  413: ContractsErrorCode.too_large,
+  // The rate limiter in front of the signing routes answers without a body.
+  429: ContractsErrorCode.rate_limited,
+};
 
 const documentStorageHost = SERVER_HOSTS['document-storage-service'];
 
@@ -84,10 +95,10 @@ async function refusedResponse(
 ): Promise<ContractsFetchError> {
   const { body, message } = await errorBody(response);
   const explained = contractsRefusalOf(body);
-  // The rate limiter in front of the signing routes answers without a body.
+  const assumed = UNEXPLAINED_STATUS_CODES[response.status];
   const refusal: ContractsErrorResponse | null =
-    explained === null && response.status === TOO_MANY_REQUESTS
-      ? { code: ContractsErrorCode.rate_limited, message }
+    explained === null && assumed !== undefined
+      ? { code: assumed, message }
       : explained;
   return { ...statusError(response.status), message, refusal };
 }
@@ -103,7 +114,7 @@ function withRefusals(
 }
 
 /** One sender request, as the signed-in Macro user. */
-function senderFetch<Data extends ObjectLike | PdfBytes | null>(
+function senderFetch<Data extends ObjectLike | ResponseBytes | null>(
   path: string,
   init: Omit<FetchWithTokenInit, 'errorResponseHandler'> = {}
 ): ResultAsync<Data, ContractsFetchError[]> {
@@ -119,7 +130,7 @@ function senderFetch<Data extends ObjectLike | PdfBytes | null>(
  * One request from the holder of a signing link. No Macro session is sent:
  * the link's secret, in its header and never in the URL, is the credential.
  */
-function signingFetch<Data extends ObjectLike | PdfBytes | null>(
+function signingFetch<Data extends ObjectLike | ResponseBytes | null>(
   link: string,
   path: string,
   init: SafeFetchInit = {}
@@ -134,6 +145,10 @@ function signingFetch<Data extends ObjectLike | PdfBytes | null>(
 }
 
 const json = (body: ObjectLike) => ({ body: JSON.stringify(body) });
+
+/** A document's bytes as the API describes a PDF body. */
+const asPdf = (bytes: ResponseBytes): ContractPdfBytes =>
+  new Blob([bytes], { type: PDF_CONTENT_TYPE });
 
 const id = encodeURIComponent;
 
@@ -271,7 +286,7 @@ export const contractsClient = {
    * an extension. The server computes the digest.
    */
   importDocument(
-    pdf: Blob,
+    pdf: ContractPdfBytes,
     { name, ...upload }: { name: string } & ImportContractDocumentParams
   ) {
     const params = new URLSearchParams({
@@ -296,7 +311,9 @@ export const contractsClient = {
 
   /** The bytes of one of the sender's stored PDFs. */
   getDocument({ documentId }: { documentId: string }) {
-    return senderFetch<PdfBytes>(`/documents/${id(documentId)}`);
+    return senderFetch<ResponseBytes>(`/documents/${id(documentId)}`).map(
+      asPdf
+    );
   },
 
   /** Forget a stored PDF that no packet ended up using. */
@@ -318,7 +335,10 @@ export const contractSigningClient = {
   },
 
   getDocument(link: string, { documentId }: { documentId: string }) {
-    return signingFetch<PdfBytes>(link, `/documents/${id(documentId)}`);
+    return signingFetch<ResponseBytes>(
+      link,
+      `/documents/${id(documentId)}`
+    ).map(asPdf);
   },
 
   /** Record that the signer opened the packet. The server notes from where. */

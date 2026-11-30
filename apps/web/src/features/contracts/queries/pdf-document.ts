@@ -6,13 +6,20 @@ import type { PdfDocument } from '../context/contracts-context';
 /** Sharpest backing bitmap we paint; larger ones cost memory for no gain. */
 const MAX_PIXEL_RATIO = 2;
 
+/** An open PDF, and the way to close it. */
+export type OpenedPdf = PdfDocument & {
+  /**
+   * Free the pages and the parsed file pdf.js holds for the document, in
+   * the page and in its worker. The document cannot be used afterwards.
+   */
+  release(): Promise<void>;
+};
+
 /**
  * Open PDF bytes for display. Rejects when the bytes are not a readable PDF.
  * pdf.js takes ownership of the buffer it is given, so it gets a copy.
  */
-export async function openPdfDocument(
-  bytes: ArrayBuffer
-): Promise<PdfDocument> {
+export async function openPdfDocument(bytes: ArrayBuffer): Promise<OpenedPdf> {
   const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
   if (!GlobalWorkerOptions.workerPort) {
     GlobalWorkerOptions.workerPort = new PdfJsWorker();
@@ -38,6 +45,7 @@ export async function openPdfDocument(
 
   return {
     pageCount: pdf.numPages,
+    release: () => pdf.destroy(),
 
     async pageAspectRatio(page) {
       const viewport = (await pdf.getPage(page + 1)).getViewport({ scale: 1 });

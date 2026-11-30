@@ -1,5 +1,5 @@
-import { throwOnErr } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
 import type {
   ContractsFetchError,
@@ -40,6 +40,7 @@ import {
   DEFAULT_EXPIRATION_DAYS,
   DEFAULT_REMINDER_DAYS,
   findRecipient,
+  MAX_DOCUMENT_BYTES,
   type Packet,
   type PacketDocument,
   type Recipient,
@@ -59,7 +60,9 @@ import {
   wirePacketSchema,
   workspaceSchema,
 } from './packet-schema';
-import { traced } from './traced';
+import { looksLikePdf } from './pdf-bytes';
+import type { OpenedPdf } from './pdf-document';
+import { noted, traced } from './traced';
 
 /** How often the workspace asks what changed, so a signer's progress shows. */
 const REFRESH_INTERVAL_MS = 30_000;
@@ -68,7 +71,12 @@ const MAX_INITIAL_PAGES = 40;
 /** The most packets one answer of the change feed holds. */
 const CHANGES_PAGE_SIZE = 100;
 const CLOCK_INTERVAL_MS = 30_000;
-const PDF_MAGIC = '%PDF-';
+/** Opened PDFs an adapter keeps at once; each holds its pages in memory. */
+const MAX_OPEN_PDFS = 8;
+/** Times a signing link is asked for again when the network fails. */
+const NETWORK_RETRIES = 4;
+/** Times it is asked for again when the service answers with a failure. */
+const FAILURE_RETRIES = 2;
 const NONE: readonly never[] = [];
 
 /** The sender's `/contracts` routes; see `@service-storage/contracts`. */
@@ -77,7 +85,7 @@ export type ContractsClient = typeof contractsClient;
 export type ContractSigningClient = typeof contractSigningClient;
 
 type PdfTools = {
-  openPdf(bytes: ArrayBuffer): Promise<PdfDocument>;
+  openPdf(bytes: ArrayBuffer): Promise<OpenedPdf>;
   /** Draw a packet's pages and certificate into one PDF. */
   buildExecutedPdf(input: ExecutedPdfInput): Promise<Blob>;
 };
@@ -104,6 +112,8 @@ type Workspace = {
    * Without one, the next read is of everything.
    */
   asOf?: string;
+  /** The service has more packets than were read as the workspace opened. */
+  capped: boolean;
 };
 
 type Fetched<T> = Result<T, ContractsFetchError[]>;
@@ -252,12 +262,9 @@ function readablePackets(page: readonly unknown[]): Packet[] {
 
   const unreadable = page.length - packets.length;
   if (unreadable > 0) {
-    Telemetry.warn(
-      'contracts: packets this version cannot read were left out',
-      {
-        'packet.unreadable_count': unreadable,
-      }
-    );
+    noted('contracts.workspace.unreadable_packets', {
+      'packet.unreadable_count': unreadable,
+    });
   }
   return packets;
 }
@@ -297,6 +304,15 @@ async function loadEverything(
     next = more.value.next === next ? undefined : more.value.next;
   }
 
+  // More pages than a workspace reads: the oldest packets are not shown.
+  const capped = next !== undefined;
+  if (capped) {
+    noted('contracts.workspace.capped', {
+      'workspace.page_count': MAX_INITIAL_PAGES,
+      'workspace.packet_count': packets.length,
+    });
+  }
+
   // A packet an earlier visit loaded whole keeps its images.
   const known = new Map(
     (held?.packets ?? []).map((packet) => [packet.id, packet])
@@ -307,6 +323,7 @@ async function loadEverything(
       withKnownMarks(packet, known.get(packet.id))
     ),
     asOf: first.value.asOf,
+    capped,
   });
 }
 
@@ -388,6 +405,7 @@ async function loadLatest(
       ...held.packets.map((packet) => changed.get(packet.id) ?? packet),
     ],
     asOf: changes.value.asOf,
+    capped: held.capped,
   });
 }
 
@@ -425,51 +443,117 @@ function workspaceQueryOptions(
   });
 }
 
-/** Whether bytes start as a PDF does. */
-function looksLikePdf(bytes: ArrayBuffer): boolean {
-  const header = new TextDecoder().decode(bytes.slice(0, PDF_MAGIC.length));
-  return header === PDF_MAGIC;
+/** A document that could not be opened again when a view next used it. */
+class DocumentGone extends Error {
+  constructor(readonly reason: DocumentError) {
+    super(reason.kind);
+  }
 }
 
 /**
  * Opened PDFs by document id. A document's bytes never change, so each is
- * fetched and opened once; a failed open is forgotten so it can be retried.
+ * fetched and opened once and then shared. At most `MAX_OPEN_PDFS` stay
+ * open: opening one more closes the one used longest ago, which frees its
+ * pages. A view keeps its handle through that; its next use opens the
+ * document again. A failed open is forgotten so it can be retried.
  */
 function createPdfCache(
-  fetchBytes: (
-    documentId: string
-  ) => ResultAsync<Uint8Array<ArrayBuffer>, ContractsFetchError[]>,
+  fetchPdf: (documentId: string) => ResultAsync<Blob, ContractsFetchError[]>,
   openPdf: PdfTools['openPdf']
 ) {
-  const opened = new Map<string, ResultAsync<PdfDocument, DocumentError>>();
+  /** Open documents, the one used longest ago first. */
+  const open = new Map<string, ResultAsync<OpenedPdf, DocumentError>>();
+  const unreadable = (): DocumentError => ({ kind: 'unreadable' });
 
-  const open = (documentId: string) =>
-    fetchBytes(documentId)
+  const load = (documentId: string) =>
+    fetchPdf(documentId)
       .mapErr(toDocumentError)
-      .andThen((bytes) =>
-        ResultAsync.fromPromise(
-          openPdf(bytes.buffer),
-          (): DocumentError => ({ kind: 'unreadable' })
-        )
-      );
+      .andThen((pdf) => ResultAsync.fromPromise(pdf.arrayBuffer(), unreadable))
+      .andThen((bytes) => ResultAsync.fromPromise(openPdf(bytes), unreadable));
+
+  /** Close a document once it has finished opening. */
+  const close = (opening: ResultAsync<OpenedPdf, DocumentError>) =>
+    fireAndForget(
+      opening.map((pdf) => pdf.release()),
+      'contracts.pdf-close'
+    );
+
+  /** Keep a document as the one used last, closing what no longer fits. */
+  function remember(
+    documentId: string,
+    opening: ResultAsync<OpenedPdf, DocumentError>
+  ) {
+    open.delete(documentId);
+    open.set(documentId, opening);
+    for (const [oldestId, oldest] of open) {
+      if (open.size <= MAX_OPEN_PDFS) break;
+      open.delete(oldestId);
+      close(oldest);
+    }
+  }
+
+  /** The open document, opened now if it is not. */
+  function use(documentId: string): ResultAsync<OpenedPdf, DocumentError> {
+    const opening = open.get(documentId) ?? load(documentId);
+    remember(documentId, opening);
+    return opening.mapErr((error) => {
+      if (open.get(documentId) === opening) open.delete(documentId);
+      return error;
+    });
+  }
+
+  /**
+   * The document as a view holds it. Each use goes through the cache, so
+   * the handle works whether or not the document is open right now.
+   */
+  function handle(documentId: string, pageCount: number): PdfDocument {
+    async function opened(): Promise<OpenedPdf> {
+      const pdf = await use(documentId);
+      if (pdf.isErr()) throw new DocumentGone(pdf.error);
+      return pdf.value;
+    }
+    return {
+      pageCount,
+      pageAspectRatio: async (page) => (await opened()).pageAspectRatio(page),
+      renderPage: async (page, canvas, cssWidth, wanted) =>
+        (await opened()).renderPage(page, canvas, cssWidth, wanted),
+      pageText: async (page) => (await opened()).pageText(page),
+      pageSize: async (page) => (await opened()).pageSize(page),
+      paintPage: async (page, canvas, pixelWidth) =>
+        (await opened()).paintPage(page, canvas, pixelWidth),
+    };
+  }
 
   return {
-    open(documentId: string): ResultAsync<PdfDocument, DocumentError> {
-      const opening = opened.get(documentId) ?? open(documentId);
-      opened.set(documentId, opening);
-      return opening.mapErr((error) => {
-        opened.delete(documentId);
-        return error;
-      });
-    },
+    open: (documentId: string): ResultAsync<PdfDocument, DocumentError> =>
+      use(documentId).map((pdf) => handle(documentId, pdf.pageCount)),
     /** Keep a PDF that is already open, such as one just uploaded. */
-    keep(documentId: string, pdf: PdfDocument) {
-      opened.set(documentId, okAsync(pdf));
+    keep(documentId: string, pdf: OpenedPdf) {
+      remember(documentId, okAsync(pdf));
     },
+    /** Close a document nothing will show again. */
     forget(documentId: string) {
-      opened.delete(documentId);
+      const held = open.get(documentId);
+      if (!held) return;
+      open.delete(documentId);
+      close(held);
+    },
+    /** Close every open document. */
+    clear() {
+      for (const opening of open.values()) close(opening);
+      open.clear();
     },
   };
+}
+
+/**
+ * A packet read whole, unless the one held is newer. A read that began
+ * before a change and answered after it would otherwise put the older
+ * packet back; the newer one takes the images the read brought instead.
+ */
+function newerOf(held: Packet | undefined, whole: Packet): Packet {
+  if (!held || held.events.length <= whole.events.length) return whole;
+  return withKnownMarks(held, whole);
 }
 
 /** What the service is told to start a packet with. */
@@ -535,6 +619,7 @@ export function createServerContracts(
     (documentId) => client.getDocument({ documentId }),
     deps.openPdf
   );
+  onCleanup(pdfs.clear);
 
   /**
    * Change what the workspace query holds. A list read that began before
@@ -564,6 +649,37 @@ export function createServerContracts(
   const stored = (packet: Packet, removedId?: string) =>
     ResultAsync.fromSafePromise(store(packet, removedId)).map(() => packet);
 
+  /**
+   * Read a packet whole and keep it, unless a change made meanwhile left a
+   * newer one in the workspace. Answers the packet the workspace now holds.
+   */
+  function readWhole(packetId: string): ResultAsync<Packet, ContractsError> {
+    return new ResultAsync(loadWhole(client, packetId))
+      .mapErr(toContractsError)
+      .andThen((whole) => {
+        let kept = whole;
+        const written = write((held) => {
+          kept = newerOf(
+            held.packets.find((each) => each.id === packetId),
+            whole
+          );
+          const packets = held.packets.map((each) =>
+            each.id === packetId ? kept : each
+          );
+          return { ...held, packets };
+        });
+        return ResultAsync.fromSafePromise(written).map(() => kept);
+      });
+  }
+
+  /** Whether a recipient of a held packet is its sender. */
+  const isSenderOf = (packetId: string, recipientId: string): boolean => {
+    const held = queryClient
+      .getQueryData<Workspace>(queryKey)
+      ?.packets.find((each) => each.id === packetId);
+    return !!held && !!findRecipient(held, recipientId)?.isSender;
+  };
+
   /** One packet change: ask the service, then keep what it answers. */
   function change(
     request: ResultAsync<ContractPacket, ContractsFetchError[]>,
@@ -576,12 +692,12 @@ export function createServerContracts(
   }
 
   /** Open a file here to count its pages; other formats are refused. */
-  function openUpload(file: File): ResultAsync<PdfDocument, DocumentError> {
+  function openUpload(file: File): ResultAsync<OpenedPdf, DocumentError> {
     const unreadable = (): DocumentError => ({ kind: 'unreadable' });
     return ResultAsync.fromPromise(file.arrayBuffer(), unreadable).andThen(
       (bytes) => {
         if (!looksLikePdf(bytes)) {
-          return errAsync<PdfDocument, DocumentError>({ kind: 'not_pdf' });
+          return errAsync<OpenedPdf, DocumentError>({ kind: 'not_pdf' });
         }
         return ResultAsync.fromPromise(deps.openPdf(bytes), unreadable);
       }
@@ -592,6 +708,10 @@ export function createServerContracts(
     file: File,
     origin: DocumentOrigin
   ): ResultAsync<PacketDocument, DocumentError> {
+    // Refused here rather than after sending all of it.
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      return errAsync({ kind: 'too_large' });
+    }
     // The service is told the page count; it stores PDFs without opening them.
     return openUpload(file).andThen((pdf) =>
       client
@@ -602,7 +722,11 @@ export function createServerContracts(
           convertedFrom: origin.convertedFrom,
         })
         .andThen((body) => readAs(packetDocumentSchema, body))
-        .mapErr(toDocumentError)
+        .mapErr((errors) => {
+          // Opened only to be counted, and not kept after all.
+          fireAndForget(pdf.release(), 'contracts.pdf-close');
+          return toDocumentError(errors);
+        })
         .map((document) => {
           // Already open here, so it is not fetched back to be shown.
           pdfs.keep(document.id, pdf);
@@ -616,6 +740,7 @@ export function createServerContracts(
     now,
     loading: () => query.isPending,
     loadFailed: () => query.isLoadingError,
+    packetsCapped: () => workspace()?.capped ?? false,
     databases: () => workspace()?.databases ?? NONE,
     packets: () => workspace()?.packets ?? NONE,
 
@@ -627,9 +752,7 @@ export function createServerContracts(
         if (held && !hasElidedMarks(held)) {
           return okAsync<Packet, ContractsError>(held);
         }
-        return new ResultAsync(loadWhole(client, packetId))
-          .mapErr(toContractsError)
-          .andThen(stored);
+        return readWhole(packetId);
       }),
 
     createDatabase: (name) =>
@@ -766,15 +889,36 @@ export function createServerContracts(
           .createSigningLink({ packetId, recipientId })
           .andThen((body) => readAs(signingLinkSchema, body))
           .mapErr(toContractsError)
-          .map(({ token }) => deps.signingUrl(token))
+          .map(({ token }) => {
+            // A link taken for someone else goes into the packet's log; the
+            // packet is read again so the entry shows without waiting for
+            // the next refresh. The link does not wait for that.
+            if (!isSenderOf(packetId, recipientId)) {
+              fireAndForget(readWhole(packetId), 'contracts.signing-link');
+            }
+            return deps.signingUrl(token);
+          })
       ),
   };
 }
 
 /** What a signing link opens, as its query keeps it. */
-type OpenedLink = Exclude<SigningSession, { t: 'loading' }>;
+type OpenedLink = Exclude<SigningSession, { t: 'loading' | 'failed' }>;
 
 const UNAVAILABLE: OpenedLink = { t: 'unavailable' };
+const POSSIBLY_SIGNED: OpenedLink = { t: 'possibly_signed' };
+const LOADING: SigningSession = { t: 'loading' };
+const FAILED: SigningSession = { t: 'failed' };
+
+/**
+ * Whether to ask what a link opens again after a failure. A lost
+ * connection usually comes back; a failure the service answered with rarely
+ * changes, so it is asked for fewer times. Each try waits longer.
+ */
+function retryOpening(failureCount: number, error: unknown): boolean {
+  const lostConnection = thrownResultErrorHasCode(error, 'NETWORK_ERROR');
+  return failureCount < (lostConnection ? NETWORK_RETRIES : FAILURE_RETRIES);
+}
 
 /** Whether the service said the link opens nothing. */
 function linkRefused(errors: ContractsFetchError[]): boolean {
@@ -802,7 +946,7 @@ function toOpenedLink(body: unknown): OpenedLink {
 /**
  * What the link opens. A link the service refuses is an answer, not a
  * failure: it is kept as `unavailable`. Only a request that could not be
- * answered fails, and is tried again.
+ * answered fails; it is tried again a few times, then left to the reader.
  */
 async function loadOpenedLink(
   client: ContractSigningClient,
@@ -822,9 +966,9 @@ function signingSessionQueryOptions(
   return queryOptions({
     queryKey: contractsKeys.signingSession(pageId).queryKey,
     queryFn: () => throwOnErr(() => loadOpenedLink(client, link)),
-    // A signer keeps their place while the network comes back: the page
-    // waits rather than telling them their link is dead.
-    retry: true,
+    // A blip is waited out rather than shown as a dead link; an outage
+    // ends in a state the reader can retry from.
+    retry: retryOpening,
     // Nothing reads the session again under a signer who is filling it in.
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
@@ -855,18 +999,30 @@ export function createServerSigning(
     (documentId) => client.getDocument(link, { documentId }),
     deps.openPdf
   );
+  onCleanup(pdfs.clear);
+
+  // An attempt to sign that was never answered may have been recorded all
+  // the same, and a link stops working once it has signed.
+  let signUnanswered = false;
 
   /** A step the service refused because the link stopped working. */
   function refused(errors: ContractsFetchError[]): ContractsError {
     if (refusalOf(errors)?.code === 'link_unavailable') {
-      queryClient.setQueryData<OpenedLink>(queryKey, UNAVAILABLE);
+      queryClient.setQueryData<OpenedLink>(
+        queryKey,
+        signUnanswered ? POSSIBLY_SIGNED : UNAVAILABLE
+      );
     }
     return toContractsError(errors);
   }
 
   return {
-    session: () =>
-      queryReadyGate(query) ? query.data : ({ t: 'loading' } as const),
+    session: () => {
+      if (queryReadyGate(query)) return query.data;
+      // Asking again after a failure is loading again.
+      return query.isLoadingError && !query.isFetching ? FAILED : LOADING;
+    },
+    reload: () => fireAndForget(query.refetch(), 'contracts.signing-session'),
     openDocument: (documentId) =>
       traced('contracts.document.open', { 'document.id': documentId }, () =>
         pdfs.open(documentId)
@@ -893,10 +1049,13 @@ export function createServerSigning(
         () =>
           client
             .sign(link, input)
-            .mapErr(refused)
-            .andThen((body) =>
-              readAs(signingSessionSchema, body).mapErr(toContractsError)
-            )
+            .andThen((body) => readAs(signingSessionSchema, body))
+            .mapErr((errors) => {
+              // No word from the service, or one that cannot be read: the
+              // signature may or may not have been recorded.
+              if (!refusalOf(errors)) signUnanswered = true;
+              return refused(errors);
+            })
             .map((session) => session.packet)
       ),
     decline: (reason) =>

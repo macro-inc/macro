@@ -2,13 +2,14 @@ import type { ContractListedPacket } from '@service-storage/generated/schemas/co
 import type { ContractsErrorCode } from '@service-storage/generated/schemas/contractsErrorCode';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { createRoot } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CertificateSheet } from '../core/certificate-sheet';
 import { markSignedOffline, sendPacket } from '../core/lifecycle';
-import { findRecipient, type Packet } from '../core/packet';
+import { findRecipient, MAX_DOCUMENT_BYTES, type Packet } from '../core/packet';
 import {
   ACME_DRAFT,
   ACME_FIELDS,
+  AVERY,
   acmeDraft,
   SARAH,
   TYPED_SIGNATURE,
@@ -18,6 +19,7 @@ import {
   fakeServerDeps,
   fakeSigningDeps,
   NETWORK_FAILURE,
+  pdfBlob,
   refusal,
   when,
 } from '../tests/server-store';
@@ -189,6 +191,13 @@ describe('the workspace', () => {
     // Forty pages of fifty: the workspace's own, and thirty-nine more.
     expect(deps.client.listPackets).toHaveBeenCalledTimes(39);
     expect(contracts.loadFailed()).toBe(false);
+    // The sender is told older packets are not listed.
+    expect(contracts.packetsCapped()).toBe(true);
+  });
+
+  it('does not say packets are missing when it read them all', async () => {
+    const { contracts } = await openWorkspace([listed(draft('a'))]);
+    expect(contracts.packetsCapped()).toBe(false);
   });
 
   it('leaves out a packet it cannot read and keeps the rest', async () => {
@@ -639,6 +648,44 @@ describe('signature images', () => {
     });
   });
 
+  it('keeps a change made while a whole read was on its way', async () => {
+    const { deps, contracts } = await openWorkspace([
+      listed(drawn('a', ''), true),
+    ]);
+    // The whole read answers with the packet as it was before the void.
+    let answerRead = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answerRead = resolve;
+    });
+    deps.client.getPacket.mockReturnValue(
+      ResultAsync.fromSafePromise(asked).map(() =>
+        listed(drawn('a', 'data:image/png;base64,SIGNATURE'))
+      )
+    );
+    const loading = contracts.loadPacket('a');
+
+    const before = drawn('a', 'data:image/png;base64,SIGNATURE');
+    const voided: Packet = {
+      ...before,
+      voidedAt: LATER,
+      events: [
+        ...before.events,
+        { ...before.events[0], id: 'voided', type: 'contract.voided' },
+      ],
+    };
+    deps.client.voidPacket.mockReturnValue(okAsync(voided));
+    (await contracts.voidPacket('a', ''))._unsafeUnwrap();
+    answerRead();
+    const loaded = (await loading)._unsafeUnwrap();
+
+    // The newer packet stands, and it is the one the caller is given.
+    expect(loaded.voidedAt).toBe(LATER);
+    await when(() => contracts.packets()[0]?.voidedAt === LATER);
+    expect(
+      deps.queryClient.getQueryData(contractsKeys.workspace('owner').queryKey)
+    ).toMatchObject({ packets: [{ voidedAt: LATER }] });
+  });
+
   it('reports a packet that cannot be loaded', async () => {
     const { deps, contracts } = await openWorkspace([
       listed(drawn('a', ''), true),
@@ -693,6 +740,78 @@ describe('documents', () => {
     expect(deps.client.importDocument).not.toHaveBeenCalled();
   });
 
+  it('refuses a PDF over the limit without sending it', async () => {
+    const { deps, contracts } = await openWorkspace();
+    const huge = Object.defineProperty(
+      pdfFile('%PDF-1.7', 'Huge.pdf'),
+      'size',
+      {
+        value: MAX_DOCUMENT_BYTES + 1,
+      }
+    );
+
+    const imported = await contracts.importDocument(huge);
+
+    expect(imported._unsafeUnwrapErr()).toEqual({ kind: 'too_large' });
+    expect(deps.client.importDocument).not.toHaveBeenCalled();
+    expect(deps.openPdf).not.toHaveBeenCalled();
+  });
+
+  it('takes a PDF whose header is not at the very start', async () => {
+    const { deps, contracts } = await openWorkspace();
+    deps.client.importDocument.mockReturnValue(
+      okAsync({
+        id: 'stored',
+        name: 'Scan',
+        pageCount: 3,
+        source: 'upload',
+        sha256: 'c'.repeat(64),
+      })
+    );
+    const imported = await contracts.importDocument(
+      pdfFile(`${' '.repeat(600)}%PDF-1.4`, 'Scan.pdf')
+    );
+    expect(imported._unsafeUnwrap().id).toBe('stored');
+  });
+
+  it('keeps eight documents open, and opens a closed one again when it is used', async () => {
+    const { deps, contracts } = await openWorkspace();
+    deps.client.getDocument.mockImplementation(() => okAsync(pdfBlob()));
+    const ids = Array.from({ length: 9 }, (_, index) => `doc-${index}`);
+
+    const handles = [];
+    for (const documentId of ids) {
+      handles.push((await contracts.openDocument(documentId))._unsafeUnwrap());
+    }
+
+    // The ninth pushed out the one used longest ago, which was closed.
+    await vi.waitFor(() =>
+      expect(deps.opened[0].release).toHaveBeenCalledTimes(1)
+    );
+    const closed = deps.opened.filter((pdf) => pdf.release.mock.calls.length);
+    expect(closed).toHaveLength(1);
+
+    // A view still holding the first document can go on using it.
+    expect(await handles[0].pageText(0)).toBe('Order Form');
+    expect(deps.client.getDocument).toHaveBeenCalledTimes(10);
+    expect(deps.client.getDocument).toHaveBeenLastCalledWith({
+      documentId: 'doc-0',
+    });
+  });
+
+  it('closes its documents when the workspace goes', async () => {
+    const { deps, contracts } = await openWorkspace();
+    deps.client.getDocument.mockReturnValue(okAsync(pdfBlob()));
+    (await contracts.openDocument('msa'))._unsafeUnwrap();
+
+    for (const dispose of disposers.splice(0)) dispose();
+
+    await vi.waitFor(() =>
+      expect(deps.opened[0].release).toHaveBeenCalledTimes(1)
+    );
+    expect(deps.opened).toHaveLength(1);
+  });
+
   it('reports a PDF the service finds too large', async () => {
     const { deps, contracts } = await openWorkspace();
     deps.client.importDocument.mockReturnValue(errAsync(refusal('too_large')));
@@ -709,7 +828,7 @@ describe('documents', () => {
       kind: 'storage_failed',
     });
 
-    deps.client.getDocument.mockReturnValue(okAsync(new Uint8Array(8)));
+    deps.client.getDocument.mockReturnValue(okAsync(pdfBlob()));
     (await contracts.openDocument('msa'))._unsafeUnwrap();
     (await contracts.openDocument('msa'))._unsafeUnwrap();
     expect(deps.client.getDocument).toHaveBeenCalledTimes(2);
@@ -718,7 +837,7 @@ describe('documents', () => {
 
   it('draws the PDF from every document of the packet', async () => {
     const { deps, contracts } = await openWorkspace();
-    deps.client.getDocument.mockReturnValue(okAsync(new Uint8Array(8)));
+    deps.client.getDocument.mockReturnValue(okAsync(pdfBlob()));
 
     const pdf = await contracts.executedPdf({
       packet: draft('a'),
@@ -748,6 +867,49 @@ describe('signing links and the audit log', () => {
       packetId: 'a',
       recipientId: SARAH,
     });
+  });
+
+  it('reads the packet again after taking a link for another signer', async () => {
+    const packet = sent('a');
+    const { deps, contracts } = await openWorkspace([listed(packet)]);
+    deps.client.createSigningLink.mockReturnValue(
+      okAsync({ token: 'fresh-secret' })
+    );
+    // The service logged the link it handed out.
+    deps.client.getPacket.mockReturnValue(
+      okAsync(
+        listed({
+          ...packet,
+          events: [
+            ...packet.events,
+            {
+              ...packet.events[0],
+              id: 'issued',
+              type: 'audit.link_issued',
+              recipientId: SARAH,
+            },
+          ],
+        })
+      )
+    );
+
+    (await contracts.signingLink('a', SARAH))._unsafeUnwrap();
+
+    await when(
+      () => contracts.packets()[0].events.at(-1)?.type === 'audit.link_issued'
+    );
+    expect(deps.client.getPacket).toHaveBeenCalledWith({ packetId: 'a' });
+  });
+
+  it('reads nothing again after the sender takes their own link', async () => {
+    const { deps, contracts } = await openWorkspace([listed(sent('a'))]);
+    deps.client.createSigningLink.mockReturnValue(
+      okAsync({ token: 'fresh-secret' })
+    );
+
+    (await contracts.signingLink('a', AVERY))._unsafeUnwrap();
+
+    expect(deps.client.getPacket).not.toHaveBeenCalled();
   });
 
   it('answers the audit check from the service, and rejects when it cannot ask', async () => {
@@ -793,7 +955,7 @@ describe('a signing link', () => {
     deps.client.session.mockReturnValue(
       okAsync({ mode: 'view', recipientId: SARAH, packet: completed })
     );
-    deps.client.getDocument.mockReturnValue(okAsync(new Uint8Array(8)));
+    deps.client.getDocument.mockReturnValue(okAsync(pdfBlob()));
     const { signing } = openLink(deps);
     await when(() => signing.session().t !== 'loading');
 
@@ -888,6 +1050,69 @@ describe('a signing link', () => {
 
     expect(accepted._unsafeUnwrapErr()).toEqual({ kind: 'not_found' });
     await when(() => signing.session().t === 'unavailable');
+  });
+
+  it('says the link may have signed when it dies after a sign that was never answered', async () => {
+    const deps = fakeSigningDeps();
+    deps.client.session.mockReturnValue(
+      okAsync({ mode: 'sign', recipientId: SARAH, packet: sent('a') })
+    );
+    deps.client.acceptDisclosure.mockReturnValue(okAsync(null));
+    // The signature is recorded, but the answer is lost on the way back.
+    deps.client.sign.mockReturnValue(errAsync(NETWORK_FAILURE));
+    const { signing } = openLink(deps);
+    await when(() => signing.session().t === 'ready');
+    const input = { ...TYPED_SIGNATURE, values: { 'sarah-title': 'VP' } };
+
+    const first = await signing
+      .acceptDisclosure()
+      .andThen(() => signing.sign(input));
+    expect(first._unsafeUnwrapErr()).toEqual({ kind: 'storage_failed' });
+    expect(signing.session().t).toBe('ready');
+
+    // Finish is pressed again; the link stopped working when it signed.
+    deps.client.acceptDisclosure.mockReturnValue(
+      errAsync(refusal('link_unavailable'))
+    );
+    await signing.acceptDisclosure();
+
+    await when(() => signing.session().t === 'possibly_signed');
+  });
+
+  it('gives up on a link the service keeps failing to open, and opens it when asked again', async () => {
+    vi.useFakeTimers();
+    const deps = fakeSigningDeps();
+    deps.client.session.mockReturnValue(errAsync(refusal('internal')));
+    const { signing } = openLink(deps);
+    const failed = when(() => signing.session().t === 'failed');
+
+    // Each try waits longer than the one before.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await failed;
+    // The first try, and two more.
+    expect(deps.client.session).toHaveBeenCalledTimes(3);
+
+    deps.client.session.mockReturnValue(
+      okAsync({ mode: 'sign', recipientId: SARAH, packet: sent('a') })
+    );
+    signing.reload();
+    const ready = when(() => signing.session().t === 'ready');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await ready;
+    vi.useRealTimers();
+  });
+
+  it('waits out a lost connection longer than a failing service', async () => {
+    vi.useFakeTimers();
+    const deps = fakeSigningDeps();
+    const { signing } = openLink(deps);
+    const failed = when(() => signing.session().t === 'failed');
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await failed;
+    // The first try, and four more.
+    expect(deps.client.session).toHaveBeenCalledTimes(5);
+    vi.useRealTimers();
   });
 
   it('keeps the signer’s place when a step merely fails', async () => {

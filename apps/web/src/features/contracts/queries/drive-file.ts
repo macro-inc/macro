@@ -2,20 +2,13 @@ import { fetchBinaryDocumentData } from '@app/lib/queries/storage/binary-documen
 import { storageServiceClient } from '@service-storage/client';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok, type Result } from 'neverthrow';
+import { looksLikePdf } from './pdf-bytes';
 
 /** Why a Drive document could not be handed over as a PDF file. */
 export type DriveFileError = 'not_pdf' | 'unavailable';
 
 /** A Drive document as a PDF, and the format it was converted from, if any. */
 export type DrivePdf = { file: File; convertedFrom?: 'docx' };
-
-const PDF_MAGIC = '%PDF-';
-
-/** Whether bytes start as a PDF does. */
-function looksLikePdf(bytes: ArrayBuffer): boolean {
-  const header = new TextDecoder().decode(bytes.slice(0, PDF_MAGIC.length));
-  return header === PDF_MAGIC;
-}
 
 /**
  * A Drive document as a PDF file named after it. A PDF is taken as it is. A

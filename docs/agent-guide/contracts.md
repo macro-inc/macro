@@ -2,8 +2,9 @@
 
 Contracts is where a team prepares signing packets and tracks them to
 completion. The `enable-contracts` feature flag controls the `/app/contracts`
-route and the public signing page at `/app/sign#<secret>`; without it
-`/app/contracts` redirects to Home. The rail entry starts under **More** and can be moved onto
+route; without it `/app/contracts` redirects to Home. The public signing
+page at `/app/sign#<secret>` is not behind the flag: whether a link opens
+anything is the server's answer. The rail entry starts under **More** and can be moved onto
 the rail from Customize sidebar.
 
 Packets are stored on the server, per signed-in account, and Macro emails
@@ -65,8 +66,10 @@ Contracts open. **Resend reminder** emails the signers whose turn it is now.
 A signer whose turn it is shows **Copy signing link**; when that signer is the
 viewer it shows **Sign now**. Both ask the server for a link at that moment:
 a packet carries no link of its own, so nothing is copied or opened if the
-request fails, and a notice says so. **Sign now** opens the viewer's link in a
-new tab. Copying a link for someone else adds "<sender> copied a signing link
+request fails, and a notice says so. On the web **Sign now** opens the viewer's
+link in a new tab, which appears empty for a moment while the link is
+fetched. In the desktop app it opens the signing page in the app's own
+window, in place of Contracts; go back to return. Copying a link for someone else adds "<sender> copied a signing link
 for <signer>" to the activity log and the certificate, so a signature made
 with it is not mistaken for one made from the signer's own mail. An email
 that could not be delivered shows there too, as "An email to <recipient>
@@ -100,8 +103,12 @@ could not be delivered".
    field counts. **Send to <first signer>** sends the packet, emails the
    signers whose turn it is, and opens its drawer.
 
-**Upload PDF** takes PDFs only, up to 25 MB each; a `.docx` from disk is
-refused. Put it in Drive first and choose it from there.
+**Upload PDF** takes PDFs only, up to 25 MB each; a larger file is refused
+by name before anything is uploaded, and a `.docx` from disk is refused.
+Put a Word document in Drive first and choose it from there.
+
+A workspace lists a sender's 2,000 most recent packets; with more than that,
+a line above the table says older ones aren't listed.
 
 ## Signing page
 
@@ -118,8 +125,12 @@ fails to load offers **Try again**. Finishing records consent to sign
 electronically, then the signature. **Other
 actions → Decline to sign** declines and closes every link. A link that was
 used, replaced, voided or expired, or whose turn has not come, shows "This
-signing link isn't active". The page stays on "Loading document…" while the
-server cannot be reached and opens once it can.
+signing link isn't active". When the server cannot be reached the page keeps
+trying for a short while on "Loading document…", then shows "This page
+couldn't load" with **Try again**. If the connection drops while finishing
+and the link then stops working, the page says "Your signature may already
+be recorded" and points to the email with the completed copy, since a link
+stops working once it has signed.
 
 The link each party is emailed when a packet completes opens the same page
 in a read-only state: the packet's title and completion date, every document

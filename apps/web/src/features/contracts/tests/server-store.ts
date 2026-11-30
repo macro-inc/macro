@@ -4,7 +4,7 @@ import { QueryClient } from '@tanstack/solid-query';
 import { errAsync } from 'neverthrow';
 import { createEffect, createRoot } from 'solid-js';
 import { vi } from 'vitest';
-import type { PdfDocument } from '../context/contracts-context';
+import type { OpenedPdf } from '../queries/pdf-document';
 import type {
   ContractSigningClient,
   ContractsClient,
@@ -74,23 +74,36 @@ function fakeSigningClient() {
   } satisfies ContractSigningClient;
 }
 
-const PDF: PdfDocument = {
-  pageCount: 3,
-  pageAspectRatio: async () => 0.77,
-  renderPage: async () => {},
-  pageText: async () => 'Order Form',
-  pageSize: async () => ({ width: 612, height: 792 }),
-  paintPage: async () => {},
-};
+/** A PDF as a document route answers with it. jsdom's Blob cannot be read. */
+export function pdfBlob(text = '%PDF-1.7'): Blob {
+  return Object.assign(new Blob([text], { type: 'application/pdf' }), {
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer,
+  });
+}
 
 /** What both server adapters need besides their client. */
 function fakeTools() {
+  /** Every PDF opened, in order, so a test can see which were closed. */
+  const opened: (OpenedPdf & { release: ReturnType<typeof vi.fn> })[] = [];
   return {
+    opened,
     // Retries would only repeat a scripted failure.
     queryClient: new QueryClient({
       defaultOptions: { queries: { retry: false } },
     }),
-    openPdf: vi.fn(async (_bytes: ArrayBuffer) => PDF),
+    openPdf: vi.fn(async (_bytes: ArrayBuffer) => {
+      const pdf = {
+        pageCount: 3,
+        pageAspectRatio: async () => 0.77,
+        renderPage: async () => {},
+        pageText: async () => 'Order Form',
+        pageSize: async () => ({ width: 612, height: 792 }),
+        paintPage: async () => {},
+        release: vi.fn(async () => {}),
+      };
+      opened.push(pdf);
+      return pdf;
+    }),
     // One byte per opened document, so a test can see what was drawn.
     buildExecutedPdf: vi.fn(
       async (input: { documents: unknown[] }) =>

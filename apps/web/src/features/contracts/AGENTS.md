@@ -4,7 +4,9 @@
 
 The Contracts module: databases of signing packets, the packet drawer, the
 new-packet flow (set up, place fields, review and send), the public signing
-page, and the Certificate of Completion. Gated by `enable-contracts`.
+page, and the Certificate of Completion. `enable-contracts` gates the sender's
+workspace. The signing page has no gate: a recipient is nobody the app
+knows, and the server decides what a link opens.
 
 ## How it works
 
@@ -108,13 +110,49 @@ fixture stops showing what production does.
   turn it is; `access.token` exists only in the local adapter. Every call
   mints a new secret, and the earlier ones keep working.
 - A signing link is `/app/sign#<secret>`: the secret is the address's
-  fragment, which a browser sends to no server, so it is in no access log or
-  referrer. `primitives/link-secret.ts` reads it and follows `hashchange`.
-  Never build a link with the secret in a path or a query, the fixture's
-  included.
+  fragment, which a browser never sends to a server. Signing links are
+  redacted from analytics, and the signing page sends no analytics events.
+  The secret is still in the window's address and its history, so do not
+  claim it is stored or logged nowhere. Never build a link with the secret
+  in a path or a query, the fixture's included.
+- The desktop and mobile apps route by fragment, so there the address is
+  `#/sign#<secret>`: the secret is what follows the last `#`
+  (`linkSecretOf`). The routed page takes the fragment from the router's
+  location (`routes/pages.tsx`), not the window: during the in-app
+  navigation that Sign now makes in the desktop app, the window still shows
+  the page before, and the router changes it without a `hashchange`.
+  `createLinkSecret` reads the window and is for the fixture, which has no
+  router.
+- Sign now and Copy signing link ask the server for the link, but a browser
+  lets only the press itself open a window or write to the clipboard, and
+  Safari stops counting a press that waited on the network. The host
+  capabilities `openWhenReady` and `copyWhenReady` (`link-handoff.ts`) are
+  therefore called inside the press with the link still a promise. Never
+  await before calling them.
 - A link's secret goes to the server in the `x-macro-signing-link` header
   and nowhere else: not a request URL, a query key, a span, or a log line.
   The signing session's query is keyed by a random page id.
+- The signing session is asked for a few more times when it fails (four
+  after a lost connection, two after a failing answer), then becomes
+  `failed`, which the page shows with Try again (`reload`). A refused link
+  is an answer, never retried. A link that dies right after a sign attempt
+  that got no answer becomes `possibly_signed`: the signature probably went
+  through, and the page says so instead of calling the link inactive.
+- The workspace reads at most 40 pages as it opens. When there are more,
+  `packetsCapped` is true, the views say only the most recent packets are
+  shown, and `contracts.workspace.capped` is noted (`noted` in
+  `queries/traced.ts`).
+- A whole read of a packet (`loadPacket`, or the re-read after a link is
+  taken for another signer) never replaces a held packet that has more
+  log entries: that one came from a change made while the read was on its
+  way.
+- Opened PDFs are kept eight at a time per adapter; opening another closes
+  the one used longest ago (`release`). A view's `PdfDocument` is a handle
+  that opens its document again on its next use, so never hold the opened
+  document itself.
+- A PDF is a file with `%PDF-` in its first kilobyte (`queries/pdf-bytes.ts`),
+  as the server reads it, and at most `MAX_DOCUMENT_BYTES`; a larger one is
+  refused before it is uploaded.
 - An uploaded document's name travels in the `x-macro-document-name` header,
   percent-encoded, not in the query: a name can say what the document is.
 - The server decides `isSender` (the recipient whose address is the

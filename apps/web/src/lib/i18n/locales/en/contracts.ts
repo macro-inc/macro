@@ -32,6 +32,8 @@ export default {
 
   setUpNotice: 'Nothing is sent until you review the packet and send it.',
   loadingPackets: 'Loading packets…',
+  packetsCapped:
+    'Showing your 2,000 most recent packets. Older ones aren’t listed here.',
   emptyTitle: 'No packets here yet',
   emptyBody:
     'A packet bundles one or more PDFs into a single signing flow. Add documents, choose who signs, then place their fields.',
@@ -351,6 +353,12 @@ export default {
   completedPacketOn: 'Completed {{date}}',
   declinedTitle: 'You declined to sign',
   declinedBody: 'The sender has been told. You can close this page.',
+  linkLoadFailedTitle: 'This page couldn’t load',
+  linkLoadFailedBody:
+    'Macro couldn’t be reached to open your link. Check your connection, then try again. Your link is unchanged.',
+  possiblySignedTitle: 'Your signature may already be recorded',
+  possiblySignedBody:
+    'The connection dropped while you were finishing, and this link has since stopped working. That is what happens once a signature goes through. Check your email for the completed copy, or ask the sender whether your signature arrived.',
   linkUnavailableTitle: 'This signing link isn’t active',
   linkUnavailableBody:
     'It may have been used already, replaced by a newer version, voided, or expired. It can also mean it isn’t your turn to sign yet. Ask the sender for a current link.',

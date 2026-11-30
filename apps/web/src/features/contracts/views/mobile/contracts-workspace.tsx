@@ -66,6 +66,11 @@ export function MobileContractsWorkspace() {
             </p>
           </Match>
           <Match when={true}>
+            <Show when={context.packetsCapped()}>
+              <p class="rounded-lg bg-ink/5 px-3 py-2 text-xs text-ink-muted">
+                {t('contracts.packetsCapped')}
+              </p>
+            </Show>
             <ul class="flex flex-col">
               {/* Keyed on the id: a refresh replaces the rows' objects, and
                   a row being pressed stays mounted through it. */}

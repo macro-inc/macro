@@ -27,3 +27,12 @@ export function traced<T, E extends { kind: string }>(
     })
   );
 }
+
+/**
+ * Note something worth knowing that is not an operation's failure, such as
+ * a limit that was reached. `what` is a static name; the attributes are ids
+ * and counts only.
+ */
+export function noted(what: string, attributes: Attributes): void {
+  Telemetry.warn(what, attributes);
+}

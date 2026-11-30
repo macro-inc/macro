@@ -125,6 +125,16 @@ describe('sender routes', () => {
     ]);
   });
 
+  it('reads a gateway’s bare 413 as a file that is too large', async () => {
+    // A proxy in front of the service refuses the body before it is read.
+    refuseSender(413, '<html>Request Entity Too Large</html>');
+    const uploaded = await contractsClient.importDocument(
+      new Blob(['%PDF-1.7']),
+      { name: 'Huge', pageCount: 900 }
+    );
+    expect(uploaded._unsafeUnwrapErr()[0].refusal?.code).toBe('too_large');
+  });
+
   it('carries no refusal for a code it does not know or a plain failure', async () => {
     refuseSender(409, JSON.stringify({ code: 'on_hold', message: 'later' }));
     const held = await contractsClient.send({ packetId: PACKET });
@@ -181,16 +191,18 @@ describe('signing routes', () => {
     expect(senderFetch).not.toHaveBeenCalled();
   });
 
-  it('reads a document as bytes', async () => {
+  it('reads a document as a PDF', async () => {
     signingFetch.mockResolvedValue(
       new Response('%PDF-1.7', {
         headers: { 'Content-Type': 'application/pdf' },
       })
     );
-    const document = await contractSigningClient.getDocument(LINK, {
-      documentId: PACKET,
-    });
-    expect(new TextDecoder().decode(document._unsafeUnwrap())).toBe('%PDF-1.7');
+    const document = (
+      await contractSigningClient.getDocument(LINK, { documentId: PACKET })
+    )._unsafeUnwrap();
+    expect(document).toBeInstanceOf(Blob);
+    expect(document.type).toBe('application/pdf');
+    expect(document.size).toBe('%PDF-1.7'.length);
   });
 
   it('reads a dead link and a spent budget as the service’s refusals', async () => {

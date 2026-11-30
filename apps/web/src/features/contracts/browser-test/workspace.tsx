@@ -54,12 +54,19 @@ function Fixture() {
       value={{
         ...data,
         saveFile: async (file, name) => (await downloadFile(file, name)).saved,
-        copyText: async (text) => {
-          document.body.dataset.copied = text;
+        // The real hosts claim the clipboard and a window inside the
+        // press; here the link is only noted for the test to read.
+        copyWhenReady: async (text) => {
+          const ready = await text;
+          if (ready === undefined) return false;
+          document.body.dataset.copied = ready;
           return true;
         },
-        openUrl: (url) => {
-          document.body.dataset.opened = url;
+        openWhenReady: async (url) => {
+          const ready = await url;
+          if (ready === undefined) return false;
+          document.body.dataset.opened = ready;
+          return true;
         },
       }}
     >

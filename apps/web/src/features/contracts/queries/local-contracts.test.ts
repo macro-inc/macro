@@ -2,7 +2,7 @@ import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ContractsData } from '../context/contracts-context';
 import type { CertificateSheet } from '../core/certificate-sheet';
-import { findRecipient } from '../core/packet';
+import { findRecipient, MAX_DOCUMENT_BYTES } from '../core/packet';
 import { packetStatus } from '../core/status';
 import { fakeBrowser, TEST_STORAGE_KEY, VIEWER } from '../tests/local-store';
 import {
@@ -512,6 +512,19 @@ describe('importDocument', () => {
       pdf('PK zip bytes', 'Agreement.docx')
     );
     expect(result._unsafeUnwrapErr()).toEqual({ kind: 'not_pdf' });
+  });
+
+  it('refuses a PDF larger than a packet may hold', async () => {
+    const browser = fakeBrowser();
+    const contracts = open(browser).context(VIEWER);
+    const huge = Object.defineProperty(pdf('%PDF-1.7', 'Huge.pdf'), 'size', {
+      value: MAX_DOCUMENT_BYTES + 1,
+    });
+
+    expect((await contracts.importDocument(huge))._unsafeUnwrapErr()).toEqual({
+      kind: 'too_large',
+    });
+    expect(browser.documents.size).toBe(0);
   });
 
   it('forgets an imported document no packet used', async () => {

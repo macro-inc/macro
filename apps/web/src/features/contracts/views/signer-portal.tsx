@@ -9,7 +9,15 @@ import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import ShieldCheckIcon from '@icon/system/regular/shield-check.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button, confirmDialog, Dialog, Dropdown, Tabs } from '@ui';
-import { createSignal, For, Match, onMount, Show, Switch } from 'solid-js';
+import {
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  onMount,
+  Show,
+  Switch,
+} from 'solid-js';
 import { AdoptSignature } from '../components/adopt-signature';
 import { CertificateViewer } from '../components/certificate-viewer';
 import { formatDayWithYear } from '../components/format';
@@ -32,12 +40,13 @@ import { failureText } from './shared/failure-text';
 
 type Outcome = { t: 'signed'; completed: boolean } | { t: 'declined' };
 
-function Notice(props: { title: string; body: string }) {
+function Notice(props: { title: string; body: string; action?: JSX.Element }) {
   return (
     <main class="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center">
       <MacroLogo class="size-8 text-ink" />
       <h1 class="text-lg font-semibold tracking-tight">{props.title}</h1>
       <p class="max-w-md text-sm text-ink-muted">{props.body}</p>
+      {props.action}
     </main>
   );
 }
@@ -576,6 +585,23 @@ export function SignerPortal() {
       </Match>
       <Match when={completed()}>
         {(session) => <CompletedPacket packet={session().packet} />}
+      </Match>
+      <Match when={signing.session().t === 'possibly_signed'}>
+        <Notice
+          title={t('contracts.possiblySignedTitle')}
+          body={t('contracts.possiblySignedBody')}
+        />
+      </Match>
+      <Match when={signing.session().t === 'failed'}>
+        <Notice
+          title={t('contracts.linkLoadFailedTitle')}
+          body={t('contracts.linkLoadFailedBody')}
+          action={
+            <Button variant="secondary" size="md" onClick={signing.reload}>
+              {t('contracts.tryAgain')}
+            </Button>
+          }
+        />
       </Match>
       <Match when={signing.session().t === 'loading'}>
         <p role="status" class="p-12 text-center text-sm text-ink-muted">

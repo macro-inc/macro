@@ -39,6 +39,7 @@ import {
 } from '../core/lifecycle';
 import {
   findRecipient,
+  MAX_DOCUMENT_BYTES,
   type Packet,
   type PacketDocument,
   type Recipient,
@@ -53,12 +54,12 @@ import {
   type ContractsSnapshot,
   contractsSnapshotSchema,
 } from './packet-schema';
+import { looksLikePdf } from './pdf-bytes';
 import { traced } from './traced';
 
 /** Every account's snapshot is stored under this prefix plus its scope. */
 const STORAGE_KEY_PREFIX = 'macro:contracts:local:v1:';
 const CLOCK_INTERVAL_MS = 30_000;
-const PDF_MAGIC = '%PDF-';
 const TOKEN_ID_LENGTH = 12;
 /** How often a change is redone when storage moved underneath it. */
 const MAX_WRITE_ATTEMPTS = 5;
@@ -453,12 +454,12 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
     file: File,
     origin: DocumentOrigin
   ): ResultAsync<PacketDocument, DocumentError> {
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      return errAsync({ kind: 'too_large' });
+    }
     return ResultAsync.fromPromise(file.arrayBuffer(), unreadable).andThen(
       (bytes) => {
-        const header = new TextDecoder().decode(
-          bytes.slice(0, PDF_MAGIC.length)
-        );
-        if (header !== PDF_MAGIC) {
+        if (!looksLikePdf(bytes)) {
           return errAsync<PacketDocument, DocumentError>({ kind: 'not_pdf' });
         }
         return ResultAsync.fromPromise(deps.openPdf(bytes), unreadable).andThen(
@@ -475,6 +476,8 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
       // What is stored is read as the store opens.
       loading: () => false,
       loadFailed,
+      // Everything stored is shown.
+      packetsCapped: () => false,
       databases: () => snapshot().databases,
       packets: () => snapshot().packets,
       // Packets are stored whole, so the one held is the whole packet.
@@ -722,6 +725,8 @@ export function createLocalContracts(deps: LocalContractsDeps): LocalContracts {
 
     return {
       session,
+      // The session is read from storage, which cannot fail to answer.
+      reload: () => {},
       openDocument,
       recordView: (userAgent) =>
         traced('contracts.signing.view', {}, () =>

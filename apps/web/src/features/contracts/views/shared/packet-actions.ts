@@ -12,28 +12,42 @@ import { documentFailureText, failureText } from './failure-text';
  */
 export function createPacketActions(context: ContractsContext) {
   return {
-    /** Ask for a signer's link and put it on the clipboard. */
+    /**
+     * Ask for a signer's link and put it on the clipboard. The clipboard is
+     * claimed inside the press, before the link has arrived: a browser
+     * refuses a write that waited on the network first.
+     */
     async copySigningLink(packet: Packet, recipient: Recipient) {
-      const link = await context.signingLink(packet.id, recipient.id);
-      if (link.isErr()) {
-        toast.failure(failureText(link.error, t('contracts.linkFailed')));
+      const link = context.signingLink(packet.id, recipient.id);
+      const copied = await context.copyWhenReady(link.unwrapOr(undefined));
+
+      const asked = await link;
+      if (asked.isErr()) {
+        toast.failure(failureText(asked.error, t('contracts.linkFailed')));
         return;
       }
-      if (await context.copyText(link.value)) {
+      if (copied) {
         toast.success(t('contracts.linkCopied', { name: recipient.name }));
       } else {
         toast.failure(t('contracts.linkCopyFailed'));
       }
     },
 
-    /** Ask for the viewer's own signing link and open it. */
+    /**
+     * Ask for the viewer's own signing link and open it. The window is
+     * claimed inside the press, before the link has arrived: a browser
+     * blocks a window opened after waiting on the network.
+     */
     async openSigning(packet: Packet, recipient: Recipient) {
-      const link = await context.signingLink(packet.id, recipient.id);
-      if (link.isErr()) {
-        toast.failure(failureText(link.error, t('contracts.linkFailed')));
+      const link = context.signingLink(packet.id, recipient.id);
+      const opened = await context.openWhenReady(link.unwrapOr(undefined));
+
+      const asked = await link;
+      if (asked.isErr()) {
+        toast.failure(failureText(asked.error, t('contracts.linkFailed')));
         return;
       }
-      context.openUrl(link.value);
+      if (!opened) toast.failure(t('contracts.linkFailed'));
     },
 
     async remind(packet: Packet) {

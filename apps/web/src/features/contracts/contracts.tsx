@@ -2,8 +2,6 @@ import { useQueryAccount } from '@app/lib/queries/auth/use-query-account';
 import { SplitPanel } from '@components/app/split-panel';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
-import { writeClipboardData } from '@core/util/dataTransfer';
-import { openExternalUrl } from '@core/util/url';
 import { downloadFile } from '@filesystem/download';
 import { Show } from 'solid-js';
 import { PerSignIn } from './components/per-sign-in';
@@ -13,6 +11,7 @@ import {
   type Viewer,
 } from './context/contracts-context';
 import { DriveDocumentSource } from './drive-document-source';
+import { copyWhenReady, openWhenReady } from './link-handoff';
 import { createAppContracts } from './queries/app-contracts';
 import { ContractsWorkspace } from './views/contracts-workspace';
 import { MobileContractsWorkspace } from './views/mobile/contracts-workspace';
@@ -29,9 +28,9 @@ function createAppContractsContext(userId: string): ContractsContext {
 
   return {
     ...createAppContracts(viewer),
-    copyText: (text) => writeClipboardData({ 'text/plain': text }),
+    copyWhenReady,
     saveFile: async (file, name) => (await downloadFile(file, name)).saved,
-    openUrl: openExternalUrl,
+    openWhenReady,
   };
 }
 

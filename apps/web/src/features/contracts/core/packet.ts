@@ -187,6 +187,9 @@ export type Packet = {
   merged?: MergedPacket[];
 };
 
+/** The largest PDF a packet may hold: 25 MiB, the server's limit. */
+export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
+
 export const DEFAULT_EXPIRATION_DAYS = 30;
 export const DEFAULT_REMINDER_DAYS = 3;
 

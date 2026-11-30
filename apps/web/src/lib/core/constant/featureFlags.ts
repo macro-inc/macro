@@ -502,9 +502,11 @@ export const enableCrmLists = defineFlag({
   default: false,
 });
 
-// Contracts module: packet databases, field placement, and the public signing
-// page. Packets live in the browser until the signing engine ships, so this
-// stays a dev-mode default; override with VITE_ENABLE_CONTRACTS.
+// Contracts module for senders: packet databases, field placement, and the
+// packet drawer, over the contracts service. On in development; override
+// with VITE_ENABLE_CONTRACTS. The public signing page is not gated: a
+// recipient is nobody the app knows, and the service decides what a link
+// opens.
 export const enableContracts = defineFlag({
   key: 'enable-contracts',
   env: 'ENABLE_CONTRACTS',

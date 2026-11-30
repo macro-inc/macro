@@ -57,7 +57,7 @@ export type DocumentError =
   | { kind: 'not_pdf' }
   | { kind: 'unreadable' }
   | { kind: 'missing' }
-  /** The PDF is larger than a packet may hold. */
+  /** The PDF is larger than a packet may hold (`MAX_DOCUMENT_BYTES`). */
   | { kind: 'too_large' }
   | { kind: 'storage_failed' };
 
@@ -84,6 +84,11 @@ export type ContractsContext = {
   loading: Accessor<boolean>;
   /** The packets could not be loaded, so nothing is shown. */
   loadFailed: Accessor<boolean>;
+  /**
+   * There are more packets than a workspace loads: only the most recent
+   * are in `packets`.
+   */
+  packetsCapped: Accessor<boolean>;
   databases: Accessor<readonly ContractDatabase[]>;
   /**
    * Every packet. A drawn or uploaded signature can be missing its image
@@ -160,10 +165,22 @@ export type ContractsContext = {
 
   /** Hand a file to the viewer to keep; resolves `false` if it was not saved. */
   saveFile(file: Blob, name: string): Promise<boolean>;
-  /** Put text on the clipboard; resolves `false` when the browser refuses. */
-  copyText(text: string): Promise<boolean>;
-  /** Open a link for the viewer, such as their own signing link. */
-  openUrl(url: string): void;
+  /**
+   * Put text that is still on its way on the clipboard. Call it inside the
+   * press that asked for the text, before awaiting anything: a browser only
+   * lets a press write to the clipboard. `text` resolves `undefined` when
+   * there is nothing to copy after all. Resolves `false` when nothing was
+   * written.
+   */
+  copyWhenReady(text: Promise<string | undefined>): Promise<boolean>;
+  /**
+   * Open a link that is still on its way, such as the viewer's own signing
+   * link. Call it inside the press that asked for the link, before awaiting
+   * anything: a browser only lets a press open a window. `url` resolves
+   * `undefined` when there is nothing to open after all. Resolves `false`
+   * when nothing was opened.
+   */
+  openWhenReady(url: Promise<string | undefined>): Promise<boolean>;
 };
 
 /**
@@ -185,7 +202,7 @@ export type DocumentSource = Component<{
 /** The packets and documents themselves, without the host's capabilities. */
 export type ContractsData = Omit<
   ContractsContext,
-  'copyText' | 'openUrl' | 'saveFile'
+  'copyWhenReady' | 'openWhenReady' | 'saveFile'
 >;
 
 const Context = createContext<ContractsContext>();
@@ -200,8 +217,16 @@ export function useContractsContext(): ContractsContext {
 /** The signing link's state as its holder sees it. */
 export type SigningSession =
   | { t: 'loading' }
+  /** What the link opens could not be asked. `reload` asks again. */
+  | { t: 'failed' }
   /** The link is unknown, used, voided, expired, or not yet this signer's turn. */
   | { t: 'unavailable' }
+  /**
+   * The link stopped working right after an attempt to sign that was never
+   * answered. The signature may well have been recorded: a link stops
+   * working once it has signed.
+   */
+  | { t: 'possibly_signed' }
   | { t: 'ready'; packet: Packet; recipient: Recipient }
   /**
    * The link belongs to a party of a completed packet. They may read it, see
@@ -212,6 +237,8 @@ export type SigningSession =
 /** What the public signing page needs. It never requires a Macro account. */
 export type SigningContext = {
   session: Accessor<SigningSession>;
+  /** Ask again what the link opens, after `failed`. */
+  reload(): void;
   openDocument(documentId: string): ResultAsync<PdfDocument, DocumentError>;
   recordView(userAgent: string): ResultAsync<void, ContractsError>;
   acceptDisclosure(): ResultAsync<void, ContractsError>;
