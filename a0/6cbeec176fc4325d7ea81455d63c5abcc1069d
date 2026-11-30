@@ -1,0 +1,38 @@
+apps/web/src/macrocn/stories/curated/property/PropertyEditors.story.tsx
+  s_d4ddd56d49ee39::t_881f54d82d9eda 32,108
+  s_d4ddd56d49ee39::t_6a6e9e6e370c1b 6,59,109-113,146,294-299,323
+  s_d4ddd56d49ee39::t_d808b40804f2db 1-5,7-31,33-58,60-107,114-145,147-293,300-322,324-339
+apps/web/src/macrocn/fixtures/property-values.ts
+  s_d4ddd56d49ee39::t_d303d5b2a96954 1-4,6-8,11-258,431-441
+  s_d4ddd56d49ee39::t_2956e1d2039d2f 259-265,271-279
+  s_d4ddd56d49ee39::t_6a6e9e6e370c1b 5,266-269
+  s_d4ddd56d49ee39::t_643b984ef21172 270
+  s_d4ddd56d49ee39::t_d44fe5fd28d364 9-10,280-385,387,398-430
+  s_d4ddd56d49ee39::t_c1322c830419c1 386,388-397
+apps/web/src/macrocn/stories/curated/property/editor-stage.tsx
+  s_d4ddd56d49ee39::t_d201697b671b34 1-34
+apps/web/src/macrocn/stories/curated/next-soup/ListPropertyValue.story.tsx
+  s_d4ddd56d49ee39::t_6a6e9e6e370c1b 35
+  s_d4ddd56d49ee39::t_7267b1bf79e59a 1-34,36-59
+apps/web/src/macrocn/stories/curated/property/PropertyParts.story.tsx
+  s_d4ddd56d49ee39::t_6a6e9e6e370c1b 33
+  s_d4ddd56d49ee39::t_867ce5b4dc5f91 1-32,34-414
+apps/web/src/macrocn/stories/curated/block-md/InlinePropertyValue.story.tsx
+  s_d4ddd56d49ee39::t_640465f061b406 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a06cbeec176fc4325d7ea81455d63c5abcc1069d",
+  "prompts": {},
+  "sessions": {
+    "s_d4ddd56d49ee39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5cd91166-3bf0-4cde-b082-a35e89d58439",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
