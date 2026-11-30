@@ -38,11 +38,15 @@ import {
   ChannelListItemFieldsFragmentDoc,
   ChannelListSoupDocument,
   type ChannelListSoupQuery,
+  MailFolderSoupDocument,
+  type MailFolderSoupQuery,
+  type MailFolderSoupQueryVariables,
   MailItemFieldsFragmentDoc,
   SoupDocument,
   type SoupInitialInput,
   SoupItemFieldsFragmentDoc,
   SoupItemPreviewFieldsFragmentDoc,
+  type SoupItemStampFieldsFragment,
   SoupPreviewPageDocument,
   type SoupPreviewPageQuery,
   type SoupQuery,
@@ -62,6 +66,7 @@ import {
   whileReading,
 } from '../../../urql-solid/paged-network-revalidation';
 import type { UrqlInfiniteData } from '../../../urql-solid/types';
+import { pendingEmailTrashKeys } from '../../email/mailbox-state';
 import { createHiddenDeferral } from '../../visible-refresh';
 import { registerGraphqlSoupRevalidations } from './active-queries';
 import { soupCacheTelemetry } from './cache-activity-telemetry';
@@ -94,7 +99,7 @@ import {
 /** A Soup query declaration. The source owns page cursors and cache baselines. */
 export type SoupLiveQueryInput = Omit<SoupInitialInput, 'expand'>;
 
-export type SoupProjection = 'channel-list' | 'preview';
+export type SoupProjection = 'channel-list' | 'preview' | 'mail-folder';
 
 export type SoupLiveQueryOptions = {
   enabled?: boolean;
@@ -104,7 +109,9 @@ export type SoupLiveQueryOptions = {
   localOnly?: boolean;
   /**
    * `channel-list` selects bounded unread evidence for channel navigation;
-   * `preview` selects rows without notifications, for lists that show none.
+   * `preview` selects rows without notifications, for lists that show none;
+   * `mail-folder` selects Spam and Trash server pages like `preview`, plus
+   * the row each page shows.
    */
   projection?: SoupProjection;
   /** Select known entities locally, then fetch only missing records. */
@@ -121,23 +128,112 @@ export type SoupLiveQueryOptions = {
   beforeNetworkRevalidation?: () => void;
 };
 
+/** A list's first page as the server answered it. */
+export type SoupFetchedFirstPage = {
+  /** The list input the page was read for (`inputKey`). */
+  inputKey: string;
+  /** When the request left (epoch milliseconds). */
+  requestedAt: number;
+  /** The `soupItemKey` keys of the rows it lists. */
+  keys: ReadonlySet<string>;
+};
+
+/** Calls a list makes back to its owner as its pages arrive. */
+export type SoupLiveQueryHooks = {
+  /** The server answered the list's first page. */
+  onFirstPageFetched?: (page: SoupFetchedFirstPage) => void;
+};
+
 /** Whether a list may take its cached first page, for one input and client. */
 type FreshDecision = { key: string; client: object; fresh: boolean };
 
 const SOUP_DOCUMENTS = {
   'channel-list': ChannelListSoupDocument,
   preview: SoupPreviewPageDocument,
+  'mail-folder': MailFolderSoupDocument,
 } satisfies Record<SoupProjection, unknown>;
 
 const soupDocumentFor = (projection: SoupProjection | undefined) =>
   projection ? SOUP_DOCUMENTS[projection] : SoupDocument;
 
+// A 53-bit string hash (cyrb53): short, stable cache keys for long list keys.
+const hashListKey = (key: string): string => {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < key.length; i += 1) {
+    const code = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 2654435761);
+    h2 = Math.imul(h2 ^ code, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+};
+
+// A folder page keys the row it shows (`MailFolderSoup`'s `pagePreview`) by
+// its list: the view and filters pick each thread's folder message, so an
+// alias-filtered Trash and the whole Trash keep their own rows. Continuation
+// pages share their first page's key.
+const soupVariables = (
+  projection: SoupProjection | undefined,
+  input: GraphqlSoupInput,
+  listKey: string
+): SoupQueryVariables | MailFolderSoupQueryVariables => {
+  if (projection !== 'mail-folder') return { input };
+  const view =
+    'initial' in input
+      ? input.initial?.emailView
+      : input.continuation?.emailView;
+  if (!view) throw new Error('a mail folder page needs an email view');
+  return { input, page: `${view}:${hashListKey(listKey)}` };
+};
+
 // A page result can carry the viewer without its `soup` field. Selection runs
 // over every loaded page, so such a page reads as unloaded instead of failing
 // the whole list.
 const hasSoupPage = (
-  page: SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery
+  page:
+    | SoupQuery
+    | ChannelListSoupQuery
+    | SoupPreviewPageQuery
+    | MailFolderSoupQuery
 ): boolean => page.user?.soup != null;
+
+/** The `soupItemKey` keys of the rows a page lists. */
+const soupPageKeys = (
+  page:
+    | SoupQuery
+    | ChannelListSoupQuery
+    | SoupPreviewPageQuery
+    | MailFolderSoupQuery
+): ReadonlySet<string> =>
+  new Set(hasSoupPage(page) ? page.user.soup.items.map(soupItemKey) : []);
+
+const NO_STAMPS: ReadonlyMap<string, SoupItemStampFieldsFragment> = new Map();
+
+/** The loaded pages' stamps by item key. A later page's stamp for the same
+ * item wins, as its row does. The channel-list and Spam and Trash documents
+ * ask for none: their sorts carry no stamps. */
+const soupPageStamps = (
+  pages: readonly (
+    | SoupQuery
+    | ChannelListSoupQuery
+    | SoupPreviewPageQuery
+    | MailFolderSoupQuery
+  )[]
+): ReadonlyMap<string, SoupItemStampFieldsFragment> => {
+  const stamps = new Map<string, SoupItemStampFieldsFragment>();
+  for (const page of pages) {
+    const soup = page.user.soup;
+    if (!('stamps' in soup)) continue;
+    for (const stamp of soup.stamps) {
+      stamps.set(`${stamp.entityTypename}:${stamp.entityId}`, stamp);
+    }
+  }
+  return stamps.size > 0 ? stamps : NO_STAMPS;
+};
 
 /** Owns network pages, live cache records, Mail cursors, and fallback selection.
  * Data is a non-suspending accessor of reactive GraphQL records, before UI mapping.
@@ -146,7 +242,8 @@ const hasSoupPage = (
  */
 export function createSoupLiveQuery(
   request: Accessor<SoupLiveQueryInput | undefined>,
-  options: Accessor<SoupLiveQueryOptions> = () => ({})
+  options: Accessor<SoupLiveQueryOptions> = () => ({}),
+  hooks: SoupLiveQueryHooks = {}
 ) {
   const owner = getOwner();
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
@@ -236,6 +333,8 @@ export function createSoupLiveQuery(
     pageParams: readonly (string | null)[];
     records: Accessor<GraphqlSoupItem[]>;
     baseline: Accessor<GraphqlSoupItem[]>;
+    /** Touched and notified pages' order times, keyed as `soupItemKey`. */
+    stamps: Accessor<ReadonlyMap<string, SoupItemStampFieldsFragment>>;
   };
   type LocalProjection = {
     input: GraphqlSoupInput;
@@ -283,6 +382,8 @@ export function createSoupLiveQuery(
   const projectionSelections = {
     'channel-list': channelListItemSelection,
     preview: previewItemSelection,
+    // Folder pages never read locally; their rows select like previews.
+    'mail-folder': previewItemSelection,
   } satisfies Record<SoupProjection, unknown>;
   const mailItemSelection = selectRecords(MailItemFieldsFragmentDoc);
   let localRequest = 0;
@@ -464,7 +565,10 @@ export function createSoupLiveQuery(
     pages,
     pageParams,
   }: UrqlInfiniteData<
-    SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery,
+    | SoupQuery
+    | ChannelListSoupQuery
+    | SoupPreviewPageQuery
+    | MailFolderSoupQuery,
     string | null
   >): ServerProjection => {
     const soupPages = pages.filter(hasSoupPage);
@@ -478,6 +582,7 @@ export function createSoupLiveQuery(
         soupPages.flatMap<GraphqlSoupItem>(
           (page) => querySnapshot(page).user.soup.items
         ),
+      stamps: () => soupPageStamps(soupPages),
     };
   };
 
@@ -507,8 +612,11 @@ export function createSoupLiveQuery(
   });
 
   const query = createUrqlInfiniteQuery<
-    SoupQuery | ChannelListSoupQuery | SoupPreviewPageQuery,
-    SoupQueryVariables,
+    | SoupQuery
+    | ChannelListSoupQuery
+    | SoupPreviewPageQuery
+    | MailFolderSoupQuery,
+    SoupQueryVariables | MailFolderSoupQueryVariables,
     string | null,
     ServerProjection
   >(() => {
@@ -540,7 +648,7 @@ export function createSoupLiveQuery(
         if (!input) {
           throw new Error('GraphQL Soup input became unsupported');
         }
-        return { input };
+        return soupVariables(queryOptions.projection, input, firstInputKey);
       },
       getNextPageParam: (lastPage) =>
         hasSoupPage(lastPage)
@@ -571,8 +679,15 @@ export function createSoupLiveQuery(
           return;
         }
         if (!result.data) return;
-        if (metadata?.source === 'live-network' && page.pageIndex === 0)
+        if (metadata?.source === 'live-network' && page.pageIndex === 0) {
           recordSoupNetworkAnswer(client, firstInputKey);
+          if (metadata.requestedAt !== undefined)
+            hooks.onFirstPageFetched?.({
+              inputKey: firstInputKey,
+              requestedAt: metadata.requestedAt,
+              keys: soupPageKeys(result.data),
+            });
+        }
         if (metadata?.source !== 'live-network') {
           // An affected/cache result already reflects local state. Its pending
           // network acknowledgement may no longer claim authority over it.
@@ -663,12 +778,26 @@ export function createSoupLiveQuery(
     if (!isEnabled()) return [];
     if (cacheFirstEntities()) {
       const input = firstPageInput();
-      return input ? [{ document: queryDocument(), variables: { input } }] : [];
+      return input
+        ? [
+            {
+              document: queryDocument(),
+              variables: soupVariables(options().projection, input, inputKey()),
+            },
+          ]
+        : [];
     }
     const cursors = new Set([null, ...(query.data?.pageParams ?? [])]);
     return [...cursors].flatMap((cursor) => {
       const input = inputForCursor(cursor);
-      return input ? [{ document: queryDocument(), variables: { input } }] : [];
+      return input
+        ? [
+            {
+              document: queryDocument(),
+              variables: soupVariables(options().projection, input, inputKey()),
+            },
+          ]
+        : [];
     });
   };
   onCleanup(
@@ -708,6 +837,9 @@ export function createSoupLiveQuery(
     // `VIEWED_UPDATED` compiles only for CRM-only lists (`item_filter_index`
     // `crm.rs`); other rows carry no view evidence, so their baseline is absent.
     if (!isLocallySortable(initial.sortMethod)) return;
+    // Spam and Trash have no local membership or folder dates: their lists
+    // are server pages, which a predicate over all mail would widen.
+    if (initial.emailView && !isCachedMailView(initial.emailView)) return;
     const withoutEmail = queryOptions.localReconciliation === 'without-email';
     const mailView =
       !withoutEmail && isCachedMailView(initial.emailView)
@@ -1294,6 +1426,8 @@ export function createSoupLiveQuery(
   usePending('soup.network', isLoading);
   return {
     cacheMaintained,
+    /** The first page input and projection this list reads now. */
+    inputKey,
     revalidationQueries,
     /** Local predicate readiness is separate from network loading and membership completeness. */
     cacheStatus: () =>
@@ -1304,7 +1438,15 @@ export function createSoupLiveQuery(
     localRevision: () => displayLocalProjection()?.mail?.revision,
     localOptimistic: () => displayLocalProjection()?.mail?.optimistic ?? false,
     data: createMemo(() => {
-      const records = displayData();
+      const displayed = displayData();
+      const records =
+        displayed && options().projection !== 'mail-folder'
+          ? withoutPendingSoupEntities(
+              displayed,
+              pendingEmailTrashKeys(),
+              soupItemKey
+            )
+          : displayed;
       return (
         records &&
         withoutPendingSoupEntities(
@@ -1326,6 +1468,8 @@ export function createSoupLiveQuery(
       );
     }),
     fetchedRecords: () => query.data?.records() ?? [],
+    fetchedStamps: (): ReadonlyMap<string, SoupItemStampFieldsFragment> =>
+      query.data?.stamps() ?? NO_STAMPS,
     cachedMail,
     error,
     fetchError: () => activeQueryError(),

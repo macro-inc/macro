@@ -9,7 +9,6 @@ import {
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
 import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
-import { invalidateEmailFolderQueries } from './folder-cache';
 
 export type MarkThreadAsSeenParams = { threadId: string };
 export type MarkThreadAsUnreadParams = { threadId: string };
@@ -24,15 +23,11 @@ export type MarkThreadAsUnreadResult =
 export async function markEmailThreadSeen(
   params: MarkThreadAsSeenParams
 ): Promise<void> {
-  try {
-    await markGraphqlEmailThreadSeen(
-      getGraphqlSoupClient(),
-      params.threadId,
-      getUnmaintainedGraphqlSoupRevalidations()
-    );
-  } finally {
-    await invalidateEmailFolderQueries();
-  }
+  await markGraphqlEmailThreadSeen(
+    getGraphqlSoupClient(),
+    params.threadId,
+    getUnmaintainedGraphqlSoupRevalidations()
+  );
 }
 
 function observeUnreadSettlement(host: CacheHost, uuid: string) {

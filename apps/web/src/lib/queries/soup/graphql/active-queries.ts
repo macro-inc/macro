@@ -5,6 +5,12 @@ import { hashKey } from '@tanstack/solid-query';
 import { type Client, createRequest } from '@urql/core';
 import { forgetSoupNetworkAnswers } from './network-freshness';
 
+/**
+ * Whether a list could show an inserted row: `unanswered` when the cache
+ * failed or timed out saying whether it evaluates the list's filters.
+ */
+export type GraphqlSoupInsertAnswer = boolean | 'unanswered';
+
 export type ActiveGraphqlSoupQuery = {
   isEnabled: () => boolean;
   refresh: (trace?: TraceContext) => Promise<void>;
@@ -12,7 +18,26 @@ export type ActiveGraphqlSoupQuery = {
   body?: () => unknown;
   /** The normalized cache keeps this list's rows and membership current. */
   cacheMaintained?: () => boolean;
+  /** Whether the list shows the row with this `soupItemKey` key. */
+  holds?: (key: string) => boolean;
+  /** The identity this list takes inserted rows under, while it takes them. */
+  insertTarget?: () => string | undefined;
+  /** Whether the list could show an inserted row with this key. */
+  takesInserts?: (key: string) => Promise<GraphqlSoupInsertAnswer>;
 };
+
+/** Whether a registered list body is sorted by `sortMethod`. */
+export function soupBodySortsBy(body: unknown, sortMethod: string): boolean {
+  if (typeof body !== 'object' || body === null || !('params' in body))
+    return false;
+  const { params } = body;
+  return (
+    typeof params === 'object' &&
+    params !== null &&
+    'sort_method' in params &&
+    params.sort_method === sortMethod
+  );
+}
 
 const activeQueries = new Set<ActiveGraphqlSoupQuery>();
 type ReaderRefresh = {
@@ -127,6 +152,73 @@ export function getActiveGraphqlSoupRevalidations(
 /** The pages a write that updates the normalized cache still reads again. */
 export const getUnmaintainedGraphqlSoupRevalidations = () =>
   getActiveGraphqlSoupRevalidations(undefined, { unmaintainedOnly: true });
+
+/** Read one list again for a write, logging rather than throwing a failure. */
+async function refreshForWrite(query: ActiveGraphqlSoupQuery): Promise<void> {
+  forgetSoupNetworkAnswers();
+  try {
+    await refreshReader(query, false);
+  } catch (error) {
+    console.error('[graphql-soup] failed to refresh active query', error);
+  }
+}
+
+/** The mounted lists sorted by a feed that do not show a row. */
+export type GraphqlSoupFeedLists = {
+  /** Lists that show the row once it is inserted, by insert target, and
+   * those the cache could not say about (`unanswered`), which then show it
+   * if their live read of the row matches. */
+  targets: readonly {
+    target: string;
+    unanswered: boolean;
+    refresh: () => Promise<void>;
+  }[];
+  /** Lists only their next page can show the row in: grouped lists, lists
+   * whose filters exclude its kind or that the cache says it cannot
+   * evaluate. */
+  others: readonly (() => Promise<void>)[];
+};
+
+/**
+ * The mounted, enabled lists sorted by `sortMethod` that do not show the row
+ * with `key`, split by whether an insert can show it there.
+ */
+export async function graphqlSoupFeedLists(
+  sortMethod: string,
+  key: string
+): Promise<GraphqlSoupFeedLists> {
+  const lists = await Promise.all(
+    [...activeQueries].map(async (query) => {
+      if (!query.isEnabled()) return;
+      if (!soupBodySortsBy(query.body?.(), sortMethod)) return;
+      if (query.holds?.(key) === true) return;
+      const target = query.insertTarget?.();
+      const answer =
+        target === undefined
+          ? false
+          : ((await query.takesInserts?.(key)) ?? false);
+      return { target: answer === false ? undefined : target, answer, query };
+    })
+  );
+  const targets: {
+    target: string;
+    unanswered: boolean;
+    refresh: () => Promise<void>;
+  }[] = [];
+  const others: (() => Promise<void>)[] = [];
+  for (const list of lists) {
+    if (!list) continue;
+    const refresh = () => refreshForWrite(list.query);
+    if (list.target === undefined) others.push(refresh);
+    else
+      targets.push({
+        target: list.target,
+        unanswered: list.answer === 'unanswered',
+        refresh,
+      });
+  }
+  return { targets, others };
+}
 
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */
 export function registerActiveGraphqlSoupQuery(
