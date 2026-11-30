@@ -41,8 +41,11 @@ function endsFrom(from: Record<DateField, StartDue>): StartDue {
 export type StartDueEditorProps = {
   /** The date the pill or row that opens the picker shows, and the picker sets. */
   field: DateField;
-  /** The other end, a placeholder while it is unset. */
-  other: () => DateProperty;
+  /**
+   * The other date, a placeholder while it is unset; missing where the entity
+   * has no such property, which then never moves.
+   */
+  other: () => DateProperty | undefined;
   /** Saves the other end, which the pill or row does not own. */
   saveOther: (property: DateProperty, value: DateApiValue) => Promise<unknown>;
 };
@@ -116,7 +119,7 @@ function StartDueEditorBody(
       await ctx.onSave?.(own, value);
       return;
     }
-    await props.saveOther(other, value);
+    if (other) await props.saveOther(other, value);
   };
 
   // What the server holds, so a failed save shows the persisted ends again.

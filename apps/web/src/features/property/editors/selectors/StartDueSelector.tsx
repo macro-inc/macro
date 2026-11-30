@@ -1,4 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
+import { parseTime } from '@core/util/dateSearch/parseTime';
 import {
   type DateOption,
   useDateSearch,
@@ -20,6 +21,7 @@ import {
   hasTimeAt,
   type PickedDates,
   pickDay,
+  pickMoment,
   removeTime,
   type StartDue,
 } from '../../utils/start-due';
@@ -76,8 +78,12 @@ export function StartDueSelector(props: StartDueSelectorProps) {
               ? t('taskDates.setStartDate')
               : t('taskDates.setDueDate')
           }
-          onPick={(date) => {
-            apply(pickDay(props.dates, props.field, date));
+          onPick={(date, withTime) => {
+            apply(
+              withTime
+                ? pickMoment(props.dates, props.field, date)
+                : pickDay(props.dates, props.field, date)
+            );
             props.onClose?.();
           }}
           actions={[
@@ -165,14 +171,15 @@ function useSuggestions(query: () => string) {
 /**
  * The search, then the suggestions and the actions as one list the arrows
  * walk, as in the app's other command menus; Pick a date… puts the calendar
- * in its place, and typing brings the list back. Backspace in an empty search
- * clears the date.
+ * in its place, with the keyboard on its day, and typing brings the list
+ * back. Backspace in an empty search clears the date. A typed time (`fri
+ * 3pm`) picks the date with that time.
  */
 function DateMenu(props: {
   field: DateField;
   dates: StartDue;
   placeholder: string;
-  onPick: (date: Date) => void;
+  onPick: (date: Date, withTime: boolean) => void;
   actions: PickerAction[];
   onClear: () => void;
   onClose?: () => void;
@@ -186,15 +193,24 @@ function DateMenu(props: {
   const rowId = (index: number) => `${listId}-${index}`;
   let input!: HTMLInputElement;
   let list: HTMLDivElement | undefined;
+  let calendar: HTMLDivElement | undefined;
+
+  const openCalendar = () => {
+    setShowCalendar(true);
+    calendar
+      ?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')
+      ?.focus();
+  };
 
   const suggestions = useSuggestions(query);
+  const typedTime = () => parseTime(query()) !== null;
   const suggestionRows = createMemo(() =>
     suggestions().map(
       (option): PickerAction => ({
         id: option.id,
         label: option.displayText,
         detail: suggestionDetail(option.displayText, option.date),
-        run: () => props.onPick(option.date),
+        run: () => props.onPick(option.date, typedTime()),
       })
     )
   );
@@ -203,7 +219,7 @@ function DateMenu(props: {
       id: 'calendar',
       label: t('taskDates.pickDate'),
       icon: CalendarIcon,
-      run: () => setShowCalendar(true),
+      run: openCalendar,
     },
     ...props.actions,
   ];
@@ -224,6 +240,12 @@ function DateMenu(props: {
       event.preventDefault();
       event.stopPropagation();
       props.onClose?.();
+    } else if (
+      showCalendar() &&
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+    ) {
+      event.preventDefault();
+      openCalendar();
     } else if (
       event.key === 'ArrowDown' ||
       (event.ctrlKey && event.key === 'j')
@@ -266,7 +288,7 @@ function DateMenu(props: {
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={!showCalendar()}
-          aria-controls={listId}
+          aria-controls={showCalendar() ? undefined : listId}
           aria-activedescendant={
             showCalendar() ? undefined : rowId(highlighted())
           }
@@ -290,11 +312,11 @@ function DateMenu(props: {
         <Show
           when={!showCalendar()}
           fallback={
-            <div class="min-h-0 overflow-y-auto pt-1.5">
+            <div ref={calendar} class="min-h-0 overflow-y-auto pt-1.5">
               <StartDueCalendar
                 dates={props.dates}
                 field={props.field}
-                onPick={props.onPick}
+                onPick={(day) => props.onPick(day, false)}
               />
             </div>
           }

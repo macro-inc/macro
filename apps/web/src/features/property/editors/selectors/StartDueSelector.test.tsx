@@ -268,6 +268,44 @@ describe('StartDueSelector', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('gives the date a typed time, and only that date', () => {
+    const { changes } = renderSelector(
+      { start: new Date(2026, 10, 18), due: null },
+      'due'
+    );
+
+    fireEvent.input(search(), { target: { value: 'tomorrow 3pm' } });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+
+    expect(changes).toEqual([
+      {
+        dates: {
+          start: new Date(2026, 10, 18),
+          due: new Date(2026, 10, 21, 15),
+          timed: true,
+          wholeDay: 'start',
+        },
+        changed: ['due'],
+      },
+    ]);
+  });
+
+  it('moves the keyboard onto the calendar when it opens from the keyboard', () => {
+    renderSelector(
+      { start: new Date(2026, 10, 23), due: new Date(2026, 10, 25) },
+      'due'
+    );
+
+    // Up from the first row wraps to Clear date, then Add time, then Pick a date….
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'ArrowUp' });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+
+    expect(document.activeElement).toBe(day(25));
+    expect(search().getAttribute('aria-controls')).toBeNull();
+  });
+
   it('clears the date with Backspace in an empty search and stays open', () => {
     const { changes, onClose } = renderSelector(
       { start: new Date(2026, 10, 23), due: new Date(2026, 10, 27) },

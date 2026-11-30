@@ -16,6 +16,7 @@ import { addDays, format, isSameDay, startOfDay } from 'date-fns';
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   onMount,
@@ -57,8 +58,18 @@ export function StartDueTimes(props: StartDueTimesProps) {
   // The row the arrows or the pointer moved to, over the typed or current one.
   const [moved, setMoved] = createSignal<string>();
   const keyboardMode = useKeyPressed(100);
+  const listId = createUniqueId();
+  const optionId = (id: string) => `${listId}-${id}`;
   let input!: HTMLInputElement;
   let list: HTMLDivElement | undefined;
+  let calendar: HTMLDivElement | undefined;
+
+  const openCalendar = () => {
+    setShowCalendar(true);
+    calendar
+      ?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')
+      ?.focus();
+  };
 
   const value = () => props.dates[props.field];
 
@@ -101,6 +112,10 @@ export function StartDueTimes(props: StartDueTimesProps) {
   const typedMatch = () =>
     query().trim() ? matchTypedTime(options(), query()) : undefined;
   const highlighted = () => moved() ?? typedMatch()?.id ?? currentOption()?.id;
+  const activeOptionId = () => {
+    const id = highlighted();
+    return id && !showCalendar() ? optionId(id) : undefined;
+  };
 
   const typeQuery = (text: string) => {
     setQuery(text);
@@ -193,6 +208,11 @@ export function StartDueTimes(props: StartDueTimesProps) {
           ref={input}
           class="w-full caret-accent"
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={!showCalendar()}
+          aria-controls={showCalendar() ? undefined : listId}
+          aria-activedescendant={activeOptionId()}
           value={query()}
           onInput={(event) => typeQuery(event.currentTarget.value)}
           onKeyDown={onKeyDown}
@@ -212,7 +232,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
         <Show
           when={!showCalendar()}
           fallback={
-            <div class="min-h-0 overflow-y-auto pt-1.5">
+            <div ref={calendar} class="min-h-0 overflow-y-auto pt-1.5">
               <StartDueCalendar
                 dates={props.dates}
                 field={props.field}
@@ -223,6 +243,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
         >
           <div
             ref={list}
+            id={listId}
             role="listbox"
             aria-label={
               props.field === 'start'
@@ -237,6 +258,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
             <For each={options()}>
               {(option) => (
                 <div
+                  id={optionId(option.id)}
                   role="option"
                   data-time-id={option.id}
                   aria-selected={option.id === currentOption()?.id}
@@ -264,7 +286,7 @@ export function StartDueTimes(props: StartDueTimesProps) {
                 label: t('taskDates.changeDay'),
                 detail: weekdayAndDay(anchorDay()),
                 icon: CalendarIcon,
-                run: () => setShowCalendar(true),
+                run: openCalendar,
               }}
             />
             {props.actions}

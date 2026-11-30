@@ -1,6 +1,7 @@
 import { Dialog } from '@app/components/ui/components/Dialog';
 import { focusPopoverInput } from '@components/app/split-layout/utils/focusPopoverInput';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { StartDueEditorProps } from '@property/editors/popover/StartDueEditor';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
@@ -64,12 +65,18 @@ vi.mock('@property/editors/popover/StartDueEditor', () => ({
   StartDueDateEditor: (props: StartDueEditorProps) => (
     <button
       type="button"
-      onClick={() =>
-        props.saveOther(props.other(), {
-          valueType: 'DATE',
-          value: new Date('2026-09-21T00:00:00Z'),
-        })
-      }
+      onClick={() => {
+        const other = props.other();
+        if (other) {
+          fireAndForget(
+            props.saveOther(other, {
+              valueType: 'DATE',
+              value: new Date('2026-09-21T00:00:00Z'),
+            }),
+            'test'
+          );
+        }
+      }}
     >
       Move the other date from the {props.field} picker
     </button>

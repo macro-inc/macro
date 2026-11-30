@@ -304,7 +304,22 @@ export function addTime(
         : Math.min(nextHour, Math.max(0, otherClock - 60))
     )
     .exhaustive();
-  return moveTo(dates, field, atClock(day, minutes), timedEnds);
+  const at = atClock(day, minutes);
+  // A due date never lands before the start's exact moment, seconds and all.
+  const value =
+    field === 'due' && otherClock !== undefined && otherAt && at < otherAt
+      ? otherAt
+      : at;
+  return moveTo(dates, field, value, timedEnds);
+}
+
+/** A moment with its time of day picked for `field`, as a typed `3pm` gives it. */
+export function pickMoment(
+  dates: StartDue,
+  field: DateField,
+  at: Date
+): PickedDates {
+  return moveTo(dates, field, at, [...timedEndsOf(dates), field]);
 }
 
 /** Remove time on `field`: it reads as a whole day again. */

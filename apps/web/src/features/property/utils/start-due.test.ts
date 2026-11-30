@@ -12,6 +12,7 @@ import {
   clearDate,
   formatStartDueCompact,
   pickDay,
+  pickMoment,
   pickTime,
   removeTime,
   rescheduledStartDue,
@@ -551,6 +552,16 @@ describe('addTime', () => {
     });
   });
 
+  it("never puts a due date before a timed start's exact moment", () => {
+    const start = new Date(2026, 10, 26, 23, 50, 30);
+    expect(
+      addTime({ start, due: null, timed: true }, 'due', at(20, 9))
+    ).toEqual({
+      dates: { start, due: start, timed: true },
+      changed: ['due'],
+    });
+  });
+
   it('keeps a due date on or after a late timed start', () => {
     expect(
       addTime(
@@ -575,6 +586,22 @@ describe('addTime', () => {
         wholeDay: 'due',
       },
       changed: ['start'],
+    });
+  });
+});
+
+describe('pickMoment', () => {
+  it('gives the date the time typed with it, beside a date without one', () => {
+    expect(
+      pickMoment({ start: at(23, 0), due: at(27, 0) }, 'due', at(27, 15))
+    ).toEqual({
+      dates: {
+        start: at(23, 0),
+        due: at(27, 15),
+        timed: true,
+        wholeDay: 'start',
+      },
+      changed: ['due'],
     });
   });
 });

@@ -356,9 +356,13 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.START_DATE
       ? 'No start date'
       : undefined);
+  // The date a paired Start Date or Due Date row sets.
+  const pairedDateField = (property: Property) =>
+    props.pairStartAndDue?.()
+      ? dateFieldOf(property.propertyDefinitionId)
+      : undefined;
   const otherDateEnd = (property: Property) => {
-    if (!props.pairStartAndDue?.()) return undefined;
-    const field = dateFieldOf(property.propertyDefinitionId);
+    const field = pairedDateField(property);
     if (!field) return undefined;
     return dateEnd(field === 'start' ? 'due' : 'start');
   };
@@ -409,6 +413,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
                   entityId={props.entityId}
                   getEmptyLabel={emptyLabel}
                   property={property()}
+                  dateField={() => pairedDateField(property())}
                   otherDateEnd={() => otherDateEnd(property())}
                   saveOtherDateEnd={(end, value) => saveOne(end, value)}
                   canRemoveFromEntity={
@@ -651,7 +656,9 @@ function SidePanelPropertyRow(props: {
   onRemovePendingProperty: (property: Property) => void;
   onPropertyPinned?: (propertyId: string) => void;
   property: Property;
-  /** The other end of a Start Date or Due Date row that opens both. */
+  /** The date a paired Start Date or Due Date row sets in its own picker. */
+  dateField?: () => DateField | undefined;
+  /** The other of those two dates, which a rule between them can move. */
   otherDateEnd?: () => DateProperty | undefined;
   saveOtherDateEnd?: (
     property: DateProperty,
@@ -730,7 +737,7 @@ function SidePanelPropertyRow(props: {
                   </Match>
                 </Switch>
                 <Show
-                  when={props.otherDateEnd?.()}
+                  when={props.dateField?.()}
                   fallback={
                     <PropertyNS.PopoverEditor
                       entitySelfFilter={{
@@ -740,13 +747,10 @@ function SidePanelPropertyRow(props: {
                     />
                   }
                 >
-                  {(other) => (
+                  {(field) => (
                     <StartDueDateEditor
-                      field={
-                        dateFieldOf(props.property.propertyDefinitionId) ??
-                        'due'
-                      }
-                      other={() => props.otherDateEnd?.() ?? other()}
+                      field={field()}
+                      other={() => props.otherDateEnd?.()}
                       saveOther={(end, value) =>
                         props.saveOtherDateEnd?.(end, value) ??
                         Promise.resolve()

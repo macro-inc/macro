@@ -58,7 +58,7 @@ const endOfDay = (day: number) => new Date(2026, 10, day, 23, 59, 59, 999);
 function setup(options: {
   field: DateField;
   onSave: PropertyRootContextValue['onSave'];
-  ends?: { start: DateProperty; due: DateProperty };
+  ends?: { start?: DateProperty; due: DateProperty };
 }) {
   const ends = options.ends ?? { start, due };
   const saveOther = vi
@@ -66,7 +66,7 @@ function setup(options: {
     .mockResolvedValue(undefined);
   const [editorOpen, setEditorOpen] = createSignal(true);
   const context: PropertyRootContextValue = {
-    property: () => ends[options.field],
+    property: () => ends[options.field] ?? due,
     pickedEntityName: () => undefined,
     canEdit: () => true,
     editorOpen,
@@ -287,4 +287,19 @@ it('saves a timed start it pulls back with its time', async () => {
     value: new Date(2026, 10, 24, 14),
     hasTime: true,
   });
+});
+
+it('picks a due date for an entity without a Start Date property, leaving it alone', async () => {
+  const onSave = vi.fn(async () => {});
+  const { saveOther } = setup({ field: 'due', onSave, ends: { due } });
+
+  pickInCalendar(18);
+
+  await waitFor(() =>
+    expect(onSave).toHaveBeenCalledWith(due, {
+      valueType: 'DATE',
+      value: new Date(2026, 10, 18),
+    })
+  );
+  expect(saveOther).not.toHaveBeenCalled();
 });
