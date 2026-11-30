@@ -360,7 +360,7 @@ export function useSetCompanyNameMutation(deps: CrmCreateDependencies) {
             queryKey: crmKeys.company(companyId).queryKey,
           }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-          outcome && refreshCrmCreateLists(deps.hasLiveCache(), outcome),
+          outcome && refreshCrmCreateLists(deps.hasLiveCache(), 'any', outcome),
         ]);
       },
     }),
@@ -444,7 +444,7 @@ async function editCompanyDomain(
           queryKey: crmKeys.companyContacts(companyId).queryKey,
         }),
         deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-        refreshCrmCreateLists(deps.hasLiveCache(), outcome),
+        refreshCrmCreateLists(deps.hasLiveCache(), 'any', outcome),
       ])
     );
   });

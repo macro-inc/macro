@@ -157,8 +157,8 @@ export async function refreshAfterMerge(
   if (graphql)
     await refreshCrmCreateLists(
       graphql.hasLiveCache,
-      graphql,
-      graphql.contactsOnly
+      graphql.contactsOnly ? 'contact' : 'any',
+      graphql
     );
   else await refreshActiveGraphqlSoupQueries();
 }
