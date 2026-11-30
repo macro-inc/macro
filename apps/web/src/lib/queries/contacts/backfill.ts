@@ -308,14 +308,18 @@ export const runContactBackfill = Effect.fn('runContactBackfill')(function* (
 export function useContactBackfill(
   userId: Accessor<string | undefined>,
   host: Accessor<BackfillHost | undefined>,
-  generation: Accessor<number>
+  generation: Accessor<number>,
+  /** Goes up on each change that says `storage: 'reset'`. */
+  resets: Accessor<number> = () => 0
 ): void {
   const account = useQueryAccount();
   const listsSelected = useContactListsSelected();
   // The invalidation a complete pass last covered, for this user and list
   // selection. It outlives an engine replacement: the checkpoint is per storage
-  // generation, so storage that was reset is scanned anyway.
-  let processed = { scope: '', invalidation: -1 };
+  // generation, so storage that was reset is scanned anyway. A told reset
+  // forgets it: a page back from the back-forward cache or a freeze missed the
+  // invalidations sent while it was away.
+  let processed = { scope: '', invalidation: -1, resets: 0 };
   createEffect(() => {
     const owner = account();
     const id = userId();
@@ -326,7 +330,9 @@ export function useContactBackfill(
     if (!owner || owner.userId !== id || !id || !cache || cache.disabled)
       return;
     const scope = `${id}:${lists}`;
-    if (processed.scope !== scope) processed = { scope, invalidation: -1 };
+    const told = untrack(resets);
+    if (processed.scope !== scope || processed.resets !== told)
+      processed = { scope, invalidation: -1, resets: told };
     const cycle = Effect.tryPromise((signal) =>
       Telemetry.span('contacts.backfill', async (span) => {
         const requested = untrack(contactRefreshRevision);
@@ -371,7 +377,7 @@ export function useContactBackfill(
             result.checkpoint.completedAt !== null &&
             result.checkpoint.completedAt >= startedAt
           )
-            processed = { scope, invalidation: requested };
+            processed = { scope, invalidation: requested, resets: told };
         } catch (error) {
           span.setAttr(
             'contacts.sync_state',

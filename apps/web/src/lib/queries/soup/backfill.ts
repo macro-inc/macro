@@ -1127,10 +1127,11 @@ export function useSoupBackfills(
   );
   const [cacheHost, setCacheHost] = createSignal<CacheHost>();
   const [cacheGeneration, setCacheGeneration] = createSignal(0);
+  const [cacheResets, setCacheResets] = createSignal(0);
   // The lanes this tab completed for the signed-in user, kept across the runs
   // an engine replacement starts.
   let finished = { userId: '', lanes: new Set<SoupBackfillParams>() };
-  useContactBackfill(userId, cacheHost, cacheGeneration);
+  useContactBackfill(userId, cacheHost, cacheGeneration, cacheResets);
   useContactTopUp(userId, cacheHost, cacheGeneration);
   useContactContextPublisher(cacheHost, cacheGeneration, directoryChannels);
 
@@ -1159,7 +1160,10 @@ export function useSoupBackfills(
       // A told reset runs every lane again, even when the storage kept its
       // generation: a page back from the back-forward cache or a freeze can't
       // know what changed while it was away, and missed the socket's pushes.
-      if (change.storage === 'reset') finished.lanes.clear();
+      if (change.storage === 'reset') {
+        finished.lanes.clear();
+        setCacheResets((resets) => resets + 1);
+      }
       setCacheGeneration((generation) => generation + 1);
     });
     onCleanup(unsubscribe);

@@ -300,6 +300,42 @@ it('scans no sooner than hourly after an engine replacement', async () => {
   }
 });
 
+it('refreshes at the next scan after a told reset', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const cache = host();
+  vi.mocked(hydrateGraphqlContacts).mockResolvedValue(page(null));
+  const [generation, setGeneration] = createSignal(0);
+  const [resets, setResets] = createSignal(0);
+  const mounted = render(() => {
+    useContactBackfill(
+      () => viewer,
+      () => cache,
+      generation,
+      resets
+    );
+    return null;
+  });
+  try {
+    await vi.waitFor(() =>
+      expect(loadContactCheckpoint(viewer, GENERATION).completedAt).toBe(
+        1_000_000
+      )
+    );
+    expect(hydrateGraphqlContacts).toHaveBeenCalledOnce();
+    // A page back from the back-forward cache or a freeze missed the
+    // invalidations sent while it was away, so its next scan refreshes.
+    clock.mockReturnValue(1_000_000 + 20 * 60_000);
+    setResets(1);
+    setGeneration(1);
+    await vi.waitFor(() =>
+      expect(hydrateGraphqlContacts).toHaveBeenCalledTimes(2)
+    );
+  } finally {
+    mounted.unmount();
+    clock.mockRestore();
+  }
+});
+
 it('interrupts an uncancellable fetch without saving its late cursor', async () => {
   const started = Promise.withResolvers<void>();
   const pending =
